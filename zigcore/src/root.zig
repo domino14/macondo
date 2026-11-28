@@ -4,7 +4,7 @@
 //! WASM exports) are the only code that touches files or the process.
 
 pub const version = @import("build_options").version;
-pub const ucgi = @import("ucgi.zig");
+pub const siu = @import("siu.zig");
 pub const tiles = @import("data/tiles.zig");
 pub const kwg = @import("data/kwg.zig");
 pub const board = @import("board/board.zig");

@@ -199,7 +199,7 @@ fn benchSim(io: Io, gpa: std.mem.Allocator, store: *macondo.data.Store, data_pat
     var hits: u64 = 0;
     for (positions) |*p| {
         p.racks[1] = .{};
-        const ranked = try macondo.ucgi.rankedMoves(gpa, p);
+        const ranked = try macondo.siu.rankedMoves(gpa, p);
         defer gpa.free(ranked);
         const moves = try gpa.alloc(macondo.move.Move, @min(15, ranked.len));
         defer gpa.free(moves);

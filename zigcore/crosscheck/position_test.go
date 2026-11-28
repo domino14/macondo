@@ -77,7 +77,7 @@ func TestPositionCrossCheck(t *testing.T) {
 	if dataPath == "" {
 		t.Skip("no data path; set MACONDO_DATA_PATH")
 	}
-	if err := e.Send("setoption name data-path value " + dataPath); err != nil {
+	if err := e.Send("setoption name DataPath value " + dataPath); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := e.Command("isready", "readyok"); err != nil || len(got) != 1 {
@@ -99,10 +99,10 @@ func TestPositionCrossCheck(t *testing.T) {
 				dataPath = pegDataPath(t, dataPath, bc.lexicon)
 				cfg = config.DefaultConfig()
 				cfg.Set(config.ConfigDataPath, dataPath)
-				if err := e.Send("setoption name data-path value " + dataPath); err != nil {
+				if err := e.Send("setoption name DataPath value " + dataPath); err != nil {
 					t.Fatal(err)
 				}
-				defer e.Send("setoption name data-path value " + origDataPath)
+				defer e.Send("setoption name DataPath value " + origDataPath)
 			}
 			positions := 0
 			for gi := 0; gi < *gamesFlag; gi++ {
@@ -347,23 +347,23 @@ func compareBest(t *testing.T, e *Engine, cfg *config.Config, cgpStr string) {
 	m := turnplayer.GenBestStaticTurn(g, p, g.PlayerOnTurn())
 	want := fmt.Sprintf("%s score %d equity %s", ucgiMove(m, g.Alphabet()), m.Score(), fmtFloat(m.Equity()))
 
-	lines, err := e.Command("go static", "bestmove")
+	lines, err := e.Command("go gen", "bestmove")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(lines) != 2 {
-		t.Fatalf("go static: %q", lines)
+	if len(lines) != 3 || !strings.HasPrefix(lines[0], "info string provenance ") {
+		t.Fatalf("go gen: %q", lines)
 	}
-	f := strings.Fields(lines[0])
-	if len(f) != 7 || f[0] != "info" || f[1] != "move" || f[3] != "score" || f[5] != "equity" {
-		t.Fatalf("bad info line %q", lines[0])
+	f := strings.Fields(lines[1])
+	if len(f) != 10 || f[0] != "info" || f[1] != "gen" || f[2] != "move" || f[4] != "score" || f[6] != "eq" || f[8] != "leave" {
+		t.Fatalf("bad info line %q", lines[1])
 	}
-	eq, err := strconv.ParseFloat(f[6], 64)
+	eq, err := strconv.ParseFloat(f[7], 64)
 	if err != nil {
-		t.Fatalf("bad equity in %q", lines[0])
+		t.Fatalf("bad equity in %q", lines[1])
 	}
-	got := fmt.Sprintf("%s score %s equity %s", f[2], f[4], fmtFloat(eq))
-	if got != want || lines[1] != "bestmove "+f[2] {
+	got := fmt.Sprintf("%s score %s equity %s", f[3], f[5], fmtFloat(eq))
+	if got != want || lines[2] != "bestmove "+f[3] {
 		t.Errorf("position %s: best move %s in Go, %s in Zig (%s)", cgpStr, want, got, lines[1])
 	}
 }
@@ -373,7 +373,9 @@ func fmtFloat(f float64) string {
 	return strconv.FormatFloat(f, 'g', -1, 64)
 }
 
-// ucgiMove writes a Go move in UCGI notation (see zigcore/UCGI.md).
+// ucgiMove writes a Go move in the Go engine's notation: a `.` for a tile
+// played through, `exch.` for an exchange. The Zig engine reads it, and the
+// harness rewrites the Zig engine's moves into it (goNotation).
 func ucgiMove(m *move.Move, alph *tilemapping.TileMapping) string {
 	switch m.Action() {
 	case move.MoveTypePlay:

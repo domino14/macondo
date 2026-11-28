@@ -32,7 +32,7 @@ func TestAutoplayCrossCheck(t *testing.T) {
 	if dataPath == "" {
 		t.Skip("no data path; set MACONDO_DATA_PATH")
 	}
-	if err := e.Send("setoption name data-path value " + dataPath); err != nil {
+	if err := e.Send("setoption name DataPath value " + dataPath); err != nil {
 		t.Fatal(err)
 	}
 	const master = 20261125

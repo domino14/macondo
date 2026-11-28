@@ -123,7 +123,7 @@ func BenchmarkStatic(b *testing.B) {
 // BenchmarkSim times Go's single-threaded sim on every position of the
 // -crosscheck.positions file: the 15 best plays by static equity, two
 // plies, -crosscheck.simiters iterations, with the lexicon's word map. The
-// UCGI equivalent is `go sim plies 2 iterations <n> plays 15` per
+// SIU equivalent is `go sim depth 2 iterations <n> candidates 15` per
 // position.
 func BenchmarkSim(b *testing.B) {
 	if *positionsFlag == "" {

@@ -42,4 +42,5 @@ One file a case, line by line:
   orderings of the unseen tiles that is.
 - `best <move>`: the first play of the Go engine's result.
 
-Moves are in UCGI notation (`zigcore/UCGI.md`).
+Moves are in the Go engine's notation: a `.` for a tile played through,
+`exch.` for an exchange (the engine reads it; see `zigcore/SIU.md`).

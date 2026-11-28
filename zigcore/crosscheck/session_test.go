@@ -1,6 +1,7 @@
 package crosscheck
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -30,12 +31,15 @@ func startEngine(t *testing.T) *Engine {
 func TestSession(t *testing.T) {
 	e := startEngine(t)
 
-	got, err := e.Command("ucgi", "ucgiok")
+	got, err := e.Command("siu", "siuok")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(got[0], "id name ") {
 		t.Errorf("first line %q, want id name", got[0])
+	}
+	if !slices.Contains(got, "id protocol siu 0.3") {
+		t.Errorf("no protocol version in %q", got)
 	}
 	options := map[string]bool{}
 	for _, l := range got {
@@ -43,26 +47,29 @@ func TestSession(t *testing.T) {
 			options[f[2]] = true
 		}
 	}
-	for _, want := range []string{"threads", "hash-mb", "data-path"} {
+	for _, want := range []string{"Threads", "EndgameHash", "DataPath"} {
 		if !options[want] {
 			t.Errorf("option %s missing from %q", want, got)
 		}
 	}
 
 	// A valid setoption is silent, so isready's answer is the only line.
-	if err := e.Send("setoption name threads value 4"); err != nil {
+	if err := e.Send("setoption name Threads value 4"); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := e.Command("isready", "readyok"); err != nil || len(got) != 1 {
 		t.Errorf("setoption + isready: %q, %v", got, err)
 	}
 
-	got, err = e.Command("frobnicate", "error")
+	if err := e.Send("frobnicate"); err != nil {
+		t.Fatal(err)
+	}
+	line, err := e.ReadLine()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "error unknown-command frobnicate"; got[len(got)-1] != want {
-		t.Errorf("got %q, want %q", got[len(got)-1], want)
+	if want := "info string error unknown-command frobnicate"; line != want {
+		t.Errorf("got %q, want %q", line, want)
 	}
 
 	if err := e.Quit(); err != nil {

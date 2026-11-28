@@ -25,10 +25,10 @@ func TestSoak(t *testing.T) {
 	e := startEngine(t)
 	cfg := config.DefaultConfig()
 	dataPath := cfg.GetString(config.ConfigDataPath)
-	if err := e.Send("setoption name data-path value " + dataPath); err != nil {
+	if err := e.Send("setoption name DataPath value " + dataPath); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.Send("setoption name threads value 4"); err != nil {
+	if err := e.Send("setoption name Threads value 4"); err != nil {
 		t.Fatal(err)
 	}
 	bc := boardCase{lexicon: "NWL23", dist: "english", layout: board.CrosswordGameLayout}
@@ -42,9 +42,9 @@ func TestSoak(t *testing.T) {
 			if err := e.Send("position cgp " + p); err != nil {
 				t.Fatal(err)
 			}
-			cmd := fmt.Sprintf("go sim plies %d plays 10 iterations 40 seed %d", 2+i%3, i+1)
+			cmd := fmt.Sprintf("go sim depth %d candidates 10 iterations 40 seed %d", 2+i%3, i+1)
 			if i%2 == 1 {
-				cmd = fmt.Sprintf("go sim plies 2 plays 10 stop 99 cap 80 seed %d", i+1)
+				cmd = fmt.Sprintf("go sim depth 2 candidates 10 stopcondition 99 cap 80 seed %d", i+1)
 			}
 			if _, err := e.Command(cmd, "bestmove"); err != nil {
 				t.Fatal(err)

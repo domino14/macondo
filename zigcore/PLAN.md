@@ -3,15 +3,17 @@
 ## Goal
 
 A small, separate, fast engine core written in Zig that can play or analyze a
-crossword game at high speed, and that speaks one line-based protocol (UCGI,
-see `UCGI.md`) to any interface:
+crossword game at high speed, and that speaks one line-based protocol (SIU,
+specified in woogles-io/open-protocols; this engine's dialect in `SIU.md`)
+to any interface:
 
 - the Macondo shell (stays in Go) and other Go tools,
 - a new native or browser GUI,
 - an in-browser analyzer for Woogles, built as multithreaded WASM.
 
-UCGI is meant to become a shared standard, so that other engines (MAGPIE,
-wolges) can speak it too and interfaces can swap engines.
+SIU is meant to be a shared standard, so that other engines (MAGPIE,
+wolges) can speak it too and interfaces can swap engines. What this engine
+learns a protocol needs goes into the SIU spec.
 
 The port is done module by module. Each module is checked against the Go
 implementation before the next one starts, and the Go code stays in place
@@ -21,12 +23,12 @@ until its Zig replacement passes.
 
 ```
  Go shell / GUI / Woogles analyzer
-          |  UCGI lines over stdio (native), postMessage (WASM),
+          |  SIU lines over stdio (native), postMessage (WASM),
           |  or a socket bridge (optional, later)
  +--------v-------------------------------------------------+
  | Adapters   stdio loop | WASM exports | socket bridge     |  thin; the only
  +----------------------------------------------------------+  layer that does I/O
- | Engine     UCGI parser, search control, stop/info,       |
+ | Engine     SIU parser, search control, stop/info,        |
  |            thread pool (native) / Web Worker pool (WASM) |
  +----------------------------------------------------------+
  | Compute    movegen, equity, sim, BAI, inference,         |  pure: no I/O,
@@ -59,7 +61,7 @@ Rules for the layers:
 
 | Folder | What |
 |---|---|
-| `src/` | `root.zig` (the module's exports), `ucgi.zig` (the engine) |
+| `src/` | `root.zig` (the module's exports), `siu.zig` (the engine) |
 | `src/adapter/` | the native adapter: `main.zig`, `files.zig`, `bench.zig` |
 | `src/data/` | `tiles.zig`, `kwg.zig`, `data.zig` (loading), `wmp.zig`, `wmp_maker.zig`, `rit.zig` |
 | `src/board/` | `board.zig`, `cross_set.zig`, `move.zig`, `cgp.zig`, `position.zig` |
@@ -113,8 +115,8 @@ Go. New subsystems (pre-endgame, WordSmog, ML) get a folder of their own.
   `dataloaders`)
 - `ai/bot/filters.go` (weaker bot levels: common words, findability). Revisit
   if bots need to run in the browser.
-- `ai/externalengine`: becomes the UCGI client (it already runs an external
-  engine binary per turn; generalize it to a persistent UCGI session).
+- `ai/externalengine`: becomes the SIU client (it already runs an external
+  engine binary per turn; generalize it to a persistent SIU session).
 - `playability`, `stats`: research tools; can call the core later.
 - `wasm/` (Go WASM build): replaced by the Zig WASM build once it covers the
   analyzer.
@@ -132,7 +134,7 @@ Runtime (cgo) or Triton (gRPC). Plan:
    - `ort`: ONNX Runtime C API linked from Zig (replaces cgo in Go for the
      core's own use).
    - `remote`: the core sends a batch of feature vectors to the interface
-     over UCGI (`evalreq` / `evalresp`), and the Go side answers with Triton.
+     over SIU (`evalreq` / `evalresp`), and the Go side answers with Triton.
      Fine for one batched call per turn (ranking the top plays); too slow
      inside sims.
    - Later, optionally: Triton's HTTP (KServe v2) protocol straight from Zig,
@@ -144,7 +146,7 @@ Each step is done when its cross-check passes (see Testing). Check items off
 as they land.
 
 - [x] **0. Scaffolding.** `zigcore/` with `build.zig`, pinned Zig version, CI
-      job, a `macondo-zig` binary that answers `ucgi` / `isready` / `quit`, and the
+      job, a `macondo-zig` binary that answers `siu` / `isready` / `quit`, and the
       Go cross-check harness skeleton (`zigcore/crosscheck`, a Go test
       package that starts the binary).
 - [x] **1. Data and board.** Machine letters, letter distributions, racks,
@@ -279,7 +281,7 @@ as they land.
 - **Port the Go tests** for each module, including their fixtures in
   `testdata`.
 - **Cross-check harness** (Go, in `zigcore/crosscheck`): generates random
-  positions with the Go engine, sends them to the Zig binary over UCGI and
+  positions with the Go engine, sends them to the Zig binary over SIU and
   compares results. CI runs a quick pass (a case or two per lexicon, in
   `-short` mode, a few minutes); the full cross-checks run locally when a
   step is checked off. The harness is scaffolding for the port: the Go
@@ -347,12 +349,12 @@ Woogles needs its source available.
   `Io.Threaded` on wasm32 with atomics and shared memory, or an `Io` of our
   own over a Web Worker pool. Which, and on which target, is decided at
   step 15.
-- `info` payloads: plain tokens, or JSON for the richer sim and inference
-  output? (Leaning: tokens, with JSON allowed in specific `info` fields.)
-  The output format as a whole may change; to be decided with the Go side
-  switch-over (step 12). Whatever the format, an endgame result keeps
-  saying whether its value is exact (proven: no line behind it stopped
-  short of the game's end).
+- Results too big for `info` lines (heat maps, follow-ups, a pre-endgame's
+  orderings) come from SIU's `result` queries after a search, from
+  summaries of fixed size kept by the engine, not from files: an interface
+  may reach the engine over a network. An endgame result keeps saying
+  whether its value is exact (proven: no line behind it stopped short of
+  the game's end).
 - Should weaker bot levels (`ai/bot/filters.go`) move into the core so bots
   can run in the browser?
 - Does the socket bridge belong in the Zig binary (`--listen`) or in a small

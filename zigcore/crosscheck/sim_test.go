@@ -52,13 +52,51 @@ func (c simCase) command() string {
 		return fmt.Sprintf("minisim plies %d plays 10 iterations %d seed %d", c.plies, c.iters, c.seed)
 	}
 	if c.stop > 0 {
-		cmd := fmt.Sprintf("go sim plies %d plays 10 seed %d stop %d cap %d bestcap %d", c.plies, c.seed, c.stop, c.cap, c.bestCap)
+		cmd := fmt.Sprintf("go sim depth %d candidates 10 seed %d stopcondition %s cap %d bestcap %d", c.plies, c.seed, stopCondition(c.stop), c.cap, c.bestCap)
 		if c.cycle {
 			cmd += " cycle 1"
 		}
 		return cmd
 	}
-	return fmt.Sprintf("go sim plies %d iterations %d plays 10 seed %d", c.plies, c.iters, c.seed)
+	return fmt.Sprintf("go sim depth %d iterations %d candidates 10 seed %d", c.plies, c.iters, c.seed)
+}
+
+// stopCondition writes a best-arm confidence (90, 95, 98, 99, or 999 for
+// 99.9%) as SIU's stopcondition takes it.
+func stopCondition(stop int) string {
+	if stop == 999 {
+		return "99.9"
+	}
+	return strconv.Itoa(stop)
+}
+
+// parseSimLine reads an `info sim move <m> wp <x> ... eq <x> ... iters <n>`
+// line: the move and its statistics (win as a %).
+func parseSimLine(l string) (string, simResult, bool) {
+	f := strings.Fields(l)
+	if len(f) < 4 || f[0] != "info" || f[1] != "sim" || f[2] != "move" {
+		return "", simResult{}, false
+	}
+	var r simResult
+	have := 0
+	for i := 4; i+1 < len(f); i += 2 {
+		var err error
+		switch f[i] {
+		case "wp":
+			r.win, err = strconv.ParseFloat(f[i+1], 64)
+			have++
+		case "eq":
+			r.equity, err = strconv.ParseFloat(f[i+1], 64)
+			have++
+		case "iters":
+			r.iters, err = strconv.Atoi(f[i+1])
+			have++
+		}
+		if err != nil {
+			return "", simResult{}, false
+		}
+	}
+	return f[3], r, have == 3
 }
 
 // simResult is one play's sim statistics as both engines report them.
@@ -81,7 +119,7 @@ func TestSimCrossCheck(t *testing.T) {
 	if dataPath == "" {
 		t.Skip("no data path; set MACONDO_DATA_PATH")
 	}
-	if err := e.Send("setoption name data-path value " + dataPath); err != nil {
+	if err := e.Send("setoption name DataPath value " + dataPath); err != nil {
 		t.Fatal(err)
 	}
 	const master = 20261126
@@ -146,7 +184,7 @@ func compareSim(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, c si
 	t.Helper()
 	cmd := c.command()
 	threads := max(c.threads, 1)
-	if err := e.Send(fmt.Sprintf("setoption name threads value %d", threads)); err != nil {
+	if err := e.Send(fmt.Sprintf("setoption name Threads value %d", threads)); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.Send("position cgp " + cgpStr); err != nil {
@@ -159,8 +197,8 @@ func compareSim(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, c si
 	zig := map[string]simResult{}
 	zigStatus := ""
 	for _, l := range lines[:len(lines)-1] {
-		if strings.HasPrefix(l, "info nodes ") {
-			// Progress.
+		if strings.HasPrefix(l, "info time ") || strings.HasPrefix(l, "info string ") {
+			// Progress, provenance, a notice.
 			continue
 		}
 		f := strings.Fields(l)
@@ -168,14 +206,11 @@ func compareSim(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, c si
 			zigStatus = f[3]
 			continue
 		}
-		if len(f) != 12 || f[0] != "info" || f[1] != "sim" {
+		m, r, ok := parseSimLine(l)
+		if !ok {
 			t.Fatalf("bad sim line %q", l)
 		}
-		var r simResult
-		r.iters, _ = strconv.Atoi(f[3])
-		r.win, _ = strconv.ParseFloat(f[7], 64)
-		r.equity, _ = strconv.ParseFloat(f[9], 64)
-		zig[f[5]] = r
+		zig[m] = r
 	}
 	zigBest := strings.TrimPrefix(lines[len(lines)-1], "bestmove ")
 	capped := montecarlo.EndgameLeafFallbacks.Load()
@@ -328,9 +363,9 @@ func lowBagPositions(t *testing.T, cfg *config.Config, bc boardCase, seed [32]by
 
 // goSim sims the nplays best plays by static equity of a CGP position in
 // Go's engine, single-threaded, seeded with seed at turn 0, and returns each
-// play's statistics by UCGI move. The bag is sorted first: Go leaves it in
-// whatever order building the game left it, the Zig engine in machine
-// letter order, and the sim shuffles that order.
+// play's statistics by move (in the Go engine's notation). The bag is sorted
+// first: Go leaves it in whatever order building the game left it, the Zig
+// engine in machine letter order, and the sim shuffles that order.
 func goSim(t *testing.T, cfg *config.Config, cgpStr string, seed [32]byte, c simCase, nplays int) (map[string]simResult, string, string) {
 	t.Helper()
 	g := parseCGP(t, cfg, cgpStr)
@@ -376,7 +411,7 @@ func goSim(t *testing.T, cfg *config.Config, cgpStr string, seed [32]byte, c sim
 	ranked := s.PlaysByWinProb().PlaysNoLock()
 	for _, sp := range ranked {
 		out[ucgiMove(sp.Move(), g.Alphabet())] = simResult{
-			win:    sp.WinProb(),
+			win:    sp.WinProb() * 100,
 			equity: sp.EquityMean(),
 			iters:  sp.WinProbIterations(),
 		}

@@ -3,7 +3,7 @@
 
 For every position of a file (one CGP per line, as TestWritePositions or
 TestWriteEndgames writes them), both engines generate every play of the
-rack on turn: the Zig engine through UCGI's `gen`, MAGPIE through its
+rack on turn: the Zig engine through its `gen` command, MAGPIE through its
 command line's `generate` with no cap on the plays kept or shown. The tile
 plays of the two (placement, tiles with played-through squares marked, and
 score) must be the same; exchanges and passes are left out, as MAGPIE
@@ -33,7 +33,7 @@ cgps = [line.split(' lex ')[0].strip() for line in open(positions) if line.strip
 # tiles with a '.' for each square played through, and its score.
 place = r'(\d{1,2}[A-Z]|[A-Z]\d{1,2})'
 
-commands = [f'setoption name data-path value {data}']
+commands = [f'setoption name DataPath value {data}']
 for cgp in cgps:
     commands += [f'position cgp {cgp} lex {lexicon};', 'gen']
 commands.append('quit')
@@ -45,7 +45,9 @@ for line in out.splitlines():
     if f and f[0] == 'move':
         m = zig_move.match(f[1])
         if m:
-            plays.append((m.group(1), m.group(2), int(f[3])))
+            # Through tiles come in parentheses (SIU): a '.' each.
+            tiles = re.sub(r'\(([^)]*)\)', lambda t: '.' * len(t.group(1)), m.group(2))
+            plays.append((m.group(1), tiles, int(f[3])))
     elif f and f[0] == 'genok':
         zig.append(plays)
         plays = []

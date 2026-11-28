@@ -43,11 +43,11 @@ func TestEndgameCrossCheck(t *testing.T) {
 	if dataPath == "" {
 		t.Skip("no data path; set MACONDO_DATA_PATH")
 	}
-	if err := e.Send("setoption name data-path value " + dataPath); err != nil {
+	if err := e.Send("setoption name DataPath value " + dataPath); err != nil {
 		t.Fatal(err)
 	}
 	// 2^24 entries in both: Go's least, and the Zig engine's from 256 MB.
-	if err := e.Send("setoption name hash-mb value 256"); err != nil {
+	if err := e.Send("setoption name EndgameHash value 256"); err != nil {
 		t.Fatal(err)
 	}
 	for _, bc := range boardCases {
@@ -198,11 +198,11 @@ var endgameVariants = []endgameVariant{
 func compareEndgame(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, plies int, v endgameVariant) {
 	t.Helper()
 	if v.threads > 1 {
-		if err := e.Send(fmt.Sprintf("setoption name threads value %d", v.threads)); err != nil {
+		if err := e.Send(fmt.Sprintf("setoption name Threads value %d", v.threads)); err != nil {
 			t.Fatal(err)
 		}
 		defer func() {
-			if err := e.Send("setoption name threads value 1"); err != nil {
+			if err := e.Send("setoption name Threads value 1"); err != nil {
 				t.Fatal(err)
 			}
 		}()
@@ -211,7 +211,7 @@ func compareEndgame(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, 
 		if err := e.Send("position cgp " + cgpStr); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.Command(fmt.Sprintf("go endgame plies %d %s", plies, v.zigOpt), "bestmove"); err != nil {
+		if _, err := e.Command(fmt.Sprintf("go endgame depth %d %s", plies, v.zigOpt), "bestmove"); err != nil {
 			t.Fatalf("%s, %s: %v", cgpStr, v.name, err)
 		}
 		return
@@ -236,13 +236,13 @@ func compareEndgame(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, 
 		wantBest = ucgiMove(seq[0], s.Game().Alphabet())
 	}
 
-	if err := e.Send("setoption name zobrist-file value " + keys); err != nil {
+	if err := e.Send("setoption name ZobristFile value " + keys); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.Send("position cgp " + cgpStr); err != nil {
 		t.Fatal(err)
 	}
-	lines, err := e.Command(fmt.Sprintf("go endgame plies %d %s", plies, v.zigOpt), "bestmove")
+	lines, err := e.Command(fmt.Sprintf("go endgame depth %d %s", plies, v.zigOpt), "bestmove")
 	if err != nil {
 		t.Fatalf("%s: %v", cgpStr, err)
 	}
@@ -250,15 +250,15 @@ func compareEndgame(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, 
 		t.Fatalf("%s: Zig said %q", cgpStr, lines)
 	}
 	f2 := strings.Fields(lines[len(lines)-2])
-	if len(f2) < 9 || f2[0] != "info" || f2[1] != "endgame" {
+	if len(f2) < 15 || f2[0] != "info" || f2[1] != "endgame" || f2[6] != "spread" || f2[10] != "nodes" {
 		t.Fatalf("%s: bad info line %q", cgpStr, lines[len(lines)-2])
 	}
-	got := fmt.Sprintf("value %s nodes %s", f2[5], f2[7])
+	got := fmt.Sprintf("value %s nodes %s", f2[7], f2[11])
 	gotBest := strings.TrimPrefix(lines[len(lines)-1], "bestmove ")
 	if !v.nodes {
 		// Only the value: equal values can come with other best moves.
 		want = fmt.Sprintf("value %d", val)
-		got = "value " + f2[5]
+		got = "value " + f2[7]
 		wantBest, gotBest = "", ""
 	}
 	if got != want || gotBest != wantBest {

@@ -1,9 +1,11 @@
 package crosscheck
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -55,7 +57,7 @@ func TestInferCrossCheck(t *testing.T) {
 	if dataPath == "" {
 		t.Skip("no data path; set MACONDO_DATA_PATH")
 	}
-	if err := e.Send("setoption name data-path value " + dataPath); err != nil {
+	if err := e.Send("setoption name DataPath value " + dataPath); err != nil {
 		t.Fatal(err)
 	}
 	const master = 20261127
@@ -78,7 +80,7 @@ func TestInferCrossCheck(t *testing.T) {
 				// Every other read on four threads: Zig's reads are the
 				// same on any number, and compared with Go's on one.
 				threads := 1 + 3*(i%2)
-				if err := e.Send(fmt.Sprintf("setoption name threads value %d", threads)); err != nil {
+				if err := e.Send(fmt.Sprintf("setoption name Threads value %d", threads)); err != nil {
 					t.Fatal(err)
 				}
 				kind, goT, zigT := compareInfer(t, e, cfg, c, uint64(i+1), *inferBudget)
@@ -143,17 +145,24 @@ func compareInfer(t *testing.T, e *Engine, cfg *config.Config, c inferCase, seed
 		t.Fatalf("%s: Go: %v", after, err)
 	}
 	goTime := time.Since(goStart)
-	want := rf.Inferences().InferredRacks
+	// The Zig engine lists the leaves most likely first, equal weights in
+	// the order Go has them.
+	want := slices.Clone(rf.Inferences().InferredRacks)
+	slices.SortStableFunc(want, func(a, b montecarlo.InferredRack) int { return cmp.Compare(b.Weight, a.Weight) })
 
 	if err := e.Send("position cgp " + after); err != nil {
 		t.Fatal(err)
 	}
 	zigStart := time.Now()
-	lines, err := e.Command(fmt.Sprintf("go infer budget %d seed %d trace 1", budget, seed), "inferok")
+	lines, err := e.Command(fmt.Sprintf("go infer budget %d seed %d trace 1 multipv 100000000", budget, seed), "bestmove")
 	if err != nil {
 		t.Fatalf("%s: %v", after, err)
 	}
 	zigTime := time.Since(zigStart)
+	// The provenance first.
+	for len(lines) > 0 && strings.HasPrefix(lines[0], "info string ") {
+		lines = lines[1:]
+	}
 	// The measurements first, in order, so that a difference shows where it
 	// starts.
 	var zigDraws []string
@@ -177,7 +186,7 @@ func compareInfer(t *testing.T, e *Engine, cfg *config.Config, c inferCase, seed
 			}
 		}
 	}
-	if len(lines) < 2 || !strings.HasPrefix(lines[0], "info infer leaves ") {
+	if len(lines) < 2 || !strings.HasPrefix(lines[0], "info infer summary leaves ") || lines[len(lines)-1] != "bestmove none" {
 		t.Fatalf("%s: Zig said %q", after, lines)
 	}
 	head := strings.Fields(lines[0])
@@ -187,10 +196,10 @@ func compareInfer(t *testing.T, e *Engine, cfg *config.Config, c inferCase, seed
 	}
 	for i, ir := range want {
 		f := strings.Fields(got[i])
-		if len(f) != 6 || f[2] != "leave" || f[4] != "weight" {
+		if len(f) != 8 || f[2] != "leave" || f[4] != "prob" || f[6] != "weight" {
 			t.Fatalf("bad infer line %q", got[i])
 		}
-		w, _ := strconv.ParseFloat(f[5], 64)
+		w, _ := strconv.ParseFloat(f[7], 64)
 		leave := tilemapping.MachineWord(ir.Leave).UserVisible(alph)
 		if f[3] != leave || math.Float64bits(w) != math.Float64bits(ir.Weight) {
 			t.Fatalf("%s: leave %d: Go %s %v, Zig %s %v", after, i, leave, ir.Weight, f[3], w)
@@ -199,10 +208,10 @@ func compareInfer(t *testing.T, e *Engine, cfg *config.Config, c inferCase, seed
 	switch {
 	case m.Action() == move.MoveTypeExchange:
 		return "exchange", goTime, zigTime
-	case head[13] == "1":
-		return "enumerated-kept-" + head[5], goTime, zigTime
+	case head[14] == "1":
+		return "enumerated-kept-" + head[6], goTime, zigTime
 	}
-	return "sampled-kept-" + head[5], goTime, zigTime
+	return "sampled-kept-" + head[6], goTime, zigTime
 }
 
 // lastMoveNotation writes m in CGP's lm notation, the tiles it plays
@@ -327,7 +336,7 @@ func TestInferSimCrossCheck(t *testing.T) {
 	if dataPath == "" {
 		t.Skip("no data path; set MACONDO_DATA_PATH")
 	}
-	if err := e.Send("setoption name data-path value " + dataPath); err != nil {
+	if err := e.Send("setoption name DataPath value " + dataPath); err != nil {
 		t.Fatal(err)
 	}
 	const master = 20261128
@@ -344,7 +353,7 @@ func TestInferSimCrossCheck(t *testing.T) {
 			cases := inferCasesFrom(t, cfg, bc, automatic.DeriveSeed(master, 1), *simPositions)
 			for i, c := range cases {
 				threads := 1 + 3*(i%2)
-				if err := e.Send(fmt.Sprintf("setoption name threads value %d", threads)); err != nil {
+				if err := e.Send(fmt.Sprintf("setoption name Threads value %d", threads)); err != nil {
 					t.Fatal(err)
 				}
 				for _, bai := range []bool{true, false} {
@@ -411,6 +420,7 @@ func compareInferSim(t *testing.T, e *Engine, cfg *config.Config, c inferCase, s
 	s := &montecarlo.Simmer{}
 	s.Init(g, []equity.EquityCalculator{calc}, calc, cfg)
 	s.SetThreads(1)
+	// Rollouts play the endgames out in both engines (`leaves 0`).
 	s.SetEndgameLeaves(false)
 	s.SetBAIBagCycle(true)
 	const plies = 2
@@ -427,15 +437,15 @@ func compareInferSim(t *testing.T, e *Engine, cfg *config.Config, c inferCase, s
 		if err := s.Simulate(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		cmd = fmt.Sprintf("go sim plies %d plays 10 seed %d stop 99 cap %d bestcap 2000 cycle 1 infer %d", plies, seed, 3**simIterations, budget)
+		cmd = fmt.Sprintf("go sim depth %d candidates 10 seed %d stopcondition 99 cap %d bestcap 2000 cycle 1 inferbudget %d leaves 0", plies, seed, 3**simIterations, budget)
 	} else {
 		s.SimSingleThread(*simIterations, plies)
-		cmd = fmt.Sprintf("go sim plies %d iterations %d plays 10 seed %d infer %d", plies, *simIterations, seed, budget)
+		cmd = fmt.Sprintf("go sim depth %d iterations %d candidates 10 seed %d inferbudget %d leaves 0", plies, *simIterations, seed, budget)
 	}
 	want := map[string]simResult{}
 	ranked := s.PlaysByWinProb().PlaysNoLock()
 	for _, sp := range ranked {
-		want[ucgiMove(sp.Move(), alph)] = simResult{win: sp.WinProb(), equity: sp.EquityMean(), iters: sp.WinProbIterations()}
+		want[ucgiMove(sp.Move(), alph)] = simResult{win: sp.WinProb() * 100, equity: sp.EquityMean(), iters: sp.WinProbIterations()}
 	}
 	best := ucgiMove(ranked[0].Move(), alph)
 
@@ -451,20 +461,17 @@ func compareInferSim(t *testing.T, e *Engine, cfg *config.Config, c inferCase, s
 	for _, l := range lines[:len(lines)-1] {
 		f := strings.Fields(l)
 		switch {
-		case strings.HasPrefix(l, "info nodes "), strings.HasPrefix(l, "info sim status "):
+		case strings.HasPrefix(l, "info time "), strings.HasPrefix(l, "info sim status "), strings.HasPrefix(l, "info string "):
 			continue
 		case strings.HasPrefix(l, "info infer "):
-			read = f[2] == "leaves"
+			read = f[2] == "summary"
 			continue
 		}
-		if len(f) != 12 || f[0] != "info" || f[1] != "sim" {
+		m, r, ok := parseSimLine(l)
+		if !ok {
 			t.Fatalf("bad sim line %q", l)
 		}
-		var r simResult
-		r.iters, _ = strconv.Atoi(f[3])
-		r.win, _ = strconv.ParseFloat(f[7], 64)
-		r.equity, _ = strconv.ParseFloat(f[9], 64)
-		zig[f[5]] = r
+		zig[m] = r
 	}
 	if !read {
 		t.Fatalf("%s (%s): Zig read no posterior: %q", after, cmd, lines)
@@ -473,7 +480,11 @@ func compareInferSim(t *testing.T, e *Engine, cfg *config.Config, c inferCase, s
 		t.Fatalf("%s: Go simmed %d plays, Zig %d", after, len(want), len(zig))
 	}
 	for mv, w := range want {
-		if z, ok := zig[mv]; !ok || z != w {
+		z, ok := zig[mv]
+		if !ok {
+			t.Fatalf("%s (%s): Zig did not sim %s: Go simmed %v, Zig %v", after, cmd, mv, slices.Sorted(maps.Keys(want)), slices.Sorted(maps.Keys(zig)))
+		}
+		if z != w {
 			t.Fatalf("%s (%s): %s: Go %+v, Zig %+v", after, cmd, mv, w, z)
 		}
 	}

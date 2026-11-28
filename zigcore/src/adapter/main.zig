@@ -1,4 +1,4 @@
-//! Native stdio adapter: reads UCGI commands from stdin, one per line, and
+//! Native stdio adapter: reads SIU commands from stdin, one per line, and
 //! writes responses to stdout. Logs go to stderr. Ends on `quit` or EOF.
 
 const std = @import("std");
@@ -22,7 +22,7 @@ pub fn main(init: std.process.Init) !void {
 
     // The engine writes (and flushes) responses itself: a search running
     // in the background writes while commands are read.
-    var engine = try macondo.ucgi.Engine.init(init.gpa, io, macondo.version, files.source(), &stdout_writer.interface);
+    var engine = try macondo.siu.Engine.init(init.gpa, io, macondo.version, files.source(), &stdout_writer.interface);
     defer engine.deinit();
 
     while (true) {
@@ -30,7 +30,7 @@ pub fn main(init: std.process.Init) !void {
             error.StreamTooLong => {
                 // Drop the rest of the oversized line and carry on.
                 _ = in.discardDelimiterInclusive('\n') catch {};
-                try engine.writeLine("error line-too-long");
+                try engine.writeLine("info string error line-too-long");
                 continue;
             },
             else => |e| return e,

@@ -102,7 +102,8 @@ Uses Viper for configuration management:
 
 The engine core is being ported to Zig, module by module. Read
 `zigcore/PLAN.md` (architecture, what moves to Zig, port order with a
-checklist) and `zigcore/UCGI.md` (the protocol) before working on it.
+checklist) and `zigcore/SIU.md` (the engine's protocol, SIU; the spec is
+`siu/siu.md` in woogles-io/open-protocols) before working on it.
 
 - Work on the next unchecked step in `zigcore/PLAN.md`, and check it off in
   the same PR that makes its cross-check pass.

@@ -51,7 +51,7 @@ func TestBoardPathsCrossCheck(t *testing.T) {
 		t.Skip("no data path; set MACONDO_DATA_PATH")
 	}
 	for _, e := range []*Engine{inc, fresh} {
-		if err := e.Send("setoption name data-path value " + dataPath); err != nil {
+		if err := e.Send("setoption name DataPath value " + dataPath); err != nil {
 			t.Fatal(err)
 		}
 	}

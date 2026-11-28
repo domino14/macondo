@@ -1,4 +1,4 @@
-// Package crosscheck runs the Zig engine core over UCGI and compares its
+// Package crosscheck runs the Zig engine core over SIU and compares its
 // answers with the Go engine. See zigcore/PLAN.md, "Testing".
 //
 // The tests find the engine binary through MACONDO_ZIG_ENGINE, or at
@@ -26,7 +26,7 @@ import (
 // on a small CI machine a lexicon load or a search can take many seconds.
 const DefaultTimeout = 2 * time.Minute
 
-// Engine is a UCGI session with a child engine process.
+// Engine is an SIU session with a child engine process.
 type Engine struct {
 	// stderr keeps what the engine writes to stderr (it also goes to
 	// ours), to look for leak reports when it quits.
@@ -141,7 +141,9 @@ func (e *Engine) ReadLine() (string, error) {
 }
 
 // ReadUntil reads lines up to and including the first one whose first
-// token is final, and returns them all.
+// token is final, and returns them all, their moves in the Go engine's
+// notation (see goNotation). An error line (`info string error ...`) ends
+// it with an error.
 func (e *Engine) ReadUntil(final string) ([]string, error) {
 	var got []string
 	for {
@@ -149,15 +151,61 @@ func (e *Engine) ReadUntil(final string) ([]string, error) {
 		if err != nil {
 			return got, fmt.Errorf("waiting for %q: %w", final, err)
 		}
+		line = goNotation(line)
 		got = append(got, line)
 		first, _, _ := strings.Cut(line, " ")
 		if first == final {
 			return got, nil
 		}
-		if first == "error" {
+		if strings.HasPrefix(line, "info string error ") {
 			return got, fmt.Errorf("waiting for %q: %s", final, line)
 		}
 	}
+}
+
+// goNotation rewrites the moves on an engine line from SIU's notation to
+// the Go engine's, which the harness compares them in: a tile played
+// through is a `.` (`8G.S(CAT)TER` is `8G.S...TER`), an exchange `exch.`.
+// The engine reads both.
+func goNotation(line string) string {
+	if !strings.Contains(line, "(") && !strings.Contains(line, " ex.") {
+		return line
+	}
+	f := strings.Split(line, " ")
+	for i, tok := range f {
+		switch {
+		case strings.HasPrefix(tok, "ex."):
+			f[i] = "exch." + tok[len("ex."):]
+		case strings.Contains(tok, "("):
+			f[i] = throughAsDots(tok)
+		}
+	}
+	return strings.Join(f, " ")
+}
+
+// throughAsDots writes each tile in parentheses as a dot, a bracketed
+// multi-character tile as one.
+func throughAsDots(tok string) string {
+	var b strings.Builder
+	depth, bracket := 0, false
+	for _, r := range tok {
+		switch {
+		case r == '(':
+			depth++
+		case r == ')':
+			depth--
+		case depth == 0:
+			b.WriteRune(r)
+		case r == '[':
+			bracket = true
+		case r == ']':
+			bracket = false
+			b.WriteByte('.')
+		case !bracket:
+			b.WriteByte('.')
+		}
+	}
+	return b.String()
 }
 
 // Command sends line and returns the response lines up to and including the
