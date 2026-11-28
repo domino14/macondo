@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -229,10 +230,11 @@ func compareSim(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, c si
 	for m, w := range want {
 		z, ok := zig[m]
 		if !ok {
-			t.Fatalf("%s: Zig did not sim %s", cgpStr, m)
+			t.Fatalf("%s (%s): Zig did not sim %s: Go simmed %v, Zig %v; Zig said:\n  %s", cgpStr, cmd, m,
+				slices.Sorted(maps.Keys(want)), slices.Sorted(maps.Keys(zig)), strings.Join(lines, "\n  "))
 		}
 		if w != z {
-			t.Fatalf("%s (%s, %d threads): %s: Go %+v, Zig %+v", cgpStr, cmd, threads, m, w, z)
+			t.Fatalf("%s (%s, %d threads): %s: Go %+v, Zig %+v; Zig said:\n  %s", cgpStr, cmd, threads, m, w, z, strings.Join(lines, "\n  "))
 		}
 	}
 	if c.classic {

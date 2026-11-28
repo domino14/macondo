@@ -150,7 +150,7 @@ described with each mode below).
 | peg | `maxtilesleft <n>` | 1 | Only plays leaving at most n tiles in the bag (-1: all) |
 | peg | `nested <n>` | 1 | Levels of our turns with tiles in the bag that are solved (-1: all) |
 | peg | `notiebreak`, `cutoff`, `skiploss`, `noid` | | No spread tiebreak; stop a play that can't be best; stop at its first loss; no iterative deepening |
-| peg | `avoid <m> ...` | | Plays the cutoffs never stop |
+| peg | `avoid <m> ...` | | Plays the cutoffs never stop (Macondo's avoid-prune) |
 | peg | `outcomes` | | Each play's result for every ordering, with its line |
 | peg | `eventuality <tiles>` | | Solve one ordering and explain it |
 
@@ -375,7 +375,9 @@ iteratively from one (`noid`: at once). Parameters:
   that empties the bag can still have; `skiploss`: at its first loss (its
   line then says `cut 1`);
 - `only <move> ...`: solve only these plays; `avoid <move> ...`:
-  plays the cutoffs never stop;
+  plays the cutoffs never stop; `also <move> ...`: plays solved whatever
+  they leave in the bag, never stopped by the cutoffs, and reported
+  whatever `top` says (the move made, in a game being annotated);
 - `movetime <ms>`: stop after this many milliseconds;
 - `top <n>`: write only the best n plays;
 - `outcomes`: each play's result for every ordering, by the tiles in the
@@ -474,8 +476,8 @@ any play solved.
 
 ## Not yet implemented
 
-Parts of SIU 0.3 the engine doesn't answer yet: `firstwin` in
-pre-endgames, the `Model` option and remote evaluation.
+Parts of SIU 0.3 the engine doesn't answer yet: the `Model` option and
+remote evaluation.
 
 ## Debug and test commands
 

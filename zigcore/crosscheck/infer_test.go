@@ -485,7 +485,7 @@ func compareInferSim(t *testing.T, e *Engine, cfg *config.Config, c inferCase, s
 			t.Fatalf("%s (%s): Zig did not sim %s: Go simmed %v, Zig %v", after, cmd, mv, slices.Sorted(maps.Keys(want)), slices.Sorted(maps.Keys(zig)))
 		}
 		if z != w {
-			t.Fatalf("%s (%s): %s: Go %+v, Zig %+v", after, cmd, mv, w, z)
+			t.Fatalf("%s (%s): %s: Go %+v, Zig %+v; Zig said:\n  %s", after, cmd, mv, w, z, strings.Join(lines, "\n  "))
 		}
 	}
 	if zigBest := strings.TrimPrefix(lines[len(lines)-1], "bestmove "); zigBest != best {

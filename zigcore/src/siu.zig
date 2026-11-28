@@ -821,6 +821,8 @@ pub const Engine = struct {
         defer only.deinit(gpa);
         var avoid: std.ArrayList([]const u8) = .empty;
         defer avoid.deinit(gpa);
+        var also: std.ArrayList([]const u8) = .empty;
+        defer also.deinit(gpa);
         var outcomes = false;
         var max_plays: usize = std.math.maxInt(usize);
         var time_ms: u64 = 0;
@@ -853,6 +855,9 @@ pub const Engine = struct {
                 try params.moves(gpa, &only);
             } else if (std.mem.eql(u8, key, "avoid")) {
                 try params.moves(gpa, &avoid);
+            } else if (std.mem.eql(u8, key, "also")) {
+                // Solved whatever they leave, never cut, always reported.
+                try params.moves(gpa, &also);
             } else if (std.mem.eql(u8, key, "eventuality")) {
                 const v = params.it.next() orelse return fail(out, "bad-go", key);
                 var ev: peg.Draw = .{};
@@ -868,6 +873,8 @@ pub const Engine = struct {
         // The search owns these once it starts.
         var started = false;
         defer if (!started) gpa.free(only_moves);
+        // The cutoffs spare `also` moves as they spare `avoid` ones.
+        try avoid.appendSlice(gpa, also.items);
         const avoid_moves = peg.findMoves(gpa, p, avoid.items) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return fail(out, "bad-move", "avoid"),
@@ -885,6 +892,7 @@ pub const Engine = struct {
             .solver = undefined,
             .only = only_moves,
             .avoid = avoid_moves,
+            .num_also = also.items.len,
             .known = undefined,
             .outcomes = outcomes,
             .max_plays = max_plays,
@@ -894,6 +902,7 @@ pub const Engine = struct {
         const num_known = p.racks[1].tiles(&search.known);
         opts.only = search.only;
         opts.avoid_prune = search.avoid;
+        opts.also = search.avoid[search.avoid.len - search.num_also ..];
         opts.known_opp = search.known[0..num_known];
         opts.progress = .{ .ctx = search, .report = PegSearch.report };
         search.solver = peg.Solver.init(gpa, p, &self.zobrist.?, &self.tt, opts) catch |err| switch (err) {
@@ -1982,7 +1991,9 @@ const PegSearch = struct {
     solver: peg.Solver,
     /// The solver's options point into these.
     only: []Move,
+    /// The `avoid` moves, then the `also` ones (the last num_also).
     avoid: []Move,
+    num_also: usize,
     known: [movegen.rack_tile_limit]tiles.MachineLetter,
     outcomes: bool,
     max_plays: usize,
@@ -2127,7 +2138,9 @@ const PegSearch = struct {
         for (s.solver.perms.items) |perm| total += perm.count;
         const status = if (!res.stopped) "done" else if (s.timed_out) "movetime" else "stopped";
         try out.print("info peg status {s} depth {d} endgames {d} time {d} orderings {d}\n", .{ status, res.plies, res.endgames, s.solve_ms, total });
-        for (res.plays[0..@min(s.max_plays, res.plays.len)]) |*r| {
+        const also = s.avoid[s.avoid.len - s.num_also ..];
+        for (res.plays, 0..) |*r, i| {
+            if (i >= s.max_plays and !isAlso(also, &r.move)) continue;
             try out.writeAll("info peg move ");
             try r.move.formatOn(&s.board, s.dist, out);
             if (r.cut) {
@@ -2604,6 +2617,27 @@ test "go peg with a known opponent rack" {
     try testing.expectEqualStrings("info outcome move N3.STEY bag Y win count 1", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("bestmove N3.STEY", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-go maxtiles", TestEngine.nextLine(&lines));
+}
+
+test "go peg also: a play solved whatever it leaves, and reported" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // Two in the bag: with maxtilesleft 0 only plays that empty it are
+    // solved; A(T) plays one tile and leaves one.
+    try t.send("position cgp 1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/ 370/341 0 lex CSW19;");
+    if (t.out.written().len > 0) return error.SkipZigTest;
+    try t.send("go peg depth 1 noid top 1 maxtilesleft 0");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info peg move 1A.A(T) ") == null);
+    t.out.clearRetainingCapacity();
+    try t.send("go peg depth 1 noid top 1 maxtilesleft 0 also 1A.AT");
+    t.engine.waitSearch();
+    var lines = t.lines();
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info peg status done "));
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info peg move "));
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info peg move 1A.A(T) points "));
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "bestmove "));
 }
 
 test "go peg explains an eventuality" {

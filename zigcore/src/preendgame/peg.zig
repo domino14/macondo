@@ -134,6 +134,11 @@ pub const Options = struct {
     /// Plays the cutoffs never stop, and that the tiebreak always solves if
     /// they are tied for first and empty the bag.
     avoid_prune: []const Move = &.{},
+    /// Plays solved whatever they leave in the bag, as well as the plays
+    /// max_tiles_left lets through (an interface's `also`: the move made in
+    /// a game being annotated). Give them in avoid_prune too for the
+    /// cutoffs to spare them.
+    also: []const Move = &.{},
     /// Tiles known to be on the opponent's rack (some or all of it).
     known_opp: []const MachineLetter = &.{},
     /// Solve for this one ordering of the bag only (its tiles in the order
@@ -1100,11 +1105,16 @@ pub const Solver = struct {
     }
 
     /// Plays leaving more than max_tiles_left tiles in the bag aren't
-    /// solved (unless the plays to solve were named).
+    /// solved (unless the plays to solve were named, or the play is one
+    /// of `also`).
     fn skipped(self: *const Solver, p: *const Play) bool {
         const tp = if (p.move.kind == .play) p.move.tiles_played else 0;
         const left = @as(i32, self.num_in_bag) - @as(i32, tp);
-        return self.opts.max_tiles_left >= 0 and left > self.opts.max_tiles_left and self.opts.only.len == 0;
+        if (self.opts.max_tiles_left < 0 or left <= self.opts.max_tiles_left or self.opts.only.len > 0) return false;
+        for (self.opts.also) |*a| {
+            if (sameMove(a, &p.move)) return false;
+        }
+        return true;
     }
 
     const SortCtx = struct {
