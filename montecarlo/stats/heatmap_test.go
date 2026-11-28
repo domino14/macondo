@@ -70,3 +70,14 @@ func TestFamilyDrawStr(t *testing.T) {
 	// full set is spelled out on the variant lines underneath
 	is.Equal(fam("{LET}", "{ETY}", "{LEY}", "{LTY}", "{E?Y}", "{LT?}").drawStr(), "{LET|ETY|...}")
 }
+
+// A tile played through becomes one dot however many bytes or characters it
+// is written with: Ę and Ñ are two bytes, [LL] one Spanish tile.
+func TestNormalizeCountsTiles(t *testing.T) {
+	is := is.New(t)
+	is.Equal(Normalize(" 7F W(E)AK"), "7F W.AK")
+	is.Equal(Normalize(" 8D P(Ę)ZEM"), "8D P.ZEM")
+	is.Equal(Normalize(" 8H LU([LL])U"), "8H LU.U")
+	is.Equal(Normalize(" 8H A(ÑO[CH]E)S"), "8H A....S")
+	is.Equal(Normalize("(exch ĘA)"), "exchange ĘA")
+}
