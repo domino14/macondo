@@ -128,7 +128,8 @@ Commands (from `zigcore/`): `zig build` (engine binary at
 -crosscheck.positions <file>`; sims with `BENCH_MODE=sim` (iterations as the
 second argument), `-bench BenchmarkSim` and `zigcore/bench/magpie_sim.sh`. Move
 generation against MAGPIE's: `zigcore/bench/magpie_movegen.py <positions>
-<lexicon>`.
+<lexicon>`. The SIU conformance harness (needs an open-protocols checkout
+beside this repository): `zigcore/bench/siu_conformance.sh`.
 
 ## Development Notes
 

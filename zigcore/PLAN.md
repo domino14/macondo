@@ -236,27 +236,31 @@ as they land.
       idle threads taking the opponent's replies when there are fewer
       plays and orderings than threads. The endgames' greedy playouts find Go's pick best first,
       and a pre-endgame's endgames share their caches.
-- [ ] **9. What the interfaces read from searches.** The shell, the game
+- [x] **9. What the interfaces read from searches.** The shell, the game
       analyzer, the bot and the ML explainer use more than a search's best
-      move. Each item is small and stays out of the hot loops when unused:
-      - Rollout records: the sim hands each finished rollout (per ply: play,
-        rack, leave, points, bingo; the win; the inferred rack) to an
-        optional callback, and the adapter writes them to a file named in
-        `go sim`, in Go's log format (up to 7,500 a play), which
-        `montecarlo/stats` and the explainer read as they read Go's.
-        Check: on one thread with a fixed seed, the same records as Go's.
-      - Per-ply stats on the `info sim` lines: mean score, its deviation and
-        bingo rate for each ply (Go's `CandidateStats`), already kept.
-      - The sim's candidates given as moves (the shell's play list, the
-        played move in game analysis), not only the best by static equity.
-      - A known opponent rack, whole or in part, in sims (game analysis
-        knows it from the GCG; the bot's `UseOppRacksInAnalysis`).
-      - The endgame's value of a given move as well as the best one (game
-        analysis: the move played), and the best several moves
-        (`endgame -multiple-vars`).
-      - The best several static plays with their equities as a search
-        command (weaker bot levels filter them), not only the `gen` debug
-        list.
+      move. The engine speaks SIU (woogles-io/open-protocols `siu/`, draft
+      0.3, shaped by this step; `SIU.md`), and answers over it, never through
+      files, so that an interface can reach it over a network:
+      - Sim summaries kept as the rollouts go, of a fixed size whatever
+        the sim's length (heat maps, score histograms, lanes, follow-up
+        tables, the opponent's racks), answered after the search by
+        `result` queries. Check: on one thread with a fixed seed, the
+        answers are what Macondo's `montecarlo/stats` reads from the Go
+        sim's rollout log.
+      - Per-ply stats (mean score, its deviation, bingo rate) on the `info
+        sim` lines, and why a sim stopped.
+      - The sim's candidates given as moves (`searchmoves`,
+        `alsosearchmoves`), not only the best by static equity.
+      - Tiles known to be on the opponent's rack (the CGP's opponent
+        field) dealt in sims. Check: Go's sims with a known rack.
+      - The endgame's best several moves (`multipv`) and the value of a
+        given move (`alsosearchmoves`). Check: Go's multiple variations
+        and also-solve move.
+      - The best several static plays (`go gen multipv`); a pre-endgame's
+        orderings and per-tile results (`result outcomes`, `pegtiles`);
+        inference in the background, stopped by `stop` or `movetime`.
+      Check besides: SIU's conformance harness
+      (`bench/siu_conformance.sh`).
 - [ ] **10. Best-move policy.** `go auto` (the elite bot's choice of
       algorithm). Check: identical choices.
 - [ ] **11. WordSmog.** Alpha DAWG, alpha cross-sets, alpha movegen.
