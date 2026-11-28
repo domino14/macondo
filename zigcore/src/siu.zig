@@ -650,11 +650,7 @@ pub const Engine = struct {
                 } else try cands.append(self.gpa, m);
             }
         }
-        if (p.racks[1].num_tiles > 0 and p.unseenBy(0) > movegen.rack_tile_limit) {
-            // Known opponent tiles aren't dealt in sims yet (PLAN step 9):
-            // the sim deals the opponent a whole new rack.
-            try out.writeAll("info string ignored opponent-rack\n");
-        }
+        if (p.racks[1].num_tiles > movegen.rack_tile_limit) return fail(out, "bad-position", "opponent-rack");
         try self.provenance(p, out);
 
         const moves = try cands.toOwnedSlice(self.gpa);
@@ -667,6 +663,10 @@ pub const Engine = struct {
         const sim = try sim_mod.Sim.create(self.gpa, g, game_seed, turn, moves, plies, win_table, threads);
         errdefer sim.destroy();
         if (summarize) try sim.summarizeRollouts();
+        // The tiles known to be on the opponent's rack are dealt to them
+        // every rollout (an inference's read takes their place).
+        var known: [movegen.rack_tile_limit]tiles.MachineLetter = undefined;
+        sim.setKnownOpp(known[0..p.racks[1].tiles(&known)]);
         if (leaves and sim.leavesApply()) {
             // The endgame leaves' searches share the engine's table, kept
             // from sim to sim as Go keeps its.

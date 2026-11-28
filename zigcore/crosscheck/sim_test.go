@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/domino14/word-golib/tilemapping"
+
 	"github.com/domino14/macondo/ai/turnplayer"
 	"github.com/domino14/macondo/automatic"
 	"github.com/domino14/macondo/board"
@@ -336,14 +338,13 @@ func lowBagPositions(t *testing.T, cfg *config.Config, bc boardCase, seed [32]by
 			if bag := g.Bag().TilesRemaining(); bag >= 1 && bag <= 2 {
 				alph := g.Alphabet()
 				me := g.PlayerOnTurn()
-				// Every other position gives the opponent's rack, as a
-				// game's sim knows it, and the others leave it out, as a
-				// CGP of the player's own rack does, its tiles then in the
-				// bag; the sim deals the opponent a new rack each iteration
-				// either way.
-				opp := g.RackFor(1 - me).TilesOn().UserVisible(alph)
-				if len(out)%2 == 1 {
-					opp = ""
+				// Every other position gives three of the opponent's
+				// tiles, known to be on their rack (as from a challenged
+				// phony): the sim deals them those and four from the bag.
+				// The others leave the rack out, its tiles in the bag.
+				opp := ""
+				if tiles := g.RackFor(1 - me).TilesOn(); len(out)%2 == 0 && len(tiles) >= 3 {
+					opp = tilemapping.MachineWord(tiles[:3]).UserVisible(alph)
 				}
 				out = append(out, fmt.Sprintf("%s %s/%s %d/%d %d lex %s; ld %s; bdn %s;",
 					g.Board().ToFEN(alph), g.RackFor(me).TilesOn().UserVisible(alph), opp,
@@ -369,6 +370,8 @@ func lowBagPositions(t *testing.T, cfg *config.Config, bc boardCase, seed [32]by
 func goSim(t *testing.T, cfg *config.Config, cgpStr string, seed [32]byte, c simCase, nplays int) (map[string]simResult, string, string) {
 	t.Helper()
 	g := parseCGP(t, cfg, cgpStr)
+	// The tiles the CGP gives the opponent are known to be on their rack.
+	known := slices.Clone(g.RackFor(1 - g.PlayerOnTurn()).TilesOn())
 	slices.Sort(g.Bag().Tiles())
 	g.SeedBag(seed)
 	p := staticPlayer(t, cfg, g)
@@ -388,6 +391,10 @@ func goSim(t *testing.T, cfg *config.Config, cgpStr string, seed [32]byte, c sim
 	s.SetBAIBagCycle(c.cycle)
 	if err := s.PrepareSim(c.plies, plays); err != nil {
 		t.Fatal(err)
+	}
+	// After PrepareSim, which clears it.
+	if len(known) > 0 {
+		s.SetKnownOppRack(known)
 	}
 	if c.classic {
 		s.SetStoppingCondition(montecarlo.Stop99)

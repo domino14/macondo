@@ -62,10 +62,10 @@ distribution, written `-lex CSW24 -ld english` or in the deprecated form
 leaves none.
 
 The opponent's rack field is the tiles known to be on their rack (`-oru`:
-none are). A pre-endgame solves with them on the opponent's rack; an
-endgame takes the opponent's rack to be whatever is unseen, written or
-not. Sims don't deal known tiles yet: a sim given some says `info string
-ignored opponent-rack` and deals the opponent a whole new rack.
+none are). A sim deals the opponent those tiles and the rest of a rack
+from the bag every rollout (as Macondo's sims with a known opponent rack);
+a pre-endgame solves with them on the opponent's rack; an endgame takes
+the opponent's rack to be whatever is unseen, written or not.
 
 `moves` plays moves on from the CGP: a tile play as `play` does (below), a
 pass, an exchange or a phony as a turn without a score. `rack.<tiles>`, at
@@ -190,7 +190,8 @@ doesn't apply. The rollouts it makes, and so its result, are the same on
 any number of threads. With `cycle 1` (the elite bot's setting) each sample
 is a bag cycle: one shuffle of the unseen tiles, rotated a rack at a time
 so that every unseen tile starts on the opponent's rack once, and the
-sample's reward is the mean of its rollouts. A play the run stopped simming
+sample's reward is the mean of its rollouts (not with known opponent tiles,
+as in Macondo). A play the run stopped simming
 is marked `pruned 1`. The status line says why the sim stopped: `threshold`,
 `cutoff` (the game decided), `sample-limit`, `best-arm-limit`, `iterations`,
 `movetime`, `stop`, or `decided` (the game was over).
@@ -432,8 +433,8 @@ any play solved.
 
 ## Not yet implemented
 
-Parts of SIU 0.3 the engine doesn't answer yet: known opponent tiles in
-sims, `firstwin` in pre-endgames, `stop` during `go infer`, the `Model` option and remote
+Parts of SIU 0.3 the engine doesn't answer yet: `firstwin` in
+pre-endgames, `stop` during `go infer`, the `Model` option and remote
 evaluation.
 
 ## Debug and test commands

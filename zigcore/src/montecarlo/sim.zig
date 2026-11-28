@@ -414,6 +414,11 @@ pub const Sim = struct {
     /// What the opponent kept, read by inference: their rack is dealt as
     /// one of these leaves (drawn by weight) and tiles from the bag.
     posterior: ?Posterior = null,
+    /// Tiles known to be on the opponent's rack (Go's SetKnownOppRack):
+    /// without a posterior, their rack is dealt as these and tiles from
+    /// the bag.
+    known_opp: [game_mod.rack_tile_limit]MachineLetter = undefined,
+    known_opp_len: usize = 0,
     /// Keeps a progress report and a plain run's last merge apart.
     stats_mutex: std.Io.Mutex = .init,
     bai_stop: ?*const std.atomic.Value(bool) = null,
@@ -535,6 +540,18 @@ pub const Sim = struct {
     /// if the position has few enough tiles in the bag; `tt` must be sized.
     pub fn setEndgameLeaves(self: *Sim, leaves: EndgameLeaves) void {
         if (self.leavesApply()) self.leaves = leaves;
+    }
+
+    /// Deals the opponent `known` (at most a rack) and tiles from the bag
+    /// each rollout, rather than a whole new rack. Call before running.
+    pub fn setKnownOpp(self: *Sim, known: []const MachineLetter) void {
+        std.debug.assert(known.len <= game_mod.rack_tile_limit);
+        @memcpy(self.known_opp[0..known.len], known);
+        self.known_opp_len = known.len;
+    }
+
+    fn knownOpp(self: *const Sim) []const MachineLetter {
+        return self.known_opp[0..self.known_opp_len];
     }
 
     /// Has the rollouts summarized (see summary.zig): where they played,
@@ -663,7 +680,7 @@ pub const Sim = struct {
         defer self.bai_runner = null;
         self.bai_stop = opts.stop;
         self.rotations = 1;
-        if (opts.bag_cycle and self.posterior == null) {
+        if (opts.bag_cycle and self.posterior == null and self.known_opp_len == 0) {
             const g = &self.workers[0].start;
             const unseen = g.bag.len + g.pos.racks[1 - self.initial_player].num_tiles;
             if (unseen > game_mod.rack_tile_limit) self.rotations = @intCast((unseen + game_mod.rack_tile_limit - 1) / game_mod.rack_tile_limit);
@@ -709,7 +726,7 @@ pub const Sim = struct {
         for (0..self.rotations) |rotation| {
             var rng: chacha8.Rng = .init(seed);
             // An inferred leave is drawn from the sample's source too.
-            const known: []const MachineLetter = if (self.posterior) |*p| p.draw(&rng) else &.{};
+            const known: []const MachineLetter = if (self.posterior) |*p| p.draw(&rng) else self.knownOpp();
             w.dealSeeded(rng, rotation, known);
             const r = try w.rollout(arm);
             held.rollouts[rotation] = r;
@@ -900,11 +917,12 @@ pub const Worker = struct {
     fn dealOpponent(self: *Worker) void {
         const g = &self.start;
         const opp = 1 - self.sim.initial_player;
-        if (self.sim.posterior) |*p| {
-            // An inferred leave, drawn from the worker's source, and the
-            // rest of the rack (SetRandomRack with known tiles).
+        if (self.sim.posterior != null or self.sim.known_opp_len > 0) {
+            // An inferred leave, drawn from the worker's source, or the
+            // tiles known, and the rest of the rack (SetRandomRack with
+            // known tiles).
             g.rng = self.rng;
-            const known = p.draw(&g.rng);
+            const known = if (self.sim.posterior) |*p| p.draw(&g.rng) else self.sim.knownOpp();
             var extra: [game_mod.rack_tile_limit]MachineLetter = undefined;
             _ = g.setRandomRack(opp, known, &extra) catch unreachable;
             self.rng = g.rng;
