@@ -44,6 +44,8 @@ pub const Error = error{
     MoveNotSupported,
     /// A bingo leaves nothing to infer.
     NoInformation,
+    /// Options.stop was set.
+    Stopped,
 } || Allocator.Error;
 
 pub const Options = struct {
@@ -64,6 +66,9 @@ pub const Options = struct {
     max_enumerated: u32 = 0,
     /// Mini-sims run at once.
     threads: usize = 1,
+    /// Checked before each batch of mini-sims: set, the read ends with
+    /// error.Stopped.
+    stop: ?*const std.atomic.Value(bool) = null,
 };
 
 /// A leave and its posterior weight (relative to the heaviest, 1).
@@ -114,6 +119,17 @@ pub const Result = struct {
 /// CGP lm) with the player on turn holding `p.racks[0]`. `live_seed` and
 /// `live_turn` seed it as the game's seed and turn number seed Macondo's.
 /// The mini-sims run on `io`'s threads (on this one without it).
+/// Whether there is anything to read at `p`: a last move that says
+/// something about the rack, and tiles in the bag.
+pub fn check(p: *const Position) Error!void {
+    const lm = p.last_move orelse return error.NoLastMove;
+    const unseen = p.unseenBy(0);
+    const live_bag = if (p.racks[1].num_tiles > 0) unseen - @as(i32, p.racks[1].num_tiles) else @max(0, unseen - rack_size);
+    if (live_bag <= 0) return error.BagEmpty;
+    if (lm.phony or lm.move.kind == .pass) return error.MoveNotSupported;
+    if (lm.move.tiles_played == rack_size) return error.NoInformation;
+}
+
 pub fn infer(gpa: Allocator, io: ?std.Io, p: *const Position, live_seed: [32]u8, live_turn: u64, win_table: *const sim_mod.WinTable, opts: Options) Error!Result {
     var f: Finder = undefined;
     try f.init(gpa, p, live_seed, live_turn, win_table, opts);
@@ -593,13 +609,10 @@ const Finder = struct {
     draws: std.ArrayList(Draw) = .empty,
 
     fn init(self: *Finder, gpa: Allocator, p: *const Position, live_seed: [32]u8, live_turn: u64, win_table: *const sim_mod.WinTable, opts: Options) Error!void {
-        const lm = p.last_move orelse return error.NoLastMove;
+        try check(p);
+        const lm = p.last_move.?;
         const unseen = p.unseenBy(0);
         const live_bag = if (p.racks[1].num_tiles > 0) unseen - @as(i32, p.racks[1].num_tiles) else @max(0, unseen - rack_size);
-        if (live_bag <= 0) return error.BagEmpty;
-        if (lm.phony or lm.move.kind == .pass) return error.MoveNotSupported;
-        if (lm.move.tiles_played == rack_size) return error.NoInformation;
-
         const before = p.beforeLastMove().?;
         var target = lm.move;
         target.score = lm.score;
@@ -791,7 +804,10 @@ const Finder = struct {
     }
 
     /// Runs the jobs' mini-sims, on the io's threads when there are several.
-    fn measureAll(self: *Finder, jobs: []Job) Allocator.Error!void {
+    fn measureAll(self: *Finder, jobs: []Job) Error!void {
+        if (self.opts.stop) |st| {
+            if (st.load(.monotonic)) return error.Stopped;
+        }
         self.sims += jobs.len;
         const threads = @min(self.opts.threads, jobs.len);
         const io = self.io orelse {

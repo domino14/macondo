@@ -949,6 +949,7 @@ pub const Engine = struct {
         var seed: u64 = 1;
         var trace = false;
         var multipv: usize = default_infer_leaves;
+        var time_ms: u64 = 0;
         while (params.it.next()) |key| {
             if (std.mem.eql(u8, key, "tau") or std.mem.eql(u8, key, "taucap")) {
                 const v = params.it.next() orelse return fail(out, "bad-go", key);
@@ -971,48 +972,38 @@ pub const Engine = struct {
                 trace = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
             } else if (std.mem.eql(u8, key, "multipv")) {
                 multipv = try params.int(usize, 1, std.math.maxInt(usize)) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "movetime")) {
+                time_ms = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "infinite")) {
+                // A read ends when done, or at stop.
             } else if (std.mem.eql(u8, key, "threads")) {
                 opts.threads = try params.int(usize, 1, threads_max) orelse return fail(out, "bad-go", key);
             } else if (!try params.ignore(key, out)) return fail(out, "bad-go", key);
         }
         const win_table = self.store.winTable(self.options.data_path) catch |err| return self.dataError(err, out);
-        var res = infer_mod.infer(self.gpa, self.io, p, game_mod.deriveSeed(seed, 0), positionTurn(p), win_table, opts) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => {
-                try out.writeAll("info string error cannot-infer ");
-                try writeKebab(out, @errorName(err));
-                return out.writeAll("\n");
-            },
+        // Nothing to read: refused, before the search starts.
+        infer_mod.check(p) catch |err| {
+            try out.writeAll("info string error cannot-infer ");
+            try writeKebab(out, @errorName(err));
+            return out.writeAll("\n");
         };
-        defer res.deinit(self.gpa);
         try self.provenance(p, out);
-        if (trace) {
-            for (res.draws) |*d| {
-                try out.print("info infer draw round {d} leave ", .{d.round});
-                try writeLetters(d.leave.slice(), p.dist, out);
-                try out.print(" likelihood {d}\n", .{d.likelihood});
-            }
-        }
-        try writeInferSummary(&res, out);
-        var total: f64 = 0;
-        for (res.leaves) |*l| total += l.weight;
-        // The most likely first (equal weights in Macondo's order), as many
-        // as `multipv` asks for.
-        const order = try self.gpa.alloc(u32, res.leaves.len);
-        defer self.gpa.free(order);
-        for (order, 0..) |*o, i| o.* = @intCast(i);
-        std.mem.sort(u32, order, res.leaves, struct {
-            fn before(leaves: []const infer_mod.Leave, a: u32, b: u32) bool {
-                return leaves[a].weight > leaves[b].weight;
-            }
-        }.before);
-        for (order[0..@min(multipv, order.len)]) |i| {
-            const l = &res.leaves[i];
-            try out.writeAll("info infer leave ");
-            try writeLetters(l.slice(), p.dist, out);
-            try out.print(" prob {d} weight {d}\n", .{ if (total > 0) l.weight / total else 0, l.weight });
-        }
-        try out.writeAll("bestmove none\n");
+        const search = try self.gpa.create(InferSearch);
+        search.* = .{
+            .engine = self,
+            .dist = p.dist,
+            .pos = p.*,
+            .seed = game_mod.deriveSeed(seed, 0),
+            .turn = positionTurn(p),
+            .win_table = win_table,
+            .opts = opts,
+            .trace = trace,
+            .multipv = multipv,
+            .time_ms = time_ms,
+            .started = std.Io.Clock.Timestamp.now(self.io, .awake),
+        };
+        search.opts.stop = &search.bg.stop;
+        self.startSearch(&search.bg, InferSearch.runBg);
     }
 
     fn writeInferSummary(res: *const infer_mod.Result, out: *Writer) Writer.Error!void {
@@ -1429,7 +1420,7 @@ const Background = struct {
     destroy: *const fn (*Background) void,
     kind: Kind,
 
-    const Kind = enum { sim, endgame, peg };
+    const Kind = enum { sim, endgame, peg, infer };
 };
 
 /// A sim running in the background: it owns its game, moves and sim.
@@ -1528,7 +1519,9 @@ const Search = struct {
     fn infer(s: *Search, r: *Reading) void {
         const e = s.engine;
         var line: [160]u8 = undefined;
-        const res = infer_mod.infer(e.gpa, e.io, r.pos, r.seed, r.turn, r.win_table, r.opts) catch |err| {
+        var opts = r.opts;
+        opts.stop = &s.bg.stop;
+        const res = infer_mod.infer(e.gpa, e.io, r.pos, r.seed, r.turn, r.win_table, opts) catch |err| {
             if (err == error.OutOfMemory) {
                 s.err = err;
                 return;
@@ -1630,6 +1623,116 @@ const Search = struct {
         out.writeAll("bestmove ") catch return;
         if (order.len > 0) order[0].move.formatOn(&s.board, s.dist, out) catch return else out.writeAll("pass") catch return;
         out.writeAll("\n") catch {};
+    }
+};
+
+/// `go infer` running in the background, stopped by `stop` or after
+/// `time_ms` (between batches of mini-sims).
+const InferSearch = struct {
+    bg: Background = .{ .destroy = destroyBg, .kind = .infer },
+    engine: *Engine,
+    dist: *const tiles.LetterDistribution,
+    /// The position read (the inference reads it as it goes).
+    pos: Position,
+    seed: [32]u8,
+    turn: u64,
+    win_table: *const sim_mod.WinTable,
+    opts: infer_mod.Options,
+    trace: bool,
+    multipv: usize,
+    time_ms: u64,
+    started: std.Io.Clock.Timestamp,
+    timed_out: bool = false,
+    computed: std.Io.Event = .unset,
+    result: ?infer_mod.Result = null,
+    err: ?anyerror = null,
+
+    fn destroyBg(bg: *Background) void {
+        const s: *InferSearch = @alignCast(@fieldParentPtr("bg", bg));
+        const gpa = s.engine.gpa;
+        if (s.result) |*r| r.deinit(gpa);
+        gpa.destroy(s);
+    }
+
+    fn runBg(bg: *Background) void {
+        const s: *InferSearch = @alignCast(@fieldParentPtr("bg", bg));
+        const io = s.engine.io;
+        var computing = io.concurrent(compute, .{s}) catch null;
+        if (computing == null) compute(s);
+        while (!s.computed.isSet()) {
+            var timeout: std.Io.Timeout = .none;
+            if (s.time_ms > 0) {
+                const left = @as(i64, @intCast(s.time_ms)) - s.started.durationTo(std.Io.Clock.Timestamp.now(io, .awake)).raw.toMilliseconds();
+                if (left <= 0) {
+                    if (!s.bg.stop.load(.monotonic)) s.timed_out = true;
+                    s.bg.stop.store(true, .monotonic);
+                } else timeout = .{ .duration = .{ .raw = .fromMilliseconds(left), .clock = .awake } };
+            }
+            if (s.bg.stop.load(.monotonic)) break;
+            s.computed.waitTimeout(io, timeout) catch {};
+        }
+        if (computing) |*f| f.await(io);
+        s.writeResult();
+    }
+
+    fn compute(s: *InferSearch) void {
+        defer s.computed.set(s.engine.io);
+        s.result = infer_mod.infer(s.engine.gpa, s.engine.io, &s.pos, s.seed, s.turn, s.win_table, s.opts) catch |err| {
+            s.err = err;
+            return;
+        };
+    }
+
+    fn writeResult(s: *InferSearch) void {
+        const e = s.engine;
+        e.out_mutex.lockUncancelable(e.io);
+        defer e.out_mutex.unlock(e.io);
+        defer s.bg.done.store(true, .release);
+        const out = e.out;
+        defer out.flush() catch {};
+        s.write(out) catch {};
+    }
+
+    fn write(s: *InferSearch, out: *Writer) Writer.Error!void {
+        const res = if (s.result) |*r| r else {
+            if (s.err.? == error.Stopped) {
+                try out.print("info infer status {s}\n", .{if (s.timed_out) "movetime" else "stopped"});
+            } else {
+                try out.writeAll("info string error infer-failed ");
+                try writeKebab(out, @errorName(s.err.?));
+                try out.writeAll("\n");
+            }
+            return out.writeAll("bestmove none\n");
+        };
+        if (s.trace) {
+            for (res.draws) |*d| {
+                try out.print("info infer draw round {d} leave ", .{d.round});
+                try writeLetters(d.leave.slice(), s.dist, out);
+                try out.print(" likelihood {d}\n", .{d.likelihood});
+            }
+        }
+        try Engine.writeInferSummary(res, out);
+        var total: f64 = 0;
+        for (res.leaves) |*l| total += l.weight;
+        // The most likely first (equal weights in Macondo's order), as many
+        // as `multipv` asks for.
+        var order_buf: std.ArrayList(u32) = .empty;
+        defer order_buf.deinit(s.engine.gpa);
+        order_buf.resize(s.engine.gpa, res.leaves.len) catch return out.writeAll("info string error out-of-memory\nbestmove none\n");
+        const order = order_buf.items;
+        for (order, 0..) |*o, i| o.* = @intCast(i);
+        std.mem.sort(u32, order, res.leaves, struct {
+            fn before(leaves: []const infer_mod.Leave, a: u32, b: u32) bool {
+                return leaves[a].weight > leaves[b].weight;
+            }
+        }.before);
+        for (order[0..@min(s.multipv, order.len)]) |i| {
+            const l = &res.leaves[i];
+            try out.writeAll("info infer leave ");
+            try writeLetters(l.slice(), s.dist, out);
+            try out.print(" prob {d} weight {d}\n", .{ if (total > 0) l.weight / total else 0, l.weight });
+        }
+        try out.writeAll("bestmove none\n");
     }
 };
 
@@ -2553,4 +2656,39 @@ test "result queries after a sim and a pre-endgame" {
     try testing.expectEqual(3, by_tile);
     try testing.expectEqualStrings("resultok", l);
     try testing.expectEqualStrings("info string error no-result", TestEngine.nextLine(&lines));
+}
+
+test "go infer runs in the background: a read, stop and movetime" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // The opponent opened with ZA: what did they keep?
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 -lex NWL20 moves 8H.ZA");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    try t.send("go infer budget 20 multipv 3");
+    t.engine.waitSearch();
+    var lines = t.lines();
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info infer summary leaves "));
+    for (0..3) |_| try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info infer leave "));
+    try testing.expectEqualStrings("bestmove none", TestEngine.nextLine(&lines));
+
+    // The whole budget takes seconds: stop, and a time limit, end it.
+    t.out.clearRetainingCapacity();
+    try t.send("go infer");
+    try testing.expect(t.engine.search != null);
+    try t.send("isready");
+    try t.send("stop");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "readyok\n") != null);
+    try testing.expect(std.mem.endsWith(u8, t.out.written(), "info infer status stopped\nbestmove none\n"));
+    t.out.clearRetainingCapacity();
+    try t.send("go infer movetime 100");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.endsWith(u8, t.out.written(), "info infer status movetime\nbestmove none\n"));
+
+    // Nothing to read: refused.
+    t.out.clearRetainingCapacity();
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AEINRST/ 0/0 0 -lex NWL20");
+    try t.send("go infer");
+    try testing.expectEqualStrings("info string error cannot-infer no-last-move\n", t.out.written());
 }

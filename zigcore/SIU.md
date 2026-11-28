@@ -108,7 +108,7 @@ tiles unmarked (`8G.SCATTER`) or as dots (`8G.S...TER`), and `exch.ABC`.
 
 ## Searching
 
-Every `go` but `go gen` and `go infer` runs in the background. While a
+Every `go` but `go gen` runs in the background. While a
 search runs the engine takes `stop`, `isready` and `quit`; any other
 command gets `info string error busy`. A go that starts writes its
 provenance line first and ends with exactly one `bestmove`; a go that is
@@ -208,7 +208,7 @@ number goes into Macondo's.
 
 ### go infer
 
-`go infer [budget <n>] [seed <n>] [multipv <n>]` reads what the opponent kept after the
+`go infer [budget <n>] [seed <n>] [multipv <n>] [movetime <ms>]` reads what the opponent kept after the
 position's last move, as Macondo's rangefinder does for its elite bot: for
 a candidate leave, a mini-sim of the position before the move (the
 opponent's ten best plays by static equity, and the one they made, 2 plies,
@@ -239,9 +239,11 @@ order), `multipv` of them (default 100), then `bestmove none`; with `trace
 < bestmove none
 ```
 
-`go infer` answers before the engine reads the next command. A position
-without a last move, or whose last move was a pass, a phony or a bingo, or
-with an empty bag, gets `info string error cannot-infer` and the reason.
+`stop` or `movetime` ends a read between batches of mini-sims, without a
+result: `info infer status stopped` (or `movetime`), then `bestmove none`.
+A position without a last move, or whose last move was a pass, a phony or
+a bingo, or with an empty bag, gets `info string error cannot-infer` and
+the reason, and no `bestmove`.
 
 ### go endgame
 
@@ -434,8 +436,7 @@ any play solved.
 ## Not yet implemented
 
 Parts of SIU 0.3 the engine doesn't answer yet: `firstwin` in
-pre-endgames, `stop` during `go infer`, the `Model` option and remote
-evaluation.
+pre-endgames, the `Model` option and remote evaluation.
 
 ## Debug and test commands
 
