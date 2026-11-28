@@ -488,8 +488,12 @@ pub const Engine = struct {
     /// leave value, and the opening, pre-endgame and endgame adjustments).
     fn goGen(self: *Engine, p: *const Position, params: *Params, out: *Writer) Error!void {
         var top: usize = 1;
+        var also: std.ArrayList([]const u8) = .empty;
+        defer also.deinit(self.gpa);
         while (params.it.next()) |key| {
-            if (std.mem.eql(u8, key, "top")) {
+            if (std.mem.eql(u8, key, "also")) {
+                try params.moves(self.gpa, &also);
+            } else if (std.mem.eql(u8, key, "top")) {
                 top = try params.int(usize, 1, 100_000) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "movetime") or std.mem.eql(u8, key, "threads")) {
                 // Answered at once, on one thread.
@@ -499,7 +503,7 @@ pub const Engine = struct {
         var rack = p.racks[0];
         if (rack.num_tiles > movegen.rack_tile_limit) return fail(out, "rack-too-big", "");
         try self.provenance(p, out);
-        if (top == 1) {
+        if (top == 1 and also.items.len == 0) {
             var gen = movegen.Generator.init(self.gpa, @constCast(&p.board), p.lexicon.kwg, p.dist);
             defer gen.deinit();
             gen.word_map = p.word_map;
@@ -515,7 +519,12 @@ pub const Engine = struct {
         }
         const ranked = try rankedMoves(self.gpa, p);
         defer self.gpa.free(ranked);
-        for (ranked[0..@min(top, ranked.len)]) |*r| try writeGenLine(p, &r.m, r.eq, out);
+        var given: std.ArrayList(Move) = .empty;
+        defer given.deinit(self.gpa);
+        for (also.items) |text| try given.append(self.gpa, findMove(p, ranked, text) orelse return fail(out, "bad-move", text));
+        for (ranked, 0..) |*r, i| {
+            if (i < top or isAlso(given.items, &r.m)) try writeGenLine(p, &r.m, r.eq, out);
+        }
         try out.writeAll("bestmove ");
         if (ranked.len > 0) try ranked[0].m.formatOn(&p.board, p.dist, out) else try out.writeAll("pass");
         try out.writeAll("\n");
@@ -684,8 +693,12 @@ pub const Engine = struct {
             reading = .{ .pos = copy, .seed = game_seed, .turn = turn, .opts = .{ .budget = infer_budget, .threads = threads }, .win_table = win_table };
         }
         errdefer if (reading) |r| self.gpa.destroy(r.pos);
-        const snaps = try self.gpa.alloc(sim_mod.Sim.Snapshot, @min(top, moves.len));
+        const snaps = try self.gpa.alloc(sim_mod.Sim.Snapshot, moves.len);
         errdefer self.gpa.free(snaps);
+        // The moves given with `also`, reported whether or not in the top.
+        const also_moves = try self.gpa.alloc(Move, also.items.len);
+        errdefer self.gpa.free(also_moves);
+        for (also.items, also_moves) |text, *m| m.* = findMove(p, ranked, text).?;
         const search = try self.gpa.create(Search);
         search.* = .{
             .engine = self,
@@ -694,6 +707,7 @@ pub const Engine = struct {
             .rack = p.racks[0],
             .top = top,
             .snaps = snaps,
+            .also = also_moves,
             .game = g,
             .moves = moves,
             .sim = sim,
@@ -1449,6 +1463,8 @@ const Search = struct {
     /// progress report copies them.
     top: usize,
     snaps: []sim_mod.Sim.Snapshot,
+    /// The moves `also` gave: reported even outside the top.
+    also: []Move,
     moves: []Move,
     sim: *sim_mod.Sim,
     bai: ?sim_mod.BaiOptions,
@@ -1493,6 +1509,7 @@ const Search = struct {
     fn destroy(s: *Search) void {
         const gpa = s.engine.gpa;
         gpa.free(s.snaps);
+        gpa.free(s.also);
         if (s.summary) |*sm| sm.deinit();
         s.sim.destroy();
         if (s.reading) |*r| {
@@ -1604,8 +1621,11 @@ const Search = struct {
             m.formatOn(&s.board, s.dist, out) catch return;
         }
         out.writeAll("\n") catch return;
-        // The best `top` candidates as they stand.
-        for (s.snaps[0..@min(s.snaps.len, order.len)]) |*sn| writeSimLine(sn, &s.rack, &s.board, s.dist, out) catch return;
+        // The best `top` candidates as they stand, and any given with
+        // `also` outside them.
+        for (s.snaps[0..@min(s.snaps.len, order.len)], 0..) |*sn, i| {
+            if (i < s.top or isAlso(s.also, &sn.move)) writeSimLine(sn, &s.rack, &s.board, s.dist, out) catch return;
+        }
         out.flush() catch {};
     }
 
@@ -1641,7 +1661,9 @@ const Search = struct {
         for (order) |play| iters += play.stats.win.n;
         if (s.bai_result) |res| iters = res.samples;
         out.print("info sim status {s} iters {d}\n", .{ s.status(), iters }) catch return;
-        for (order[0..@min(s.top, order.len)]) |play| writeSimLine(&.of(play), &s.rack, &s.board, s.dist, out) catch return;
+        for (order, 0..) |play, i| {
+            if (i < s.top or isAlso(s.also, &play.move)) writeSimLine(&.of(play), &s.rack, &s.board, s.dist, out) catch return;
+        }
         out.writeAll("bestmove ") catch return;
         if (order.len > 0) order[0].move.formatOn(&s.board, s.dist, out) catch return else out.writeAll("pass") catch return;
         out.writeAll("\n") catch {};
@@ -2181,6 +2203,13 @@ pub fn rankedMoves(gpa: Allocator, p: *const Position) Allocator.Error![]Ranked 
     return ranked;
 }
 
+fn isAlso(also: []const Move, m: *const Move) bool {
+    for (also) |*a| {
+        if (peg.sameMove(a, m)) return true;
+    }
+    return false;
+}
+
 /// The move `text` (SIU notation, through tiles marked or not) among the
 /// player on turn's moves, or null.
 fn findMove(p: *const Position, ranked: []const Ranked, text: []const u8) ?Move {
@@ -2359,6 +2388,7 @@ test "go gen, top and gen with equities" {
     try t.send("go gen");
     try t.send("go gen top 3 movetime 10 bogus 1");
     try t.send("go gen top 3 depth 4");
+    try t.send("go gen also 8D.FERAL");
     try t.send("gen");
     var lines = t.lines();
     try testing.expectEqualStrings("info string error no-position", TestEngine.nextLine(&lines));
@@ -2369,6 +2399,10 @@ test "go gen, top and gen with equities" {
     try testing.expectEqualStrings("info string ignored depth", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info gen move 8D.FARLE score 24 eq 24 leave -", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info gen move 8D.FLARE score 24 eq 24 leave -", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info gen move 8D.FERAL score 24 eq 23.3 leave -", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("bestmove 8D.FARLE", TestEngine.nextLine(&lines));
+    // The best, and the move given, though third.
+    try testing.expectEqualStrings("info gen move 8D.FARLE score 24 eq 24 leave -", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info gen move 8D.FERAL score 24 eq 23.3 leave -", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("bestmove 8D.FARLE", TestEngine.nextLine(&lines));
     // gen: best first, FARLE before FLARE on the tiebreak (same score,
@@ -2458,6 +2492,24 @@ test "go sim runs in the background" {
         }
         try testing.expectEqual(2, final);
         try testing.expect(live >= 2 and live % 2 == 0);
+    }
+    // A move given with `also` is reported though outside the top.
+    t.out.clearRetainingCapacity();
+    try t.send("go sim depth 1 candidates 5 top 1 iterations 20 also ex.BEIMOQS");
+    t.engine.waitSearch();
+    {
+        var it = t.lines();
+        var final: usize = 0;
+        var saw_also = false;
+        var after_status = false;
+        while (it.next()) |l| {
+            if (std.mem.startsWith(u8, l, "info sim status ")) after_status = true;
+            if (!after_status or !std.mem.startsWith(u8, l, "info sim move ")) continue;
+            final += 1;
+            if (std.mem.startsWith(u8, l, "info sim move ex.BEIMOQS ")) saw_also = true;
+        }
+        try testing.expectEqual(2, final);
+        try testing.expect(saw_also);
     }
 
     // An iteration cap, then a time limit, end it by themselves; a move

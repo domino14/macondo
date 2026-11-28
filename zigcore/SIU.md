@@ -126,6 +126,34 @@ A parameter of the spec a mode doesn't use gets `info string ignored
 > stop
 ```
 
+### This engine's own parameters
+
+SIU lets an engine add parameters to a mode; these are this engine's (the
+spec's own, such as `depth`, `top`, `only`, `also`, `movetime`, are
+described with each mode below).
+
+| Mode | Parameter | Default | Meaning |
+| --- | --- | --- | --- |
+| sim | `cap <n>` | 1000 | Best-arm runs: stop once the sim has spent n rollouts per candidate |
+| sim | `bestcap <n>` | 10000 | Best-arm runs: stop once the leader has n rollouts (0: no limit) |
+| sim | `cycle 0\|1` | 0 | Best-arm runs: each sample a bag cycle (every unseen tile on the opponent's rack once), the elite bot's setting |
+| sim | `leaves 0\|1` | 1 | With two tiles or fewer in the bag, search the endgames rollouts reach rather than play them out |
+| sim | `inferbudget <n>` | | Read the opponent's leave first with n mini-sims (`useinference`: the default budget, 200) |
+| sim | `summaries 0\|1` | 1 | Keep the summaries `result` queries read (about 1.5% of the sim's time) |
+| infer | `budget <n>` | 200 | Mini-sims in all |
+| infer | `tau <x>`, `taucap <x>` | by bag, 0.1 | The softmax temperature, and its cap |
+| infer | `iterations <n>`, `plays <n>`, `plies <n>`, `rounds <n>` | 200, 10, 2, 6 | A mini-sim's iterations, plays and plies; refinement rounds |
+| infer | `trace 0\|1` | 0 | Each mini-sim's leave and likelihood first |
+| endgame | `noid`, `noheur`, `nolists`, `alldepths` | | No iterative deepening; no greedy playout at the horizon; no incremental move lists; every depth, not every other |
+| endgame | `noforcedpass`, `nosureout`, `noprecisepure` | | Searches as Macondo's does (see below) |
+| endgame | `goorder`, `magpieorder`, `goplayout`, `gooutreply`, `nofirstreply`, `nolazyorder`, `nocap`, `noaspiration`, `abdada`, `pvsplit`, `checklists`, ... | | For the cross-checks: Macondo's move ordering and playout, MAGPIE's, the parallel searches, self-checks (`endgameFlag` in `src/siu.zig`) |
+| peg | `maxtilesleft <n>` | 1 | Only plays leaving at most n tiles in the bag (-1: all) |
+| peg | `nested <n>` | 1 | Levels of our turns with tiles in the bag that are solved (-1: all) |
+| peg | `notiebreak`, `cutoff`, `skiploss`, `noid` | | No spread tiebreak; stop a play that can't be best; stop at its first loss; no iterative deepening |
+| peg | `avoid <m> ...` | | Plays the cutoffs never stop |
+| peg | `outcomes` | | Each play's result for every ordering, with its line |
+| peg | `eventuality <tiles>` | | Solve one ordering and explain it |
+
 The auto mode is the engine's stand-in until it plays the elite bot's
 policy: it says `info string mode endgame` or `info string mode sim`, then
 searches as that mode does with the parameters given.
@@ -157,8 +185,9 @@ numbers as Macondo's single-threaded sim of the same position with that
 seed (on several, the same numbers in distribution). About once a second it
 writes a progress line and the best `top` plays as they stand (default
 all); it ends with a status line, the best `top` plays, best first by win
-probability (then equity), and `bestmove`. A best-arm run ranks the plays
-it stopped simming last, so a small `top` shows the contenders:
+probability (then equity), and `bestmove`. A best-arm run spends its
+rollouts on its leaders, so a small `top` shows the contenders; moves given
+with `also` are reported in every set, wherever they rank:
 
 ```
 > go sim depth 2 candidates 20 stopcondition 99 top 3
@@ -200,8 +229,9 @@ any number of threads. With `cycle 1` (the elite bot's setting) each sample
 is a bag cycle: one shuffle of the unseen tiles, rotated a rack at a time
 so that every unseen tile starts on the opponent's rack once, and the
 sample's reward is the mean of its rollouts (not with known opponent tiles,
-as in Macondo). A play the run stopped simming
-is marked `pruned 1`. The status line says why the sim stopped: `threshold`,
+as in Macondo). A best-arm run drops no play: the ones behind get fewer
+rollouts. (`pruned 1` marks a play Macondo's classic rule dropped, in the
+inference's mini-sims and `minisim`.) The status line says why the sim stopped: `threshold`,
 `cutoff` (the game decided), `sample-limit`, `best-arm-limit`, `iterations`,
 `movetime`, `stop`, or `decided` (the game was over).
 
