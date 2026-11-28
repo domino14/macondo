@@ -132,7 +132,7 @@ searches as that mode does with the parameters given.
 
 ### go gen
 
-`go gen [multipv <n>]` answers at once with the best `n` moves (default 1)
+`go gen [top <n>]` answers at once with the best `n` moves (default 1)
 by static equity (score, leave value, and the opening, pre-endgame and
 endgame adjustments):
 
@@ -208,7 +208,7 @@ number goes into Macondo's.
 
 ### go infer
 
-`go infer [budget <n>] [seed <n>] [multipv <n>] [movetime <ms>]` reads what the opponent kept after the
+`go infer [budget <n>] [seed <n>] [top <n>] [movetime <ms>]` reads what the opponent kept after the
 position's last move, as Macondo's rangefinder does for its elite bot: for
 a candidate leave, a mini-sim of the position before the move (the
 opponent's ten best plays by static equity, and the one they made, 2 plies,
@@ -229,7 +229,7 @@ elite bot's); `iterations`, `plays`, `plies` and `rounds` shape the
 mini-sims and the refinement. It ends with a summary, the leaves the
 opponent could have kept with their probabilities and their weights
 relative to the heaviest, most likely first (equal weights in Macondo's
-order), `multipv` of them (default 100), then `bestmove none`; with `trace
+order), `top` of them (default 100), then `bestmove none`; with `trace
 1`, each mini-sim's leave and likelihood come first, in the order measured:
 
 ```
@@ -247,7 +247,7 @@ the reason, and no `bestmove`.
 
 ### go endgame
 
-`go endgame [depth <n>] [movetime <ms>] [infinite] [firstwin] [multipv
+`go endgame [depth <n>] [movetime <ms>] [infinite] [firstwin] [top
 <n>] [searchmoves <m> ...] [alsosearchmoves <m> ...]` solves the
 endgame (the bag empty) on the `Threads` option's threads, deepening
 iteratively to `depth` plies (default: as deep as a line can go, which the
@@ -267,19 +267,19 @@ the search's moves end and its estimate of how the game finishes begins:
 < bestmove 7I.Z(E)K
 ```
 
-With `multipv <n>` it also finds the next best moves, each in a solve of
+With `top <n>` it also finds the next best moves, each in a solve of
 its own that leaves out the moves found (as Macondo's `-multiple-vars`),
 and with `alsosearchmoves` the value of each move given (Macondo's
 `-also-solve-var`); `searchmoves` restricts the search to the moves given.
 The lines found then come, numbered, before `bestmove`:
 
 ```
-> go endgame depth 4 multipv 3 alsosearchmoves pass
+> go endgame depth 4 top 3 alsosearchmoves pass
 < ... (the best move's lines as it deepens)
-< info endgame multipv 1 depth 4 move 7I.Z(E)K spread -14 exact 0 nodes 411732 time 7475 pv 7I.Z(E)K 8K.IN(V)AR 4J.(F)IL(S) E10.UsE
-< info endgame multipv 2 depth 4 move B13.T(I)Z spread -22 exact 0 nodes 2156978 time 7475 pv B13.T(I)Z 8J.sUA(V)ER N8.(E)LK 10H.I(N)N
-< info endgame multipv 3 depth 4 move 4J.(F)IL(S) spread -26 exact 0 nodes 20274 time 7475 pv 4J.(F)IL(S) 8K.RI(V)EN B13.T(I)Z M11.sAU
-< info endgame multipv 4 depth 4 move pass spread -47 exact 0 nodes 696321 time 7475 pv pass 8J.REN(V)oI K11.(T)IZ 4M.(S)AU
+< info endgame rank 1 depth 4 move 7I.Z(E)K spread -14 exact 0 nodes 411732 time 7475 pv 7I.Z(E)K 8K.IN(V)AR 4J.(F)IL(S) E10.UsE
+< info endgame rank 2 depth 4 move B13.T(I)Z spread -22 exact 0 nodes 2156978 time 7475 pv B13.T(I)Z 8J.sUA(V)ER N8.(E)LK 10H.I(N)N
+< info endgame rank 3 depth 4 move 4J.(F)IL(S) spread -26 exact 0 nodes 20274 time 7475 pv 4J.(F)IL(S) 8K.RI(V)EN B13.T(I)Z M11.sAU
+< info endgame rank 4 depth 4 move pass spread -47 exact 0 nodes 696321 time 7475 pv pass 8J.REN(V)oI K11.(T)IZ 4M.(S)AU
 < bestmove 7I.Z(E)K
 ```
 
@@ -338,7 +338,7 @@ iteratively from one (`noid`: at once). Parameters:
 - `searchmoves <move> ...`: solve only these plays; `avoid <move> ...`:
   plays the cutoffs never stop;
 - `movetime <ms>`: stop after this many milliseconds;
-- `multipv <n>`: write only the best n plays;
+- `top <n>`: write only the best n plays;
 - `outcomes`: each play's result for every ordering, by the tiles in the
   bag in the order they are drawn (as `result outcomes` gives it);
 - `eventuality <tiles>`: solve for this one ordering of the bag (all its
@@ -360,7 +360,7 @@ points and its orderings won, drawn and lost, and `bestmove`:
 
 ```
 > position cgp 15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/AACEISU 356/378 0 -lex NWL20
-> go peg outcomes multipv 1
+> go peg outcomes top 1
 < info string provenance engine=MacondoZig/0.1.0 leaves=NWL20 winpct=default lexicon=NWL20
 < info peg depth 1 endgames 624 time 99 best N3.STYE points 1
 < info peg depth 2 endgames 1253 time 543 best N3.STEY points 1

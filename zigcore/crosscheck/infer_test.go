@@ -154,7 +154,7 @@ func compareInfer(t *testing.T, e *Engine, cfg *config.Config, c inferCase, seed
 		t.Fatal(err)
 	}
 	zigStart := time.Now()
-	lines, err := e.Command(fmt.Sprintf("go infer budget %d seed %d trace 1 multipv 100000000", budget, seed), "bestmove")
+	lines, err := e.Command(fmt.Sprintf("go infer budget %d seed %d trace 1 top 100000000", budget, seed), "bestmove")
 	if err != nil {
 		t.Fatalf("%s: %v", after, err)
 	}

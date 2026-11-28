@@ -484,13 +484,13 @@ pub const Engine = struct {
         });
     }
 
-    /// `go gen [multipv <n>]`: the best moves by static equity (score,
+    /// `go gen [top <n>]`: the best moves by static equity (score,
     /// leave value, and the opening, pre-endgame and endgame adjustments).
     fn goGen(self: *Engine, p: *const Position, params: *Params, out: *Writer) Error!void {
-        var multipv: usize = 1;
+        var top: usize = 1;
         while (params.it.next()) |key| {
-            if (std.mem.eql(u8, key, "multipv")) {
-                multipv = try params.int(usize, 1, 100_000) orelse return fail(out, "bad-go", key);
+            if (std.mem.eql(u8, key, "top")) {
+                top = try params.int(usize, 1, 100_000) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "movetime") or std.mem.eql(u8, key, "threads")) {
                 // Answered at once, on one thread.
                 _ = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
@@ -499,7 +499,7 @@ pub const Engine = struct {
         var rack = p.racks[0];
         if (rack.num_tiles > movegen.rack_tile_limit) return fail(out, "rack-too-big", "");
         try self.provenance(p, out);
-        if (multipv == 1) {
+        if (top == 1) {
             var gen = movegen.Generator.init(self.gpa, @constCast(&p.board), p.lexicon.kwg, p.dist);
             defer gen.deinit();
             gen.word_map = p.word_map;
@@ -515,7 +515,7 @@ pub const Engine = struct {
         }
         const ranked = try rankedMoves(self.gpa, p);
         defer self.gpa.free(ranked);
-        for (ranked[0..@min(multipv, ranked.len)]) |*r| try writeGenLine(p, &r.m, r.eq, out);
+        for (ranked[0..@min(top, ranked.len)]) |*r| try writeGenLine(p, &r.m, r.eq, out);
         try out.writeAll("bestmove ");
         if (ranked.len > 0) try ranked[0].m.formatOn(&p.board, p.dist, out) else try out.writeAll("pass");
         try out.writeAll("\n");
@@ -718,7 +718,7 @@ pub const Engine = struct {
     fn goEndgame(self: *Engine, p: *const Position, params: *Params, out: *Writer) Error!void {
         var plies: u32 = endgame.max_variant;
         var time_ms: u64 = 0;
-        var multipv: usize = 1;
+        var top: usize = 1;
         var only: std.ArrayList([]const u8) = .empty;
         defer only.deinit(self.gpa);
         var also: std.ArrayList([]const u8) = .empty;
@@ -727,8 +727,8 @@ pub const Engine = struct {
         while (params.it.next()) |key| {
             if (std.mem.eql(u8, key, "depth")) {
                 plies = try params.int(u32, 1, endgame.max_variant) orelse return fail(out, "bad-go", key);
-            } else if (std.mem.eql(u8, key, "multipv")) {
-                multipv = try params.int(usize, 1, 1000) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "top")) {
+                top = try params.int(usize, 1, 1000) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "searchmoves")) {
                 try params.moves(self.gpa, &only);
             } else if (std.mem.eql(u8, key, "alsosearchmoves")) {
@@ -766,7 +766,7 @@ pub const Engine = struct {
             .plies = plies,
             .time_ms = time_ms,
             .started = undefined,
-            .multipv = multipv,
+            .top = top,
             .given = given,
             .num_only = only.items.len,
         };
@@ -821,7 +821,7 @@ pub const Engine = struct {
                 opts.max_tiles_left = try params.int(i32, -1, 100) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "nested")) {
                 opts.nested_depth_limit = try params.int(i32, -1, 100) orelse return fail(out, "bad-go", key);
-            } else if (std.mem.eql(u8, key, "multipv")) {
+            } else if (std.mem.eql(u8, key, "top")) {
                 max_plays = try params.int(usize, 1, std.math.maxInt(usize)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "movetime")) {
                 time_ms = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
@@ -948,7 +948,7 @@ pub const Engine = struct {
         var opts: infer_mod.Options = .{ .threads = self.options.threads };
         var seed: u64 = 1;
         var trace = false;
-        var multipv: usize = default_infer_leaves;
+        var top: usize = default_infer_leaves;
         var time_ms: u64 = 0;
         while (params.it.next()) |key| {
             if (std.mem.eql(u8, key, "tau") or std.mem.eql(u8, key, "taucap")) {
@@ -970,8 +970,8 @@ pub const Engine = struct {
                 opts.max_rounds = try params.int(u32, 0, 100) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "trace")) {
                 trace = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
-            } else if (std.mem.eql(u8, key, "multipv")) {
-                multipv = try params.int(usize, 1, std.math.maxInt(usize)) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "top")) {
+                top = try params.int(usize, 1, std.math.maxInt(usize)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "movetime")) {
                 time_ms = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "infinite")) {
@@ -998,7 +998,7 @@ pub const Engine = struct {
             .win_table = win_table,
             .opts = opts,
             .trace = trace,
-            .multipv = multipv,
+            .top = top,
             .time_ms = time_ms,
             .started = std.Io.Clock.Timestamp.now(self.io, .awake),
         };
@@ -1234,7 +1234,7 @@ fn fail(out: *Writer, code: []const u8, detail: []const u8) Writer.Error!void {
 const Arity = enum { value, flag, moves };
 
 fn specParam(key: []const u8) ?Arity {
-    const valued = [_][]const u8{ "depth", "iterations", "candidates", "multipv", "movetime", "stopcondition", "seed", "threads" };
+    const valued = [_][]const u8{ "depth", "iterations", "candidates", "top", "movetime", "stopcondition", "seed", "threads" };
     const flags = [_][]const u8{ "firstwin", "useinference", "infinite" };
     for (valued) |v| if (std.mem.eql(u8, key, v)) return .value;
     for (flags) |f| if (std.mem.eql(u8, key, f)) return .flag;
@@ -1639,7 +1639,7 @@ const InferSearch = struct {
     win_table: *const sim_mod.WinTable,
     opts: infer_mod.Options,
     trace: bool,
-    multipv: usize,
+    top: usize,
     time_ms: u64,
     started: std.Io.Clock.Timestamp,
     timed_out: bool = false,
@@ -1715,7 +1715,7 @@ const InferSearch = struct {
         var total: f64 = 0;
         for (res.leaves) |*l| total += l.weight;
         // The most likely first (equal weights in Macondo's order), as many
-        // as `multipv` asks for.
+        // as `top` asks for.
         var order_buf: std.ArrayList(u32) = .empty;
         defer order_buf.deinit(s.engine.gpa);
         order_buf.resize(s.engine.gpa, res.leaves.len) catch return out.writeAll("info string error out-of-memory\nbestmove none\n");
@@ -1726,7 +1726,7 @@ const InferSearch = struct {
                 return leaves[a].weight > leaves[b].weight;
             }
         }.before);
-        for (order[0..@min(s.multipv, order.len)]) |i| {
+        for (order[0..@min(s.top, order.len)]) |i| {
             const l = &res.leaves[i];
             try out.writeAll("info infer leave ");
             try writeLetters(l.slice(), s.dist, out);
@@ -1758,7 +1758,7 @@ const EndgameSearch = struct {
     /// that leaves the ones found out; then the value of each move of
     /// `given` past `num_only` (alsosearchmoves) not found already. The
     /// first `num_only` (searchmoves) are the only moves searched.
-    multipv: usize,
+    top: usize,
     given: []Move,
     num_only: usize,
     /// The lines found, best first, then the moves given.
@@ -1785,7 +1785,7 @@ const EndgameSearch = struct {
 
     /// Whether more than the best line is asked for.
     fn several(s: *const EndgameSearch) bool {
-        return s.multipv > 1 or s.given.len > s.num_only;
+        return s.top > 1 or s.given.len > s.num_only;
     }
 
     fn runBg(bg: *Background) void {
@@ -1826,7 +1826,7 @@ const EndgameSearch = struct {
         var found: std.ArrayList(Move) = .empty;
         defer found.deinit(gpa);
         s.solver.root_only = s.given[0..s.num_only];
-        for (0..s.multipv) |k| {
+        for (0..s.top) |k| {
             s.solver.root_skip = found.items;
             const res = s.solver.solve(s.plies, if (k == 0) report else null, s) catch |err| switch (err) {
                 error.NoRootMoves => if (k == 0) return err else break,
@@ -1911,11 +1911,11 @@ const EndgameSearch = struct {
         out.writeAll("\n") catch {};
     }
 
-    /// `info endgame multipv <k> depth <d> move <m> spread <v> exact <0|1>
+    /// `info endgame rank <k> depth <d> move <m> spread <v> exact <0|1>
     /// nodes <n> time <ms> pv <moves>`.
     fn writeVariation(s: *EndgameSearch, k: usize, v: *const Variation, out: *Writer) Writer.Error!void {
         const first = if (v.len > 0) v.moves[0] else Move.pass();
-        try out.print("info endgame multipv {d} depth {d} move ", .{ k, v.depth });
+        try out.print("info endgame rank {d} depth {d} move ", .{ k, v.depth });
         try first.formatOn(&s.pos.board, s.dist, out);
         try out.print(" spread {d} exact {d} nodes {d} time {d} pv", .{ v.value, @intFromBool(v.exact), v.nodes, s.elapsedMs() });
         var line: Line = .{ .board = s.pos.board, .ld = s.dist };
@@ -2323,7 +2323,7 @@ test "setoption" {
     try testing.expectEqual(8, engine.options.threads);
 }
 
-test "go gen, multipv and gen with equities" {
+test "go gen, top and gen with equities" {
     var t: TestEngine = undefined;
     try t.init();
     defer t.deinit();
@@ -2335,8 +2335,8 @@ test "go gen, multipv and gen with equities" {
     try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AEFLR/ 0/0 0");
     if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
     try t.send("go gen");
-    try t.send("go gen multipv 3 movetime 10 bogus 1");
-    try t.send("go gen multipv 3 depth 4");
+    try t.send("go gen top 3 movetime 10 bogus 1");
+    try t.send("go gen top 3 depth 4");
     try t.send("gen");
     var lines = t.lines();
     try testing.expectEqualStrings("info string error no-position", TestEngine.nextLine(&lines));
@@ -2458,13 +2458,13 @@ test "go endgame runs in the background: depth, movetime and stop" {
 
     // The three best moves and a pass: numbered lines, values falling.
     t.out.clearRetainingCapacity();
-    try t.send("go endgame depth 2 multipv 3 alsosearchmoves pass");
+    try t.send("go endgame depth 2 top 3 alsosearchmoves pass");
     t.engine.waitSearch();
     var values: [4]i32 = undefined;
     var n: usize = 0;
     lines = t.lines();
     while (lines.next()) |x| {
-        if (!std.mem.startsWith(u8, x, "info endgame multipv ")) continue;
+        if (!std.mem.startsWith(u8, x, "info endgame rank ")) continue;
         var f = std.mem.tokenizeScalar(u8, x, ' ');
         var k: usize = 0;
         while (f.next()) |tok| : (k += 1) {
@@ -2500,7 +2500,7 @@ test "go peg with a known opponent rack" {
     // TestKnownTilesPEG).
     try t.send("position cgp 15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/AACEISU 356/378 0 lex NWL20;");
     if (t.out.written().len > 0) return error.SkipZigTest;
-    try t.send("go peg depth 2 noid multipv 1 outcomes");
+    try t.send("go peg depth 2 noid top 1 outcomes");
     t.engine.waitSearch();
     try t.send("go peg maxtiles 9");
     var lines = t.lines();
@@ -2538,7 +2538,7 @@ test "go peg runs in the background: progress, stop and movetime" {
     if (t.out.written().len > 0) return error.SkipZigTest;
 
     // Deepening to 2 plies: a progress line for depth 1, then the result.
-    try t.send("go peg depth 2 multipv 1");
+    try t.send("go peg depth 2 top 1");
     t.engine.waitSearch();
     var lines = t.lines();
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info peg depth 1 endgames "));
@@ -2665,7 +2665,7 @@ test "go infer runs in the background: a read, stop and movetime" {
     // The opponent opened with ZA: what did they keep?
     try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 -lex NWL20 moves 8H.ZA");
     if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
-    try t.send("go infer budget 20 multipv 3");
+    try t.send("go infer budget 20 top 3");
     t.engine.waitSearch();
     var lines = t.lines();
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info infer summary leaves "));

@@ -273,7 +273,7 @@ func compareEndgame(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, 
 
 // TestEndgameMultiPVCrossCheck solves endgames for their three best moves
 // and one move given besides (Macondo's -multiple-vars and
-// -also-solve-var; SIU's multipv and alsosearchmoves) in both engines, and
+// -also-solve-var; SIU's top and alsosearchmoves) in both engines, and
 // compares each line's value: the values of the best moves, in order, and
 // of the move given. The Zig engine searches with the options under which
 // its values at any depth are Go's.
@@ -354,7 +354,7 @@ func compareMultiPV(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, 
 	if err := e.Send("position cgp " + cgpStr); err != nil {
 		t.Fatal(err)
 	}
-	cmd := fmt.Sprintf("go endgame depth %d multipv 3 alsosearchmoves %s %sgoplayout", plies, alsoText, goGame)
+	cmd := fmt.Sprintf("go endgame depth %d top 3 alsosearchmoves %s %sgoplayout", plies, alsoText, goGame)
 	lines, err := e.Command(cmd, "bestmove")
 	if err != nil {
 		t.Fatalf("%s: %v", cgpStr, err)
@@ -363,7 +363,7 @@ func compareMultiPV(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, 
 	lastMove := ""
 	for _, l := range lines {
 		f := strings.Fields(l)
-		if len(f) < 10 || f[1] != "endgame" || f[2] != "multipv" {
+		if len(f) < 10 || f[1] != "endgame" || f[2] != "rank" {
 			continue
 		}
 		if f[4] != "depth" || f[6] != "move" || f[8] != "spread" {

@@ -253,10 +253,10 @@ as they land.
         `alsosearchmoves`), not only the best by static equity.
       - Tiles known to be on the opponent's rack (the CGP's opponent
         field) dealt in sims. Check: Go's sims with a known rack.
-      - The endgame's best several moves (`multipv`) and the value of a
+      - The endgame's best several moves (`top`) and the value of a
         given move (`alsosearchmoves`). Check: Go's multiple variations
         and also-solve move.
-      - The best several static plays (`go gen multipv`); a pre-endgame's
+      - The best several static plays (`go gen top`); a pre-endgame's
         orderings and per-tile results (`result outcomes`, `pegtiles`);
         inference in the background, stopped by `stop` or `movetime`.
       Check besides: SIU's conformance harness
