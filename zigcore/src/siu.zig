@@ -587,6 +587,7 @@ pub const Engine = struct {
         var infer_budget: u32 = 0;
         var leaves = true;
         var summarize = true;
+        var top: usize = std.math.maxInt(usize);
         var threads = self.options.threads;
         var only: std.ArrayList([]const u8) = .empty;
         defer only.deinit(self.gpa);
@@ -626,6 +627,8 @@ pub const Engine = struct {
                 infer_budget = try params.int(u32, 1, 1_000_000) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "leaves")) {
                 leaves = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
+            } else if (std.mem.eql(u8, key, "top")) {
+                top = try params.int(usize, 1, std.math.maxInt(usize)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "summaries")) {
                 summarize = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
             } else if (!try params.ignore(key, out)) return fail(out, "bad-go", key);
@@ -681,11 +684,16 @@ pub const Engine = struct {
             reading = .{ .pos = copy, .seed = game_seed, .turn = turn, .opts = .{ .budget = infer_budget, .threads = threads }, .win_table = win_table };
         }
         errdefer if (reading) |r| self.gpa.destroy(r.pos);
+        const snaps = try self.gpa.alloc(sim_mod.Sim.Snapshot, @min(top, moves.len));
+        errdefer self.gpa.free(snaps);
         const search = try self.gpa.create(Search);
         search.* = .{
             .engine = self,
             .dist = p.dist,
             .board = p.board,
+            .rack = p.racks[0],
+            .top = top,
+            .snaps = snaps,
             .game = g,
             .moves = moves,
             .sim = sim,
@@ -1048,7 +1056,7 @@ pub const Engine = struct {
         const order = try self.gpa.alloc(*const sim_mod.Play, sim.plays.len);
         defer self.gpa.free(order);
         sim.ranked(order);
-        for (order) |play| try writeSimLine(play, &p.board, p.dist, out);
+        for (order) |play| try writeSimLine(&.of(play), &p.racks[0], &p.board, p.dist, out);
         try out.writeAll("bestmove ");
         if (order.len > 0) try order[0].move.formatOn(&p.board, p.dist, out) else try out.writeAll("pass");
         try out.writeAll("\n");
@@ -1393,13 +1401,17 @@ fn writeDraw(d: peg.Draw, ld: *const tiles.LetterDistribution, out: *Writer) Wri
 
 /// `info sim move <m> wp <x> wpse <x> eq <x> eqse <x> iters <n> [pruned 1]
 /// ply<k>score <x> ply<k>sd <x> ply<k>bingo <pct> ...`.
-fn writeSimLine(play: *const sim_mod.Play, b: *const board_mod.Board, ld: *const tiles.LetterDistribution, out: *Writer) Writer.Error!void {
-    const st = &play.stats;
+/// `info sim move <m> score <n> leave <tiles> wp <x> wpse <x> eq <x> eqse
+/// <x> iters <n> [pruned 1] ply<k>score <x> ply<k>sd <x> ply<k>bingo <pct>
+/// ...`, `rack` the rack the move is made from.
+fn writeSimLine(sn: *const sim_mod.Sim.Snapshot, rack: *const tiles.Rack, b: *const board_mod.Board, ld: *const tiles.LetterDistribution, out: *Writer) Writer.Error!void {
     try out.writeAll("info sim move ");
-    try play.move.formatOn(b, ld, out);
-    try out.print(" wp {d} wpse {d} eq {d} eqse {d} iters {d}", .{ st.win.mean() * 100, stdErr(&st.win) * 100, st.equity.mean(), stdErr(&st.equity), st.win.n });
-    if (play.ignored) try out.writeAll(" pruned 1");
-    for (st.scores, st.bingos, 1..) |*sc, *bi, k| {
+    try sn.move.formatOn(b, ld, out);
+    try out.print(" score {d} leave ", .{sn.move.score});
+    try writeRack(sn.move.leave(rack), ld, out);
+    try out.print(" wp {d} wpse {d} eq {d} eqse {d} iters {d}", .{ sn.win.mean() * 100, stdErr(&sn.win) * 100, sn.equity.mean(), stdErr(&sn.equity), sn.win.n });
+    if (sn.ignored) try out.writeAll(" pruned 1");
+    for (sn.scores[0..sn.plies], sn.bingos[0..sn.plies], 1..) |*sc, *bi, k| {
         if (sc.n == 0) break;
         try out.print(" ply{d}score {d} ply{d}sd {d} ply{d}bingo {d}", .{ k, sc.mean(), k, @sqrt(sc.variance()), k, bi.mean() * 100 });
     }
@@ -1428,9 +1440,15 @@ const Search = struct {
     bg: Background = .{ .destroy = destroyBg, .kind = .sim },
     engine: *Engine,
     dist: *const tiles.LetterDistribution,
-    /// The position's board, which the moves are written on.
+    /// The position's board, which the moves are written on, and the rack
+    /// they are made from.
     board: board_mod.Board,
+    rack: tiles.Rack,
     game: *game_mod.Game,
+    /// How many candidates the lines report, best first, and where a
+    /// progress report copies them.
+    top: usize,
+    snaps: []sim_mod.Sim.Snapshot,
     moves: []Move,
     sim: *sim_mod.Sim,
     bai: ?sim_mod.BaiOptions,
@@ -1474,6 +1492,7 @@ const Search = struct {
 
     fn destroy(s: *Search) void {
         const gpa = s.engine.gpa;
+        gpa.free(s.snaps);
         if (s.summary) |*sm| sm.deinit();
         s.sim.destroy();
         if (s.reading) |*r| {
@@ -1569,10 +1588,11 @@ const Search = struct {
     }
 
     /// `info time <ms> nodes <n> nps <n> iters <rollouts> wp <x> eq <e>
-    /// best <move>`.
+    /// best <move>`, then the best `top` candidates' `info sim move` lines.
     fn writeProgress(s: *Search, order: []*const sim_mod.Play) void {
         const e = s.engine;
-        const pr = s.sim.progress(e.io, order);
+        // The candidates copied out under the sim's lock, written after it.
+        const pr = s.sim.progress(e.io, order, s.snaps);
         const ms = @max(s.elapsedMs(), 1);
         const nodes = s.sim.nodes();
         e.out_mutex.lockUncancelable(e.io);
@@ -1584,6 +1604,8 @@ const Search = struct {
             m.formatOn(&s.board, s.dist, out) catch return;
         }
         out.writeAll("\n") catch return;
+        // The best `top` candidates as they stand.
+        for (s.snaps[0..@min(s.snaps.len, order.len)]) |*sn| writeSimLine(sn, &s.rack, &s.board, s.dist, out) catch return;
         out.flush() catch {};
     }
 
@@ -1619,7 +1641,7 @@ const Search = struct {
         for (order) |play| iters += play.stats.win.n;
         if (s.bai_result) |res| iters = res.samples;
         out.print("info sim status {s} iters {d}\n", .{ s.status(), iters }) catch return;
-        for (order) |play| writeSimLine(play, &s.board, s.dist, out) catch return;
+        for (order[0..@min(s.top, order.len)]) |play| writeSimLine(&.of(play), &s.rack, &s.board, s.dist, out) catch return;
         out.writeAll("bestmove ") catch return;
         if (order.len > 0) order[0].move.formatOn(&s.board, s.dist, out) catch return else out.writeAll("pass") catch return;
         out.writeAll("\n") catch {};
@@ -2410,12 +2432,33 @@ test "go sim runs in the background" {
         if (std.mem.eql(u8, l, "readyok")) saw_ready = true;
         if (std.mem.eql(u8, l, "info string error busy gen")) saw_busy = true;
         if (std.mem.startsWith(u8, l, "info sim status stop iters ")) saw_status = true;
-        if (std.mem.startsWith(u8, l, "info sim move ")) plays += 1;
+        // The final set: after the status line.
+        if (saw_status and std.mem.startsWith(u8, l, "info sim move ")) plays += 1;
         last = l;
     }
     try testing.expect(saw_ready and saw_busy and saw_status);
     try testing.expectEqual(5, plays);
     try testing.expect(std.mem.startsWith(u8, last, "bestmove "));
+
+    // `top`: the best two of five, each with its score and leave, live
+    // (a progress report after a second) and at the end.
+    t.out.clearRetainingCapacity();
+    try t.send("go sim depth 2 candidates 5 top 2 movetime 1500");
+    t.engine.waitSearch();
+    {
+        var it = t.lines();
+        var live: usize = 0;
+        var final: usize = 0;
+        var after_status = false;
+        while (it.next()) |l| {
+            if (std.mem.startsWith(u8, l, "info sim status ")) after_status = true;
+            if (!std.mem.startsWith(u8, l, "info sim move ")) continue;
+            try testing.expect(std.mem.indexOf(u8, l, " score ") != null and std.mem.indexOf(u8, l, " leave ") != null);
+            if (after_status) final += 1 else live += 1;
+        }
+        try testing.expectEqual(2, final);
+        try testing.expect(live >= 2 and live % 2 == 0);
+    }
 
     // An iteration cap, then a time limit, end it by themselves; a move
     // given is simmed with the best.

@@ -641,7 +641,29 @@ pub const Sim = struct {
     /// the statistics as they stand. Safe to call while the sim runs.
     pub const Progress = struct { rollouts: u64, best: ?Move, win: f64, equity: f64 };
 
-    pub fn progress(self: *Sim, io: std.Io, order: []*const Play) Progress {
+    /// A candidate's statistics as they stood, copied out of the sim so
+    /// that they can be reported without holding it up.
+    pub const Snapshot = struct {
+        move: Move,
+        ignored: bool,
+        win: Stat,
+        equity: Stat,
+        plies: usize,
+        scores: [max_plies]Stat,
+        bingos: [max_plies]Stat,
+
+        pub fn of(p: *const Play) Snapshot {
+            var s: Snapshot = .{ .move = p.move, .ignored = p.ignored, .win = p.stats.win, .equity = p.stats.equity, .plies = p.stats.scores.len, .scores = undefined, .bingos = undefined };
+            @memcpy(s.scores[0..s.plies], p.stats.scores);
+            @memcpy(s.bingos[0..s.plies], p.stats.bingos);
+            return s;
+        }
+    };
+
+    /// The rollouts so far and the leader, and in `snaps` (as many as it
+    /// holds) the candidates best first, as they stand. Safe to call while
+    /// the sim runs.
+    pub fn progress(self: *Sim, io: std.Io, order: []*const Play, snaps: []Snapshot) Progress {
         var res: Progress = .{ .rollouts = 0, .best = null, .win = 0, .equity = 0 };
         if (self.bai_runner) |r| {
             // The plays' statistics change at folds, under the runner's
@@ -649,19 +671,20 @@ pub const Sim = struct {
             r.mutex.lockUncancelable(io);
             defer r.mutex.unlock(io);
             res.rollouts = r.total;
-            self.fillProgress(&res, order);
+            self.fillProgress(&res, order, snaps);
         } else {
             self.collect(io);
             self.stats_mutex.lockUncancelable(io);
             defer self.stats_mutex.unlock(io);
             for (self.plays) |*p| res.rollouts += p.stats.win.n;
-            self.fillProgress(&res, order);
+            self.fillProgress(&res, order, snaps);
         }
         return res;
     }
 
-    fn fillProgress(self: *const Sim, res: *Progress, order: []*const Play) void {
+    fn fillProgress(self: *const Sim, res: *Progress, order: []*const Play, snaps: []Snapshot) void {
         self.ranked(order);
+        for (snaps[0..@min(snaps.len, order.len)], order[0..@min(snaps.len, order.len)]) |*sn, p| sn.* = .of(p);
         if (order.len == 0 or order[0].stats.win.n == 0) return;
         res.best = order[0].move;
         res.win = order[0].stats.win.mean();

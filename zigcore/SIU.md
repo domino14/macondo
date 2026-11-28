@@ -143,7 +143,7 @@ endgame adjustments):
 
 ### go sim
 
-`go sim [depth <n>] [candidates <n>] [seed <n>] [iterations <n>]
+`go sim [depth <n>] [candidates <n>] [top <n>] [seed <n>] [iterations <n>]
 [movetime <ms>] [stopcondition <pct>] [only <m> ...]
 [also <m> ...] [useinference] [threads <n>] [summaries 0]` sims the
 `candidates` best plays by static equity (default 15), or the moves
@@ -155,17 +155,26 @@ rack, once an iteration, until `stop` (or for `iterations` iterations, or
 machine-letter order, so on one thread the same command gives the same
 numbers as Macondo's single-threaded sim of the same position with that
 seed (on several, the same numbers in distribution). About once a second it
-writes a progress line; it ends with a status line, one line per play, best
-first by win probability (then equity), and `bestmove`:
+writes a progress line and the best `top` plays as they stand (default
+all); it ends with a status line, the best `top` plays, best first by win
+probability (then equity), and `bestmove`. A best-arm run ranks the plays
+it stopped simming last, so a small `top` shows the contenders:
 
 ```
-< info time 1000 nodes 182734 nps 182734 iters 61200 wp 71.0 eq 41.2 best 8D.QUIZ
-< info sim status iterations iters 15000
-< info sim move 8D.QUIZ wp 71.0 wpse 0.4 eq 41.2 eqse 1.3 iters 1000 ply1score 30.2 ply1sd 16.8 ply1bingo 13.3 ply2score 37.5 ply2sd 22.4 ply2bingo 16.7
-< bestmove 8D.QUIZ
+> go sim depth 2 candidates 20 stopcondition 99 top 3
+< info time 1000 nodes 41191 nps 41191 iters 13728 wp 23.07 eq 27.34 best 7J.MOB
+< info sim move 7J.MOB score 20 leave EIQS wp 23.07 wpse 0.12 eq 27.34 eqse 0.39 iters 5052 ply1score 34.74 ply1sd 20.99 ...
+< info sim move G6.SQ(U)IB score 27 leave EMO wp 22.62 ...
+< info sim move 9E.QI score 13 leave BEMOS wp 21.57 ...
+< info sim status sample-limit iters 20000
+< info sim move 7J.MOB score 20 leave EIQS wp 23.03 ...
+< ...
+< bestmove 7J.MOB
 ```
 
-`wp` is the win % and `wpse` its standard error, `eq` the mean equity
+(Numbers shortened here; the engine prints them in full, so that they read
+back as the same 64-bit floats.) `score` and `leave` are the play's points
+and what it keeps. `wp` is the win % and `wpse` its standard error, `eq` the mean equity
 (spread gained plus the leftover leave values) and `eqse` its standard
 error, `iters` the play's rollouts; per ply of the rollouts, the mean score
 made, its standard deviation, and the % of bingos.
