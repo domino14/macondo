@@ -42,8 +42,10 @@ pub const Position = struct {
     board: board_mod.Board,
     dist: *const tiles.LetterDistribution,
     lexicon: *const data.Lexicon,
-    /// The leave values the lexicon is played with, if any.
+    /// The leave values the lexicon is played with, if any, and their
+    /// file's name (the store owns it; empty without leaves).
     leaves: ?*const kwg_mod.Klv,
+    leaves_name: []const u8 = "",
     /// Pre-endgame equity adjustments (see equity.Context.peg).
     peg: []const f64,
     /// The lexicon's word map, for the best-play search; null on boards
@@ -64,6 +66,26 @@ pub const Position = struct {
     pub fn unseenBy(self: *const Position, who: usize) i32 {
         return @as(i32, @intCast(self.dist.total_tiles)) - @as(i32, @intCast(self.board.tiles_played)) -
             @as(i32, self.racks[who].num_tiles);
+    }
+
+    /// The tiles player `who` can't see: the distribution less the board
+    /// and their own rack.
+    pub fn unseenRack(self: *const Position, who: usize) tiles.Rack {
+        var r: tiles.Rack = .{};
+        for (0..self.dist.size) |i| {
+            const ml: MachineLetter = @intCast(i);
+            var n: i32 = self.dist.counts[i];
+            n -= self.racks[who].counts[i];
+            for (0..self.board.dim) |row| {
+                for (0..self.board.dim) |col| {
+                    const on = self.board.getLetter(row, col);
+                    if (on != 0 and tiles.intrinsicIndex(on) == i) n -= 1;
+                }
+            }
+            var k: i32 = 0;
+            while (k < n) : (k += 1) r.add(ml);
+        }
+        return r;
     }
 
     /// Tiles in the bag: those in neither rack nor on the board. With the
@@ -103,11 +125,20 @@ pub const Position = struct {
         /// The rack info table for the lexicon and leaves (with word maps
         /// only).
         rack_tables: data.RackTables = .never,
+        /// The lexicon and letter distribution of a CGP that names none.
+        default_lexicon: ?[]const u8 = null,
+        default_distribution: ?[]const u8 = null,
     };
 
     /// fromCgp, with the extras the best-play search can use.
     pub fn fromCgpWith(self: *Position, text: []const u8, store: *data.Store, data_path: []const u8, extras: Extras) Error!void {
-        const c = try cgp_mod.Cgp.parse(text);
+        var c = try cgp_mod.Cgp.parse(text);
+        if (!c.lexicon_given) {
+            if (extras.default_lexicon) |l| c.lexicon = l;
+        }
+        if (!c.distribution_given) {
+            if (extras.default_distribution) |d| c.letter_distribution = d;
+        }
         if (!(std.mem.eql(u8, c.variant, "classic") or std.mem.eql(u8, c.variant, "classic_super")))
             return error.UnsupportedVariant;
         const layout = board_mod.layoutByName(c.board_layout) orelse return error.UnknownLayout;
@@ -123,6 +154,7 @@ pub const Position = struct {
             .dist = dist,
             .lexicon = lex,
             .leaves = if (leaves) |l| &l.klv else null,
+            .leaves_name = if (leaves) |l| data.leavesStem(l.path) else "",
             .peg = peg,
             .lexicon_name = undefined,
             .lexicon_name_len = c.lexicon.len,
@@ -164,6 +196,8 @@ pub const Position = struct {
         for (used[0..dist.size], dist.counts[0..dist.size]) |u, have| {
             if (u > have) return error.TooManyTiles;
         }
+        // oru: the opponent's tiles, though written, aren't known.
+        if (c.opp_rack_unknown) p.racks[1] = .{};
 
         if (extras.word_maps) {
             if (try store.wordMap(data_path, c.lexicon, lex, dist)) |w| {

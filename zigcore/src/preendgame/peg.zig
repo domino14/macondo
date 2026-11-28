@@ -1580,7 +1580,7 @@ fn estimateTrunc(n: *const Node, m: *const Move) i32 {
     return @intFromFloat(estimate(n, m));
 }
 
-/// The moves `texts` (UCGI notation) as the player on turn at `p` can make
+/// The moves `texts` (SIU notation, through tiles marked or not) as the player on turn at `p` can make
 /// them, with their scores (error.MoveNotFound for one they can't).
 pub fn findMoves(gpa: Allocator, p: *const Position, texts: []const []const u8) (Allocator.Error || move_mod.ParseError || error{MoveNotFound})![]Move {
     var pos = p.*;
@@ -1592,7 +1592,8 @@ pub fn findMoves(gpa: Allocator, p: *const Position, texts: []const []const u8) 
     const out = try gpa.alloc(Move, texts.len);
     errdefer gpa.free(out);
     for (texts, out) |text, *m| {
-        const parsed = try move_mod.parse(text, p.dist, p.board.dim);
+        var parsed = try move_mod.parse(text, p.dist, p.board.dim);
+        try parsed.resolveOn(&p.board);
         for (gen.plays.items) |*g| {
             if (sameMove(g, &parsed.move)) {
                 m.* = g.*;

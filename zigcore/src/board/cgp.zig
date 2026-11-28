@@ -30,6 +30,12 @@ pub const Cgp = struct {
     scoreless_turns: u32,
     lexicon: []const u8 = "NWL23",
     letter_distribution: []const u8 = "english",
+    /// Whether the CGP names its lexicon and letter distribution (else the
+    /// defaults above, or a reader's own).
+    lexicon_given: bool = false,
+    distribution_given: bool = false,
+    /// The oru opcode: the opponent's rack, if written, is to be ignored.
+    opp_rack_unknown: bool = false,
     board_layout: []const u8 = "CrosswordGame",
     variant: []const u8 = "classic",
     max_scoreless_turns: u32 = 6,
@@ -85,8 +91,12 @@ pub const Cgp = struct {
                 c.gid = try required(arg);
             } else if (std.mem.eql(u8, name, "ld")) {
                 c.letter_distribution = try required(arg);
+                c.distribution_given = true;
             } else if (std.mem.eql(u8, name, "lex")) {
                 c.lexicon = try required(arg);
+                c.lexicon_given = true;
+            } else if (std.mem.eql(u8, name, "oru")) {
+                c.opp_rack_unknown = true;
             } else if (std.mem.eql(u8, name, "mcnz")) {
                 c.max_scoreless_turns = std.fmt.parseInt(u32, try required(arg), 10) catch return error.BadNumber;
             } else if (std.mem.eql(u8, name, "var")) {
@@ -287,6 +297,7 @@ test "parse fields and options" {
 
 test "parse options in the dash form" {
     const c = try Cgp.parse("15/15/15/15/15/15/15/6SCATTER2/15/15/15/15/15/15/15 AEINRST/ 0/20 0 -lex NWL23 -ld english -tmr -2500/10000 -oru -lm 8G.S(CAT)TER 10 -mcnz 4");
+    try testing.expect(c.lexicon_given and c.distribution_given and c.opp_rack_unknown);
     try testing.expectEqualStrings("NWL23", c.lexicon);
     try testing.expectEqualStrings("english", c.letter_distribution);
     try testing.expectEqualStrings("8G.S(CAT)TER", c.last_move);

@@ -71,9 +71,10 @@ pub const Move = struct {
         return main * word_mul + cross + bingo;
     }
 
-    /// UCGI notation: `8D.QUIZ` (row first = horizontal, column first =
-    /// vertical; `.` for a tile already on the board, lower case for a
-    /// designated blank), `exch.ABC`, `pass`.
+    /// The Go engine's notation, which its golden files use: `8D.QUIZ`
+    /// (row first = horizontal, column first = vertical; `.` for a tile
+    /// already on the board, lower case for a designated blank),
+    /// `exch.ABC`, `pass`. The protocol writes moves with formatOn.
     pub fn format(self: *const Move, ld: *const tiles.LetterDistribution, w: *std.Io.Writer) std.Io.Writer.Error!void {
         switch (self.kind) {
             .pass => return w.writeAll("pass"),
@@ -90,6 +91,23 @@ pub const Move = struct {
                 }
                 for (self.tileSlice()) |ml| try w.writeAll(ld.letter(ml, true));
             },
+        }
+    }
+
+    /// SIU notation (CGP's lm notation), on a board `b` that holds the
+    /// tiles the move plays through (before or after it): `8G.S(CAT)TER`,
+    /// `ex.ABC`, `pass`.
+    pub fn formatOn(self: *const Move, b: *const board.Board, ld: *const tiles.LetterDistribution, w: *std.Io.Writer) std.Io.Writer.Error!void {
+        return formatLastMove(self, b, ld, false, w);
+    }
+
+    /// Puts the move's tiles on `b` without bringing anything else up to
+    /// date: enough to write the moves that follow it with formatOn.
+    pub fn placeOn(self: *const Move, b: *board.Board) void {
+        if (self.kind != .play) return;
+        for (self.tileSlice(), 0..) |ml, i| {
+            if (ml == 0) continue;
+            b.setLetter(self.row + if (self.vertical) i else 0, self.col + if (self.vertical) 0 else i, ml);
         }
     }
 };
@@ -149,9 +167,31 @@ pub const Parsed = struct {
     tiles_unknown: bool = false,
     /// A move challenged off (`phony.8D.WORD`): read as a pass.
     phony: bool = false,
+
+    /// Reads the tile play against the board it is made on: a letter the
+    /// text gives on a square that already holds it is played through
+    /// (SIU accepts through tiles unmarked). Fails if a square played
+    /// through is empty or holds another letter, or a tile the text places
+    /// lands on a square holding another.
+    pub fn resolveOn(self: *Parsed, b: *const board.Board) error{BadMove}!void {
+        const m = &self.move;
+        if (m.kind != .play or self.phony) return;
+        for (m.tiles[0..m.len], 0..) |*ml, i| {
+            const on = b.getLetter(m.row + if (m.vertical) i else 0, m.col + if (m.vertical) 0 else i);
+            if (ml.* == 0) {
+                if (on == 0 or (self.through[i] != 0 and self.through[i] != on)) return error.BadMove;
+            } else if (on != 0) {
+                if (ml.* != on) return error.BadMove;
+                ml.* = 0;
+                self.through[i] = on;
+                m.tiles_played -= 1;
+            }
+        }
+        if (m.tiles_played == 0) return error.BadMove;
+    }
 };
 
-/// Reads a move in the notation of CGP's lm opcode or of UCGI, on a board of
+/// Reads a move in the notation of CGP's lm opcode and SIU, on a board of
 /// `dim`: `8G.S(CAT)TER` (through tiles in parentheses), `8G.S...TER`
 /// (through squares as dots), `G8.WORD` (column first: vertical), lowercase
 /// letters for designated blanks, `ex.ABC` or `ex.3`, `pass`, and
@@ -293,7 +333,7 @@ fn columnNumber(s: []const u8, i: *usize) ParseError!usize {
     return n;
 }
 
-test "parse moves in CGP and UCGI notation" {
+test "parse moves in CGP and SIU notation" {
     var f = try @import("../testing/testdata.zig").Fixture.load("NWL20");
     defer f.deinit();
     const ld = &f.ld;
@@ -326,4 +366,36 @@ test "parse moves in CGP and UCGI notation" {
             return error.TestUnexpectedResult;
         } else |_| {}
     }
+}
+
+test "a move read and written against its board" {
+    var f = try @import("../testing/testdata.zig").Fixture.load("NWL20");
+    defer f.deinit();
+    const ld = &f.ld;
+    var b: board.Board = .init(&board.crossword_game);
+    // CAT at 8H-8J.
+    var cat: [3]MachineLetter = undefined;
+    _ = try ld.toMachineLetters("CAT", &cat);
+    for (cat, 0..) |ml, i| b.setLetter(7, 7 + i, ml);
+    // Through tiles unmarked, in parentheses or as dots: the same move.
+    var want = try parse("8G.S(CAT)TER", ld, 15);
+    try want.resolveOn(&b);
+    for ([_][]const u8{ "8G.SCATTER", "8G.S...TER", "8G.S(C)A(T)TER" }) |text| {
+        var got = try parse(text, ld, 15);
+        try got.resolveOn(&b);
+        try std.testing.expectEqualSlices(MachineLetter, want.move.tileSlice(), got.move.tileSlice());
+        try std.testing.expectEqual(4, got.move.tiles_played);
+    }
+    // A letter on a square holding another, or a through square empty.
+    for ([_][]const u8{ "8G.SCOTTER", "8G.S(COT)TER", "8F.(S)CAT" }) |text| {
+        var bad = try parse(text, ld, 15);
+        try std.testing.expectError(error.BadMove, bad.resolveOn(&b));
+    }
+    // Written back with the through tiles in parentheses.
+    var buf: [32]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&buf);
+    try want.move.formatOn(&b, ld, &w);
+    try std.testing.expectEqualStrings("8G.S(CAT)TER", w.buffered());
+    want.move.placeOn(&b);
+    try std.testing.expect(b.hasLetter(7, 6) and b.hasLetter(7, 12));
 }

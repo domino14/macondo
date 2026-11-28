@@ -409,7 +409,9 @@ pub const Store = struct {
 /// without extension, or for the legacy strategy files (leaves.klv2) their
 /// folder's. Two leave files can share a name; a table is used only for
 /// the files it was made from in any case.
-fn leavesStem(path: []const u8) []const u8 {
+/// A leave file's name for reports: its stem, or the folder of a
+/// `<lexicon>/leaves.klv2`.
+pub fn leavesStem(path: []const u8) []const u8 {
     const base = std.fs.path.basename(path);
     const stem = base[0 .. std.mem.lastIndexOfScalar(u8, base, '.') orelse base.len];
     if (!std.mem.endsWith(u8, stem, "leaves")) return stem;
