@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -268,4 +269,115 @@ func compareEndgame(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, 
 	if d, _ := strconv.Atoi(f2[3]); d != plies {
 		t.Errorf("%s: Zig reached depth %d of %d", cgpStr, d, plies)
 	}
+}
+
+// TestEndgameMultiPVCrossCheck solves endgames for their three best moves
+// and one move given besides (Macondo's -multiple-vars and
+// -also-solve-var; SIU's multipv and alsosearchmoves) in both engines, and
+// compares each line's value: the values of the best moves, in order, and
+// of the move given. The Zig engine searches with the options under which
+// its values at any depth are Go's.
+func TestEndgameMultiPVCrossCheck(t *testing.T) {
+	t.Parallel()
+	e := startEngine(t)
+	e.Timeout = 5 * time.Minute
+	cfg := config.DefaultConfig()
+	dataPath := cfg.GetString(config.ConfigDataPath)
+	if dataPath == "" {
+		t.Skip("no data path; set MACONDO_DATA_PATH")
+	}
+	if err := e.Send("setoption name DataPath value " + dataPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Send("setoption name EndgameHash value 256"); err != nil {
+		t.Fatal(err)
+	}
+	n := 4
+	if testing.Short() {
+		n = 2
+	}
+	for _, bc := range boardCases {
+		if bc.peg || bc.layout != board.CrosswordGameLayout {
+			continue
+		}
+		t.Run(bc.lexicon, func(t *testing.T) {
+			if _, err := os.Stat(filepath.Join(dataPath, "lexica", "gaddag", bc.lexicon+".kwg")); err != nil {
+				t.Skipf("no %s word graph", bc.lexicon)
+			}
+			compared := 0
+			for i := 0; i < n; i++ {
+				if compareMultiPV(t, e, cfg, endgamePosition(t, cfg, bc, uint64(100+i)), 2+i%2) {
+					compared++
+				}
+			}
+			t.Logf("%d endgames' variations match", compared)
+		})
+	}
+}
+
+// compareMultiPV reports whether it compared the position (it needs a
+// tile play to give besides).
+func compareMultiPV(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, plies int) bool {
+	t.Helper()
+	s, _ := goEndgameSolver(t, cfg, cgpStr)
+	g := s.Game()
+	// The move given besides: the player's lowest-scoring tile play, which
+	// is rarely among the best.
+	gd, err := kwg.GetKWG(cfg.WGLConfig(), g.LexiconName(), kwg.WithDistribution(g.Rules().LetterDistributionName()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen := movegen.NewGordonGenerator(gd, g.Board(), g.Rules().LetterDistribution())
+	var also *move.Move
+	for _, m := range gen.GenAll(g.RackFor(g.PlayerOnTurn()), false) {
+		if m.Action() == move.MoveTypePlay && (also == nil || m.Score() < also.Score()) {
+			also = new(move.Move)
+			also.CopyFrom(m)
+		}
+	}
+	if also == nil {
+		return false
+	}
+	// Go solves several variations on two threads or more only.
+	s.SetThreads(2)
+	s.SetSolveMultipleVariations(3)
+	s.SetAlsoSolveMove(also)
+	if _, _, err := s.Solve(context.Background(), plies); err != nil {
+		t.Fatalf("%s: Go: %v", cgpStr, err)
+	}
+	var want []string
+	for _, v := range s.Variations() {
+		want = append(want, strconv.Itoa(int(v.Score())))
+	}
+	alsoText := ucgiMove(also, g.Alphabet())
+
+	if err := e.Send("position cgp " + cgpStr); err != nil {
+		t.Fatal(err)
+	}
+	cmd := fmt.Sprintf("go endgame depth %d multipv 3 alsosearchmoves %s %sgoplayout", plies, alsoText, goGame)
+	lines, err := e.Command(cmd, "bestmove")
+	if err != nil {
+		t.Fatalf("%s: %v", cgpStr, err)
+	}
+	var got []string
+	lastMove := ""
+	for _, l := range lines {
+		f := strings.Fields(l)
+		if len(f) < 10 || f[1] != "endgame" || f[2] != "multipv" {
+			continue
+		}
+		if f[4] != "depth" || f[6] != "move" || f[8] != "spread" {
+			t.Fatalf("bad line %q", l)
+		}
+		got = append(got, f[9])
+		lastMove = f[7]
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%s (%s): values Zig %v, Go %v\n  %s", cgpStr, cmd, got, want, strings.Join(lines, "\n  "))
+	}
+	// The move given is last, unless it was among the best.
+	if len(got) == 4 && lastMove != alsoText {
+		t.Fatalf("%s: last line for %s, not %s", cgpStr, lastMove, alsoText)
+	}
+	return true
 }

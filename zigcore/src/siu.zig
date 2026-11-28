@@ -25,6 +25,7 @@ const zobrist_mod = @import("endgame/zobrist.zig");
 const ttable = @import("endgame/ttable.zig");
 const bai_mod = @import("montecarlo/bai.zig");
 const peg = @import("preendgame/peg.zig");
+const summary_mod = @import("montecarlo/summary.zig");
 
 pub const engine_name = "MacondoZig";
 pub const engine_author = "the Macondo authors";
@@ -68,6 +69,9 @@ pub const Engine = struct {
     out: *Writer,
     out_mutex: std.Io.Mutex = .init,
     search: ?*Background = null,
+    /// The last search, once finished: `result` queries read it. Kept
+    /// until the next position, go or siunewgame.
+    finished: ?*Background = null,
     /// The cross-set cache `play` and `position ... moves` update the
     /// board with (made on first use; its keys include the word graph, so
     /// positions can share it).
@@ -95,6 +99,7 @@ pub const Engine = struct {
 
     pub fn deinit(self: *Engine) void {
         self.stopSearch();
+        self.dropFinished();
         if (self.cross_cache) |*c| c.deinit(self.gpa);
         if (self.zobrist) |*z| z.deinit(self.gpa);
         if (self.endgame_workspace) |*w| w.deinit();
@@ -121,8 +126,16 @@ pub const Engine = struct {
     pub fn waitSearch(self: *Engine) void {
         const s = self.search orelse return;
         if (s.future) |*f| f.await(self.io);
-        s.destroy(s);
+        self.dropFinished();
+        self.finished = s;
         self.search = null;
+    }
+
+    /// Frees the last search's results.
+    fn dropFinished(self: *Engine) void {
+        const s = self.finished orelse return;
+        s.destroy(s);
+        self.finished = null;
     }
 
     /// Stops the search running in the background, if any, and waits for
@@ -187,10 +200,14 @@ pub const Engine = struct {
         } else if (std.mem.eql(u8, cmd, "position")) {
             try self.setPosition(tokens.rest(), out);
         } else if (std.mem.eql(u8, cmd, "siunewgame")) {
-            // Nothing is kept from game to game that a position doesn't
-            // key.
+            // Nothing else is kept from game to game that a position
+            // doesn't key.
+            self.dropFinished();
         } else if (std.mem.eql(u8, cmd, "go")) {
+            self.dropFinished();
             try self.go(tokens.rest(), out);
+        } else if (std.mem.eql(u8, cmd, "result")) {
+            try self.result(tokens.rest(), out);
         } else if (std.mem.eql(u8, cmd, "load")) {
             try self.load(tokens.rest(), out);
         } else if (std.mem.eql(u8, cmd, "autoplay")) {
@@ -304,6 +321,7 @@ pub const Engine = struct {
     /// that fails leaves none.
     fn setPosition(self: *Engine, args: []const u8, out: *Writer) Error!void {
         self.position = null;
+        self.dropFinished();
         const trimmed = std.mem.trim(u8, args, " \t\r");
         if (!std.mem.startsWith(u8, trimmed, "cgp ")) return fail(out, "bad-position", "expected position cgp <cgp>");
         var text = trimmed["cgp ".len..];
@@ -568,6 +586,7 @@ pub const Engine = struct {
         var cycle = false;
         var infer_budget: u32 = 0;
         var leaves = true;
+        var summarize = true;
         var threads = self.options.threads;
         var only: std.ArrayList([]const u8) = .empty;
         defer only.deinit(self.gpa);
@@ -607,6 +626,8 @@ pub const Engine = struct {
                 infer_budget = try params.int(u32, 1, 1_000_000) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "leaves")) {
                 leaves = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
+            } else if (std.mem.eql(u8, key, "summaries")) {
+                summarize = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
             } else if (!try params.ignore(key, out)) return fail(out, "bad-go", key);
         }
         if (p.racks[0].num_tiles > movegen.rack_tile_limit) return fail(out, "rack-too-big", "");
@@ -645,6 +666,7 @@ pub const Engine = struct {
         const turn = positionTurn(p);
         const sim = try sim_mod.Sim.create(self.gpa, g, game_seed, turn, moves, plies, win_table, threads);
         errdefer sim.destroy();
+        if (summarize) try sim.summarizeRollouts();
         if (leaves and sim.leavesApply()) {
             // The endgame leaves' searches share the engine's table, kept
             // from sim to sim as Go keeps its.
@@ -696,10 +718,21 @@ pub const Engine = struct {
     fn goEndgame(self: *Engine, p: *const Position, params: *Params, out: *Writer) Error!void {
         var plies: u32 = endgame.max_variant;
         var time_ms: u64 = 0;
+        var multipv: usize = 1;
+        var only: std.ArrayList([]const u8) = .empty;
+        defer only.deinit(self.gpa);
+        var also: std.ArrayList([]const u8) = .empty;
+        defer also.deinit(self.gpa);
         var opts: endgame.Options = .{ .tt_bytes = @as(u64, self.options.hash_mb) << 20, .threads = self.options.threads };
         while (params.it.next()) |key| {
             if (std.mem.eql(u8, key, "depth")) {
                 plies = try params.int(u32, 1, endgame.max_variant) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "multipv")) {
+                multipv = try params.int(usize, 1, 1000) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "searchmoves")) {
+                try params.moves(self.gpa, &only);
+            } else if (std.mem.eql(u8, key, "alsosearchmoves")) {
+                try params.moves(self.gpa, &also);
             } else if (std.mem.eql(u8, key, "movetime")) {
                 time_ms = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "threads")) {
@@ -714,6 +747,12 @@ pub const Engine = struct {
         }
         const unseen = p.unseenBy(0);
         if (unseen > movegen.rack_tile_limit) return fail(out, "bad-go", "bag-not-empty");
+        // The moves given, read on the board.
+        const given = try self.gpa.alloc(Move, only.items.len + also.items.len);
+        var given_owned = true;
+        defer if (given_owned) self.gpa.free(given);
+        for (only.items, given[0..only.items.len]) |text, *m| m.* = moveOn(&p.board, p.dist, text) orelse return fail(out, "bad-move", text);
+        for (also.items, given[only.items.len..]) |text, *m| m.* = moveOn(&p.board, p.dist, text) orelse return fail(out, "bad-move", text);
         try self.ensureZobrist(p.board.dim);
         if (self.endgame_workspace == null) self.endgame_workspace = .init(self.gpa);
         // The solver keeps a pointer to its position: the search owns it.
@@ -727,7 +766,11 @@ pub const Engine = struct {
             .plies = plies,
             .time_ms = time_ms,
             .started = undefined,
+            .multipv = multipv,
+            .given = given,
+            .num_only = only.items.len,
         };
+        given_owned = false;
         // With the bag empty the opponent holds what the player can't see.
         if (search.pos.racks[1].num_tiles != unseen) search.pos.racks[1] = search.pos.unseenRack(0);
         search.solver = endgame.Solver.initIn(self.gpa, &search.pos, &self.zobrist.?, &self.tt, opts, &self.endgame_workspace.?, 0) catch |err| switch (err) {
@@ -1020,6 +1063,88 @@ pub const Engine = struct {
         try out.writeAll("\n");
     }
 
+    /// `result <kind> [<argument> ...]`: what the last search kept (SIU
+    /// section 8), then `resultok`.
+    fn result(self: *Engine, args: []const u8, out: *Writer) Error!void {
+        defer out.writeAll("resultok\n") catch {};
+        var it = std.mem.tokenizeAny(u8, args, " \t\r");
+        const kind = it.next() orelse return fail(out, "bad-result", "");
+        const Kind = enum { heatmap, followups, lanes, scores, tiles, outcomes, pegtiles };
+        const k = std.meta.stringToEnum(Kind, kind) orelse return fail(out, "bad-result", kind);
+        const fin = self.finished orelse return fail(out, "no-result", "");
+        switch (k) {
+            .outcomes, .pegtiles => {
+                if (fin.kind != .peg) return fail(out, "no-result", "");
+                const ps: *PegSearch = @alignCast(@fieldParentPtr("bg", fin));
+                const text = it.next() orelse return fail(out, "bad-result", "move");
+                return ps.query(k == .pegtiles, text, out);
+            },
+            else => {},
+        }
+        if (fin.kind != .sim) return fail(out, "no-result", "");
+        const s: *Search = @alignCast(@fieldParentPtr("bg", fin));
+        if (s.summary == null) {
+            if (s.sim.summary_failed) return fail(out, "no-result", "out-of-memory");
+            s.summary = try s.sim.summaryOf(self.gpa) orelse return fail(out, "no-result", "no-summaries");
+        }
+        const sm = &s.summary.?;
+        if (k == .tiles) {
+            for (sm.tile_present, sm.tile_count, 0..) |n, c, ml| {
+                if (n == 0) continue;
+                try out.print("info tile {s} present {d} count {d}\n", .{ s.dist.letter(@intCast(ml), false), n, c });
+            }
+            return out.print("info tiles racks {d}\n", .{sm.racks});
+        }
+        const given = it.next() orelse return fail(out, "bad-result", "move");
+        const play = s.findPlay(given) orelse return fail(out, "bad-move", given);
+        // The candidate as the engine writes it.
+        var move_buf: [64]u8 = undefined;
+        var mw: Writer = .fixed(&move_buf);
+        try s.moves[play].formatOn(&s.board, s.dist, &mw);
+        const text = mw.buffered();
+        const ply_text = it.next() orelse return fail(out, "bad-result", "ply");
+        const ply = std.fmt.parseInt(usize, ply_text, 10) catch return fail(out, "bad-result", ply_text);
+        if (ply == 0 or ply > sm.plies) return fail(out, "bad-result", ply_text);
+        const totals = sm.plyTotals(play, ply - 1);
+        switch (k) {
+            .heatmap => {
+                try out.print("info heatmap move {s} ply {d} total {d} counts", .{ text, ply, totals.total });
+                for (sm.heatMap(play, ply - 1)) |c| try out.print(" {d}", .{c});
+                try out.writeAll("\n");
+            },
+            .scores => {
+                try out.print("info scores move {s} ply {d} total {d} counts", .{ text, ply, totals.total });
+                for (sm.scoreHistogram(play, ply - 1), 0..) |c, score| {
+                    if (c > 0) try out.print(" {d}:{d}", .{ score, c });
+                }
+                try out.writeAll("\n");
+            },
+            .lanes => {
+                for (sm.laneStats(play, ply - 1), 0..) |*l, i| {
+                    if (l.count == 0) continue;
+                    try out.print("info lane move {s} ply {d} lane ", .{ text, ply });
+                    if (i < sm.dim) try out.print("{d}", .{i + 1}) else try out.print("{c}", .{@as(u8, @intCast('A' + i - sm.dim))});
+                    try out.print(" count {d} meanscore {d} maxscore {d} bingos {d} best ", .{ l.count, @as(f64, @floatFromInt(l.total_score)) / @as(f64, @floatFromInt(l.count)), l.max_score, l.bingos });
+                    try writePlayed(&l.best.?, s.dist, out);
+                    try out.writeAll("\n");
+                }
+                try out.print("info lanes move {s} ply {d} total {d} placements {d} single {d} scoreless {d}\n", .{ text, ply, totals.total, totals.placements, totals.single_tile, totals.scoreless });
+            },
+            .followups => {
+                const fu = sm.followups(play, ply - 1) orelse return fail(out, "no-result", "ply");
+                const sorted = try fu.sorted(self.gpa);
+                defer self.gpa.free(sorted);
+                for (sorted) |*f| {
+                    try out.print("info followup move {s} ply {d} reply ", .{ text, ply });
+                    try writePlayed(&f.shown, s.dist, out);
+                    try out.print(" count {d} score {d} bingo {d}\n", .{ f.count, f.score, @intFromBool(f.bingo) });
+                }
+                try out.print("info followups move {s} ply {d} total {d} other {d}\n", .{ text, ply, fu.total, fu.other });
+            },
+            else => unreachable,
+        }
+    }
+
     /// Debug: `play <move> [rack <tiles>]` plays a tile play for the player
     /// on turn the way games and sims do, the cross-sets brought up to
     /// date incrementally rather than worked out again; with `rack`, the
@@ -1224,6 +1349,41 @@ const Line = struct {
     }
 };
 
+/// The move `text` (SIU notation, through tiles marked or not) read on
+/// `b`, exchange tiles in order; null if it doesn't read.
+fn moveOn(b: *const board_mod.Board, ld: *const tiles.LetterDistribution, text: []const u8) ?Move {
+    var parsed = move_mod.parse(text, ld, b.dim) catch return null;
+    parsed.resolveOn(b) catch return null;
+    if (parsed.phony or parsed.tiles_unknown) return null;
+    var m = parsed.move;
+    if (m.kind == .exchange) std.mem.sort(tiles.MachineLetter, m.tiles[0..m.len], {}, std.sort.asc(tiles.MachineLetter));
+    return m;
+}
+
+/// A move a rollout made, in SIU notation, with the letters it played
+/// through in parentheses.
+fn writePlayed(p: *const summary_mod.Played, ld: *const tiles.LetterDistribution, out: *Writer) Writer.Error!void {
+    switch (p.kind) {
+        .pass => return out.writeAll("pass"),
+        .exchange => {
+            try out.writeAll("ex.");
+            for (p.tiles[0..p.len]) |ml| try out.writeAll(ld.letter(ml, false));
+        },
+        .play => {
+            const col: u8 = 'A' + p.col;
+            if (p.vertical) try out.print("{c}{d}.", .{ col, @as(u32, p.row) + 1 }) else try out.print("{d}{c}.", .{ @as(u32, p.row) + 1, col });
+            var open = false;
+            for (p.tiles[0..p.len], 0..) |ml, i| {
+                const through = p.through >> @intCast(i) & 1 == 1;
+                if (through != open) try out.writeByte(if (through) '(' else ')');
+                open = through;
+                try out.writeAll(ld.letter(ml, true));
+            }
+            if (open) try out.writeByte(')');
+        },
+    }
+}
+
 fn writeLetters(mls: []const tiles.MachineLetter, ld: *const tiles.LetterDistribution, out: *Writer) Writer.Error!void {
     if (mls.len == 0) return out.writeAll("-");
     for (mls) |ml| try out.writeAll(ld.letter(ml, false));
@@ -1267,11 +1427,14 @@ const Background = struct {
     done: std.atomic.Value(bool) = .init(false),
     future: ?std.Io.Future(void) = null,
     destroy: *const fn (*Background) void,
+    kind: Kind,
+
+    const Kind = enum { sim, endgame, peg };
 };
 
 /// A sim running in the background: it owns its game, moves and sim.
 const Search = struct {
-    bg: Background = .{ .destroy = destroyBg },
+    bg: Background = .{ .destroy = destroyBg, .kind = .sim },
     engine: *Engine,
     dist: *const tiles.LetterDistribution,
     /// The position's board, which the moves are written on.
@@ -1294,6 +1457,9 @@ const Search = struct {
     /// Inference first, the sim dealing the opponent's racks from what it
     /// reads.
     reading: ?Reading = null,
+    /// The rollouts' summary, merged from the workers' when first asked
+    /// for.
+    summary: ?summary_mod.Summary = null,
 
     const Reading = struct {
         pos: *Position,
@@ -1317,6 +1483,7 @@ const Search = struct {
 
     fn destroy(s: *Search) void {
         const gpa = s.engine.gpa;
+        if (s.summary) |*sm| sm.deinit();
         s.sim.destroy();
         if (s.reading) |*r| {
             if (r.result) |*res| res.deinit(gpa);
@@ -1325,6 +1492,15 @@ const Search = struct {
         gpa.destroy(s.game);
         gpa.free(s.moves);
         gpa.destroy(s);
+    }
+
+    /// The index of the candidate `text` names, or null.
+    fn findPlay(s: *const Search, text: []const u8) ?usize {
+        const m = moveOn(&s.board, s.dist, text) orelse return null;
+        for (s.moves, 0..) |*c, i| {
+            if (peg.sameMove(c, &m)) return i;
+        }
+        return null;
     }
 
     fn compute(s: *Search) void {
@@ -1460,7 +1636,7 @@ const Search = struct {
 /// `go endgame` running in the background, stopped by `stop` or after
 /// `time_ms`; a line after each depth.
 const EndgameSearch = struct {
-    bg: Background = .{ .destroy = destroyBg },
+    bg: Background = .{ .destroy = destroyBg, .kind = .endgame },
     engine: *Engine,
     dist: *const tiles.LetterDistribution,
     /// The position solved (the opponent's rack filled in); the solver
@@ -1475,11 +1651,38 @@ const EndgameSearch = struct {
     best: ?Move = null,
     reported: bool = false,
     err: ?anyerror = null,
+    /// How many of the best moves to solve, each in a solve of its own
+    /// that leaves the ones found out; then the value of each move of
+    /// `given` past `num_only` (alsosearchmoves) not found already. The
+    /// first `num_only` (searchmoves) are the only moves searched.
+    multipv: usize,
+    given: []Move,
+    num_only: usize,
+    /// The lines found, best first, then the moves given.
+    variations: std.ArrayList(Variation) = .empty,
+
+    const Variation = struct {
+        moves: [endgame.max_variant]Move,
+        len: usize,
+        searched: usize,
+        depth: u32,
+        value: i16,
+        exact: bool,
+        nodes: u64,
+    };
 
     fn destroyBg(bg: *Background) void {
         const s: *EndgameSearch = @alignCast(@fieldParentPtr("bg", bg));
+        const gpa = s.engine.gpa;
+        s.variations.deinit(gpa);
+        gpa.free(s.given);
         s.solver.deinit();
-        s.engine.gpa.destroy(s);
+        gpa.destroy(s);
+    }
+
+    /// Whether more than the best line is asked for.
+    fn several(s: *const EndgameSearch) bool {
+        return s.multipv > 1 or s.given.len > s.num_only;
     }
 
     fn runBg(bg: *Background) void {
@@ -1508,9 +1711,55 @@ const EndgameSearch = struct {
 
     fn compute(s: *EndgameSearch) void {
         defer s.computed.set(s.engine.io);
-        _ = s.solver.solve(s.plies, report, s) catch |err| {
+        s.solveAll() catch |err| {
             if (err != error.Stopped) s.err = err;
         };
+    }
+
+    /// The best line, the next best leaving it out, and so on (each line
+    /// reported as it deepens only for the best); then the moves given.
+    fn solveAll(s: *EndgameSearch) !void {
+        const gpa = s.engine.gpa;
+        var found: std.ArrayList(Move) = .empty;
+        defer found.deinit(gpa);
+        s.solver.root_only = s.given[0..s.num_only];
+        for (0..s.multipv) |k| {
+            s.solver.root_skip = found.items;
+            const res = s.solver.solve(s.plies, if (k == 0) report else null, s) catch |err| switch (err) {
+                error.NoRootMoves => if (k == 0) return err else break,
+                else => return err,
+            };
+            const v = try s.keep(&res);
+            try found.append(gpa, if (v.len > 0) v.moves[0] else Move.pass());
+            // The table holds good for the next solve.
+            s.solver.opts.clear_tt = false;
+        }
+        s.solver.root_skip = &.{};
+        for (s.given[s.num_only..]) |*m| {
+            if (inList(found.items, m)) continue;
+            s.solver.root_only = m[0..1];
+            const res = s.solver.solve(s.plies, null, s) catch |err| switch (err) {
+                // Not a move the player can make.
+                error.NoRootMoves => continue,
+                else => return err,
+            };
+            _ = try s.keep(&res);
+            s.solver.opts.clear_tt = false;
+        }
+    }
+
+    fn inList(list: []const Move, m: *const Move) bool {
+        for (list) |*x| {
+            if (peg.sameMove(x, m)) return true;
+        }
+        return false;
+    }
+
+    fn keep(s: *EndgameSearch, res: *const endgame.Result) !*const Variation {
+        var v: Variation = .{ .moves = undefined, .len = 0, .searched = res.line.searched, .depth = res.depth, .value = res.value, .exact = res.exact, .nodes = res.nodes };
+        v.len = try s.solver.lineMoves(&res.line, &v.moves);
+        try s.variations.append(s.engine.gpa, v);
+        return &s.variations.items[s.variations.items.len - 1];
     }
 
     /// `info endgame depth <d> move <m> spread <v> exact <0|1> nodes <n>
@@ -1551,9 +1800,27 @@ const EndgameSearch = struct {
         const out = e.out;
         defer out.flush() catch {};
         if (s.err) |err| out.print("info string error endgame-failed {t}\n", .{err}) catch {};
+        if (s.several()) {
+            for (s.variations.items, 1..) |*v, k| s.writeVariation(k, v, out) catch return;
+        }
         out.writeAll("bestmove ") catch return;
         if (s.best) |*m| m.formatOn(&s.pos.board, s.dist, out) catch return else out.writeAll("pass") catch return;
         out.writeAll("\n") catch {};
+    }
+
+    /// `info endgame multipv <k> depth <d> move <m> spread <v> exact <0|1>
+    /// nodes <n> time <ms> pv <moves>`.
+    fn writeVariation(s: *EndgameSearch, k: usize, v: *const Variation, out: *Writer) Writer.Error!void {
+        const first = if (v.len > 0) v.moves[0] else Move.pass();
+        try out.print("info endgame multipv {d} depth {d} move ", .{ k, v.depth });
+        try first.formatOn(&s.pos.board, s.dist, out);
+        try out.print(" spread {d} exact {d} nodes {d} time {d} pv", .{ v.value, @intFromBool(v.exact), v.nodes, s.elapsedMs() });
+        var line: Line = .{ .board = s.pos.board, .ld = s.dist };
+        for (v.moves[0..v.len], 0..) |*m, i| {
+            try out.writeAll(if (i == v.searched) " | " else " ");
+            try line.write(m, out);
+        }
+        try out.writeAll("\n");
     }
 };
 
@@ -1561,7 +1828,7 @@ const EndgameSearch = struct {
 /// eventuality, its explanation) on its own task, stopped by `stop` or
 /// after `time_ms`; a progress line after each endgame depth but the last.
 const PegSearch = struct {
-    bg: Background = .{ .destroy = destroyBg },
+    bg: Background = .{ .destroy = destroyBg, .kind = .peg },
     engine: *Engine,
     dist: *const tiles.LetterDistribution,
     board: board_mod.Board,
@@ -1649,6 +1916,47 @@ const PegSearch = struct {
         r.plays[0].move.formatOn(&s.board, s.dist, out) catch return;
         out.print(" points {d}\n", .{@as(f64, @floatFromInt(r.plays[0].points2)) / 2}) catch return;
         out.flush() catch {};
+    }
+
+    /// `result outcomes <m>`: each ordering's result for the play; with
+    /// `by_tile` (`result pegtiles <m>`), the orderings by each tile the
+    /// player on turn draws after the play (an ordering counts for every
+    /// tile drawn).
+    fn query(s: *PegSearch, by_tile: bool, text: []const u8, out: *Writer) Writer.Error!void {
+        const res = if (s.result) |*r| r else return fail(out, "no-result", "");
+        const m = moveOn(&s.board, s.dist, text) orelse return fail(out, "bad-move", text);
+        const r = for (res.plays) |*r| {
+            if (peg.sameMove(&r.move, &m)) break r;
+        } else return fail(out, "bad-move", text);
+        if (r.cut) return fail(out, "no-result", "cut");
+        if (!by_tile) {
+            for (r.outcomes) |o| {
+                try out.print("info outcome move {s} bag ", .{text});
+                try writeDraw(o.draw, s.dist, out);
+                try out.print(" {s} count {d}\n", .{ o.outcome.name(), o.count });
+            }
+            return;
+        }
+        var counts: [tiles.max_alphabet_size][3]u64 = @splat(@splat(0));
+        for (r.outcomes) |o| {
+            const k: usize = switch (o.outcome) {
+                .win => 0,
+                .draw => 1,
+                .loss => 2,
+                .none => continue,
+            };
+            const drawn = o.draw.slice()[0..@min(r.move.tiles_played, o.draw.len)];
+            var seen: [tiles.max_alphabet_size]bool = @splat(false);
+            for (drawn) |ml| {
+                if (seen[ml]) continue;
+                seen[ml] = true;
+                counts[ml][k] += o.count;
+            }
+        }
+        for (counts, 0..) |c, ml| {
+            if (c[0] + c[1] + c[2] == 0) continue;
+            try out.print("info pegtile move {s} tile {s} win {d} draw {d} loss {d}\n", .{ text, s.dist.letter(@intCast(ml), false), c[0], c[1], c[2] });
+        }
     }
 
     fn writeResult(s: *PegSearch) void {
@@ -2045,6 +2353,27 @@ test "go endgame runs in the background: depth, movetime and stop" {
     while (std.mem.startsWith(u8, l, "info endgame")) l = TestEngine.nextLine(&lines);
     try testing.expect(std.mem.startsWith(u8, l, "bestmove "));
 
+    // The three best moves and a pass: numbered lines, values falling.
+    t.out.clearRetainingCapacity();
+    try t.send("go endgame depth 2 multipv 3 alsosearchmoves pass");
+    t.engine.waitSearch();
+    var values: [4]i32 = undefined;
+    var n: usize = 0;
+    lines = t.lines();
+    while (lines.next()) |x| {
+        if (!std.mem.startsWith(u8, x, "info endgame multipv ")) continue;
+        var f = std.mem.tokenizeScalar(u8, x, ' ');
+        var k: usize = 0;
+        while (f.next()) |tok| : (k += 1) {
+            if (k == 3) try testing.expectEqual(n + 1, try std.fmt.parseInt(usize, tok, 10));
+            if (k == 9) values[n] = try std.fmt.parseInt(i32, tok, 10);
+            if (k == 7 and n == 3) try testing.expectEqualStrings("pass", tok);
+        }
+        n += 1;
+    }
+    try testing.expectEqual(4, n);
+    try testing.expect(values[0] >= values[1] and values[1] >= values[2]);
+
     // A time limit, and stop, end a search to the longest line.
     t.out.clearRetainingCapacity();
     try t.send("go endgame movetime 200 noheur");
@@ -2140,4 +2469,88 @@ test "go peg runs in the background: progress, stop and movetime" {
     t.out.clearRetainingCapacity();
     try t.send("isready");
     try testing.expectEqualStrings("readyok\n", t.out.written());
+}
+
+test "result queries after a sim and a pre-endgame" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("result tiles");
+    try t.send("position cgp 15/15/15/15/15/15/15/5TURnERY3/15/15/15/15/15/15/15 BEIMOQS/ 0/76 0 -lex NWL20");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    try t.send("go sim depth 2 candidates 3 iterations 40");
+    t.engine.waitSearch();
+    t.out.clearRetainingCapacity();
+    // The candidate as written, or with its through tile unmarked.
+    try t.send("result heatmap G6.SQUIB 1");
+    try t.send("result lanes G6.SQ(U)IB 2");
+    try t.send("result followups G6.SQ(U)IB 1");
+    try t.send("result scores G6.SQ(U)IB 1");
+    try t.send("result tiles");
+    try t.send("result heatmap G6.SQ(U)IB 3");
+    try t.send("result heatmap 8D.BOMB 1");
+    try t.send("result outcomes G6.SQ(U)IB");
+    var lines = t.lines();
+    const heat = TestEngine.nextLine(&lines);
+    try testing.expect(std.mem.startsWith(u8, heat, "info heatmap move G6.SQ(U)IB ply 1 total 40 counts "));
+    var sum: u64 = 0;
+    var it = std.mem.tokenizeScalar(u8, heat[std.mem.indexOf(u8, heat, "counts ").? + "counts ".len ..], ' ');
+    var squares: usize = 0;
+    while (it.next()) |c| : (squares += 1) sum += try std.fmt.parseInt(u64, c, 10);
+    try testing.expectEqual(225, squares);
+    try testing.expect(sum >= 40);
+    try testing.expectEqualStrings("resultok", TestEngine.nextLine(&lines));
+    var l = TestEngine.nextLine(&lines);
+    while (std.mem.startsWith(u8, l, "info lane ")) l = TestEngine.nextLine(&lines);
+    try testing.expect(std.mem.startsWith(u8, l, "info lanes move G6.SQ(U)IB ply 2 total 40 placements "));
+    try testing.expectEqualStrings("resultok", TestEngine.nextLine(&lines));
+    l = TestEngine.nextLine(&lines);
+    while (std.mem.startsWith(u8, l, "info followup ")) l = TestEngine.nextLine(&lines);
+    try testing.expectEqualStrings("info followups move G6.SQ(U)IB ply 1 total 40 other 0", l);
+    try testing.expectEqualStrings("resultok", TestEngine.nextLine(&lines));
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info scores move G6.SQ(U)IB ply 1 total 40 counts "));
+    try testing.expectEqualStrings("resultok", TestEngine.nextLine(&lines));
+    l = TestEngine.nextLine(&lines);
+    while (std.mem.startsWith(u8, l, "info tile ")) l = TestEngine.nextLine(&lines);
+    try testing.expectEqualStrings("info tiles racks 120", l);
+    try testing.expectEqualStrings("resultok", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-result 3", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("resultok", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-move 8D.BOMB", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("resultok", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error no-result", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("resultok", TestEngine.nextLine(&lines));
+
+    // A pre-endgame: one tile in the bag, the opponent known to hold five
+    // of the eight unseen (ACEIS; the bag holds one of AUY): each play's
+    // orderings, and the orderings by the tile drawn.
+    try t.send("position cgp 15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/ACEIS 356/378 0 lex NWL20;");
+    try t.send("go peg depth 1 noid");
+    t.engine.waitSearch();
+    t.out.clearRetainingCapacity();
+    try t.send("result outcomes N3.STEY");
+    try t.send("result pegtiles N3.STEY");
+    try t.send("result heatmap N3.STEY 1");
+    lines = t.lines();
+    var orderings: u64 = 0;
+    l = TestEngine.nextLine(&lines);
+    while (std.mem.startsWith(u8, l, "info outcome move N3.STEY bag ")) : (l = TestEngine.nextLine(&lines)) {
+        orderings += try std.fmt.parseInt(u64, l[std.mem.lastIndexOfScalar(u8, l, ' ').? + 1 ..], 10);
+    }
+    // The A, the U or the Y in the bag.
+    try testing.expectEqual(3, orderings);
+    try testing.expectEqualStrings("resultok", l);
+    // STEY draws the bag's one tile: each ordering counts once.
+    var by_tile: u64 = 0;
+    l = TestEngine.nextLine(&lines);
+    while (std.mem.startsWith(u8, l, "info pegtile move N3.STEY tile ")) : (l = TestEngine.nextLine(&lines)) {
+        var f = std.mem.tokenizeScalar(u8, l, ' ');
+        var k: usize = 0;
+        while (f.next()) |tok| : (k += 1) {
+            if (k == 7 or k == 9 or k == 11) by_tile += try std.fmt.parseInt(u64, tok, 10);
+        }
+    }
+    try testing.expectEqual(3, by_tile);
+    try testing.expectEqualStrings("resultok", l);
+    try testing.expectEqualStrings("info string error no-result", TestEngine.nextLine(&lines));
 }

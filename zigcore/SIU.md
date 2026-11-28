@@ -145,7 +145,7 @@ endgame adjustments):
 
 `go sim [depth <n>] [candidates <n>] [seed <n>] [iterations <n>]
 [movetime <ms>] [stopcondition <pct>] [searchmoves <m> ...]
-[alsosearchmoves <m> ...] [useinference] [threads <n>]` sims the
+[alsosearchmoves <m> ...] [useinference] [threads <n>] [summaries 0]` sims the
 `candidates` best plays by static equity (default 15), or the moves
 `searchmoves` gives, plus any `alsosearchmoves` adds, rolling each out
 `depth` plies (default 2) with best static plays against a random opponent
@@ -244,7 +244,8 @@ with an empty bag, gets `info string error cannot-infer` and the reason.
 
 ### go endgame
 
-`go endgame [depth <n>] [movetime <ms>] [infinite] [firstwin]` solves the
+`go endgame [depth <n>] [movetime <ms>] [infinite] [firstwin] [multipv
+<n>] [searchmoves <m> ...] [alsosearchmoves <m> ...]` solves the
 endgame (the bag empty) on the `Threads` option's threads, deepening
 iteratively to `depth` plies (default: as deep as a line can go, which the
 search stops short of once the value is exact), with a transposition table
@@ -260,6 +261,22 @@ the search's moves end and its estimate of how the game finishes begins:
 < info endgame depth 1 move 7I.Z(E)K spread -20 exact 0 nodes 112 time 46 pv 7I.Z(E)K | N2.UNhAIR
 < info endgame depth 2 move 7I.Z(E)K spread -26 exact 0 nodes 3015 time 77 pv 7I.Z(E)K pass | N6.MI O7.tAURINE
 < info endgame depth 4 move 7I.Z(E)K spread -14 exact 0 nodes 411732 time 692 pv 7I.Z(E)K 8K.IN(V)AR 4J.(F)IL(S) E10.UsE
+< bestmove 7I.Z(E)K
+```
+
+With `multipv <n>` it also finds the next best moves, each in a solve of
+its own that leaves out the moves found (as Macondo's `-multiple-vars`),
+and with `alsosearchmoves` the value of each move given (Macondo's
+`-also-solve-var`); `searchmoves` restricts the search to the moves given.
+The lines found then come, numbered, before `bestmove`:
+
+```
+> go endgame depth 4 multipv 3 alsosearchmoves pass
+< ... (the best move's lines as it deepens)
+< info endgame multipv 1 depth 4 move 7I.Z(E)K spread -14 exact 0 nodes 411732 time 7475 pv 7I.Z(E)K 8K.IN(V)AR 4J.(F)IL(S) E10.UsE
+< info endgame multipv 2 depth 4 move B13.T(I)Z spread -22 exact 0 nodes 2156978 time 7475 pv B13.T(I)Z 8J.sUA(V)ER N8.(E)LK 10H.I(N)N
+< info endgame multipv 3 depth 4 move 4J.(F)IL(S) spread -26 exact 0 nodes 20274 time 7475 pv 4J.(F)IL(S) 8K.RI(V)EN B13.T(I)Z M11.sAU
+< info endgame multipv 4 depth 4 move pass spread -47 exact 0 nodes 696321 time 7475 pv pass 8J.REN(V)oI K11.(T)IZ 4M.(S)AU
 < bestmove 7I.Z(E)K
 ```
 
@@ -320,7 +337,7 @@ iteratively from one (`noid`: at once). Parameters:
 - `movetime <ms>`: stop after this many milliseconds;
 - `multipv <n>`: write only the best n plays;
 - `outcomes`: each play's result for every ordering, by the tiles in the
-  bag in the order they are drawn;
+  bag in the order they are drawn (as `result outcomes` gives it);
 - `eventuality <tiles>`: solve for this one ordering of the bag (all its
   tiles, in the order they are drawn) and explain the best play's result
   (use with `searchmoves` to choose the play): our play and draw; the
@@ -377,13 +394,47 @@ the G and the opponent the R, leaving the L):
 < bestmove 13M.P(AH)
 ```
 
+## Results after a search
+
+The engine keeps its last search, once finished, until the next
+`position`, `go` or `siunewgame`, and answers SIU's `result` queries from
+it (plies count from 1, the opponent's reply):
+
+```
+> result heatmap G6.SQ(U)IB 1
+< info heatmap move G6.SQ(U)IB ply 1 total 200 counts 0 0 0 0 0 1 0 1 0 3 4 0 0 0 0 ...
+< resultok
+> result lanes G6.SQ(U)IB 1
+< info lane move G6.SQ(U)IB ply 1 lane 11 count 38 meanscore 45.526315789473685 maxscore 115 bingos 8 best 11E.MISFILE
+< ...
+< info lanes move G6.SQ(U)IB ply 1 total 200 placements 198 single 0 scoreless 2
+< resultok
+> result followups G6.SQ(U)IB 1
+< info followup move G6.SQ(U)IB ply 1 reply L4.BONN(Y) count 2 score 20 bingo 0
+< ...
+< info followups move G6.SQ(U)IB ply 1 total 200 other 0
+< resultok
+```
+
+After a sim: `heatmap`, `scores`, `lanes` and `followups` (plies 1 and 2)
+by candidate and ply, and `tiles`. The sim keeps them as it goes, in
+summaries of a fixed size (src/montecarlo/summary.zig): a counter per
+square, per score and per lane, and follow-up tables of at most 2048
+moves, counting the rest. Every rollout is counted, best-arm samples as
+they fold (so the summaries are the same on any number of threads); on
+one thread they are exactly what Macondo's montecarlo/stats reads from its
+rollout log. Keeping them slows a sim by about 1.5%; `go sim ...
+summaries 0` doesn't.
+
+After a pre-endgame: `outcomes` (each ordering's result) and `pegtiles`
+(the orderings by each tile the player on turn draws after the play) for
+any play solved.
+
 ## Not yet implemented
 
-Parts of SIU 0.3 the engine doesn't answer yet: `result` queries (the
-sim's heat maps, follow-ups, lanes and tile stats, a pre-endgame's
-orderings and per-tile results), `multipv` and `alsosearchmoves` in
-endgames, known opponent tiles in sims, `firstwin` in pre-endgames, `stop`
-during `go infer`, the `Model` option and remote evaluation.
+Parts of SIU 0.3 the engine doesn't answer yet: known opponent tiles in
+sims, `firstwin` in pre-endgames, `stop` during `go infer`, the `Model` option and remote
+evaluation.
 
 ## Debug and test commands
 

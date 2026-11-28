@@ -903,7 +903,7 @@ pub const Result = struct {
     exact: bool = false,
 };
 
-pub const Error = Allocator.Error || error{ BagNotEmpty, NoOpponentTiles, Stopped };
+pub const Error = Allocator.Error || error{ BagNotEmpty, NoOpponentTiles, Stopped, NoRootMoves };
 
 pub const LoneTile = struct { score: i32, r: usize, c: usize };
 
@@ -996,6 +996,11 @@ pub const Solver = struct {
 
     initial_spread: i32 = 0,
     root_moves: []SmallMove = &.{},
+    /// Root moves to leave out (the variations found already, for the
+    /// next best) and, if any, the only ones to search (a given move's
+    /// value), as lineMoves writes moves.
+    root_skip: []const Move = &.{},
+    root_only: []const Move = &.{},
     current_depth: i32 = -1,
     /// The depth the solve searches to.
     target_depth: u32 = 0,
@@ -2472,8 +2477,9 @@ pub const Solver = struct {
         const key = self.rootKey();
         self.current_depth = -1;
         const root = try self.generate();
-        self.root_moves = try self.gpa.dupe(SmallMove, root);
+        self.root_moves = try self.filterRoot(root);
         defer self.gpa.free(self.root_moves);
+        if (self.root_moves.len == 0) return error.NoRootMoves;
         self.arena.clearRetainingCapacity();
         try self.assignEstimates(self.root_moves, 0, ttable.invalid_move, key, true);
         if (self.opts.threads > 1 and self.io != null and plies >= 2) try self.startHelpers(plies);
@@ -2679,6 +2685,34 @@ pub const Solver = struct {
 
     /// The moves of `line` as moves on the root position's board, for
     /// display: each is played to find the squares it plays through.
+    /// The root moves to search: `root`, less root_skip's and, if root_only
+    /// has any, only those (owned by the caller).
+    fn filterRoot(self: *Solver, root: []const SmallMove) Error![]SmallMove {
+        if (self.root_skip.len == 0 and self.root_only.len == 0) return self.gpa.dupe(SmallMove, root);
+        var kept: std.ArrayList(SmallMove) = .empty;
+        errdefer kept.deinit(self.gpa);
+        for (root) |m| {
+            var line: Line = .{};
+            line.moves[0] = m;
+            line.len = 1;
+            var as_move: [1]Move = undefined;
+            _ = try self.lineMoves(&line, &as_move);
+            const same = struct {
+                fn in(list: []const Move, x: *const Move) bool {
+                    for (list) |*y| {
+                        if (x.kind == y.kind and (x.kind == .pass or (x.row == y.row and x.col == y.col and x.vertical == y.vertical and
+                            std.mem.eql(MachineLetter, x.tileSlice(), y.tileSlice())))) return true;
+                    }
+                    return false;
+                }
+            }.in;
+            if (same(self.root_skip, &as_move[0])) continue;
+            if (self.root_only.len > 0 and !same(self.root_only, &as_move[0])) continue;
+            try kept.append(self.gpa, m);
+        }
+        return kept.toOwnedSlice(self.gpa);
+    }
+
     pub fn lineMoves(self: *Solver, line: *const Line, out: []Move) Allocator.Error!usize {
         var placed: [board_mod.max_dim]MachineLetter = undefined;
         var n: usize = 0;

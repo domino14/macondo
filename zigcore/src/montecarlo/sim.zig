@@ -31,6 +31,7 @@ const Move = @import("../board/move.zig").Move;
 const endgame = @import("../endgame/endgame.zig");
 const ttable = @import("../endgame/ttable.zig");
 const zobrist_mod = @import("../endgame/zobrist.zig");
+const summary_mod = @import("summary.zig");
 const Game = game_mod.Game;
 const MachineLetter = tiles.MachineLetter;
 
@@ -167,6 +168,14 @@ pub const Rollout = struct {
     plies: u8 = 0,
     scores: [max_plies]i32 = undefined,
     bingos: u32 = 0,
+    /// With summaries (Sim.summarize): by ply, the move made, and the
+    /// opponent's rack when they made their reply.
+    played: [max_plies]summary_mod.Played = undefined,
+    opp_rack: tiles.Rack = .{},
+
+    fn record(self: *const Rollout) summary_mod.Record {
+        return .{ .plies = self.plies, .played = self.played[0..self.plies], .scores = self.scores[0..self.plies], .bingos = self.bingos, .opp_rack = self.opp_rack };
+    }
 };
 
 /// What a play's rollouts came to.
@@ -410,6 +419,13 @@ pub const Sim = struct {
     bai_stop: ?*const std.atomic.Value(bool) = null,
     /// Set (setEndgameLeaves) when the rollouts search their endgames.
     leaves: ?EndgameLeaves = null,
+    /// Set (summarize) when the rollouts are summarized: the workers' own
+    /// summaries in plain runs, this one in best-arm runs (added to as
+    /// samples fold, in order). summaryOf merges them.
+    summarize: bool = false,
+    bai_summary: ?summary_mod.Summary = null,
+    /// A summary ran out of memory: it stopped being added to.
+    summary_failed: bool = false,
 
     /// A sim of `moves` from `g` (whose seed is `seed` at turn `turn`),
     /// rolling each out `plies` plies (at most max_plies), on `threads`
@@ -521,9 +537,33 @@ pub const Sim = struct {
         if (self.leavesApply()) self.leaves = leaves;
     }
 
+    /// Has the rollouts summarized (see summary.zig): where they played,
+    /// what and for how much. Call before running.
+    pub fn summarizeRollouts(self: *Sim) Allocator.Error!void {
+        const dim = self.workers[0].start.pos.board.dim;
+        for (self.workers) |*w| {
+            if (w.summary == null) w.summary = try .init(self.gpa, self.plays.len, self.plies, dim);
+        }
+        if (self.bai_summary == null) self.bai_summary = try .init(self.gpa, self.plays.len, self.plies, dim);
+        self.summarize = true;
+    }
+
+    /// The rollouts' summary so far, every worker's merged; null without
+    /// summarizeRollouts. Not while the sim runs. The caller deinits it.
+    pub fn summaryOf(self: *const Sim, gpa: Allocator) Allocator.Error!?summary_mod.Summary {
+        if (!self.summarize) return null;
+        const dim = self.workers[0].start.pos.board.dim;
+        var s: summary_mod.Summary = try .init(gpa, self.plays.len, self.plies, dim);
+        errdefer s.deinit();
+        try s.merge(&self.bai_summary.?);
+        for (self.workers) |*w| try s.merge(&w.summary.?);
+        return s;
+    }
+
     pub fn destroy(self: *Sim) void {
         const gpa = self.gpa;
         self.clearPosterior();
+        if (self.bai_summary) |*b| b.deinit();
         for (self.workers) |*w| w.deinit();
         gpa.free(self.workers);
         gpa.free(self.stat_buf);
@@ -679,7 +719,15 @@ pub const Sim = struct {
     }
 
     fn baiCommit(self: *Sim, held: *const Sample) void {
-        for (held.rollouts[0..held.n]) |*r| self.plays[r.play].stats.add(r);
+        for (held.rollouts[0..held.n]) |*r| {
+            self.plays[r.play].stats.add(r);
+            if (self.summarize and !self.summary_failed) {
+                const rec = r.record();
+                self.bai_summary.?.add(r.play, &rec) catch {
+                    self.summary_failed = true;
+                };
+            }
+        }
     }
 
     fn baiSimilar(self: *Sim, a: usize, b: usize) bool {
@@ -757,6 +805,8 @@ pub const Worker = struct {
     /// turn), and the searches' caches.
     leaf_results: std.AutoHashMapUnmanaged(LeafKey, i32) = .empty,
     leaf_workspace: ?endgame.Workspace = null,
+    /// Plain runs, with summaries: this worker's (under `mutex`).
+    summary: ?summary_mod.Summary = null,
 
     fn init(self: *Worker, sim: *Sim, g: *const Game, seed: [32]u8) Allocator.Error!void {
         const gpa = sim.gpa;
@@ -800,6 +850,7 @@ pub const Worker = struct {
         const gpa = self.sim.gpa;
         self.leaf_results.deinit(gpa);
         if (self.leaf_workspace) |*w| w.deinit();
+        if (self.summary) |*sm| sm.deinit();
         self.cross_cache.deinit(gpa);
         gpa.destroy(self.cross_cache);
         self.carry.deinit();
@@ -835,8 +886,12 @@ pub const Worker = struct {
             if (p.ignored) continue;
             const r = try self.rollout(i);
             if (io) |x| self.mutex.lockUncancelable(x);
+            defer if (io) |x| self.mutex.unlock(x);
             ws.add(&r);
-            if (io) |x| self.mutex.unlock(x);
+            if (self.summary) |*sm| {
+                const rec = r.record();
+                try sm.add(i, &rec);
+            }
         }
     }
 
@@ -935,6 +990,10 @@ pub const Worker = struct {
             }
             const rack = g.pos.racks[on_turn];
             const best = try self.bestStaticTurn(g);
+            if (sim.summarize) {
+                r.played[ply] = .of(&best.move, &g.pos.board);
+                if (ply == 0) r.opp_rack = rack;
+            }
             if (ply + 1 == sim.plies) g.playLast(&best.move) else g.play(&best.move);
             _ = self.nodes.fetchAdd(1, .monotonic);
             if (ply + 2 >= sim.plies) {
@@ -1302,4 +1361,56 @@ test "a plain sim on several workers agrees with one, and stops when told" {
     try sim.run(testing.io, .{ .stop = &stop });
     t.join();
     try testing.expect(sim.iterations >= 50);
+}
+
+test "summaries count every rollout, and a best-arm run's are the same on any number of workers" {
+    var f: MidgameFixture = undefined;
+    try f.init();
+    defer f.deinit();
+    // A plain run on several workers: each play's rollouts, every ply.
+    {
+        var sim = try Sim.create(testing.allocator, &f.game, @splat(7), 0, &f.moves, 2, f.wt, 3);
+        defer sim.destroy();
+        try sim.summarizeRollouts();
+        try sim.run(testing.io, .{ .iterations = 200 });
+        var s = (try sim.summaryOf(testing.allocator)).?;
+        defer s.deinit();
+        for (0..sim.plays.len) |i| {
+            for (0..2) |ply| {
+                const t = s.plyTotals(i, ply);
+                try testing.expectEqual(200, t.total);
+                try testing.expectEqual(t.total, t.placements + t.single_tile + t.scoreless);
+                var hist: u64 = 0;
+                for (s.scoreHistogram(i, ply)) |c| hist += c;
+                try testing.expectEqual(200, hist);
+                var lanes: u64 = 0;
+                for (s.laneStats(i, ply)) |l| lanes += l.count;
+                try testing.expectEqual(t.placements, lanes);
+                const fu = s.followups(i, ply).?;
+                var counted: u64 = fu.other;
+                var it = fu.moves.valueIterator();
+                while (it.next()) |e| counted += e.count;
+                try testing.expectEqual(200, counted);
+            }
+        }
+        try testing.expectEqual(200 * sim.plays.len, s.racks);
+        var held: u64 = 0;
+        for (s.tile_count) |c| held += c;
+        try testing.expectEqual(7 * s.racks, held);
+    }
+    // A best-arm run: the summary is the same on 1 and 4 workers.
+    var want: ?[]u32 = null;
+    defer if (want) |w| testing.allocator.free(w);
+    for ([_]usize{ 1, 4 }) |threads| {
+        var sim = try Sim.create(testing.allocator, &f.game, @splat(7), 0, &f.moves, 2, f.wt, threads);
+        defer sim.destroy();
+        try sim.summarizeRollouts();
+        _ = try sim.runBai(testing.io, .{ .delta = 0.01, .cap_per_play = 200, .min_samples = 32 });
+        var s = (try sim.summaryOf(testing.allocator)).?;
+        defer s.deinit();
+        for (sim.plays, 0..) |*p, i| try testing.expectEqual(p.stats.win.n, s.plyTotals(i, 0).total);
+        if (want) |w| {
+            try testing.expectEqualSlices(u32, w, s.heat);
+        } else want = try testing.allocator.dupe(u32, s.heat);
+    }
 }

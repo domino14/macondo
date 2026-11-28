@@ -24,6 +24,7 @@ pub const wmp_maker = @import("data/wmp_maker.zig");
 pub const wmp_movegen = @import("movegen/wmp_movegen.zig");
 pub const wordmap_gen = @import("movegen/wordmap_gen.zig");
 pub const sim = @import("montecarlo/sim.zig");
+pub const summary = @import("montecarlo/summary.zig");
 pub const carry = @import("movegen/carry.zig");
 pub const gomath = @import("gocompat/gomath.zig");
 pub const bai = @import("montecarlo/bai.zig");
