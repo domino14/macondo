@@ -612,9 +612,9 @@ pub const Engine = struct {
                 // A sim without a limit runs until stopped.
             } else if (std.mem.eql(u8, key, "useinference")) {
                 if (infer_budget == 0) infer_budget = (infer_mod.Options{}).budget;
-            } else if (std.mem.eql(u8, key, "searchmoves")) {
+            } else if (std.mem.eql(u8, key, "only")) {
                 try params.moves(self.gpa, &only);
-            } else if (std.mem.eql(u8, key, "alsosearchmoves")) {
+            } else if (std.mem.eql(u8, key, "also")) {
                 try params.moves(self.gpa, &also);
             } else if (std.mem.eql(u8, key, "cap")) {
                 cap = try params.int(u64, 1, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
@@ -711,7 +711,7 @@ pub const Engine = struct {
     /// unseen) on the `Threads` option's threads, in the background,
     /// deepening to `depth` plies (default: until the value is exact) or
     /// until `stop` or `movetime`. After each depth, `info endgame depth
-    /// <d> move <m> spread <v> exact <0|1> nodes <n> time <ms> pv ...`
+    /// <d> move <m> spread <v> exact <0|1> nodes <n> time <ms> line ...`
     /// (v: the change in the spread of the player on turn; exact: the value
     /// is proven), then `bestmove`. The engine's own flags (see SIU.md)
     /// turn its search's refinements off.
@@ -729,9 +729,9 @@ pub const Engine = struct {
                 plies = try params.int(u32, 1, endgame.max_variant) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "top")) {
                 top = try params.int(usize, 1, 1000) orelse return fail(out, "bad-go", key);
-            } else if (std.mem.eql(u8, key, "searchmoves")) {
+            } else if (std.mem.eql(u8, key, "only")) {
                 try params.moves(self.gpa, &only);
-            } else if (std.mem.eql(u8, key, "alsosearchmoves")) {
+            } else if (std.mem.eql(u8, key, "also")) {
                 try params.moves(self.gpa, &also);
             } else if (std.mem.eql(u8, key, "movetime")) {
                 time_ms = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
@@ -827,7 +827,7 @@ pub const Engine = struct {
                 time_ms = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "threads")) {
                 opts.threads = try params.int(u32, 1, threads_max) orelse return fail(out, "bad-go", key);
-            } else if (std.mem.eql(u8, key, "searchmoves")) {
+            } else if (std.mem.eql(u8, key, "only")) {
                 try params.moves(gpa, &only);
             } else if (std.mem.eql(u8, key, "avoid")) {
                 try params.moves(gpa, &avoid);
@@ -841,7 +841,7 @@ pub const Engine = struct {
         if (p.racks[1].num_tiles > movegen.rack_tile_limit) return fail(out, "bad-position", "opponent-rack");
         const only_moves = peg.findMoves(gpa, p, only.items) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return fail(out, "bad-move", "searchmoves"),
+            else => return fail(out, "bad-move", "only"),
         };
         // The search owns these once it starts.
         var started = false;
@@ -1238,7 +1238,7 @@ fn specParam(key: []const u8) ?Arity {
     const flags = [_][]const u8{ "firstwin", "useinference", "infinite" };
     for (valued) |v| if (std.mem.eql(u8, key, v)) return .value;
     for (flags) |f| if (std.mem.eql(u8, key, f)) return .flag;
-    if (std.mem.eql(u8, key, "searchmoves") or std.mem.eql(u8, key, "alsosearchmoves")) return .moves;
+    if (std.mem.eql(u8, key, "only") or std.mem.eql(u8, key, "also")) return .moves;
     return null;
 }
 
@@ -1568,8 +1568,8 @@ const Search = struct {
         return s.started.durationTo(std.Io.Clock.Timestamp.now(s.engine.io, .awake)).raw.toMilliseconds();
     }
 
-    /// `info time <ms> nodes <n> nps <n> iters <rollouts> score wp <x> eq
-    /// <e> pv <best>`.
+    /// `info time <ms> nodes <n> nps <n> iters <rollouts> wp <x> eq <e>
+    /// best <move>`.
     fn writeProgress(s: *Search, order: []*const sim_mod.Play) void {
         const e = s.engine;
         const pr = s.sim.progress(e.io, order);
@@ -1580,7 +1580,7 @@ const Search = struct {
         const out = e.out;
         out.print("info time {d} nodes {d} nps {d} iters {d}", .{ ms, nodes, @divTrunc(@as(i64, @intCast(nodes)) * 1000, ms), pr.rollouts }) catch return;
         if (pr.best) |m| {
-            out.print(" score wp {d} eq {d} pv ", .{ pr.win * 100, pr.equity }) catch return;
+            out.print(" wp {d} eq {d} best ", .{ pr.win * 100, pr.equity }) catch return;
             m.formatOn(&s.board, s.dist, out) catch return;
         }
         out.writeAll("\n") catch return;
@@ -1756,8 +1756,8 @@ const EndgameSearch = struct {
     err: ?anyerror = null,
     /// How many of the best moves to solve, each in a solve of its own
     /// that leaves the ones found out; then the value of each move of
-    /// `given` past `num_only` (alsosearchmoves) not found already. The
-    /// first `num_only` (searchmoves) are the only moves searched.
+    /// `given` past `num_only` (`also`) not found already. The first
+    /// `num_only` (`only`) are the only moves searched.
     top: usize,
     given: []Move,
     num_only: usize,
@@ -1866,7 +1866,7 @@ const EndgameSearch = struct {
     }
 
     /// `info endgame depth <d> move <m> spread <v> exact <0|1> nodes <n>
-    /// time <ms> pv <moves>`, a `|` where the search's moves end.
+    /// time <ms> line <moves>`, a `|` where the search's moves end.
     fn report(ctx: ?*anyopaque, r: *const endgame.Result) void {
         const s: *EndgameSearch = @ptrCast(@alignCast(ctx.?));
         const e = s.engine;
@@ -1886,7 +1886,7 @@ const EndgameSearch = struct {
         try out.print("info endgame depth {d} move ", .{r.depth});
         var first: Line = .{ .board = s.pos.board, .ld = s.dist };
         try first.write(&s.best.?, out);
-        try out.print(" spread {d} exact {d} nodes {d} time {d} pv", .{ r.value, @intFromBool(r.exact), r.nodes, s.elapsedMs() });
+        try out.print(" spread {d} exact {d} nodes {d} time {d} line", .{ r.value, @intFromBool(r.exact), r.nodes, s.elapsedMs() });
         var line: Line = .{ .board = s.pos.board, .ld = s.dist };
         for (moves[0..n], 0..) |*m, i| {
             try out.writeAll(if (i == r.line.searched) " | " else " ");
@@ -1912,12 +1912,12 @@ const EndgameSearch = struct {
     }
 
     /// `info endgame rank <k> depth <d> move <m> spread <v> exact <0|1>
-    /// nodes <n> time <ms> pv <moves>`.
+    /// nodes <n> time <ms> line <moves>`.
     fn writeVariation(s: *EndgameSearch, k: usize, v: *const Variation, out: *Writer) Writer.Error!void {
         const first = if (v.len > 0) v.moves[0] else Move.pass();
         try out.print("info endgame rank {d} depth {d} move ", .{ k, v.depth });
         try first.formatOn(&s.pos.board, s.dist, out);
-        try out.print(" spread {d} exact {d} nodes {d} time {d} pv", .{ v.value, @intFromBool(v.exact), v.nodes, s.elapsedMs() });
+        try out.print(" spread {d} exact {d} nodes {d} time {d} line", .{ v.value, @intFromBool(v.exact), v.nodes, s.elapsedMs() });
         var line: Line = .{ .board = s.pos.board, .ld = s.dist };
         for (v.moves[0..v.len], 0..) |*m, i| {
             try out.writeAll(if (i == v.searched) " | " else " ");
@@ -2420,7 +2420,7 @@ test "go sim runs in the background" {
     // An iteration cap, then a time limit, end it by themselves; a move
     // given is simmed with the best.
     t.out.clearRetainingCapacity();
-    try t.send("go sim depth 2 candidates 4 iterations 30 alsosearchmoves ex.BEIMOQS");
+    try t.send("go sim depth 2 candidates 4 iterations 30 also ex.BEIMOQS");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info sim status iterations iters 150\n") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "iters 30 ") != null);
@@ -2451,14 +2451,14 @@ test "go endgame runs in the background: depth, movetime and stop" {
     var lines = t.lines();
     const d1 = TestEngine.nextLine(&lines);
     try testing.expect(std.mem.startsWith(u8, d1, "info endgame depth 1 move "));
-    try testing.expect(std.mem.indexOf(u8, d1, " exact ") != null and std.mem.indexOf(u8, d1, " pv ") != null);
+    try testing.expect(std.mem.indexOf(u8, d1, " exact ") != null and std.mem.indexOf(u8, d1, " line ") != null);
     var l = TestEngine.nextLine(&lines);
     while (std.mem.startsWith(u8, l, "info endgame")) l = TestEngine.nextLine(&lines);
     try testing.expect(std.mem.startsWith(u8, l, "bestmove "));
 
     // The three best moves and a pass: numbered lines, values falling.
     t.out.clearRetainingCapacity();
-    try t.send("go endgame depth 2 top 3 alsosearchmoves pass");
+    try t.send("go endgame depth 2 top 3 also pass");
     t.engine.waitSearch();
     var values: [4]i32 = undefined;
     var n: usize = 0;
@@ -2519,7 +2519,7 @@ test "go peg explains an eventuality" {
     if (t.out.written().len > 0) return error.SkipZigTest;
     // We draw the I, the opponent the last E (one of two unseen: the
     // ordering counts twice), and bingoes.
-    try t.send("go peg searchmoves 6F.(A)X(E) eventuality IE depth 1 noid");
+    try t.send("go peg only 6F.(A)X(E) eventuality IE depth 1 noid");
     t.engine.waitSearch();
     var lines = t.lines();
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info peg status done depth 1 endgames "));

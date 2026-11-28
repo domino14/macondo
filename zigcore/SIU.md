@@ -144,10 +144,10 @@ endgame adjustments):
 ### go sim
 
 `go sim [depth <n>] [candidates <n>] [seed <n>] [iterations <n>]
-[movetime <ms>] [stopcondition <pct>] [searchmoves <m> ...]
-[alsosearchmoves <m> ...] [useinference] [threads <n>] [summaries 0]` sims the
+[movetime <ms>] [stopcondition <pct>] [only <m> ...]
+[also <m> ...] [useinference] [threads <n>] [summaries 0]` sims the
 `candidates` best plays by static equity (default 15), or the moves
-`searchmoves` gives, plus any `alsosearchmoves` adds, rolling each out
+`only` gives, plus any `also` adds, rolling each out
 `depth` plies (default 2) with best static plays against a random opponent
 rack, once an iteration, until `stop` (or for `iterations` iterations, or
 `movetime` milliseconds). The game is seeded with SHA-256 of `seed`
@@ -159,7 +159,7 @@ writes a progress line; it ends with a status line, one line per play, best
 first by win probability (then equity), and `bestmove`:
 
 ```
-< info time 1000 nodes 182734 nps 182734 iters 61200 score wp 71.0 eq 41.2 pv 8D.QUIZ
+< info time 1000 nodes 182734 nps 182734 iters 61200 wp 71.0 eq 41.2 best 8D.QUIZ
 < info sim status iterations iters 15000
 < info sim move 8D.QUIZ wp 71.0 wpse 0.4 eq 41.2 eqse 1.3 iters 1000 ply1score 30.2 ply1sd 16.8 ply1bingo 13.3 ply2score 37.5 ply2sd 22.4 ply2bingo 16.7
 < bestmove 8D.QUIZ
@@ -248,7 +248,7 @@ the reason, and no `bestmove`.
 ### go endgame
 
 `go endgame [depth <n>] [movetime <ms>] [infinite] [firstwin] [top
-<n>] [searchmoves <m> ...] [alsosearchmoves <m> ...]` solves the
+<n>] [only <m> ...] [also <m> ...]` solves the
 endgame (the bag empty) on the `Threads` option's threads, deepening
 iteratively to `depth` plies (default: as deep as a line can go, which the
 search stops short of once the value is exact), with a transposition table
@@ -261,25 +261,25 @@ the search's moves end and its estimate of how the game finishes begins:
 > position cgp 5BERGS5/4PA3U5/2QAID3R5/3BEE3F2S2/1P1ET2VIATIC2/MA1TAW3c2H2/ES3IS2E2A2/AT1FOLIA4V2/LI1L1EX1E6/1N1O1D2N2Y3/1GNU2C1JETE3/2ER2OHO2N3/2O3GOY6/1INDOW1U7/4DORR7 IKLMTZ/ 0/0 0 -lex NWL20
 > go endgame depth 4
 < info string provenance engine=MacondoZig/0.1.0 leaves=NWL20 winpct=default lexicon=NWL20
-< info endgame depth 1 move 7I.Z(E)K spread -20 exact 0 nodes 112 time 46 pv 7I.Z(E)K | N2.UNhAIR
-< info endgame depth 2 move 7I.Z(E)K spread -26 exact 0 nodes 3015 time 77 pv 7I.Z(E)K pass | N6.MI O7.tAURINE
-< info endgame depth 4 move 7I.Z(E)K spread -14 exact 0 nodes 411732 time 692 pv 7I.Z(E)K 8K.IN(V)AR 4J.(F)IL(S) E10.UsE
+< info endgame depth 1 move 7I.Z(E)K spread -20 exact 0 nodes 112 time 46 line 7I.Z(E)K | N2.UNhAIR
+< info endgame depth 2 move 7I.Z(E)K spread -26 exact 0 nodes 3015 time 77 line 7I.Z(E)K pass | N6.MI O7.tAURINE
+< info endgame depth 4 move 7I.Z(E)K spread -14 exact 0 nodes 411732 time 692 line 7I.Z(E)K 8K.IN(V)AR 4J.(F)IL(S) E10.UsE
 < bestmove 7I.Z(E)K
 ```
 
 With `top <n>` it also finds the next best moves, each in a solve of
 its own that leaves out the moves found (as Macondo's `-multiple-vars`),
-and with `alsosearchmoves` the value of each move given (Macondo's
-`-also-solve-var`); `searchmoves` restricts the search to the moves given.
+and with `also` the value of each move given (Macondo's
+`-also-solve-var`); `only` restricts the search to the moves given.
 The lines found then come, numbered, before `bestmove`:
 
 ```
-> go endgame depth 4 top 3 alsosearchmoves pass
+> go endgame depth 4 top 3 also pass
 < ... (the best move's lines as it deepens)
-< info endgame rank 1 depth 4 move 7I.Z(E)K spread -14 exact 0 nodes 411732 time 7475 pv 7I.Z(E)K 8K.IN(V)AR 4J.(F)IL(S) E10.UsE
-< info endgame rank 2 depth 4 move B13.T(I)Z spread -22 exact 0 nodes 2156978 time 7475 pv B13.T(I)Z 8J.sUA(V)ER N8.(E)LK 10H.I(N)N
-< info endgame rank 3 depth 4 move 4J.(F)IL(S) spread -26 exact 0 nodes 20274 time 7475 pv 4J.(F)IL(S) 8K.RI(V)EN B13.T(I)Z M11.sAU
-< info endgame rank 4 depth 4 move pass spread -47 exact 0 nodes 696321 time 7475 pv pass 8J.REN(V)oI K11.(T)IZ 4M.(S)AU
+< info endgame rank 1 depth 4 move 7I.Z(E)K spread -14 exact 0 nodes 411732 time 7475 line 7I.Z(E)K 8K.IN(V)AR 4J.(F)IL(S) E10.UsE
+< info endgame rank 2 depth 4 move B13.T(I)Z spread -22 exact 0 nodes 2156978 time 7475 line B13.T(I)Z 8J.sUA(V)ER N8.(E)LK 10H.I(N)N
+< info endgame rank 3 depth 4 move 4J.(F)IL(S) spread -26 exact 0 nodes 20274 time 7475 line 4J.(F)IL(S) 8K.RI(V)EN B13.T(I)Z M11.sAU
+< info endgame rank 4 depth 4 move pass spread -47 exact 0 nodes 696321 time 7475 line pass 8J.REN(V)oI K11.(T)IZ 4M.(S)AU
 < bestmove 7I.Z(E)K
 ```
 
@@ -335,7 +335,7 @@ iteratively from one (`noid`: at once). Parameters:
 - `cutoff`: stop solving a play once it has more losses than the best play
   that empties the bag can still have; `skiploss`: at its first loss (its
   line then says `cut 1`);
-- `searchmoves <move> ...`: solve only these plays; `avoid <move> ...`:
+- `only <move> ...`: solve only these plays; `avoid <move> ...`:
   plays the cutoffs never stop;
 - `movetime <ms>`: stop after this many milliseconds;
 - `top <n>`: write only the best n plays;
@@ -343,7 +343,7 @@ iteratively from one (`noid`: at once). Parameters:
   bag in the order they are drawn (as `result outcomes` gives it);
 - `eventuality <tiles>`: solve for this one ordering of the bag (all its
   tiles, in the order they are drawn) and explain the best play's result
-  (use with `searchmoves` to choose the play): our play and draw; the
+  (use with `only` to choose the play): our play and draw; the
   opponent's reply that decides it (the first that beats us, else the
   first that ties) and how many replies were tried to find it; then at
   each of our turns with tiles in the bag, within `nested`, the nested
@@ -380,7 +380,7 @@ the G and the opponent the R, leaving the L):
 
 ```
 > position cgp BEDEL10/R1R9U2/O1IT1Q5OM2/W1BIDI4YUM2/N2XI5AT3/E3G4T1R3/S1VOILE2OKA3/T3T1DISPACED1/9AWE1O1/9Z1s1FA/14R/13GO/13AH/3JUVIE4UTA/INRO3FLENCHES ?ANNOPY/ 344/368 0 -lex CSW21
-> go peg searchmoves 13M.P(AH) eventuality GRL noid
+> go peg only 13M.P(AH) eventuality GRL noid
 < info string provenance engine=MacondoZig/0.1.0 leaves=CSW21 winpct=default lexicon=CSW21
 < info peg status done depth 3 endgames 2469 time 4925 orderings 1
 < info peg move 13M.P(AH) points 0 win 0 draw 0 loss 1

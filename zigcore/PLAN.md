@@ -249,12 +249,11 @@ as they land.
         sim's rollout log.
       - Per-ply stats (mean score, its deviation, bingo rate) on the `info
         sim` lines, and why a sim stopped.
-      - The sim's candidates given as moves (`searchmoves`,
-        `alsosearchmoves`), not only the best by static equity.
+      - The sim's candidates given as moves (`only`, `also`), not only the best by static equity.
       - Tiles known to be on the opponent's rack (the CGP's opponent
         field) dealt in sims. Check: Go's sims with a known rack.
       - The endgame's best several moves (`top`) and the value of a
-        given move (`alsosearchmoves`). Check: Go's multiple variations
+        given move (`also`). Check: Go's multiple variations
         and also-solve move.
       - The best several static plays (`go gen top`); a pre-endgame's
         orderings and per-tile results (`result outcomes`, `pegtiles`);
