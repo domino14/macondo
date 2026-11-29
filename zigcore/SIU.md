@@ -70,6 +70,15 @@ debug commands the cross-checks use.
   to be tiles they kept (a phony's tiles, less those played since): see
   Infer.
 - Moves are read in any of SIU's forms, and in Macondo's `exch.ABC`.
+- **WordSmog** (CGP `var wordsmog` or `wordsmog_super`): any arrangement of
+  a word's tiles is a word. The engine plays it out of the lexicon's alpha
+  DAWG, `lexica/gaddag/<lexicon>.kad`. Every arrangement being a separate
+  play, the move lists (`go gen top`, a sim's candidates, an inference's
+  mini-sims) are pools of the best, as Macondo's: between 20 and 100, a
+  pass always among them; a move given with `only` or `also` is checked on
+  its own. There is no endgame or pre-endgame search
+  (`unsupported-variant wordsmog`): `go auto` sims in every phase, and sims
+  play their endgames out. No word maps or rack tables.
 
 ## Searches
 
@@ -231,7 +240,7 @@ from Macondo's Zobrist.Dump, so that searches compare node for node.
 
 ## Error codes besides the spec's
 
-`unknown-option`, `bad-value`, `rack-too-big`, `bad-load`, `bad-name`,
+`unsupported-variant`, `unknown-option`, `bad-value`, `rack-too-big`, `bad-load`, `bad-name`,
 `bad-tiles`, `no-last-move`, `bad-result`, `data-not-found <path>`,
 `data-read-failed <path>`, `data-invalid <path>`, `line-too-long`, and
 `sim-failed`, `endgame-failed`, `peg-failed`, `infer-failed` when a search

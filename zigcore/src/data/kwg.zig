@@ -33,6 +33,9 @@ pub const Kwg = struct {
     /// and finds each by counting bits (lists are sorted by tile). MAGPIE's
     /// kwg sibling tiles. Empty until buildSiblingTiles.
     sibling_tiles: []const u64 = &.{},
+    /// An alpha DAWG (WordSmog, data/alpha.zig): entries are alphagrams,
+    /// and there is no GADDAG.
+    alpha: bool = false,
 
     /// Uses `bytes` in place; they must outlive the Kwg.
     pub fn init(bytes: []align(4) const u8) error{InvalidKwg}!Kwg {

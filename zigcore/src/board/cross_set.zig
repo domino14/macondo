@@ -10,6 +10,7 @@ const std = @import("std");
 const tiles = @import("../data/tiles.zig");
 const board_mod = @import("board.zig");
 const Kwg = @import("../data/kwg.zig").Kwg;
+const alpha = @import("../data/alpha.zig");
 const Board = board_mod.Board;
 const Direction = board_mod.Direction;
 const LetterDistribution = tiles.LetterDistribution;
@@ -262,6 +263,13 @@ pub fn generateCached(b: *Board, row_s: isize, col_s: isize, dir: Direction, kwg
         b.setRightExtSet(row, @intCast(right_col), t_dir, v.rightside_rightx);
         b.setLeftExtSet(row, col, t_dir, v.rightside_leftx);
     }
+    if (kwg.alpha) {
+        // WordSmog has no prefixes or suffixes: the square's extension sets
+        // are trivial too (as Go writes them; shadow gives up on an anchor
+        // whose extension sets are both empty).
+        b.setLeftExtSet(row, col, t_dir, board_mod.trivial_cross_set);
+        b.setRightExtSet(row, col, t_dir, board_mod.trivial_cross_set);
+    }
     b.setCrossScore(row, col, v.score, dir);
     b.setCrossSet(row, col, v.cross_set, dir);
 }
@@ -269,6 +277,7 @@ pub fn generateCached(b: *Board, row_s: isize, col_s: isize, dir: Direction, kwg
 /// The values of the empty square at col, with words from left_col to
 /// col - 1 and from col + 1 to right_col (either may be empty).
 fn computeValues(b: *const Board, row: usize, col_s: isize, left_col: isize, right_col: isize, kwg: Kwg, ld: *const LetterDistribution) Values {
+    if (kwg.alpha) return computeAlphaValues(b, row, col_s, left_col, right_col, kwg, ld);
     const nonempty_left = left_col < col_s;
     const nonempty_right = right_col > col_s;
     var v: Values = .{};
@@ -320,6 +329,28 @@ fn computeValues(b: *const Board, row: usize, col_s: isize, left_col: isize, rig
     } else {
         if (right.valid) v.cross_set = kwg.letterSet(right.node);
     }
+    return v;
+}
+
+/// computeValues for WordSmog (Go's GenAlphaCrossSet, MAGPIE's
+/// game_gen_alpha_cross_set): any arrangement of a word is one, so the
+/// cross-set depends only on the tiles beside the square, both sides
+/// together, not their order; the extension sets carry nothing.
+fn computeAlphaValues(b: *const Board, row: usize, col_s: isize, left_col: isize, right_col: isize, kwg: Kwg, ld: *const LetterDistribution) Values {
+    const trivial = board_mod.trivial_cross_set;
+    var v: Values = .{ .leftside_leftx = trivial, .leftside_rightx = trivial, .rightside_leftx = trivial, .rightside_rightx = trivial };
+    var t: alpha.Tally = @splat(0);
+    if (left_col < col_s) {
+        var c = left_col;
+        while (c < col_s) : (c += 1) t[tiles.unblank(b.getLetter(row, @intCast(c)))] += 1;
+        v.score += b.traverseBackwardsForScore(row, col_s - 1, ld);
+    }
+    if (right_col > col_s) {
+        var c = col_s + 1;
+        while (c <= right_col) : (c += 1) t[tiles.unblank(b.getLetter(row, @intCast(c)))] += 1;
+        v.score += b.traverseBackwardsForScore(row, right_col, ld);
+    }
+    v.cross_set = alpha.crossSet(&kwg, &t, ld.size);
     return v;
 }
 
@@ -403,6 +434,78 @@ test "gen cross-set, edges and phonies" {
         try f.setRowText(&b, row, tc.row);
         generate(&b, row, @intCast(tc.col), .horizontal, f.kwg, &f.ld);
         try expectCase(&b, .{ .row = row, .col = tc.col, .set = f.cs(tc.set), .dir = .horizontal, .score = tc.score });
+    }
+}
+
+/// CSW21's alpha DAWG, flagged so the cross-set code takes WordSmog's
+/// path; the caller frees the bytes.
+fn alphaDawg() !struct { bytes: []align(4) u8, kad: Kwg } {
+    const bytes = testdata.loadFile("lexica/gaddag/CSW21.kad") catch return error.SkipZigTest;
+    var kad = try Kwg.init(bytes);
+    kad.alpha = true;
+    return .{ .bytes = bytes, .kad = kad };
+}
+
+// Go's TestGenAlphaCrossSet (MAGPIE's test_alpha_cross_set): the cross-set
+// is the same wherever the gap sits in a block, the tiles being all that
+// count.
+test "WordSmog cross-sets: the tiles beside, wherever the gap" {
+    var f = try Fixture.load("NWL20");
+    defer f.deinit();
+    const a = try alphaDawg();
+    defer testing.allocator.free(a.bytes);
+    var b = Board.init(&board_mod.crossword_game);
+    const Edge = struct { col: usize, row: []const u8, set: []const u8, score: i32 };
+    const cases = [_]Edge{
+        .{ .col = 0, .row = " A", .set = "ABDEFGHIJKLMNPRSTWXYZ", .score = 1 },
+        .{ .col = 1, .row = "A ", .set = "ABDEFGHIJKLMNPRSTWXYZ", .score = 1 },
+        .{ .col = 0, .row = " Q", .set = "I", .score = 10 },
+        .{ .col = 1, .row = "Q ", .set = "I", .score = 10 },
+        .{ .col = 0, .row = " V", .set = "", .score = 4 },
+        .{ .col = 1, .row = "V ", .set = "", .score = 4 },
+        .{ .col = 0, .row = " T", .set = "AEIOSU", .score = 1 },
+        .{ .col = 1, .row = "T ", .set = "AEIOSU", .score = 1 },
+        .{ .col = 0, .row = " ABCDE", .set = "BHKLRU", .score = 10 },
+        .{ .col = 1, .row = "A BCDE", .set = "BHKLRU", .score = 10 },
+        .{ .col = 2, .row = "AB CDE", .set = "BHKLRU", .score = 10 },
+        .{ .col = 3, .row = "ABC DE", .set = "BHKLRU", .score = 10 },
+        .{ .col = 4, .row = "ABCD E", .set = "BHKLRU", .score = 10 },
+        .{ .col = 5, .row = "ABCDE ", .set = "BHKLRU", .score = 10 },
+        .{ .col = 0, .row = " WORKBLUH", .set = "S", .score = 20 },
+        .{ .col = 4, .row = "WORK BLUH", .set = "S", .score = 20 },
+        .{ .col = 8, .row = "WORKBLUH ", .set = "S", .score = 20 },
+        // Blanks among the tiles: the same set, a lower score.
+        .{ .col = 0, .row = " WORKbLUh", .set = "S", .score = 13 },
+        .{ .col = 4, .row = "WORK bLUh", .set = "S", .score = 13 },
+        .{ .col = 8, .row = "WORKbLUh ", .set = "S", .score = 13 },
+        // Nothing extends it, wherever the gap.
+        .{ .col = 0, .row = " TRONGLE", .set = "", .score = 8 },
+        .{ .col = 4, .row = "TRON GLE", .set = "", .score = 8 },
+        .{ .col = 7, .row = "TRONGLE ", .set = "", .score = 8 },
+        .{ .col = 14, .row = "       ZYZZVAY ", .set = "S", .score = 43 },
+        .{ .col = 14, .row = "        ZYZZVY ", .set = "A", .score = 42 },
+    };
+    const row = 4;
+    for (cases) |tc| {
+        try f.setRowText(&b, row, tc.row);
+        generate(&b, row, @intCast(tc.col), .horizontal, a.kad, &f.ld);
+        try expectCase(&b, .{ .row = row, .col = tc.col, .set = f.cs(tc.set), .dir = .horizontal, .score = tc.score });
+    }
+}
+
+// Go's TestGenAlphaCrossSetExtensionSets: extension sets mean nothing in
+// WordSmog but must not be empty, or shadow passes the anchor over.
+test "WordSmog extension sets are trivial where shadow reads them" {
+    var f = try Fixture.load("NWL20");
+    defer f.deinit();
+    const a = try alphaDawg();
+    defer testing.allocator.free(a.bytes);
+    var b = Board.init(&board_mod.crossword_game);
+    try f.setRowText(&b, 4, "   ABCDE   ");
+    generateAll(&b, a.kad, &f.ld);
+    for ([_]usize{ 2, 3, 7, 8 }) |col| {
+        try testing.expectEqual(board_mod.trivial_cross_set, b.leftExtSet(4, col, .vertical));
+        try testing.expectEqual(board_mod.trivial_cross_set, b.rightExtSet(4, col, .vertical));
     }
 }
 

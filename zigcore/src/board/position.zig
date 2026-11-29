@@ -139,12 +139,15 @@ pub const Position = struct {
         if (!c.distribution_given) {
             if (extras.default_distribution) |d| c.letter_distribution = d;
         }
-        if (!(std.mem.eql(u8, c.variant, "classic") or std.mem.eql(u8, c.variant, "classic_super")))
+        // WordSmog: any arrangement of a word's tiles is one; the game is
+        // played out of the lexicon's alpha DAWG.
+        const wordsmog = std.mem.eql(u8, c.variant, "wordsmog") or std.mem.eql(u8, c.variant, "wordsmog_super");
+        if (!(wordsmog or std.mem.eql(u8, c.variant, "classic") or std.mem.eql(u8, c.variant, "classic_super")))
             return error.UnsupportedVariant;
         const layout = board_mod.layoutByName(c.board_layout) orelse return error.UnknownLayout;
         if (c.lexicon.len > 64) return error.InvalidName;
         const dist = try store.distribution(data_path, c.letter_distribution);
-        const lex = try store.lexicon(data_path, c.lexicon);
+        const lex = if (wordsmog) try store.alphaLexicon(data_path, c.lexicon) else try store.lexicon(data_path, c.lexicon);
         const super = layout == &board_mod.super_crossword_game;
         const leaves = try store.leavesFor(data_path, c.lexicon, super);
         const peg = try store.preEndgameValues(data_path, c.lexicon);
@@ -199,7 +202,9 @@ pub const Position = struct {
         // oru: the opponent's tiles, though written, aren't known.
         if (c.opp_rack_unknown) p.racks[1] = .{};
 
-        if (extras.word_maps) {
+        // Word maps and rack tables are made from the lexicon's words: no
+        // use in WordSmog.
+        if (extras.word_maps and !wordsmog) {
             if (try store.wordMap(data_path, c.lexicon, lex, dist)) |w| {
                 if (w.board_dim == p.board.dim) p.word_map = w;
             }

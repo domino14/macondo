@@ -19,6 +19,7 @@ const carry_mod = @import("carry.zig");
 const rit_mod = @import("../data/rit.zig");
 const wmp = @import("../data/wmp.zig");
 const wmp_movegen = @import("wmp_movegen.zig");
+const alpha = @import("../data/alpha.zig");
 const Board = board_mod.Board;
 const Direction = board_mod.Direction;
 const Move = move_mod.Move;
@@ -131,6 +132,12 @@ pub const Generator = struct {
     /// generation in progress (full racks with tiles in the bag only).
     rit: ?*const rit_mod.Rit = null,
     rit_entry: ?*const rit_mod.Entry = null,
+    /// WordSmog (an alpha DAWG): the tiles of the main word so far.
+    played_tally: alpha.Tally = @splat(0),
+    /// genTop: the best `top_n` plays so far, best first (Go's top-N
+    /// recorder); while full, best_eq is the last one's equity.
+    top_n: usize = 0,
+    top: std.ArrayList(Best) = .empty,
 
     pub fn init(gpa: Allocator, b: *Board, kwg: Kwg, ld: *const tiles.LetterDistribution) Generator {
         return .{ .gpa = gpa, .board = b, .kwg = kwg, .ld = ld };
@@ -138,6 +145,7 @@ pub const Generator = struct {
 
     pub fn deinit(self: *Generator) void {
         self.plays.deinit(self.gpa);
+        self.top.deinit(self.gpa);
         self.shadow.deinit(self.gpa);
         self.* = undefined;
     }
@@ -243,6 +251,28 @@ pub const Generator = struct {
         shadow_mod.genShadow(self, rack);
         shadow_mod.recordFromAnchors(self, rack);
         return self.bestFinish(rack);
+    }
+
+    /// The best `n` moves for `rack` by static equity, best first, as Go's
+    /// top-N recorder finds them with shadow (GenAllWithShadow): ties go to
+    /// equity.tiebreaksBetter, else to the move found first; anchors are
+    /// visited until none can beat the n-th best. As in Go, a pass is
+    /// always among the candidates. WordSmog's move list: there, every
+    /// arrangement of a word's tiles is a play, too many to list.
+    pub fn genTop(self: *Generator, rack: *Rack, add_exchange: bool, ctx: *const equity.Context, n: usize) Allocator.Error![]const Best {
+        std.debug.assert(n > 0);
+        self.top_n = n;
+        defer self.top_n = 0;
+        self.top.clearRetainingCapacity();
+        try self.top.ensureTotalCapacity(self.gpa, n + 1);
+        self.bestStart(rack, add_exchange, ctx);
+        self.bestSubracks(rack);
+        shadow_mod.genShadow(self, rack);
+        shadow_mod.recordFromAnchors(self, rack);
+        self.recordBest(Move.pass(), rack, null);
+        self.best_only = false;
+        if (self.out_of_memory) return error.OutOfMemory;
+        return self.top.items;
     }
 
     // genBest's steps, apart for timing them (the bench tool's phases).
@@ -417,10 +447,34 @@ pub const Generator = struct {
     /// `fast_eq` is the equity from the leave map, if it was usable.
     fn recordBest(self: *Generator, m: Move, rack: *const Rack, fast_eq: ?f64) void {
         const eq = fast_eq orelse self.ctx.equity(&m, rack);
+        if (self.top_n > 0) return self.recordTop(m, eq);
         if (!self.have_best or equity.better(&m, eq, &self.best, self.best_eq)) {
             self.best = m;
             self.best_eq = eq;
             self.have_best = true;
+        }
+    }
+
+    /// Puts `m` among the best top_n, before the first it beats (by equity,
+    /// then equity.better's tiebreak), as Go's TopNPlayRecorder inserts.
+    fn recordTop(self: *Generator, m: Move, eq: f64) void {
+        const top = &self.top;
+        var at: usize = top.items.len;
+        for (top.items, 0..) |*t, i| {
+            if (eq > t.equity or (eq == t.equity and equity.tiebreaksBetter(&m, &t.move))) {
+                at = i;
+                break;
+            }
+        }
+        if (at >= self.top_n) return;
+        top.insertAssumeCapacity(at, .{ .move = m, .equity = eq });
+        if (top.items.len > self.top_n) _ = top.pop();
+        if (top.items.len == self.top_n) {
+            // Plays below the n-th can't get in: the bound anchors and
+            // plays are measured against.
+            self.have_best = true;
+            self.best_eq = top.items[self.top_n - 1].equity;
+            self.best = top.items[self.top_n - 1].move;
         }
     }
 
@@ -434,6 +488,15 @@ pub const Generator = struct {
 
     pub fn genForAnchor(self: *Generator, rack: *Rack) void {
         const col = self.cur_anchor_col;
+        if (self.kwg.alpha) {
+            self.played_tally = @splat(0);
+            if (self.best_only) {
+                self.recursiveGenAlpha(.best, col, rack, col, col, !self.vertical, 0, 0, 1);
+            } else {
+                self.recursiveGenAlpha(.all, col, rack, col, col, !self.vertical, 0, 0, 1);
+            }
+            return;
+        }
         if (self.best_only) {
             self.recursiveGen(.best, col, rack, self.kwg.gaddagRoot(), col, col, !self.vertical, 0, 0, 1);
         } else {
@@ -677,6 +740,115 @@ pub const Generator = struct {
             }
             if (new_node != 0 and cur_col < dim - 1) {
                 self.recursiveGen(mode, cur_col + 1, rack, new_node, leftstrip, rightstrip, unique_play, base_score, cross_scores, word_mul);
+            }
+        }
+    }
+
+    /// recursiveGen for WordSmog (Go's recursiveGenAlpha, MAGPIE's
+    /// recursive_gen_alpha): the same anchors, strip and scoring, but the
+    /// letters for an empty square are those its cross-set allows, not a
+    /// GADDAG node's children, and whether the main word is one is the
+    /// alpha DAWG's answer for the tiles laid so far. Every arrangement of
+    /// a word's tiles is a separate play.
+    fn recursiveGenAlpha(self: *Generator, comptime mode: Record, col: usize, rack: *Rack, leftstrip: usize, rightstrip: usize, unique_play: bool, base_score: i32, cross_scores: i32, word_mul: i32) void {
+        const sq = &self.row[col];
+        const scores = &self.ld.score_table;
+        if (sq.letter != 0) {
+            // Through a board tile: it joins the main word's tiles.
+            const raw = tiles.unblank(sq.letter);
+            self.played_tally[raw] += 1;
+            self.goOnAlpha(mode, col, sq.letter, rack, leftstrip, rightstrip, unique_play, base_score + scores[sq.letter], cross_scores, word_mul);
+            self.played_tally[raw] -= 1;
+            return;
+        }
+        if (rack.num_tiles == 0) return;
+
+        const lm: i32 = sq.letter_mul;
+        const cs = sq.cross_score;
+        const wm: i32 = sq.word_mul;
+        const empty_adjacent = sq.cross_set == board_mod.trivial_cross_set;
+        const n_blank = rack.counts[0];
+        var allowed: u64 = sq.cross_set & ~@as(u64, 1) & ((@as(u64, 1) << @intCast(self.ld.size)) - 1);
+        if (n_blank == 0) allowed &= self.rack_bits;
+        while (allowed != 0) : (allowed &= allowed - 1) {
+            const ml: MachineLetter = @intCast(@ctz(allowed));
+            const n_ml = rack.counts[ml];
+            if (n_ml > 0) {
+                rack.take(ml);
+                if (n_ml == 1) self.rack_bits &= ~(@as(u64, 1) << @intCast(ml));
+                if (mode == .best) self.leave_map.take(ml, n_ml - 1);
+                self.tiles_played += 1;
+                self.played_tally[ml] += 1;
+                const sml = scores[ml];
+                var addl_cross: i32 = 0;
+                if (!empty_adjacent) {
+                    addl_cross = if (wm > 1) wm * (cs + sml) else cs + sml * lm;
+                }
+                self.goOnAlpha(mode, col, ml, rack, leftstrip, rightstrip, unique_play, base_score + sml * lm, cross_scores + addl_cross, word_mul * wm);
+                self.played_tally[ml] -= 1;
+                self.tiles_played -= 1;
+                if (mode == .best) self.leave_map.add(ml, n_ml - 1);
+                rack.add(ml);
+                self.rack_bits |= @as(u64, 1) << @intCast(ml);
+            }
+            // A blank leaves the rack; the letter it stands for joins the
+            // main word's tiles.
+            if (n_blank > 0) {
+                rack.take(0);
+                if (mode == .best) self.leave_map.take(0, n_blank - 1);
+                self.tiles_played += 1;
+                self.played_tally[ml] += 1;
+                self.goOnAlpha(mode, col, tiles.blank(ml), rack, leftstrip, rightstrip, unique_play, base_score, cross_scores + cs * wm, word_mul * wm);
+                self.played_tally[ml] -= 1;
+                self.tiles_played -= 1;
+                if (mode == .best) self.leave_map.add(0, n_blank - 1);
+                rack.add(0);
+            }
+        }
+    }
+
+    /// goOn for WordSmog (Go's goOnAlpha). There is no GADDAG separator to
+    /// cross: after extending left, the play always turns right.
+    fn goOnAlpha(self: *Generator, comptime mode: Record, cur_col: usize, letter: MachineLetter, rack: *Rack, leftstrip_in: usize, rightstrip_in: usize, unique_play_in: bool, base_score: i32, cross_scores: i32, word_mul: i32) void {
+        var leftstrip = leftstrip_in;
+        var rightstrip = rightstrip_in;
+        var unique_play = unique_play_in;
+        const bingo: i32 = if (self.tiles_played == rack_tile_limit) bingo_bonus else 0;
+        const accepts = alpha.accepts(&self.kwg, &self.played_tally, self.ld.size);
+        const sq = &self.row[cur_col];
+        const dim = self.board.dim;
+
+        if (sq.letter != 0) {
+            self.strip[cur_col] = 0;
+        } else {
+            self.strip[cur_col] = letter;
+            if (self.vertical and sq.cross_set == board_mod.trivial_cross_set) unique_play = true;
+        }
+
+        if (cur_col <= self.cur_anchor_col) {
+            leftstrip = cur_col;
+            const no_letter_left = cur_col == 0 or self.row[cur_col - 1].letter == 0;
+            if (accepts and no_letter_left and self.tiles_played > 0 and
+                (unique_play or self.tiles_played > 1) and self.tiles_played <= self.max_tile_usage)
+            {
+                self.recordFound(mode, rack, leftstrip, rightstrip, base_score * word_mul + cross_scores + bingo);
+            }
+            if (cur_col > 0 and cur_col - 1 != self.last_anchor_col) {
+                self.recursiveGenAlpha(mode, cur_col - 1, rack, leftstrip, rightstrip, unique_play, base_score, cross_scores, word_mul);
+            }
+            if (no_letter_left and self.cur_anchor_col < dim - 1) {
+                self.recursiveGenAlpha(mode, self.cur_anchor_col + 1, rack, leftstrip, rightstrip, unique_play, base_score, cross_scores, word_mul);
+            }
+        } else {
+            rightstrip = cur_col;
+            const no_letter_right = cur_col == dim - 1 or self.row[cur_col + 1].letter == 0;
+            if (accepts and no_letter_right and self.tiles_played > 0 and
+                (unique_play or self.tiles_played > 1) and self.tiles_played <= self.max_tile_usage)
+            {
+                self.recordFound(mode, rack, leftstrip, rightstrip, base_score * word_mul + cross_scores + bingo);
+            }
+            if (cur_col < dim - 1) {
+                self.recursiveGenAlpha(mode, cur_col + 1, rack, leftstrip, rightstrip, unique_play, base_score, cross_scores, word_mul);
             }
         }
     }
@@ -1381,4 +1553,104 @@ test "Move.scoreOn scores every generated play as the generator did" {
         }
     }
     try testing.expect(checked > 10_000);
+}
+
+// WordSmog, from Go's alpha_gen_test.go: MAGPIE's wordsmog_test sequence
+// (test/move_gen_test.c), its plays with the tiles played through in
+// parentheses and blanks in lower case.
+const WordSmogStep = struct { rack: []const u8, play: []const u8, score: i32 };
+const magpie_wordsmog = [_]WordSmogStep{
+    .{ .rack = "FEEZEEE", .play = "8D.ZEEFE", .score = 54 },
+    .{ .rack = "HOWDYES", .play = "7D.ODHYW", .score = 55 },
+    .{ .rack = "SIXATAS", .play = "6D.SIXAT", .score = 88 },
+    .{ .rack = "OSSTTUU", .play = "E2.OSST(IDE)TUU", .score = 94 },
+    .{ .rack = "AEGNSUV", .play = "C8.SVAEGU", .score = 46 },
+    .{ .rack = "AEHLLOY", .play = "B10.HLOYL", .score = 61 },
+    .{ .rack = "BEENROW", .play = "A11.WBEON", .score = 62 },
+    .{ .rack = "ADEEIMN", .play = "5G.DAEEIMN", .score = 88 },
+    .{ .rack = "PINLIK?", .play = "F2.KIIL(XHE)sPN", .score = 136 }, // SPHINXLIKE
+    .{ .rack = "AEINNR?", .play = "D3.ANI(SOZ)ERcN", .score = 182 }, // CANONIZERS
+};
+
+fn wordSmogPosition(store: *@import("../data/data.zig").Store) !@import("../board/position.zig").Position {
+    var p = try testdata.position(store, "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex CSW21; var wordsmog;");
+    if (!p.lexicon.kwg.alpha) return error.TestUnexpectedResult;
+    _ = &p;
+    return p;
+}
+
+fn rackOf(ld: *const tiles.LetterDistribution, text: []const u8) !Rack {
+    var mls: [8]MachineLetter = undefined;
+    return .fromLetters(mls[0..try ld.toMachineLetters(text, &mls)]);
+}
+
+fn samePlay(a: *const Move, b: *const Move) bool {
+    return a.row == b.row and a.col == b.col and a.vertical == b.vertical and a.len == b.len and
+        std.mem.eql(MachineLetter, a.tiles[0..a.len], b.tiles[0..b.len]);
+}
+
+// Each play of the sequence scores as MAGPIE has it and is found by the
+// generator; and the best-play search (shadow) finds the top score that
+// generating every play finds, which a wrong full-rack check or an empty
+// extension set would break.
+test "WordSmog: MAGPIE's sequence found, and shadow agrees" {
+    var store = testdata.store();
+    defer store.deinit();
+    var p = wordSmogPosition(&store) catch |err| switch (err) {
+        error.FileNotFound => return error.SkipZigTest,
+        else => return err,
+    };
+    var gen = Generator.init(testing.allocator, &p.board, p.lexicon.kwg, p.dist);
+    defer gen.deinit();
+    const ctx: equity.Context = .{ .ld = p.dist, .klv = null, .board_dim = p.board.dim, .board_empty = false, .tiles_in_bag = 1, .opp_rack_score = 0 };
+    for (magpie_wordsmog) |step| {
+        var parsed = try move_mod.parse(step.play, p.dist, p.board.dim);
+        try parsed.resolveOn(&p.board);
+        var rack = try rackOf(p.dist, step.rack);
+        try gen.genAll(&rack, false);
+        var found = false;
+        var top: i32 = 0;
+        for (gen.plays.items) |*m| {
+            if (m.kind != .play) continue;
+            top = @max(top, m.score);
+            if (samePlay(m, &parsed.move)) {
+                try testing.expectEqual(step.score, m.score);
+                found = true;
+            }
+        }
+        try testing.expect(found);
+        // Scores only: the best play is the top score.
+        const best = try gen.genBest(&rack, false, &ctx);
+        try testing.expectEqual(top, best.move.score);
+        try testing.expectEqual(step.score, p.playMove(&parsed, null).?);
+    }
+}
+
+// Plays whose tiles only rearrange to a word are made; tiles that make none
+// in any order make no play of them all.
+test "WordSmog: arrangements of words, and nothing else" {
+    var store = testdata.store();
+    defer store.deinit();
+    var p = wordSmogPosition(&store) catch |err| switch (err) {
+        error.FileNotFound => return error.SkipZigTest,
+        else => return err,
+    };
+    var gen = Generator.init(testing.allocator, &p.board, p.lexicon.kwg, p.dist);
+    defer gen.deinit();
+    var rack = try rackOf(p.dist, "AEINRST");
+    try gen.genAll(&rack, false);
+    var sevens: usize = 0;
+    var jumbled: usize = 0;
+    for (gen.plays.items) |*m| {
+        if (m.tiles_played != 7) continue;
+        sevens += 1;
+        var t: alpha.Tally = @splat(0);
+        alpha.addWord(&t, m.tiles[0..m.len]);
+        try testing.expect(alpha.accepts(&p.lexicon.kwg, &t, p.dist.size));
+        if (!std.sort.isSorted(MachineLetter, m.tiles[0..m.len], {}, std.sort.asc(MachineLetter))) jumbled += 1;
+    }
+    try testing.expect(sevens > 0 and jumbled > 0);
+    rack = try rackOf(p.dist, "TRONGLE");
+    try gen.genAll(&rack, false);
+    for (gen.plays.items) |*m| try testing.expect(m.tiles_played != 7);
 }

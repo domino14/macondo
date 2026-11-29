@@ -270,7 +270,7 @@ as they land.
       elite bot's move (Go's `BestPlay`, inference in budget mode, the
       opponent's rack unknown) at turns of every phase; endgame moves
       chosen by the two searches as good by an exact solve.
-- [ ] **11. The bot Lambda on the Zig engine.** The Lambda runs the
+- [x] **11. The bot Lambda on the Zig engine.** The Lambda runs the
       engine as a child process over SIU, kept between invocations: the
       bot server's CGP in (last move, the opponent's tiles known), `go auto`
       with the turn's time limit, the move back as an event. The engine
@@ -281,7 +281,13 @@ as they land.
       bot stays as the fallback. Check: the
       Lambda's handler plays whole games through the engine, every move
       legal in the Go game.
-- [ ] **12. WordSmog.** Alpha DAWG, alpha cross-sets, alpha movegen.
+- [x] **12. WordSmog.** Alpha DAWG (`.kad`), alpha cross-sets, alpha
+      movegen with shadow's full-rack check, and move lists as pools of the
+      best (every arrangement of a word's tiles being a play). No endgame
+      or pre-endgame search yet, as in Go: `go auto` sims. Check: WordSmog
+      games in Go, every turn the same cross-sets, the same pool of best
+      moves with their equities and order, the same best move, and every
+      few turns the same sims, plain and best-arm.
 - [ ] **13. Go side switch-over.** Shell setting `engine zig|go`; the Go
       engine stays available until the Zig core has covered a release.
       Challenge rules (single, double, void, five-point) come here, with

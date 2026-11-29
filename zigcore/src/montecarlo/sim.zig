@@ -536,6 +536,8 @@ pub const Sim = struct {
     /// holds that rack's tiles in its bag (Go's egLeafBag).
     pub fn leavesApply(self: *const Sim) bool {
         const g = &self.workers[0].start;
+        // The endgame search plays classic words only (as Go's).
+        if (g.pos.lexicon.kwg.alpha) return false;
         const opp: i32 = g.pos.racks[1 - self.initial_player].num_tiles;
         return @max(0, g.tilesInBag() + opp - game_mod.rack_tile_limit) <= leaf_max_bag;
     }

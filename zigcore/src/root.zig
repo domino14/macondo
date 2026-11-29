@@ -7,6 +7,7 @@ pub const version = @import("build_options").version;
 pub const siu = @import("siu.zig");
 pub const tiles = @import("data/tiles.zig");
 pub const kwg = @import("data/kwg.zig");
+pub const alpha = @import("data/alpha.zig");
 pub const board = @import("board/board.zig");
 pub const cross_set = @import("board/cross_set.zig");
 pub const cgp = @import("board/cgp.zig");

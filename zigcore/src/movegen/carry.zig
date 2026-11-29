@@ -216,8 +216,9 @@ pub fn begin(gen: *Generator, rack: *const Rack) void {
     const c = gen.carry orelse return;
     c.cur = null;
     const ctx = gen.ctx;
+    // Not in WordSmog, as in Go.
     if (ctx.klv == null or rack.num_tiles == 0 or rack.num_tiles > leavemap.max_rack_size or
-        ctx.board_empty or ctx.tiles_in_bag <= 0 or gen.ld.size > max_alphabet) return;
+        ctx.board_empty or ctx.tiles_in_bag <= 0 or gen.ld.size > max_alphabet or gen.kwg.alpha) return;
     if (c.dim != gen.board.dim) c.layOut(gen.board.dim) catch return;
     // A bag with at least as many tiles as there are pre-endgame values
     // gives every play its leave value alone, however many it has.

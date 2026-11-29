@@ -12,6 +12,7 @@ const std = @import("std");
 const carry_mod = @import("carry.zig");
 const rit_mod = @import("../data/rit.zig");
 const tiles = @import("../data/tiles.zig");
+const alpha = @import("../data/alpha.zig");
 const board_mod = @import("../board/board.zig");
 const movegen = @import("movegen.zig");
 const equity = @import("../equity/equity.zig");
@@ -176,6 +177,10 @@ pub const State = struct {
     num_restricted: usize = 0,
     rack_cross_set: u64 = 0,
     num_letters_on_rack: u32 = 0,
+    /// WordSmog: the tiles the main word would hold if the whole rack were
+    /// played, the rack (blanks undesignated at 0) and the board tiles the
+    /// extent covers. Only record's full-rack check reads it.
+    bingo_tally: alpha.Tally = @splat(0),
 
     /// Per lane, for word-map generation: each letter's columns (see
     /// wordmap_gen.loadLetterCols), and which lanes have them this
@@ -396,6 +401,8 @@ fn playForAnchor(gen: *Generator, row: usize, col: usize, last_anchor_col: usize
     }
 
     s.num_restricted = 0;
+    // The whole rack, wherever its tiles land (restricted ones too).
+    if (gen.kwg.alpha) s.bingo_tally = s.rack;
     const orig_rack_cross_set = s.rack_cross_set;
     const cur = gen.row[col].letter;
     if (cur == 0) {
@@ -476,6 +483,7 @@ fn startPlaythrough(gen: *Generator, last_anchor_col: usize, first: MachineLette
     while (true) {
         s.mainword_restricted_score += gen.ld.score(cur);
         if (wmp_active) gen.wmp_gen.addPlaythroughLetter(tiles.unblank(cur));
+        if (gen.kwg.alpha) s.bingo_tally[tiles.unblank(cur)] += 1;
         if (s.left_col == 0 or s.left_col == last_anchor_col + 1) break;
         s.left_col -= 1;
         cur = gen.row[s.left_col].letter;
@@ -568,6 +576,7 @@ fn playRight(gen: *Generator, is_unique_in: bool, comptime W: bool) void {
     var last_word_mul_at_save: i32 = 0;
     const wmp_active = W;
     var saved_playthrough = false;
+    const orig_bingo_tally = s.bingo_tally;
 
     const dim = gen.board.dim;
     while (s.right_col < dim - 1 and gen.tiles_played < s.num_letters_on_rack) {
@@ -615,6 +624,7 @@ fn playRight(gen: *Generator, is_unique_in: bool, comptime W: bool) void {
                 }
                 gen.wmp_gen.addPlaythroughLetter(tiles.unblank(next));
             }
+            if (gen.kwg.alpha) s.bingo_tally[tiles.unblank(next)] += 1;
             s.mainword_restricted_score += gen.ld.score(next);
             s.right_col += 1;
         }
@@ -641,6 +651,7 @@ fn playRight(gen: *Generator, is_unique_in: bool, comptime W: bool) void {
     s.right_col = orig_right_col;
     gen.tiles_played = orig_tiles_played;
     if (saved_playthrough) gen.wmp_gen.restorePlaythroughState();
+    s.bingo_tally = orig_bingo_tally;
     maybeRecalcEffMuls(gen);
 }
 
@@ -668,6 +679,12 @@ fn record(gen: *Generator, comptime W: bool) void {
             use_wmp_leaves = s.tiles_in_bag > 0;
         }
     }
+    // WordSmog: any arrangement of a word's tiles is one, so the bound's
+    // best placement of the tiles can be made; what is left is whether the
+    // tiles spell anything, and with the whole rack played they are known
+    // (the rack and the board tiles covered). Go's and MAGPIE's gate.
+    if (gen.kwg.alpha and gen.tiles_played == s.num_letters_on_rack and
+        !alpha.acceptsWithBlanks(&gen.kwg, &s.bingo_tally, gen.ld.size)) return;
     const V = @Vector(rack_tile_limit, i32);
     const tiles_played_score = @reduce(.Add, @as(V, s.desc_tile_scores) * @as(V, s.desc_eff_letter_muls));
     const bingo: i32 = if (gen.tiles_played == rack_tile_limit) movegen.bingo_bonus else 0;

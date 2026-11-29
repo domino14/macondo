@@ -584,13 +584,18 @@ pub const Engine = struct {
         const on_rack: u32 = p.racks[0].num_tiles;
         var args: std.ArrayList(u8) = .empty;
         defer args.deinit(gpa);
-        const mode: []const u8 = if (unseen <= movegen.rack_tile_limit) "endgame" else if (unseen == movegen.rack_tile_limit + 1) "peg" else "sim";
-        if (unseen <= movegen.rack_tile_limit) {
+        // WordSmog has no endgame or pre-endgame search yet: a sim, then,
+        // as deep as the tiles left to play.
+        const wordsmog = p.lexicon.kwg.alpha;
+        const search_endgame = !wordsmog and unseen <= movegen.rack_tile_limit;
+        const search_peg = !wordsmog and unseen == movegen.rack_tile_limit + 1;
+        const mode: []const u8 = if (search_endgame) "endgame" else if (search_peg) "peg" else "sim";
+        if (search_endgame) {
             // Deep enough to play every tile out; a move that goes out and
             // wins is played at once.
             const plies = depth orelse @min(@max(2, unseen + on_rack -| 1), endgame.max_variant);
             try args.print(gpa, "depth {d} winout movetime {d}{s}{s}", .{ plies, turn_ms, if (firstwin) " firstwin" else "", common.items });
-        } else if (unseen == movegen.rack_tile_limit + 1) {
+        } else if (search_peg) {
             // One tile in the bag: shallower endgames the further behind or
             // ahead, as one that far apart is decided by a bingo or not.
             const spread = @abs(p.scores[0] - p.scores[1]);
@@ -608,8 +613,8 @@ pub const Engine = struct {
         }
         try out.print("info string mode {s}\n", .{mode});
         var sub: Params = .init(args.items);
-        if (unseen <= movegen.rack_tile_limit) return self.goEndgame(p, &sub, out);
-        if (unseen == movegen.rack_tile_limit + 1) return self.goPeg(p, &sub, out);
+        if (search_endgame) return self.goEndgame(p, &sub, out);
+        if (search_peg) return self.goPeg(p, &sub, out);
         return self.goSim(p, &sub, out);
     }
 
@@ -654,7 +659,7 @@ pub const Engine = struct {
             try best.move.formatOn(&p.board, p.dist, out);
             return out.writeAll("\n");
         }
-        const ranked = try rankedMoves(self.gpa, p);
+        const ranked = try rankedMoves(self.gpa, p, top);
         defer self.gpa.free(ranked);
         var given: std.ArrayList(Move) = .empty;
         defer given.deinit(self.gpa);
@@ -701,7 +706,7 @@ pub const Engine = struct {
     /// player's move list), best first, then `genok count <n>`.
     fn printMoves(self: *Engine, out: *Writer) Error!void {
         const p = &(self.position orelse return fail(out, "no-position", ""));
-        const ranked = try rankedMoves(self.gpa, p);
+        const ranked = try rankedMoves(self.gpa, p, 0);
         defer self.gpa.free(ranked);
         for (ranked) |*r| {
             try out.writeAll("move ");
@@ -785,7 +790,7 @@ pub const Engine = struct {
 
         // The candidates: those given, else the best by static equity and
         // any added.
-        const ranked = try rankedMoves(self.gpa, p);
+        const ranked = try rankedMoves(self.gpa, p, num_plays);
         defer self.gpa.free(ranked);
         var cands: std.ArrayList(Move) = .empty;
         defer cands.deinit(self.gpa);
@@ -911,6 +916,8 @@ pub const Engine = struct {
         }
         const unseen = p.unseenBy(0);
         if (unseen > movegen.rack_tile_limit) return fail(out, "bad-go", "bag-not-empty");
+        // Not yet in WordSmog (nor is Go's).
+        if (p.lexicon.kwg.alpha) return fail(out, "unsupported-variant", "wordsmog");
         // The moves given, read on the board.
         const given = try self.gpa.alloc(Move, only.items.len + also.items.len);
         var given_owned = true;
@@ -1007,6 +1014,7 @@ pub const Engine = struct {
             } else if (!try params.ignore(key, out)) return fail(out, "bad-go", key);
         }
         if (p.racks[1].num_tiles > movegen.rack_tile_limit) return fail(out, "bad-position", "opponent-rack");
+        if (p.lexicon.kwg.alpha) return fail(out, "unsupported-variant", "wordsmog");
         const only_moves = peg.findMoves(gpa, p, only.items) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return fail(out, "bad-move", "only"),
@@ -1205,7 +1213,7 @@ pub const Engine = struct {
         }
         if (p.racks[0].num_tiles > movegen.rack_tile_limit) return fail(out, "rack-too-big", "");
         const win_table = self.store.winTable(self.options.data_path) catch |err| return self.dataError(err, out);
-        const ranked = try rankedMoves(self.gpa, p);
+        const ranked = try rankedMoves(self.gpa, p, num_plays);
         defer self.gpa.free(ranked);
         const moves = try self.gpa.alloc(Move, @min(num_plays, ranked.len));
         defer self.gpa.free(moves);
@@ -2348,6 +2356,11 @@ const PegSearch = struct {
     }
 };
 
+/// WordSmog's move pools, as Go's (GenerateWordSmogTopPlays): at least 20,
+/// at most 100.
+const wordsmog_pool_min = 20;
+const wordsmog_pool_max = 100;
+
 /// How many of the leaves an inference read `go infer` lists by default.
 const default_infer_leaves = 100;
 
@@ -2376,15 +2389,24 @@ pub const Ranked = struct { m: Move, eq: f64 };
 /// Every move for the player on turn with its static equity (a pass gets
 /// the static pass penalty), best first by equity.better: the static
 /// player's move list.
-pub fn rankedMoves(gpa: Allocator, p: *const Position) Allocator.Error![]Ranked {
+/// The moves for the player on turn, best first by static equity: every
+/// move, or in WordSmog (where every arrangement of a word's tiles is a
+/// play) Go's pool of the best: `want` (the most the caller will use; 0 for
+/// all) between 20 and 100.
+pub fn rankedMoves(gpa: Allocator, p: *const Position, want: usize) Allocator.Error![]Ranked {
     var gen = movegen.Generator.init(gpa, @constCast(&p.board), p.lexicon.kwg, p.dist);
     defer gen.deinit();
     const ex = movegen.exchangeRules(p.unseenBy(0), p.lexiconName());
     gen.max_can_exchange = ex.max;
     var rack = p.racks[0];
-    try gen.genAll(&rack, ex.allowed);
-
     const ctx = p.equityContext();
+    if (p.lexicon.kwg.alpha) {
+        const pool = std.math.clamp(if (want == 0) wordsmog_pool_max else want, wordsmog_pool_min, wordsmog_pool_max);
+        for (try gen.genTop(&rack, ex.allowed, &ctx, pool)) |t| try gen.plays.append(gpa, t.move);
+    } else {
+        try gen.genAll(&rack, ex.allowed);
+    }
+
     const ranked = try gpa.alloc(Ranked, gen.plays.items.len);
     for (gen.plays.items, ranked) |*m, *r| {
         const lv = m.leave(&rack);
@@ -2417,7 +2439,50 @@ fn findMove(p: *const Position, ranked: []const Ranked, text: []const u8) ?Move 
     for (ranked) |*r| {
         if (peg.sameMove(&r.m, &want)) return r.m;
     }
+    // In WordSmog the list is only the best of the plays: check the move
+    // itself.
+    if (p.lexicon.kwg.alpha and want.kind == .play) return wordSmogPlay(p, want);
     return null;
+}
+
+/// `m` (its tiles resolved on the board) if it is a legal WordSmog play for
+/// the player on turn, with its score: its tiles on the rack, joined to the
+/// tiles on the board (through one, or beside one; on an empty board over
+/// the centre square), each new tile allowed by its square's cross-set
+/// (which says whether the word across is one), and the main word's tiles
+/// an arrangement of a word.
+fn wordSmogPlay(p: *const Position, m_in: Move) ?Move {
+    var m = m_in;
+    const b = &p.board;
+    const across: board_mod.Direction = if (m.vertical) .horizontal else .vertical;
+    var rack = p.racks[0];
+    var t: @import("data/alpha.zig").Tally = @splat(0);
+    var joined = false;
+    var placed: u32 = 0;
+    const centre = b.dim / 2;
+    for (m.tileSlice(), 0..) |ml, i| {
+        const r = m.row + if (m.vertical) i else 0;
+        const c = m.col + if (m.vertical) 0 else i;
+        if (ml == 0) {
+            t[tiles.unblank(b.getLetter(r, c))] += 1;
+            joined = true;
+            continue;
+        }
+        const from_rack = tiles.intrinsicIndex(ml);
+        if (rack.counts[from_rack] == 0) return null;
+        rack.take(from_rack);
+        if (b.crossSet(r, c, across) & (@as(u64, 1) << @intCast(tiles.unblank(ml))) == 0) return null;
+        if ((r > 0 and b.hasLetter(r - 1, c)) or (r + 1 < b.dim and b.hasLetter(r + 1, c)) or
+            (c > 0 and b.hasLetter(r, c - 1)) or (c + 1 < b.dim and b.hasLetter(r, c + 1))) joined = true;
+        if (b.tiles_played == 0 and r == centre and c == centre) joined = true;
+        t[tiles.unblank(ml)] += 1;
+        placed += 1;
+    }
+    if (placed == 0 or !joined) return null;
+    if (!@import("data/alpha.zig").accepts(&p.lexicon.kwg, &t, p.dist.size)) return null;
+    m.tiles_played = @intCast(placed);
+    m.score = m.scoreOn(b, p.dist);
+    return m;
 }
 
 /// Writes "TooManyTiles" as "too-many-tiles", for error tokens.
@@ -3102,6 +3167,46 @@ test "word maps said as they are read, skipped and given back" {
     try testing.expect(std.mem.startsWith(u8, lines.next().?, "info string wordmap NWL20 dropped ("));
     try testing.expect(std.mem.startsWith(u8, lines.next().?, "info string wordmap CSW24 read lexica/CSW24.wmp"));
     try testing.expect(e.engine.position.?.word_map != null);
+}
+
+test "WordSmog: best plays, a given play checked, sims only" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("position cgp 15/15/15/15/15/15/15/6CAT6/15/15/15/15/15/15/15 AEIRST?/ 0/0 0 -lex NWL23 -var wordsmog");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    try testing.expectEqualStrings("", t.out.written());
+    // The best: AEIRST with the blank as B, through CAT.
+    try t.send("go gen top 2");
+    var lines = t.lines();
+    try testing.expectEqualStrings("info gen move 8A.AEIRST(CAT)b score 86 eq 86 leave -", TestEngine.nextLine(&lines));
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info gen move 8A."));
+    try testing.expectEqualStrings("bestmove 8A.AEIRST(CAT)b", TestEngine.nextLine(&lines));
+
+    // A play outside the best hundred, checked on its own (CITS's tiles);
+    // one whose tiles spell nothing, refused.
+    t.out.clearRetainingCapacity();
+    try t.send("go sim candidates 1 iterations 4 depth 1 seed 1 also G8.(C)ITS");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info sim move G8.(C)ITS score 7 ") != null);
+    t.out.clearRetainingCapacity();
+    try t.send("go sim candidates 1 iterations 4 also G8.(C)TS");
+    try testing.expectEqualStrings("info string error bad-move G8.(C)TS\n", t.out.written());
+
+    // No endgame or pre-endgame search: go auto sims.
+    t.out.clearRetainingCapacity();
+    try t.send("go peg");
+    try testing.expectEqualStrings("info string error unsupported-variant wordsmog\n", t.out.written());
+    t.out.clearRetainingCapacity();
+    try t.send("position cgp 6QAT6/7RECANteR/2P11E/2FA2HOLING2C/2UN6AI1PO/2IT4DEBT1OM/3I2ADOS3OM/3R1FLAX2NIDI/3EWE1HYENA2T/1E1DAW3SOYUZ1/1E2G8O1/1JIVER5SNUB/1I3E6UKE/1T3E7S1/5L9 AIL/ 391/381 0 -lex NWL23 -var wordsmog");
+    try t.send("go endgame");
+    try testing.expectEqualStrings("info string error unsupported-variant wordsmog\n", t.out.written());
+    t.out.clearRetainingCapacity();
+    try t.send("go auto movetime 2000");
+    t.engine.waitSearch();
+    lines = t.lines();
+    try testing.expectEqualStrings("info string mode sim", TestEngine.nextLine(&lines));
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "\nbestmove ") != null);
 }
 
 test "go infer runs in the background: a read, stop and movetime" {

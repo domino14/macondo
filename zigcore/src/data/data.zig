@@ -360,6 +360,27 @@ pub const Store = struct {
         return lex;
     }
 
+    /// A lexicon's alpha DAWG for WordSmog, lexica/gaddag/<prefix><name>.kad
+    /// (data/alpha.zig): its word graph flagged alpha, kept with the
+    /// lexica as "<name>.kad".
+    pub fn alphaLexicon(self: *Store, data_path: []const u8, name: []const u8) Error!*Lexicon {
+        if (!validName(name)) return error.InvalidName;
+        var key_buf: [80]u8 = undefined;
+        const key_text = std.fmt.bufPrint(&key_buf, "{s}.kad", .{name}) catch return error.InvalidName;
+        if (self.lexica.get(key_text)) |l| return l;
+
+        const bytes = try self.loadFile(data_path, "lexica/gaddag/{s}{s}.kad", .{ self.kwgPrefix(), name });
+        errdefer self.gpa.free(bytes);
+        const lex = try self.gpa.create(Lexicon);
+        errdefer self.gpa.destroy(lex);
+        lex.* = .{ .bytes = bytes, .kwg = kwg_mod.Kwg.init(bytes) catch return error.InvalidData };
+        lex.kwg.alpha = true;
+        const key = try self.gpa.dupe(u8, key_text);
+        errdefer self.gpa.free(key);
+        try self.lexica.put(self.gpa, key, lex);
+        return lex;
+    }
+
     /// A lexicon's word map (MAGPIE's format): lexica/<name>.wmp.zst
     /// (zstd), else lexica/<name>.wmp, else made from the word graph in
     /// memory (WordMapMode.make); null if there is none, it is larger than

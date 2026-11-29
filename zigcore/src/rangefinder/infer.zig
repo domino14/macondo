@@ -820,7 +820,7 @@ const Finder = struct {
     /// over the log-odds of winning (GenAndSim, softmaxLikelihood).
     fn measure(self: *const Finder, g: *const Game) Allocator.Error!f64 {
         const gpa = self.gpa;
-        const ranked = try siu.rankedMoves(gpa, &g.pos);
+        const ranked = try siu.rankedMoves(gpa, &g.pos, self.opts.mini_plays);
         defer gpa.free(ranked);
         const n_top = @min(self.opts.mini_plays, ranked.len);
         var moves = try gpa.alloc(Move, n_top + 1);
