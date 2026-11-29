@@ -25,7 +25,7 @@ import (
 // one; MACONDO_WMP_MAX_MB is the largest it uses (a lexicon with a larger one
 // plays on its word graph alone) and MACONDO_ZIG_WMP_BUDGET_MB the most it
 // keeps at once, the least recently used given back to make room.
-// MACONDO_ZIG_PRELOAD lists lexicons (LEX or LEX:distribution) whose data it
+// It uses no rack info tables. MACONDO_ZIG_PRELOAD lists lexicons (LEX or LEX:distribution) whose data it
 // loads when the Lambda starts, before the first turn.
 
 // errNoZigEngine: the Zig engine doesn't play this turn (none configured, or
@@ -83,6 +83,9 @@ func startZigEngine(logger zerolog.Logger) error {
 		Threads:       runtime.NumCPU(),
 		HashMB:        hashMB,
 		Other: [][2]string{
+			// No rack info tables: making one takes 2.3 GB and about 20 s on
+			// 16 cores, and one on the volume would be mapped whole.
+			{"RackTables", "false"},
 			{"WordMaps", "read"},
 			{"WordMapMaxMB", envOr("MACONDO_WMP_MAX_MB", defaultWordMapMaxMB)},
 			{"WordMapBudgetMB", envOr("MACONDO_ZIG_WMP_BUDGET_MB", defaultWordMapBudgetMB)},

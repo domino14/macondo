@@ -2501,9 +2501,11 @@ const TestEngine = struct {
         return std.mem.splitScalar(u8, self.out.written(), '\n');
     }
 
+    /// The next line but provenance and word map lines (whether a word map
+    /// was read depends on what earlier tests loaded).
     fn nextLine(it: *std.mem.SplitIterator(u8, .scalar)) []const u8 {
         while (it.next()) |l| {
-            if (!std.mem.startsWith(u8, l, "info string provenance ")) return l;
+            if (!std.mem.startsWith(u8, l, "info string provenance ") and !std.mem.startsWith(u8, l, "info string wordmap ")) return l;
         }
         return "";
     }
@@ -2659,7 +2661,7 @@ test "go sim runs in the background" {
     defer t.deinit();
     try t.send("setoption name Threads value 2");
     try t.send("position cgp 15/15/15/15/15/15/15/5TURnERY3/15/15/15/15/15/15/15 BEIMOQS/ 0/76 0 lex NWL20;");
-    if (t.out.written().len > 0) return error.SkipZigTest;
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
 
     // No limit: runs until stopped. Commands other than stop, isready and
     // quit are refused meanwhile.
@@ -2754,7 +2756,7 @@ test "go endgame runs in the background: depth, movetime and stop" {
     // The CGP spec's endgame example, re-lexiconed; the opponent's rack is
     // left out: it is what is unseen.
     try t.send("position cgp 5BERGS5/4PA3U5/2QAID3R5/3BEE3F2S2/1P1ET2VIATIC2/MA1TAW3c2H2/ES3IS2E2A2/AT1FOLIA4V2/LI1L1EX1E6/1N1O1D2N2Y3/1GNU2C1JETE3/2ER2OHO2N3/2O3GOY6/1INDOW1U7/4DORR7 IKLMTZ/ 0/0 0 -lex NWL20");
-    if (t.out.written().len > 0) return error.SkipZigTest;
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
     try t.send("go endgame depth 2");
     t.engine.waitSearch();
     var lines = t.lines();
@@ -2808,7 +2810,7 @@ test "go peg with a known opponent rack" {
     // the bag: STEY, STYE and XYST win, STEY by the most (Macondo's
     // TestKnownTilesPEG).
     try t.send("position cgp 15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/AACEISU 356/378 0 lex NWL20;");
-    if (t.out.written().len > 0) return error.SkipZigTest;
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
     try t.send("go peg depth 2 noid top 1 outcomes");
     t.engine.waitSearch();
     try t.send("go peg maxtiles 9");
@@ -2827,7 +2829,7 @@ test "go peg also: a play solved whatever it leaves, and reported" {
     // Two in the bag: with maxtilesleft 0 only plays that empty it are
     // solved; A(T) plays one tile and leaves one.
     try t.send("position cgp 1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/ 370/341 0 lex CSW19;");
-    if (t.out.written().len > 0) return error.SkipZigTest;
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
     try t.send("go peg depth 1 noid top 1 maxtilesleft 0");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info peg move 1A.A(T) ") == null);
@@ -2846,7 +2848,7 @@ test "go peg explains an eventuality" {
     try t.init();
     defer t.deinit();
     try t.send("position cgp 1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/ 370/341 0 lex CSW19;");
-    if (t.out.written().len > 0) return error.SkipZigTest;
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
     // We draw the I, the opponent the last E (one of two unseen: the
     // ordering counts twice), and bingoes.
     try t.send("go peg only 6F.(A)X(E) eventuality IE depth 1 noid");
@@ -2865,7 +2867,7 @@ test "go peg runs in the background: progress, stop and movetime" {
     try t.init();
     defer t.deinit();
     try t.send("position cgp 15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/AACEISU 356/378 0 lex NWL20;");
-    if (t.out.written().len > 0) return error.SkipZigTest;
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
 
     // Deepening to 2 plies: a progress line for depth 1, then the result.
     try t.send("go peg depth 2 top 1");
@@ -3088,16 +3090,17 @@ test "word maps said as they are read, skipped and given back" {
     try e.send("setoption name WordMaps value read");
     try e.send("setoption name WordMapBudgetMB value 200");
     try e.send("position cgp " ++ empty ++ " -lex NWL20");
+    // (nextLine passes word map lines over: read them as they come.)
     var lines = e.lines();
-    const first = TestEngine.nextLine(&lines);
+    const first = lines.next().?;
     try testing.expect(std.mem.startsWith(u8, first, "info string wordmap NWL20 read lexica/NWL20.wmp"));
     try testing.expect(std.mem.indexOf(u8, first, " MB in memory) in ") != null);
     e.out.clearRetainingCapacity();
     try e.send("position cgp " ++ empty ++ " -lex CSW24");
     if (std.mem.indexOf(u8, e.out.written(), "none") != null) return error.SkipZigTest;
     lines = e.lines();
-    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info string wordmap NWL20 dropped ("));
-    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info string wordmap CSW24 read lexica/CSW24.wmp"));
+    try testing.expect(std.mem.startsWith(u8, lines.next().?, "info string wordmap NWL20 dropped ("));
+    try testing.expect(std.mem.startsWith(u8, lines.next().?, "info string wordmap CSW24 read lexica/CSW24.wmp"));
     try testing.expect(e.engine.position.?.word_map != null);
 }
 
