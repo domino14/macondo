@@ -226,6 +226,7 @@ func compareAuto(t *testing.T, e *Engine, cfg *config.Config, c inferCase, seed 
 	}
 	got := strings.TrimPrefix(lines[len(lines)-1], "bestmove ")
 	if got == want {
+		t.Logf("%s: %s, both chose %s", after, phase, got)
 		return phase
 	}
 	if phase != "endgame" {
