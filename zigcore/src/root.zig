@@ -21,6 +21,7 @@ pub const shadow = @import("movegen/shadow.zig");
 pub const wmp = @import("data/wmp.zig");
 pub const chacha8 = @import("gocompat/chacha8.zig");
 pub const game = @import("game/game.zig");
+pub const filter = @import("game/filter.zig");
 pub const wmp_maker = @import("data/wmp_maker.zig");
 pub const wmp_movegen = @import("movegen/wmp_movegen.zig");
 pub const wordmap_gen = @import("movegen/wordmap_gen.zig");

@@ -88,6 +88,10 @@ own parameters, by mode:
 | Mode | Parameter | Default | Meaning |
 | --- | --- | --- | --- |
 | gen | `top <n>` | 1 | |
+| gen | `filter <base> <long> <parallel>` | | A filtering bot's findability chances (below) |
+| gen | `commonwords <lexicon>` | | A filtering bot's common-word list (`ECWL`, `CGL`) |
+| gen | `twos 0\|1` | 0 | With `commonwords`, any two-letter word of the game's lexicon passes too |
+| gen | `seed <n>`, `trace 0\|1` | 1, 0 | A filtering bot's rolls; each move looked at first |
 | sim | `candidates <n>`, `depth <n>`, `top <n>` | 15, 2, all | |
 | sim | `cap <n>` | 1000 | Best-arm runs: stop once n rollouts per candidate are spent |
 | sim | `bestcap <n>` | 10000 | Best-arm runs: stop once the leader has n rollouts (0: no limit) |
@@ -113,6 +117,23 @@ own parameters, by mode:
 | peg | `avoid <m> ...` | | Plays the cutoffs never stop (Macondo's avoid-prune) |
 | peg | `outcomes` | | Each play's orderings with its line |
 | peg | `eventuality <tiles>` | | Solve one ordering and explain it |
+
+### Gen
+
+`go gen` answers at once. With `filter` or `commonwords` it is one of
+Macondo's filtering bots (its weaker levels): it goes down the moves by
+static equity (in WordSmog, the pool for one move) and takes the first
+that passes, or passes if none does. A tile play passes when every word it
+forms is on the common-word list, if one is given (in WordSmog, an anagram
+of it), and a roll comes in under its chance: `base`, times `parallel` for
+each word after the first, and for a main word as long as the exchange
+limit or longer (seven tiles; one in Spanish), times `long` and how
+findable its tiles are (min(log10(draws) / (length - 1), 1), the draws
+counted Zyzzyva's way with up to two blanks). An exchange passes on a roll
+under `base` (1 with no `filter`); a pass always does. One roll per move
+looked at, from `seed`. With `trace 1` each move looked at comes first:
+`info filter move <move> eq <e> chance <c> roll <r> taken 0|1`. Macondo
+keeps its table of bot levels and sends their numbers.
 
 ### Sim
 

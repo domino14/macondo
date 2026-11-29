@@ -17,6 +17,7 @@ const movegen = @import("movegen/movegen.zig");
 const Move = @import("board/move.zig").Move;
 const equity = @import("equity/equity.zig");
 const game_mod = @import("game/game.zig");
+const filter_mod = @import("game/filter.zig");
 const sim_mod = @import("montecarlo/sim.zig");
 const classic = @import("montecarlo/classic.zig");
 const infer_mod = @import("rangefinder/infer.zig");
@@ -628,12 +629,30 @@ pub const Engine = struct {
 
     /// `go gen [top <n>]`: the best moves by static equity (score,
     /// leave value, and the opening, pre-endgame and endgame adjustments).
+    /// With `filter <base> <long> <parallel>` or `commonwords <lexicon>`
+    /// (and `twos 1`), a filtering bot's move (game/filter.zig), rolled
+    /// from `seed`; `trace 1` writes each move looked at first.
     fn goGen(self: *Engine, p: *const Position, params: *Params, out: *Writer) Error!void {
         var top: usize = 1;
         var also: std.ArrayList([]const u8) = .empty;
         defer also.deinit(self.gpa);
+        var filt: filter_mod.Filter = .{};
+        var common_name: ?[]const u8 = null;
+        var seed: u64 = 1;
+        var trace = false;
         while (params.it.next()) |key| {
-            if (std.mem.eql(u8, key, "also")) {
+            if (std.mem.eql(u8, key, "filter")) {
+                var v: [3]f64 = undefined;
+                for (&v) |*x| x.* = params.float(0, 1) orelse return fail(out, "bad-go", key);
+                filt.findability = .{ .base = v[0], .long = v[1], .parallel = v[2] };
+            } else if (std.mem.eql(u8, key, "commonwords")) {
+                common_name = params.it.next() orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "twos") or std.mem.eql(u8, key, "trace")) {
+                const on = (try params.int(u1, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
+                if (key[1] == 'w') filt.twos = on else trace = on;
+            } else if (std.mem.eql(u8, key, "seed")) {
+                seed = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "also")) {
                 try params.moves(self.gpa, &also);
             } else if (std.mem.eql(u8, key, "top")) {
                 top = try params.int(usize, 1, 100_000) orelse return fail(out, "bad-go", key);
@@ -644,6 +663,17 @@ pub const Engine = struct {
         }
         var rack = p.racks[0];
         if (rack.num_tiles > movegen.rack_tile_limit) return fail(out, "rack-too-big", "");
+        if (common_name) |name| {
+            const lex = self.store.lexicon(self.options.data_path, name) catch |err| return self.dataError(err, out);
+            filt.common = lex.kwg;
+        }
+        if (filt.active()) {
+            filt.game_lexicon = p.lexicon.kwg;
+            filt.anagrams = p.lexicon.kwg.alpha;
+            filt.long_word = @intCast(movegen.exchangeLimit(p.lexiconName()));
+            try self.provenance(p, out);
+            return self.filteredGen(p, &filt, seed, trace, out);
+        }
         try self.provenance(p, out);
         if (top == 1 and also.items.len == 0) {
             var gen = movegen.Generator.init(self.gpa, @constCast(&p.board), p.lexicon.kwg, p.dist);
@@ -669,6 +699,45 @@ pub const Engine = struct {
         }
         try out.writeAll("bestmove ");
         if (ranked.len > 0) try ranked[0].m.formatOn(&p.board, p.dist, out) else try out.writeAll("pass");
+        try out.writeAll("\n");
+    }
+
+    /// A filtering bot's move: down the moves by equity (in WordSmog, Go's
+    /// pool for one move), the first the filter takes, else a pass.
+    fn filteredGen(self: *Engine, p: *const Position, filt: *const filter_mod.Filter, seed: u64, trace: bool, out: *Writer) Error!void {
+        const ranked = try rankedMoves(self.gpa, p, 1);
+        defer self.gpa.free(ranked);
+        var prng: std.Random.DefaultPrng = .init(seed);
+        var random = prng.random();
+        const rolls: filter_mod.Rolls = .fromRandom(&random);
+        const Trace = struct {
+            p: *const Position,
+            ranked: []const Ranked,
+            out: *Writer,
+            err: ?Writer.Error = null,
+
+            pub fn look(t: *@This(), l: filter_mod.Look) void {
+                t.write(l) catch |e| {
+                    t.err = e;
+                };
+            }
+
+            fn write(t: *@This(), l: filter_mod.Look) Writer.Error!void {
+                try t.out.writeAll("info filter move ");
+                try t.ranked[l.index].m.formatOn(&t.p.board, t.p.dist, t.out);
+                try t.out.print(" eq {d} chance {d} roll {d} taken {d}\n", .{ t.ranked[l.index].eq, l.chance, l.roll, @intFromBool(l.taken) });
+            }
+        };
+        var tr: Trace = .{ .p = p, .ranked = ranked, .out = out };
+        const pick = if (trace)
+            filter_mod.choose(filt, &p.board, p.dist, ranked, rolls, &tr)
+        else
+            filter_mod.choose(filt, &p.board, p.dist, ranked, rolls, null);
+        if (tr.err) |e| return e;
+        try out.writeAll("bestmove ");
+        if (pick) |i| {
+            try ranked[i].m.formatOn(&p.board, p.dist, out);
+        } else try out.writeAll("pass");
         try out.writeAll("\n");
     }
 
@@ -1439,6 +1508,14 @@ const Params = struct {
         const n = std.fmt.parseInt(T, v, 10) catch return null;
         if (n < min or n > max) return null;
         return n;
+    }
+
+    /// The next token as a number in [min, max], or null.
+    fn float(self: *Params, min: f64, max: f64) ?f64 {
+        const v = self.it.next() orelse return null;
+        const x = std.fmt.parseFloat(f64, v) catch return null;
+        if (!(x >= min and x <= max)) return null;
+        return x;
     }
 
     /// The moves that follow a move-list parameter.
@@ -2690,6 +2767,34 @@ test "go gen, top and gen with equities" {
     // same square, F-A before F-L).
     try testing.expectEqualStrings("move 8D.FARLE score 24 equity 24", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("move 8D.FLARE score 24 equity 24", TestEngine.nextLine(&lines));
+}
+
+test "go gen as a filtering bot: common words, findability rolls, a trace" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("position cgp 15/15/15/15/15/15/15/7CAT5/15/15/15/15/15/15/15 BDEORST/ 0/0 0 lex NWL23;");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    // Common words only: DEBTORS down column K, making CATS, is the best
+    // move (STROBED there makes CATE, not a common word).
+    try t.send("go gen commonwords ECWL twos 1");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    // The weakest level: seeded rolls pick a small play.
+    try t.send("go gen filter 0.2 0.07 0.15 seed 3");
+    try t.send("go gen filter 0.2 0.07 0.15 seed 3 trace 1");
+    try t.send("go gen filter 2 0 0");
+    try t.send("go gen commonwords NOWORDS");
+    var lines = t.lines();
+    try testing.expectEqualStrings("bestmove K2.DEBTORS", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("bestmove I8.(A)B", TestEngine.nextLine(&lines));
+    // The same rolls, each move looked at said first.
+    var looked: usize = 0;
+    var l = TestEngine.nextLine(&lines);
+    while (std.mem.startsWith(u8, l, "info filter move ")) : (l = TestEngine.nextLine(&lines)) looked += 1;
+    try testing.expectEqual(@as(usize, 15), looked);
+    try testing.expectEqualStrings("bestmove I8.(A)B", l);
+    try testing.expectEqualStrings("info string error bad-go filter", TestEngine.nextLine(&lines));
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info string error data-not-found"));
 }
 
 test "position with moves; through tiles written in parentheses" {
