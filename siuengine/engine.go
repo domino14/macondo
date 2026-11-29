@@ -27,6 +27,8 @@ type Options struct {
 	Threads       int
 	// HashMB sizes the endgame searches' table.
 	HashMB int
+	// Other options, as name and value, set last in order.
+	Other [][2]string
 }
 
 // StartTimeout bounds the handshake and each option's acknowledgement.
@@ -114,6 +116,11 @@ func (e *Engine) handshake(opts Options) error {
 	}
 	if opts.HashMB > 0 {
 		if err := set("EndgameHash", strconv.Itoa(opts.HashMB)); err != nil {
+			return err
+		}
+	}
+	for _, o := range opts.Other {
+		if err := set(o[0], o[1]); err != nil {
 			return err
 		}
 	}
@@ -255,6 +262,9 @@ func (e *Engine) Search(cgp, args string, limit time.Duration) (string, []string
 	}
 	return best, lines, nil
 }
+
+// Pid is the engine process's id.
+func (e *Engine) Pid() int { return e.cmd.Process.Pid }
 
 // Close ends the session: quit, and the process killed if it hasn't exited
 // within a few seconds.
