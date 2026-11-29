@@ -243,7 +243,9 @@ pub const Engine = struct {
         try out.writeAll("option name KWGPathPrefix type string default <empty>\n");
         try out.writeAll("option name Lexicon type string default NWL23\n");
         try out.writeAll("option name LetterDistribution type string default english\n");
-        try out.writeAll("option name WordMaps type check default true\n");
+        try out.writeAll("option name WordMaps type combo default true var true var read var false\n");
+        try out.writeAll("option name WordMapMaxMB type spin default 0 min 0 max 65536\n");
+        try out.writeAll("option name WordMapBudgetMB type spin default 0 min 0 max 1048576\n");
         try out.writeAll("option name RackTables type combo default auto var auto var true var false\n");
         try out.writeAll("siuok\n");
     }
@@ -276,7 +278,25 @@ pub const Engine = struct {
         } else if (std.mem.eql(u8, name, "endgamehash")) {
             self.options.hash_mb = parseSpin(value, 1, hash_mb_max) orelse return fail(out, "bad-value", name);
         } else if (std.mem.eql(u8, name, "wordmaps")) {
-            self.options.word_maps = parseCheck(value) orelse return fail(out, "bad-value", name);
+            // true: read the word map, else make it; read: only read it
+            // (a bot with no memory to spare for making one); false: none.
+            if (std.ascii.eqlIgnoreCase(value, "read")) {
+                self.options.word_maps = true;
+                self.store.word_map_mode = .read;
+            } else {
+                self.options.word_maps = parseCheck(value) orelse return fail(out, "bad-value", name);
+                self.store.word_map_mode = .make;
+            }
+        } else if (std.mem.eql(u8, name, "wordmapmaxmb")) {
+            // A lexicon whose word map is larger is played on its word
+            // graph alone (0: any size).
+            const mb = parseSpin(value, 0, 65536) orelse return fail(out, "bad-value", name);
+            self.store.word_map_max_bytes = @as(u64, mb) << 20;
+        } else if (std.mem.eql(u8, name, "wordmapbudgetmb")) {
+            // The most word maps kept at once; the least recently used are
+            // given back to make room (0: no limit).
+            const mb = parseSpin(value, 0, 1048576) orelse return fail(out, "bad-value", name);
+            self.store.word_map_budget = @as(u64, mb) << 20;
         } else if (std.mem.eql(u8, name, "racktables")) {
             if (std.ascii.eqlIgnoreCase(value, "auto")) {
                 self.options.rack_tables = .auto;
@@ -2471,7 +2491,9 @@ test "siu handshake" {
         \\option name KWGPathPrefix type string default <empty>
         \\option name Lexicon type string default NWL23
         \\option name LetterDistribution type string default english
-        \\option name WordMaps type check default true
+        \\option name WordMaps type combo default true var true var read var false
+        \\option name WordMapMaxMB type spin default 0 min 0 max 65536
+        \\option name WordMapBudgetMB type spin default 0 min 0 max 1048576
         \\option name RackTables type combo default auto var auto var true var false
         \\siuok
         \\
@@ -2516,6 +2538,22 @@ test "setoption" {
         \\
     , out.written());
     try testing.expectEqual(8, engine.options.threads);
+
+    // Word maps: read only, capped, budgeted.
+    out.clearRetainingCapacity();
+    _ = try engine.handle("setoption name WordMaps value read");
+    _ = try engine.handle("setoption name WordMapMaxMB value 500");
+    _ = try engine.handle("setoption name WordMapBudgetMB value 1500");
+    try testing.expectEqualStrings("", out.written());
+    try testing.expect(engine.options.word_maps);
+    try testing.expectEqual(.read, engine.store.word_map_mode);
+    try testing.expectEqual(500 << 20, engine.store.word_map_max_bytes);
+    try testing.expectEqual(1500 << 20, engine.store.word_map_budget);
+    _ = try engine.handle("setoption name WordMaps value false");
+    try testing.expect(!engine.options.word_maps);
+    _ = try engine.handle("setoption name WordMaps value sometimes");
+    _ = try engine.handle("setoption name WordMapMaxMB value -1");
+    try testing.expectEqualStrings("info string error bad-value wordmaps\ninfo string error bad-value wordmapmaxmb\n", out.written());
 }
 
 test "go gen, top and gen with equities" {

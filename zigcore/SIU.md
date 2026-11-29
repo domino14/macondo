@@ -19,7 +19,9 @@ debug commands the cross-checks use.
 < option name KWGPathPrefix type string default <empty>
 < option name Lexicon type string default NWL23
 < option name LetterDistribution type string default english
-< option name WordMaps type check default true
+< option name WordMaps type combo default true var true var read var false
+< option name WordMapMaxMB type spin default 0 min 0 max 65536
+< option name WordMapBudgetMB type spin default 0 min 0 max 1048576
 < option name RackTables type combo default auto var auto var true var false
 ```
 
@@ -29,9 +31,18 @@ debug commands the cross-checks use.
 - `EndgameHash` sizes the table that endgames, pre-endgames and sims'
   endgame searches share (at least 2^24 entries).
 - `WordMaps` (the engine's own): the best-play search uses the lexicon's
-  word map, `lexica/<lexicon>.wmp` (MAGPIE's format), on 15x15 boards; made
-  from the word graph in memory (a second or two) when the file is
-  missing.
+  word map (MAGPIE's format) on 15x15 boards: `lexica/<lexicon>.wmp.zst`
+  (zstd, about a sixth of the size), else `lexica/<lexicon>.wmp`. With
+  `true` one is made from the word graph in memory (a second or two) when
+  there is no file; `read` never makes one (it takes several times the
+  map's size in memory); `false` uses none. A word map makes sims about
+  three times faster.
+- `WordMapMaxMB`: a lexicon whose word map is larger is played on its word
+  graph alone (0: any size; a plain file's size is checked before it is
+  read, a compressed one's from its header).
+- `WordMapBudgetMB`: the most word maps kept at once; the least recently
+  used are given back when a position needs room for another (0: no
+  limit).
 - `RackTables` (the engine's own): a rack info table,
   `lexica/<lexicon>.<leaves>.zrit`, precomputes per full rack what the
   search works out before looking at the board (MAGPIE's, with exact leave

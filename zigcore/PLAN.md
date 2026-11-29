@@ -275,7 +275,10 @@ as they land.
       bot server's CGP in (last move, the opponent's tiles known), `go auto`
       with the turn's time limit, the move back as an event. The engine
       reads the Lambda's data volume as it is laid out (its word graphs
-      under a path prefix); the Go bot stays as the fallback. Check: the
+      under a path prefix), and its word maps compressed (zstd), never
+      making one, none over a size cap (a lexicon with a larger one plays
+      on its word graph), at most a budget of them kept at once; the Go
+      bot stays as the fallback. Check: the
       Lambda's handler plays whole games through the engine, every move
       legal in the Go game.
 - [ ] **12. WordSmog.** Alpha DAWG, alpha cross-sets, alpha movegen.

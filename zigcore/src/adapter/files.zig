@@ -10,7 +10,7 @@ pub const Files = struct {
     io: Io,
 
     pub fn source(self: *Files) macondo.data.Source {
-        return .{ .ctx = self, .loadFn = load, .mapFn = map, .unmapFn = unmap, .saveFn = save };
+        return .{ .ctx = self, .loadFn = load, .mapFn = map, .unmapFn = unmap, .sizeFn = fileSize, .saveFn = save };
     }
 
     /// Maps a file read-only (rack info tables: gigabytes, used in place).
@@ -30,6 +30,19 @@ pub const Files = struct {
             else => return error.ReadFailed,
         };
         return bytes;
+    }
+
+    /// A file's size, unread (to skip a word map too big to use).
+    fn fileSize(ctx: *anyopaque, data_path: []const u8, rel_path: []const u8) macondo.data.LoadError!u64 {
+        const self: *Files = @ptrCast(@alignCast(ctx));
+        var buf: [std.fs.max_path_bytes]u8 = undefined;
+        const path = std.fmt.bufPrint(&buf, "{s}/{s}", .{ data_path, rel_path }) catch return error.FileNotFound;
+        const file = Io.Dir.cwd().openFile(self.io, path, .{}) catch |err| switch (err) {
+            error.FileNotFound => return error.FileNotFound,
+            else => return error.ReadFailed,
+        };
+        defer file.close(self.io);
+        return file.length(self.io) catch error.ReadFailed;
     }
 
     fn unmap(_: *anyopaque, bytes: []align(16) const u8) void {

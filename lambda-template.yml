@@ -39,7 +39,10 @@ Resources:
           # generator costs neither. Anything over the limit, or with no word
           # map on the volume, uses the KWG generator.
           MACONDO_WMP_BUILD_IF_MISSING: "false"
-          MACONDO_WMP_MAX_MB: "250"
+          # The Zig engine uses word maps up to this size (it reads the
+          # compressed <lexicon>.wmp.zst beside each), and keeps 1500 MB of
+          # them at most (MACONDO_ZIG_WMP_BUDGET_MB).
+          MACONDO_WMP_MAX_MB: "500"
           # The Zig engine plays for the elite bots (SIMMING_BOT and
           # SIMMING_INFER_BOT) when this names its binary, the Go bot as the
           # fallback; unset, the Go bot plays as before.
