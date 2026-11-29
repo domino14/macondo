@@ -260,8 +260,16 @@ as they land.
         inference in the background, stopped by `stop` or `movetime`.
       Check besides: SIU's conformance harness
       (`bench/siu_conformance.sh`).
-- [ ] **10. Best-move policy.** `go auto` (the elite bot's choice of
-      algorithm). Check: identical choices.
+- [x] **10. Best-move policy.** `go auto`: the elite bot's turn. The
+      endgame with seven tiles or fewer unseen (a move that goes out and
+      wins played at once), the pre-endgame with eight, else inference
+      then a best-arm sim of the hundred best plays, five plies deep or as
+      deep as the tiles left in the late game. `movetime` caps the whole
+      turn (default 180 s, the bot Lambda's limit); the read gets a fifth
+      of it, at most 20 s. Check: on one thread with a fixed seed, the
+      elite bot's move (Go's `BestPlay`, inference in budget mode, the
+      opponent's rack unknown) at turns of every phase; endgame moves
+      chosen by the two searches as good by an exact solve.
 - [ ] **11. WordSmog.** Alpha DAWG, alpha cross-sets, alpha movegen.
 - [ ] **12. Go side switch-over.** Shell setting `engine zig|go`; the Go
       engine stays available until the Zig core has covered a release.

@@ -68,6 +68,7 @@ own parameters, by mode:
 | sim | `cycle 0\|1` | 0 | Best-arm runs: each sample a bag cycle (every unseen tile on the opponent's rack once), the elite bot's setting |
 | sim | `leaves 0\|1` | 1 | With two tiles or fewer in the bag, search the endgames rollouts reach |
 | sim | `inferbudget <n>` | | Read the opponent's leave first, with n mini-sims (`useinference`: 200) |
+| sim | `infertime <ms>` | | Stop the read this long after the start, the sim going on from what it measured |
 | sim | `summaries 0\|1` | 1 | Keep the summaries `result` queries read |
 | infer | `budget <n>`, `top <n>` | 200, 100 | Mini-sims in all; leaves listed |
 | infer | `tau <x>`, `taucap <x>` | by bag, 0.1 | The softmax temperature, and its cap |
@@ -154,8 +155,25 @@ plays the cutoffs stop.
 
 ### Auto
 
-A stand-in until the elite bot's policy is ported (PLAN step 10): an empty
-bag is solved, any other position simmed, with the parameters given.
+The elite bot's turn, by the tiles the player on turn can't see:
+
+- **Seven or fewer: the endgame**, `depth` max(2, unseen + tiles on the
+  rack − 1), with `winout`.
+- **Eight (one in the bag): the pre-endgame**, its endgames 2, 3, 4 or 5
+  plies deep as the spread is 100, 75, 50 or less, with `cutoff`.
+- **More: inference, then a sim** of the 100 best plays by static equity,
+  as deep as the tiles unseen up to 14, else 5 plies: Stop99 best-arm runs
+  (`cap` 1000, `bestcap` 10000, bag cycles), endgame leaves, the read's
+  budget 1000 mini-sims (about 65 ms each on one thread). Nothing to read
+  (no last move, a pass, a bingo) and the sim deals random racks.
+
+Parameters: `movetime` caps the whole turn (default 180000, the bot
+Lambda's limit); the read stops at `infertime` (default: a fifth of the
+turn, at most 20000) with the posterior from what it measured, and the
+sim has the rest. `inferbudget <n>` (0: no read), `depth`, `top`, `only`,
+`also`, `threads`, `firstwin` (endgame), and the sim's `seed`,
+`candidates`, `iterations`, `stopcondition`, `cap`, `bestcap`, `leaves`
+and `summaries` are passed on; any other parameter refuses the `go`.
 
 ## Results
 

@@ -361,7 +361,14 @@ pub const Engine = struct {
     fn applyMove(self: *Engine, p: *Position, text: []const u8, last: bool) (Allocator.Error || error{BadMove})!void {
         if (std.mem.startsWith(u8, text, "rack.")) {
             if (!last) return error.BadMove;
-            p.racks[0] = parseRack(p.dist, text["rack.".len..]) orelse return error.BadMove;
+            const rack = parseRack(p.dist, text["rack.".len..]) orelse return error.BadMove;
+            // From the tiles neither the board nor the other rack holds.
+            p.racks[0] = .{};
+            const free = p.unseenRack(0);
+            for (0..p.dist.size) |i| {
+                if (@as(u32, rack.counts[i]) + p.racks[1].counts[i] > free.counts[i]) return error.BadMove;
+            }
+            p.racks[0] = rack;
             return;
         }
         var parsed = move_mod.parse(text, p.dist, p.board.dim) catch return error.BadMove;
@@ -465,15 +472,88 @@ pub const Engine = struct {
             .infer => return self.goInfer(p, &params, out),
             .endgame => return self.goEndgame(p, &params, out),
             .peg => return self.goPeg(p, &params, out),
-            .auto => {
-                // Until the elite bot's policy is ported (PLAN step 10): an
-                // empty bag is solved, any other position simmed.
-                const bag_empty = p.unseenBy(0) <= movegen.rack_tile_limit;
-                try out.print("info string mode {s}\n", .{if (bag_empty) "endgame" else "sim"});
-                if (bag_empty) return self.goEndgame(p, &params, out);
-                return self.goSim(p, &params, out);
-            },
+            .auto => return self.goAuto(p, &params, out),
         }
+    }
+
+    /// `go auto`: the elite bot's turn. With seven tiles or fewer unseen,
+    /// the endgame; with eight, the pre-endgame; else a sim with inference
+    /// first (SIU.md). `movetime` caps the whole turn (default 180 s).
+    fn goAuto(self: *Engine, p: *const Position, params: *Params, out: *Writer) Error!void {
+        const gpa = self.gpa;
+        var turn_ms: u64 = default_auto_ms;
+        var infer_budget: u32 = default_auto_infer_budget;
+        var infer_ms: ?u64 = null;
+        // Parameters handed on as given, and those the chosen mode alone
+        // takes, by mode.
+        var common: std.ArrayList(u8) = .empty;
+        defer common.deinit(gpa);
+        var sim_args: std.ArrayList(u8) = .empty;
+        defer sim_args.deinit(gpa);
+        var depth: ?u32 = null;
+        var firstwin = false;
+        while (params.it.next()) |key| {
+            if (std.mem.eql(u8, key, "movetime")) {
+                turn_ms = try params.int(u64, 1, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "inferbudget")) {
+                infer_budget = try params.int(u32, 0, 1_000_000) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "infertime")) {
+                infer_ms = try params.int(u64, 1, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "useinference")) {
+                // Always, unless `inferbudget 0`.
+            } else if (std.mem.eql(u8, key, "depth")) {
+                depth = try params.int(u32, 1, endgame.max_variant) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "firstwin")) {
+                firstwin = true;
+            } else if (std.mem.eql(u8, key, "threads") or std.mem.eql(u8, key, "top")) {
+                const v = params.it.next() orelse return fail(out, "bad-go", key);
+                try common.print(gpa, " {s} {s}", .{ key, v });
+            } else if (std.mem.eql(u8, key, "only") or std.mem.eql(u8, key, "also")) {
+                try common.print(gpa, " {s}", .{key});
+                while (params.it.peek()) |t| {
+                    if (!isMoveToken(t)) break;
+                    try common.print(gpa, " {s}", .{params.it.next().?});
+                }
+            } else if (std.mem.eql(u8, key, "seed") or std.mem.eql(u8, key, "candidates") or std.mem.eql(u8, key, "iterations") or
+                std.mem.eql(u8, key, "stopcondition") or std.mem.eql(u8, key, "leaves") or std.mem.eql(u8, key, "cap") or
+                std.mem.eql(u8, key, "bestcap") or std.mem.eql(u8, key, "summaries"))
+            {
+                const v = params.it.next() orelse return fail(out, "bad-go", key);
+                try sim_args.print(gpa, " {s} {s}", .{ key, v });
+            } else return fail(out, "bad-go", key);
+        }
+        if (p.racks[0].num_tiles == 0) return fail(out, "bad-position", "no-rack");
+        const unseen: u32 = @intCast(@max(p.unseenBy(0), 0));
+        const on_rack: u32 = p.racks[0].num_tiles;
+        var args: std.ArrayList(u8) = .empty;
+        defer args.deinit(gpa);
+        const mode: []const u8 = if (unseen <= movegen.rack_tile_limit) "endgame" else if (unseen == movegen.rack_tile_limit + 1) "peg" else "sim";
+        if (unseen <= movegen.rack_tile_limit) {
+            // Deep enough to play every tile out; a move that goes out and
+            // wins is played at once.
+            const plies = depth orelse @min(@max(2, unseen + on_rack -| 1), endgame.max_variant);
+            try args.print(gpa, "depth {d} winout movetime {d}{s}{s}", .{ plies, turn_ms, if (firstwin) " firstwin" else "", common.items });
+        } else if (unseen == movegen.rack_tile_limit + 1) {
+            // One tile in the bag: shallower endgames the further behind or
+            // ahead, as one that far apart is decided by a bingo or not.
+            const spread = @abs(p.scores[0] - p.scores[1]);
+            const plies: u32 = depth orelse if (spread >= 100) 2 else if (spread >= 75) 3 else if (spread >= 50) 4 else 5;
+            try args.print(gpa, "depth {d} cutoff movetime {d}{s}", .{ plies, turn_ms, common.items });
+        } else {
+            // As deep as the tiles left to play in the late game, else five
+            // plies; the read gets at most a fifth of the turn.
+            const plies = depth orelse @min(if (unseen <= 2 * movegen.rack_tile_limit) unseen else default_auto_sim_plies, sim_mod.max_plies);
+            try args.print(gpa, "candidates {d} depth {d} stopcondition 99 cap {d} bestcap {d} cycle 1 movetime {d}", .{
+                default_auto_candidates, plies, default_sim_cap, default_sim_best_cap, turn_ms,
+            });
+            if (infer_budget > 0) try args.print(gpa, " inferbudget {d} infertime {d}", .{ infer_budget, infer_ms orelse @min(default_auto_infer_ms, turn_ms / 5 + 1) });
+            try args.print(gpa, "{s}{s}", .{ sim_args.items, common.items });
+        }
+        try out.print("info string mode {s}\n", .{mode});
+        var sub: Params = .init(args.items);
+        if (unseen <= movegen.rack_tile_limit) return self.goEndgame(p, &sub, out);
+        if (unseen == movegen.rack_tile_limit + 1) return self.goPeg(p, &sub, out);
+        return self.goSim(p, &sub, out);
     }
 
     /// The line that says what produced a search's results.
@@ -594,6 +674,7 @@ pub const Engine = struct {
         var time_ms: u64 = 0;
         var cycle = false;
         var infer_budget: u32 = 0;
+        var infer_ms: u64 = 0;
         var leaves = true;
         var summarize = true;
         var top: usize = std.math.maxInt(usize);
@@ -632,6 +713,8 @@ pub const Engine = struct {
                 cycle = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
             } else if (std.mem.eql(u8, key, "inferbudget")) {
                 infer_budget = try params.int(u32, 1, 1_000_000) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "infertime")) {
+                infer_ms = try params.int(u64, 1, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "leaves")) {
                 leaves = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
             } else if (std.mem.eql(u8, key, "top")) {
@@ -715,6 +798,7 @@ pub const Engine = struct {
             .started = std.Io.Clock.Timestamp.now(self.io, .awake),
             .playing = g.playing,
             .reading = reading,
+            .infer_ms = infer_ms,
         };
         self.startSearch(&search.bg, Search.runBg);
     }
@@ -1489,6 +1573,12 @@ const Search = struct {
     /// Inference first, the sim dealing the opponent's racks from what it
     /// reads.
     reading: ?Reading = null,
+    /// The read's own time limit, in ms from the start (0: none), the flag
+    /// that ends it (on `stop` too), and whether it is under way.
+    infer_ms: u64 = 0,
+    infer_stop: std.atomic.Value(bool) = .init(false),
+    inferring: std.atomic.Value(bool) = .init(false),
+    infer_timed_out: bool = false,
     /// The rollouts' summary, merged from the workers' when first asked
     /// for.
     summary: ?summary_mod.Summary = null,
@@ -1561,9 +1651,10 @@ const Search = struct {
     /// is simmed with random racks, as the elite bot does.
     fn infer(s: *Search, r: *Reading) void {
         const e = s.engine;
-        var line: [160]u8 = undefined;
+        defer s.inferring.store(false, .release);
+        var line: [256]u8 = undefined;
         var opts = r.opts;
-        opts.stop = &s.bg.stop;
+        opts.stop = &s.infer_stop;
         const res = infer_mod.infer(e.gpa, e.io, r.pos, r.seed, r.turn, r.win_table, opts) catch |err| {
             if (err == error.OutOfMemory) {
                 s.err = err;
@@ -1579,29 +1670,49 @@ const Search = struct {
             return;
         };
         var w: Writer = .fixed(&line);
+        if (res.stopped) w.print("info infer status {s}\n", .{if (s.infer_timed_out or s.timed_out) "movetime" else "stopped"}) catch return;
         Engine.writeInferSummary(&res, &w) catch return;
         e.writeLine(std.mem.trimEnd(u8, w.buffered(), "\n")) catch {};
     }
 
     fn run(s: *Search) void {
         const io = s.engine.io;
+        if (s.reading != null and s.playing) s.inferring.store(true, .release);
         var computing = io.concurrent(compute, .{s}) catch null;
         if (computing == null) compute(s);
         const order = s.engine.gpa.alloc(*const sim_mod.Play, s.moves.len) catch null;
         defer if (order) |o| s.engine.gpa.free(o);
+        var next_progress: i64 = progress_ms;
         while (!s.computed.isSet()) {
-            var wait_ms: i64 = progress_ms;
+            const now = s.elapsedMs();
+            var wait_ms: i64 = @max(next_progress - now, 1);
             if (s.time_ms > 0) {
-                const left = @as(i64, @intCast(s.time_ms)) - s.elapsedMs();
+                const left = @as(i64, @intCast(s.time_ms)) - now;
                 if (left <= 0) {
                     if (!s.bg.stop.load(.monotonic)) s.timed_out = true;
                     s.bg.stop.store(true, .monotonic);
-                    wait_ms = progress_ms;
                 } else wait_ms = @min(wait_ms, left);
+            }
+            const inferring = s.inferring.load(.acquire);
+            if (inferring) {
+                // The read ends on `stop`, at the time limit, or at its own.
+                if (s.bg.stop.load(.monotonic)) s.infer_stop.store(true, .monotonic);
+                if (s.infer_ms > 0 and !s.infer_stop.load(.monotonic)) {
+                    const left = @as(i64, @intCast(s.infer_ms)) - now;
+                    if (left <= 0) {
+                        s.infer_timed_out = true;
+                        s.infer_stop.store(true, .monotonic);
+                    } else wait_ms = @min(wait_ms, left);
+                }
+                // Soon enough for a `stop` to reach the read.
+                wait_ms = @min(wait_ms, 50);
             }
             s.computed.waitTimeout(io, .{ .duration = .{ .raw = .fromMilliseconds(wait_ms), .clock = .awake } }) catch {};
             if (s.computed.isSet()) break;
-            if (order) |o| s.writeProgress(o);
+            if (s.elapsedMs() < next_progress) continue;
+            next_progress += progress_ms;
+            // No sim to report while the read is under way.
+            if (!inferring) if (order) |o| s.writeProgress(o);
         }
         if (computing) |*f| f.await(io);
         s.writeResult(order);
@@ -2182,6 +2293,14 @@ const PegSearch = struct {
 
 /// How many of the leaves an inference read `go infer` lists by default.
 const default_infer_leaves = 100;
+
+/// `go auto`'s turn limit in ms (the bot Lambda's), its sims' candidates
+/// and depth before the late game, and its reads' budget and time limit.
+const default_auto_ms = 180_000;
+const default_auto_candidates = 100;
+const default_auto_sim_plies = 5;
+const default_auto_infer_budget = 1000;
+const default_auto_infer_ms = 20_000;
 
 /// A best-arm sim's budget in rollouts per play, and the rollouts after
 /// which it settles for the leading play: the elite bot's.
@@ -2791,6 +2910,45 @@ test "result queries after a sim and a pre-endgame" {
     try testing.expectEqual(3, by_tile);
     try testing.expectEqualStrings("resultok", l);
     try testing.expectEqualStrings("info string error no-result", TestEngine.nextLine(&lines));
+}
+
+test "go auto: the elite bot's search for the position" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // Early in the game: a read of the opponent's leave, then a sim.
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 -lex NWL20 moves 8H.ZA rack.AEINRST");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    try t.send("go auto candidates 3 cap 20 bestcap 40 inferbudget 5 seed 3");
+    t.engine.waitSearch();
+    var lines = t.lines();
+    try testing.expectEqualStrings("info string mode sim", TestEngine.nextLine(&lines));
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "\ninfo infer summary leaves ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "\nbestmove ") != null);
+
+    // The bag empty, a play that goes out and wins: played at once.
+    t.out.clearRetainingCapacity();
+    try t.send("position cgp 6QAT6/7RECANteR/2P11E/2FA2HOLING2C/2UN6AI1PO/2IT4DEBT1OM/3I2ADOS3OM/3R1FLAX2NIDI/3EWE1HYENA2T/1E1DAW3SOYUZ1/1E2G8O1/1JIVER5SNUB/1I3E6UKE/1T3E7S1/5L9 AIL/ 391/381 0 -lex NWL20");
+    try t.send("go auto");
+    t.engine.waitSearch();
+    lines = t.lines();
+    try testing.expectEqualStrings("info string mode endgame", TestEngine.nextLine(&lines));
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info endgame depth 1 move A13.AIL spread 33 exact 0 nodes 0 "));
+    try testing.expectEqualStrings("bestmove A13.AIL", TestEngine.nextLine(&lines));
+
+    // Refused: a parameter go auto doesn't take, or one without its value.
+    for ([_][]const u8{ "go auto winout", "go auto cap" }) |cmd| {
+        t.out.clearRetainingCapacity();
+        try t.send(cmd);
+        try testing.expect(t.engine.search == null);
+        try testing.expect(std.mem.startsWith(u8, t.out.written(), "info string error bad-go "));
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), "bestmove") == null);
+    }
+
+    // A rack the tiles left can't make.
+    t.out.clearRetainingCapacity();
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 -lex NWL20 moves 8H.ZA rack.ZEINRST");
+    try testing.expectEqualStrings("info string error bad-move rack.ZEINRST\n", t.out.written());
 }
 
 test "go infer runs in the background: a read, stop and movetime" {
