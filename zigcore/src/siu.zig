@@ -68,6 +68,8 @@ pub const Engine = struct {
     /// in the background, one at a time.
     out: *Writer,
     out_mutex: std.Io.Mutex = .init,
+    /// When the store began loading the word map it reports on next.
+    word_map_started: ?std.Io.Clock.Timestamp = null,
     search: ?*Background = null,
     /// The last search, once finished: `result` queries read it. Kept
     /// until the next position, go or siunewgame.
@@ -356,6 +358,8 @@ pub const Engine = struct {
             text = text[0..i];
         }
         var p: Position = undefined;
+        // Word maps loaded, skipped or given back are said as they happen.
+        self.store.word_map_observer = .{ .ctx = self, .report = reportWordMap };
         p.fromCgpWith(text, &self.store, self.options.data_path, .{
             .word_maps = self.options.word_maps,
             .rack_tables = self.options.rack_tables,
@@ -378,6 +382,34 @@ pub const Engine = struct {
             };
         }
         self.position = p;
+    }
+
+    /// `info string wordmap <lexicon> ...`: what the store did about a word
+    /// map (written while a command holds the output).
+    fn reportWordMap(ctx: *anyopaque, event: data.WordMapEvent) void {
+        const self: *Engine = @ptrCast(@alignCast(ctx));
+        const out = self.out;
+        const mb = struct {
+            fn of(bytes: u64) u64 {
+                return (bytes + (1 << 19)) >> 20;
+            }
+        }.of;
+        switch (event) {
+            .loading => {
+                self.word_map_started = std.Io.Clock.Timestamp.now(self.io, .awake);
+                return;
+            },
+            .read => |e| out.print("info string wordmap {s} read {s} {d} MB ({d} MB in memory) in {d} ms\n", .{ e.name, e.rel, mb(e.file_bytes), mb(e.bytes), self.wordMapMs() }) catch {},
+            .made => |e| out.print("info string wordmap {s} made from the word graph, {d} MB, in {d} ms\n", .{ e.name, mb(e.bytes), self.wordMapMs() }) catch {},
+            .skipped => |e| out.print("info string wordmap {s} skipped: {d} MB, over the {d} MB limit; played on the word graph\n", .{ e.name, mb(e.bytes), mb(e.max) }) catch {},
+            .none => |e| out.print("info string wordmap {s} none: played on the word graph\n", .{e.name}) catch {},
+            .dropped => |e| out.print("info string wordmap {s} dropped ({d} MB, least recently used) to stay within {d} MB\n", .{ e.name, mb(e.bytes), mb(e.budget) }) catch {},
+        }
+    }
+
+    fn wordMapMs(self: *const Engine) i64 {
+        const started = self.word_map_started orelse return 0;
+        return started.durationTo(std.Io.Clock.Timestamp.now(self.io, .awake)).raw.toMilliseconds();
     }
 
     /// Plays `text` (a `moves` entry) at `p`: a tile play as `play` does,
@@ -3031,6 +3063,42 @@ test "go infer: the bag is the tiles unseen less the opponent's rack, known or n
         var want: [64]u8 = undefined;
         try testing.expectEqualStrings(try std.fmt.bufPrint(&want, "info string error cannot-infer {s}\n", .{c[1]}), t.out.written());
     }
+}
+
+test "word maps said as they are read, skipped and given back" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    const empty = "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AEINRST/ 0/0 0";
+    // Over the cap: played on the word graph.
+    try t.send("setoption name WordMaps value read");
+    try t.send("setoption name WordMapMaxMB value 50");
+    try t.send("position cgp " ++ empty ++ " -lex NWL20");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    if (std.mem.indexOf(u8, t.out.written(), "none") != null) return error.SkipZigTest;
+    try testing.expect(std.mem.startsWith(u8, t.out.written(), "info string wordmap NWL20 skipped: "));
+    try testing.expect(std.mem.endsWith(u8, t.out.written(), " MB, over the 50 MB limit; played on the word graph\n"));
+    try testing.expect(t.engine.position.?.word_map == null);
+
+    // Room for one word map: reading another gives the first back.
+    var store_engine: TestEngine = undefined;
+    try store_engine.init();
+    defer store_engine.deinit();
+    const e = &store_engine;
+    try e.send("setoption name WordMaps value read");
+    try e.send("setoption name WordMapBudgetMB value 200");
+    try e.send("position cgp " ++ empty ++ " -lex NWL20");
+    var lines = e.lines();
+    const first = TestEngine.nextLine(&lines);
+    try testing.expect(std.mem.startsWith(u8, first, "info string wordmap NWL20 read lexica/NWL20.wmp"));
+    try testing.expect(std.mem.indexOf(u8, first, " MB in memory) in ") != null);
+    e.out.clearRetainingCapacity();
+    try e.send("position cgp " ++ empty ++ " -lex CSW24");
+    if (std.mem.indexOf(u8, e.out.written(), "none") != null) return error.SkipZigTest;
+    lines = e.lines();
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info string wordmap NWL20 dropped ("));
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info string wordmap CSW24 read lexica/CSW24.wmp"));
+    try testing.expect(e.engine.position.?.word_map != null);
 }
 
 test "go infer runs in the background: a read, stop and movetime" {

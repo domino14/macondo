@@ -79,9 +79,10 @@ func HandleRequest(ctx context.Context, evt bot.LambdaEvent) (string, error) {
 }
 
 // decide picks the bot's move in the event's position, within the time the
-// bot's clock allows: the Zig engine's choice for the bot types it plays,
-// else (or if the engine fails) the Go bot's. It returns the move as an event
-// and its short description.
+// bot's clock allows: the Zig engine's choice for the bot types it plays
+// (if the engine fails, the best move by static equity, which is quick);
+// without the engine, the Go bot's. It returns the move as an event and its
+// short description.
 func decide(ctx context.Context, logger zerolog.Logger, evt bot.LambdaEvent) (*pb.GameEvent, string, error) {
 	g, err := cgp.ParseCGP(cfg, evt.CGP)
 	if err != nil {
@@ -124,25 +125,29 @@ func decide(ctx context.Context, logger zerolog.Logger, evt bot.LambdaEvent) (*p
 		logger.Info().Msgf("cgp file had no lexicon, so using default lexicon %v",
 			lexicon)
 	}
+	// The board's cross-scores, to score the engine's move.
+	g.RecalculateBoard()
+	botType := pb.BotRequest_BotCode(evt.BotType)
+	limit := time.Duration(maxTimeShouldTake * float64(time.Second))
+	m, err := zigMove(logger, g.Game, evt.CGP, botType, limit)
+	if err == nil {
+		return g.EventFromMove(m), m.ShortDescription(), nil
+	}
+	if !errors.Is(err, errNoZigEngine) {
+		logger.Err(err).Msg("zig-engine-failed-static-move")
+		botType = pb.BotRequest_HASTY_BOT
+	}
 	conf := &aibot.BotConfig{Config: *cfg, MinSimPlies: 5, UseOppRacksInAnalysis: true}
-	tp, err := aibot.NewBotTurnPlayerFromGame(g.Game, conf, pb.BotRequest_BotCode(evt.BotType))
+	tp, err := aibot.NewBotTurnPlayerFromGame(g.Game, conf, botType)
 	if err != nil {
 		return nil, "", err
 	}
 	tp.SetBackupMode(game.InteractiveGameplayMode)
 	tp.SetStateStackLength(1)
 	tp.RecalculateBoard()
-
-	limit := time.Duration(maxTimeShouldTake * float64(time.Second))
-	m, err := zigMove(logger, g.Game, evt.CGP, pb.BotRequest_BotCode(evt.BotType), limit)
+	m, err = tp.BestPlay(ctx)
 	if err != nil {
-		if !errors.Is(err, errNoZigEngine) {
-			logger.Err(err).Msg("zig-engine-failed-go-bot-plays")
-		}
-		m, err = tp.BestPlay(ctx)
-		if err != nil {
-			return nil, "", err
-		}
+		return nil, "", err
 	}
 	return tp.EventFromMove(m), m.ShortDescription(), nil
 }
@@ -170,6 +175,10 @@ func main() {
 	if err != nil {
 		log.Fatal().AnErr("natsConnectErr", err).Msg(":(")
 	}
+
+	// The Zig engine started, and the lexicons it is asked to have ready
+	// loaded, while the Lambda starts.
+	preloadZig(log.Logger)
 
 	lambda.Start(HandleRequest)
 }

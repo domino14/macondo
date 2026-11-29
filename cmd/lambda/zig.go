@@ -25,12 +25,17 @@ import (
 // one; MACONDO_WMP_MAX_MB is the largest it uses (a lexicon with a larger one
 // plays on its word graph alone) and MACONDO_ZIG_WMP_BUDGET_MB the most it
 // keeps at once, the least recently used given back to make room.
+// MACONDO_ZIG_PRELOAD lists lexicons (LEX or LEX:distribution) whose data it
+// loads when the Lambda starts, before the first turn.
 
 // errNoZigEngine: the Zig engine doesn't play this turn (none configured, or
 // a bot type it doesn't play).
 var errNoZigEngine = errors.New("no zig engine for this bot")
 
 var zigEngine *siuengine.Engine
+
+// zigPlayed counts the moves the engine has chosen.
+var zigPlayed int
 
 // The largest word map used (RD29's, 437 MB, is; SLV26's, 782 MB, isn't),
 // and the most kept at once, in MB.
@@ -39,8 +44,16 @@ const (
 	defaultWordMapBudgetMB = "1500"
 )
 
-// zigPlayed counts the moves the engine has chosen.
-var zigPlayed int
+// preloadTimeout bounds the lexicons loaded at start, within the Lambda's
+// 10-second init phase.
+const preloadTimeout = 8 * time.Second
+
+func envOr(name, def string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return def
+}
 
 // zigGoArgs is the search the engine makes for a bot type.
 func zigGoArgs(bt pb.BotRequest_BotCode) (string, bool) {
@@ -53,52 +66,110 @@ func zigGoArgs(bt pb.BotRequest_BotCode) (string, bool) {
 	return "", false
 }
 
-// zigMove is the Zig engine's move in the position cgpStr (g, parsed from
-// it, with its board up to date) within limit.
-func zigMove(logger zerolog.Logger, g *game.Game, cgpStr string, bt pb.BotRequest_BotCode, limit time.Duration) (*move.Move, error) {
-	path := os.Getenv("MACONDO_ZIG_ENGINE")
-	args, ok := zigGoArgs(bt)
-	if path == "" || !ok {
-		return nil, errNoZigEngine
+// startZigEngine starts the engine if it is configured and not running.
+func startZigEngine(logger zerolog.Logger) error {
+	if zigEngine != nil {
+		return nil
 	}
-	if zigEngine == nil {
-		hashMB, _ := strconv.Atoi(os.Getenv("MACONDO_ZIG_HASH_MB"))
-		envOr := func(name, def string) string {
-			if v := os.Getenv(name); v != "" {
-				return v
-			}
-			return def
+	path := os.Getenv("MACONDO_ZIG_ENGINE")
+	if path == "" {
+		return errNoZigEngine
+	}
+	hashMB, _ := strconv.Atoi(os.Getenv("MACONDO_ZIG_HASH_MB"))
+	start := time.Now()
+	e, err := siuengine.Start(path, siuengine.Options{
+		DataPath:      cfg.GetString(config.ConfigDataPath),
+		KWGPathPrefix: cfg.GetString(config.ConfigKWGPathPrefix),
+		Threads:       runtime.NumCPU(),
+		HashMB:        hashMB,
+		Other: [][2]string{
+			{"WordMaps", "read"},
+			{"WordMapMaxMB", envOr("MACONDO_WMP_MAX_MB", defaultWordMapMaxMB)},
+			{"WordMapBudgetMB", envOr("MACONDO_ZIG_WMP_BUDGET_MB", defaultWordMapBudgetMB)},
+		},
+	})
+	if err != nil {
+		return err
+	}
+	logger.Info().Str("engine", e.Name).Dur("took", time.Since(start)).Msg("zig-engine-started")
+	zigEngine = e
+	return nil
+}
+
+// preloadZig starts the engine and loads the lexicons MACONDO_ZIG_PRELOAD
+// lists (their word graphs, leaves and word maps), so that the first turns
+// in them don't wait for their data.
+func preloadZig(logger zerolog.Logger) {
+	list := os.Getenv("MACONDO_ZIG_PRELOAD")
+	if list == "" {
+		return
+	}
+	if err := startZigEngine(logger); err != nil {
+		if !errors.Is(err, errNoZigEngine) {
+			logger.Err(err).Msg("zig-engine-start-failed")
+		}
+		return
+	}
+	deadline := time.Now().Add(preloadTimeout)
+	for _, item := range strings.Split(list, ",") {
+		if time.Now().After(deadline) {
+			logger.Warn().Str("lexicon", item).Msg("zig-preload-out-of-time")
+			return
+		}
+		lex, dist, _ := strings.Cut(strings.TrimSpace(item), ":")
+		if lex == "" {
+			continue
+		}
+		cgp := "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 -lex " + lex
+		if dist != "" {
+			cgp += " -ld " + dist
 		}
 		start := time.Now()
-		e, err := siuengine.Start(path, siuengine.Options{
-			DataPath:      cfg.GetString(config.ConfigDataPath),
-			KWGPathPrefix: cfg.GetString(config.ConfigKWGPathPrefix),
-			Threads:       runtime.NumCPU(),
-			HashMB:        hashMB,
-			Other: [][2]string{
-				{"WordMaps", "read"},
-				{"WordMapMaxMB", envOr("MACONDO_WMP_MAX_MB", defaultWordMapMaxMB)},
-				{"WordMapBudgetMB", envOr("MACONDO_ZIG_WMP_BUDGET_MB", defaultWordMapBudgetMB)},
-			},
-		})
+		lines, err := zigEngine.SetPosition(cgp)
+		logZigLines(logger, lines)
 		if err != nil {
-			return nil, err
+			logger.Err(err).Str("lexicon", lex).Msg("zig-preload-failed")
+			var refused *siuengine.RefusedError
+			if !errors.As(err, &refused) {
+				zigEngine.Close()
+				zigEngine = nil
+				return
+			}
+			continue
 		}
-		logger.Info().Str("engine", e.Name).Dur("took", time.Since(start)).Msg("zig-engine-started")
-		zigEngine = e
+		logger.Info().Str("lexicon", lex).Dur("took", time.Since(start)).Msg("zig-preloaded")
 	}
-	ms := max(limit.Milliseconds(), 500)
-	start := time.Now()
-	best, lines, err := zigEngine.Search(cgpStr, fmt.Sprintf("%s movetime %d", args, ms), time.Duration(ms)*time.Millisecond)
+}
+
+// logZigLines logs what the engine said: what it chose to do and its data
+// (word maps read, skipped or given back) at info, the rest at debug.
+func logZigLines(logger zerolog.Logger, lines []string) {
 	for _, l := range lines {
 		switch {
-		case strings.HasPrefix(l, "info string mode "), strings.HasPrefix(l, "info infer "),
-			strings.HasPrefix(l, "info sim status "), strings.HasPrefix(l, "info string error "):
+		case strings.HasPrefix(l, "info string mode "), strings.HasPrefix(l, "info string wordmap "),
+			strings.HasPrefix(l, "info infer "), strings.HasPrefix(l, "info sim status "),
+			strings.HasPrefix(l, "info peg status "), strings.HasPrefix(l, "info string error "):
 			logger.Info().Str("line", l).Msg("zig-engine")
 		default:
 			logger.Debug().Str("line", l).Msg("zig-engine")
 		}
 	}
+}
+
+// zigMove is the Zig engine's move in the position cgpStr (g, parsed from
+// it, with its board up to date) within limit.
+func zigMove(logger zerolog.Logger, g *game.Game, cgpStr string, bt pb.BotRequest_BotCode, limit time.Duration) (*move.Move, error) {
+	args, ok := zigGoArgs(bt)
+	if !ok {
+		return nil, errNoZigEngine
+	}
+	if err := startZigEngine(logger); err != nil {
+		return nil, err
+	}
+	ms := max(limit.Milliseconds(), 500)
+	start := time.Now()
+	best, lines, err := zigEngine.Search(cgpStr, fmt.Sprintf("%s movetime %d", args, ms), time.Duration(ms)*time.Millisecond)
+	logZigLines(logger, lines)
 	if err != nil {
 		var refused *siuengine.RefusedError
 		if !errors.As(err, &refused) {

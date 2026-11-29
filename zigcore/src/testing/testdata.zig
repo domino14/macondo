@@ -112,7 +112,19 @@ fn loadForStore(_: *anyopaque, gpa: std.mem.Allocator, dir: []const u8, rel: []c
     };
 }
 
-pub const file_source: data.Source = .{ .ctx = undefined, .loadFn = loadForStore };
+/// A data file's size, unread.
+fn sizeForStore(_: *anyopaque, dir: []const u8, rel: []const u8) data.LoadError!u64 {
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const path = std.fmt.bufPrint(&buf, "{s}/{s}", .{ dir, rel }) catch return error.FileNotFound;
+    const file = std.Io.Dir.cwd().openFile(testing.io, path, .{}) catch |err| switch (err) {
+        error.FileNotFound => return error.FileNotFound,
+        else => return error.ReadFailed,
+    };
+    defer file.close(testing.io);
+    return file.length(testing.io) catch error.ReadFailed;
+}
+
+pub const file_source: data.Source = .{ .ctx = undefined, .loadFn = loadForStore, .sizeFn = sizeForStore };
 
 /// Where the tests' data files are.
 pub const data_path = build_options.data_path;

@@ -207,6 +207,16 @@ func (e *Engine) sync() ([]string, error) {
 	}
 }
 
+// SetPosition sets the position from a CGP, its data loaded (the engine's
+// lines about it returned): before a search, or to load a lexicon ahead of
+// time.
+func (e *Engine) SetPosition(cgp string) ([]string, error) {
+	if err := e.send("position cgp " + cgp); err != nil {
+		return nil, err
+	}
+	return e.sync()
+}
+
 // Search sets the position from a CGP and runs `go <args>`, whose own limit
 // (movetime) should be limit. It returns the best move in SIU's notation and
 // the engine's lines. A search still running e.StopGrace past limit is
@@ -214,10 +224,7 @@ func (e *Engine) sync() ([]string, error) {
 // after which the engine should be closed (as after any error but a
 // RefusedError).
 func (e *Engine) Search(cgp, args string, limit time.Duration) (string, []string, error) {
-	if err := e.send("position cgp " + cgp); err != nil {
-		return "", nil, err
-	}
-	lines, err := e.sync()
+	lines, err := e.SetPosition(cgp)
 	if err != nil {
 		return "", lines, err
 	}

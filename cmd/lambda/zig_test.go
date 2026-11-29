@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rs/zerolog/log"
@@ -82,5 +83,66 @@ func TestZigEnginePlaysGames(t *testing.T) {
 			}
 		}
 		t.Logf("game %d: %d-%d in %d turns", gi, g.PointsFor(0), g.PointsFor(1), g.Turn())
+	}
+}
+
+// An engine that won't start: the bot plays the best move by static equity
+// rather than lose the turn.
+func TestZigEngineFallback(t *testing.T) {
+	t.Setenv("MACONDO_ZIG_ENGINE", filepath.Join(t.TempDir(), "no-such-engine"))
+	cfg = config.DefaultConfig()
+	if cfg.GetString(config.ConfigDataPath) == "" {
+		t.Skip("no data path; set MACONDO_DATA_PATH")
+	}
+	played := zigPlayed
+	evt := bot.LambdaEvent{
+		CGP:     "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AEINRST/ 0/0 0 lex NWL20; tmr 30000/1000;",
+		BotType: int(pb.BotRequest_SIMMING_INFER_BOT),
+	}
+	gevt, desc, err := decide(context.Background(), log.With().Logger(), evt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if zigPlayed != played || gevt.Type != pb.GameEvent_TILE_PLACEMENT_MOVE {
+		t.Fatalf("played %s (%v)", desc, gevt)
+	}
+}
+
+// Lexicons preloaded at start are there before the first turn.
+func TestZigEnginePreload(t *testing.T) {
+	path := os.Getenv("MACONDO_ZIG_ENGINE")
+	if path == "" {
+		p, _ := filepath.Abs(filepath.Join("..", "..", "zigcore", "zig-out", "bin", "macondo-zig"))
+		if _, err := os.Stat(p); err != nil {
+			t.Skip("no Zig engine built (zig build in zigcore/, or MACONDO_ZIG_ENGINE)")
+		}
+		path = p
+	}
+	t.Setenv("MACONDO_ZIG_ENGINE", path)
+	t.Setenv("MACONDO_ZIG_PRELOAD", "NWL20, CSW24:english, NOSUCH")
+	cfg = config.DefaultConfig()
+	if cfg.GetString(config.ConfigDataPath) == "" {
+		t.Skip("no data path; set MACONDO_DATA_PATH")
+	}
+	defer func() {
+		if zigEngine != nil {
+			zigEngine.Close()
+			zigEngine = nil
+		}
+	}()
+	preloadZig(log.With().Logger())
+	// A lexicon it can't find is passed over; the engine stays.
+	if zigEngine == nil {
+		t.Fatal("no engine after preloading")
+	}
+	lines, err := zigEngine.SetPosition("15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 -lex NWL20")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Already loaded: nothing said about its word map.
+	for _, l := range lines {
+		if strings.HasPrefix(l, "info string wordmap") {
+			t.Fatalf("loaded again: %q", lines)
+		}
 	}
 }

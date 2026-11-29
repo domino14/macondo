@@ -64,6 +64,29 @@ pub const WordMap = struct {
     last_used: u64 = 0,
 };
 
+/// What a store did about a lexicon's word map, for an interface's log.
+pub const WordMapEvent = union(enum) {
+    /// About to read `rel` (or, with rel empty, to make one): what follows
+    /// says how it went.
+    loading: struct { name: []const u8, rel: []const u8 },
+    /// Read from `rel`: `file_bytes` read, `bytes` once decompressed.
+    read: struct { name: []const u8, rel: []const u8, file_bytes: u64, bytes: u64 },
+    /// Made from the word graph.
+    made: struct { name: []const u8, bytes: u64 },
+    /// Larger than the cap: the lexicon is played on its word graph.
+    skipped: struct { name: []const u8, bytes: u64, max: u64 },
+    /// No file, and none made (WordMapMode.read, or the distribution
+    /// can't have one).
+    none: struct { name: []const u8 },
+    /// Given back to make room within the budget.
+    dropped: struct { name: []const u8, bytes: u64, budget: u64 },
+};
+
+pub const WordMapObserver = struct {
+    ctx: *anyopaque,
+    report: *const fn (ctx: *anyopaque, event: WordMapEvent) void,
+};
+
 /// How a store gets a lexicon's word map.
 pub const WordMapMode = enum {
     /// Read lexica/<name>.wmp.zst or .wmp, else make it from the word
@@ -115,6 +138,8 @@ pub const Store = struct {
     word_map_max_bytes: u64 = 0,
     word_map_budget: u64 = 0,
     word_map_clock: u64 = 0,
+    /// Told what happens to word maps, if set.
+    word_map_observer: ?WordMapObserver = null,
 
     pub fn init(gpa: Allocator, source: Source) Store {
         return .{ .gpa = gpa, .source = source };
@@ -359,28 +384,34 @@ pub const Store = struct {
         const read = try self.readWordMap(data_path, name);
         const bytes: []align(4) u8 = switch (read) {
             .bytes => |b| b,
-            .too_big => {
+            .too_big => |size| {
+                self.tell(.{ .skipped = .{ .name = name, .bytes = size, .max = self.word_map_max_bytes } });
                 try self.word_maps.put(self.gpa, key, null);
                 return null;
             },
             .missing => made: {
                 if (self.word_map_mode == .read) {
+                    self.tell(.{ .none = .{ .name = name } });
                     try self.word_maps.put(self.gpa, key, null);
                     return null;
                 }
+                self.tell(.{ .loading = .{ .name = name, .rel = "" } });
                 const b = wmp_maker.makeFromKwg(self.gpa, lex.kwg, ld, 15) catch |e| switch (e) {
                     error.OutOfMemory => return error.OutOfMemory,
                     // This distribution can't have a word map.
                     else => {
+                        self.tell(.{ .none = .{ .name = name } });
                         try self.word_maps.put(self.gpa, key, null);
                         return null;
                     },
                 };
                 if (self.word_map_max_bytes > 0 and b.len > self.word_map_max_bytes) {
+                    self.tell(.{ .skipped = .{ .name = name, .bytes = b.len, .max = self.word_map_max_bytes } });
                     self.gpa.free(b);
                     try self.word_maps.put(self.gpa, key, null);
                     return null;
                 }
+                self.tell(.{ .made = .{ .name = name, .bytes = b.len } });
                 break :made b;
             },
         };
@@ -397,18 +428,27 @@ pub const Store = struct {
         return &wm.wmp;
     }
 
-    const WordMapRead = union(enum) { bytes: []align(4) u8, too_big, missing };
+    const WordMapRead = union(enum) { bytes: []align(4) u8, too_big: u64, missing };
+
+    fn tell(self: *const Store, event: WordMapEvent) void {
+        if (self.word_map_observer) |o| o.report(o.ctx, event);
+    }
 
     /// A word map's file: the compressed one, else the plain one, unless
     /// larger than word_map_max_bytes (checked before reading it where the
     /// source can tell).
     fn readWordMap(self: *Store, data_path: []const u8, name: []const u8) Error!WordMapRead {
         const max = self.word_map_max_bytes;
-        if (self.loadFile(data_path, "lexica/{s}.wmp.zst", .{name})) |packed_bytes| {
+        var zbuf: [128]u8 = undefined;
+        const zrel = try fmtName(&zbuf, "lexica/{s}.wmp.zst", .{name});
+        self.tell(.{ .loading = .{ .name = name, .rel = zrel } });
+        if (self.loadFile(data_path, "{s}", .{zrel})) |packed_bytes| {
             defer self.gpa.free(packed_bytes);
             const header = zstdHeader(packed_bytes) orelse return error.InvalidData;
             const size = header.content_size orelse return error.InvalidData;
-            if (max > 0 and size > max) return .too_big;
+            if (max > 0 and size > max) return .{ .too_big = size };
+            // Room made before it is in memory.
+            self.makeRoomForWordMap(size);
             // The decompressor wants a block's room past the end.
             const roomy = try self.gpa.alignedAlloc(u8, .of(u32), @intCast(size + zstd.block_size_max));
             const n = unzstd(packed_bytes, roomy, header) catch |err| {
@@ -419,31 +459,35 @@ pub const Store = struct {
                 self.gpa.free(roomy);
                 return error.InvalidData;
             }
+            self.tell(.{ .read = .{ .name = name, .rel = zrel, .file_bytes = packed_bytes.len, .bytes = n } });
             if (self.gpa.resize(roomy, n)) return .{ .bytes = roomy[0..n] };
             defer self.gpa.free(roomy);
             const out = try self.gpa.alignedAlloc(u8, .of(u32), n);
             @memcpy(out, roomy[0..n]);
             return .{ .bytes = out };
         } else |err| if (err != error.FileNotFound) return err;
-        if (max > 0) {
-            if (self.source.sizeFn) |sizeOf| {
-                var buf: [128]u8 = undefined;
-                const rel = try fmtName(&buf, "lexica/{s}.wmp", .{name});
+        var buf: [128]u8 = undefined;
+        const rel = try fmtName(&buf, "lexica/{s}.wmp", .{name});
+        if (self.source.sizeFn) |sizeOf| {
+            if (max > 0 or self.word_map_budget > 0) {
                 const size = sizeOf(self.source.ctx, data_path, rel) catch |err| switch (err) {
                     error.FileNotFound => return .missing,
                     else => |e| return e,
                 };
-                if (size > max) return .too_big;
+                if (max > 0 and size > max) return .{ .too_big = size };
+                self.makeRoomForWordMap(size);
             }
         }
-        const bytes = self.loadFile(data_path, "lexica/{s}.wmp", .{name}) catch |err| switch (err) {
+        self.tell(.{ .loading = .{ .name = name, .rel = rel } });
+        const bytes = self.loadFile(data_path, "{s}", .{rel}) catch |err| switch (err) {
             error.FileNotFound => return .missing,
             else => |e| return e,
         };
         if (max > 0 and bytes.len > max) {
             self.gpa.free(bytes);
-            return .too_big;
+            return .{ .too_big = bytes.len };
         }
+        self.tell(.{ .read = .{ .name = name, .rel = rel, .file_bytes = bytes.len, .bytes = bytes.len } });
         return .{ .bytes = bytes };
     }
 
@@ -469,6 +513,7 @@ pub const Store = struct {
             const name = oldest orelse return;
             const kv = self.word_maps.fetchRemove(name).?;
             const w = kv.value.?;
+            self.tell(.{ .dropped = .{ .name = kv.key, .bytes = w.bytes.len, .budget = budget } });
             w.wmp.deinit(self.gpa);
             self.gpa.free(w.bytes);
             self.gpa.destroy(w);
