@@ -1,0 +1,128 @@
+package crosscheck
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/domino14/macondo/automatic"
+	"github.com/domino14/macondo/board"
+	"github.com/domino14/macondo/config"
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+)
+
+// TestAutoplayLogCrossCheck runs Macondo's autoplay (HastyBot against
+// HastyBot from a master seed, one game at a time and in pairs) and the
+// engine's `autoplay ... log` with the same seed: both logs must have the
+// same rows, turn by turn and game by game.
+func TestAutoplayLogCrossCheck(t *testing.T) {
+	t.Parallel()
+	e := startEngine(t)
+	cfg := config.DefaultConfig()
+	dataPath := cfg.GetString(config.ConfigDataPath)
+	if dataPath == "" {
+		t.Skip("no data path; set MACONDO_DATA_PATH")
+	}
+	for _, opt := range []string{"DataPath value " + dataPath, "Threads value 2"} {
+		if err := e.Send("setoption name " + opt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	games := *autoplayGames
+	for _, bc := range []boardCase{
+		{lexicon: "NWL23", dist: "english", layout: board.CrosswordGameLayout},
+		{lexicon: "CSW24", dist: "english", layout: board.CrosswordGameLayout},
+		{lexicon: "FILE2017", dist: "spanish", layout: board.CrosswordGameLayout},
+	} {
+		for _, pairs := range []bool{false, true} {
+			name := bc.lexicon
+			if pairs {
+				name += "-pairs"
+			}
+			t.Run(name, func(t *testing.T) {
+				if testing.Short() && bc.lexicon != "NWL23" {
+					t.Skip("NWL23 only in -short mode")
+				}
+				const master = 20261129
+				// Go: numGames counts pairs in pair mode.
+				units := games
+				if pairs {
+					units = games / 2
+				}
+				out := filepath.Join(t.TempDir(), "log.txt")
+				players := []automatic.AutomaticRunnerPlayer{{BotCode: pb.BotRequest_HASTY_BOT}, {BotCode: pb.BotRequest_HASTY_BOT}}
+				err := automatic.StartCompVCompStaticGames(context.Background(), cfg, units, true, 1, out,
+					bc.lexicon, bc.dist, players, &automatic.DeterministicConfig{MasterSeed: master, GamePairs: pairs},
+					automatic.OpeningConfig{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				goTurns := logRows(t, out)
+				goGames := logRows(t, filepath.Join(filepath.Dir(out), "games-log.txt"))
+
+				if err := e.Send(fmt.Sprintf("position cgp %s / 0/0 0 lex %s; ld %s;", emptyBoardFEN(15), bc.lexicon, bc.dist)); err != nil {
+					t.Fatal(err)
+				}
+				for _, cmd := range []string{"autoplayer 1 HastyBot gen", "autoplayer 2 HastyBot1 gen"} {
+					if err := e.Send(cmd); err != nil {
+						t.Fatal(err)
+					}
+				}
+				cmd := fmt.Sprintf("autoplay games %d seed %d log", units*map[bool]int{false: 1, true: 2}[pairs], master)
+				if pairs {
+					cmd += " pairs"
+				}
+				lines, err := e.Command(cmd, "autoplayok")
+				if err != nil {
+					t.Fatal(err)
+				}
+				var zigTurns, zigGames []string
+				for _, l := range lines {
+					if row, ok := strings.CutPrefix(l, "logturn "); ok {
+						zigTurns = append(zigTurns, row)
+					} else if row, ok := strings.CutPrefix(l, "loggame "); ok {
+						zigGames = append(zigGames, row)
+					}
+				}
+				compareRows(t, "turn", goTurns, zigTurns)
+				compareRows(t, "game", goGames, zigGames)
+				t.Logf("%d turns, %d games match", len(goTurns), len(goGames))
+			})
+		}
+	}
+}
+
+// logRows are a log file's rows past its header.
+func logRows(t *testing.T, path string) []string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := strings.Split(strings.TrimSpace(string(b)), "\n")
+	return rows[1:]
+}
+
+// compareRows compares two logs' rows, games in any order (their workers
+// finish in any order).
+func compareRows(t *testing.T, what string, goRows, zigRows []string) {
+	t.Helper()
+	slices.Sort(goRows)
+	slices.Sort(zigRows)
+	if len(goRows) != len(zigRows) {
+		t.Fatalf("%s rows: Go has %d, Zig %d", what, len(goRows), len(zigRows))
+	}
+	for i := range goRows {
+		if goRows[i] != zigRows[i] {
+			t.Fatalf("%s row %d:\n  Go:  %s\n  Zig: %s", what, i, goRows[i], zigRows[i])
+		}
+	}
+}
+
+func emptyBoardFEN(dim int) string {
+	return strings.TrimSuffix(strings.Repeat(fmt.Sprintf("%d/", dim), dim), "/")
+}

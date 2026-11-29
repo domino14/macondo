@@ -229,6 +229,29 @@ sim has the rest. `inferbudget <n>` (0: no read), `depth`, `top`, `only`,
 `candidates`, `iterations`, `stopcondition`, `cap`, `bestcap`, `leaves`
 and `summaries` are passed on; any other parameter refuses the `go`.
 
+## Autoplay
+
+Games between two bots, the game loop in the engine (Macondo's `autoplay`
+sends one command and writes the lines to its logs):
+
+- `autoplayer <1|2> <name> gen [<gen options>]` sets player 1 or 2: the
+  name the log gives it, and `go gen`'s options: none for HastyBot, or a
+  filtering bot's (`filter`, `commonwords`, `twos`). Kept until changed.
+- `autoplay games <n> seed <s> log [pairs] [threads <t>]` plays n games on
+  the position's layout and lexicon, in the background on `threads`
+  workers (the `Threads` option's by default); `stop` ends it once the
+  games under way are done. Game i is dealt from automatic.DeriveSeed(s,
+  i) and player 1 moves first in even games; with `pairs` (n even), pair
+  i is one seed played twice from a paired bag, the players swapping
+  seats. A filtering bot's rolls come from its game's seed.
+- Each game's lines come together, games in the order they finish:
+  `logturn <row>` per turn and `loggame <row>` per game, Macondo's autoplay
+  log rows (`playerID,gameID,turn,rack,play,score,totalscore,tilesplayed,leave,equity,tilesremaining,oppscore`;
+  `gameID,<p1>_score,<p2>_score,<p1>_bingos,<p2>_bingos,<p1>_turns,<p2>_turns,first`,
+  and with `pairs` the pair and whether its games diverged), player IDs
+  `p1` and `p2`, game IDs `seed:` and the seed in URL-safe base64. Then
+  `autoplayok games <n>`, the games played.
+
 ## Results
 
 `heatmap`, `scores`, `lanes`, `followups` (plies 1 and 2) and `tiles` after
@@ -249,7 +272,7 @@ Used by the cross-check harness.
 | `gen raw` | The tile plays in the order the generator makes them |
 | `crosssets` | `cs <row> <col> <h\|v> set <hex> score <n> anchor <0\|1> lext <hex> rext <hex>` per square and direction, then `crosssetsok` |
 | `leave <tiles>` | The leave value as stored (a 32-bit float) |
-| `autoplay games <n> seed <s> [pairs] [moves]` | Games between static players, seeded as Macondo's autoplay; `game <i> score <a> <b> turns <t>`, then `autoplayok` |
+| `autoplay games <n> seed <s> [pairs] [moves]` (no `log`) | Games between static players, seeded as Macondo's autoplay, played at once; `game <i> score <a> <b> turns <t>`, then `autoplayok` |
 | `minisim plies <n> plays <n> iterations <n> seed <s>` | The inference's mini-sim, reported as a sim |
 | `play <m> [rack <tiles>]` | Plays a tile play as a game does, cross-sets brought up to date incrementally; `playok score <n>` |
 | `takeback [rack <tiles>]` | Takes the last move back, as inference does; `takebackok` |

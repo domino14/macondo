@@ -18,6 +18,7 @@ const Move = @import("board/move.zig").Move;
 const equity = @import("equity/equity.zig");
 const game_mod = @import("game/game.zig");
 const filter_mod = @import("game/filter.zig");
+const autoplay_mod = @import("game/autoplay.zig");
 const sim_mod = @import("montecarlo/sim.zig");
 const classic = @import("montecarlo/classic.zig");
 const infer_mod = @import("rangefinder/infer.zig");
@@ -72,6 +73,8 @@ pub const Engine = struct {
     /// When the store began loading the word map it reports on next.
     word_map_started: ?std.Io.Clock.Timestamp = null,
     search: ?*Background = null,
+    /// The bots `autoplay ... log` plays (set with `autoplayer`).
+    autoplayers: [2]AutoPlayer = .{ .{}, .{} },
     /// The last search, once finished: `result` queries read it. Kept
     /// until the next position, go or siunewgame.
     finished: ?*Background = null,
@@ -215,6 +218,8 @@ pub const Engine = struct {
             try self.load(tokens.rest(), out);
         } else if (std.mem.eql(u8, cmd, "autoplay")) {
             try self.autoplay(tokens.rest(), out);
+        } else if (std.mem.eql(u8, cmd, "autoplayer")) {
+            try self.autoplayer(tokens.rest(), out);
         } else if (std.mem.eql(u8, cmd, "gen")) {
             if (std.mem.eql(u8, tokens.rest(), "raw")) try self.printRawMoves(out) else try self.printMoves(out);
         } else if (std.mem.eql(u8, cmd, "crosssets")) {
@@ -467,23 +472,43 @@ pub const Engine = struct {
     /// share that seed in paired-bag mode). Writes `game <i> score <a> <b>
     /// turns <t>` per game (with `moves`, each move first as `move <i>
     /// <move> score <s> equity <e>`), then `autoplayok games <n>`.
+    ///
+    /// With `log`, the bots `autoplayer` set play, in the background on
+    /// `threads` workers (the Threads option's by default; `stop` ends it
+    /// after the games under way), and the lines are Macondo's autoplay
+    /// log: `logturn <row>` per turn, `loggame <row>` per game (with
+    /// `pairs`, the pair and whether its games diverged), rows as
+    /// automatic/game_runner.go writes them; then `autoplayok games <n>`.
+    /// With `pairs`, games is the number of games, two per pair.
     fn autoplay(self: *Engine, args: []const u8, out: *Writer) Error!void {
         const p = &(self.position orelse return fail(out, "no-position", ""));
         var games: u64 = 1;
         var master: u64 = 1;
         var pairs = false;
         var show_moves = false;
+        var log = false;
+        var threads: u32 = self.options.threads;
         var tokens = std.mem.tokenizeAny(u8, args, " \t\r");
         while (tokens.next()) |key| {
             if (std.mem.eql(u8, key, "pairs")) {
                 pairs = true;
             } else if (std.mem.eql(u8, key, "moves")) {
                 show_moves = true;
-            } else if (std.mem.eql(u8, key, "games") or std.mem.eql(u8, key, "seed")) {
+            } else if (std.mem.eql(u8, key, "log")) {
+                log = true;
+            } else if (std.mem.eql(u8, key, "games") or std.mem.eql(u8, key, "seed") or std.mem.eql(u8, key, "threads")) {
                 const v = tokens.next() orelse return fail(out, "bad-autoplay", key);
                 const n = std.fmt.parseInt(u64, v, 10) catch return fail(out, "bad-autoplay", key);
-                if (key[0] == 'g') games = n else master = n;
+                switch (key[0]) {
+                    'g' => games = n,
+                    's' => master = n,
+                    else => threads = @intCast(std.math.clamp(n, 1, 1024)),
+                }
             } else return fail(out, "bad-autoplay", key);
+        }
+        if (log) {
+            if (pairs and games % 2 != 0) return fail(out, "bad-autoplay", "odd-pairs");
+            return self.startAutoplay(p, games, master, pairs, threads, out);
         }
 
         const gen = try self.gpa.create(movegen.Generator);
@@ -511,6 +536,66 @@ pub const Engine = struct {
             try out.print("game {d} score {d} {d} turns {d}\n", .{ gi, g.pos.scores[0], g.pos.scores[1], g.turn });
         }
         try out.print("autoplayok games {d}\n", .{games});
+    }
+
+    /// `autoplayer <1|2> <name> gen [filter <base> <long> <parallel>]
+    /// [commonwords <lexicon>] [twos 0|1]`: the bot `autoplay ... log`
+    /// plays as player 1 or 2 (the name its log gives), with the options
+    /// of `go gen`: HastyBot, or a filtering bot.
+    fn autoplayer(self: *Engine, args: []const u8, out: *Writer) Error!void {
+        var params: Params = .init(args);
+        const which = (try params.int(u2, 1, 2)) orelse return fail(out, "bad-autoplayer", "player");
+        const name = params.it.next() orelse return fail(out, "bad-autoplayer", "name");
+        if (name.len > AutoPlayer.max_name) return fail(out, "bad-autoplayer", "name");
+        const mode = params.it.next() orelse return fail(out, "bad-autoplayer", "mode");
+        if (!std.mem.eql(u8, mode, "gen")) return fail(out, "bad-autoplayer", mode);
+        var filt: filter_mod.Filter = .{};
+        while (params.it.next()) |key| {
+            if (std.mem.eql(u8, key, "filter")) {
+                var v: [3]f64 = undefined;
+                for (&v) |*x| x.* = params.float(0, 1) orelse return fail(out, "bad-autoplayer", key);
+                filt.findability = .{ .base = v[0], .long = v[1], .parallel = v[2] };
+            } else if (std.mem.eql(u8, key, "commonwords")) {
+                const lex_name = params.it.next() orelse return fail(out, "bad-autoplayer", key);
+                const lex = self.store.lexicon(self.options.data_path, lex_name) catch |err| return self.dataError(err, out);
+                filt.common = lex.kwg;
+            } else if (std.mem.eql(u8, key, "twos")) {
+                filt.twos = (try params.int(u1, 0, 1) orelse return fail(out, "bad-autoplayer", key)) == 1;
+            } else return fail(out, "bad-autoplayer", key);
+        }
+        var ap: AutoPlayer = .{ .player = if (filt.active()) .{ .filter = filt } else .static };
+        @memcpy(ap.name_buf[0..name.len], name);
+        ap.name_len = name.len;
+        self.autoplayers[which - 1] = ap;
+    }
+
+    fn startAutoplay(self: *Engine, p: *const Position, games: u64, master: u64, pairs: bool, threads: u32, out: *Writer) Error!void {
+        _ = out;
+        const run = try self.gpa.create(AutoplayRun);
+        run.* = .{
+            .engine = self,
+            .base = p.*,
+            .names = undefined,
+            .players = undefined,
+            .games = games,
+            .master = master,
+            .pairs = pairs,
+            .threads = threads,
+        };
+        for (0..2) |i| {
+            run.names[i] = self.autoplayers[i].name(@intCast(i));
+            var pl = self.autoplayers[i].player;
+            switch (pl) {
+                .static => {},
+                .filter => |*f| {
+                    f.game_lexicon = p.lexicon.kwg;
+                    f.anagrams = p.lexicon.kwg.alpha;
+                    f.long_word = @intCast(movegen.exchangeLimit(p.lexiconName()));
+                },
+            }
+            run.players[i] = pl;
+        }
+        self.startSearch(&run.bg, AutoplayRun.runBg);
     }
 
     /// `go [<mode>] [<parameter> ...]`. A refused go writes an error and
@@ -1679,8 +1764,204 @@ const Background = struct {
     destroy: *const fn (*Background) void,
     kind: Kind,
 
-    const Kind = enum { sim, endgame, peg, infer };
+    const Kind = enum { sim, endgame, peg, infer, autoplay };
 };
+
+/// A bot for `autoplay ... log`.
+const AutoPlayer = struct {
+    name_buf: [max_name]u8 = undefined,
+    name_len: usize = 0,
+    player: autoplay_mod.Player = .static,
+
+    const max_name = 64;
+
+    /// Its name, or p1/p2 when none was given.
+    fn name(self: *const AutoPlayer, i: u1) []const u8 {
+        if (self.name_len > 0) return self.name_buf[0..self.name_len];
+        return if (i == 0) "p1" else "p2";
+    }
+};
+
+/// `autoplay ... log` running in the background: workers take the next
+/// game (or pair) until all are played or it is stopped, and write each
+/// game's log lines at once.
+const AutoplayRun = struct {
+    bg: Background = .{ .destroy = destroyBg, .kind = .autoplay },
+    engine: *Engine,
+    base: Position,
+    names: [2][]const u8,
+    players: [2]autoplay_mod.Player,
+    games: u64,
+    master: u64,
+    pairs: bool,
+    threads: u32,
+    /// The next game, or pair, to play.
+    next: std.atomic.Value(u64) = .init(0),
+    played: std.atomic.Value(u64) = .init(0),
+    err: ?anyerror = null,
+    err_mutex: std.Io.Mutex = .init,
+
+    fn destroyBg(bg: *Background) void {
+        const r: *AutoplayRun = @alignCast(@fieldParentPtr("bg", bg));
+        r.engine.gpa.destroy(r);
+    }
+
+    fn runBg(bg: *Background) void {
+        const r: *AutoplayRun = @alignCast(@fieldParentPtr("bg", bg));
+        const io = r.engine.io;
+        var group: std.Io.Group = .init;
+        for (1..r.threads) |_| group.concurrent(io, worker, .{r}) catch break;
+        worker(r);
+        group.await(io) catch {};
+        const e = r.engine;
+        e.out_mutex.lockUncancelable(io);
+        defer e.out_mutex.unlock(io);
+        defer r.bg.done.store(true, .release);
+        const out = e.out;
+        defer out.flush() catch {};
+        if (r.err) |err| out.print("info string error autoplay-failed {t}\n", .{err}) catch {};
+        out.print("autoplayok games {d}\n", .{r.played.load(.monotonic)}) catch {};
+    }
+
+    fn fail(r: *AutoplayRun, err: anyerror) void {
+        const io = r.engine.io;
+        r.err_mutex.lockUncancelable(io);
+        defer r.err_mutex.unlock(io);
+        if (r.err == null) r.err = err;
+        r.bg.stop.store(true, .monotonic);
+    }
+
+    fn worker(r: *AutoplayRun) void {
+        r.work() catch |err| r.fail(err);
+    }
+
+    fn work(r: *AutoplayRun) !void {
+        const gpa = r.engine.gpa;
+        var runner: autoplay_mod.Runner = try .init(gpa, &r.base, r.players);
+        defer runner.deinit();
+        var buf: std.Io.Writer.Allocating = .init(gpa);
+        defer buf.deinit();
+        var moves: [2]std.ArrayList(Move) = .{ .empty, .empty };
+        defer for (&moves) |*m| m.deinit(gpa);
+        const units = if (r.pairs) r.games / 2 else r.games;
+        while (!r.bg.stop.load(.monotonic)) {
+            const u = r.next.fetchAdd(1, .monotonic);
+            if (u >= units) break;
+            const seed = game_mod.deriveSeed(r.master, u);
+            buf.clearRetainingCapacity();
+            var log: TurnLog = .{ .run = r, .seed = &seed, .out = &buf.writer };
+            if (r.pairs) {
+                var ends: [2]autoplay_mod.End = undefined;
+                for (0..2) |half| {
+                    moves[half].clearRetainingCapacity();
+                    ends[half] = try runner.play(2 * u + half, seed, true, &log, &moves[half]);
+                    if (log.err) |err| return err;
+                }
+                const divergent = autoplay_mod.diverge(moves[0].items, moves[1].items);
+                for (ends) |end| {
+                    try r.writeGame(&buf.writer, &seed, end);
+                    try buf.writer.print(",{d},{}\n", .{ u, divergent });
+                }
+            } else {
+                const end = try runner.play(u, seed, false, &log, null);
+                if (log.err) |err| return err;
+                try r.writeGame(&buf.writer, &seed, end);
+                try buf.writer.writeAll("\n");
+            }
+            const e = r.engine;
+            e.out_mutex.lockUncancelable(e.io);
+            defer e.out_mutex.unlock(e.io);
+            try e.out.writeAll(buf.written());
+            try e.out.flush();
+            _ = r.played.fetchAdd(if (r.pairs) 2 else 1, .monotonic);
+        }
+    }
+
+    /// `loggame <id>,<score>,<score>,<bingos>,<bingos>,<turns>,<turns>,<first>`,
+    /// by bot (Macondo's gameSummary), without the line's end.
+    fn writeGame(r: *const AutoplayRun, w: *Writer, seed: *const [32]u8, end: autoplay_mod.End) Writer.Error!void {
+        try w.writeAll("loggame ");
+        try writeGameId(w, seed);
+        try w.print(",{d},{d},{d},{d},{d},{d},{s}", .{
+            end.scores[0], end.scores[1], end.bingos[0], end.bingos[1], end.turns[0], end.turns[1], r.names[end.first],
+        });
+    }
+
+    /// Writes each turn's `logturn` row: Macondo's
+    /// `playerID,gameID,turn,rack,play,score,totalscore,tilesplayed,leave,equity,tilesremaining,oppscore`.
+    const TurnLog = struct {
+        run: *const AutoplayRun,
+        seed: *const [32]u8,
+        out: *Writer,
+        err: ?Writer.Error = null,
+
+        pub fn turn(self: *TurnLog, t: autoplay_mod.Turn) void {
+            self.write(t) catch |err| {
+                self.err = err;
+            };
+        }
+
+        fn write(self: *TurnLog, t: autoplay_mod.Turn) Writer.Error!void {
+            const ld = self.run.base.dist;
+            const w = self.out;
+            try w.print("logturn p{d},", .{@as(u32, t.bot) + 1});
+            try writeGameId(w, self.seed);
+            try w.print(",{d},", .{t.turn});
+            try writeRackLetters(t.rack, ld, w);
+            try w.writeByte(',');
+            try writeShortMove(&t.move, ld, w);
+            const tiles_played: u32 = switch (t.move.kind) {
+                .play => t.move.tiles_played,
+                .exchange => t.move.len,
+                .pass => 0,
+            };
+            try w.print(",{d},{d},{d},", .{ t.move.score, t.score, tiles_played });
+            try writeRackLetters(t.move.leave(&t.rack), ld, w);
+            try w.print(",{d:.3},{d},{d}\n", .{ t.equity, t.bag, t.opp_score });
+        }
+    };
+};
+
+/// A seeded game's ID, as Macondo's SetUidFromSeed: `seed:` and the seed
+/// in unpadded URL-safe base64.
+fn writeGameId(w: *Writer, seed: *const [32]u8) Writer.Error!void {
+    var b64: [std.base64.url_safe_no_pad.Encoder.calcSize(32)]u8 = undefined;
+    try w.writeAll("seed:");
+    try w.writeAll(std.base64.url_safe_no_pad.Encoder.encode(&b64, seed));
+}
+
+/// A rack's letters, blanks first, nothing for none (word-golib's Rack
+/// String).
+fn writeRackLetters(r: tiles.Rack, ld: *const tiles.LetterDistribution, w: *Writer) Writer.Error!void {
+    var buf: [tiles.max_alphabet_size * 8]tiles.MachineLetter = undefined;
+    const n = r.tiles(&buf);
+    for (buf[0..n]) |ml| try w.writeAll(ld.letter(ml, false));
+}
+
+/// Macondo's Move.ShortDescription: ` 8D FARLE` (the coordinates padded
+/// to three), `(exch ABC)`, `(Pass)`.
+fn writeShortMove(m: *const Move, ld: *const tiles.LetterDistribution, w: *Writer) Writer.Error!void {
+    switch (m.kind) {
+        .pass => try w.writeAll("(Pass)"),
+        .exchange => {
+            try w.writeAll("(exch ");
+            for (m.tileSlice()) |ml| try w.writeAll(ld.letter(ml, false));
+            try w.writeByte(')');
+        },
+        .play => {
+            var cb: [8]u8 = undefined;
+            const col_letter: u8 = 'A' + m.col;
+            const coords = if (m.vertical)
+                std.fmt.bufPrint(&cb, "{c}{d}", .{ col_letter, @as(u32, m.row) + 1 }) catch unreachable
+            else
+                std.fmt.bufPrint(&cb, "{d}{c}", .{ @as(u32, m.row) + 1, col_letter }) catch unreachable;
+            for (coords.len..3) |_| try w.writeByte(' ');
+            try w.writeAll(coords);
+            try w.writeByte(' ');
+            for (m.tileSlice()) |ml| try w.writeAll(ld.letter(ml, true));
+        },
+    }
+}
 
 /// A sim running in the background: it owns its game, moves and sim.
 const Search = struct {
@@ -2795,6 +3076,56 @@ test "go gen as a filtering bot: common words, findability rolls, a trace" {
     try testing.expectEqualStrings("bestmove I8.(A)B", l);
     try testing.expectEqualStrings("info string error bad-go filter", TestEngine.nextLine(&lines));
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info string error data-not-found"));
+}
+
+test "autoplay log: bots set with autoplayer, games and pairs, Macondo's rows" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("setoption name Threads value 2");
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex NWL23;");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    try t.send("autoplayer 3 X gen");
+    try t.send("autoplayer 1 HastyBot sim");
+    try t.send("autoplayer 1 HastyBot gen filter 2 0 0");
+    try t.send("autoplay games 3 pairs log");
+    try t.send("autoplayer 1 HastyBot gen");
+    try t.send("autoplayer 2 Level1Probabilistic gen filter 0.2 0.07 0.15");
+    try t.send("autoplay games 4 seed 7 pairs log");
+    try testing.expect(t.engine.search != null);
+    t.engine.waitSearch();
+    var lines = t.lines();
+    try testing.expectEqualStrings("info string error bad-autoplayer player", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-autoplayer sim", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-autoplayer filter", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-autoplay odd-pairs", TestEngine.nextLine(&lines));
+    var turns: usize = 0;
+    var games: usize = 0;
+    var first_names: [2]usize = .{ 0, 0 };
+    var last: []const u8 = "";
+    while (lines.next()) |l| {
+        if (l.len == 0) continue;
+        last = l;
+        if (std.mem.startsWith(u8, l, "logturn ")) {
+            // p1 or p2, the game, the turn, the rack, the move, and seven
+            // more columns.
+            try testing.expect(std.mem.startsWith(u8, l, "logturn p1,seed:") or std.mem.startsWith(u8, l, "logturn p2,seed:"));
+            try testing.expectEqual(@as(usize, 11), std.mem.count(u8, l, ","));
+            turns += 1;
+        } else if (std.mem.startsWith(u8, l, "loggame seed:")) {
+            // Scores, bingos and turns by bot, who went first, the pair,
+            // and whether its games diverged.
+            try testing.expectEqual(@as(usize, 9), std.mem.count(u8, l, ","));
+            if (std.mem.indexOf(u8, l, ",HastyBot,") != null) first_names[0] += 1;
+            if (std.mem.indexOf(u8, l, ",Level1Probabilistic,") != null) first_names[1] += 1;
+            games += 1;
+        }
+    }
+    try testing.expectEqual(@as(usize, 4), games);
+    // Each bot goes first in one game of each pair.
+    try testing.expectEqual([2]usize{ 2, 2 }, first_names);
+    try testing.expect(turns > 4 * 10);
+    try testing.expectEqualStrings("autoplayok games 4", last);
 }
 
 test "position with moves; through tiles written in parentheses" {

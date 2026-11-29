@@ -172,9 +172,12 @@ func (e *Engine) ReadUntil(final string) ([]string, error) {
 // goNotation rewrites the moves on an engine line from SIU's notation to
 // the Go engine's, which the harness compares them in: a tile played
 // through is a `.` (`8G.S(CAT)TER` is `8G.S...TER`), an exchange `exch.`.
-// The engine reads both.
+// The engine reads both. Autoplay's log rows are Macondo's already.
 func goNotation(line string) string {
 	if !strings.Contains(line, "(") && !strings.Contains(line, " ex.") {
+		return line
+	}
+	if strings.HasPrefix(line, "logturn ") || strings.HasPrefix(line, "loggame ") {
 		return line
 	}
 	f := strings.Split(line, " ")
