@@ -240,6 +240,7 @@ pub const Engine = struct {
         try out.print("option name Threads type spin default 1 min 1 max {d}\n", .{threads_max});
         try out.print("option name EndgameHash type spin default 256 min 1 max {d}\n", .{hash_mb_max});
         try out.writeAll("option name DataPath type string default ./data\n");
+        try out.writeAll("option name KWGPathPrefix type string default <empty>\n");
         try out.writeAll("option name Lexicon type string default NWL23\n");
         try out.writeAll("option name LetterDistribution type string default english\n");
         try out.writeAll("option name WordMaps type check default true\n");
@@ -297,6 +298,10 @@ pub const Engine = struct {
             self.zobrist = z;
         } else if (std.mem.eql(u8, name, "datapath")) {
             try replace(self.gpa, &self.options.data_path, value);
+        } else if (std.mem.eql(u8, name, "kwgpathprefix")) {
+            // The folder under lexica/gaddag/ with the word graphs and
+            // leaves (Macondo's kwg path prefix).
+            self.store.setKwgPrefix(value) catch return fail(out, "bad-value", name);
         } else if (std.mem.eql(u8, name, "lexicon")) {
             try replace(self.gpa, &self.options.lexicon, value);
         } else if (std.mem.eql(u8, name, "letterdistribution")) {
@@ -2463,6 +2468,7 @@ test "siu handshake" {
         \\option name Threads type spin default 1 min 1 max 512
         \\option name EndgameHash type spin default 256 min 1 max 65536
         \\option name DataPath type string default ./data
+        \\option name KWGPathPrefix type string default <empty>
         \\option name Lexicon type string default NWL23
         \\option name LetterDistribution type string default english
         \\option name WordMaps type check default true

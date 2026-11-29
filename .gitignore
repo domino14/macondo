@@ -43,3 +43,4 @@ data/strategy/default/models/
 # Zig core build output
 zigcore/zig-out/
 zigcore/.zig-cache/
+/zig-lambda/

@@ -87,6 +87,11 @@ pub const Store = struct {
     word_maps: std.StringHashMapUnmanaged(?*WordMap) = .empty,
     win_table: ?*WinTable = null,
     rack_tables: std.StringHashMapUnmanaged(*RackTable) = .empty,
+    /// The folder under lexica/gaddag/ that holds the word graphs and
+    /// leaves, with its slash ("2024/"), or empty: Macondo's kwg path
+    /// prefix (setKwgPrefix).
+    kwg_prefix_buf: [65]u8 = undefined,
+    kwg_prefix_len: usize = 0,
 
     pub fn init(gpa: Allocator, source: Source) Store {
         return .{ .gpa = gpa, .source = source };
@@ -271,12 +276,29 @@ pub const Store = struct {
         return ld;
     }
 
-    /// A lexicon's word graph, lexica/gaddag/<name>.kwg.
+    /// Sets the folder under lexica/gaddag/ that holds the word graphs and
+    /// leaves (empty: lexica/gaddag/ itself). Set it before loading any.
+    pub fn setKwgPrefix(self: *Store, prefix: []const u8) error{InvalidName}!void {
+        if (prefix.len == 0) {
+            self.kwg_prefix_len = 0;
+            return;
+        }
+        if (!validName(prefix)) return error.InvalidName;
+        @memcpy(self.kwg_prefix_buf[0..prefix.len], prefix);
+        self.kwg_prefix_buf[prefix.len] = '/';
+        self.kwg_prefix_len = prefix.len + 1;
+    }
+
+    fn kwgPrefix(self: *const Store) []const u8 {
+        return self.kwg_prefix_buf[0..self.kwg_prefix_len];
+    }
+
+    /// A lexicon's word graph, lexica/gaddag/<prefix><name>.kwg.
     pub fn lexicon(self: *Store, data_path: []const u8, name: []const u8) Error!*Lexicon {
         if (!validName(name)) return error.InvalidName;
         if (self.lexica.get(name)) |l| return l;
 
-        const bytes = try self.loadFile(data_path, "lexica/gaddag/{s}.kwg", .{name});
+        const bytes = try self.loadFile(data_path, "lexica/gaddag/{s}{s}.kwg", .{ self.kwgPrefix(), name });
         errdefer self.gpa.free(bytes);
         const lex = try self.gpa.create(Lexicon);
         errdefer self.gpa.destroy(lex);
@@ -356,11 +378,11 @@ pub const Store = struct {
         const prefix = if (super) "super-" else "";
         const def = defaultForLexicon(name);
         var buf: [128]u8 = undefined;
-        if (self.leaveFile(data_path, try fmtName(&buf, "lexica/gaddag/{s}{s}.klv2", .{ prefix, name }))) |l| {
+        if (self.leaveFile(data_path, try fmtName(&buf, "lexica/gaddag/{s}{s}{s}.klv2", .{ self.kwgPrefix(), prefix, name }))) |l| {
             return l;
         } else |err| if (err != error.FileNotFound) return err;
         if (def.len > 0 and !std.mem.eql(u8, def, name)) {
-            if (self.leaveFile(data_path, try fmtName(&buf, "lexica/gaddag/{s}{s}.klv2", .{ prefix, def }))) |l| {
+            if (self.leaveFile(data_path, try fmtName(&buf, "lexica/gaddag/{s}{s}{s}.klv2", .{ self.kwgPrefix(), prefix, def }))) |l| {
                 return l;
             } else |err| if (err != error.FileNotFound) return err;
         }
@@ -527,6 +549,20 @@ test "leave files are searched in Macondo's order" {
         "lexica/gaddag/super-NSWL20.klv2 lexica/gaddag/super-NWL23.klv2 " ++
         "lexica/gaddag/America.klv2 strategy/America/leaves.klv2 strategy/leaves.klv2 strategy/default/leaves.klv2 " ++
         "lexica/gaddag/super-America.klv2 strategy/America/super-leaves.klv2 strategy/super-leaves.klv2 strategy/default/super-leaves.klv2 ", mem.asked.items);
+}
+
+test "word graphs and leaves under a kwg path prefix" {
+    var mem: MemSource = .{ .files = &.{
+        .{ "lexica/gaddag/2024/CSW24.klv2", &empty_klv },
+    } };
+    defer mem.asked.deinit(testing.allocator);
+    var store: Store = .init(testing.allocator, mem.source());
+    defer store.deinit();
+    try testing.expectError(error.InvalidName, store.setKwgPrefix("../x"));
+    try store.setKwgPrefix("2024");
+    _ = (try store.leavesFor("d", "CSW24", false)).?;
+    try testing.expectError(error.FileNotFound, store.lexicon("d", "CSW24"));
+    try testing.expectEqualStrings("lexica/gaddag/2024/CSW24.klv2 lexica/gaddag/2024/CSW24.kwg ", mem.asked.items);
 }
 
 test "pre-endgame values" {

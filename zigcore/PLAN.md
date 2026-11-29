@@ -53,7 +53,7 @@ Rules for the layers:
   result: its sort (pdqsort's order of equal elements), math/rand, the
   ChaCha8 stream of its frand, its amd64 `exp`/`log` and `Lgamma`. These
   live apart from the engine (see Source layout) and go once Go is no
-  longer the reference (step 13).
+  longer the reference (step 14).
 
 ### Source layout
 
@@ -169,7 +169,7 @@ as they land.
 - [x] **4. Game rules and autoplay.** Bag, racks, turn logic, paired bags;
       `autoplay` command. Check: identical games from the same seed (port
       `frand`'s ChaCha generator exactly). Challenge rules are left for
-      step 12: autoplay and sims play with VOID.
+      step 13: autoplay and sims play with VOID.
 - [x] **5. Montecarlo sim + BAI.** Sim, BAI, stopping conditions, endgame
       leaves; `go sim`, streaming `info`. Check: identical results with one
       thread and a fixed seed; statistical agreement with many threads.
@@ -270,20 +270,28 @@ as they land.
       elite bot's move (Go's `BestPlay`, inference in budget mode, the
       opponent's rack unknown) at turns of every phase; endgame moves
       chosen by the two searches as good by an exact solve.
-- [ ] **11. WordSmog.** Alpha DAWG, alpha cross-sets, alpha movegen.
-- [ ] **12. Go side switch-over.** Shell setting `engine zig|go`; the Go
+- [ ] **11. The bot Lambda on the Zig engine.** The Lambda runs the
+      engine as a child process over SIU, kept between invocations: the
+      bot server's CGP in (last move, the opponent's tiles known), `go auto`
+      with the turn's time limit, the move back as an event. The engine
+      reads the Lambda's data volume as it is laid out (its word graphs
+      under a path prefix); the Go bot stays as the fallback. Check: the
+      Lambda's handler plays whole games through the engine, every move
+      legal in the Go game.
+- [ ] **12. WordSmog.** Alpha DAWG, alpha cross-sets, alpha movegen.
+- [ ] **13. Go side switch-over.** Shell setting `engine zig|go`; the Go
       engine stays available until the Zig core has covered a release.
       Challenge rules (single, double, void, five-point) come here, with
       games played through the interface.
-- [ ] **13. Drop the Go-exact code.** Once the Go engine is no longer the
+- [ ] **14. Drop the Go-exact code.** Once the Go engine is no longer the
       reference: the engine uses Zig's own sort, `std.Random` (ChaCha) and
       `std.math` instead of `src/gocompat/`, which goes with its golden
       files and `tools/gogolden`. Seeded results change, so the tests that
       pin them are re-baselined in the same step against the engine's own
       results, and the Go cross-checks are retired.
-- [ ] **14. ML.** Feature extraction, `Evaluator` interface, `ort` and
+- [ ] **15. ML.** Feature extraction, `Evaluator` interface, `ort` and
       `remote` backends.
-- [ ] **15. WASM build.** `wasm32` with shared memory and a Web Worker pool
+- [ ] **16. WASM build.** `wasm32` with shared memory and a Web Worker pool
       (or the `wasm32-emscripten` target with pthreads; decide at this step),
       postMessage adapter, a demo page. Needs COOP/COEP headers on Woogles.
 
@@ -359,7 +367,7 @@ Woogles needs its source available.
   (worker groups, mutexes, events), so the WASM build supplies one: Zig's
   `Io.Threaded` on wasm32 with atomics and shared memory, or an `Io` of our
   own over a Web Worker pool. Which, and on which target, is decided at
-  step 15.
+  step 16.
 - Results too big for `info` lines (heat maps, follow-ups, a pre-endgame's
   orderings) come from SIU's `result` queries after a search, from
   summaries of fixed size kept by the engine, not from files: an interface

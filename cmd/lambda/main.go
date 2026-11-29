@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -35,68 +36,13 @@ func HandleRequest(ctx context.Context, evt bot.LambdaEvent) (string, error) {
 		Str("gameID", evt.GameID).
 		Logger()
 
-	g, err := cgp.ParseCGP(cfg, evt.CGP)
+	gevt, desc, err := decide(ctx, logger, evt)
 	if err != nil {
-		return "", err
-	}
-	botTime := HardTimeLimit
-	if tmr, ok := g.Opcodes["tmr"]; ok {
-		tmrs := strings.Split(tmr, "/")
-		if len(tmrs) > 0 {
-			botTime, err = strconv.Atoi(tmrs[0])
-			if err != nil {
-				return "", err
-			}
-			botTime /= 1000 // convert from milliseconds
-		}
-	} else {
-		logger.Warn().Msg("no timer found in CGP")
-	}
-
-	// Estimate: bot plays 4.25 tiles per turn. Divide bag by 2 because bot will only
-	// play half the tiles left.
-	ourCount := int(g.RackFor(g.PlayerOnTurn()).NumTiles())
-	unseen := g.Bag().TilesRemaining() + int(g.RackFor(g.NextPlayer()).NumTiles())
-	actuallyInBag := max(unseen-game.RackTileLimit, 0)
-
-	estimatedTurnsLeft := (float64(actuallyInBag)/2 + float64(ourCount)) / 4.25
-	maxTimeShouldTake := min(float64(botTime-5)/estimatedTurnsLeft, HardTimeLimit)
-	logger.Info().Float64("bot-estimated-turns-left", estimatedTurnsLeft).
-		Int("inbag", actuallyInBag).
-		Str("cgp", evt.CGP).
-		Float64("max-time-should-take", maxTimeShouldTake).Msg("time-management")
-
-	var cancel context.CancelFunc
-	ctx, cancel = context.WithTimeout(ctx, time.Duration(maxTimeShouldTake)*time.Second)
-	ctx = logger.WithContext(ctx)
-
-	lexicon := g.History().Lexicon
-	if lexicon == "" {
-		lexicon = cfg.GetString(config.ConfigDefaultLexicon)
-		logger.Info().Msgf("cgp file had no lexicon, so using default lexicon %v",
-			lexicon)
-	}
-	conf := &aibot.BotConfig{Config: *cfg, MinSimPlies: 5, UseOppRacksInAnalysis: true}
-	tp, err := aibot.NewBotTurnPlayerFromGame(g.Game, conf, pb.BotRequest_BotCode(evt.BotType))
-	if err != nil {
-		cancel()
-		return "", err
-	}
-	tp.SetBackupMode(game.InteractiveGameplayMode)
-	tp.SetStateStackLength(1)
-	tp.RecalculateBoard()
-
-	m, err := tp.BestPlay(ctx)
-	if err != nil {
-		cancel()
 		return "", err
 	}
 	// It doesn't fully matter what we return here. We will be sending the play
 	// on the reply channel in NATS, and that's what liwords should hopefully
 	// be listening to.
-	cancel()
-
-	gevt := tp.EventFromMove(m)
 	resp := &pb.BotResponse{
 		Response:  &pb.BotResponse_Move{Move: gevt},
 		GameId:    evt.GameID,
@@ -128,8 +74,77 @@ func HandleRequest(ctx context.Context, evt bot.LambdaEvent) (string, error) {
 			logger.Err(err).Msg("bot-move-failed")
 		}
 	}
-	logger.Info().Str("winner", m.ShortDescription()).Msg("exiting-fn")
-	return m.ShortDescription(), nil
+	logger.Info().Str("winner", desc).Msg("exiting-fn")
+	return desc, nil
+}
+
+// decide picks the bot's move in the event's position, within the time the
+// bot's clock allows: the Zig engine's choice for the bot types it plays,
+// else (or if the engine fails) the Go bot's. It returns the move as an event
+// and its short description.
+func decide(ctx context.Context, logger zerolog.Logger, evt bot.LambdaEvent) (*pb.GameEvent, string, error) {
+	g, err := cgp.ParseCGP(cfg, evt.CGP)
+	if err != nil {
+		return nil, "", err
+	}
+	botTime := HardTimeLimit
+	if tmr, ok := g.Opcodes["tmr"]; ok {
+		tmrs := strings.Split(tmr, "/")
+		if len(tmrs) > 0 {
+			botTime, err = strconv.Atoi(tmrs[0])
+			if err != nil {
+				return nil, "", err
+			}
+			botTime /= 1000 // convert from milliseconds
+		}
+	} else {
+		logger.Warn().Msg("no timer found in CGP")
+	}
+
+	// Estimate: bot plays 4.25 tiles per turn. Divide bag by 2 because bot will only
+	// play half the tiles left.
+	ourCount := int(g.RackFor(g.PlayerOnTurn()).NumTiles())
+	unseen := g.Bag().TilesRemaining() + int(g.RackFor(g.NextPlayer()).NumTiles())
+	actuallyInBag := max(unseen-game.RackTileLimit, 0)
+
+	estimatedTurnsLeft := (float64(actuallyInBag)/2 + float64(ourCount)) / 4.25
+	maxTimeShouldTake := min(float64(botTime-5)/estimatedTurnsLeft, HardTimeLimit)
+	logger.Info().Float64("bot-estimated-turns-left", estimatedTurnsLeft).
+		Int("inbag", actuallyInBag).
+		Str("cgp", evt.CGP).
+		Float64("max-time-should-take", maxTimeShouldTake).Msg("time-management")
+
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(maxTimeShouldTake)*time.Second)
+	defer cancel()
+	ctx = logger.WithContext(ctx)
+
+	lexicon := g.History().Lexicon
+	if lexicon == "" {
+		lexicon = cfg.GetString(config.ConfigDefaultLexicon)
+		logger.Info().Msgf("cgp file had no lexicon, so using default lexicon %v",
+			lexicon)
+	}
+	conf := &aibot.BotConfig{Config: *cfg, MinSimPlies: 5, UseOppRacksInAnalysis: true}
+	tp, err := aibot.NewBotTurnPlayerFromGame(g.Game, conf, pb.BotRequest_BotCode(evt.BotType))
+	if err != nil {
+		return nil, "", err
+	}
+	tp.SetBackupMode(game.InteractiveGameplayMode)
+	tp.SetStateStackLength(1)
+	tp.RecalculateBoard()
+
+	limit := time.Duration(maxTimeShouldTake * float64(time.Second))
+	m, err := zigMove(logger, g.Game, evt.CGP, pb.BotRequest_BotCode(evt.BotType), limit)
+	if err != nil {
+		if !errors.Is(err, errNoZigEngine) {
+			logger.Err(err).Msg("zig-engine-failed-go-bot-plays")
+		}
+		m, err = tp.BestPlay(ctx)
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	return tp.EventFromMove(m), m.ShortDescription(), nil
 }
 
 func main() {

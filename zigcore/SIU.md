@@ -16,12 +16,16 @@ debug commands the cross-checks use.
 < option name Threads type spin default 1 min 1 max 512
 < option name EndgameHash type spin default 256 min 1 max 65536
 < option name DataPath type string default ./data
+< option name KWGPathPrefix type string default <empty>
 < option name Lexicon type string default NWL23
 < option name LetterDistribution type string default english
 < option name WordMaps type check default true
 < option name RackTables type combo default auto var auto var true var false
 ```
 
+- `KWGPathPrefix` (the engine's own): the folder under `lexica/gaddag/`
+  holding the word graphs and leaves, as Macondo's kwg path prefix lays
+  out a data volume (the bot Lambda's: `2024`).
 - `EndgameHash` sizes the table that endgames, pre-endgames and sims'
   endgame searches share (at least 2^24 entries).
 - `WordMaps` (the engine's own): the best-play search uses the lexicon's

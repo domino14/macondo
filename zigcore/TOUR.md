@@ -222,7 +222,7 @@ care about:
   (MAGPIE's ordering, sure bounds), options turn the differences off so the
   search can be compared node for node.
 
-Once Go is retired (`PLAN.md` step 13), the Go-exact code goes and the
+Once Go is retired (`PLAN.md` step 14), the Go-exact code goes and the
 engine uses Zig's own generator and sort.
 
 ## Reading order

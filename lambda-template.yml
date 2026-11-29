@@ -40,6 +40,11 @@ Resources:
           # map on the volume, uses the KWG generator.
           MACONDO_WMP_BUILD_IF_MISSING: "false"
           MACONDO_WMP_MAX_MB: "250"
+          # The Zig engine plays for the elite bots (SIMMING_BOT and
+          # SIMMING_INFER_BOT) when this names its binary, the Go bot as the
+          # fallback; unset, the Go bot plays as before.
+          # MACONDO_ZIG_ENGINE: /var/task/macondo-zig
+          # MACONDO_ZIG_HASH_MB: "1024"
           GOMEMLIMIT: 5500MiB   # lambda uses mebibytes (6000 MiB would be the limit above). Set go mem limit a bit lower.
           # https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html
           # DEBUG: 1
