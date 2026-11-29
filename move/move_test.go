@@ -99,6 +99,28 @@ func TestEqualsExchangeSameLettersDifferentOrder(t *testing.T) {
 	is.True(m3.Equals(m4, false, false)) // Should be equal for exchanges
 }
 
+// An exchange has no place on the board: the coordinates a reused move
+// was last given (move generators reuse their moves) don't make two
+// exchanges of the same tiles different. Autoplay called game pairs
+// divergent for this.
+func TestEqualsExchangeStaleCoordinates(t *testing.T) {
+	is := is.New(t)
+	alph := testhelpers.EnglishAlphabet()
+	tiles, _ := tilemapping.ToMachineWord("GNNN", alph)
+	leave, _ := tilemapping.ToMachineWord("AMN", alph)
+	m1 := NewExchangeMove(tiles, leave, alph)
+	m2 := &Move{}
+	m2.Set(tiles, leave, 0, 7, 3, 4, true, MoveTypeExchange, alph)
+	is.True(m1.Equals(m2, false, false))
+	is.True(m2.Equals(m1, true, false))
+	// Tile plays at different places still differ.
+	word, _ := tilemapping.ToMachineWord("CAT", alph)
+	p1, p2 := &Move{}, &Move{}
+	p1.Set(word, leave, 10, 7, 3, 3, false, MoveTypePlay, alph)
+	p2.Set(word, leave, 10, 7, 4, 3, false, MoveTypePlay, alph)
+	is.True(!p1.Equals(p2, false, false))
+}
+
 func TestEqualsExchangeDifferentLetters(t *testing.T) {
 	is := is.New(t)
 	alph := testhelpers.EnglishAlphabet()
