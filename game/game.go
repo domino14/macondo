@@ -1592,34 +1592,23 @@ func (g *Game) ToCGP(formatForBot bool) string {
 	if g.history != nil {
 		ld = g.history.LetterDistribution
 	}
+	lastMove := ""
 	if formatForBot {
-		// Clear opponent rack -- if this is a bot move, bot should know
-		// nothing of it.
-		theirRack = ""
-		tm := g.letterDistribution.TileMapping()
-		if g.history != nil && g.turnnum > 0 {
-			oppEvt := g.history.Events[g.turnnum-1]
-			if oppEvt.Type == pb.GameEvent_PHONY_TILES_RETURNED {
-				// we know opp's last partial or full rack
-				if tiles, err := tilemapping.ToMachineLetters(oppEvt.PlayedTiles, tm); err != nil {
-					log.Err(err).Str("playedTiles", oppEvt.PlayedTiles).Msg("unable-to-convert-opp-rack")
-				} else {
-					// convert back to string without the play-through tiles
-					for _, t := range tiles {
-						if t == 0 {
-							continue
-						}
-						theirRack += t.IntrinsicTileIdx().UserVisible(tm, false)
-					}
-				}
-			}
-		}
+		// The bot knows of the opponent's rack only what it saw: the tiles
+		// of a phony of theirs it challenged off, less those played since.
+		theirRack = tilemapping.MachineWord(g.knownOppTiles()).UserVisible(g.alph)
+		lastMove = g.lastMoveCGP()
 	}
 
 	cgp := fmt.Sprintf("%s %s/%s %d/%d %d lex %s;",
 		fen, ourRack, theirRack, ourScore, theirScore, zeroPt, lex)
 	if ld != "" {
 		cgp += fmt.Sprintf(" ld %s;", ld)
+	}
+	if lastMove != "" {
+		// The move that led here, for a bot that reads what the opponent
+		// kept.
+		cgp += fmt.Sprintf(" lm %s;", lastMove)
 	}
 
 	return cgp

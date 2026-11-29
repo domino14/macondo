@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/domino14/word-golib/tilemapping"
@@ -207,7 +208,7 @@ func TestToCGPWithOppRack(t *testing.T) {
 
 	g, err := NewFromHistory(gameHistory, rules, 31)
 	is.NoErr(err)
-	is.Equal(g.ToCGP(true), "15/15/12L2/12O1V/12U1O/1L10I1T/KI2G1Q2B2ERE/E2FOGIE1R3AD/MUNI3WEANING1/B2A3E1PO2AH/1VINE2R2R3A/1I1C3S1OM3U/1THEN9L/1AAS10E/2J11R AEERSTT/YD 127/334 1 lex CSW19; ld english;")
+	is.Equal(g.ToCGP(true), "15/15/12L2/12O1V/12U1O/1L10I1T/KI2G1Q2B2ERE/E2FOGIE1R3AD/MUNI3WEANING1/B2A3E1PO2AH/1VINE2R2R3A/1I1C3S1OM3U/1THEN9L/1AAS10E/2J11R AEERSTT/DY 127/334 1 lex CSW19; ld english; lm phony.L8.Y(I)D 0;")
 	// try a phony with a blank.
 	jsonFile, err = os.Open("../gcgio/testdata/josh2.json")
 	is.NoErr(err)
@@ -222,6 +223,116 @@ func TestToCGPWithOppRack(t *testing.T) {
 	g, err = NewFromHistory(gameHistory, rules, 23)
 	is.NoErr(err)
 	// opp has blank in rack
-	is.Equal(g.ToCGP(true), "15/9J5/5F3UT4/1SQUARER1TAD3/5I3EMO3/5ZEK2EW3/6MITT1N3/7DOWLY3/5OX1POI4/3ALBUGoS5/3HAO1U7/2CIG2L7/2O2HALON5/1DIETARY7/EINA11 CENNRRT/DEPONE? 316/224 1 lex CSW19;")
+	is.Equal(g.ToCGP(true), "15/9J5/5F3UT4/1SQUARER1TAD3/5I3EMO3/5ZEK2EW3/6MITT1N3/7DOWLY3/5OX1POI4/3ALBUGoS5/3HAO1U7/2CIG2L7/2O2HALON5/1DIETARY7/EINA11 CENNRRT/?DEENOP 316/224 1 lex CSW19; lm phony.B2.DE(S)PONEd 0;")
 
+}
+
+// The bot's CGP says what the bot saw of the opponent's rack: a phony's
+// tiles, less those played since, until an exchange hides them; and the
+// opponent's last move (lm), an exchange by its count.
+func TestToCGPForBotKnownTilesAndLastMove(t *testing.T) {
+	is := is.New(t)
+	rules, err := NewBasicGameRules(DefaultConfig, "NWL20", board.CrosswordGameLayout, "english", CrossScoreAndSet, "")
+	is.NoErr(err)
+	players := []*pb.PlayerInfo{{Nickname: "bot", RealName: "bot"}, {Nickname: "opp", RealName: "opp"}}
+	g, err := NewGame(rules, players)
+	is.NoErr(err)
+	g.StartGame()
+	g.SetPlayerOnTurn(0)
+	g.SetChallengeRule(pb.ChallengeRule_DOUBLE)
+	// A challenge takes the phony back.
+	g.SetBackupMode(InteractiveGameplayMode)
+	g.SetStateStackLength(1)
+	alph := g.Alphabet()
+	setRack := func(player int, rack string) {
+		t.Helper()
+		is.NoErr(g.SetRackFor(player, tilemapping.RackFromString(rack, alph)))
+		// As a game's record would have them (a challenge restores them).
+		g.history.LastKnownRacks[0] = g.RackLettersFor(0)
+		g.history.LastKnownRacks[1] = g.RackLettersFor(1)
+	}
+	play := func(player int, rack, coords, word string) {
+		t.Helper()
+		setRack(player, rack)
+		m, err := g.CreateAndScorePlacementMove(coords, word, rack, false)
+		is.NoErr(err)
+		is.NoErr(g.PlayMove(m, true, 0))
+	}
+	pass := func() {
+		t.Helper()
+		is.NoErr(g.PlayMove(move.NewPassMove(g.RackFor(g.PlayerOnTurn()).TilesOn(), alph), true, 0))
+	}
+	// The part of the CGP after the board: racks, scores, zeros, opcodes.
+	tail := func() string {
+		f := strings.SplitN(g.ToCGP(true), " ", 2)
+		return f[1]
+	}
+
+	play(0, "AEINRST", "8D", "STAINER")
+	// The opponent plays ZUIQ, a phony, through the I; the bot challenges it
+	// off and knows they hold Q, U and Z.
+	play(1, "DEQRSUZ", "G6", "ZU.Q")
+	legal, err := g.ChallengeEvent(0, 0)
+	is.NoErr(err)
+	is.True(!legal)
+	ours := g.RackFor(0).String()
+	is.Equal(tail(), ours+"/QUZ 66/0 1 lex NWL20; ld english; lm phony.G6.ZU(I)Q 0;")
+
+	// The bot passes; the opponent plays TUN with a T and the U: they still
+	// hold the Q and the Z.
+	pass()
+	play(1, "DEQRTUZ", "H6", "TU.")
+	ours = g.RackFor(0).String()
+	is.Equal(tail(), ours+"/QZ 66/3 0 lex NWL20; ld english; lm H6.TU(N) 3;")
+
+	// Another phony shows a Z and an E: they hold Q, E and Z (one Z, the
+	// most either phony showed).
+	pass()
+	play(1, "DEEQRSZ", "9J", "ZE")
+	legal, err = g.ChallengeEvent(0, 0)
+	is.NoErr(err)
+	is.True(!legal)
+	ours = g.RackFor(0).String()
+	is.Equal(tail(), ours+"/EQZ 66/3 2 lex NWL20; ld english; lm phony.9J.ZE 0;")
+
+	// An exchange, whose tiles the bot doesn't see, forgets them.
+	pass()
+	setRack(1, "DEEQRSZ")
+	ex, err := tilemapping.ToMachineLetters("EQZ", alph)
+	is.NoErr(err)
+	leave, err := tilemapping.ToMachineLetters("DERS", alph)
+	is.NoErr(err)
+	is.NoErr(g.PlayMove(move.NewExchangeMove(ex, leave, alph), true, 0))
+	ours = g.RackFor(0).String()
+	is.Equal(tail(), ours+"/ 66/3 4 lex NWL20; ld english; lm ex.3 0;")
+}
+
+// A play the bot challenged and lost, under the five-point rule: the bot is
+// still on turn, and lm is the play with its own score, not the bonus.
+func TestToCGPForBotAfterChallengeBonus(t *testing.T) {
+	is := is.New(t)
+	rules, err := NewBasicGameRules(DefaultConfig, "NWL20", board.CrosswordGameLayout, "english", CrossScoreAndSet, "")
+	is.NoErr(err)
+	players := []*pb.PlayerInfo{{Nickname: "opp", RealName: "opp"}, {Nickname: "bot", RealName: "bot"}}
+	g, err := NewGame(rules, players)
+	is.NoErr(err)
+	g.StartGame()
+	g.SetPlayerOnTurn(0)
+	g.SetChallengeRule(pb.ChallengeRule_FIVE_POINT)
+	g.SetBackupMode(InteractiveGameplayMode)
+	g.SetStateStackLength(1)
+	alph := g.Alphabet()
+	is.NoErr(g.SetRackFor(0, tilemapping.RackFromString("AEINRST", alph)))
+	g.history.LastKnownRacks[0] = g.RackLettersFor(0)
+	g.history.LastKnownRacks[1] = g.RackLettersFor(1)
+	m, err := g.CreateAndScorePlacementMove("8D", "STAINER", "AEINRST", false)
+	is.NoErr(err)
+	is.NoErr(g.PlayMove(m, true, 0))
+	legal, err := g.ChallengeEvent(0, 0)
+	is.NoErr(err)
+	is.True(legal)
+	is.Equal(g.PlayerOnTurn(), 1)
+	is.Equal(g.history.Events[len(g.history.Events)-1].Type, pb.GameEvent_CHALLENGE_BONUS)
+	f := strings.SplitN(g.ToCGP(true), " ", 2)
+	is.Equal(f[1], g.RackFor(1).String()+"/ 0/71 0 lex NWL20; ld english; lm 8D.STAINER 66;")
 }
