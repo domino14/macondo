@@ -99,7 +99,8 @@ Go. New subsystems (pre-endgame, WordSmog, ML) get a folder of their own.
 | Endgame | `endgame/negamax` (TT, ABDADA, PV split, heuristics, prefetch) | Assembly prefetch becomes `@prefetch`. Huge pages become an adapter option. |
 | Preendgame | `preendgame` | |
 | Best-move policy | the algorithm choice in `ai/bot/elite.go` (static / sim / preendgame / endgame by bag size) | Exposed as `go auto`, so the bot, the shell and the browser all play the same way. |
-| Autoplay | the game loop of `automatic` (`game_runner.go`) | For fast self-play and data generation. Log analysis, corpora and divergence tools stay in Go. |
+| Autoplay | the game loop of `automatic` (`game_runner.go`) | For fast self-play and data generation. The engine plays whole games (a turn through the protocol costs more than a static turn's search); Go's `autoplay` sends one command and writes the log. Log analysis, corpora and divergence tools stay in Go. |
+| Filtering bots | `ai/bot/filters.go` (common words, findability) | Engine options with numbers (findability chances, a common-word word graph), so autoplay, the bot server and the browser share them; the table of bot levels stays in Go. |
 | ML features | `game/mlbytes.go`, `game/mlhelper.go` (vector building), `game/mllayout.go` | Feature extraction runs per move inside searches, so it belongs in the core. |
 | Local ML inference | `game/mlort.go` (ONNX Runtime through cgo) | Later phase. Zig calls the ONNX Runtime C API directly (declare the needed functions by hand or use the `translate-c` package; `@cImport` was removed in Zig 0.17). Not available in the WASM build at first. |
 
@@ -113,8 +114,8 @@ Go. New subsystems (pre-endgame, WordSmog, ML) get a folder of their own.
 - `explainer` (LLM)
 - `triton` client, `pytorch`, `notebooks`, model downloading (`game/mlfetch.go`,
   `dataloaders`)
-- `ai/bot/filters.go` (weaker bot levels: common words, findability). Revisit
-  if bots need to run in the browser.
+- The table of bot levels (which findability numbers and word list each bot
+  code uses); the filtering itself moves to Zig.
 - `ai/externalengine`: becomes the SIU client (it already runs an external
   engine binary per turn; generalize it to a persistent SIU session).
 - `playability`, `stats`: research tools; can call the core later.
@@ -288,10 +289,34 @@ as they land.
       games in Go, every turn the same cross-sets, the same pool of best
       moves with their equities and order, the same best move, and every
       few turns the same sims, plain and best-arm.
-- [ ] **13. Go side switch-over.** Shell setting `engine zig|go`; the Go
-      engine stays available until the Zig core has covered a release.
-      Challenge rules (single, double, void, five-point) come here, with
-      games played through the interface.
+- [ ] **13. Go side switch-over.** The Go engine is retired, so this step
+      makes the Zig engine the one the Go side uses, with no long-lived
+      fallback:
+      - **Autoplay in the engine.** `autoplay` grows a player spec per side:
+        static, no-leave, filtering bots, and searching players given as
+        their `go` parameters (`go auto`, a sim of n plies and candidates).
+        Games run in parallel on the engine's threads, seeded and paired
+        as Go's autoplay, with one line per turn in the columns of Go's
+        autoplay log. Go's `autoplay` command starts the engine, sends the
+        command and writes the lines to the log, so `pairs-stats` and the
+        log tools keep working. ML bots wait for step 15; until then, per
+        turn, the engine's best candidates go to Triton from Go.
+      - **Filtering bots.** `go gen` options for Macondo's filter: plays in
+        order of equity, the first to pass taken (a pass if none does);
+        a common-word word graph (ECWL, CGL; optionally any two-letter word
+        of the game's lexicon), and findability chances (base, per extra
+        word formed, long words weighted by how likely their tiles are;
+        exchanges a base-chance roll), rolled from the engine's seed. Go
+        maps each bot code to those numbers.
+      - **Shell and bot server.** The shell's searches and bot turns go to
+        a persistent engine session (`siuengine`); Lua scripts keep working
+        through the shell's commands. The bot server plays through the
+        engine as the Lambda does.
+      - **Challenge rules** (single, double, void, five-point): Go keeps
+        refereeing the game; the engine is told what changes its values.
+      Check: autoplay games identical to the engine's own static games
+      from the same seeds; filter bots choose as Go's filter given the
+      same rolls; games played through the shell and autoplay end to end.
 - [ ] **14. Drop the Go-exact code.** Once the Go engine is no longer the
       reference: the engine uses Zig's own sort, `std.Random` (ChaCha) and
       `std.math` instead of `src/gocompat/`, which goes with its golden
