@@ -57,6 +57,8 @@ type Bot struct {
 	game         *bot.BotTurnPlayer
 	awscfg       aws.Config
 	lambdaClient *lambda.Client
+	// engine plays the static bots, when there is a Zig engine.
+	engine *staticEngine
 }
 
 func NewBot(cfg *mcfg.Config, options *turnplayer.GameOptions) *Bot {
@@ -64,6 +66,7 @@ func NewBot(cfg *mcfg.Config, options *turnplayer.GameOptions) *Bot {
 	bot.config = cfg
 	bot.options = options
 	bot.game = nil
+	bot.engine = newStaticEngine(cfg)
 
 	ctx := context.Background()
 	var err error
@@ -186,6 +189,14 @@ func (bot *Bot) evaluationResponse(req *pb.EvaluationRequest) *pb.BotResponse {
 		evtNickname := players[evt.PlayerIndex].Nickname
 		userMatches := strings.EqualFold(evtNickname, req.User)
 		if userMatches && (evt.Type == pb.GameEvent_TILE_PLACEMENT_MOVE || evt.Type == pb.GameEvent_EXCHANGE) {
+			if bot.engine != nil {
+				eval, err := bot.engine.evaluate(bot.game.Game, idx)
+				if err == nil {
+					evals = append(evals, eval)
+					continue
+				}
+				log.Err(err).Msg("bot-engine-evaluation-error; evaluating in Go")
+			}
 			eval := evalSingleMove(bot.game, idx)
 			evals = append(evals, eval)
 		}
@@ -208,7 +219,17 @@ func (bot *Bot) evaluationResponse(req *pb.EvaluationRequest) *pb.BotResponse {
 // reads that setting, so having it set is the whole opt-in. If the call fails
 // we generate natively rather than serving a classic move, which is what the
 // old fallback did.
-func (b *Bot) bestMove() *move.Move {
+func (b *Bot) bestMove(botType pb.BotRequest_BotCode) *move.Move {
+	// The static bots play through the Zig engine when there is one.
+	if b.engine != nil {
+		m, ok, err := b.engine.move(b.game.Game, botType)
+		if ok && err == nil {
+			return m
+		}
+		if ok {
+			log.Err(err).Msg("bot-engine-error; playing the move in Go")
+		}
+	}
 	if game.IsWordSmog(b.game.Rules().Variant()) &&
 		b.config.GetString(mcfg.ConfigWolgesAwsmUrl) != "" {
 
@@ -273,7 +294,7 @@ func (b *Bot) respond(ng *game.Game, req *pb.BotRequest) *pb.BotResponse {
 				return errorResponse(ErrNeedSimmingBot.Error(), nil)
 			}
 
-			m = b.bestMove()
+			m = b.bestMove(botType)
 		}
 	} else {
 		m, _ = g.NewPassMove(g.PlayerOnTurn())

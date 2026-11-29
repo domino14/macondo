@@ -87,6 +87,9 @@ func startZigEngine(logger zerolog.Logger) error {
 			// 16 cores, and one on the volume would be mapped whole.
 			{"RackTables", "false"},
 			{"WordMaps", "read"},
+			// The opponent's rack is full, its tiles unknown: the bag is
+			// what's left, as in the game the CGP comes from.
+			{"FullRacks", "true"},
 			{"WordMapMaxMB", envOr("MACONDO_WMP_MAX_MB", defaultWordMapMaxMB)},
 			{"WordMapBudgetMB", envOr("MACONDO_ZIG_WMP_BUDGET_MB", defaultWordMapBudgetMB)},
 		},
