@@ -2,7 +2,7 @@ everything: all wasm
 
 all: macondo_shell macondo_bot bot_shell mlproducer analyzer_worker
 
-.PHONY: wasm
+.PHONY: wasm macondo_zig
 
 build-MacondoLambdaFunction:
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bootstrap ./cmd/lambda
@@ -11,6 +11,12 @@ build-MacondoLambdaFunction:
 	# for any x86-64 CPU with AVX2 (every Lambda host).
 	cd zigcore && zig build -Doptimize=ReleaseFast -Dtarget=x86_64-linux -Dcpu=x86_64_v3 -p ../zig-lambda
 	cp ./zig-lambda/bin/macondo-zig $(ARTIFACTS_DIR)/.
+
+# The Zig engine, beside the binaries that use it (Macondo looks for
+# bin/macondo-zig unless MACONDO_ZIG_ENGINE names another).
+macondo_zig:
+	cd zigcore && zig build -Doptimize=ReleaseFast -p ../zig-out-bin
+	mkdir -p bin && cp ./zig-out-bin/bin/macondo-zig bin/macondo-zig
 
 proto:
 	protoc --go_out=gen --go_opt=paths=source_relative ./api/proto/macondo/macondo.proto

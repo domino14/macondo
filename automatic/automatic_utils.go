@@ -341,6 +341,14 @@ func StartAutoplayFromConfig(ctx context.Context, appCfg *config.Config, expCfg 
 		TopN:        int(expCfg.OpeningTopN),
 		UniformProb: expCfg.OpeningUniformProb,
 	}
+	// The Zig engine plays the run itself when it plays both bots.
+	if enginePath := ZigEnginePath(appCfg); enginePath != "" {
+		if specs, ok := engineAutoplay(players, lexicon, detConfig, opening); ok {
+			return experimentID, startEngineAutoplay(ctx, appCfg, enginePath, numGames, expCfg.Block, threads,
+				logfile, lexicon, letterDist, players, specs, detConfig)
+		}
+		log.Info().Msg("autoplay: the engine doesn't play these bots in its autoplay yet; Macondo plays them")
+	}
 	err = StartCompVCompStaticGames(ctx, appCfg, numGames, expCfg.Block, threads,
 		logfile, lexicon, letterDist, players, detConfig, opening)
 	if err != nil {

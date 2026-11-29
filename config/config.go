@@ -54,6 +54,13 @@ const (
 	ConfigWooglesApiKey         = "woogles-api-key"
 	ConfigWooglesURL            = "woogles-url"
 	ConfigAliases               = "aliases"
+
+	// ConfigEngine is the engine that searches: "zig" (the default), or
+	// "go" for Macondo's own.
+	ConfigEngine = "engine"
+	// ConfigZigEngine is the Zig engine's binary; by default macondo-zig
+	// beside the running program.
+	ConfigZigEngine = "zig-engine"
 )
 
 // DefaultMLModelsURL is where the CPU path downloads a value net it does not
@@ -86,6 +93,7 @@ func DefaultConfig() *Config {
 	c.SetDefault(ConfigDefaultLetterDistribution, "English")
 	c.SetDefault(ConfigTtableMemFraction, 0.25)
 	c.SetDefault(ConfigDefaultBoardLayout, "CrosswordGame")
+	c.SetDefault(ConfigEngine, "zig")
 	c.SetDefault(ConfigTritonUseTriton, false)
 	c.SetDefault(ConfigTritonURL, "localhost:8001")
 	c.SetDefault(ConfigTritonModelName, "macondo-tf")
@@ -119,6 +127,8 @@ func (c *Config) Load(args []string) error {
 	c.BindEnv(ConfigWolgesAwsmUrl)
 	c.BindEnv(ConfigDebug)
 	c.BindEnv(ConfigKWGPathPrefix)
+	c.BindEnv(ConfigEngine)
+	c.BindEnv(ConfigZigEngine)
 	c.BindEnv(ConfigCPUProfile)
 	c.BindEnv(ConfigMEMProfile)
 	c.BindEnv(ConfigDefaultBoardLayout)
@@ -190,6 +200,7 @@ func (c *Config) Load(args []string) error {
 	c.SetDefault(ConfigDefaultLetterDistribution, "English")
 	c.SetDefault(ConfigTtableMemFraction, 0.25)
 	c.SetDefault(ConfigDefaultBoardLayout, "CrosswordGame")
+	c.SetDefault(ConfigEngine, "zig")
 	c.SetDefault(ConfigTritonURL, "localhost:8001")
 	c.SetDefault(ConfigTritonModelName, "macondo-tf")
 	c.SetDefault(ConfigTritonModelVersion, "")

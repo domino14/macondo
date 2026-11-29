@@ -6,6 +6,7 @@ package siuengine
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -268,6 +269,64 @@ func (e *Engine) Search(cgp, args string, limit time.Duration) (string, []string
 		}
 	}
 	return best, lines, nil
+}
+
+// Command sends a command the engine answers at once (an option, an
+// `autoplayer`) and waits for it to be taken: a refused one is a
+// RefusedError.
+func (e *Engine) Command(line string) ([]string, error) {
+	if err := e.send(line); err != nil {
+		return nil, err
+	}
+	return e.sync()
+}
+
+// Stream sends a command that runs in the background (`autoplay ... log`)
+// and passes each line the engine writes to onLine, up to and including
+// the first whose first token is final. When ctx is done the engine is
+// told to stop, and the lines up to final still come. A command refused
+// is a RefusedError (and writes no final line); an error line during the
+// run is returned as one once final comes.
+func (e *Engine) Stream(ctx context.Context, line, final string, onLine func(string)) error {
+	if err := e.send(line); err != nil {
+		return err
+	}
+	// isready right after: a refused command writes its error before the
+	// readyok; one under way answers it at once.
+	if err := e.send("isready"); err != nil {
+		return err
+	}
+	var refused error
+	ready, finished := false, false
+	done := ctx.Done()
+	for !finished || !ready {
+		select {
+		case l, ok := <-e.lines:
+			if !ok {
+				return ErrEngineGone
+			}
+			switch first, _, _ := strings.Cut(l, " "); {
+			case l == "readyok":
+				ready = true
+				if refused != nil && !finished {
+					return refused
+				}
+				continue
+			case first == final:
+				finished = true
+			}
+			if msg, ok := strings.CutPrefix(l, "info string error "); ok && refused == nil {
+				refused = &RefusedError{Msg: msg}
+			}
+			onLine(l)
+		case <-done:
+			if err := e.send("stop"); err != nil {
+				return err
+			}
+			done = nil
+		}
+	}
+	return refused
 }
 
 // Pid is the engine process's id.
