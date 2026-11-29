@@ -44,7 +44,8 @@ pub const Error = error{
     MoveNotSupported,
     /// A bingo leaves nothing to infer.
     NoInformation,
-    /// Options.stop was set.
+    /// Options.stop was set (infer itself returns what was measured, with
+    /// Result.stopped).
     Stopped,
 } || Allocator.Error;
 
@@ -66,8 +67,8 @@ pub const Options = struct {
     max_enumerated: u32 = 0,
     /// Mini-sims run at once.
     threads: usize = 1,
-    /// Checked before each batch of mini-sims: set, the read ends with
-    /// error.Stopped.
+    /// Checked before each batch of mini-sims: set, the read ends with the
+    /// posterior from what was measured so far (Result.stopped).
     stop: ?*const std.atomic.Value(bool) = null,
 };
 
@@ -107,6 +108,8 @@ pub const Result = struct {
     /// Whether every leave was listed exhaustively (few enough to measure
     /// them all).
     enumerated: bool,
+    /// Stopped (Options.stop) before the budget was spent.
+    stopped: bool = false,
 
     pub fn deinit(self: *Result, gpa: Allocator) void {
         gpa.free(self.leaves);
@@ -135,7 +138,14 @@ pub fn infer(gpa: Allocator, io: ?std.Io, p: *const Position, live_seed: [32]u8,
     try f.init(gpa, p, live_seed, live_turn, win_table, opts);
     f.io = io;
     defer f.deinit();
-    try f.run();
+    f.run() catch |err| switch (err) {
+        // Stopped between batches: the posterior from what was measured.
+        error.Stopped => {
+            f.stopped = true;
+            try f.finalize();
+        },
+        else => return err,
+    };
     return try f.result();
 }
 
@@ -604,6 +614,7 @@ const Finder = struct {
     leaves: []Leave = &.{},
     complete: bool = false,
     enumerated: bool = false,
+    stopped: bool = false,
     sims: u64 = 0,
     current_round: u32 = 0,
     draws: std.ArrayList(Draw) = .empty,
@@ -699,6 +710,7 @@ const Finder = struct {
             .sims = self.sims,
             .measured = self.imputed.measured_leaves,
             .enumerated = self.enumerated,
+            .stopped = self.stopped,
         };
     }
 

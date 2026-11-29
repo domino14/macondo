@@ -146,6 +146,8 @@ described with each mode below).
 | infer | `trace 0\|1` | 0 | Each mini-sim's leave and likelihood first |
 | endgame | `noid`, `noheur`, `nolists`, `alldepths` | | No iterative deepening; no greedy playout at the horizon; no incremental move lists; every depth, not every other |
 | endgame | `noforcedpass`, `nosureout`, `noprecisepure` | | Searches as Macondo's does (see below) |
+| endgame | `winout` | | Before searching, play the move that goes out and wins by the most, if one does: a sure win, which only spread could better |
+| endgame | `stable <n>` | | Stop once the best move has been the same for n depths in a row |
 | endgame | `goorder`, `magpieorder`, `goplayout`, `gooutreply`, `nofirstreply`, `nolazyorder`, `nocap`, `noaspiration`, `abdada`, `pvsplit`, `checklists`, ... | | For the cross-checks: Macondo's move ordering and playout, MAGPIE's, the parallel searches, self-checks (`endgameFlag` in `src/siu.zig`) |
 | peg | `maxtilesleft <n>` | 1 | Only plays leaving at most n tiles in the bag (-1: all) |
 | peg | `nested <n>` | 1 | Levels of our turns with tiles in the bag that are solved (-1: all) |
@@ -278,8 +280,9 @@ order), `top` of them (default 100), then `bestmove none`; with `trace
 < bestmove none
 ```
 
-`stop` or `movetime` ends a read between batches of mini-sims, without a
-result: `info infer status stopped` (or `movetime`), then `bestmove none`.
+`stop` or `movetime` ends a read between batches of mini-sims, with the
+posterior from what was measured so far: `info infer status stopped` (or
+`movetime`) first, then the summary, the leaves and `bestmove none`.
 A position without a last move, or whose last move was a pass, a phony or
 a bingo, or with an empty bag, gets `info string error cannot-infer` and
 the reason, and no `bestmove`.

@@ -741,6 +741,7 @@ pub const Engine = struct {
         var plies: u32 = endgame.max_variant;
         var time_ms: u64 = 0;
         var top: usize = 1;
+        var stable: u32 = 0;
         var only: std.ArrayList([]const u8) = .empty;
         defer only.deinit(self.gpa);
         var also: std.ArrayList([]const u8) = .empty;
@@ -763,6 +764,10 @@ pub const Engine = struct {
                 // Deepens to the longest line until stopped.
             } else if (std.mem.eql(u8, key, "firstwin")) {
                 opts.first_win = true;
+            } else if (std.mem.eql(u8, key, "winout")) {
+                opts.win_out = true;
+            } else if (std.mem.eql(u8, key, "stable")) {
+                stable = try params.int(u32, 2, endgame.max_variant) orelse return fail(out, "bad-go", key);
             } else if (endgameFlag(key, &opts)) {
                 // An engine flag.
             } else if (!try params.ignore(key, out)) return fail(out, "bad-go", key);
@@ -791,6 +796,7 @@ pub const Engine = struct {
             .top = top,
             .given = given,
             .num_only = only.items.len,
+            .stable = stable,
         };
         given_owned = false;
         // With the bag empty the opponent holds what the player can't see.
@@ -1764,6 +1770,8 @@ const InferSearch = struct {
                 try out.print(" likelihood {d}\n", .{d.likelihood});
             }
         }
+        // Stopped short: the read from what was measured.
+        if (res.stopped) try out.print("info infer status {s}\n", .{if (s.timed_out) "movetime" else "stopped"});
         try Engine.writeInferSummary(res, out);
         var total: f64 = 0;
         for (res.leaves) |*l| total += l.weight;
@@ -1805,7 +1813,6 @@ const EndgameSearch = struct {
     computed: std.Io.Event = .unset,
     /// The first move of the last depth reported (null before the first).
     best: ?Move = null,
-    reported: bool = false,
     err: ?anyerror = null,
     /// How many of the best moves to solve, each in a solve of its own
     /// that leaves the ones found out; then the value of each move of
@@ -1814,6 +1821,10 @@ const EndgameSearch = struct {
     top: usize,
     given: []Move,
     num_only: usize,
+    /// Stop once the best move has been the same for this many depths in
+    /// a row (0: never); `same` counts them.
+    stable: u32,
+    same: u32 = 0,
     /// The lines found, best first, then the moves given.
     variations: std.ArrayList(Variation) = .empty,
 
@@ -1934,8 +1945,11 @@ const EndgameSearch = struct {
     fn write(s: *EndgameSearch, r: *const endgame.Result, out: *Writer) !void {
         var moves: [endgame.max_variant]Move = undefined;
         const n = try s.solver.lineMoves(&r.line, &moves);
-        s.best = if (n > 0) moves[0] else Move.pass();
-        s.reported = true;
+        const best = if (n > 0) moves[0] else Move.pass();
+        s.same = if (s.best != null and peg.sameMove(&s.best.?, &best)) s.same + 1 else 1;
+        s.best = best;
+        // The same best move depth after depth: settle for it.
+        if (s.stable > 0 and s.same >= s.stable) s.bg.stop.store(true, .monotonic);
         try out.print("info endgame depth {d} move ", .{r.depth});
         var first: Line = .{ .board = s.pos.board, .ld = s.dist };
         try first.write(&s.best.?, out);
@@ -2054,7 +2068,7 @@ const PegSearch = struct {
         s.solve_ms = s.elapsedMs();
         const res = &s.result.?;
         if (s.solver.opts.eventuality == null or res.plays.len == 0 or res.stopped) return;
-        s.explanation = s.solver.explain(&res.plays[0]) catch |err| {
+        s.explanation = s.solver.explain(&res.plays[0], &s.bg.stop) catch |err| {
             // Stopped while explaining: the results stand without it.
             if (err != error.Stopped) s.err = err;
             return;
@@ -2809,11 +2823,14 @@ test "go infer runs in the background: a read, stop and movetime" {
     try t.send("stop");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "readyok\n") != null);
-    try testing.expect(std.mem.endsWith(u8, t.out.written(), "info infer status stopped\nbestmove none\n"));
+    // Stopped short, the read is from what was measured.
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info infer status stopped\ninfo infer summary leaves ") != null);
+    try testing.expect(std.mem.endsWith(u8, t.out.written(), "bestmove none\n"));
     t.out.clearRetainingCapacity();
     try t.send("go infer movetime 100");
     t.engine.waitSearch();
-    try testing.expect(std.mem.endsWith(u8, t.out.written(), "info infer status movetime\nbestmove none\n"));
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info infer status movetime\ninfo infer summary leaves ") != null);
+    try testing.expect(std.mem.endsWith(u8, t.out.written(), "bestmove none\n"));
 
     // Nothing to read: refused.
     t.out.clearRetainingCapacity();

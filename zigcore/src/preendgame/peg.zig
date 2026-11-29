@@ -1426,8 +1426,11 @@ pub const Solver = struct {
     /// each of our turns with tiles in the bag, within the nested depth
     /// limit, the nested pre-endgame that chose our play, and the
     /// opponent's deciding reply to that play.
-    pub fn explain(self: *Solver, r: *const PlayResult) Error!Explanation {
+    pub fn explain(self: *Solver, r: *const PlayResult, stop: ?*const std.atomic.Value(bool)) Error!Explanation {
         if (self.opts.eventuality == null or r.outcomes.len != 1) return error.BadEventuality;
+        // solve's stop is cleared when it returns: this search has its own.
+        self.stop = stop;
+        defer self.stop = null;
         const gpa = self.gpa;
         const t = self.threads[0];
         const perm = &self.perms.items[0];
@@ -1855,7 +1858,7 @@ test "an eventuality explained: two in the bag" {
         var res = try s.solve(null, null);
         defer res.deinit(gpa);
         try testing.expectEqual(1, res.plays[0].outcomes.len);
-        var e = try s.explain(&res.plays[0]);
+        var e = try s.explain(&res.plays[0], null);
         defer e.deinit(gpa);
         try testing.expectEqual(res.plays[0].outcomes[0].outcome, e.outcome);
         // We drew the first tile; the opponent's rack is the rest.
@@ -1898,7 +1901,7 @@ test "an eventuality on four threads: the replies shared out" {
             defer s.deinit();
             var res = try s.solve(testing.io, null);
             defer res.deinit(gpa);
-            var e = try s.explain(&res.plays[0]);
+            var e = try s.explain(&res.plays[0], null);
             defer e.deinit(gpa);
             try testing.expectEqual(res.plays[0].outcomes[0].outcome, e.outcome);
             g.* = .{ .outcome = e.outcome, .replies = e.replies, .decisive = e.decisive };
@@ -1967,7 +1970,7 @@ fn manualExplain(store: *@import("../data/data.zig").Store, cgp: []const u8, pla
     defer s.deinit();
     var res = try s.solve(null, null);
     defer res.deinit(gpa);
-    return .{ .e = try s.explain(&res.plays[0]), .ld = p.dist };
+    return .{ .e = try s.explain(&res.plays[0], null), .ld = p.dist };
 }
 
 fn expectMove(ld: *const tiles.LetterDistribution, want: []const u8, got: ?Move) !void {

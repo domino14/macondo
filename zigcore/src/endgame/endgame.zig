@@ -295,6 +295,13 @@ pub const Options = struct {
     /// Clear the table (to `tt_bytes`) before solving; off when the
     /// caller has just done so (benchmarks time the solve alone).
     clear_tt: bool = true,
+    /// Before searching, play a move that goes out and wins, if there is
+    /// one (the one gaining the most): a sure win, which no search can
+    /// better but by spread. For bots that play to win, so that an obvious
+    /// winning bingo out is played at once rather than searched deeper and
+    /// deeper. Off by default: the value it reports is that move's, which
+    /// a search may beat.
+    win_out: bool = false,
     /// Threads to search with: the solver's own, and threads - 1 helpers
     /// on the solver's `io` (without one the solver searches alone).
     threads: usize = 1,
@@ -2480,6 +2487,16 @@ pub const Solver = struct {
         self.root_moves = try self.filterRoot(root);
         defer self.gpa.free(self.root_moves);
         if (self.root_moves.len == 0) return error.NoRootMoves;
+        if (self.opts.win_out) {
+            if (self.winningOut()) |m| {
+                var r: Result = .{ .value = @intCast(@as(i32, m.score) + 2 * self.racks[1 - self.on_turn].scoreOn(self.dist)), .line = .{}, .depth = 1, .nodes = 0 };
+                r.line.moves[0] = m;
+                r.line.len = 1;
+                r.line.searched = 1;
+                if (progress) |f| f(ctx, &r);
+                return r;
+            }
+        }
         self.arena.clearRetainingCapacity();
         try self.assignEstimates(self.root_moves, 0, ttable.invalid_move, key, true);
         if (self.opts.threads > 1 and self.io != null and plies >= 2) try self.startHelpers(plies);
@@ -2518,7 +2535,11 @@ pub const Solver = struct {
         var result = done.result;
         result.nodes = self.searchedNodes();
         if (result.depth > 0 and self.opts.complete_line) {
+            // The line's completion runs to the end whatever the stop flag
+            // says; the flag holds for the next solve.
+            const saved = self.stop;
             self.stop = null;
+            defer self.stop = saved;
             try self.completeLine(&result.line, result.depth, plies);
             result.nodes = self.searchedNodes();
         }
@@ -2685,6 +2706,24 @@ pub const Solver = struct {
 
     /// The moves of `line` as moves on the root position's board, for
     /// display: each is played to find the squares it plays through.
+    /// The root move that goes out and wins by the most, if any.
+    fn winningOut(self: *const Solver) ?SmallMove {
+        const on = self.on_turn;
+        const out_bonus = 2 * self.racks[1 - on].scoreOn(self.dist);
+        const spread = self.spreadFor(on);
+        var best: ?SmallMove = null;
+        var best_v: i32 = 0;
+        for (self.root_moves) |m| {
+            if (m.isPass() or m.tiles_played != self.racks[on].num_tiles) continue;
+            const v = @as(i32, m.score) + out_bonus;
+            if (spread + v > 0 and (best == null or v > best_v)) {
+                best = m;
+                best_v = v;
+            }
+        }
+        return best;
+    }
+
     /// The root moves to search: `root`, less root_skip's and, if root_only
     /// has any, only those (owned by the caller).
     fn filterRoot(self: *Solver, root: []const SmallMove) Error![]SmallMove {
