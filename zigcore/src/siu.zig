@@ -618,8 +618,6 @@ pub const Engine = struct {
                 time_ms = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "threads")) {
                 threads = try params.int(u32, 1, threads_max) orelse return fail(out, "bad-go", key);
-            } else if (std.mem.eql(u8, key, "infinite")) {
-                // A sim without a limit runs until stopped.
             } else if (std.mem.eql(u8, key, "useinference")) {
                 if (infer_budget == 0) infer_budget = (infer_mod.Options{}).budget;
             } else if (std.mem.eql(u8, key, "only")) {
@@ -728,7 +726,7 @@ pub const Engine = struct {
         self.zobrist = try .init(self.gpa, dim, @splat(0x5a));
     }
 
-    /// `go endgame [depth <n>] [movetime <ms>] [infinite] [firstwin] [...]`:
+    /// `go endgame [depth <n>] [movetime <ms>] [firstwin] [...]`:
     /// solves the endgame (the bag empty: the opponent holds whatever is
     /// unseen) on the `Threads` option's threads, in the background,
     /// deepening to `depth` plies (default: until the value is exact) or
@@ -760,8 +758,6 @@ pub const Engine = struct {
                 time_ms = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "threads")) {
                 opts.threads = try params.int(u32, 1, threads_max) orelse return fail(out, "bad-go", key);
-            } else if (std.mem.eql(u8, key, "infinite")) {
-                // Deepens to the longest line until stopped.
             } else if (std.mem.eql(u8, key, "firstwin")) {
                 opts.first_win = true;
             } else if (std.mem.eql(u8, key, "winout")) {
@@ -843,8 +839,6 @@ pub const Engine = struct {
                 opts.skip_loss = true;
             } else if (std.mem.eql(u8, key, "outcomes")) {
                 outcomes = true;
-            } else if (std.mem.eql(u8, key, "infinite")) {
-                // Runs until done or stopped.
             } else if (std.mem.eql(u8, key, "depth")) {
                 opts.plies = try params.int(u32, 1, endgame.max_variant) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "maxtilesleft")) {
@@ -1011,8 +1005,6 @@ pub const Engine = struct {
                 top = try params.int(usize, 1, std.math.maxInt(usize)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "movetime")) {
                 time_ms = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
-            } else if (std.mem.eql(u8, key, "infinite")) {
-                // A read ends when done, or at stop.
             } else if (std.mem.eql(u8, key, "threads")) {
                 opts.threads = try params.int(usize, 1, threads_max) orelse return fail(out, "bad-go", key);
             } else if (!try params.ignore(key, out)) return fail(out, "bad-go", key);
@@ -1272,7 +1264,7 @@ const Arity = enum { value, flag, moves };
 
 fn specParam(key: []const u8) ?Arity {
     const valued = [_][]const u8{ "depth", "iterations", "candidates", "top", "movetime", "stopcondition", "seed", "threads" };
-    const flags = [_][]const u8{ "firstwin", "useinference", "infinite" };
+    const flags = [_][]const u8{ "firstwin", "useinference" };
     for (valued) |v| if (std.mem.eql(u8, key, v)) return .value;
     for (flags) |f| if (std.mem.eql(u8, key, f)) return .flag;
     if (std.mem.eql(u8, key, "only") or std.mem.eql(u8, key, "also")) return .moves;
@@ -2605,7 +2597,7 @@ test "go endgame runs in the background: depth, movetime and stop" {
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "bestmove ") != null);
     t.out.clearRetainingCapacity();
-    try t.send("go endgame infinite noheur");
+    try t.send("go endgame noheur");
     try t.send("isready");
     try t.send("stop");
     t.engine.waitSearch();
