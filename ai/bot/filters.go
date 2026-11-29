@@ -1,7 +1,10 @@
 package bot
 
 import (
+	"fmt"
 	"math"
+	"strconv"
+	"strings"
 
 	"github.com/domino14/word-golib/kwg"
 	"github.com/domino14/word-golib/tilemapping"
@@ -141,7 +144,7 @@ func filter(cfg *config.Config, g *game.Game, rack *tilemapping.Rack, plays []*m
 	for _, play := range plays {
 		var err error
 		allowed := true
-		r := frand.Float64()
+		r := filterRoll()
 
 		if play.Action() == move.MoveTypePlay {
 			mws, err = g.Board().FormedWords(play)
@@ -176,6 +179,60 @@ func withFullLexiconTwos(cfg *config.Config, common lexicon.Lexicon, lexName str
 		return nil, err
 	}
 	return lexicon.NewHybrid(common, kwg.Lexicon{KWG: *gd}, 2)
+}
+
+// filterRoll is the roll for each move the filter looks at.
+var filterRoll = frand.Float64
+
+// SetFilterRolls replaces the filter's rolls, for a test that replays
+// another engine's, and returns a function that puts them back. Not safe
+// while bots are choosing moves.
+func SetFilterRolls(roll func() float64) (restore func()) {
+	prev := filterRoll
+	filterRoll = roll
+	return func() { filterRoll = prev }
+}
+
+// FilterMove is the move a filtering bot takes from plays (best first)
+// on g's turn, as its turn does after ranking every move: for a test that
+// gives it another engine's list.
+func FilterMove(cfg *config.Config, g *game.Game, plays []*move.Move, botType pb.BotRequest_BotCode) *move.Move {
+	return filter(cfg, g, g.RackFor(g.PlayerOnTurn()), plays, botType, g.LexiconName())
+}
+
+// EngineFilterOptions are the Zig engine's `go gen` options for a
+// filtering bot (zigcore/SIU.md): its findability chances and common-word
+// list, from BotConfigs, as filter applies them. ok is false for a bot
+// that doesn't filter.
+func EngineFilterOptions(botType pb.BotRequest_BotCode, lexName string) (opts string, ok bool, err error) {
+	bc, exists := BotConfigs[botType]
+	if !exists {
+		return "", false, nil
+	}
+	var parts []string
+	if bc.isCommonWord {
+		pld, err := tilemapping.ProbableLetterDistributionName(lexName)
+		if err != nil {
+			return "", false, err
+		}
+		switch pld {
+		case "english":
+			parts = append(parts, "commonwords ECWL")
+		case "german":
+			parts = append(parts, "commonwords CGL")
+		default:
+			return "", false, fmt.Errorf("no common word lexicon for letter distribution %s", pld)
+		}
+		if bc.allowFullLexiconTwos {
+			parts = append(parts, "twos 1")
+		}
+	}
+	if botType != pb.BotRequest_LEVEL4_COMMON_WORD_BOT &&
+		botType != pb.BotRequest_COMMON_WORD_PLUS_TWOS_BOT {
+		f := func(x float64) string { return strconv.FormatFloat(x, 'g', -1, 64) }
+		parts = append(parts, "filter "+f(bc.baseFindability)+" "+f(bc.longWordFindability)+" "+f(bc.parallelFindability))
+	}
+	return strings.Join(parts, " "), true, nil
 }
 
 func probableFindability(wordLen int, combos uint64) float64 {
