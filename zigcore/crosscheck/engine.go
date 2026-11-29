@@ -111,6 +111,12 @@ func (e *Engine) readLoop(r io.Reader) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
 	for sc.Scan() {
+		// Word maps said as they load (the engine's own tests check
+		// them) come at any command that loads a lexicon: not part of
+		// what the cross-checks compare.
+		if strings.HasPrefix(sc.Text(), "info string wordmap ") {
+			continue
+		}
 		e.lines <- sc.Text()
 	}
 	err := sc.Err()

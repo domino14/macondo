@@ -51,7 +51,9 @@ func autoPhase(unseen int) string {
 // TestAutoCrossCheck has the elite bot (Go's BestPlay, on one thread, with
 // inference in budget mode and the opponent's rack unknown) and the Zig
 // engine's go auto choose a move after a turn of a static game, at turns
-// of every phase. The sims and the pre-endgame must choose the same move;
+// of every phase. The sims and the pre-endgame must choose the same move
+// (or, in the pre-endgame, one it finds exactly as good: tied plays keep
+// each engine's generation order);
 // endgame moves, chosen by different searches (and the Zig engine plays a
 // move that goes out and wins at once), must be as good by an exact solve:
 // the same final spread, or both wins.
@@ -77,6 +79,9 @@ func TestAutoCrossCheck(t *testing.T) {
 		}
 		t.Run(bc.lexicon+"-"+bc.layout, func(t *testing.T) {
 			skipLargeBoardInShort(t, bc)
+			if testing.Short() && bc.lexicon != "NWL23" {
+				t.Skip("one lexicon in -short mode")
+			}
 			if _, err := os.Stat(filepath.Join(dataPath, "lexica", "gaddag", bc.lexicon+".kwg")); err != nil {
 				t.Skipf("no %s word graph", bc.lexicon)
 			}
@@ -91,9 +96,20 @@ func TestAutoCrossCheck(t *testing.T) {
 }
 
 // autoCasesFrom plays static games until it has n turns of each phase (as
-// seen by the player after the move), or 30 games.
+// seen by the player after the move), or 30 games. The 21x21 board has no
+// pre-endgame turns: on one thread Go's pre-endgame values every one of
+// thousands of plays there, for hours.
 func autoCasesFrom(t *testing.T, cfg *config.Config, bc boardCase, master uint64, n int) []inferCase {
 	t.Helper()
+	phases := []string{"early", "late", "peg", "endgame"}
+	switch {
+	case testing.Short():
+		// CI: the sims alone (Go's pre-endgame and endgame on one thread
+		// take minutes).
+		phases = []string{"early", "late"}
+	case bc.layout == board.SuperCrosswordGameLayout:
+		phases = []string{"early", "late", "endgame"}
+	}
 	rules, err := game.NewBasicGameRules(cfg, bc.lexicon, bc.layout, bc.dist, game.CrossScoreAndSet, game.VarClassic)
 	if err != nil {
 		t.Fatal(err)
@@ -101,7 +117,7 @@ func autoCasesFrom(t *testing.T, cfg *config.Config, bc boardCase, master uint64
 	players := []*pb.PlayerInfo{{Nickname: "p1", RealName: "p1"}, {Nickname: "p2", RealName: "p2"}}
 	got := map[string][]inferCase{}
 	full := func() bool {
-		for _, ph := range []string{"early", "late", "peg", "endgame"} {
+		for _, ph := range phases {
 			if len(got[ph]) < n {
 				return false
 			}
@@ -138,13 +154,13 @@ func autoCasesFrom(t *testing.T, cfg *config.Config, bc boardCase, master uint64
 			if ph == "early" && turn != 4 {
 				continue
 			}
-			if len(got[ph]) < n {
+			if len(got[ph]) < n && slices.Contains(phases, ph) {
 				got[ph] = append(got[ph], inferCase{before: before, m: m})
 			}
 		}
 	}
 	var out []inferCase
-	for _, ph := range []string{"early", "late", "peg", "endgame"} {
+	for _, ph := range phases {
 		out = append(out, got[ph]...)
 	}
 	return out
@@ -229,6 +245,16 @@ func compareAuto(t *testing.T, e *Engine, cfg *config.Config, c inferCase, seed 
 		t.Logf("%s: %s, both chose %s", after, phase, got)
 		return phase
 	}
+	// Plays the pre-endgame finds exactly as good (the same wins, draws,
+	// losses and spread) keep the order each engine generated them in.
+	if phase == "peg" {
+		if zr, ok := pegRecord(lines, got); ok {
+			if gr, ok := pegRecord(lines, want); ok && gr == zr {
+				t.Logf("%s: peg, Go chose %s, Zig %s: tied (%s)", after, want, got, zr)
+				return phase
+			}
+		}
+	}
 	if phase != "endgame" {
 		t.Fatalf("%s (%s): Go chose %s, Zig %s; Zig said:\n  %s", after, cmd, want, got, strings.Join(lines, "\n  "))
 	}
@@ -247,6 +273,18 @@ func compareAuto(t *testing.T, e *Engine, cfg *config.Config, c inferCase, seed 
 	}
 	t.Logf("%s: Go chose %s (%+d), Zig %s (%+d): both win", after, want, gv, got, zv)
 	return phase
+}
+
+// pegRecord is mv's result on its `info peg move` line: points, wins,
+// draws, losses and spread.
+func pegRecord(lines []string, mv string) (string, bool) {
+	for _, l := range lines {
+		f := strings.Fields(l)
+		if len(f) > 4 && f[0] == "info" && f[1] == "peg" && f[2] == "move" && f[3] == mv {
+			return strings.Join(f[4:], " "), true
+		}
+	}
+	return "", false
 }
 
 // endgameValue is the spread of the last `info endgame` line before

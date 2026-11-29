@@ -43,8 +43,17 @@ func TestWordSmogCrossCheck(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(dataPath, "lexica", "gaddag", bc.lexicon+".kad")); err != nil {
 				t.Skipf("no %s alpha DAWG", bc.lexicon)
 			}
+			// CI: one game, one lexicon, sims once (Go's WordSmog sims are
+			// slow).
+			games := *wordSmogGames
+			if testing.Short() {
+				if bc.lexicon != "NWL23" {
+					t.Skip("one lexicon in -short mode")
+				}
+				games = 1
+			}
 			positions := 0
-			for gi := range *wordSmogGames {
+			for gi := range games {
 				positions += crossCheckWordSmogGame(t, e, cfg, bc, uint64(gi))
 				if t.Failed() {
 					return
@@ -83,7 +92,7 @@ func crossCheckWordSmogGame(t *testing.T, e *Engine, cfg *config.Config, bc boar
 		compareMoves(t, e, cfg, cgpStr)
 		compareBest(t, e, cfg, cgpStr)
 		// Every few turns, sims: their rollouts play WordSmog's best moves.
-		if positions%4 == 1 {
+		if positions%4 == 1 && !(testing.Short() && positions > 1) {
 			compareSim(t, e, cfg, cgpStr, simCase{plies: 2, iters: 30, seed: seed + uint64(positions)})
 			compareSim(t, e, cfg, cgpStr, simCase{plies: 2, stop: 99, cap: 100, bestCap: 400, seed: seed + uint64(positions), threads: 4})
 		}
