@@ -51,7 +51,9 @@ debug commands the cross-checks use.
   phony leaves it as it was.
 - The opponent's known tiles (the CGP's opponent field) are dealt to them in
   sims, as Macondo's known opponent rack is; with the bag empty the
-  opponent holds whatever is unseen.
+  opponent holds whatever is unseen. A read of their last move takes them
+  to be tiles they kept (a phony's tiles, less those played since): see
+  Infer.
 - Moves are read in any of SIU's forms, and in Macondo's `exch.ABC`.
 
 ## Searches
@@ -125,6 +127,13 @@ and up to six rounds drawn from the posterior refine it (a leave of six
 tiles, after a one-tile play, is read value first). An exchange is read
 from leave values alone, with no mini-sims. `stop` or `movetime` ends a read
 between batches with the posterior from what was measured.
+
+Tiles known on the opponent's rack are in their leave for certain: they
+come out of the pool, and the read is over the rest of the leave alone,
+drawn from the tiles left as the tiles played are; every leave holds them
+(`known <n>` on the summary line), and the sim deals from that. The whole
+rack known (`cannot-infer rack-known`) leaves nothing to read, and more
+tiles known than were kept (`known-not-kept`) can't be.
 
 ### Endgame
 

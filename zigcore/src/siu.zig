@@ -1120,7 +1120,7 @@ pub const Engine = struct {
     }
 
     fn writeInferSummary(res: *const infer_mod.Result, out: *Writer) Writer.Error!void {
-        try out.print("info infer summary leaves {d} kept {d} tau {d} sims {d} measured {d} enumerated {d}\n", .{ res.leaves.len, res.rack_length, res.tau, res.sims, res.measured, @intFromBool(res.enumerated) });
+        try out.print("info infer summary leaves {d} kept {d} tau {d} sims {d} measured {d} enumerated {d} known {d}\n", .{ res.leaves.len, res.rack_length, res.tau, res.sims, res.measured, @intFromBool(res.enumerated), res.known });
     }
 
     /// Debug: the inference's mini-sim on the position: the top plays by
@@ -2974,6 +2974,19 @@ test "go infer: the bag is the tiles unseen less the opponent's rack, known or n
         taus[i] = bufs[i][0..tau.len];
     }
     try testing.expectEqualStrings(taus[0], taus[1]);
+    // The known tile is in the read's every leave.
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " known 1\n") != null);
+
+    // Nothing to read: the opponent's whole rack known, or more of it
+    // known than they kept.
+    for ([_][2][]const u8{ .{ "ACEEGOQ", "rack-known" }, .{ "EERR", "known-not-kept" } }) |c| {
+        t.out.clearRetainingCapacity();
+        var cmd: [400]u8 = undefined;
+        try t.send(try std.fmt.bufPrint(&cmd, "position cgp {s} AEILNRT/{s} 285/316 0 -lex NWL20 -lm 12B.JIVE 36", .{ board, c[0] }));
+        try t.send("go infer");
+        var want: [64]u8 = undefined;
+        try testing.expectEqualStrings(try std.fmt.bufPrint(&want, "info string error cannot-infer {s}\n", .{c[1]}), t.out.written());
+    }
 }
 
 test "go infer runs in the background: a read, stop and movetime" {

@@ -102,8 +102,8 @@ const data = @import("../data/data.zig");
 const position_mod = @import("../board/position.zig");
 
 /// Reads data files under the data-path build option, for a data.Store.
-fn loadForStore(_: *anyopaque, gpa: std.mem.Allocator, data_path: []const u8, rel: []const u8) data.LoadError![]align(4) u8 {
-    const path = std.fs.path.join(gpa, &.{ data_path, rel }) catch return error.OutOfMemory;
+fn loadForStore(_: *anyopaque, gpa: std.mem.Allocator, dir: []const u8, rel: []const u8) data.LoadError![]align(4) u8 {
+    const path = std.fs.path.join(gpa, &.{ dir, rel }) catch return error.OutOfMemory;
     defer gpa.free(path);
     return std.Io.Dir.cwd().readFileAllocOptions(testing.io, path, gpa, .unlimited, .of(u32), null) catch |err| switch (err) {
         error.FileNotFound => error.FileNotFound,
@@ -113,6 +113,9 @@ fn loadForStore(_: *anyopaque, gpa: std.mem.Allocator, data_path: []const u8, re
 }
 
 pub const file_source: data.Source = .{ .ctx = undefined, .loadFn = loadForStore };
+
+/// Where the tests' data files are.
+pub const data_path = build_options.data_path;
 
 /// A data store reading the real data files, for tests.
 pub fn store() data.Store {

@@ -9,6 +9,12 @@
 //! rounds of measurement drawn from that posterior refine it. An exchange
 //! is read from the leave values alone.
 //!
+//! Tiles known to be on the opponent's rack (the position's opponent
+//! field: a phony's tiles they still hold, say) are in their leave for
+//! certain: they come out of the pool, the read is over the rest of the
+//! leave alone (drawn from what is left, as the tiles played are), and
+//! every leave holds them. The mini-sims deal them with the rest.
+//!
 //! The leaves are dealt as Go's single-threaded rangefinder deals them
 //! (the same game copy, the same random source), in batches whose
 //! mini-sims run on as many threads as there are, and are recorded in the
@@ -44,6 +50,11 @@ pub const Error = error{
     MoveNotSupported,
     /// A bingo leaves nothing to infer.
     NoInformation,
+    /// The opponent's whole rack is known: nothing to infer.
+    RackKnown,
+    /// More tiles are known on the opponent's rack than they kept: the
+    /// known tiles must be ones they kept.
+    KnownNotKept,
     /// Options.stop was set (infer itself returns what was measured, with
     /// Result.stopped).
     Stopped,
@@ -110,6 +121,8 @@ pub const Result = struct {
     enumerated: bool,
     /// Stopped (Options.stop) before the budget was spent.
     stopped: bool = false,
+    /// Tiles known to be in the leave.
+    known: usize = 0,
 
     pub fn deinit(self: *Result, gpa: Allocator) void {
         gpa.free(self.leaves);
@@ -129,6 +142,10 @@ pub fn check(p: *const Position) Error!void {
     if (liveBag(p) == 0) return error.BagEmpty;
     if (lm.phony or lm.move.kind == .pass) return error.MoveNotSupported;
     if (lm.move.tiles_played == rack_size) return error.NoInformation;
+    const known = p.racks[1].num_tiles;
+    if (known >= rack_size) return error.RackKnown;
+    const used = if (lm.move.kind == .exchange) lm.move.len else lm.move.tiles_played;
+    if (known > rack_size - used) return error.KnownNotKept;
 }
 
 /// The tiles in the bag: those the player on turn can't see, less the
@@ -605,7 +622,14 @@ const Finder = struct {
     /// The tiles the opponent played (blanks as blanks), sorted.
     played: [rack_size]MachineLetter = undefined,
     n_played: usize = 0,
+    /// Tiles kept, and those of them not known.
     k: usize,
+    free_k: usize = 0,
+    /// The tiles known to be in the leave, sorted.
+    known: [rack_size]MachineLetter = undefined,
+    n_known: usize = 0,
+    /// The pool the unknown part of the leave comes from: the tiles unseen
+    /// before the move, less those played and those known.
     bag_map: [max_alpha]u8 = @splat(0),
     alpha: usize,
     tau: f64,
@@ -676,6 +700,14 @@ const Finder = struct {
             _ = g.setRandomRack(0, &.{}, &extra) catch unreachable;
         }
         self.k = rack_size - self.n_played;
+        // The tiles known to be in the leave (check: no more than it holds).
+        self.n_known = p.racks[1].tiles(&self.known);
+        std.mem.sort(MachineLetter, self.known[0..self.n_known], {}, std.sort.asc(MachineLetter));
+        for (self.known[0..self.n_known]) |ml| {
+            if (self.bag_map[ml] == 0) return error.KnownNotKept;
+            self.bag_map[ml] -= 1;
+        }
+        self.free_k = self.k - self.n_known;
         // Each thread's copy draws from the seed afresh (SeedBag).
         g.rng = .init(self.seed);
         self.dealer = g;
@@ -710,6 +742,7 @@ const Finder = struct {
             .leaves = leaves,
             .draws = draws,
             .rack_length = self.k,
+            .known = self.n_known,
             .tau = self.tau,
             .sims = self.sims,
             .measured = self.imputed.measured_leaves,
@@ -721,8 +754,19 @@ const Finder = struct {
     fn run(self: *Finder) Error!void {
         if (self.is_exchange) return self.exchangeByValue();
         if (self.k == 0) return;
+        if (self.free_k == 0) {
+            // The whole leave is known.
+            const out = try self.gpa.alloc(Leave, 1);
+            out[0] = self.withKnown(&.{});
+            out[0].weight = 1;
+            self.gpa.free(self.leaves);
+            self.leaves = out;
+            self.complete = true;
+            self.enumerated = true;
+            return;
+        }
         const limit: u64 = if (self.opts.max_enumerated > 0) self.opts.max_enumerated else if (self.budget > 0) self.budget else default_max_enumerated;
-        if (countMultisets(&self.bag_map, self.alpha, self.k) <= limit) return self.inferEnumerated();
+        if (countMultisets(&self.bag_map, self.alpha, self.free_k) <= limit) return self.inferEnumerated();
         try self.initImputation();
         // Round 0: leaves drawn from the prior.
         const jobs = try self.gpa.alloc(Job, batch_size);
@@ -731,11 +775,14 @@ const Finder = struct {
         while (left > 0) {
             const batch = jobs[0..@min(left, batch_size)];
             for (batch) |*j| {
+                // The tiles played and those known, the rest of the rack
+                // drawn.
+                var dealt: [rack_size]MachineLetter = undefined;
+                @memcpy(dealt[0..self.n_played], self.played[0..self.n_played]);
+                @memcpy(dealt[self.n_played..][0..self.n_known], self.known[0..self.n_known]);
                 var extra: [rack_size]MachineLetter = undefined;
-                const n = self.dealer.setRandomRack(0, self.played[0..self.n_played], &extra) catch unreachable;
-                std.mem.sort(MachineLetter, extra[0..n], {}, std.sort.asc(MachineLetter));
-                j.* = .{ .game = self.dealer, .leave = .{ .len = @intCast(n) } };
-                @memcpy(j.leave.tiles[0..n], extra[0..n]);
+                const n = self.dealer.setRandomRack(0, dealt[0 .. self.n_played + self.n_known], &extra) catch unreachable;
+                j.* = .{ .game = self.dealer, .leave = self.withKnown(extra[0..n]) };
             }
             try self.measureAll(batch);
             for (batch) |*j| try self.recordSample(j.leave.slice(), j.likelihood, 1);
@@ -743,6 +790,15 @@ const Finder = struct {
         }
         try self.finalize();
         try self.refineRounds();
+    }
+
+    /// The leave of the known tiles and `rest`, sorted.
+    fn withKnown(self: *const Finder, rest: []const MachineLetter) Leave {
+        var l: Leave = .{ .len = @intCast(self.n_known + rest.len) };
+        @memcpy(l.tiles[0..self.n_known], self.known[0..self.n_known]);
+        @memcpy(l.tiles[self.n_known..][0..rest.len], rest);
+        std.mem.sort(MachineLetter, l.tiles[0..l.len], {}, std.sort.asc(MachineLetter));
+        return l;
     }
 
     fn stage0Budget(self: *const Finder) u32 {
@@ -860,8 +916,9 @@ const Finder = struct {
         self.enumerated = true;
         var list: std.ArrayList(EnumLeaf) = .empty;
         defer list.deinit(gpa);
-        try enumerateLeaves(gpa, &self.bag_map, self.alpha, self.k, &list);
+        try enumerateLeaves(gpa, &self.bag_map, self.alpha, self.free_k, &list);
         if (list.items.len == 0) return;
+        for (list.items) |*l| l.leave = self.withKnown(l.leave.slice());
         var leaves = list.items;
         gosort.slice(EnumLeaf, leaves, {}, struct {
             fn higher(_: void, a: EnumLeaf, b: EnumLeaf) bool {
@@ -1013,8 +1070,8 @@ const Finder = struct {
         var n_total: usize = 0;
         for (self.bag_map[0..self.alpha]) |c| n_total += c;
         var res: Imputed = .{ .model = mod, .log_calib = log_calib };
-        if (self.k == 0 or n_total < self.k) return res;
-        const log_choose_nk = logBinomial(n_total, self.k);
+        if (self.free_k == 0 or n_total < self.free_k) return res;
+        const log_choose_nk = logBinomial(n_total, self.free_k);
 
         const Scored = struct { leave: Leave, log_w: f64, measured: bool };
         var scored: std.ArrayList(Scored) = .empty;
@@ -1025,8 +1082,12 @@ const Finder = struct {
             log_calib: f64,
             log_choose_nk: f64,
             out: *std.ArrayList(Scored),
-            fn visit(v: *const @This(), buf: []const MachineLetter, log_num: f64) Allocator.Error!void {
+            fn visit(v: *const @This(), rest: []const MachineLetter, log_num: f64) Allocator.Error!void {
+                // The prior is the unknown part's; the leave holds the
+                // known tiles too.
                 const log_prior = log_num - v.log_choose_nk;
+                const full = v.f.withKnown(rest);
+                const buf = full.slice();
                 var log_w: f64 = undefined;
                 var is_measured = false;
                 if (v.f.measured.getPtr(Key.of(buf))) |ml| {
@@ -1045,7 +1106,7 @@ const Finder = struct {
         };
         const vis: Visitor = .{ .f = self, .mod = &res.model.?, .log_calib = log_calib, .log_choose_nk = log_choose_nk, .out = &scored };
         var buf: [rack_size]MachineLetter = undefined;
-        try self.recurseLeaves(&vis, &buf, 0, 0, self.k, 0);
+        try self.recurseLeaves(&vis, &buf, 0, 0, self.free_k, 0);
 
         var max_log_w = -std.math.inf(f64);
         for (scored.items) |s| {
@@ -1267,8 +1328,11 @@ const Finder = struct {
         const gpa = self.gpa;
         var list: std.ArrayList(EnumLeaf) = .empty;
         defer list.deinit(gpa);
-        try enumerateLeaves(gpa, &self.bag_map, self.alpha, self.k, &list);
+        if (self.free_k == 0) {
+            try list.append(gpa, .{ .leave = .{}, .prior = 1 });
+        } else try enumerateLeaves(gpa, &self.bag_map, self.alpha, self.free_k, &list);
         if (list.items.len == 0) return;
+        for (list.items) |*l| l.leave = self.withKnown(l.leave.slice());
         const values = try gpa.alloc(f64, list.items.len);
         defer gpa.free(values);
         var vmax = -std.math.inf(f64);
@@ -1485,4 +1549,119 @@ test "tau schedule and priors" {
     try std.testing.expectApproxEqAbs(1.0 / 3.0, aa, 1e-12);
     try std.testing.expectApproxEqAbs(2.0 / 3.0, ab, 1e-12);
     try std.testing.expectEqual(2, countMultisets(&bm, 3, 2));
+}
+
+/// A late position: JIVE was the opponent's last move, keeping three tiles;
+/// 13 tiles in the bag. `opp` is what is known of their rack, `lm` the
+/// last move.
+fn knownTilesPosition(store: *@import("../data/data.zig").Store, comptime opp: []const u8, comptime lm: []const u8) !Position {
+    const testdata = @import("../testing/testdata.zig");
+    return testdata.position(store, "15/14R/2P11E/2FA2HOLING2C/2UN6AI1PO/2IT4DEBT1OM/3I2ADOS3OM/3R1FLAX2NIDI/3EWE1HYENA2T/3DAW3SOYUZ1/4G8O1/1JIVE6SNUB/12UKE/13S1/15 AEILNRT/" ++ opp ++ " 285/316 0 -lex NWL20 -lm " ++ lm);
+}
+
+fn letterOf(p: *const Position, text: []const u8) MachineLetter {
+    var out: [1]MachineLetter = undefined;
+    _ = p.dist.toMachineLetters(text, &out) catch unreachable;
+    return out[0];
+}
+
+fn holds(leave: []const MachineLetter, want: []const MachineLetter) bool {
+    var counts: [max_alpha]i32 = @splat(0);
+    for (leave) |ml| counts[ml] += 1;
+    for (want) |ml| counts[ml] -= 1;
+    for (counts) |c| {
+        if (c < 0) return false;
+    }
+    return true;
+}
+
+test "known tiles are in every leave, the rest of it read from what is left" {
+    const testdata = @import("../testing/testdata.zig");
+    const gpa = std.testing.allocator;
+    var store = testdata.store();
+    defer store.deinit();
+    // They kept an E for certain: a phony's tile they didn't play.
+    const p = try knownTilesPosition(&store, "E", "12B.JIVE 36");
+    const wt = try store.winTable(testdata.data_path);
+    var res = try infer(gpa, null, &p, game_mod.deriveSeed(1, 0), 1, wt, .{ .budget = 400, .max_rounds = 0, .sim_iters = 20 });
+    defer res.deinit(gpa);
+    try std.testing.expectEqual(3, res.rack_length);
+    try std.testing.expectEqual(1, res.known);
+    try std.testing.expect(res.enumerated);
+    const e = letterOf(&p, "E");
+    for (res.leaves) |*l| {
+        try std.testing.expectEqual(3, l.len);
+        try std.testing.expect(holds(l.slice(), &.{e}));
+    }
+    // Every leave measured (no rounds after): its weight is the prior of
+    // its unknown two tiles, drawn from the tiles unseen less the E, times
+    // the likelihood its mini-sim measured, relative to the heaviest.
+    var pool = p.unseenRack(0);
+    pool.counts[e] -= 1;
+    var bm: [max_alpha]u8 = @splat(0);
+    for (0..p.dist.size) |i| bm[i] = pool.counts[i];
+    var expect_w: std.ArrayList(f64) = .empty;
+    defer expect_w.deinit(gpa);
+    var max_w: f64 = 0;
+    for (res.leaves) |*l| {
+        var rest: [rack_size]MachineLetter = undefined;
+        var n: usize = 0;
+        var dropped = false;
+        for (l.slice()) |ml| {
+            if (ml == e and !dropped) {
+                dropped = true;
+                continue;
+            }
+            rest[n] = ml;
+            n += 1;
+        }
+        var lik: ?f64 = null;
+        for (res.draws) |*d| {
+            if (std.mem.eql(MachineLetter, d.leave.slice(), l.slice())) lik = d.likelihood;
+        }
+        const w = combinatorialPrior(rest[0..n], bm[0..p.dist.size]) * lik.?;
+        try expect_w.append(gpa, w);
+        max_w = @max(max_w, w);
+    }
+    for (res.leaves, expect_w.items) |*l, w| try std.testing.expectApproxEqRel(w / max_w, l.weight, 1e-9);
+    // The leaves are those of two tiles from the pool (a few too unlikely
+    // to keep dropped), with the E.
+    try std.testing.expect(res.leaves.len <= countMultisets(&bm, p.dist.size, 2));
+    try std.testing.expect(res.leaves.len > 20);
+}
+
+test "known tiles: a leave known whole, an exchange, and what can't be read" {
+    const testdata = @import("../testing/testdata.zig");
+    const gpa = std.testing.allocator;
+    var store = testdata.store();
+    defer store.deinit();
+    const wt = try store.winTable(testdata.data_path);
+    const seed = game_mod.deriveSeed(1, 0);
+
+    // All three tiles kept are known: one leave, no mini-sims.
+    {
+        const p = try knownTilesPosition(&store, "EER", "12B.JIVE 36");
+        var res = try infer(gpa, null, &p, seed, 1, wt, .{ .budget = 50 });
+        defer res.deinit(gpa);
+        try std.testing.expectEqual(1, res.leaves.len);
+        try std.testing.expectEqual(1, res.leaves[0].weight);
+        try std.testing.expectEqual(0, res.sims);
+        try std.testing.expectEqualSlices(MachineLetter, &.{ letterOf(&p, "E"), letterOf(&p, "E"), letterOf(&p, "R") }, res.leaves[0].slice());
+    }
+    // An exchange of three, two kept tiles known: every four-tile leave
+    // holds them.
+    {
+        const p = try knownTilesPosition(&store, "QV", "ex.3");
+        var res = try infer(gpa, null, &p, seed, 1, wt, .{});
+        defer res.deinit(gpa);
+        try std.testing.expectEqual(4, res.rack_length);
+        try std.testing.expect(res.leaves.len > 0);
+        for (res.leaves) |*l| {
+            try std.testing.expectEqual(4, l.len);
+            try std.testing.expect(holds(l.slice(), &.{ letterOf(&p, "Q"), letterOf(&p, "V") }));
+        }
+    }
+    // The whole rack known, or more tiles known than were kept.
+    try std.testing.expectError(error.RackKnown, check(&try knownTilesPosition(&store, "ACEEGOQ", "12B.JIVE 36")));
+    try std.testing.expectError(error.KnownNotKept, check(&try knownTilesPosition(&store, "EERR", "12B.JIVE 36")));
 }
