@@ -723,16 +723,27 @@ func (r *RangeFinder) SimCount() uint64 { return r.simCount.Load() }
 // InferElapsed returns the wall-clock duration of the last Infer call.
 func (r *RangeFinder) InferElapsed() time.Duration { return r.inferElapsed }
 
+// liveBag is how many tiles are in the bag: the tiles the player on turn
+// can't see, less the seven the opponent holds while the bag has any. The
+// game's own bag count holds more when it knows only part of the
+// opponent's rack (the tiles of a phony): the rest of their rack is in it.
+func (r *RangeFinder) liveBag() int {
+	g := r.origGame
+	unseen := g.Bag().TilesRemaining() + int(g.RackFor(g.NextPlayer()).NumTiles())
+	return max(0, unseen-game.RackTileLimit)
+}
+
 func (r *RangeFinder) PrepareFinder(myRack []tilemapping.MachineLetter) error {
 	r.inference = NewInference()
 	evts := r.origGame.History().Events[:r.origGame.Turn()]
 	if len(evts) == 0 {
 		return ErrNoEvents
 	}
-	if r.origGame.Bag().TilesRemaining() == 0 {
+	liveBag := r.liveBag()
+	if liveBag == 0 {
 		return ErrBagEmpty
 	}
-	r.scheduleTau(r.origGame.Bag().TilesRemaining())
+	r.scheduleTau(liveBag)
 	r.tuning.valueOf = r.leaveValueFunc()
 
 	oppEvtIdx := len(evts) - 1
@@ -817,7 +828,7 @@ func (r *RangeFinder) PrepareFinder(myRack []tilemapping.MachineLetter) error {
 	r.inference.RackLength = game.RackTileLimit - len(r.lastOppMoveRackTiles)
 	r.oneTileScale = 1
 	if r.inference.RackLength == game.RackTileLimit-1 && !r.isExchange() &&
-		r.origGame.Bag().TilesRemaining() >= oneTileTauMinBag {
+		liveBag >= oneTileTauMinBag {
 		r.oneTileScale = oneTileTauScale
 	}
 	log.Info().Int("inference-rack-length", r.inference.RackLength).Msg("preparing inference")

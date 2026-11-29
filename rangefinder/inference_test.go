@@ -566,6 +566,53 @@ func TestOneTileTauScale(t *testing.T) {
 	is.Equal(rf.Tau(), tauFittedForBag(bag))
 }
 
+// A read takes the bag's size from the tiles unseen, not from the game's bag:
+// with only part of the opponent's rack known (a phony's tiles), the game
+// keeps the rest of their rack in its bag, which used to pick the temperature
+// for a fuller bag.
+func TestTauFromLiveBagWithPartialOppRack(t *testing.T) {
+	is := is.New(t)
+	lex := "NWL18"
+	players := []*macondo.PlayerInfo{
+		{Nickname: "Joel", RealName: "Joel"},
+		{Nickname: "Nigel", RealName: "Nigel"},
+	}
+	rules, err := game.NewBasicGameRules(DefaultConfig, lex, board.CrosswordGameLayout, "English", game.CrossScoreAndSet, game.VarClassic)
+	is.NoErr(err)
+	g, err := game.NewGame(rules, players)
+	is.NoErr(err)
+	g.StartGame()
+	g.SetPlayerOnTurn(0)
+	g.SetRackFor(0, tilemapping.RackFromString("AEINRST", g.Alphabet()))
+	m, err := g.CreateAndScorePlacementMove("8D", "STAINER", "AEINRST", false)
+	is.NoErr(err)
+	is.NoErr(g.PlayMove(m, true, 0))
+	g.SetRackFor(1, tilemapping.RackFromString("ADEILRS", g.Alphabet()))
+	m, err = g.CreateAndScorePlacementMove("8D", ".......S", "ADEILRS", false)
+	is.NoErr(err)
+	is.NoErr(g.PlayMove(m, true, 0))
+
+	bag := g.Bag().TilesRemaining()
+	// The temperature differs between the true bag and the bag with five of
+	// the opponent's tiles in it, so the test tells them apart.
+	is.True(tauFittedForBag(bag) != tauFittedForBag(bag+5))
+	read := func() float64 {
+		rf := &RangeFinder{}
+		rf.Init(g, defaultSimCalculators(lex), DefaultConfig)
+		is.NoErr(rf.PrepareFinder(g.RackFor(g.PlayerOnTurn()).TilesOn()))
+		return rf.Tau()
+	}
+	full := read()
+	is.Equal(full, oneTileTauScale*tauFittedForBag(bag))
+	// Two of the opponent's tiles known, the other five back in the bag.
+	opp := g.NextPlayer()
+	known := tilemapping.RackFromString(g.RackFor(opp).String()[:2], g.Alphabet())
+	g.ThrowRacksInFor(opp)
+	is.NoErr(g.SetRackForOnly(opp, known))
+	is.Equal(g.Bag().TilesRemaining(), bag+5)
+	is.Equal(read(), full)
+}
+
 // Read by value, an exchange gets a complete posterior over kept leaves with
 // no sims, and a strong kept leave is lifted above its prior while a weak one
 // falls below.
