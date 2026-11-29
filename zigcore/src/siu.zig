@@ -2951,6 +2951,31 @@ test "go auto: the elite bot's search for the position" {
     try testing.expectEqualStrings("info string error bad-move rack.ZEINRST\n", t.out.written());
 }
 
+test "go infer: the bag is the tiles unseen less the opponent's rack, known or not" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // The temperature follows the bag (13 tiles here), and one tile known
+    // on the opponent's rack doesn't put the other six in it.
+    const board = "15/14R/2P11E/2FA2HOLING2C/2UN6AI1PO/2IT4DEBT1OM/3I2ADOS3OM/3R1FLAX2NIDI/3EWE1HYENA2T/3DAW3SOYUZ1/4G8O1/1JIVE6SNUB/12UKE/13S1/15";
+    var taus: [2][]const u8 = undefined;
+    var bufs: [2][64]u8 = undefined;
+    for ([_][]const u8{ "", "E" }, 0..) |opp, i| {
+        t.out.clearRetainingCapacity();
+        var cmd: [400]u8 = undefined;
+        try t.send(try std.fmt.bufPrint(&cmd, "position cgp {s} AEILNRT/{s} 285/316 0 -lex NWL20 -lm 12B.JIVE 36", .{ board, opp }));
+        if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+        try t.send("go infer budget 1 taucap 0");
+        t.engine.waitSearch();
+        const out = t.out.written();
+        const at = std.mem.indexOf(u8, out, " tau ") orelse return error.TestUnexpectedResult;
+        const tau = std.mem.sliceTo(out[at + 5 ..], ' ');
+        @memcpy(bufs[i][0..tau.len], tau);
+        taus[i] = bufs[i][0..tau.len];
+    }
+    try testing.expectEqualStrings(taus[0], taus[1]);
+}
+
 test "go infer runs in the background: a read, stop and movetime" {
     var t: TestEngine = undefined;
     try t.init();

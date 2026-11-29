@@ -126,11 +126,16 @@ pub const Result = struct {
 /// something about the rack, and tiles in the bag.
 pub fn check(p: *const Position) Error!void {
     const lm = p.last_move orelse return error.NoLastMove;
-    const unseen = p.unseenBy(0);
-    const live_bag = if (p.racks[1].num_tiles > 0) unseen - @as(i32, p.racks[1].num_tiles) else @max(0, unseen - rack_size);
-    if (live_bag <= 0) return error.BagEmpty;
+    if (liveBag(p) == 0) return error.BagEmpty;
     if (lm.phony or lm.move.kind == .pass) return error.MoveNotSupported;
     if (lm.move.tiles_played == rack_size) return error.NoInformation;
+}
+
+/// The tiles in the bag: those the player on turn can't see, less the
+/// seven the opponent holds while the bag has any (whatever of their rack
+/// is known).
+fn liveBag(p: *const Position) i32 {
+    return @max(0, p.unseenBy(0) - rack_size);
 }
 
 pub fn infer(gpa: Allocator, io: ?std.Io, p: *const Position, live_seed: [32]u8, live_turn: u64, win_table: *const sim_mod.WinTable, opts: Options) Error!Result {
@@ -622,8 +627,7 @@ const Finder = struct {
     fn init(self: *Finder, gpa: Allocator, p: *const Position, live_seed: [32]u8, live_turn: u64, win_table: *const sim_mod.WinTable, opts: Options) Error!void {
         try check(p);
         const lm = p.last_move.?;
-        const unseen = p.unseenBy(0);
-        const live_bag = if (p.racks[1].num_tiles > 0) unseen - @as(i32, p.racks[1].num_tiles) else @max(0, unseen - rack_size);
+        const live_bag = liveBag(p);
         const before = p.beforeLastMove().?;
         var target = lm.move;
         target.score = lm.score;
