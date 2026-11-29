@@ -308,10 +308,25 @@ as they land.
         word formed, long words weighted by how likely their tiles are;
         exchanges a base-chance roll), rolled from the engine's seed. Go
         maps each bot code to those numbers.
-      - **Shell and bot server.** The shell's searches and bot turns go to
-        a persistent engine session (`siuengine`); Lua scripts keep working
-        through the shell's commands. The bot server plays through the
-        engine as the Lambda does.
+      - **Shell.** The shell's searches and bot turns go to a persistent
+        engine session (`siuengine`); Lua scripts keep working through the
+        shell's commands.
+      - **The NATS bot server** (`bot/`, `cmd/bot`; the macondo-bot
+        deployment of liwords). It plays the static bots: HastyBot and
+        the filtering levels, classic and WordSmog. Each request's move
+        comes from one engine session kept open across requests (`go gen`
+        with the bot's filter options); simming bots still go to the
+        Lambda. Static moves need nothing but the word graphs: the
+        session is started with no word maps and no rack tables, so it
+        reads only the lexicons' `.kwg` (and `.kad` for WordSmog) and
+        leaves, and stays small and quick to start. Go keeps the rest:
+        parsing the request, challenging a phony last play, and building
+        the reply. The evaluation requests (each of a player's moves
+        against the best by equity: equity lost, missed bingos, star plays)
+        come from the engine's move lists, the played move scored with
+        `also`. Check: the bot server's tests pass on the engine, and its
+        moves match Go's for the same requests (HastyBot exactly; filter
+        bots given the same rolls).
       - **Challenge rules** (single, double, void, five-point): Go keeps
         refereeing the game; the engine is told what changes its values.
       Check: autoplay games identical to the engine's own static games
