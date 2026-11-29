@@ -419,8 +419,12 @@ pub const Sim = struct {
     /// the bag.
     known_opp: [game_mod.rack_tile_limit]MachineLetter = undefined,
     known_opp_len: usize = 0,
-    /// Keeps a progress report and a plain run's last merge apart.
+    /// Keeps a progress report and a plain run's last merge apart, and
+    /// guards bai_runner and plain_running.
     stats_mutex: std.Io.Mutex = .init,
+    /// A plain run is in progress: the plays' statistics are the workers',
+    /// merged when read.
+    plain_running: bool = false,
     bai_stop: ?*const std.atomic.Value(bool) = null,
     /// Set (setEndgameLeaves) when the rollouts search their endgames.
     leaves: ?EndgameLeaves = null,
@@ -609,18 +613,25 @@ pub const Sim = struct {
     pub fn run(self: *Sim, io: std.Io, opts: RunOptions) Allocator.Error!void {
         self.claimed.store(self.iterations, .monotonic);
         self.finished.store(self.iterations, .monotonic);
-        var err: ?Allocator.Error = null;
+        self.stats_mutex.lockUncancelable(io);
+        self.plain_running = true;
+        self.stats_mutex.unlock(io);
+        // Set by the first worker to run out of memory; the others stop.
+        var failed: std.atomic.Value(bool) = .init(false);
         if (self.workers.len == 1) {
-            self.workers[0].loop(io, opts, &err);
+            self.workers[0].loop(io, opts, &failed);
         } else {
             var group: std.Io.Group = .init;
-            for (self.workers[1..]) |*w| group.concurrent(io, Worker.loop, .{ w, io, opts, &err }) catch break;
-            self.workers[0].loop(io, opts, &err);
+            for (self.workers[1..]) |*w| group.concurrent(io, Worker.loop, .{ w, io, opts, &failed }) catch break;
+            self.workers[0].loop(io, opts, &failed);
             group.await(io) catch {};
         }
         self.iterations = self.finished.load(.monotonic);
-        self.collect(io);
-        if (err) |e| return e;
+        self.stats_mutex.lockUncancelable(io);
+        self.collectLocked(io);
+        self.plain_running = false;
+        self.stats_mutex.unlock(io);
+        if (failed.load(.monotonic)) return error.OutOfMemory;
     }
 
     /// Makes the plays' statistics those of every worker merged. With
@@ -629,6 +640,13 @@ pub const Sim = struct {
     pub fn collect(self: *Sim, io: ?std.Io) void {
         if (io) |i| self.stats_mutex.lockUncancelable(i);
         defer if (io) |i| self.stats_mutex.unlock(i);
+        self.collectLocked(io);
+    }
+
+    /// collect, stats_mutex held (with `io`, the workers' locks are taken
+    /// as each is read). Only for plain runs: a best-arm run keeps its
+    /// statistics on the plays, which this would wipe.
+    fn collectLocked(self: *Sim, io: ?std.Io) void {
         for (self.plays) |*p| p.stats.reset();
         for (self.workers) |*w| {
             if (io) |i| w.mutex.lockUncancelable(i);
@@ -665,6 +683,10 @@ pub const Sim = struct {
     /// the sim runs.
     pub fn progress(self: *Sim, io: std.Io, order: []*const Play, snaps: []Snapshot) Progress {
         var res: Progress = .{ .rollouts = 0, .best = null, .win = 0, .equity = 0 };
+        // Under stats_mutex, which keeps the runner from going away and a
+        // plain run's last merge apart from this one.
+        self.stats_mutex.lockUncancelable(io);
+        defer self.stats_mutex.unlock(io);
         if (self.bai_runner) |r| {
             // The plays' statistics change at folds, under the runner's
             // lock.
@@ -673,9 +695,9 @@ pub const Sim = struct {
             res.rollouts = r.total;
             self.fillProgress(&res, order, snaps);
         } else {
-            self.collect(io);
-            self.stats_mutex.lockUncancelable(io);
-            defer self.stats_mutex.unlock(io);
+            // The workers' statistics merged during a plain run; otherwise
+            // (before a run, or after one) the plays' are as they stand.
+            if (self.plain_running) self.collectLocked(io);
             for (self.plays) |*p| res.rollouts += p.stats.win.n;
             self.fillProgress(&res, order, snaps);
         }
@@ -699,8 +721,16 @@ pub const Sim = struct {
     pub fn runBai(self: *Sim, io: std.Io, opts: BaiOptions) !bai.Result {
         var runner = try bai.Runner(Sample).init(self.gpa, self.plays.len);
         defer runner.deinit();
+        // Set and cleared under stats_mutex, which a progress report holds
+        // while it reads the runner: cleared before the runner goes away.
+        self.stats_mutex.lockUncancelable(io);
         self.bai_runner = &runner;
-        defer self.bai_runner = null;
+        self.stats_mutex.unlock(io);
+        defer {
+            self.stats_mutex.lockUncancelable(io);
+            self.bai_runner = null;
+            self.stats_mutex.unlock(io);
+        }
         self.bai_stop = opts.stop;
         self.rotations = 1;
         if (opts.bag_cycle and self.posterior == null and self.known_opp_len == 0) {
@@ -730,7 +760,10 @@ pub const Sim = struct {
             .best_arm_limit = if (opts.best_play_cap > 0) (opts.best_play_cap + rot - 1) / rot else 0,
             .round_size = @intCast(@max((bai.default_round_size + rot / 2) / rot, 1)),
         }, cb);
+        // Under stats_mutex: a progress report ranks the plays by it.
+        self.stats_mutex.lockUncancelable(io);
         self.winner = res.best;
+        self.stats_mutex.unlock(io);
         self.iterations = res.samples * rot / @max(n, 1);
         return res;
     }
@@ -903,15 +936,16 @@ pub const Worker = struct {
     }
 
     /// Plain runs: iterations until the options say to stop.
-    fn loop(self: *Worker, io: ?std.Io, opts: RunOptions, err: *?Allocator.Error) void {
+    fn loop(self: *Worker, io: ?std.Io, opts: RunOptions, failed: *std.atomic.Value(bool)) void {
         const sim = self.sim;
         while (true) {
             if (opts.stop) |s| if (s.load(.monotonic)) return;
-            if (err.* != null) return;
+            if (failed.load(.monotonic)) return;
             const n = sim.claimed.fetchAdd(1, .monotonic);
             if (opts.iterations > 0 and n >= opts.iterations) return;
-            self.iterate(io) catch |e| {
-                err.* = e;
+            self.iterate(io) catch {
+                // (Memory is the only way it fails.)
+                failed.store(true, .monotonic);
                 return;
             };
             _ = sim.finished.fetchAdd(1, .monotonic);
@@ -1454,4 +1488,29 @@ test "summaries count every rollout, and a best-arm run's are the same on any nu
             try testing.expectEqualSlices(u32, w, s.heat);
         } else want = try testing.allocator.dupe(u32, s.heat);
     }
+}
+
+test "a progress report after a best-arm run leaves its statistics" {
+    // A report between a best-arm run's end and the search's noticing it
+    // once merged the workers' statistics (a plain run's) into the plays,
+    // wiping the run's: under load, sims ended with every play at 0.
+    var f: MidgameFixture = undefined;
+    try f.init();
+    defer f.deinit();
+    var sim = try Sim.create(testing.allocator, &f.game, @splat(7), 0, &f.moves, 2, f.wt, 2);
+    defer sim.destroy();
+    // Before any run: nothing to report, and nothing changed.
+    var order: [8]*const Play = undefined;
+    var snaps: [8]Sim.Snapshot = undefined;
+    _ = sim.progress(testing.io, &order, &snaps);
+    _ = try sim.runBai(testing.io, .{ .delta = 0.01, .cap_per_play = 100, .min_samples = 16 });
+    var want: [8]u64 = undefined;
+    for (&want, sim.plays) |*w, *p| w.* = p.stats.win.n;
+    try testing.expect(want[0] > 0);
+    const pr = sim.progress(testing.io, &order, &snaps);
+    for (want, sim.plays) |w, *p| try testing.expectEqual(w, p.stats.win.n);
+    var total: u64 = 0;
+    for (want) |w| total += w;
+    try testing.expectEqual(total, pr.rollouts);
+    for (&snaps) |*sn| try testing.expect(sn.win.n > 0);
 }
