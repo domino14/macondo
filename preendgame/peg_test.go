@@ -120,6 +120,30 @@ func Test1PEGPass(t *testing.T) {
 	is.Equal(len(plays[0].outcomesArray), 7)
 }
 
+// TestPEGSecondPlayerOpponentUnknown solves for the second player with the
+// first player's rack unknown, as a bot reconstructing a game from its
+// record does. Solve used to check the rack of the player it solved for
+// last time (the first player, on a new solver) before setting it.
+func TestPEGSecondPlayerOpponentUnknown(t *testing.T) {
+	is := is.New(t)
+	cgpStr := "11ONZE/10J2O1/8A1E1DO/7QUETEE1H/10E1F1U/8ECUMERA/8C1R1TIR/7WOKS2ET/6DUR6/5G2N1M4/4HALLALiS3/1G1P1P1OM1XI3/VIVONS1BETEL3/IF1N3AS1RYAL1/ETUDIAIS7 AEINRST/ 301/300 0 lex FRA20; ld french;"
+	g, err := cgp.ParseCGP(DefaultConfig, cgpStr)
+	is.NoErr(err)
+	g.RecalculateBoard()
+	rack := g.RackFor(0).Copy()
+	g.ThrowRacksInFor(0)
+	g.SetPlayerOnTurn(1)
+	is.NoErr(g.SetRackForOnly(1, rack))
+
+	gd, err := kwg.GetKWG(DefaultConfig.WGLConfig(), "FRA20")
+	is.NoErr(err)
+	peg := new(Solver)
+	is.NoErr(peg.Init(g.Game, gd))
+	plays, err := peg.Solve(context.Background())
+	is.NoErr(err)
+	is.True(len(plays) > 0)
+}
+
 // TestPEGAvoidPruneNonBagEmptyingNoSpread is a regression test for issue #476.
 // The analyzer marks the played move as avoid-prune so the PEG solver always
 // includes it in tiebreak. When the played move is a Pass (non-bag-emptying)

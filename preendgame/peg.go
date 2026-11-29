@@ -651,6 +651,7 @@ func (s *Solver) Solve(ctx context.Context) ([]*PreEndgamePlay, error) {
 		s.curEndgamePlies = s.maxEndgamePlies
 	}
 
+	s.solvingForPlayer = s.game.PlayerOnTurn()
 	if s.game.RackFor(s.solvingForPlayer).NumTiles() < game.RackTileLimit {
 		return nil, errors.New("the rack of the player being solved for must be fully specified")
 	}
@@ -695,7 +696,6 @@ func (s *Solver) Solve(ctx context.Context) ([]*PreEndgamePlay, error) {
 	}
 	s.ttable.Reset(fraction, s.game.Board().Dim())
 	var lastWinners []*PreEndgamePlay
-	s.solvingForPlayer = s.game.PlayerOnTurn()
 
 	writer := errgroup.Group{}
 	logChan := make(chan []byte)
