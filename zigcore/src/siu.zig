@@ -47,6 +47,9 @@ pub const Options = struct {
     distribution: []u8 = &.{},
     /// Use word maps in the best-play search (making them if missing).
     word_maps: bool = true,
+    /// The opponent's rack is full whatever the CGP knows of it
+    /// (Position.full_racks): positions from a game in progress.
+    full_racks: bool = false,
     /// Use rack info tables (see data.RackTables): auto, true (make one
     /// if missing), false.
     rack_tables: data.RackTables = .auto,
@@ -255,6 +258,7 @@ pub const Engine = struct {
         try out.writeAll("option name WordMapMaxMB type spin default 0 min 0 max 65536\n");
         try out.writeAll("option name WordMapBudgetMB type spin default 0 min 0 max 1048576\n");
         try out.writeAll("option name RackTables type combo default auto var auto var true var false\n");
+        try out.writeAll("option name FullRacks type check default false\n");
         try out.writeAll("siuok\n");
     }
 
@@ -285,6 +289,8 @@ pub const Engine = struct {
             self.options.threads = parseSpin(value, 1, threads_max) orelse return fail(out, "bad-value", name);
         } else if (std.mem.eql(u8, name, "endgamehash")) {
             self.options.hash_mb = parseSpin(value, 1, hash_mb_max) orelse return fail(out, "bad-value", name);
+        } else if (std.mem.eql(u8, name, "fullracks")) {
+            self.options.full_racks = parseCheck(value) orelse return fail(out, "bad-value", name);
         } else if (std.mem.eql(u8, name, "wordmaps")) {
             // true: read the word map, else make it; read: only read it
             // (a bot with no memory to spare for making one); false: none.
@@ -380,6 +386,7 @@ pub const Engine = struct {
                 return out.writeAll("\n");
             },
         };
+        p.full_racks = self.options.full_racks;
         var it = std.mem.tokenizeAny(u8, moves, " \t\r");
         while (it.next()) |m| {
             self.applyMove(&p, m, it.peek() == null) catch |err| switch (err) {
@@ -2952,6 +2959,7 @@ test "siu handshake" {
         \\option name WordMapMaxMB type spin default 0 min 0 max 65536
         \\option name WordMapBudgetMB type spin default 0 min 0 max 1048576
         \\option name RackTables type combo default auto var auto var true var false
+        \\option name FullRacks type check default false
         \\siuok
         \\
     , got);

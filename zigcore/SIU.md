@@ -23,6 +23,7 @@ debug commands the cross-checks use.
 < option name WordMapMaxMB type spin default 0 min 0 max 65536
 < option name WordMapBudgetMB type spin default 0 min 0 max 1048576
 < option name RackTables type combo default auto var auto var true var false
+< option name FullRacks type check default false
 ```
 
 - `KWGPathPrefix` (the engine's own): the folder under `lexica/gaddag/`
@@ -49,6 +50,12 @@ debug commands the cross-checks use.
   values). `auto` uses one if it is there and matches the word graph and
   leaves; `true` also makes and saves one (about 20 s on every core and
   2.3 GB for English); `false` never. Faster, never different.
+- `FullRacks` (the engine's own): the opponent's rack is full whatever
+  the CGP knows of it, as in a game: it holds seven tiles (every unseen
+  tile when fewer are left), the unknown ones not in the bag, so the static
+  equity sees the bag as it is and, with it empty, the opponent's rack as
+  every unseen tile. Off, the opponent's unknown tiles count as in the bag,
+  as Macondo reads a CGP. The bots set it.
 - Not offered: `Leaves`, `WinPctTable`, `ChallengeRule`, `Variant`, `Model`.
 
 ## Positions and data
