@@ -101,11 +101,7 @@ func endgamePosition(t *testing.T, cfg *config.Config, bc boardCase, seed uint64
 		gen := movegen.NewGordonGenerator(gd, g.Board(), rules.LetterDistribution())
 		for g.Playing() == pb.PlayState_PLAYING {
 			if g.Bag().TilesRemaining() == 0 {
-				s := g.ToCGP(false)
-				if bc.layout != board.CrosswordGameLayout {
-					s += " bdn " + bc.layout + ";"
-				}
-				return s
+				return g.ToCGP(false) // says the board when not the classic one
 			}
 			var tilePlays []*move.Move
 			for _, m := range gen.GenAll(g.RackFor(g.PlayerOnTurn()), false) {

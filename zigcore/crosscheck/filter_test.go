@@ -87,14 +87,10 @@ func crossCheckFilterGame(t *testing.T, e *Engine, cfg *config.Config, bc boardC
 	copy(bagSeed[:], fmt.Sprintf("filter-%s-%s-%d", bc.lexicon, variant, seed))
 	g.SeedBag(bagSeed)
 	g.StartGame()
-	suffix := ""
-	if variant == game.VarWordSmog {
-		suffix = " var wordsmog;"
-	}
 	alph := g.Alphabet()
 	turns := 0
 	for g.Playing() == pb.PlayState_PLAYING {
-		cgpStr := g.ToCGP(false) + suffix
+		cgpStr := g.ToCGP(false)
 		if err := e.Send("position cgp " + cgpStr); err != nil {
 			t.Fatal(err)
 		}

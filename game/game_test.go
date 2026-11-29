@@ -189,6 +189,30 @@ func TestToCGP(t *testing.T) {
 	is.Equal(g.ToCGP(false), "15/15/15/15/15/15/7DORMINE1/5IBEX6/15/15/15/15/15/15/15 EEHKNOQ/?DEMOOW 26/75 0 lex CSW19;")
 }
 
+// The variant and the board go in the CGP when they aren't the classic
+// game's: without them the bot Lambda read a WordSmog game's CGP as a
+// classic game's.
+func TestToCGPVariantAndBoard(t *testing.T) {
+	is := is.New(t)
+	for _, c := range []struct {
+		lexicon, layout, dist string
+		variant               Variant
+		want                  string
+	}{
+		{"NWL23", board.CrosswordGameLayout, "english", VarClassic, "lex NWL23; ld english;"},
+		{"NWL23", board.CrosswordGameLayout, "english", VarWordSmog, "lex NWL23; ld english; var wordsmog;"},
+		{"CSW24", board.SuperCrosswordGameLayout, "english_super", VarClassicSuper, "lex CSW24; ld english_super; var classic_super; bdn SuperCrosswordGame;"},
+	} {
+		rules, err := NewBasicGameRules(DefaultConfig, c.lexicon, c.layout, c.dist, CrossScoreOnly, c.variant)
+		is.NoErr(err)
+		g, err := NewGame(rules, []*pb.PlayerInfo{{Nickname: "a"}, {Nickname: "b"}})
+		is.NoErr(err)
+		g.StartGame()
+		_, opcodes, _ := strings.Cut(g.ToCGP(false), " lex ")
+		is.Equal("lex "+opcodes, c.want)
+	}
+}
+
 func TestToCGPWithOppRack(t *testing.T) {
 	is := is.New(t)
 

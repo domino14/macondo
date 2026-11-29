@@ -1605,6 +1605,14 @@ func (g *Game) ToCGP(formatForBot bool) string {
 	if ld != "" {
 		cgp += fmt.Sprintf(" ld %s;", ld)
 	}
+	// The variant and the board, when not the classic game's: a reader
+	// (the bot Lambda, an engine) takes a CGP without them for one.
+	if v := g.rules.Variant(); v != "" && v != VarClassic {
+		cgp += fmt.Sprintf(" var %s;", v)
+	}
+	if b := g.rules.BoardName(); b != "" && b != board.CrosswordGameLayout {
+		cgp += fmt.Sprintf(" bdn %s;", b)
+	}
 	if lastMove != "" {
 		// The move that led here, for a bot that reads what the opponent
 		// kept.
