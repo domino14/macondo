@@ -273,18 +273,36 @@ sends one command and writes the lines to its logs):
   workers, at least 2^24 entries each), seeded by the game's seed and the
   turn: a run plays the same games on any number of workers. No time
   limits: the budgets bound the searches.
-- `autoplay games <n> seed <s> log [pairs] [threads <t>]` plays n games on
+- Either kind of bot takes quick endgames, Macondo's for bots that don't
+  solve endgames: `quick <plies>` searches its turns once the bag is
+  empty, that many plies deep (no iterative deepening), the leaves valued
+  by greedy playouts, looking only for the result (the window (-1, 1));
+  `quickmargin <points>` only when the spread is at most that either way
+  (default 0, every endgame); `quickprune 0` generates over the lexicon's
+  word graph rather than one pruned to the endgame's tiles. Each solve
+  starts from an empty table of 2^18 entries. A searching bot with the
+  endgame solves it instead.
+- `autoplay games <n> seed <s> log [pairs] [threads <t>] [openings <mean>
+  <temperature> <topn> <uniform>]` plays n games on
   the position's layout and lexicon, in the background on `threads`
   workers (the `Threads` option's by default); `stop` ends it once the
   games under way are done. Game i is dealt from automatic.DeriveSeed(s,
   i) and player 1 moves first in even games; with `pairs` (n even), pair
   i is one seed played twice from a paired bag, the players swapping
-  seats. A filtering bot's rolls come from its game's seed.
+  seats. A filtering bot's rolls come from its game's seed. With
+  `openings`, each game's first K plies are sampled rather than played
+  by the bots (Macondo's random openings): K is an exponential draw of
+  mean `mean`, rounded; a sampled ply is, with probability `uniform`, any
+  move alike, else a softmax over static equity (`temperature` in
+  points; the best move below 1e-6) across the best `topn` (0 for 50).
+  The draws are Go's math/rand, seeded from the game's seed as Macondo
+  seeds them, so the openings are Macondo's.
 - Each game's lines come together, games in the order they finish:
   `logturn <row>` per turn and `loggame <row>` per game, Macondo's autoplay
   log rows (`playerID,gameID,turn,rack,play,score,totalscore,tilesplayed,leave,equity,tilesremaining,oppscore`;
   `gameID,<p1>_score,<p2>_score,<p1>_bingos,<p2>_bingos,<p1>_turns,<p2>_turns,first`,
-  and with `pairs` the pair and whether its games diverged), player IDs
+  and with `pairs` the pair and whether its games diverged; with
+  `openings`, each turn's row ends with the game's K), player IDs
   `p1` and `p2`, game IDs `seed:` and the seed in URL-safe base64. Then
   `autoplayok games <n>`, the games played.
 

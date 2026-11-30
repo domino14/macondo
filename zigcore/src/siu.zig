@@ -488,7 +488,10 @@ pub const Engine = struct {
     /// log: `logturn <row>` per turn, `loggame <row>` per game (with
     /// `pairs`, the pair and whether its games diverged), rows as
     /// automatic/game_runner.go writes them; then `autoplayok games <n>`.
-    /// With `pairs`, games is the number of games, two per pair.
+    /// With `pairs`, games is the number of games, two per pair. With
+    /// `openings <mean> <temperature> <topn> <uniform>`, each game's first
+    /// plies are sampled (autoplay.Openings), and each row ends with their
+    /// number.
     fn autoplay(self: *Engine, args: []const u8, out: *Writer) Error!void {
         const p = &(self.position orelse return fail(out, "no-position", ""));
         var games: u64 = 1;
@@ -497,9 +500,19 @@ pub const Engine = struct {
         var show_moves = false;
         var log = false;
         var threads: u32 = self.options.threads;
+        var openings: ?autoplay_mod.Openings = null;
         var tokens = std.mem.tokenizeAny(u8, args, " \t\r");
         while (tokens.next()) |key| {
-            if (std.mem.eql(u8, key, "pairs")) {
+            if (std.mem.eql(u8, key, "openings")) {
+                var v: [4]f64 = undefined;
+                for (&v) |*x| {
+                    const t = tokens.next() orelse return fail(out, "bad-autoplay", key);
+                    x.* = std.fmt.parseFloat(f64, t) catch return fail(out, "bad-autoplay", key);
+                    if (!(x.* >= 0) or std.math.isInf(x.*)) return fail(out, "bad-autoplay", key);
+                }
+                if (v[2] != @trunc(v[2]) or v[2] > 100_000 or v[3] > 1) return fail(out, "bad-autoplay", key);
+                openings = .{ .mean = v[0], .temperature = v[1], .top_n = @intFromFloat(v[2]), .uniform = v[3] };
+            } else if (std.mem.eql(u8, key, "pairs")) {
                 pairs = true;
             } else if (std.mem.eql(u8, key, "moves")) {
                 show_moves = true;
@@ -517,8 +530,9 @@ pub const Engine = struct {
         }
         if (log) {
             if (pairs and games % 2 != 0) return fail(out, "bad-autoplay", "odd-pairs");
-            return self.startAutoplay(p, games, master, pairs, threads, out);
+            return self.startAutoplay(p, games, master, pairs, threads, openings, out);
         }
+        if (openings != null) return fail(out, "bad-autoplay", "openings");
 
         const gen = try self.gpa.create(movegen.Generator);
         defer self.gpa.destroy(gen);
@@ -551,7 +565,8 @@ pub const Engine = struct {
     /// [commonwords <lexicon>] [twos 0|1]`: the bot `autoplay ... log`
     /// plays as player 1 or 2 (the name its log gives), with the options
     /// of `go gen`: HastyBot, or a filtering bot. `autoplayer <1|2> <name>
-    /// auto [...]`: a searching bot (autoSearcher).
+    /// auto [...]`: a searching bot (autoSearcher). Either takes quick
+    /// endgames (QuickOptions).
     fn autoplayer(self: *Engine, args: []const u8, out: *Writer) Error!void {
         var params: Params = .init(args);
         const which = (try params.int(u2, 1, 2)) orelse return fail(out, "bad-autoplayer", "player");
@@ -559,11 +574,13 @@ pub const Engine = struct {
         if (name.len > AutoPlayer.max_name) return fail(out, "bad-autoplayer", "name");
         const mode = params.it.next() orelse return fail(out, "bad-autoplayer", "mode");
         var ap: AutoPlayer = .{};
+        var quick: QuickOptions = .{};
         if (std.mem.eql(u8, mode, "auto")) {
-            ap.player = .{ .search = try autoSearcher(&params, out) orelse return };
+            ap.player = .{ .search = try autoSearcher(&params, &quick, out) orelse return };
         } else if (std.mem.eql(u8, mode, "gen")) {
-            ap.player = try self.autoFilter(&params, out) orelse return;
+            ap.player = try self.autoFilter(&params, &quick, out) orelse return;
         } else return fail(out, "bad-autoplayer", mode);
+        ap.quick = quick.get();
         @memcpy(ap.name_buf[0..name.len], name);
         ap.name_len = name.len;
         self.autoplayers[which - 1] = ap;
@@ -575,11 +592,14 @@ pub const Engine = struct {
     /// the late game at least that deep (default 2), and the sim's
     /// `candidates`, `stopcondition`, `cap`, `bestcap`, `cycle 0|1`,
     /// `leaves 0|1` and `inferbudget <n>` (a read first; default none), as
-    /// `go sim` takes them. Null after writing an error.
-    fn autoSearcher(params: *Params, out: *Writer) Error!?elite.Options {
+    /// `go sim` takes them; and quick endgames (QuickOptions) for a bot
+    /// without the endgame. Null after writing an error.
+    fn autoSearcher(params: *Params, quick: *QuickOptions, out: *Writer) Error!?elite.Options {
         var o: elite.Options = .{};
         while (params.it.next()) |key| {
-            if (std.mem.eql(u8, key, "endgame") or std.mem.eql(u8, key, "peg") or std.mem.eql(u8, key, "sim") or
+            if (try quick.parse(params, key)) |ok| {
+                if (!ok) return failNull(elite.Options, out, "bad-autoplayer", key);
+            } else if (std.mem.eql(u8, key, "endgame") or std.mem.eql(u8, key, "peg") or std.mem.eql(u8, key, "sim") or
                 std.mem.eql(u8, key, "cycle") or std.mem.eql(u8, key, "leaves"))
             {
                 const on = (try params.int(u1, 0, 1) orelse return failNull(elite.Options, out, "bad-autoplayer", key)) == 1;
@@ -608,12 +628,14 @@ pub const Engine = struct {
         return o;
     }
 
-    /// HastyBot or a filtering bot, from `go gen`'s options. Null after
-    /// writing an error.
-    fn autoFilter(self: *Engine, params: *Params, out: *Writer) Error!?autoplay_mod.Player {
+    /// HastyBot or a filtering bot, from `go gen`'s options, and its
+    /// quick endgames (QuickOptions). Null after writing an error.
+    fn autoFilter(self: *Engine, params: *Params, quick: *QuickOptions, out: *Writer) Error!?autoplay_mod.Player {
         var filt: filter_mod.Filter = .{};
         while (params.it.next()) |key| {
-            if (std.mem.eql(u8, key, "filter")) {
+            if (try quick.parse(params, key)) |ok| {
+                if (!ok) return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
+            } else if (std.mem.eql(u8, key, "filter")) {
                 var v: [3]f64 = undefined;
                 for (&v) |*x| x.* = params.float(0, 1) orelse return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
                 filt.findability = .{ .base = v[0], .long = v[1], .parallel = v[2] };
@@ -643,7 +665,7 @@ pub const Engine = struct {
         return if (filt.active()) .{ .filter = filt } else .static;
     }
 
-    fn startAutoplay(self: *Engine, p: *const Position, games: u64, master: u64, pairs: bool, threads: u32, out: *Writer) Error!void {
+    fn startAutoplay(self: *Engine, p: *const Position, games: u64, master: u64, pairs: bool, threads: u32, openings: ?autoplay_mod.Openings, out: *Writer) Error!void {
         const run = try self.gpa.create(AutoplayRun);
         run.* = .{
             .engine = self,
@@ -654,6 +676,7 @@ pub const Engine = struct {
             .master = master,
             .pairs = pairs,
             .threads = threads,
+            .openings = openings,
         };
         var searching = false;
         for (0..2) |i| {
@@ -668,6 +691,8 @@ pub const Engine = struct {
                 .search => searching = true,
             }
             run.players[i] = pl;
+            run.quick[i] = self.autoplayers[i].quick;
+            if (run.quick[i] != null) searching = true;
         }
         if (searching) {
             // Each worker's game gets its share of the Hash option for its
@@ -1871,6 +1896,7 @@ const AutoPlayer = struct {
     name_buf: [max_name]u8 = undefined,
     name_len: usize = 0,
     player: autoplay_mod.Player = .static,
+    quick: ?elite.QuickEndgame = null,
 
     const max_name = 64;
 
@@ -1878,6 +1904,35 @@ const AutoPlayer = struct {
     fn name(self: *const AutoPlayer, i: u1) []const u8 {
         if (self.name_len > 0) return self.name_buf[0..self.name_len];
         return if (i == 0) "p1" else "p2";
+    }
+};
+
+/// An autoplayer's quick endgames (elite.QuickEndgame): `quick <plies>`
+/// searches close endgames that deep, `quickmargin <points>` those whose
+/// spread is at most that either way (default 0, every one), and
+/// `quickprune 0` generates over the lexicon's word graph rather than one
+/// pruned to the endgame's tiles.
+const QuickOptions = struct {
+    plies: u32 = 0,
+    margin: u32 = 0,
+    prune: bool = true,
+
+    /// Whether `key` (its value next in `params`) is one of these: null if
+    /// not, false if its value is bad.
+    fn parse(q: *QuickOptions, params: *Params, key: []const u8) Error!?bool {
+        if (std.mem.eql(u8, key, "quick")) {
+            q.plies = try params.int(u32, 1, endgame.max_variant) orelse return false;
+        } else if (std.mem.eql(u8, key, "quickmargin")) {
+            q.margin = try params.int(u32, 0, 100_000) orelse return false;
+        } else if (std.mem.eql(u8, key, "quickprune")) {
+            q.prune = (try params.int(u1, 0, 1) orelse return false) == 1;
+        } else return null;
+        return true;
+    }
+
+    fn get(q: QuickOptions) ?elite.QuickEndgame {
+        if (q.plies == 0) return null;
+        return .{ .plies = q.plies, .margin = q.margin, .prune = q.prune };
     }
 };
 
@@ -1898,6 +1953,8 @@ const AutoplayRun = struct {
     /// endgame table size.
     search: ?elite.Shared = null,
     tt_bytes: u64 = 0,
+    quick: [2]?elite.QuickEndgame = .{ null, null },
+    openings: ?autoplay_mod.Openings = null,
     /// The next game, or pair, to play.
     next: std.atomic.Value(u64) = .init(0),
     played: std.atomic.Value(u64) = .init(0),
@@ -1943,6 +2000,8 @@ const AutoplayRun = struct {
         var runner: autoplay_mod.Runner = try .init(gpa, &r.base, r.players);
         defer runner.deinit();
         if (r.search) |sh| runner.setSearch(sh, r.tt_bytes);
+        runner.quick = r.quick;
+        runner.openings = r.openings;
         var buf: std.Io.Writer.Allocating = .init(gpa);
         defer buf.deinit();
         var moves: [2]std.ArrayList(Move) = .{ .empty, .empty };
@@ -2021,7 +2080,9 @@ const AutoplayRun = struct {
             };
             try w.print(",{d},{d},{d},", .{ t.move.score, t.score, tiles_played });
             try writeRackLetters(t.move.leave(&t.rack), ld, w);
-            try w.print(",{d:.3},{d},{d}\n", .{ t.equity, t.bag, t.opp_score });
+            try w.print(",{d:.3},{d},{d}", .{ t.equity, t.bag, t.opp_score });
+            if (t.opening_plies) |k| try w.print(",{d}", .{k});
+            try w.writeByte('\n');
         }
     };
 };
@@ -3252,6 +3313,63 @@ test "autoplay log: a searching bot's games are the same on any number of worker
     }
     try testing.expectEqual(rows[0].items.len, rows[1].items.len);
     for (rows[0].items, rows[1].items) |a, b| try testing.expectEqualStrings(a, b);
+}
+
+/// The sorted rows of `autoplay games <games> seed 5 log threads <threads>`
+/// between the autoplayers `players` set, and its games' count.
+fn autoplayRows(players: []const []const u8, games: u32, threads: u32, rows: *std.ArrayList([]const u8)) !usize {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex NWL23;");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    for (players) |p| try t.send(p);
+    var buf: [80]u8 = undefined;
+    try t.send(try std.fmt.bufPrint(&buf, "autoplay games {d} seed 5 log threads {d}", .{ games, threads }));
+    t.engine.waitSearch();
+    var lines = t.lines();
+    var n: usize = 0;
+    while (lines.next()) |l| {
+        if (std.mem.startsWith(u8, l, "info string error")) return error.TestUnexpectedResult;
+        if (std.mem.startsWith(u8, l, "loggame ")) n += 1;
+        if (std.mem.startsWith(u8, l, "logturn ") or std.mem.startsWith(u8, l, "loggame ")) try rows.append(testing.allocator, try testing.allocator.dupe(u8, l));
+    }
+    std.mem.sort([]const u8, rows.items, {}, struct {
+        fn lt(_: void, a: []const u8, b: []const u8) bool {
+            return std.mem.order(u8, a, b) == .lt;
+        }
+    }.lt);
+    return n;
+}
+
+test "autoplay log: quick endgames, the same on any number of workers" {
+    var rows: [3]std.ArrayList([]const u8) = .{ .empty, .empty, .empty };
+    defer for (&rows) |*r| {
+        for (r.items) |l| testing.allocator.free(l);
+        r.deinit(testing.allocator);
+    };
+    const quick = [_][]const u8{ "autoplayer 1 A gen quick 2 quickprune 0", "autoplayer 2 B gen quick 2 quickmargin 500" };
+    try testing.expectEqual(@as(usize, 12), try autoplayRows(&quick, 12, 1, &rows[0]));
+    try testing.expectEqual(@as(usize, 12), try autoplayRows(&quick, 12, 3, &rows[1]));
+    try testing.expectEqual(rows[0].items.len, rows[1].items.len);
+    for (rows[0].items, rows[1].items) |a, b| try testing.expectEqualStrings(a, b);
+    // HastyBot's own endgames differ.
+    const hasty = [_][]const u8{ "autoplayer 1 A gen", "autoplayer 2 B gen" };
+    _ = try autoplayRows(&hasty, 12, 1, &rows[2]);
+    var same = rows[0].items.len == rows[2].items.len;
+    if (same) for (rows[0].items, rows[2].items) |a, b| {
+        if (!std.mem.eql(u8, a, b)) same = false;
+    };
+    try testing.expect(!same);
+
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("autoplayer 1 A gen quick 0");
+    try t.send("autoplayer 1 A auto quickprune 2");
+    var lines = t.lines();
+    try testing.expectEqualStrings("info string error bad-autoplayer quick", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-autoplayer quickprune", TestEngine.nextLine(&lines));
 }
 
 test "position with moves; through tiles written in parentheses" {

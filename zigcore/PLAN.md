@@ -303,7 +303,10 @@ as they land.
         turn (`go auto`'s choice of search) with its game's own endgame
         table, every search of a game on its worker's thread and seeded by
         the game and the turn, bounded by budgets rather than time: a run
-        replays exactly on any number of workers. ML bots wait for step 15;
+        replays exactly on any number of workers. Bots that don't solve
+        endgames may play close ones with a quick search; random openings
+        are sampled as Go's autoplay samples them, with Go's random
+        numbers. ML bots wait for step 15;
         until then, per turn, the engine's best candidates go to Triton
         from Go.
       - **Filtering bots.** `go gen` options for Macondo's filter: plays in

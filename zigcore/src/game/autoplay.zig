@@ -17,6 +17,8 @@ const equity = @import("../equity/equity.zig");
 const game_mod = @import("game.zig");
 const filter_mod = @import("filter.zig");
 const elite = @import("elite.zig");
+const gorand = @import("../gocompat/gorand.zig");
+const gomath = @import("../gocompat/gomath.zig");
 const Allocator = std.mem.Allocator;
 const Move = move_mod.Move;
 const Game = game_mod.Game;
@@ -44,6 +46,8 @@ pub const Turn = struct {
     opp_score: i32,
     /// Tiles in the bag before the move.
     bag: i32,
+    /// The game's sampled opening plies, when the run samples openings.
+    opening_plies: ?u32 = null,
 };
 
 /// A finished game, by bot.
@@ -59,6 +63,8 @@ pub const End = struct {
 /// player on turn: every move, or in WordSmog the pool of the best (20, as
 /// for one move): what a filtering bot goes down.
 pub const Ranked = struct { m: Move, eq: f64 };
+
+const Quick = struct { move: Move, equity: f64 };
 
 pub fn rankedForTurn(gpa: Allocator, g: *const Game, gen: *movegen.Generator, out: *std.ArrayList(Ranked)) Allocator.Error!void {
     const ex = g.exchangeRules();
@@ -83,6 +89,27 @@ pub fn rankedForTurn(gpa: Allocator, g: *const Game, gen: *movegen.Generator, ou
     }.before);
 }
 
+/// Random openings, as Macondo's autoplay samples them (OpeningConfig in
+/// automatic/game_runner.go): each game's first K plies are sampled
+/// instead of played by the bots, K the rounded draw of an exponential of
+/// mean `mean`. A sampled ply is, with probability `uniform`, any move
+/// alike; else a softmax over static equity (`temperature` in points; the
+/// best move below 1e-6) across the best `top_n`. Drawn with Go's
+/// math/rand seeded from the game's seed, as Macondo draws them, so a
+/// pair's two games sample the same opening.
+pub const Openings = struct {
+    mean: f64,
+    temperature: f64 = 0,
+    top_n: usize = 50,
+    uniform: f64 = 0,
+
+    /// The game's K.
+    fn plies(o: Openings, rng: *gorand.Rand) u32 {
+        if (o.mean <= 0) return 0;
+        return @intFromFloat(@round(rng.expFloat64() * o.mean));
+    }
+};
+
 /// Plays games between two bots on `base`'s layout and lexicon. One per
 /// worker: it owns a move generator and caches.
 pub const Runner = struct {
@@ -97,6 +124,10 @@ pub const Runner = struct {
     /// the game's own table, kept from game to game.
     shared: ?elite.Shared = null,
     state: ?elite.State = null,
+    /// Each bot's quick endgames (needs setSearch), if it plays them: not
+    /// a searching bot's that solves its endgames.
+    quick: [2]?elite.QuickEndgame = .{ null, null },
+    openings: ?Openings = null,
 
     pub fn init(gpa: Allocator, base: *const position.Position, players: [2]Player) Allocator.Error!Runner {
         const gen = try gpa.create(movegen.Generator);
@@ -143,6 +174,12 @@ pub const Runner = struct {
         var end: End = .{ .scores = .{ 0, 0 }, .bingos = .{ 0, 0 }, .turns = .{ 0, 0 }, .first = first };
         // The last move as the player to move saw it, for a read.
         var last: ?position.LastMove = null;
+        var opening_rng: gorand.Rand = undefined;
+        var opening_plies: ?u32 = null;
+        if (self.openings) |o| {
+            opening_rng = .init(@bitCast(std.mem.readInt(u64, seed[0..8], .little)));
+            opening_plies = o.plies(&opening_rng);
+        }
         while (g.playing) {
             const seat = g.on_turn;
             const bot: u1 = first ^ seat;
@@ -150,7 +187,14 @@ pub const Runner = struct {
             const bag = g.tilesInBag();
             var chosen: Move = undefined;
             var eq: f64 = 0;
-            switch (self.players[bot]) {
+            if (opening_plies != null and g.turn < opening_plies.?) {
+                const r = try self.sampleOpening(&g, self.openings.?, &opening_rng);
+                chosen = r.m;
+                eq = r.eq;
+            } else if (try self.quickMove(bot, &g, last)) |m| {
+                chosen = m.move;
+                eq = m.equity;
+            } else switch (self.players[bot]) {
                 .static => {
                     const ex = g.exchangeRules();
                     self.gen.max_can_exchange = ex.max;
@@ -191,10 +235,52 @@ pub const Runner = struct {
                 .score = g.pos.scores[seat],
                 .opp_score = g.pos.scores[1 - seat],
                 .bag = bag,
+                .opening_plies = opening_plies,
             });
         }
         for (0..2) |s| end.scores[first ^ @as(u1, @intCast(s))] = g.pos.scores[s];
         return end;
+    }
+
+    /// A sampled opening move (Openings), as Macondo's sampleOpeningMove
+    /// and ChooseMoveWithExplorationRand draw it.
+    fn sampleOpening(self: *Runner, g: *const Game, o: Openings, rng: *gorand.Rand) !Ranked {
+        try rankedForTurn(self.gpa, g, self.gen, &self.ranked);
+        const all = self.ranked.items;
+        if (o.uniform > 0 and rng.float64() < o.uniform) return all[rng.intn(all.len)];
+        const moves = all[0..@min(if (o.top_n == 0) 50 else o.top_n, all.len)];
+        if (o.temperature < 1e-6) return moves[0];
+        const probs = &self.weights;
+        probs.clearRetainingCapacity();
+        var sum: f64 = 0;
+        for (moves) |m| {
+            const p = gomath.exp((m.eq - moves[0].eq) / o.temperature);
+            try probs.append(self.gpa, p);
+            sum += p;
+        }
+        for (probs.items) |*p| p.* /= sum;
+        const r = rng.float64();
+        var cdf: f64 = 0;
+        for (moves, probs.items) |m, p| {
+            cdf += p;
+            if (r < cdf) return m;
+        }
+        return moves[moves.len - 1];
+    }
+
+    /// `bot`'s quick endgame move, if it plays one this turn.
+    fn quickMove(self: *Runner, bot: u1, g: *const Game, last: ?position.LastMove) !?Quick {
+        const q = self.quick[bot] orelse return null;
+        if (g.tilesInBag() > 0) return null;
+        switch (self.players[bot]) {
+            .search => |o| if (o.searches.endgame) return null,
+            else => {},
+        }
+        const view = viewFor(g, last);
+        if (!q.applies(&view)) return null;
+        const shared = self.shared orelse return error.NoSearchSetUp;
+        const m = try elite.quickEndgame(self.gpa, shared, &self.state.?, &view, q) orelse return null;
+        return .{ .move = m, .equity = elite.staticEquity(&view, &m) };
     }
 };
 

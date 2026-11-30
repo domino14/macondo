@@ -1,9 +1,11 @@
 //! Go's math/rand generator (rand.New(rand.NewSource(seed))): Mitchell and
 //! Reeds' additive lagged Fibonacci source, seeded as Go seeds it, and
-//! Float64 as Go draws it. The inference's refinement rounds sample with
-//! it.
+//! Float64, Intn and ExpFloat64 as Go draws them. The inference's
+//! refinement rounds and autoplay's sampled openings draw with it.
 
 const std = @import("std");
+const gomath = @import("gomath.zig");
+const zig_exp = @import("gorand_exp.zig");
 
 const rng_len = 607;
 const rng_tap = 273;
@@ -55,6 +57,51 @@ pub const Rand = struct {
             if (f != 1) return f;
         }
     }
+
+    pub fn uint32(self: *Rand) u32 {
+        return @intCast(self.int63() >> 31);
+    }
+
+    fn int31(self: *Rand) i32 {
+        return @intCast(self.int63() >> 32);
+    }
+
+    fn int31n(self: *Rand, n: i32) i32 {
+        if (n & (n - 1) == 0) return self.int31() & (n - 1);
+        const max: i32 = @intCast(int32max - @as(i64, @intCast(@as(u32, 1 << 31) % @as(u32, @intCast(n)))));
+        var v = self.int31();
+        while (v > max) v = self.int31();
+        return @rem(v, n);
+    }
+
+    fn int63n(self: *Rand, n: i64) i64 {
+        if (n & (n - 1) == 0) return self.int63() & (n - 1);
+        const max: i64 = @intCast(@as(u64, (1 << 63) - 1) - (@as(u64, 1 << 63) % @as(u64, @intCast(n))));
+        var v = self.int63();
+        while (v > max) v = self.int63();
+        return @rem(v, n);
+    }
+
+    /// An int in [0, n), n > 0, as Go's Rand.Intn.
+    pub fn intn(self: *Rand, n: usize) usize {
+        if (n <= int32max) return @intCast(self.int31n(@intCast(n)));
+        return @intCast(self.int63n(@intCast(n)));
+    }
+
+    /// An exponentially distributed float of rate 1, as Go's
+    /// Rand.ExpFloat64 (Marsaglia and Tsang's ziggurat, Go's tables).
+    pub fn expFloat64(self: *Rand) f64 {
+        const re = 7.69711747013104972;
+        while (true) {
+            const j = self.uint32();
+            const i: usize = j & 0xff;
+            const x = @as(f64, @floatFromInt(j)) * @as(f64, zig_exp.we[i]);
+            if (j < zig_exp.ke[i]) return x;
+            if (i == 0) return re - gomath.log(self.float64());
+            const fe = zig_exp.fe;
+            if (fe[i] + @as(f32, @floatCast(self.float64())) * (fe[i - 1] - fe[i]) < @as(f32, @floatCast(gomath.exp(-x)))) return x;
+        }
+    }
 };
 
 fn seedrand(x_in: i32) i32 {
@@ -75,6 +122,9 @@ test "matches Go's math/rand" {
         var r = Rand.init(c.seed);
         for (c.int63) |v| try std.testing.expectEqual(v, r.int63());
         for (c.float64) |v| try std.testing.expectEqual(v, r.float64());
+        for (c.exp) |v| try std.testing.expectEqual(v, r.expFloat64());
+        for (c.intn) |v| try std.testing.expectEqual(v, r.intn(c.n));
+        for (c.intn_big) |v| try std.testing.expectEqual(v, r.intn(1 << 40 | 12345));
     }
 }
 

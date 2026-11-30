@@ -99,6 +99,8 @@ pub const State = struct {
     tt: ttable.Table = .{},
     tt_bytes: u64,
     workspace: endgame.Workspace,
+    /// The quick endgames' table, small and cleared for each.
+    quick_tt: ttable.Table = .{},
 
     /// `tt_bytes`: the table's size once a search needs it (at least 2^24
     /// entries).
@@ -108,6 +110,7 @@ pub const State = struct {
 
     pub fn deinit(self: *State) void {
         self.tt.deinit(self.gpa);
+        self.quick_tt.deinit(self.gpa);
         self.workspace.deinit();
         self.* = undefined;
     }
@@ -154,11 +157,62 @@ fn staticBest(gpa: Allocator, p: *const Position) Allocator.Error!Move {
     return if (ranked.len > 0) ranked[0].m else .pass();
 }
 
-fn staticEquity(p: *const Position, m: *const Move) f64 {
+/// A move's static equity for player 0 of `p`.
+pub fn staticEquity(p: *const Position, m: *const Move) f64 {
     if (m.kind == .pass) return equity.static_pass_penalty;
     const ctx = p.equityContext();
     const lv = m.leave(&p.racks[0]);
     return ctx.equity(m, &lv);
+}
+
+/// Macondo's quick endgame (ai/bot's QuickEndgameSearch), for a bot that
+/// doesn't solve endgames: with the bag empty and the game close, one
+/// search `plies` deep (no iterative deepening), its leaves valued by
+/// greedy playouts, looking only for the result (the (-1, 1) window).
+pub const QuickEndgame = struct {
+    plies: u32,
+    /// Only when the spread is at most this either way; 0 always.
+    margin: u32 = 0,
+    /// Generate over a word graph pruned to the endgame's tiles.
+    prune: bool = true,
+
+    /// Whether player 0 of `p` searches its turn.
+    pub fn applies(q: QuickEndgame, p: *const Position) bool {
+        if (p.unseenBy(0) > rack_tile_limit) return false;
+        return q.margin == 0 or @abs(p.scores[0] - p.scores[1]) <= q.margin;
+    }
+};
+
+/// The quick endgame's table: 2^18 entries (4 MB), cleared for each
+/// solve so that a game's moves don't depend on the games before it.
+const quick_tt_power = 18;
+
+/// The quick endgame's first move for player 0 of `p` (QuickEndgame), the
+/// opponent holding every unseen tile; null if the solver can't search it.
+pub fn quickEndgame(gpa: Allocator, shared: Shared, state: *State, p: *const Position, q: QuickEndgame) !?Move {
+    var pos = p.*;
+    const unseen = pos.unseenBy(0);
+    if (pos.racks[1].num_tiles != unseen) pos.racks[1] = pos.unseenRack(0);
+    try state.quick_tt.resetPower(gpa, quick_tt_power);
+    const solver = endgame.Solver.initIn(gpa, &pos, shared.zobrist, &state.quick_tt, .{
+        .threads = 1,
+        .clear_tt = false,
+        .iterative_deepening = false,
+        .first_win = true,
+        .pruned_kwg = q.prune,
+    }, &state.workspace, 0) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return null,
+    };
+    defer solver.deinit();
+    solver.io = shared.io;
+    const res = solver.solve(@min(q.plies, endgame.max_variant), null, null) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return null,
+    };
+    var line: [endgame.max_variant]Move = undefined;
+    const n = try solver.lineMoves(&res.line, &line);
+    return if (n > 0) line[0] else null;
 }
 
 /// The best-arm sim of the best `o.candidates` moves (goSim's), the
@@ -303,4 +357,33 @@ test "an endgame turn plays the solver's first move" {
     const n = try s.lineMoves(&res.line, &line);
     try testing.expect(n > 0);
     try testing.expect(peg.sameMove(&line[0], &c.move));
+}
+
+test "a quick endgame: when it applies, and its move" {
+    const gpa = testing.allocator;
+    var store = testdata.store();
+    defer store.deinit();
+    var p = try testdata.position(&store, "10ADDER/1BROWN3PROEM1/3VIOL1MI2L2/3ANTIQUES1UN1/4T6AXe1/4L1G2J1NET1/3BEGET1E1T1S1/VICE2COLE1H1UP/6K4O1RE/5WOmANED1FA/HAFIZES4I2G/Y3I6A3/D3T10/R3I10/O14 AAISU/NORY 310/420 0 lex NWL23;");
+    p.racks[1] = .{};
+    p.full_racks = true;
+    // 110 behind.
+    try testing.expect((QuickEndgame{ .plies = 2 }).applies(&p));
+    try testing.expect((QuickEndgame{ .plies = 2, .margin = 110 }).applies(&p));
+    try testing.expect(!(QuickEndgame{ .plies = 2, .margin = 109 }).applies(&p));
+    const two_in_bag = try testdata.position(&store, "1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/EEIOOST 370/341 0 lex CSW19;");
+    try testing.expect(!(QuickEndgame{ .plies = 2 }).applies(&two_in_bag));
+
+    var z = try zobrist_mod.Zobrist.init(gpa, p.board.dim, @splat(0x5a));
+    defer z.deinit(gpa);
+    const win_table = try store.winTable(@import("build_options").data_path);
+    const shared: Shared = .{ .io = testing.io, .win_table = win_table, .zobrist = &z };
+    var state: State = .init(gpa, 0);
+    defer state.deinit();
+    for ([_]bool{ true, false }) |prune| {
+        const m = (try quickEndgame(gpa, shared, &state, &p, .{ .plies = 2, .prune = prune })).?;
+        try testing.expect(m.kind == .play);
+        // The same move again: the table starts empty each time.
+        const again = (try quickEndgame(gpa, shared, &state, &p, .{ .plies = 2, .prune = prune })).?;
+        try testing.expect(peg.sameMove(&m, &again));
+    }
 }
