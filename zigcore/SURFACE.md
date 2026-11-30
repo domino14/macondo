@@ -144,7 +144,7 @@ is undecided or a **wire**, **port** or **fix** row is open.
 | --- | --- | --- |
 | `new`, `load`, `unload`, `n`, `p`, `last`, `turn`, `s`, `list`, `add`, `commit` (and `-tileorder`), `rack`, `name`, `note`, `challenge`, `var`, `export`, `cgp`, `gid`, `gamestate`, `check` | Go | Game records and refereeing. |
 | `leave`, `winpct` | wire | The engine's leave and win tables, so Go reads no leave files. |
-| `mleval` | port | ML (step 15). |
+| `mleval` | port | ML (step 16). |
 | `build-wmp` | drop | The engine makes word maps; the Zig tool `make_wmp` writes them. |
 | `puzzlegen` (analysis and `selfplay`) | wire | Static analysis by `go gen`, self-play by engine autoplay. |
 | `puzzle`, `render`, `autoanalyze` | Go | |
@@ -182,7 +182,7 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | `botCode`: HastyBot, the filtering levels, the searching bots | engine | |
 | `botCode`: NO_LEAVE_BOT | port | `go gen` with no leaves. |
 | `botCode`: RANDOM_BOT_WITH_TEMPERATURE | port | The openings' softmax, every turn. |
-| `botCode`: FAST_ML_BOT, SIMMING_WITH_ML_EVAL_BOT; `tritonModel` | port | ML (step 15); until then the engine's candidates go to Triton from Go. |
+| `botCode`: FAST_ML_BOT, SIMMING_WITH_ML_EVAL_BOT; `tritonModel` | port | ML (step 16); until then the engine's candidates go to Triton from Go. |
 | `botCode`: CUSTOM_BOT; `externalEngineBinary`, `externalEngineArgs` | Go | The mixed path above. |
 | `minSimPlies`, `fixedSimPlies`, `simPlays`, `simStopCap`, `simPlayCap`, `noSimEndgameLeaves`, `inferenceBudget` | engine | |
 | `quickEndgamePlies`, `quickEndgameMargin` | engine | |
@@ -195,7 +195,7 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | `inferenceMaxEnumeratedLeaves` | drop | As `infer -maxleaves`. |
 | `oracleInference` | port | The engine knows the true leave in its own games. |
 | `leaveFile` | port | A `Leaves` option. |
-| `pegFile` | drop | For this release. The engine already applies a lexicon's `preendgame.json` (static equity, the shadow's bounds, the leave map); soon after, a file chosen per player or per search, for experiments. Quackle's table is a real gain: HastyBot with it against HastyBot without, both with quick endgames (2 plies, margin 60), NWL23, wins 50.38% ± 0.08 (95%) over 100,000 pairs, +0.6 points a game. |
+| `pegFile` | port | The engine already applies a lexicon's `preendgame.json` (static equity, the shadow's bounds, the leave map); it takes a table chosen per player (`autoplayer ... peg <file>`) or per search (`go ... peg <file>`), for experiments with fitted values. Quackle's table is a real gain: HastyBot with it against HastyBot without, both with quick endgames (2 plies, margin 60), NWL23, wins 50.38% ± 0.08 (95%) over 100,000 pairs, +0.6 points a game. |
 | `stochasticStaticEval` | drop | |
 | Infer columns in the turn log | port | Macondo logs each read's grade; the engine's rows stop at `oppscore`. |
 | `-quickendgame*`, `-opening*` flags | fix | One flag per player; a flag sets only what it names (the old `-quickendgame` reset the JSON's margin, cap and prune for both players, and `-openingplies` the temperature and top N). |
@@ -258,7 +258,7 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | `woogles-url`, `woogles-api-key` | Go | |
 | `lambda-function-name`, `nats-url` | Go | |
 | `wolges-awsm-url` | drop | |
-| `triton-*`, `onnxruntime-lib`, `onnx-threads`, `ml-models-url`, `MACONDO_ML_TOPN`, `MACONDO_ML_DECIDED_THRESHOLD` | port | ML (step 15). |
+| `triton-*`, `onnxruntime-lib`, `onnx-threads`, `ml-models-url`, `MACONDO_ML_TOPN`, `MACONDO_ML_DECIDED_THRESHOLD` | port | ML (step 16). |
 | `MACONDO_WMP_ENABLED`, `MACONDO_WMP_BUILD_IF_MISSING`, `MACONDO_WMP_MAX_MB` (Go) | drop | Go's word maps go with Go's movegen. |
 | `MACONDO_LEXICON_URL`, `MACONDO_LEXICON_AUTO_UPDATE` | Go | |
 | `MACONDO_CARRY_POWER`, `MACONDO_CARRY_MINBAG` (two-turn reads) | port | An engine read option (power, least bag), passed by the bots. Also carried across a withdrawn phony or a pass, after which the opponent holds the same rack (Go drops the carry there); the phony's known tiles are then in the rack the carry averages over. |
@@ -271,6 +271,7 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | Binary | Decision | Note |
 | --- | --- | --- |
 | `fetch_lexica` | Go | |
+| `wasm/` (Go's browser build) and `analyzer` (its only user) | drop | The browser build is the engine's (`PLAN.md`, WASM). |
 | `make_wmp`, `make_all_wmps` | port | An engine command that writes `.wmp` files (it has the maker), for CI and the data volume. |
 | `mlproducer` | port | Training data: its labels need the engine's endgame search and win table. |
 | `playability` | wire | Its self-play is engine autoplay. |
