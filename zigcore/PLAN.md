@@ -333,8 +333,13 @@ area, and each `drop` row with it. A release waits for every such row.
         is seeded (a run given no seed picks one and logs it), each run's
         endgame table per game is a setting of the run, and the callers
         name their sim caps. Quick endgames never prune and have no time
-        cap. The shell's flags set only what they name, per player, can
-        turn a setting off, and refuse an unknown bot code.
+        cap.
+      - **Settings as JSON only**: `autoplay` takes a file or the JSON
+        itself, with `-set <path>=<value>` overriding a key; the per-key
+        flags go (the scripts that used them move to JSON or `-set`). A
+        player is a bot code, through Go's table of bot levels, or an
+        engine spec passed through for the engine to validate; an unknown
+        bot code is an error.
       Check: autoplay games identical to the engine's own static games
       from the same seeds; filter bots choose as Go's filter given the
       same rolls; the new options' games identical to Go's, where Go's
@@ -360,7 +365,11 @@ area, and each `drop` row with it. A release waits for every such row.
       `peg`, `explain`, `aiplay`, `speedtest`), `leave` and `winpct`,
       `puzzlegen`, game analysis and `volunteer`, through one persistent
       session (`siuengine`); Lua scripts keep working through the shell's
-      commands.
+      commands. Each search option in `shell/specs.go` names the engine
+      parameter it becomes, and one function builds the `go` line from
+      them; the engine validates the values, the help comes from the same
+      table, and only options needing Go's work (known tiles in the
+      position, files Go writes, table sizes) have code of their own.
       - **Busy state**: one search at a time, derived from the session's
         search in flight (a `go` or `autoplay` until its `bestmove`,
         `autoplayok` or error); the engine refuses a second search as

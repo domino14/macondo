@@ -41,6 +41,13 @@ is undecided or a **wire**, **port** or **fix** row is open.
 
 ## Shell: searches
 
+Each search option is a renaming of an engine parameter, so each option
+in `shell/specs.go` names the parameter it becomes; one function builds
+the `go` line from the options given, the engine validates the values,
+and the help comes from the same table. Only options needing Go's work
+have code (`-opprack` into the position, `-trace-file`, `-useinferences`
+into `inferbudget`, table sizes from `endgame-hash`).
+
 ### `gen`, `aiplay`, `hastyplay`, `selftest`, `speedtest`
 
 | Option | Decision | Note |
@@ -160,8 +167,13 @@ is undecided or a **wire**, **port** or **fix** row is open.
 
 ## Autoplay
 
-The JSON config and the shell flags carry the same settings; each flag
-follows its key. A run plays in the engine whole, or Go referees it and
+`autoplay` takes its settings only as JSON: a file, or the JSON itself
+quoted on the command line, with `-set <path>=<value>` overriding any
+key (`-set player1.engine="auto sim 1 depth 3"`, `-set numGames=5000`).
+A player is a bot code, through Go's table of bot levels, or an engine
+spec (`engine`), passed through as written for the engine to validate.
+The keys below are the JSON's; the per-key flags go. A run plays in the
+engine whole, or Go referees it and
 asks the engine for each engine bot's turn (a custom bot against an
 engine bot: **port** this mixed path, since Go's own bots go).
 
@@ -198,10 +210,11 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | `pegFile` | port | The engine already applies a lexicon's `preendgame.json` (static equity, the shadow's bounds, the leave map); it takes a table chosen per player (`autoplayer ... peg <file>`) or per search (`go ... peg <file>`), for experiments with fitted values. Quackle's table is a real gain: HastyBot with it against HastyBot without, both with quick endgames (2 plies, margin 60), NWL23, wins 50.38% ± 0.08 (95%) over 100,000 pairs, +0.6 points a game. |
 | `stochasticStaticEval` | drop | |
 | Infer columns in the turn log | port | Macondo logs each read's grade; the engine's rows stop at `oppscore`. |
-| `-quickendgame*`, `-opening*` flags | fix | One flag per player; a flag sets only what it names (the old `-quickendgame` reset the JSON's margin, cap and prune for both players, and `-openingplies` the temperature and top N). |
-| Bool and zero-valued flags | fix | Able to turn a JSON setting off or to zero. |
-| An unknown `-botcode` | fix | An error, not silently ignored (falling back to the JSON's bot, or HastyBot). |
-| `description`, `inferenceTauCap`, `noSimEndgameLeaves` | fix | Give them flags. |
+| The per-key flags (`-botcode1`, `-quickendgame`, `-openingplies`, ...) | drop | JSON and `-set` only: no flag resets a JSON value or fails to turn one off. |
+| `-set <path>=<value>` | Go | One generic override, by the key's path. |
+| `engine` (a player's engine spec) | wire | Passed through; the engine's error (`bad-autoplayer ...`) comes back as is. |
+| An unknown `botCode` | fix | An error, not HastyBot. |
+| The scripts that pass flags (`pytorch/*.sh`) | fix | Converted to JSON files or `-set`, with the flags. |
 
 ## NATS bot (`bin/bot`) and `bot_shell`
 
