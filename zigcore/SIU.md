@@ -23,7 +23,7 @@ debug commands the cross-checks use.
 < option name WordMapMaxMB type spin default 0 min 0 max 65536
 < option name WordMapBudgetMB type spin default 0 min 0 max 1048576
 < option name RackTables type combo default auto var auto var true var false
-< option name FullRacks type check default false
+< option name FullRacks type check default true
 ```
 
 - `KWGPathPrefix` (the engine's own): the folder under `lexica/gaddag/`
@@ -52,10 +52,11 @@ debug commands the cross-checks use.
   2.3 GB for English); `false` never. Faster, never different.
 - `FullRacks` (the engine's own): the opponent's rack is full whatever
   the CGP knows of it, as in a game: it holds seven tiles (every unseen
-  tile when fewer are left), the unknown ones not in the bag, so the static
-  equity sees the bag as it is and, with it empty, the opponent's rack as
-  every unseen tile. Off, the opponent's unknown tiles count as in the bag,
-  as Macondo reads a CGP. The bots set it.
+  tile when seven or fewer are left), the unknown ones not in the bag, so
+  the static equity sees the bag as it is and, with it empty, the
+  opponent's rack as every unseen tile. `false` counts the opponent's
+  unknown tiles as in the bag, as Macondo reads a CGP (the cross-checks
+  against it).
 - Not offered: `Leaves`, `WinPctTable`, `ChallengeRule`, `Variant`, `Model`.
 
 ## Positions and data
@@ -98,6 +99,7 @@ own parameters, by mode:
 | gen | `filter <base> <long> <parallel>` | | A filtering bot's findability chances (below) |
 | gen | `commonwords <lexicon>` | | A filtering bot's common-word list (`ECWL`, `CGL`) |
 | gen | `twos 0\|1` | 0 | With `commonwords`, any two-letter word of the game's lexicon passes too |
+| gen | `softmax <temperature>`, `findweight <w>`, `longweight <v>` | , 1, 1 | A filtering bot that chooses by a softmax (below) |
 | gen | `seed <n>`, `trace 0\|1` | 1, 0 | A filtering bot's rolls; each move looked at first |
 | sim | `candidates <n>`, `depth <n>`, `top <n>` | 15, 2, all | |
 | sim | `cap <n>` | 1000 | Best-arm runs: stop once n rollouts per candidate are spent |
@@ -133,14 +135,25 @@ static equity (in WordSmog, the pool for one move) and takes the first
 that passes, or passes if none does. A tile play passes when every word it
 forms is on the common-word list, if one is given (in WordSmog, an anagram
 of it), and a roll comes in under its chance: `base`, times `parallel` for
-each word after the first, and for a main word as long as the exchange
-limit or longer (seven tiles; one in Spanish), times `long` and how
+each word after the first, and for a main word of seven letters or more
+(in every game), times `long` and how
 findable its tiles are (min(log10(draws) / (length - 1), 1), the draws
 counted Zyzzyva's way with up to two blanks). An exchange passes on a roll
 under `base` (1 with no `filter`); a pass always does. One roll per move
 looked at, from `seed`. With `trace 1` each move looked at comes first:
 `info filter move <move> eq <e> chance <c> roll <r> taken 0|1`. Macondo
 keeps its table of bot levels and sends their numbers.
+
+With `softmax <temperature>` the bot doesn't walk down the moves: it
+chooses one with probability proportional to exp(eq / temperature + w ln
+f + v ln g). The move's chance of passing above is f g: g is its long-word
+factor (probable findability times `long` for a long main word, else 1)
+and f the rest (0, and so never chosen, for a word off the common-word
+list); w is `findweight` and v `longweight`. One roll a turn. The
+temperature sets the strength; the findability terms keep a level's
+flavour, plays making several words and bingos found less often. At the
+same strength only `longweight` moves how often a bot bingos. With
+`trace 1` the moves it could choose come first, each with its `prob`.
 
 ### Sim
 

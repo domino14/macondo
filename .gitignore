@@ -45,3 +45,4 @@ zigcore/zig-out/
 zigcore/.zig-cache/
 /zig-lambda/
 /zig-out-bin/
+zigcore/zig-out-fast/

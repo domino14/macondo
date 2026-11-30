@@ -19,6 +19,10 @@ func startEngine(t *testing.T) *Engine {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The Go engine reads a CGP's unknown opponent tiles as in the bag.
+	if err := e.Send("setoption name FullRacks value false"); err != nil {
+		t.Fatal(err)
+	}
 	// Quit at the end of the test, failing it if the engine leaked memory.
 	t.Cleanup(func() {
 		if err := e.Quit(); err != nil {

@@ -48,8 +48,8 @@ pub const Options = struct {
     /// Use word maps in the best-play search (making them if missing).
     word_maps: bool = true,
     /// The opponent's rack is full whatever the CGP knows of it
-    /// (Position.full_racks): positions from a game in progress.
-    full_racks: bool = false,
+    /// (Position.full_racks), as in a game.
+    full_racks: bool = true,
     /// Use rack info tables (see data.RackTables): auto, true (make one
     /// if missing), false.
     rack_tables: data.RackTables = .auto,
@@ -258,7 +258,7 @@ pub const Engine = struct {
         try out.writeAll("option name WordMapMaxMB type spin default 0 min 0 max 65536\n");
         try out.writeAll("option name WordMapBudgetMB type spin default 0 min 0 max 1048576\n");
         try out.writeAll("option name RackTables type combo default auto var auto var true var false\n");
-        try out.writeAll("option name FullRacks type check default false\n");
+        try out.writeAll("option name FullRacks type check default true\n");
         try out.writeAll("siuok\n");
     }
 
@@ -562,6 +562,18 @@ pub const Engine = struct {
                 var v: [3]f64 = undefined;
                 for (&v) |*x| x.* = params.float(0, 1) orelse return fail(out, "bad-autoplayer", key);
                 filt.findability = .{ .base = v[0], .long = v[1], .parallel = v[2] };
+            } else if (std.mem.eql(u8, key, "softmax") or std.mem.eql(u8, key, "findweight") or std.mem.eql(u8, key, "longweight")) {
+                const x = params.float(0, 1e9) orelse return fail(out, "bad-autoplayer", key);
+                var sm = filt.softmax orelse filter_mod.Softmax{ .temperature = 1 };
+                switch (key[0]) {
+                    's' => {
+                        if (!(x > 0)) return fail(out, "bad-autoplayer", key);
+                        sm.temperature = x;
+                    },
+                    'f' => sm.findability_weight = x,
+                    else => sm.long_weight = x,
+                }
+                filt.softmax = sm;
             } else if (std.mem.eql(u8, key, "commonwords")) {
                 const lex_name = params.it.next() orelse return fail(out, "bad-autoplayer", key);
                 const lex = self.store.lexicon(self.options.data_path, lex_name) catch |err| return self.dataError(err, out);
@@ -597,7 +609,6 @@ pub const Engine = struct {
                 .filter => |*f| {
                     f.game_lexicon = p.lexicon.kwg;
                     f.anagrams = p.lexicon.kwg.alpha;
-                    f.long_word = @intCast(movegen.exchangeLimit(p.lexiconName()));
                 },
             }
             run.players[i] = pl;
@@ -737,6 +748,18 @@ pub const Engine = struct {
                 var v: [3]f64 = undefined;
                 for (&v) |*x| x.* = params.float(0, 1) orelse return fail(out, "bad-go", key);
                 filt.findability = .{ .base = v[0], .long = v[1], .parallel = v[2] };
+            } else if (std.mem.eql(u8, key, "softmax") or std.mem.eql(u8, key, "findweight") or std.mem.eql(u8, key, "longweight")) {
+                const x = params.float(0, 1e9) orelse return fail(out, "bad-go", key);
+                var sm = filt.softmax orelse filter_mod.Softmax{ .temperature = 1 };
+                switch (key[0]) {
+                    's' => {
+                        if (!(x > 0)) return fail(out, "bad-go", key);
+                        sm.temperature = x;
+                    },
+                    'f' => sm.findability_weight = x,
+                    else => sm.long_weight = x,
+                }
+                filt.softmax = sm;
             } else if (std.mem.eql(u8, key, "commonwords")) {
                 common_name = params.it.next() orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "twos") or std.mem.eql(u8, key, "trace")) {
@@ -762,7 +785,6 @@ pub const Engine = struct {
         if (filt.active()) {
             filt.game_lexicon = p.lexicon.kwg;
             filt.anagrams = p.lexicon.kwg.alpha;
-            filt.long_word = @intCast(movegen.exchangeLimit(p.lexiconName()));
             try self.provenance(p, out);
             return self.filteredGen(p, &filt, seed, trace, out);
         }
@@ -817,14 +839,18 @@ pub const Engine = struct {
             fn write(t: *@This(), l: filter_mod.Look) Writer.Error!void {
                 try t.out.writeAll("info filter move ");
                 try t.ranked[l.index].m.formatOn(&t.p.board, t.p.dist, t.out);
-                try t.out.print(" eq {d} chance {d} roll {d} taken {d}\n", .{ t.ranked[l.index].eq, l.chance, l.roll, @intFromBool(l.taken) });
+                try t.out.print(" eq {d} chance {d} roll {d} taken {d}", .{ t.ranked[l.index].eq, l.chance, l.roll, @intFromBool(l.taken) });
+                if (l.prob > 0) try t.out.print(" prob {d}", .{l.prob});
+                try t.out.writeAll("\n");
             }
         };
         var tr: Trace = .{ .p = p, .ranked = ranked, .out = out };
+        var weights: std.ArrayList(f64) = .empty;
+        defer weights.deinit(self.gpa);
         const pick = if (trace)
-            filter_mod.choose(filt, &p.board, p.dist, ranked, rolls, &tr)
+            try filter_mod.choose(filt, &p.board, p.dist, ranked, rolls, &tr, &weights, self.gpa)
         else
-            filter_mod.choose(filt, &p.board, p.dist, ranked, rolls, null);
+            try filter_mod.choose(filt, &p.board, p.dist, ranked, rolls, null, &weights, self.gpa);
         if (tr.err) |e| return e;
         try out.writeAll("bestmove ");
         if (pick) |i| {
@@ -2959,7 +2985,7 @@ test "siu handshake" {
         \\option name WordMapMaxMB type spin default 0 min 0 max 65536
         \\option name WordMapBudgetMB type spin default 0 min 0 max 1048576
         \\option name RackTables type combo default auto var auto var true var false
-        \\option name FullRacks type check default false
+        \\option name FullRacks type check default true
         \\siuok
         \\
     , got);
@@ -3084,6 +3110,24 @@ test "go gen as a filtering bot: common words, findability rolls, a trace" {
     try testing.expectEqualStrings("bestmove I8.(A)B", l);
     try testing.expectEqualStrings("info string error bad-go filter", TestEngine.nextLine(&lines));
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info string error data-not-found"));
+}
+
+test "go gen as a filtering bot: a long word is seven letters, in Spanish too" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // Spanish exchanges down to one tile in the bag; its four-letter plays
+    // are no long words for all that: base 1 and parallel 1, so each
+    // passes for certain, the long-word chance (0.5) never applying.
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 CASA/ 0/0 0 lex FILE2017; ld spanish;");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    try t.send("go gen filter 1 0.5 1 seed 1 trace 1");
+    var lines = t.lines();
+    const first = TestEngine.nextLine(&lines);
+    try testing.expect(std.mem.startsWith(u8, first, "info filter move "));
+    try testing.expect(std.mem.indexOf(u8, first, " chance 1 ") != null);
+    try testing.expect(std.mem.endsWith(u8, first, " taken 1"));
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "bestmove "));
 }
 
 test "autoplay log: bots set with autoplayer, games and pairs, Macondo's rows" {

@@ -89,6 +89,7 @@ pub const Runner = struct {
     gen: *movegen.Generator,
     cross_cache: cross_set.Cache,
     ranked: std.ArrayList(Ranked) = .empty,
+    weights: std.ArrayList(f64) = .empty,
 
     pub fn init(gpa: Allocator, base: *const position.Position, players: [2]Player) Allocator.Error!Runner {
         const gen = try gpa.create(movegen.Generator);
@@ -107,6 +108,7 @@ pub const Runner = struct {
 
     pub fn deinit(self: *Runner) void {
         self.ranked.deinit(self.gpa);
+        self.weights.deinit(self.gpa);
         self.cross_cache.deinit(self.gpa);
         self.gen.deinit();
         self.gpa.destroy(self.gen);
@@ -144,7 +146,7 @@ pub const Runner = struct {
                 .filter => |*f| {
                     try rankedForTurn(self.gpa, &g, self.gen, &self.ranked);
                     var random = prngs[seat].random();
-                    const pick = filter_mod.choose(f, &g.pos.board, g.pos.dist, self.ranked.items, .fromRandom(&random), null);
+                    const pick = try filter_mod.choose(f, &g.pos.board, g.pos.dist, self.ranked.items, .fromRandom(&random), null, &self.weights, self.gpa);
                     if (pick) |i| {
                         chosen = self.ranked.items[i].m;
                         eq = self.ranked.items[i].eq;

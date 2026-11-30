@@ -28,9 +28,28 @@ pub const Findability = struct {
     parallel: f64,
 };
 
+/// A softmax over the moves instead of the filter's walk down them: move
+/// i is chosen with probability proportional to
+/// exp(eq_i / temperature + findability_weight * ln f_i + long_weight *
+/// ln g_i). f_i g_i is its chance of passing the filter, g_i the long-word
+/// factor (a main word of `long_word` letters or more: probable
+/// findability times `long`; else 1) and f_i the rest (0 for a word off the
+/// common-word list, which rules it out). The temperature sets the
+/// strength (equity points per unit of log weight); the findability terms
+/// keep the filter's flavour, plays making several words and long words
+/// (bingos above all) found less often, with a weight each: at the same
+/// strength, only the long-word weight moves how often a bot bingos.
+pub const Softmax = struct {
+    temperature: f64,
+    findability_weight: f64 = 1,
+    long_weight: f64 = 1,
+};
+
 pub const Filter = struct {
     /// Null: no findability rolls (the common-word bots of full strength).
     findability: ?Findability = null,
+    /// Choose by a softmax instead (see Softmax).
+    softmax: ?Softmax = null,
     /// The common-word list every formed word must be on, if any.
     common: ?Kwg = null,
     /// With a common-word list, also let through any word of this many
@@ -40,12 +59,12 @@ pub const Filter = struct {
     game_lexicon: ?Kwg = null,
     /// WordSmog: a word is on a list when an anagram of it is.
     anagrams: bool = false,
-    /// A main word this long or longer is a long word: the game's
-    /// exchange limit (seven; one in Spanish), as Macondo has it.
+    /// A main word this long or longer is a long word: seven letters, a
+    /// full rack, in every game.
     long_word: usize = 7,
 
     pub fn active(self: *const Filter) bool {
-        return self.findability != null or self.common != null;
+        return self.findability != null or self.common != null or self.softmax != null;
     }
 };
 
@@ -77,12 +96,57 @@ pub const Look = struct {
     chance: f64,
     roll: f64,
     taken: bool,
+    /// With a softmax: the probability it was chosen with (the roll is
+    /// the turn's one roll).
+    prob: f64 = 0,
 };
 
 /// The index of the first of `moves` (best first; each with an `m: Move`
-/// field) the filter takes, or null for a pass. `observer`, if given, is
-/// called for each move looked at.
-pub fn choose(f: *const Filter, b: *const Board, ld: *const LetterDistribution, moves: anytype, rolls: Rolls, observer: anytype) ?usize {
+/// and an `eq: f64` field) the filter takes, or null for a pass.
+/// `observer`, if given, is called for each move looked at. With a
+/// softmax, `scratch` holds the moves' weights.
+pub fn choose(f: *const Filter, b: *const Board, ld: *const LetterDistribution, moves: anytype, rolls: Rolls, observer: anytype, scratch: *std.ArrayList(f64), gpa: std.mem.Allocator) std.mem.Allocator.Error!?usize {
+    if (f.softmax) |sm| return chooseSoftmax(f, sm, b, ld, moves, rolls, observer, scratch, gpa);
+    return chooseWalk(f, b, ld, moves, rolls, observer);
+}
+
+fn chooseSoftmax(f: *const Filter, sm: Softmax, b: *const Board, ld: *const LetterDistribution, moves: anytype, rolls: Rolls, observer: anytype, scratch: *std.ArrayList(f64), gpa: std.mem.Allocator) std.mem.Allocator.Error!?usize {
+    const combos = SubCombos.init(ld);
+    scratch.clearRetainingCapacity();
+    try scratch.ensureTotalCapacity(gpa, moves.len);
+    var max: f64 = -std.math.inf(f64);
+    for (moves) |*r| {
+        const c = chanceParts(f, b, ld, &combos, &r.m);
+        const logit = if (c.rest > 0) r.eq / sm.temperature + sm.findability_weight * @log(c.rest) + sm.long_weight * @log(c.long) else -std.math.inf(f64);
+        scratch.appendAssumeCapacity(logit);
+        max = @max(max, logit);
+    }
+    if (max == -std.math.inf(f64)) return null;
+    var sum: f64 = 0;
+    for (scratch.items) |*w| {
+        w.* = @exp(w.* - max);
+        sum += w.*;
+    }
+    const roll = rolls.next();
+    const target = roll * sum;
+    var acc: f64 = 0;
+    var pick: usize = 0;
+    for (scratch.items, 0..) |w, i| {
+        if (w == 0) continue;
+        pick = i;
+        acc += w;
+        if (acc > target) break;
+    }
+    if (@TypeOf(observer) != @TypeOf(null)) {
+        for (scratch.items, 0..) |w, i| {
+            if (w == 0) continue;
+            observer.look(.{ .index = i, .chance = chance(f, b, ld, &combos, &moves[i].m), .roll = roll, .taken = i == pick, .prob = w / sum });
+        }
+    }
+    return pick;
+}
+
+fn chooseWalk(f: *const Filter, b: *const Board, ld: *const LetterDistribution, moves: anytype, rolls: Rolls, observer: anytype) ?usize {
     const combos = SubCombos.init(ld);
     for (moves, 0..) |*r, i| {
         // A roll for every move, as Macondo draws one before looking.
@@ -98,24 +162,34 @@ pub fn choose(f: *const Filter, b: *const Board, ld: *const LetterDistribution, 
 /// A move's chance of being taken. A pass's is 1 (its roll can't reach
 /// it); an exchange's the base chance.
 fn chance(f: *const Filter, b: *const Board, ld: *const LetterDistribution, combos: *const SubCombos, m: *const Move) f64 {
+    const c = chanceParts(f, b, ld, combos, m);
+    return c.rest * c.long;
+}
+
+/// A move's chance of passing the filter in two factors: `long`, the
+/// long-word factor (1 for a shorter main word, an exchange or a pass),
+/// and `rest`.
+const Chance = struct { rest: f64, long: f64 = 1 };
+
+fn chanceParts(f: *const Filter, b: *const Board, ld: *const LetterDistribution, combos: *const SubCombos, m: *const Move) Chance {
     const base = if (f.findability) |fd| fd.base else 1;
     switch (m.kind) {
-        .pass => return 1,
-        .exchange => return base,
+        .pass => return .{ .rest = 1 },
+        .exchange => return .{ .rest = base },
         .play => {},
     }
     var words: Words = undefined;
     formedWords(b, m, &words);
     if (f.common) |common| {
         for (0..words.n) |w| {
-            if (!onList(f, common, words.word(w))) return 0;
+            if (!onList(f, common, words.word(w))) return .{ .rest = 0 };
         }
     }
-    const fd = f.findability orelse return 1;
-    var ans = fd.base * std.math.pow(f64, fd.parallel, @floatFromInt(words.n - 1));
+    const fd = f.findability orelse return .{ .rest = 1 };
+    var ans: Chance = .{ .rest = fd.base * std.math.pow(f64, fd.parallel, @floatFromInt(words.n - 1)) };
     const main = words.word(0);
     if (main.len >= f.long_word) {
-        ans *= probableFindability(main.len, combos.combinations(ld, main, true)) * fd.long;
+        ans.long = probableFindability(main.len, combos.combinations(ld, main, true)) * fd.long;
     }
     return ans;
 }
@@ -351,7 +425,7 @@ const FixedRolls = struct {
     }
 };
 
-const Ranked = struct { m: Move };
+const Ranked = struct { m: Move, eq: f64 = 0 };
 
 fn playOn(p: anytype, text: []const u8) !Move {
     var parsed = try move_mod.parse(text, p.dist, p.board.dim);
@@ -394,18 +468,20 @@ test "common words, twos, findability and rolls" {
         .{ .m = try playOn(&p, "I7.B(A)D") }, // BAD: common
         .{ .m = Move.pass() },
     };
+    var scratch: std.ArrayList(f64) = .empty;
+    defer scratch.deinit(testing.allocator);
     var f: Filter = .{ .common = ecwl.kwg };
     var fr: FixedRolls = .{ .values = &.{ 0, 0, 0 } };
-    try testing.expectEqual(@as(?usize, 1), choose(&f, &p.board, p.dist, &moves, fr.rolls(), null));
+    try testing.expectEqual(@as(?usize, 1), try choose(&f, &p.board, p.dist, &moves, fr.rolls(), null, &scratch, testing.allocator));
     try testing.expectEqual(@as(usize, 2), fr.i);
 
     // Findability: BAD (one word) at base 0.5: a roll of 0.6 misses it,
     // and the pass is taken.
     f.findability = .{ .base = 0.5, .long = 1, .parallel = 1 };
     fr = .{ .values = &.{ 0, 0.6, 0.99 } };
-    try testing.expectEqual(@as(?usize, 2), choose(&f, &p.board, p.dist, &moves, fr.rolls(), null));
+    try testing.expectEqual(@as(?usize, 2), try choose(&f, &p.board, p.dist, &moves, fr.rolls(), null, &scratch, testing.allocator));
     fr = .{ .values = &.{ 0, 0.4, 0.99 } };
-    try testing.expectEqual(@as(?usize, 1), choose(&f, &p.board, p.dist, &moves, fr.rolls(), null));
+    try testing.expectEqual(@as(?usize, 1), try choose(&f, &p.board, p.dist, &moves, fr.rolls(), null, &scratch, testing.allocator));
 
     // Twos: any two of the game's lexicon passes (OD), a phony doesn't
     // (AO), and a longer word must still be common.
@@ -436,4 +512,76 @@ test "anagrams on a word list" {
         alpha.addWord(&t, w);
         try testing.expectEqual(case[1], hasAnagram(lex.kwg, lex.kwg.dawgRoot(), &t, w.len));
     }
+}
+
+test "softmax: probabilities by equity and findability, one roll, off-list words never" {
+    var store = testdata.store();
+    defer store.deinit();
+    var p = try testdata.position(&store, "15/15/15/15/15/15/15/7CAT5/15/15/15/15/15/15/15 BDEORST/ 0/0 0 lex NWL23;");
+    var scratch: std.ArrayList(f64) = .empty;
+    defer scratch.deinit(testing.allocator);
+    // Equities made up: at temperature 5, weights e^2, e^0, e^-1.
+    const moves = [_]Ranked{
+        .{ .m = try playOn(&p, "I7.B(A)D"), .eq = 10 },
+        .{ .m = try playOn(&p, "I7.B(A)DE"), .eq = 0 },
+        .{ .m = Move.pass(), .eq = -5 },
+    };
+    const sum: f64 = @exp(2.0) + 1 + @exp(-1.0);
+    const p0 = @exp(2.0) / sum;
+    const p1 = 1 / sum;
+    var f: Filter = .{ .softmax = .{ .temperature = 5 } };
+    for ([_]struct { f64, usize }{
+        .{ 0, 0 },
+        .{ p0 - 1e-9, 0 },
+        .{ p0 + 1e-9, 1 },
+        .{ p0 + p1 + 1e-9, 2 },
+        .{ 0.999999, 2 },
+    }) |case| {
+        var fr: FixedRolls = .{ .values = &.{case[0]} };
+        try testing.expectEqual(@as(?usize, case[1]), try choose(&f, &p.board, p.dist, &moves, fr.rolls(), null, &scratch, testing.allocator));
+        // One roll a turn.
+        try testing.expectEqual(@as(usize, 1), fr.i);
+    }
+
+    // Findability: a play making two words, weighted by parallel^1 = 0.5
+    // (its log, at weight 2: a quarter), against one making one.
+    const two = [_]Ranked{
+        .{ .m = try playOn(&p, "9I.OD"), .eq = 0 }, // OD, AO, TD
+        .{ .m = try playOn(&p, "I7.B(A)D"), .eq = 0 },
+    };
+    f = .{ .findability = .{ .base = 1, .long = 1, .parallel = 0.5 }, .softmax = .{ .temperature = 5, .findability_weight = 2 } };
+    // OD makes three words: 0.5^2, squared by the weight: 1/16 against 1.
+    const q0 = (1.0 / 16.0) / (1.0 / 16.0 + 1);
+    var fr: FixedRolls = .{ .values = &.{q0 - 1e-9} };
+    try testing.expectEqual(@as(?usize, 0), try choose(&f, &p.board, p.dist, &two, fr.rolls(), null, &scratch, testing.allocator));
+    fr = .{ .values = &.{q0 + 1e-9} };
+    try testing.expectEqual(@as(?usize, 1), try choose(&f, &p.board, p.dist, &two, fr.rolls(), null, &scratch, testing.allocator));
+
+    // The long-word weight scales only the long-word factor. With long
+    // words from three letters, BAD is one (its factor probable findability
+    // times 0.25); OD, two letters but three words, isn't, and at
+    // findability weight 0 its parallel factor counts for nothing.
+    f = .{ .findability = .{ .base = 1, .long = 0.25, .parallel = 0.5 }, .softmax = .{ .temperature = 5, .findability_weight = 0, .long_weight = 2 }, .long_word = 3 };
+    const combos = SubCombos.init(p.dist);
+    const od = chanceParts(&f, &p.board, p.dist, &combos, &two[0].m);
+    const bad = chanceParts(&f, &p.board, p.dist, &combos, &two[1].m);
+    try testing.expectEqual(Chance{ .rest = 0.25, .long = 1 }, od);
+    try testing.expectEqual(@as(f64, 1), bad.rest);
+    try testing.expect(bad.long > 0 and bad.long <= 0.25);
+    const q1 = 1 / (1 + bad.long * bad.long);
+    fr = .{ .values = &.{q1 - 1e-9} };
+    try testing.expectEqual(@as(?usize, 0), try choose(&f, &p.board, p.dist, &two, fr.rolls(), null, &scratch, testing.allocator));
+    fr = .{ .values = &.{q1 + 1e-9} };
+    try testing.expectEqual(@as(?usize, 1), try choose(&f, &p.board, p.dist, &two, fr.rolls(), null, &scratch, testing.allocator));
+
+    // A common-word list: OD's phony cross-words rule it out, whatever its
+    // equity and the roll.
+    const ecwl = store.lexicon(testdata.data_path, "ECWL") catch return error.SkipZigTest;
+    const listed = [_]Ranked{
+        .{ .m = try playOn(&p, "9I.OD"), .eq = 1000 },
+        .{ .m = try playOn(&p, "I7.B(A)D"), .eq = 0 },
+    };
+    f = .{ .common = ecwl.kwg, .softmax = .{ .temperature = 5 } };
+    fr = .{ .values = &.{0} };
+    try testing.expectEqual(@as(?usize, 1), try choose(&f, &p.board, p.dist, &listed, fr.rolls(), null, &scratch, testing.allocator));
 }
