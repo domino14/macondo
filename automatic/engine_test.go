@@ -1,0 +1,49 @@
+package automatic
+
+import (
+	"testing"
+
+	"github.com/matryer/is"
+
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+)
+
+// The bots the engine plays in its own autoplay, as its `autoplayer` specs,
+// and those it leaves to Macondo.
+func TestEngineBotSpec(t *testing.T) {
+	is := is.New(t)
+	cases := []struct {
+		p    AutomaticRunnerPlayer
+		spec string
+		ok   bool
+	}{
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_BOT, SimThreads: 4}, "gen", true},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_LEVEL4_COMMON_WORD_BOT}, "gen commonwords ECWL", true},
+		// The elite bot's defaults, its threads no matter.
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT, SimThreads: 1, EndgameThreads: 8},
+			"auto sim 1 endgame 1 peg 1", true},
+		// An N-ply bot without endgames, its sim's budgets given.
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT_NO_EG, FixedSimPlies: 2, SimPlays: 40,
+			SimStopRule: "bai", SimStopCap: 500, SimPlayCap: -1, NoSimEndgameLeaves: true},
+			"auto sim 1 endgame 0 peg 0 depth 2 candidates 40 cap 500 bestcap 0 leaves 0", true},
+		// A read bounded by leaves: Macondo's paired budget if none is given.
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_INFER_BOT, MinSimPlies: 3, InferenceTimeSecs: 5},
+			"auto sim 1 endgame 1 peg 1 minplies 3 inferbudget 200", true},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_INFER_BOT, InferenceBudget: 1000},
+			"auto sim 1 endgame 1 peg 1 inferbudget 1000", true},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_PLUS_ENDGAME_BOT}, "auto sim 0 endgame 1 peg 1", true},
+		// What only Macondo does: another stop rule, quick endgames, a
+		// pinned temperature, a model, the bots it has no search for.
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT, SimStopRule: "classic"}, "", false},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT_NO_EG, QuickEndgamePlies: 2}, "", false},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_INFER_BOT, InferenceTau: 0.05}, "", false},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_BOT, QuickEndgamePlies: 2}, "", false},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_FAST_ML_BOT}, "", false},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_BOT, MinSimPlies: 3}, "", false},
+	}
+	for _, c := range cases {
+		spec, ok := engineBotSpec(c.p, "NWL23")
+		is.Equal(ok, c.ok)
+		is.Equal(spec, c.spec)
+	}
+}

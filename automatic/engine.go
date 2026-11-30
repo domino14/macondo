@@ -15,6 +15,7 @@ import (
 	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/config"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+	"github.com/domino14/macondo/rangefinder"
 	"github.com/domino14/macondo/siuengine"
 )
 
@@ -40,14 +41,31 @@ func ZigEnginePath(cfg *config.Config) string {
 }
 
 // engineBotSpec is the engine's `autoplayer` spec for a bot it plays in
-// its own autoplay (`gen` and its options), or false: HastyBot and the
-// filtering bots, with nothing else set but thread counts.
+// its own autoplay, or false: HastyBot and the filtering bots (`gen` and
+// its options), and the searching bots (`auto`: the elite bot's turn, each
+// game's searches on one thread) with no options but their sim's depth,
+// candidates and budgets, sim endgame leaves, and the inference budget.
+// Thread counts don't matter: the engine plays a game on one thread.
 func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 	rest := p
 	rest.BotCode = 0
 	rest.SimThreads, rest.EndgameThreads, rest.PreendgameThreads = 0, 0, 0
+	searching := isEngineSearcher(p.BotCode)
+	if searching {
+		rest.MinSimPlies, rest.FixedSimPlies, rest.SimPlays = 0, 0, 0
+		rest.SimStopCap, rest.SimPlayCap = 0, 0
+		rest.NoSimEndgameLeaves = false
+		// Bounded by leaves, a read doesn't look at the clock.
+		rest.InferenceBudget, rest.InferenceTimeSecs = 0, 0
+		if rest.SimStopRule == "bai" {
+			rest.SimStopRule = ""
+		}
+	}
 	if !reflect.DeepEqual(rest, AutomaticRunnerPlayer{}) {
 		return "", false
+	}
+	if searching {
+		return engineSearchSpec(p), true
 	}
 	if p.BotCode == pb.BotRequest_HASTY_BOT {
 		return "gen", true
@@ -57,6 +75,58 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 		return "", false
 	}
 	return "gen " + opts, true
+}
+
+// isEngineSearcher: the bots the engine's `autoplayer ... auto` plays, the
+// elite bot with its searches.
+func isEngineSearcher(bc pb.BotRequest_BotCode) bool {
+	return bot.HasSimming(bc) || bot.HasEndgame(bc) || bot.HasPreendgame(bc)
+}
+
+// engineSearchSpec is a searching bot's `autoplayer` spec: which of the
+// sim, endgame and pre-endgame searches it has, and the elite bot's
+// settings (ai/bot/elite.go) as the player overrides them.
+func engineSearchSpec(p AutomaticRunnerPlayer) string {
+	bc := p.BotCode
+	on := func(b bool) int {
+		if b {
+			return 1
+		}
+		return 0
+	}
+	parts := []string{"auto",
+		fmt.Sprintf("sim %d endgame %d peg %d", on(bot.HasSimming(bc)), on(bot.HasEndgame(bc)), on(bot.HasPreendgame(bc)))}
+	if p.FixedSimPlies > 0 {
+		parts = append(parts, fmt.Sprintf("depth %d", p.FixedSimPlies))
+	}
+	if p.MinSimPlies > 0 {
+		parts = append(parts, fmt.Sprintf("minplies %d", p.MinSimPlies))
+	}
+	if p.SimPlays > 0 {
+		parts = append(parts, fmt.Sprintf("candidates %d", p.SimPlays))
+	}
+	if p.SimStopCap > 0 {
+		parts = append(parts, fmt.Sprintf("cap %d", p.SimStopCap))
+	}
+	switch {
+	case p.SimPlayCap > 0:
+		parts = append(parts, fmt.Sprintf("bestcap %d", p.SimPlayCap))
+	case p.SimPlayCap < 0:
+		parts = append(parts, "bestcap 0")
+	}
+	if p.NoSimEndgameLeaves {
+		parts = append(parts, "leaves 0")
+	}
+	if bot.HasInfer(bc) {
+		// What a pair's reads are bounded by in Macondo's autoplay when no
+		// budget is given (rangefinder.DefaultPairedInferenceBudget).
+		budget := p.InferenceBudget
+		if budget <= 0 {
+			budget = rangefinder.DefaultPairedInferenceBudget
+		}
+		parts = append(parts, fmt.Sprintf("inferbudget %d", budget))
+	}
+	return strings.Join(parts, " ")
 }
 
 // engineAutoplay says whether the engine plays this run itself, and the

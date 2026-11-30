@@ -136,8 +136,9 @@ func emptyBoardFEN(dim int) string {
 
 // TestAutoplayFrontEnd runs Macondo's autoplay command twice, Macondo
 // playing (engine "go") and the Zig engine playing (its autoplay, the logs
-// written from its rows): the logs must have the same rows. And a run with
-// a filtering bot, which only the engine can replay, plays its games.
+// written from its rows): the logs must have the same rows. And runs with a
+// filtering bot and a searching bot, which only the engine can replay,
+// play their games.
 func TestAutoplayFrontEnd(t *testing.T) {
 	t.Parallel()
 	macondoAutoplay.Lock()
@@ -146,7 +147,7 @@ func TestAutoplayFrontEnd(t *testing.T) {
 	if err != nil || enginePath == "" {
 		t.Skip("no engine binary")
 	}
-	run := func(engine string, p2 pb.BotRequest_BotCode, pairs bool) (turns, games []string) {
+	run := func(engine string, p2 *pb.AutoplayPlayerConfig, pairs bool) (turns, games []string) {
 		t.Helper()
 		cfg := config.DefaultConfig()
 		cfg.Set(config.ConfigEngine, engine)
@@ -158,7 +159,7 @@ func TestAutoplayFrontEnd(t *testing.T) {
 			Threads:   2,
 			OutputDir: dir,
 			Player1:   &pb.AutoplayPlayerConfig{BotCode: pb.BotRequest_HASTY_BOT},
-			Player2:   &pb.AutoplayPlayerConfig{BotCode: p2},
+			Player2:   p2,
 			Block:     true,
 			Seed:      77,
 			GamePairs: pairs,
@@ -168,14 +169,26 @@ func TestAutoplayFrontEnd(t *testing.T) {
 		}
 		return logRows(t, filepath.Join(dir, id+".txt")), logRows(t, filepath.Join(dir, "games-"+id+".txt"))
 	}
+	hasty := &pb.AutoplayPlayerConfig{BotCode: pb.BotRequest_HASTY_BOT}
 	for _, pairs := range []bool{false, true} {
-		goTurns, goGames := run("go", pb.BotRequest_HASTY_BOT, pairs)
-		zigTurns, zigGames := run("zig", pb.BotRequest_HASTY_BOT, pairs)
+		goTurns, goGames := run("go", hasty, pairs)
+		zigTurns, zigGames := run("zig", hasty, pairs)
 		compareRows(t, "turn", goTurns, zigTurns)
 		compareRows(t, "game", goGames, zigGames)
 	}
-	_, games := run("zig", pb.BotRequest_LEVEL1_PROBABILISTIC, true)
+	_, games := run("zig", &pb.AutoplayPlayerConfig{BotCode: pb.BotRequest_LEVEL1_PROBABILISTIC}, true)
 	if len(games) != 20 {
 		t.Fatalf("%d games, want 20 (10 pairs)", len(games))
 	}
+	// A small sim bot with endgames and pre-endgames, seeded, twice: the
+	// same games.
+	simBot := &pb.AutoplayPlayerConfig{BotCode: pb.BotRequest_SIMMING_BOT, SimThreads: 1,
+		FixedSimPlies: 1, SimPlays: 3, SimStopCap: 8, SimPlayCap: 16, NoSimEndgameLeaves: true}
+	turns1, games1 := run("zig", simBot, true)
+	turns2, games2 := run("zig", simBot, true)
+	if len(games1) != 20 {
+		t.Fatalf("%d games, want 20 (10 pairs)", len(games1))
+	}
+	compareRows(t, "sim bot turn", turns1, turns2)
+	compareRows(t, "sim bot game", games1, games2)
 }
