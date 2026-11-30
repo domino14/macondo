@@ -307,7 +307,11 @@ as they land.
         of the game's lexicon), and findability chances (base, per extra
         word formed, long words weighted by how likely their tiles are;
         exchanges a base-chance roll), rolled from the engine's seed. Go
-        maps each bot code to those numbers.
+        maps each bot code to those numbers. The engine's bots choose by a
+        softmax instead (`softmax`, `longweight`): one roll a turn, the
+        findability chances as log weights, each level's temperature and
+        long-word weight fitted so that it wins half its games against the
+        walk of the same level and bingos as often.
       - **Shell.** The shell's searches and bot turns go to a persistent
         engine session (`siuengine`); Lua scripts keep working through the
         shell's commands.
@@ -337,7 +341,11 @@ as they land.
       `std.math` instead of `src/gocompat/`, which goes with its golden
       files and `tools/gogolden`. Seeded results change, so the tests that
       pin them are re-baselined in the same step against the engine's own
-      results, and the Go cross-checks are retired.
+      results, and the Go cross-checks are retired. The filter's walk goes
+      with Go's filter: the softmax bots' options are restated in their own
+      terms (equity points a level gives up per extra word formed and per
+      long word, and the findability slope), converted exactly from the
+      walk's chances and the fitted weights, so the bots play the same.
 - [ ] **15. ML.** Feature extraction, `Evaluator` interface, `ort` and
       `remote` backends.
 - [ ] **16. WASM build.** `wasm32` with shared memory and a Web Worker pool

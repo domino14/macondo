@@ -52,7 +52,7 @@ func engineGoArgs(botType pb.BotRequest_BotCode, lexicon string) (string, bool) 
 	if botType == pb.BotRequest_HASTY_BOT {
 		return "gen", true
 	}
-	opts, ok, err := aibot.EngineFilterOptions(botType, lexicon)
+	opts, ok, err := aibot.EngineBotOptions(botType, lexicon)
 	if err != nil || !ok {
 		return "", false
 	}

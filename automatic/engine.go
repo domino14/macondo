@@ -52,7 +52,7 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 	if p.BotCode == pb.BotRequest_HASTY_BOT {
 		return "gen", true
 	}
-	opts, ok, err := bot.EngineFilterOptions(p.BotCode, lexicon)
+	opts, ok, err := bot.EngineBotOptions(p.BotCode, lexicon)
 	if err != nil || !ok {
 		return "", false
 	}
