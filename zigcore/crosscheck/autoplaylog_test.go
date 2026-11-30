@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/domino14/macondo/automatic"
@@ -15,12 +16,18 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
+// macondoAutoplay is held by the tests that run Macondo's autoplay, which
+// plays one run at a time in a process.
+var macondoAutoplay sync.Mutex
+
 // TestAutoplayLogCrossCheck runs Macondo's autoplay (HastyBot against
 // HastyBot from a master seed, one game at a time and in pairs) and the
 // engine's `autoplay ... log` with the same seed: both logs must have the
 // same rows, turn by turn and game by game.
 func TestAutoplayLogCrossCheck(t *testing.T) {
 	t.Parallel()
+	macondoAutoplay.Lock()
+	defer macondoAutoplay.Unlock()
 	e := startEngine(t)
 	cfg := config.DefaultConfig()
 	dataPath := cfg.GetString(config.ConfigDataPath)
@@ -133,6 +140,8 @@ func emptyBoardFEN(dim int) string {
 // a filtering bot, which only the engine can replay, plays its games.
 func TestAutoplayFrontEnd(t *testing.T) {
 	t.Parallel()
+	macondoAutoplay.Lock()
+	defer macondoAutoplay.Unlock()
 	enginePath, err := BinaryPath()
 	if err != nil || enginePath == "" {
 		t.Skip("no engine binary")
