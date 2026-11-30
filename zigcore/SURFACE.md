@@ -1,0 +1,290 @@
+# What ships, option by option
+
+Every command and option of what Macondo ships, and what becomes of it
+once the Zig engine is the only engine. Nothing is released while a row
+is undecided or a **wire**, **port** or **fix** row is open.
+
+- **engine**: already played or searched by the engine.
+- **wire**: the engine has it; the Go command must go through `siuengine`.
+- **port**: the engine lacks it; engine work first.
+- **Go**: no search involved (game records, display, files, network,
+  refereeing); stays in Go.
+- **drop**: removed from the code, the help and the specs.
+- **fix**: a bug or a help error on the Go side, besides its decision.
+
+## Shipping
+
+| What | Decision | Note |
+| --- | --- | --- |
+| Release zips (`tasks.py`) | fix | Ship `macondo-zig` beside the shell: Linux, macOS (Intel and Apple Silicon) and Windows, cross-compiled in the release workflow. |
+| Bot image (`Dockerfile-bot-prod`) | fix | Ship `macondo-zig` in the image; without it the NATS bot plays on Go. |
+| Bot Lambda | engine | Ships `macondo-zig` already. |
+| `updater` (Windows) | fix | Swaps `macondo-zig` too. |
+| No engine found | fix | Every command that searches says so and stops; no Go fallback anywhere (the engine's agreement with Go is settled by the cross-checks). The `engine` config key goes (**drop**); `zig-engine` stays. |
+| Root `Dockerfile`, `Dockerfile-dev`, `Dockerfile-bot-dev`, `Dockerfile-kbuilder` | drop | Unused; the root one builds nothing. |
+
+## Install and update
+
+| What | Decision | Note |
+| --- | --- | --- |
+| Install location | port | Per user, no admin rights. Program (binaries, shipped files, Lua scripts): Linux `~/.local/share/macondo/app` with a link in `~/.local/bin`; macOS `~/Library/Application Support/Macondo/app`; Windows `%LOCALAPPDATA%\Programs\Macondo`. |
+| Data directory | port | Per user: Linux `~/.local/share/macondo/data`, macOS `~/Library/Application Support/Macondo/data`, Windows `%LOCALAPPDATA%\Macondo\data`: downloads (lexica, nets) and the user's own (`analysis.db`). `data-path` and `MACONDO_DATA_PATH` override it. The settings stay in the OS config directory (`config.yaml`). |
+| Walking up from the executable to a `data` folder (`FindBasePath`) | drop | It can find any `data` folder above the install; a checkout sets `data-path` once. |
+| A missing `data-path` falling back to `./data` | drop | The migration below handles a moved or deleted folder. |
+| `macondo install` | port | The installer is the binary itself: copies itself, `macondo-zig` and the shipped files to the program location, and syncs the shipped data files into the data directory (never the downloads or the user's files). |
+| `update`, `update install` | fix | Broken on Linux (overwrites the running binary: text file busy) and fragile on macOS. Becomes: check by version (no downgrades, dev builds told to update by hand), download with progress, verify a SHA-256 from the release, extract, run the new version's `install`; binaries replaced by rename (Windows: the running exe renamed to `.old`, removed on the next start); temporary files removed; asks to restart (Unix: exec in place; Windows: the new exe in the same console). |
+| `updater.exe` | drop | The rename makes it unnecessary. |
+| Install and update code | port | One library (check, download with progress, install, restart) that the shell and the GUI both call. |
+| Migration | port | Once, on the first start of a version with the new layout: if the per-user data directory doesn't exist but old data does (`data-path` in the config, or `data/` beside the executable), offer to move it there (a rename on the same disk, else a copy); declined, the old path is kept in the config. |
+| Release checksums | port | A SHA-256 file with each release. |
+| Installers (`.dmg`, `.msi`) and macOS notarization | drop | Until the GUI: a Mac user opens the first download with right-click, Open. `macondo install` offers itself only on release builds run from outside the install location. |
+
+## Shell: searches
+
+### `gen`, `aiplay`, `hastyplay`, `selftest`, `speedtest`
+
+| Option | Decision | Note |
+| --- | --- | --- |
+| `gen [n]` | wire | `go gen top n`. |
+| `aiplay`, `selftest` | wire | `go auto`. |
+| `hastyplay` | wire | `go gen`. |
+| `speedtest` | wire | A sim through the engine. |
+| `speedtest -plies -threads -stop -opprack` | drop | Never read. |
+
+### `sim`
+
+| Option | Decision | Note |
+| --- | --- | --- |
+| `-plies` | wire | `depth`. |
+| `-threads` | wire | `threads`. |
+| `-stop 90/95/98/99/999` | wire | `stopcondition` (999 is 99.9). |
+| `-stoprule bai` | wire | The engine's only rule. |
+| `-stoprule classic/paired` | drop | |
+| `-stopcap`, `-playcap` | wire | `cap`, `bestcap`, both settable everywhere. The shell sends `cap 1500` and the bots `cap 1000`; the engine's own `cap` default becomes 10,000,000 (no practical limit), so every caller names its cap. |
+| `-bagcycle` | wire | `cycle`. |
+| `-maxtime` | wire | `movetime`. |
+| `-opprack` | wire | Known tiles on the opponent's rack, in the CGP. |
+| `-useinferences` | wire | `inferbudget`, the read inside the sim; the tiles/racks distinction goes. |
+| `-endgame-leaves` | wire | `leaves`. |
+| `-collect-heatmap` | drop | The engine always keeps summaries (`summaries`). |
+| `-avoid-prune` | wire | `also`. |
+| `-autostopcheckinterval`, `-stop-ppscaling`, `-stop-itercutoff` | drop | Classic auto-stop knobs. |
+| `-fixedsimiters`, `-fixedsimplies`, `-fixedsimcount` | drop | Experiment mode. |
+| `stop` | wire | `stop`. |
+| `continue` | drop | The engine doesn't resume a sim; run it again with a larger budget. |
+| `show`, `details`, `winner`, `output` | wire | From the engine's info lines and `result`. |
+| `heatmap`, `playstats`, `tilestats` | wire | `result heatmap`, `scores`, `tiles`. |
+| `log` | port | The engine writes Go's rollout log (the same YAML records) to a file, so the same tools read it. |
+| `trim` | Go | Edits the play list for the next sim. |
+
+### `infer`
+
+| Option | Decision | Note |
+| --- | --- | --- |
+| `-threads`, `-tau`, `-budget`, `-rounds` | wire | Same names. |
+| `-time` | wire | `movetime`. |
+| `-inferenceiters` | wire | `iterations`. |
+| `-maxleaves` | drop | The budget decides when every leave is measured. |
+| `log`, `details`, `output`, `ranks`, `leave` | wire | From the read's lines. |
+
+### `endgame`
+
+| Option | Decision | Note |
+| --- | --- | --- |
+| `-plies` | wire | `depth`. |
+| `-maxtime`, `-threads` | wire | `movetime`, `threads`. |
+| `-multiple-vars` | wire | `top`. |
+| `-also-solve-var` | wire | `also`. |
+| `-disable-id` | wire | `noid`. |
+| `-first-win-optim` | wire | `firstwin`. |
+| `-heuristics false` | wire | `noheur`. |
+| `-quick` | wire | `depth 2 noid firstwin`, as the bots' quick endgames. |
+| `-parallel-algo pvsplit/abdada/auto` | wire | The engine's `pvsplit` (the default, and `auto`) and `abdada`. |
+| `-parallel-algo lazysmp/treesplit` | drop | Slower; not ported. |
+| `-disable-tt`, `-disable-negascout`, `-null-window`, `-prevent-slowroll`, `-log` | drop | Go solver internals. |
+| `stop`, `output` | wire | |
+| `metrics` | drop | Node counts come with the info lines. |
+
+### `peg`
+
+| Option | Decision | Note |
+| --- | --- | --- |
+| `-endgameplies` | wire | `depth`. |
+| `-maxtime`, `-threads` | wire | `movetime`, `threads`. |
+| `-maxsolutions` | wire, fix | `top`; 30, the help's 3 corrected. |
+| `-max-tiles-left` | wire | `maxtilesleft`. |
+| `-max-nested-depth` | wire | `nested`. |
+| `-opprack` | wire | Known tiles, in the CGP. |
+| `-only-solve`, `-avoid-prune` | wire | `only`, `avoid`. |
+| `-skip-loss`, `-early-cutoff`, `-skip-tiebreaker`, `-disable-id` | wire | `skiploss`, `cutoff`, `notiebreak`, `noid`. |
+| `-eventuality`, `-trace-file` | wire | `eventuality`; Go writes its explanation to the file. |
+| `-skip-deep-pass` | drop | |
+| `-log` | drop | |
+| `-skip-non-emptying` | drop | Deprecated. |
+| `stop`, `output` | wire | |
+
+### `explain`
+
+| Option | Decision | Note |
+| --- | --- | --- |
+| `-plies`, `-stop`, `-threads`, `-opprack`, `-infer`, `-infer-time` | wire | Its sim and read through the engine. |
+| `-vs`, `-model`, `-show-prompt`, `-show-previous-prompt` | Go | |
+
+### Game analysis: `analyze`, `analyze-batch`, `analyze-turn`, `volunteer`
+
+| Option | Decision | Note |
+| --- | --- | --- |
+| The analysis itself (`gameanalysis`) | wire | Its sims, pre-endgames and endgames through the engine. |
+| `analyze -json -force -player`, `analyze-batch` options, `analyze-view`, `analyze-browse` | Go | |
+| `analyze-turn -turn` | fix | In the help, rejected by the spec. |
+
+## Shell: everything else
+
+| Command or option | Decision | Note |
+| --- | --- | --- |
+| `new`, `load`, `unload`, `n`, `p`, `last`, `turn`, `s`, `list`, `add`, `commit` (and `-tileorder`), `rack`, `name`, `note`, `challenge`, `var`, `export`, `cgp`, `gid`, `gamestate`, `check` | Go | Game records and refereeing. |
+| `leave`, `winpct` | wire | The engine's leave and win tables, so Go reads no leave files. |
+| `mleval` | port | ML (step 15). |
+| `build-wmp` | drop | The engine makes word maps; the Zig tool `make_wmp` writes them. |
+| `puzzlegen` (analysis and `selfplay`) | wire | Static analysis by `go gen`, self-play by engine autoplay. |
+| `puzzle`, `render`, `autoanalyze` | Go | |
+| `autoanalyze -export` without `-half` | fix | Errors; the help says the default is 1. |
+| `set lexicon/challenge/board/variant/lower` | Go | Sent with each position. |
+| `set ttable-mem-fraction` | fix | Becomes `set endgame-hash <size>`: a size in MB, or a share of RAM (`25%`) turned into a size. Stored as MB, rounded down to a power of two (the table's size). Unset: a quarter of RAM. On load, a stored size more than half this machine's RAM (a config from a bigger machine) is cut to a quarter for the session, with a message, and not rewritten. Go sends it as `EndgameHash` for one search's table (`endgame`, `peg`, sim leaves). Autoplay's per-game table is a setting of the run (default 256 MB, never derived from the worker count, so runs replay on any machine); a run whose workers' tables exceed `endgame-hash` is refused, naming fewer threads or a smaller table. Quick endgames: 4 MB a worker, outside it. |
+| `setconfig` | fix | Refuse keys that aren't config keys. |
+| `alias`, `help`, `script`, `update`, `exit` | Go | |
+| `script` | fix | Validate options as typed commands do. |
+| `mode endgamedebug` | drop | No commands left in it. |
+| `variations` | fix | Give it a spec, as `var` and `variation` have. |
+| HTTP server on `:8180` (`MACONDO_SERVE`) | fix | It reads any local file by path for anyone who can reach the port. Off unless `MACONDO_SERVE` names an address; it reads only autoplay logs under the directory it started in. |
+
+## Autoplay
+
+The JSON config and the shell flags carry the same settings; each flag
+follows its key. A run plays in the engine whole, or Go referees it and
+asks the engine for each engine bot's turn (a custom bot against an
+engine bot: **port** this mixed path, since Go's own bots go).
+
+### Run
+
+| Key (flag) | Decision | Note |
+| --- | --- | --- |
+| `description`, `experimentId`, `lexicon`, `letterDistribution`, `numGames`, `threads`, `outputDir`, `block`, `gamePairs`, `seed` | engine | |
+| `openingPliesMean`, `openingTemperature`, `openingTopN`, `openingUniformProb` | engine | |
+| `seedFile`, `generateSeeds`, `deterministic` | drop | `seed`, the master seed, replays a run: each game's (or pair's) seed derives from it. |
+| A run without `seed` | fix | Picks one and logs it, so every run replays. |
+| `-logfile` | drop | Never read; `outputDir` and `experimentId` name the logs. |
+
+### Players
+
+| Key (flag) | Decision | Note |
+| --- | --- | --- |
+| `botCode`: HastyBot, the filtering levels, the searching bots | engine | |
+| `botCode`: NO_LEAVE_BOT | port | `go gen` with no leaves. |
+| `botCode`: RANDOM_BOT_WITH_TEMPERATURE | port | The openings' softmax, every turn. |
+| `botCode`: FAST_ML_BOT, SIMMING_WITH_ML_EVAL_BOT; `tritonModel` | port | ML (step 15); until then the engine's candidates go to Triton from Go. |
+| `botCode`: CUSTOM_BOT; `externalEngineBinary`, `externalEngineArgs` | Go | The mixed path above. |
+| `minSimPlies`, `fixedSimPlies`, `simPlays`, `simStopCap`, `simPlayCap`, `noSimEndgameLeaves`, `inferenceBudget` | engine | |
+| `quickEndgamePlies`, `quickEndgameMargin` | engine | |
+| `quickEndgameNoPrune` | drop | Quick endgames never prune: making the pruned word graph costs more than a 2-ply search saves (half the time without it). The engine's `quickprune` goes too. |
+| `quickEndgameCapMs` | drop | The search is bounded by its depth, so runs replay; the cap barely ever ended one. The ML scripts lose their `-quickendgamecap 250`. |
+| `simStopRule` | drop | Best-arm only. |
+| `simThreads`, `endgameThreads`, `preendgameThreads` | drop | One thread per game; `threads` sets the games at once. Against an engine that stops on the clock (Quackle): one thread a game on both sides, Macondo's budgets set to its time per move. |
+| `inferenceTimeSecs` | drop | `inferenceBudget` (`-inferencebudget1/2`) bounds reads: 200 mini-sims unless set. |
+| `inferenceTau`, `inferenceTauCap`, `inferenceSimIters` | port | The engine's `tau`, `taucap`, `iterations`, passed on by `autoplayer ... auto`. |
+| `inferenceMaxEnumeratedLeaves` | drop | As `infer -maxleaves`. |
+| `oracleInference` | port | The engine knows the true leave in its own games. |
+| `leaveFile` | port | A `Leaves` option. |
+| `pegFile` | drop | For this release. The engine already applies a lexicon's `preendgame.json` (static equity, the shadow's bounds, the leave map); soon after, a file chosen per player or per search, for experiments. Quackle's table is a real gain: HastyBot with it against HastyBot without, both with quick endgames (2 plies, margin 60), NWL23, wins 50.38% ± 0.08 (95%) over 100,000 pairs, +0.6 points a game. |
+| `stochasticStaticEval` | drop | |
+| Infer columns in the turn log | port | Macondo logs each read's grade; the engine's rows stop at `oppscore`. |
+| `-quickendgame*`, `-opening*` flags | fix | One flag per player; a flag sets only what it names (the old `-quickendgame` reset the JSON's margin, cap and prune for both players, and `-openingplies` the temperature and top N). |
+| Bool and zero-valued flags | fix | Able to turn a JSON setting off or to zero. |
+| An unknown `-botcode` | fix | An error, not silently ignored (falling back to the JSON's bot, or HastyBot). |
+| `description`, `inferenceTauCap`, `noSimEndgameLeaves` | fix | Give them flags. |
+
+## NATS bot (`bin/bot`) and `bot_shell`
+
+| Option | Decision | Note |
+| --- | --- | --- |
+| HastyBot, filtering levels, evaluation requests | engine | |
+| SIMMING_BOT, SIMMING_INFER_BOT | engine | Through the Lambda. |
+| Other bot codes | fix | Refused with an error; they play the static move without saying so. |
+| Go fallback for the filtering bots | drop | It has no softmax: the levels play differently without the engine. |
+| `wolges-awsm-url` | drop | The engine plays WordSmog. |
+| `triton-*` in the bot | drop | The bot never asks the net. |
+| `-profilepath` (bot, bot_shell) | drop | Never parsed. |
+| `nats-url`, `lambda-function-name`, `data-path`, `kwg-path-prefix`, `debug` | Go | |
+| `millis_remaining` | Go | Forwarded to the Lambda. |
+| `bot_shell` commands | Go | |
+| `bot_shell` NATS URL | fix | Reads `nats-url`. |
+| `bot_shell exchange` with no tiles | fix | Panics. |
+| `bot_shell` ShellOptions (`lexicon`, `challenge`, `lower`) | drop | No command reaches them. |
+
+## Bot Lambda
+
+| Option | Decision | Note |
+| --- | --- | --- |
+| `cgp`, `botType` 11/13, `replyChannel`, `gameId`, `requestId` | engine | |
+| Other `botType`s | fix | Refused with an error. |
+| Go elite bot when no engine is set | drop | |
+| HastyBot on an engine error | fix | The engine's `go gen`, not Go's. |
+| `MACONDO_ZIG_ENGINE` | fix | One reader for the Lambda and the rest. |
+| `MACONDO_ZIG_HASH_MB`, `MACONDO_ZIG_PRELOAD`, `MACONDO_WMP_MAX_MB`, `MACONDO_ZIG_WMP_BUDGET_MB` | engine | |
+| `ttable-mem-fraction`, `MACONDO_WMP_BUILD_IF_MISSING`, the unused `lexicon` | drop | Go fallback only. |
+
+## Analyzer worker (`bin/analyzer-worker`) and `volunteer`
+
+| Option | Decision | Note |
+| --- | --- | --- |
+| `bin/analyzer-worker` (`cmd/analyzer-worker`, its Makefile target, `worker/worker.go`, `worker/config.go`) | drop | No users; volunteers run `volunteer`. `worker/client.go` and `worker/job.go` stay for it. |
+| `volunteer`: the job's analysis settings | Go | Already applied. |
+| `volunteer`: the job's `threads` | fix | The volunteer's own setting, not the server's. |
+| `volunteer`: failures | fix | A game that fails its analysis is reported with `FailJob`, not handed back to fail again. With the searches in the engine, nothing panics on another goroutine: Go recovers a panic in the job's own goroutine, and an engine that dies is an error from `siuengine`. The engine restarts and the turn is tried once more; a second failure reports the job with the turn's position, to reproduce it. Network errors and missing data still hand the job back. |
+| `volunteer`: heartbeat progress | fix | The turn being analyzed and the total, through a progress callback from the analysis. |
+| `volunteer`: `volunteerBusy`, `volunteerStop` | fix | Shared between goroutines without a lock; folded into the engine's busy state. |
+
+## Config keys and environment variables
+
+| Key or variable | Decision | Note |
+| --- | --- | --- |
+| `data-path`, `kwg-path-prefix`, `default-lexicon`, `default-letter-distribution`, `default-board-layout`, `debug`, `aliases` | Go | Passed on to the engine where it reads data. |
+| `ttable-mem-fraction` | fix | Becomes `endgame-hash`, a size in MB, a power of two (see `set ttable-mem-fraction`); an old fraction is converted once. |
+| `engine` | drop | One engine. |
+| `zig-engine` | Go | |
+| `cpu-profile`, `mem-profile` | Go | |
+| `magpie-data-path` | drop | Never read. |
+| `genai-*`, `*-api-key`, `*-model`, `*-base-url` (explain) | Go | |
+| `woogles-url`, `woogles-api-key` | Go | |
+| `lambda-function-name`, `nats-url` | Go | |
+| `wolges-awsm-url` | drop | |
+| `triton-*`, `onnxruntime-lib`, `onnx-threads`, `ml-models-url`, `MACONDO_ML_TOPN`, `MACONDO_ML_DECIDED_THRESHOLD` | port | ML (step 15). |
+| `MACONDO_WMP_ENABLED`, `MACONDO_WMP_BUILD_IF_MISSING`, `MACONDO_WMP_MAX_MB` (Go) | drop | Go's word maps go with Go's movegen. |
+| `MACONDO_LEXICON_URL`, `MACONDO_LEXICON_AUTO_UPDATE` | Go | |
+| `MACONDO_CARRY_POWER`, `MACONDO_CARRY_MINBAG` (two-turn reads) | port | An engine read option (power, least bag), passed by the bots. Also carried across a withdrawn phony or a pass, after which the opponent holds the same rack (Go drops the carry there); the phony's known tiles are then in the rack the carry averages over. |
+| `MACONDO_CARRY_DEBUG` | drop | Lab logging. |
+| `MACONDO_NO_LLM`, `GENAI_QUIRKY`, `NO_COLOR` | Go | |
+| `config.Load(args)` | fix | Takes no arguments, since none are read. |
+
+## Other binaries
+
+| Binary | Decision | Note |
+| --- | --- | --- |
+| `fetch_lexica` | Go | |
+| `make_wmp`, `make_all_wmps` | port | An engine command that writes `.wmp` files (it has the maker), for CI and the data volume. |
+| `mlproducer` | port | Training data: its labels need the engine's endgame search and win table. |
+| `playability` | wire | Its self-play is engine autoplay. |
+| `decidelab`, `inferlab`, `inferdiag`, `exfit`, `taufit`, `simlabel`, `mlreads`, `leaveval`, `shadow_test`, `wmp_test`, `eval` | drop | Lab tools; git history keeps them. |
+| Go's searches (move generation for bots, sims, endgame, pre-endgame, inference, the bots' search paths, Go's word maps) and `zigcore/crosscheck` | drop | Once the last port that checks against them lands. Before deleting, their answers are frozen as golden files the engine's tests keep checking; later changes are checked against an older Macondo checkout or MAGPIE. The Go core keeps what it needs for game records and rules (`game`, `board`, `cross_set`, GCG, CGP, lexica), audited package by package. |
+
+## Help text
+
+Fixed with the commands they describe: `peg` (`-skip-loss`, no
+`-first-win`, `-skip-deep-pass`, `-maxsolutions`), `endgame` (`-threads`,
+the `-also-solve-var` timeout), `sim` (`-stop` values, `-threads`), `infer`
+(`-maxleaves`, `-useinferences`), `load` (no `b`), `usage-standard` (`gen`
+default, `sim` has no positional plies), `render` (no `-collect-heatmap`),
+`autoanalyze` (defaults), `set` (`board`, `variant`, `lower`, `triple`),
+`script` (`analyze`, `analyze-batch`, `sim_nodes`), `autoplay` (every key
+and flag, the bot codes, `inferenceTau`), and a help file for each command
+that has none.
