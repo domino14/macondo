@@ -45,8 +45,8 @@ Each search option is a renaming of an engine parameter, so each option
 in `shell/specs.go` names the parameter it becomes; one function builds
 the `go` line from the options given, the engine validates the values,
 and the help comes from the same table. Only options needing Go's work
-have code (`-opprack` into the position, `-trace-file`, `-useinferences`
-into `inferbudget`, table sizes from `endgame-hash`).
+have code (`-opprack` into the position, `-trace-file`, table sizes
+from `endgame-hash`).
 
 ### `gen`, `aiplay`, `hastyplay`, `selftest`, `speedtest`
 
@@ -71,7 +71,8 @@ into `inferbudget`, table sizes from `endgame-hash`).
 | `-bagcycle` | wire | `cycle`. |
 | `-maxtime` | wire | `movetime`. |
 | `-opprack` | wire | Known tiles on the opponent's rack, in the CGP. |
-| `-useinferences` | wire | `inferbudget`, the read inside the sim; the tiles/racks distinction goes. |
+| `-useinferences weightedrandomracks` | wire | The engine's `useinference`: the sim reads first and draws the opponent's racks from the read's complete posterior, as Go's `weightedrandomracks` does with a complete read; no `infer` needed first. |
+| `-useinferences weightedrandomtiles` | drop | Deprecated in Go (it warns), and drawn in a Go map's order, so it never replays. |
 | `-endgame-leaves` | wire | `leaves`. |
 | `-collect-heatmap` | drop | The engine always keeps summaries (`summaries`). |
 | `-avoid-prune` | wire | `also`. |
