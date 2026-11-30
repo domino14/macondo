@@ -40,6 +40,8 @@ var botCodes = []string{
 	"SIMMING_WITH_ML_EVAL_BOT",
 	"CUSTOM_BOT",
 	"COMMON_WORD_PLUS_TWOS_BOT",
+	"LEVEL0_COMMON_WORD_BOT",
+	"LEVEL0_PROBABILISTIC",
 }
 
 // pgShowSections are the sections puzzlegen -show accepts.

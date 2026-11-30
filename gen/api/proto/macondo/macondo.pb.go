@@ -513,6 +513,11 @@ const (
 	// Produces boards a casual player can read while still hooking and
 	// overlapping naturally. Used to generate puzzle positions.
 	BotRequest_COMMON_WORD_PLUS_TWOS_BOT BotRequest_BotCode = 21
+	// Weaker than level 1: each beats the level 1 bot of its kind about one
+	// game in seven (the common-word one for English and German lexicons,
+	// the probabilistic one for the others).
+	BotRequest_LEVEL0_COMMON_WORD_BOT BotRequest_BotCode = 22
+	BotRequest_LEVEL0_PROBABILISTIC   BotRequest_BotCode = 23
 	// This should have probably been number 0.
 	BotRequest_UNKNOWN BotRequest_BotCode = 100
 )
@@ -541,6 +546,8 @@ var (
 		18:  "SIMMING_INFER_BOT_NO_EG",
 		20:  "CUSTOM_BOT",
 		21:  "COMMON_WORD_PLUS_TWOS_BOT",
+		22:  "LEVEL0_COMMON_WORD_BOT",
+		23:  "LEVEL0_PROBABILISTIC",
 		100: "UNKNOWN",
 	}
 	BotRequest_BotCode_value = map[string]int32{
@@ -565,6 +572,8 @@ var (
 		"SIMMING_INFER_BOT_NO_EG":     18,
 		"CUSTOM_BOT":                  20,
 		"COMMON_WORD_PLUS_TWOS_BOT":   21,
+		"LEVEL0_COMMON_WORD_BOT":      22,
+		"LEVEL0_PROBABILISTIC":        23,
 		"UNKNOWN":                     100,
 	}
 )
@@ -3450,7 +3459,7 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"PlayerInfo\x12\x1a\n" +
 	"\bnickname\x18\x01 \x01(\tR\bnickname\x12\x1b\n" +
 	"\treal_name\x18\x02 \x01(\tR\brealName\x12\x17\n" +
-	"\auser_id\x18\x03 \x01(\tR\x06userId\"\xb5\x06\n" +
+	"\auser_id\x18\x03 \x01(\tR\x06userId\"\xeb\x06\n" +
 	"\n" +
 	"BotRequest\x127\n" +
 	"\fgame_history\x18\x01 \x01(\v2\x14.macondo.GameHistoryR\vgameHistory\x12I\n" +
@@ -3458,7 +3467,7 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\bbot_type\x18\x03 \x01(\x0e2\x1b.macondo.BotRequest.BotCodeR\abotType\x12)\n" +
 	"\x10millis_remaining\x18\x04 \x01(\x05R\x0fmillisRemaining\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x05 \x01(\tR\trequestId\"\xa0\x04\n" +
+	"request_id\x18\x05 \x01(\tR\trequestId\"\xd6\x04\n" +
 	"\aBotCode\x12\r\n" +
 	"\tHASTY_BOT\x10\x00\x12\x1a\n" +
 	"\x16LEVEL1_COMMON_WORD_BOT\x10\x01\x12\x1a\n" +
@@ -3482,7 +3491,9 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\x17SIMMING_INFER_BOT_NO_EG\x10\x12\x12\x0e\n" +
 	"\n" +
 	"CUSTOM_BOT\x10\x14\x12\x1d\n" +
-	"\x19COMMON_WORD_PLUS_TWOS_BOT\x10\x15\x12\v\n" +
+	"\x19COMMON_WORD_PLUS_TWOS_BOT\x10\x15\x12\x1a\n" +
+	"\x16LEVEL0_COMMON_WORD_BOT\x10\x16\x12\x18\n" +
+	"\x14LEVEL0_PROBABILISTIC\x10\x17\x12\v\n" +
 	"\aUNKNOWN\x10d\"'\n" +
 	"\x11EvaluationRequest\x12\x12\n" +
 	"\x04user\x18\x01 \x01(\tR\x04user\"D\n" +

@@ -166,6 +166,11 @@ message BotRequest {
     // Produces boards a casual player can read while still hooking and
     // overlapping naturally. Used to generate puzzle positions.
     COMMON_WORD_PLUS_TWOS_BOT = 21;
+    // Weaker than level 1: each beats the level 1 bot of its kind about one
+    // game in seven (the common-word one for English and German lexicons,
+    // the probabilistic one for the others).
+    LEVEL0_COMMON_WORD_BOT = 22;
+    LEVEL0_PROBABILISTIC = 23;
     // This should have probably been number 0.
     UNKNOWN = 100;
   }
