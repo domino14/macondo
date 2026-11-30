@@ -32,12 +32,19 @@ func TestEngineBotSpec(t *testing.T) {
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_INFER_BOT, InferenceBudget: 1000},
 			"auto sim 1 endgame 1 peg 1 inferbudget 1000", true},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_PLUS_ENDGAME_BOT}, "auto sim 0 endgame 1 peg 1", true},
-		// What only Macondo does: another stop rule, quick endgames, a
-		// pinned temperature, a model, the bots it has no search for.
+		// Quick endgames, their time cap no matter; none for a bot that
+		// solves its endgames.
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_BOT, QuickEndgamePlies: 2, QuickEndgameMargin: 60,
+			QuickEndgameCapMs: 100, QuickEndgameNoPrune: true}, "gen quick 2 quickmargin 60 quickprune 0", true},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_LEVEL4_COMMON_WORD_BOT, QuickEndgamePlies: 3},
+			"gen commonwords ECWL quick 3", true},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT_NO_EG, FixedSimPlies: 2, QuickEndgamePlies: 2},
+			"auto sim 1 endgame 0 peg 0 depth 2 quick 2", true},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT, QuickEndgamePlies: 2}, "auto sim 1 endgame 1 peg 1", true},
+		// What only Macondo does: another stop rule, a pinned temperature,
+		// a model, the bots it has no search for.
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT, SimStopRule: "classic"}, "", false},
-		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT_NO_EG, QuickEndgamePlies: 2}, "", false},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_INFER_BOT, InferenceTau: 0.05}, "", false},
-		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_BOT, QuickEndgamePlies: 2}, "", false},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_FAST_ML_BOT}, "", false},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_BOT, MinSimPlies: 3}, "", false},
 	}

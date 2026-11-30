@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -44,12 +45,16 @@ func ZigEnginePath(cfg *config.Config) string {
 // its own autoplay, or false: HastyBot and the filtering bots (`gen` and
 // its options), and the searching bots (`auto`: the elite bot's turn, each
 // game's searches on one thread) with no options but their sim's depth,
-// candidates and budgets, sim endgame leaves, and the inference budget.
-// Thread counts don't matter: the engine plays a game on one thread.
+// candidates and budgets, sim endgame leaves, and the inference budget;
+// any of them with quick endgames. Thread counts don't matter: the engine
+// plays a game on one thread. Nor do time caps: the engine's searches are
+// bounded by their budgets, so that a seeded game always replays.
 func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 	rest := p
 	rest.BotCode = 0
 	rest.SimThreads, rest.EndgameThreads, rest.PreendgameThreads = 0, 0, 0
+	rest.QuickEndgamePlies, rest.QuickEndgameMargin, rest.QuickEndgameCapMs = 0, 0, 0
+	rest.QuickEndgameNoPrune = false
 	searching := isEngineSearcher(p.BotCode)
 	if searching {
 		rest.MinSimPlies, rest.FixedSimPlies, rest.SimPlays = 0, 0, 0
@@ -65,16 +70,33 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 		return "", false
 	}
 	if searching {
-		return engineSearchSpec(p), true
+		return engineSearchSpec(p) + engineQuickSpec(p), true
 	}
 	if p.BotCode == pb.BotRequest_HASTY_BOT {
-		return "gen", true
+		return "gen" + engineQuickSpec(p), true
 	}
 	opts, ok, err := bot.EngineBotOptions(p.BotCode, lexicon)
 	if err != nil || !ok {
 		return "", false
 	}
-	return "gen " + opts, true
+	return "gen " + opts + engineQuickSpec(p), true
+}
+
+// engineQuickSpec is a bot's quick endgames as `autoplayer` options, with a
+// leading space; none for a bot that solves its endgames, which Macondo's
+// bots don't search quickly either.
+func engineQuickSpec(p AutomaticRunnerPlayer) string {
+	if p.QuickEndgamePlies <= 0 || bot.HasEndgame(p.BotCode) {
+		return ""
+	}
+	s := fmt.Sprintf(" quick %d", p.QuickEndgamePlies)
+	if p.QuickEndgameMargin > 0 {
+		s += fmt.Sprintf(" quickmargin %d", p.QuickEndgameMargin)
+	}
+	if p.QuickEndgameNoPrune {
+		s += " quickprune 0"
+	}
+	return s
 }
 
 // isEngineSearcher: the bots the engine's `autoplayer ... auto` plays, the
@@ -130,11 +152,11 @@ func engineSearchSpec(p AutomaticRunnerPlayer) string {
 }
 
 // engineAutoplay says whether the engine plays this run itself, and the
-// players' specs: both bots must be ones it plays, with no openings
-// sampled and no list of seeds (it deals from a master seed).
-func engineAutoplay(players []AutomaticRunnerPlayer, lexicon string, detConfig *DeterministicConfig, opening OpeningConfig) ([2]string, bool) {
+// players' specs: both bots must be ones it plays, and no list of seeds
+// (it deals from a master seed).
+func engineAutoplay(players []AutomaticRunnerPlayer, lexicon string, detConfig *DeterministicConfig) ([2]string, bool) {
 	var specs [2]string
-	if opening.Enabled() || (detConfig != nil && len(detConfig.Seeds) > 0) {
+	if detConfig != nil && len(detConfig.Seeds) > 0 {
 		return specs, false
 	}
 	for i, p := range players {
@@ -152,7 +174,7 @@ func engineAutoplay(players []AutomaticRunnerPlayer, lexicon string, detConfig *
 // StartCompVCompStaticGames: the per-turn log and games-<log>.
 func startEngineAutoplay(ctx context.Context, cfg *config.Config, enginePath string,
 	numGames int, block bool, threads int, outputFilename, lexicon, letterDistribution string,
-	players []AutomaticRunnerPlayer, specs [2]string, detConfig *DeterministicConfig) error {
+	players []AutomaticRunnerPlayer, specs [2]string, detConfig *DeterministicConfig, opening OpeningConfig) error {
 
 	gamePairs := detConfig != nil && detConfig.GamePairs
 	var master uint64
@@ -203,7 +225,11 @@ func startEngineAutoplay(ctx context.Context, cfg *config.Config, enginePath str
 	}
 	turns := bufio.NewWriter(logfile)
 	games := bufio.NewWriter(gamelogfile)
-	turns.WriteString("playerID,gameID,turn,rack,play,score,totalscore,tilesplayed,leave,equity,tilesremaining,oppscore\n")
+	theader := "playerID,gameID,turn,rack,play,score,totalscore,tilesplayed,leave,equity,tilesremaining,oppscore"
+	if opening.Enabled() {
+		theader += ",openingplies"
+	}
+	turns.WriteString(theader + "\n")
 	gheader := fmt.Sprintf("gameID,%s_score,%s_score,%s_bingos,%s_bingos,%s_turns,%s_turns,first",
 		pnames[0], pnames[1], pnames[0], pnames[1], pnames[0], pnames[1])
 	if gamePairs {
@@ -219,6 +245,10 @@ func startEngineAutoplay(ctx context.Context, cfg *config.Config, enginePath str
 		log.Info().Msgf("Starting %v game pairs (%v games), %v threads, in the engine", total, 2*total, threads)
 	} else {
 		log.Info().Msgf("Starting %v games, %v threads, in the engine", total, threads)
+	}
+	if opening.Enabled() {
+		cmd += fmt.Sprintf(" openings %s %s %d %s", engineFloat(opening.Mean), engineFloat(opening.Temperature),
+			max(opening.TopN, 0), engineFloat(opening.UniformProb))
 	}
 	CVCCounter.Set(0)
 	IsPlaying.Add(1)
@@ -250,4 +280,9 @@ func startEngineAutoplay(ctx context.Context, cfg *config.Config, enginePath str
 		}
 	}()
 	return nil
+}
+
+// engineFloat is x as the engine reads it back exactly.
+func engineFloat(x float64) string {
+	return strconv.FormatFloat(x, 'g', -1, 64)
 }

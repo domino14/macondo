@@ -45,10 +45,17 @@ func TestAutoplayLogCrossCheck(t *testing.T) {
 		{lexicon: "CSW24", dist: "english", layout: board.CrosswordGameLayout},
 		{lexicon: "FILE2017", dist: "spanish", layout: board.CrosswordGameLayout},
 	} {
-		for _, pairs := range []bool{false, true} {
+		for _, v := range []struct{ pairs, openings bool }{{false, false}, {true, false}, {false, true}, {true, true}} {
+			pairs := v.pairs
 			name := bc.lexicon
 			if pairs {
 				name += "-pairs"
+			}
+			// Sampled openings: some uniform plies, the rest by softmax.
+			var opening automatic.OpeningConfig
+			if v.openings {
+				name += "-openings"
+				opening = automatic.OpeningConfig{Mean: 4, Temperature: 3, TopN: 30, UniformProb: 0.2}
 			}
 			t.Run(name, func(t *testing.T) {
 				if testing.Short() && bc.lexicon != "NWL23" {
@@ -64,7 +71,7 @@ func TestAutoplayLogCrossCheck(t *testing.T) {
 				players := []automatic.AutomaticRunnerPlayer{{BotCode: pb.BotRequest_HASTY_BOT}, {BotCode: pb.BotRequest_HASTY_BOT}}
 				err := automatic.StartCompVCompStaticGames(context.Background(), cfg, units, true, 1, out,
 					bc.lexicon, bc.dist, players, &automatic.DeterministicConfig{MasterSeed: master, GamePairs: pairs},
-					automatic.OpeningConfig{})
+					opening)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -82,6 +89,9 @@ func TestAutoplayLogCrossCheck(t *testing.T) {
 				cmd := fmt.Sprintf("autoplay games %d seed %d log", units*map[bool]int{false: 1, true: 2}[pairs], master)
 				if pairs {
 					cmd += " pairs"
+				}
+				if v.openings {
+					cmd += fmt.Sprintf(" openings %g %g %d %g", opening.Mean, opening.Temperature, opening.TopN, opening.UniformProb)
 				}
 				lines, err := e.Command(cmd, "autoplayok")
 				if err != nil {
