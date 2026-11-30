@@ -299,8 +299,13 @@ as they land.
         as Go's autoplay, with one line per turn in the columns of Go's
         autoplay log. Go's `autoplay` command starts the engine, sends the
         command and writes the lines to the log, so `pairs-stats` and the
-        log tools keep working. ML bots wait for step 15; until then, per
-        turn, the engine's best candidates go to Triton from Go.
+        log tools keep working. A searching player plays the elite bot's
+        turn (`go auto`'s choice of search) with its game's own endgame
+        table, every search of a game on its worker's thread and seeded by
+        the game and the turn, bounded by budgets rather than time: a run
+        replays exactly on any number of workers. ML bots wait for step 15;
+        until then, per turn, the engine's best candidates go to Triton
+        from Go.
       - **Filtering bots.** `go gen` options for Macondo's filter: plays in
         order of equity, the first to pass taken (a pass if none does);
         a common-word word graph (ECWL, CGL; optionally any two-letter word

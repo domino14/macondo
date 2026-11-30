@@ -19,6 +19,8 @@ const equity = @import("equity/equity.zig");
 const game_mod = @import("game/game.zig");
 const filter_mod = @import("game/filter.zig");
 const autoplay_mod = @import("game/autoplay.zig");
+const ranked_mod = @import("game/ranked.zig");
+const elite = @import("game/elite.zig");
 const sim_mod = @import("montecarlo/sim.zig");
 const classic = @import("montecarlo/classic.zig");
 const infer_mod = @import("rangefinder/infer.zig");
@@ -548,26 +550,79 @@ pub const Engine = struct {
     /// `autoplayer <1|2> <name> gen [filter <base> <long> <parallel>]
     /// [commonwords <lexicon>] [twos 0|1]`: the bot `autoplay ... log`
     /// plays as player 1 or 2 (the name its log gives), with the options
-    /// of `go gen`: HastyBot, or a filtering bot.
+    /// of `go gen`: HastyBot, or a filtering bot. `autoplayer <1|2> <name>
+    /// auto [...]`: a searching bot (autoSearcher).
     fn autoplayer(self: *Engine, args: []const u8, out: *Writer) Error!void {
         var params: Params = .init(args);
         const which = (try params.int(u2, 1, 2)) orelse return fail(out, "bad-autoplayer", "player");
         const name = params.it.next() orelse return fail(out, "bad-autoplayer", "name");
         if (name.len > AutoPlayer.max_name) return fail(out, "bad-autoplayer", "name");
         const mode = params.it.next() orelse return fail(out, "bad-autoplayer", "mode");
-        if (!std.mem.eql(u8, mode, "gen")) return fail(out, "bad-autoplayer", mode);
+        var ap: AutoPlayer = .{};
+        if (std.mem.eql(u8, mode, "auto")) {
+            ap.player = .{ .search = try autoSearcher(&params, out) orelse return };
+        } else if (std.mem.eql(u8, mode, "gen")) {
+            ap.player = try self.autoFilter(&params, out) orelse return;
+        } else return fail(out, "bad-autoplayer", mode);
+        @memcpy(ap.name_buf[0..name.len], name);
+        ap.name_len = name.len;
+        self.autoplayers[which - 1] = ap;
+    }
+
+    /// A searching bot's options (game/elite.zig): `endgame`, `peg` and
+    /// `sim` 0 to go without that search (the best move by static equity
+    /// instead), `depth <n>` every sim that deep, `minplies <n>` sims before
+    /// the late game at least that deep (default 2), and the sim's
+    /// `candidates`, `stopcondition`, `cap`, `bestcap`, `cycle 0|1`,
+    /// `leaves 0|1` and `inferbudget <n>` (a read first; default none), as
+    /// `go sim` takes them. Null after writing an error.
+    fn autoSearcher(params: *Params, out: *Writer) Error!?elite.Options {
+        var o: elite.Options = .{};
+        while (params.it.next()) |key| {
+            if (std.mem.eql(u8, key, "endgame") or std.mem.eql(u8, key, "peg") or std.mem.eql(u8, key, "sim") or
+                std.mem.eql(u8, key, "cycle") or std.mem.eql(u8, key, "leaves"))
+            {
+                const on = (try params.int(u1, 0, 1) orelse return failNull(elite.Options, out, "bad-autoplayer", key)) == 1;
+                if (std.mem.eql(u8, key, "endgame")) o.searches.endgame = on;
+                if (std.mem.eql(u8, key, "peg")) o.searches.peg = on;
+                if (std.mem.eql(u8, key, "sim")) o.searches.sim = on;
+                if (std.mem.eql(u8, key, "cycle")) o.cycle = on;
+                if (std.mem.eql(u8, key, "leaves")) o.leaves = on;
+            } else if (std.mem.eql(u8, key, "depth")) {
+                o.searches.fixed_plies = try params.int(u32, 1, sim_mod.max_plies) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
+            } else if (std.mem.eql(u8, key, "minplies")) {
+                o.searches.min_plies = try params.int(u32, 1, sim_mod.max_plies) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
+            } else if (std.mem.eql(u8, key, "candidates")) {
+                o.candidates = try params.int(usize, 1, 1000) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
+            } else if (std.mem.eql(u8, key, "stopcondition")) {
+                const v = params.it.next() orelse return failNull(elite.Options, out, "bad-autoplayer", key);
+                o.stop = stopCondition(v) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
+            } else if (std.mem.eql(u8, key, "cap")) {
+                o.cap = try params.int(u64, 1, std.math.maxInt(u64)) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
+            } else if (std.mem.eql(u8, key, "bestcap")) {
+                o.best_cap = try params.int(u64, 0, std.math.maxInt(u64)) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
+            } else if (std.mem.eql(u8, key, "inferbudget")) {
+                o.infer_budget = try params.int(u32, 0, 1_000_000) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
+            } else return failNull(elite.Options, out, "bad-autoplayer", key);
+        }
+        return o;
+    }
+
+    /// HastyBot or a filtering bot, from `go gen`'s options. Null after
+    /// writing an error.
+    fn autoFilter(self: *Engine, params: *Params, out: *Writer) Error!?autoplay_mod.Player {
         var filt: filter_mod.Filter = .{};
         while (params.it.next()) |key| {
             if (std.mem.eql(u8, key, "filter")) {
                 var v: [3]f64 = undefined;
-                for (&v) |*x| x.* = params.float(0, 1) orelse return fail(out, "bad-autoplayer", key);
+                for (&v) |*x| x.* = params.float(0, 1) orelse return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
                 filt.findability = .{ .base = v[0], .long = v[1], .parallel = v[2] };
             } else if (std.mem.eql(u8, key, "softmax") or std.mem.eql(u8, key, "findweight") or std.mem.eql(u8, key, "longweight")) {
-                const x = params.float(0, 1e9) orelse return fail(out, "bad-autoplayer", key);
+                const x = params.float(0, 1e9) orelse return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
                 var sm = filt.softmax orelse filter_mod.Softmax{ .temperature = 1 };
                 switch (key[0]) {
                     's' => {
-                        if (!(x > 0)) return fail(out, "bad-autoplayer", key);
+                        if (!(x > 0)) return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
                         sm.temperature = x;
                     },
                     'f' => sm.findability_weight = x,
@@ -575,21 +630,20 @@ pub const Engine = struct {
                 }
                 filt.softmax = sm;
             } else if (std.mem.eql(u8, key, "commonwords")) {
-                const lex_name = params.it.next() orelse return fail(out, "bad-autoplayer", key);
-                const lex = self.store.lexicon(self.options.data_path, lex_name) catch |err| return self.dataError(err, out);
+                const lex_name = params.it.next() orelse return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
+                const lex = self.store.lexicon(self.options.data_path, lex_name) catch |err| {
+                    try self.dataError(err, out);
+                    return null;
+                };
                 filt.common = lex.kwg;
             } else if (std.mem.eql(u8, key, "twos")) {
-                filt.twos = (try params.int(u1, 0, 1) orelse return fail(out, "bad-autoplayer", key)) == 1;
-            } else return fail(out, "bad-autoplayer", key);
+                filt.twos = (try params.int(u1, 0, 1) orelse return failNull(autoplay_mod.Player, out, "bad-autoplayer", key)) == 1;
+            } else return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
         }
-        var ap: AutoPlayer = .{ .player = if (filt.active()) .{ .filter = filt } else .static };
-        @memcpy(ap.name_buf[0..name.len], name);
-        ap.name_len = name.len;
-        self.autoplayers[which - 1] = ap;
+        return if (filt.active()) .{ .filter = filt } else .static;
     }
 
     fn startAutoplay(self: *Engine, p: *const Position, games: u64, master: u64, pairs: bool, threads: u32, out: *Writer) Error!void {
-        _ = out;
         const run = try self.gpa.create(AutoplayRun);
         run.* = .{
             .engine = self,
@@ -601,6 +655,7 @@ pub const Engine = struct {
             .pairs = pairs,
             .threads = threads,
         };
+        var searching = false;
         for (0..2) |i| {
             run.names[i] = self.autoplayers[i].name(@intCast(i));
             var pl = self.autoplayers[i].player;
@@ -610,8 +665,20 @@ pub const Engine = struct {
                     f.game_lexicon = p.lexicon.kwg;
                     f.anagrams = p.lexicon.kwg.alpha;
                 },
+                .search => searching = true,
             }
             run.players[i] = pl;
+        }
+        if (searching) {
+            // Each worker's game gets its share of the Hash option for its
+            // endgame table, as Macondo splits its table memory.
+            const win_table = self.store.winTable(self.options.data_path) catch |err| {
+                self.gpa.destroy(run);
+                return self.dataError(err, out);
+            };
+            try self.ensureZobrist(p.board.dim);
+            run.search = .{ .io = self.io, .win_table = win_table, .zobrist = &self.zobrist.? };
+            run.tt_bytes = (@as(u64, self.options.hash_mb) << 20) / threads;
         }
         self.startSearch(&run.bg, AutoplayRun.runBg);
     }
@@ -684,31 +751,24 @@ pub const Engine = struct {
             } else return fail(out, "bad-go", key);
         }
         if (p.racks[0].num_tiles == 0) return fail(out, "bad-position", "no-rack");
-        const unseen: u32 = @intCast(@max(p.unseenBy(0), 0));
-        const on_rack: u32 = p.racks[0].num_tiles;
         var args: std.ArrayList(u8) = .empty;
         defer args.deinit(gpa);
-        // WordSmog has no endgame or pre-endgame search yet: a sim, then,
-        // as deep as the tiles left to play.
-        const wordsmog = p.lexicon.kwg.alpha;
-        const search_endgame = !wordsmog and unseen <= movegen.rack_tile_limit;
-        const search_peg = !wordsmog and unseen == movegen.rack_tile_limit + 1;
-        const mode: []const u8 = if (search_endgame) "endgame" else if (search_peg) "peg" else "sim";
+        // The elite bot's choice of search (game/elite.zig), its sims five
+        // plies deep before the late game.
+        const pl = elite.plan(p, .{ .min_plies = default_auto_sim_plies });
+        const search_endgame = pl.phase == .endgame;
+        const search_peg = pl.phase == .peg;
+        const mode: []const u8 = @tagName(pl.phase);
         if (search_endgame) {
-            // Deep enough to play every tile out; a move that goes out and
-            // wins is played at once.
-            const plies = depth orelse @min(@max(2, unseen + on_rack -| 1), endgame.max_variant);
+            // A move that goes out and wins is played at once.
+            const plies = depth orelse pl.plies;
             try args.print(gpa, "depth {d} winout movetime {d}{s}{s}", .{ plies, turn_ms, if (firstwin) " firstwin" else "", common.items });
         } else if (search_peg) {
-            // One tile in the bag: shallower endgames the further behind or
-            // ahead, as one that far apart is decided by a bingo or not.
-            const spread = @abs(p.scores[0] - p.scores[1]);
-            const plies: u32 = depth orelse if (spread >= 100) 2 else if (spread >= 75) 3 else if (spread >= 50) 4 else 5;
+            const plies: u32 = depth orelse pl.plies;
             try args.print(gpa, "depth {d} cutoff movetime {d}{s}", .{ plies, turn_ms, common.items });
         } else {
-            // As deep as the tiles left to play in the late game, else five
-            // plies; the read gets at most a fifth of the turn.
-            const plies = depth orelse @min(if (unseen <= 2 * movegen.rack_tile_limit) unseen else default_auto_sim_plies, sim_mod.max_plies);
+            // The read gets at most a fifth of the turn.
+            const plies = if (depth) |d| @min(d, sim_mod.max_plies) else pl.plies;
             try args.print(gpa, "candidates {d} depth {d} stopcondition 99 cap {d} bestcap {d} cycle 1 movetime {d}", .{
                 default_auto_candidates, plies, default_sim_cap, default_sim_best_cap, turn_ms,
             });
@@ -1595,6 +1655,12 @@ fn fail(out: *Writer, code: []const u8, detail: []const u8) Writer.Error!void {
     try out.writeAll("\n");
 }
 
+/// fail, for a parser that returns null once it has written the error.
+fn failNull(comptime T: type, out: *Writer, code: []const u8, detail: []const u8) Writer.Error!?T {
+    try fail(out, code, detail);
+    return null;
+}
+
 /// The parameters of spec section 6, by what follows them.
 const Arity = enum { value, flag, moves };
 
@@ -1828,6 +1894,10 @@ const AutoplayRun = struct {
     master: u64,
     pairs: bool,
     threads: u32,
+    /// For searching bots: what their searches read, and each game's
+    /// endgame table size.
+    search: ?elite.Shared = null,
+    tt_bytes: u64 = 0,
     /// The next game, or pair, to play.
     next: std.atomic.Value(u64) = .init(0),
     played: std.atomic.Value(u64) = .init(0),
@@ -1872,6 +1942,7 @@ const AutoplayRun = struct {
         const gpa = r.engine.gpa;
         var runner: autoplay_mod.Runner = try .init(gpa, &r.base, r.players);
         defer runner.deinit();
+        if (r.search) |sh| runner.setSearch(sh, r.tt_bytes);
         var buf: std.Io.Writer.Allocating = .init(gpa);
         defer buf.deinit();
         var moves: [2]std.ArrayList(Move) = .{ .empty, .empty };
@@ -2747,11 +2818,6 @@ const PegSearch = struct {
     }
 };
 
-/// WordSmog's move pools, as Go's (GenerateWordSmogTopPlays): at least 20,
-/// at most 100.
-const wordsmog_pool_min = 20;
-const wordsmog_pool_max = 100;
-
 /// How many of the leaves an inference read `go infer` lists by default.
 const default_infer_leaves = 100;
 
@@ -2775,41 +2841,8 @@ fn positionTurn(p: *const Position) u64 {
     return if (p.last_move != null) 1 else 0;
 }
 
-pub const Ranked = struct { m: Move, eq: f64 };
-
-/// Every move for the player on turn with its static equity (a pass gets
-/// the static pass penalty), best first by equity.better: the static
-/// player's move list.
-/// The moves for the player on turn, best first by static equity: every
-/// move, or in WordSmog (where every arrangement of a word's tiles is a
-/// play) Go's pool of the best: `want` (the most the caller will use; 0 for
-/// all) between 20 and 100.
-pub fn rankedMoves(gpa: Allocator, p: *const Position, want: usize) Allocator.Error![]Ranked {
-    var gen = movegen.Generator.init(gpa, @constCast(&p.board), p.lexicon.kwg, p.dist);
-    defer gen.deinit();
-    const ex = movegen.exchangeRules(p.unseenBy(0), p.lexiconName());
-    gen.max_can_exchange = ex.max;
-    var rack = p.racks[0];
-    const ctx = p.equityContext();
-    if (p.lexicon.kwg.alpha) {
-        const pool = std.math.clamp(if (want == 0) wordsmog_pool_max else want, wordsmog_pool_min, wordsmog_pool_max);
-        for (try gen.genTop(&rack, ex.allowed, &ctx, pool)) |t| try gen.plays.append(gpa, t.move);
-    } else {
-        try gen.genAll(&rack, ex.allowed);
-    }
-
-    const ranked = try gpa.alloc(Ranked, gen.plays.items.len);
-    for (gen.plays.items, ranked) |*m, *r| {
-        const lv = m.leave(&rack);
-        r.* = .{ .m = m.*, .eq = if (m.kind == .pass) equity.static_pass_penalty else ctx.equity(m, &lv) };
-    }
-    std.mem.sort(Ranked, ranked, {}, struct {
-        fn before(_: void, a: Ranked, b: Ranked) bool {
-            return equity.better(&a.m, a.eq, &b.m, b.eq);
-        }
-    }.before);
-    return ranked;
-}
+pub const Ranked = ranked_mod.Ranked;
+pub const rankedMoves = ranked_mod.rankedMoves;
 
 fn isAlso(also: []const Move, m: *const Move) bool {
     for (also) |*a| {
@@ -3178,6 +3211,47 @@ test "autoplay log: bots set with autoplayer, games and pairs, Macondo's rows" {
     try testing.expectEqual([2]usize{ 2, 2 }, first_names);
     try testing.expect(turns > 4 * 10);
     try testing.expectEqualStrings("autoplayok games 4", last);
+}
+
+test "autoplay log: a searching bot's games are the same on any number of workers" {
+    // A one-ply sim bot against HastyBot, a pair, on one worker and then on
+    // two (the endgame's turns are game/elite.zig's tests): each game's searches are its own and seeded
+    // by the game and the turn, so the rows are the same, in any order.
+    var rows: [2]std.ArrayList([]const u8) = .{ .empty, .empty };
+    defer for (&rows) |*r| {
+        for (r.items) |l| testing.allocator.free(l);
+        r.deinit(testing.allocator);
+    };
+    for ([_][]const u8{ "1", "2" }, &rows) |threads, *out| {
+        var t: TestEngine = undefined;
+        try t.init();
+        defer t.deinit();
+        try t.send("setoption name EndgameHash value 16");
+        try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex NWL23;");
+        if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+        try t.send("autoplayer 1 HastyBot gen");
+        try t.send("autoplayer 2 SimBot auto depth 1 candidates 3 cap 8 bestcap 16 endgame 0 peg 0 leaves 0 bogus");
+        try t.send("autoplayer 2 SimBot auto depth 1 candidates 3 cap 8 bestcap 16 endgame 0 peg 0 leaves 0");
+        var buf: [64]u8 = undefined;
+        try t.send(try std.fmt.bufPrint(&buf, "autoplay games 2 seed 3 pairs log threads {s}", .{threads}));
+        t.engine.waitSearch();
+        var lines = t.lines();
+        try testing.expectEqualStrings("info string error bad-autoplayer bogus", TestEngine.nextLine(&lines));
+        var games: usize = 0;
+        while (lines.next()) |l| {
+            if (std.mem.startsWith(u8, l, "loggame ")) games += 1;
+            if (std.mem.startsWith(u8, l, "logturn ") or std.mem.startsWith(u8, l, "loggame ")) try out.append(testing.allocator, try testing.allocator.dupe(u8, l));
+            if (std.mem.startsWith(u8, l, "autoplayok")) try testing.expectEqualStrings("autoplayok games 2", l);
+        }
+        try testing.expectEqual(@as(usize, 2), games);
+        std.mem.sort([]const u8, out.items, {}, struct {
+            fn lt(_: void, a: []const u8, b: []const u8) bool {
+                return std.mem.order(u8, a, b) == .lt;
+            }
+        }.lt);
+    }
+    try testing.expectEqual(rows[0].items.len, rows[1].items.len);
+    for (rows[0].items, rows[1].items) |a, b| try testing.expectEqualStrings(a, b);
 }
 
 test "position with moves; through tiles written in parentheses" {

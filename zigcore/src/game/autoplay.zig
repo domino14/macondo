@@ -16,14 +16,17 @@ const movegen = @import("../movegen/movegen.zig");
 const equity = @import("../equity/equity.zig");
 const game_mod = @import("game.zig");
 const filter_mod = @import("filter.zig");
+const elite = @import("elite.zig");
 const Allocator = std.mem.Allocator;
 const Move = move_mod.Move;
 const Game = game_mod.Game;
 
-/// A bot: HastyBot (the best move by static equity), or a filtering bot.
+/// A bot: HastyBot (the best move by static equity), a filtering bot, or
+/// a searching bot (game/elite.zig), which sees only its own rack.
 pub const Player = union(enum) {
     static,
     filter: filter_mod.Filter,
+    search: elite.Options,
 };
 
 /// One turn, for the log.
@@ -90,6 +93,10 @@ pub const Runner = struct {
     cross_cache: cross_set.Cache,
     ranked: std.ArrayList(Ranked) = .empty,
     weights: std.ArrayList(f64) = .empty,
+    /// For searching bots (setSearch): what the games' searches read, and
+    /// the game's own table, kept from game to game.
+    shared: ?elite.Shared = null,
+    state: ?elite.State = null,
 
     pub fn init(gpa: Allocator, base: *const position.Position, players: [2]Player) Allocator.Error!Runner {
         const gen = try gpa.create(movegen.Generator);
@@ -106,7 +113,15 @@ pub const Runner = struct {
         };
     }
 
+    /// Readies the runner for searching bots, each game's endgame table
+    /// `tt_bytes` (at least 2^24 entries) once a search needs one.
+    pub fn setSearch(self: *Runner, shared: elite.Shared, tt_bytes: u64) void {
+        self.shared = shared;
+        if (self.state == null) self.state = .init(self.gpa, tt_bytes);
+    }
+
     pub fn deinit(self: *Runner) void {
+        if (self.state) |*st| st.deinit();
         self.ranked.deinit(self.gpa);
         self.weights.deinit(self.gpa);
         self.cross_cache.deinit(self.gpa);
@@ -117,7 +132,7 @@ pub const Runner = struct {
     /// Plays game `gidx` from `seed` (paired: from a paired bag), telling
     /// `observer.turn` each turn. The moves, in order, go to `moves` if
     /// given (for a pair's divergence).
-    pub fn play(self: *Runner, gidx: u64, seed: [32]u8, paired: bool, observer: anytype, moves: ?*std.ArrayList(Move)) Allocator.Error!End {
+    pub fn play(self: *Runner, gidx: u64, seed: [32]u8, paired: bool, observer: anytype, moves: ?*std.ArrayList(Move)) !End {
         var g: Game = .start(self.base, seed, paired);
         g.cross_cache = &self.cross_cache;
         self.gen.board = &g.pos.board;
@@ -126,6 +141,8 @@ pub const Runner = struct {
         var prngs: [2]std.Random.DefaultPrng = undefined;
         for (&prngs, 0..) |*r, s| r.* = .init(std.mem.readInt(u64, seed[0..8], .little) ^ (gidx *% 0x9e3779b97f4a7c15) ^ s);
         var end: End = .{ .scores = .{ 0, 0 }, .bingos = .{ 0, 0 }, .turns = .{ 0, 0 }, .first = first };
+        // The last move as the player to move saw it, for a read.
+        var last: ?position.LastMove = null;
         while (g.playing) {
             const seat = g.on_turn;
             const bot: u1 = first ^ seat;
@@ -152,7 +169,15 @@ pub const Runner = struct {
                         eq = self.ranked.items[i].eq;
                     } else chosen = .pass();
                 },
+                .search => |*o| {
+                    const shared = self.shared orelse return error.NoSearchSetUp;
+                    const view = viewFor(&g, last);
+                    const c = try elite.turn(self.gpa, shared, &self.state.?, &view, turnSeed(seed, g.turn), g.turn, o.*);
+                    chosen = c.move;
+                    eq = c.equity;
+                },
             }
+            last = seen(&chosen);
             g.play(&chosen);
             if (moves) |list| try list.append(self.gpa, chosen);
             end.turns[bot] += 1;
@@ -172,6 +197,40 @@ pub const Runner = struct {
         return end;
     }
 };
+
+/// The game as the player on turn sees it, as player 0: their rack, the
+/// opponent's rack full but unknown (its tiles unseen, out of the bag), and
+/// the opponent's last move.
+pub fn viewFor(g: *const Game, last: ?position.LastMove) position.Position {
+    const s = g.on_turn;
+    var v = g.pos;
+    v.racks = .{ g.pos.racks[s], .{} };
+    v.scores = .{ g.pos.scores[s], g.pos.scores[1 - s] };
+    v.scoreless_turns = g.scoreless_turns;
+    v.max_scoreless_turns = g.max_scoreless_turns;
+    v.full_racks = true;
+    v.last_move = last;
+    return v;
+}
+
+/// A move as the opponent sees it: an exchange's tiles unknown, only
+/// their number.
+fn seen(m: *const Move) position.LastMove {
+    var lm = m.*;
+    if (lm.kind == .exchange) @memset(lm.tiles[0..lm.len], 0);
+    return .{ .move = lm, .score = m.score };
+}
+
+/// The seed of a searching bot's turn: SHA-256 of the game's seed and the
+/// turn's number, big-endian.
+pub fn turnSeed(seed: [32]u8, turn_no: u32) [32]u8 {
+    var buf: [36]u8 = undefined;
+    buf[0..32].* = seed;
+    std.mem.writeInt(u32, buf[32..36], turn_no, .big);
+    var out: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(&buf, &out, .{});
+    return out;
+}
 
 /// Whether a pair's two games ever chose differently.
 pub fn diverge(a: []const Move, b: []const Move) bool {

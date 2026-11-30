@@ -257,6 +257,22 @@ sends one command and writes the lines to its logs):
 - `autoplayer <1|2> <name> gen [<gen options>]` sets player 1 or 2: the
   name the log gives it, and `go gen`'s options: none for HastyBot, or a
   filtering bot's (`filter`, `commonwords`, `twos`). Kept until changed.
+- `autoplayer <1|2> <name> auto [<options>]` sets a searching bot, which
+  plays the elite bot's turn as `go auto` chooses its search (the
+  endgame with seven tiles or fewer unseen, the pre-endgame with eight,
+  else a best-arm sim of the best moves by static equity), seeing only
+  its own rack and the opponent's last move. `sim 0`, `endgame 0`, `peg 0`
+  go without that search, the best move by static equity in its place.
+  The sim: `depth <n>` every sim that deep (without it, as deep as the
+  tiles left in the late game, else `minplies <n>`, default 2),
+  `candidates <n>` (100), `stopcondition <c>` (99), `cap <n>` (1000),
+  `bestcap <n>` (10000), `cycle 0|1` (1), `leaves 0|1` (1), and
+  `inferbudget <n>`, an inference read of that many mini-sims first
+  (default none). Each game's searches run on its worker's thread, with
+  the game's own endgame table (`EndgameHash` shared out among the
+  workers, at least 2^24 entries each), seeded by the game's seed and the
+  turn: a run plays the same games on any number of workers. No time
+  limits: the budgets bound the searches.
 - `autoplay games <n> seed <s> log [pairs] [threads <t>]` plays n games on
   the position's layout and lexicon, in the background on `threads`
   workers (the `Threads` option's by default); `stop` ends it once the

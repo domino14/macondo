@@ -32,7 +32,7 @@ const classic = @import("../montecarlo/classic.zig");
 const gomath = @import("../gocompat/gomath.zig");
 const gosort = @import("../gocompat/gosort.zig");
 const gorand = @import("../gocompat/gorand.zig");
-const siu = @import("../siu.zig");
+const ranked_mod = @import("../game/ranked.zig");
 const Allocator = std.mem.Allocator;
 const MachineLetter = tiles.MachineLetter;
 const Move = move_mod.Move;
@@ -820,7 +820,7 @@ const Finder = struct {
     /// over the log-odds of winning (GenAndSim, softmaxLikelihood).
     fn measure(self: *const Finder, g: *const Game) Allocator.Error!f64 {
         const gpa = self.gpa;
-        const ranked = try siu.rankedMoves(gpa, &g.pos, self.opts.mini_plays);
+        const ranked = try ranked_mod.rankedMoves(gpa, &g.pos, self.opts.mini_plays);
         defer gpa.free(ranked);
         const n_top = @min(self.opts.mini_plays, ranked.len);
         var moves = try gpa.alloc(Move, n_top + 1);
