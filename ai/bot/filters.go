@@ -131,8 +131,9 @@ func filter(cfg *config.Config, g *game.Game, rack *tilemapping.Rack, plays []*m
 			ans := botConfig.baseFindability * math.Pow(botConfig.parallelFindability, float64(len(mws)-1))
 
 			mw := mws[0] // assume len > 0
-			// Check for long words (7 or more letters)
-			if len(mw) >= g.ExchangeLimit() {
+			// Check for long words (7 or more letters, whatever the
+			// game's exchange limit)
+			if len(mw) >= game.RackTileLimit {
 				ans *= probableFindability(len(mw), combinations(dist, subChooseCombos, mw, true)) * botConfig.longWordFindability
 			}
 			log.Debug().Float64("ans", ans).Float64("r", r).Msg("checking-answer")
