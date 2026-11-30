@@ -20,7 +20,7 @@ Macondo is a crossword board game solver written in Go, designed to be "the best
 - `make mlproducer` - Machine learning data producer (bin/mlproducer)
 
 ### Testing
-- `go test $(go list ./... | grep -v wasm)` - Run all tests except WASM
+- `go test ./...` - Run all tests
 - `go test ./path/to/package` - Run tests for specific package
 
 ### Protobuf Generation

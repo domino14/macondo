@@ -1,8 +1,8 @@
-everything: all wasm
+everything: all
 
 all: macondo_shell macondo_bot bot_shell mlproducer analyzer_worker
 
-.PHONY: wasm macondo_zig
+.PHONY: macondo_zig
 
 build-MacondoLambdaFunction:
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bootstrap ./cmd/lambda
@@ -41,9 +41,6 @@ inferdiag:
 
 taufit:
 	go build -trimpath -o bin/taufit cmd/taufit/main.go
-
-# wasm:
-# 	GOOS=js GOARCH=wasm go build -trimpath -o ../liwords/liwords-ui/public/wasm/macondo.wasm wasm/*.go
 
 clean:
 	rm -f bin/*
