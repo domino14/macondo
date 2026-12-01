@@ -193,6 +193,23 @@ tiles, after a one-tile play, is read value first). An exchange is read
 from leave values alone, with no mini-sims. `stop` or `movetime` ends a read
 between batches with the posterior from what was measured.
 
+The summary line ends with `bits`, how far the read moved from the tile
+counts alone: the posterior's KL divergence from the prior, in bits, as
+Macondo's `InfoBits` (none for an exchange). Each leave line gives its
+probability, its weight relative to the likeliest leave, its rank, its
+prior (the chance of drawing it from the pool) and its likelihood (of the
+play made, holding it), the weight being their product, and where the
+likelihood came from: `measured <n>` (that many mini-sims), `imputed`
+(from how its sub-leaves lifted the measured likelihoods), `valued` (an
+exchange's, from leave values) or `known`:
+
+```
+info infer leave NORS prob 0.0134 weight 1 rank 1 prior 0.00033 likelihood 0.53 measured 1
+```
+
+`result leave`, `result leaves` and `result leavetiles` look up any leave
+after the read (Results).
+
 Tiles known on the opponent's rack are in their leave for certain: they
 come out of the pool, and the read is over the rest of the leave alone,
 drawn from the tiles left as the tiles played are; every leave holds them
@@ -309,8 +326,15 @@ sends one command and writes the lines to its logs):
 ## Results
 
 `heatmap`, `scores`, `lanes`, `followups` (plies 1 and 2) and `tiles` after
-a sim; `outcomes` and `pegtiles` after a pre-endgame. Kept until the next
-`position`, `go` or `siunewgame`.
+a sim; `outcomes` and `pegtiles` after a pre-endgame; `leave`, `leaves`
+and `leavetiles` after `go infer`, or after a sim that read first. Kept
+until the next `position`, `go` or `siunewgame`.
+
+| Query | Answer |
+| --- | --- |
+| `result leave <tiles> ...` | Each leave's line as `go infer` writes it, whatever its rank. One left out of the posterior says why: `ruled-out` (measured, likelihood 0) or `negligible` (a weight under 10^-15 of the likeliest), with its prior and what was measured (`likelihood <y> measured <n>`) or `imputed`; one they can't have kept (the wrong length, without the known tiles, tiles not unseen) is `impossible` |
+| `result leaves [contains <tiles>] [top <n>]` | The likeliest leaves holding those tiles (default 100), then `info infer leaves matched <n> prob <p>`: how many leaves hold them and their chance in all |
+| `result leavetiles` | `info infer leavetile <t> prob <p> expected <x>` for each tile they may have kept: the chance they kept one at least, and how many on average |
 
 ## Not yet implemented
 

@@ -357,6 +357,12 @@ area, and each `drop` row with it. A release waits for every such row.
         (replacing `make_wmp`, `make_all_wmps` and `build-wmp`).
       - **Sim caps**: `cap` unset is 10,000,000; `bestcap` settable
         everywhere.
+      - **A read's leaves after it**: `bits` on the summary (Macondo's
+        `InfoBits`); each leave's rank, prior, likelihood and whether it
+        was measured or imputed; `result leave`, `leaves` and
+        `leavetiles` to look up any leave, browse the leaves holding some
+        tiles, and each tile's chance of being kept, after `go infer` or a
+        sim's read.
       Check: two-turn reads identical to Go's where Go reads them; rollout
       records identical to Go's on one thread; `.wmp` files identical to
       Go's byte for byte.

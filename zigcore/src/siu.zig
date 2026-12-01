@@ -1457,7 +1457,9 @@ pub const Engine = struct {
     }
 
     fn writeInferSummary(res: *const infer_mod.Result, out: *Writer) Writer.Error!void {
-        try out.print("info infer summary leaves {d} kept {d} tau {d} sims {d} measured {d} enumerated {d} known {d}\n", .{ res.leaves.len, res.rack_length, res.tau, res.sims, res.measured, @intFromBool(res.enumerated), res.known });
+        try out.print("info infer summary leaves {d} kept {d} tau {d} sims {d} measured {d} enumerated {d} known {d}", .{ res.leaves.len, res.rack_length, res.tau, res.sims, res.measured, @intFromBool(res.enumerated), res.known });
+        if (res.bits) |b| try out.print(" bits {d}", .{b});
+        try out.writeAll("\n");
     }
 
     /// Debug: the inference's mini-sim on the position: the top plays by
@@ -1510,10 +1512,11 @@ pub const Engine = struct {
         defer out.writeAll("resultok\n") catch {};
         var it = std.mem.tokenizeAny(u8, args, " \t\r");
         const kind = it.next() orelse return fail(out, "bad-result", "");
-        const Kind = enum { heatmap, followups, lanes, scores, tiles, outcomes, pegtiles };
+        const Kind = enum { heatmap, followups, lanes, scores, tiles, outcomes, pegtiles, leave, leaves, leavetiles };
         const k = std.meta.stringToEnum(Kind, kind) orelse return fail(out, "bad-result", kind);
         const fin = self.finished orelse return fail(out, "no-result", "");
         switch (k) {
+            .leave, .leaves, .leavetiles => return self.inferQuery(fin, k == .leave, k == .leavetiles, &it, out),
             .outcomes, .pegtiles => {
                 if (fin.kind != .peg) return fail(out, "no-result", "");
                 const ps: *PegSearch = @alignCast(@fieldParentPtr("bg", fin));
@@ -1584,6 +1587,78 @@ pub const Engine = struct {
             },
             else => unreachable,
         }
+    }
+
+    /// `result leave <tiles> ...`, `result leaves [contains <tiles>] [top
+    /// <n>]` and `result leavetiles`, after `go infer` or a sim's read.
+    fn inferQuery(self: *Engine, fin: *Background, by_name: bool, by_tile: bool, it: *std.mem.TokenIterator(u8, .any), out: *Writer) Error!void {
+        var dist: *const tiles.LetterDistribution = undefined;
+        const res: *const infer_mod.Result = switch (fin.kind) {
+            .infer => blk: {
+                const s: *InferSearch = @alignCast(@fieldParentPtr("bg", fin));
+                dist = s.dist;
+                break :blk if (s.result) |*r| r else return fail(out, "no-result", "");
+            },
+            .sim => blk: {
+                const s: *Search = @alignCast(@fieldParentPtr("bg", fin));
+                dist = s.dist;
+                const r = if (s.reading) |*r| r else return fail(out, "no-result", "");
+                break :blk if (r.result) |*x| x else return fail(out, "no-result", "");
+            },
+            else => return fail(out, "no-result", ""),
+        };
+        var ranked = try InferRanking.init(self.gpa, res);
+        defer ranked.deinit(self.gpa);
+        if (by_tile) {
+            // Each tile's chance of being kept, and how many are expected.
+            var present: [tiles.max_alphabet_size]f64 = @splat(0);
+            var expected: [tiles.max_alphabet_size]f64 = @splat(0);
+            for (res.leaves, 0..) |*l, i| {
+                const p = ranked.prob(i);
+                var last: ?tiles.MachineLetter = null;
+                for (l.slice()) |t| {
+                    expected[t] += p;
+                    if (last != t) present[t] += p;
+                    last = t;
+                }
+            }
+            for (present[0..res.alpha], expected[0..res.alpha], 0..) |p, e, t| {
+                if (p <= 0) continue;
+                try out.print("info infer leavetile {s} prob {d} expected {d}\n", .{ dist.letter(@intCast(t), false), p, e });
+            }
+            return;
+        }
+        if (by_name) {
+            var any = false;
+            while (it.next()) |text| {
+                const leave = parseLeave(dist, text) orelse return fail(out, "bad-tiles", text);
+                try ranked.writeLookup(leave.slice(), dist, out);
+                any = true;
+            }
+            if (!any) return fail(out, "bad-result", "tiles");
+            return;
+        }
+        var want: ?infer_mod.Leave = null;
+        var top: usize = default_infer_leaves;
+        while (it.next()) |key| {
+            if (std.mem.eql(u8, key, "contains")) {
+                const text = it.next() orelse return fail(out, "bad-result", key);
+                want = parseLeave(dist, text) orelse return fail(out, "bad-tiles", text);
+            } else if (std.mem.eql(u8, key, "top")) {
+                const text = it.next() orelse return fail(out, "bad-result", key);
+                top = std.fmt.parseInt(usize, text, 10) catch return fail(out, "bad-result", text);
+            } else return fail(out, "bad-result", key);
+        }
+        var matched: usize = 0;
+        var mass: f64 = 0;
+        for (ranked.order) |i| {
+            const l = &res.leaves[i];
+            if (want) |w| if (!containsTiles(l.slice(), w.slice())) continue;
+            if (matched < top) try ranked.writeLeave(i, dist, out);
+            matched += 1;
+            mass += ranked.prob(i);
+        }
+        try out.print("info infer leaves matched {d} prob {d}\n", .{ matched, mass });
     }
 
     /// Debug: `play <move> [rack <tiles>]` plays a tile play for the player
@@ -2464,27 +2539,84 @@ const InferSearch = struct {
         // Stopped short: the read from what was measured.
         if (res.stopped) try out.print("info infer status {s}\n", .{if (s.timed_out) "movetime" else "stopped"});
         try Engine.writeInferSummary(res, out);
-        var total: f64 = 0;
-        for (res.leaves) |*l| total += l.weight;
         // The most likely first (equal weights in Macondo's order), as many
         // as `top` asks for.
-        var order_buf: std.ArrayList(u32) = .empty;
-        defer order_buf.deinit(s.engine.gpa);
-        order_buf.resize(s.engine.gpa, res.leaves.len) catch return out.writeAll("info string error out-of-memory\nbestmove none\n");
-        const order = order_buf.items;
+        var ranked = InferRanking.init(s.engine.gpa, res) catch return out.writeAll("info string error out-of-memory\nbestmove none\n");
+        defer ranked.deinit(s.engine.gpa);
+        for (ranked.order[0..@min(s.top, ranked.order.len)]) |i| try ranked.writeLeave(i, s.dist, out);
+        try out.writeAll("bestmove none\n");
+    }
+};
+
+/// An inference's leaves, most likely first (equal weights in Macondo's
+/// order), for its leave lines.
+const InferRanking = struct {
+    res: *const infer_mod.Result,
+    /// Indices into res.leaves, most likely first.
+    order: []u32,
+    /// Each leave's rank, from 1, by index.
+    rank: []u32,
+    total: f64,
+
+    fn init(gpa: Allocator, res: *const infer_mod.Result) Allocator.Error!InferRanking {
+        const order = try gpa.alloc(u32, res.leaves.len);
+        errdefer gpa.free(order);
+        const rank = try gpa.alloc(u32, res.leaves.len);
         for (order, 0..) |*o, i| o.* = @intCast(i);
         std.mem.sort(u32, order, res.leaves, struct {
             fn before(leaves: []const infer_mod.Leave, a: u32, b: u32) bool {
                 return leaves[a].weight > leaves[b].weight;
             }
         }.before);
-        for (order[0..@min(s.top, order.len)]) |i| {
-            const l = &res.leaves[i];
-            try out.writeAll("info infer leave ");
-            try writeLetters(l.slice(), s.dist, out);
-            try out.print(" prob {d} weight {d}\n", .{ if (total > 0) l.weight / total else 0, l.weight });
+        for (order, 0..) |i, r| rank[i] = @intCast(r + 1);
+        var total: f64 = 0;
+        for (res.leaves) |*l| total += l.weight;
+        return .{ .res = res, .order = order, .rank = rank, .total = total };
+    }
+
+    fn deinit(self: *InferRanking, gpa: Allocator) void {
+        gpa.free(self.order);
+        gpa.free(self.rank);
+    }
+
+    fn prob(self: *const InferRanking, i: usize) f64 {
+        return if (self.total > 0) self.res.leaves[i].weight / self.total else 0;
+    }
+
+    /// `info infer leave <tiles> prob <p> weight <w> rank <r> prior <x>
+    /// likelihood <y>` and where the weight came from: `measured <n>`
+    /// (mini-sims of it), `imputed`, `valued` (an exchange's) or `known`.
+    fn writeLeave(self: *const InferRanking, i: usize, dist: *const tiles.LetterDistribution, out: *Writer) Writer.Error!void {
+        const l = &self.res.leaves[i];
+        const in = self.res.info[i];
+        try out.writeAll("info infer leave ");
+        try writeLetters(l.slice(), dist, out);
+        try out.print(" prob {d} weight {d} rank {d} prior {d} likelihood {d} {t}", .{ self.prob(i), l.weight, self.rank[i], in.prior, in.likelihood, in.source });
+        if (in.source == .measured) try out.print(" {d}", .{in.count});
+        try out.writeAll("\n");
+    }
+
+    /// The line for any leave: as listed, or why it isn't (`ruled-out` or
+    /// `negligible`, with what was measured, or `impossible`).
+    fn writeLookup(self: *const InferRanking, leave: []const tiles.MachineLetter, dist: *const tiles.LetterDistribution, out: *Writer) Writer.Error!void {
+        switch (self.res.lookup(leave)) {
+            .listed => |i| return self.writeLeave(i, dist, out),
+            .dropped => |m| {
+                try out.writeAll("info infer leave ");
+                try writeLetters(leave, dist, out);
+                try out.print(" {s} prior {d} likelihood {d} measured {d}\n", .{ if (m.likelihood > 0) "negligible" else "ruled-out", self.res.prior(leave) orelse 0, m.likelihood, m.count });
+            },
+            .negligible => |p| {
+                try out.writeAll("info infer leave ");
+                try writeLetters(leave, dist, out);
+                try out.print(" negligible prior {d} imputed\n", .{p});
+            },
+            .impossible => {
+                try out.writeAll("info infer leave ");
+                try writeLetters(leave, dist, out);
+                try out.writeAll(" impossible\n");
+            },
         }
-        try out.writeAll("bestmove none\n");
     }
 };
 
@@ -2978,6 +3110,29 @@ fn writeKebab(out: *Writer, name: []const u8) Writer.Error!void {
             try out.writeByte(std.ascii.toLower(ch));
         } else try out.writeByte(ch);
     }
+}
+
+/// A leave as written (`?` for a blank), sorted; null for letters not in
+/// the distribution, a blank's letter, or more than a rack's tiles.
+fn parseLeave(ld: *const tiles.LetterDistribution, text: []const u8) ?infer_mod.Leave {
+    var l: infer_mod.Leave = .{};
+    const n = ld.toMachineLetters(text, &l.tiles) catch return null;
+    if (n == 0) return null;
+    for (l.tiles[0..n]) |t| if (tiles.isBlanked(t)) return null;
+    l.len = @intCast(n);
+    std.mem.sort(tiles.MachineLetter, l.tiles[0..n], {}, std.sort.asc(tiles.MachineLetter));
+    return l;
+}
+
+/// Whether sorted `leave` holds every tile of sorted `want`.
+fn containsTiles(leave: []const tiles.MachineLetter, want: []const tiles.MachineLetter) bool {
+    var i: usize = 0;
+    for (want) |t| {
+        while (i < leave.len and leave[i] < t) i += 1;
+        if (i == leave.len or leave[i] != t) return false;
+        i += 1;
+    }
+    return true;
 }
 
 fn parseRack(ld: *const tiles.LetterDistribution, text: []const u8) ?tiles.Rack {
@@ -3798,7 +3953,7 @@ test "go infer: the bag is the tiles unseen less the opponent's rack, known or n
     }
     try testing.expectEqualStrings(taus[0], taus[1]);
     // The known tile is in the read's every leave.
-    try testing.expect(std.mem.indexOf(u8, t.out.written(), " known 1\n") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " known 1 bits ") != null);
 
     // Nothing to read: the opponent's whole rack known, or more of it
     // known than they kept.
@@ -3925,4 +4080,98 @@ test "go infer runs in the background: a read, stop and movetime" {
     try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AEINRST/ 0/0 0 -lex NWL20");
     try t.send("go infer");
     try testing.expectEqualStrings("info string error cannot-infer no-last-move\n", t.out.written());
+}
+
+test "result leave, leaves and leavetiles: a read's leaves after it" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // Nothing read yet.
+    try t.send("result leavetiles");
+    try testing.expectEqualStrings("info string error no-result\nresultok\n", t.out.written());
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 -lex NWL20 moves 8H.ZA");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    t.out.clearRetainingCapacity();
+    try t.send("go infer budget 20 top 2");
+    t.engine.waitSearch();
+    var lines = t.lines();
+    const summary = TestEngine.nextLine(&lines);
+    try testing.expect(std.mem.startsWith(u8, summary, "info infer summary leaves "));
+    try testing.expect(std.mem.indexOf(u8, summary, " bits ") != null);
+    // Each leave with its rank, prior and likelihood, and where its
+    // weight came from.
+    const first = try testing.allocator.dupe(u8, TestEngine.nextLine(&lines));
+    defer testing.allocator.free(first);
+    try testing.expect(std.mem.indexOf(u8, first, " weight 1 rank 1 prior ") != null);
+    try testing.expect(std.mem.endsWith(u8, first, " imputed") or std.mem.indexOf(u8, first, " measured ") != null);
+    try testing.expect(std.mem.indexOf(u8, TestEngine.nextLine(&lines), " rank 2 ") != null);
+    try testing.expectEqualStrings("bestmove none", TestEngine.nextLine(&lines));
+    var fields = std.mem.tokenizeScalar(u8, first, ' ');
+    for (0..3) |_| _ = fields.next();
+    const top_leave = fields.next().?;
+
+    // Any leave, after the read: the top one as listed, ones they can't
+    // have kept.
+    t.out.clearRetainingCapacity();
+    var cmd: [64]u8 = undefined;
+    try t.send(try std.fmt.bufPrint(&cmd, "result leave {s} ZZZZZ QQ", .{top_leave}));
+    lines = t.lines();
+    try testing.expectEqualStrings(first, TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info infer leave ZZZZZ impossible", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info infer leave QQ impossible", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("resultok", TestEngine.nextLine(&lines));
+
+    // The likeliest leaves holding some tiles, and their chance.
+    t.out.clearRetainingCapacity();
+    try t.send(try std.fmt.bufPrint(&cmd, "result leaves contains {s} top 1", .{top_leave[0..1]}));
+    lines = t.lines();
+    try testing.expectEqualStrings(first, TestEngine.nextLine(&lines));
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info infer leaves matched "));
+    try testing.expectEqualStrings("resultok", TestEngine.nextLine(&lines));
+    t.out.clearRetainingCapacity();
+    try t.send("result leaves contains Z");
+    try testing.expectEqualStrings("info infer leaves matched 0 prob 0\nresultok\n", t.out.written());
+
+    // Each tile's chance of being kept: five tiles expected in all.
+    t.out.clearRetainingCapacity();
+    try t.send("result leavetiles");
+    lines = t.lines();
+    var expected: f64 = 0;
+    while (lines.next()) |l| {
+        if (std.mem.eql(u8, l, "resultok")) break;
+        var f = std.mem.tokenizeScalar(u8, l, ' ');
+        try testing.expectEqualStrings("info", f.next().?);
+        try testing.expectEqualStrings("infer", f.next().?);
+        try testing.expectEqualStrings("leavetile", f.next().?);
+        _ = f.next();
+        try testing.expectEqualStrings("prob", f.next().?);
+        const prob = try std.fmt.parseFloat(f64, f.next().?);
+        try testing.expect(prob > 0 and prob <= 1 + 1e-9);
+        try testing.expectEqualStrings("expected", f.next().?);
+        expected += try std.fmt.parseFloat(f64, f.next().?);
+    }
+    try testing.expectApproxEqAbs(5, expected, 1e-9);
+
+    // Bad tiles, and a sim's results asked of a read.
+    t.out.clearRetainingCapacity();
+    try t.send("result leave A1");
+    try t.send("result heatmap 8H.ZA 1");
+    try testing.expectEqualStrings("info string error bad-tiles A1\nresultok\ninfo string error no-result\nresultok\n", t.out.written());
+
+    // A sim's own read answers the same queries; a sim without one doesn't.
+    t.out.clearRetainingCapacity();
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 /AEINRST 0/0 0 -lex NWL20 moves 8H.ZA");
+    try t.send("go sim inferbudget 10 candidates 2 iterations 4 depth 1 seed 1");
+    t.engine.waitSearch();
+    t.out.clearRetainingCapacity();
+    try t.send("result leaves top 1");
+    lines = t.lines();
+    try testing.expect(std.mem.indexOf(u8, TestEngine.nextLine(&lines), " rank 1 prior ") != null);
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info infer leaves matched "));
+    t.out.clearRetainingCapacity();
+    try t.send("go sim candidates 2 iterations 4 depth 1 seed 1");
+    t.engine.waitSearch();
+    t.out.clearRetainingCapacity();
+    try t.send("result leavetiles");
+    try testing.expectEqualStrings("info string error no-result\nresultok\n", t.out.written());
 }
