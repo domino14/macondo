@@ -193,7 +193,7 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | Key (flag) | Decision | Note |
 | --- | --- | --- |
 | `botCode`: HastyBot, the filtering levels, the searching bots | engine | |
-| `botCode`: NO_LEAVE_BOT | port | `go gen` with no leaves. |
+| `botCode`: NO_LEAVE_BOT | port | `autoplayer ... gen noleave`: no leave values or pre-endgame table. |
 | `botCode`: RANDOM_BOT_WITH_TEMPERATURE | port | The openings' softmax, every turn. |
 | `botCode`: FAST_ML_BOT, SIMMING_WITH_ML_EVAL_BOT; `tritonModel` | port | ML (step 16); until then the engine's candidates go to Triton from Go. |
 | `botCode`: CUSTOM_BOT; `externalEngineBinary`, `externalEngineArgs` | Go | The mixed path above. |
@@ -207,8 +207,8 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | `inferenceTau`, `inferenceTauCap`, `inferenceSimIters` | port | The engine's `tau`, `taucap`, `iterations`, passed on by `autoplayer ... auto`. |
 | `inferenceMaxEnumeratedLeaves` | drop | As `infer -maxleaves`. |
 | `oracleInference` | port | The engine knows the true leave in its own games. |
-| `leaveFile` | port | A `Leaves` option. |
-| `pegFile` | port | The engine already applies a lexicon's `preendgame.json` (static equity, the shadow's bounds, the leave map); it takes a table chosen per player (`autoplayer ... peg <file>`) or per search (`go ... peg <file>`), for experiments with fitted values. Quackle's table is a real gain: HastyBot with it against HastyBot without, both with quick endgames (2 plies, margin 60), NWL23, wins 50.38% ± 0.08 (95%) over 100,000 pairs, +0.6 points a game. |
+| `leaveFile` | port | `autoplayer ... leavefile <file>`, from the lexicon's strategy folders. |
+| `pegFile` | port | The engine already applies a lexicon's `preendgame.json` (static equity, the shadow's bounds, the leave map); it takes a table chosen per player (`autoplayer ... pegfile <file>`) or per search (`go ... pegfile <file>`), for experiments with fitted values. Quackle's table is a real gain: HastyBot with it against HastyBot without, both with quick endgames (2 plies, margin 60), NWL23, wins 50.38% ± 0.08 (95%) over 100,000 pairs, +0.6 points a game, measured before two fixes that both cost the table's player (its table applied with the bag empty, and left out of the best-play search's bound), so likely an understatement. |
 | `stochasticStaticEval` | drop | |
 | Infer columns in the turn log | port | Macondo logs each read's grade; the engine's rows stop at `oppscore`. |
 | The per-key flags (`-botcode1`, `-quickendgame`, `-openingplies`, ...) | drop | JSON and `-set` only: no flag resets a JSON value or fails to turn one off. |

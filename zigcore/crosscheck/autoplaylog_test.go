@@ -113,6 +113,49 @@ func TestAutoplayLogCrossCheck(t *testing.T) {
 	}
 }
 
+// altLeavesDataPath is a data folder that is the configured one, with one
+// more leave file: CSW24's leaves as strategy/NWL23/alt.klv2, a leave file
+// chosen by name.
+func altLeavesDataPath(t *testing.T) string {
+	t.Helper()
+	src, err := filepath.Abs(config.DefaultConfig().GetString(config.ConfigDataPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	link := func(from, to string) {
+		entries, err := os.ReadDir(from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			if e.Name() == "strategy" && from == src || e.Name() == "NWL23" {
+				continue
+			}
+			if err := os.Symlink(filepath.Join(from, e.Name()), filepath.Join(to, e.Name())); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	link(src, dir)
+	strategy := filepath.Join(dir, "strategy")
+	if err := os.MkdirAll(filepath.Join(strategy, "NWL23"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link(filepath.Join(src, "strategy"), strategy)
+	if own, err := os.ReadDir(filepath.Join(src, "strategy", "NWL23")); err == nil && len(own) > 0 {
+		link(filepath.Join(src, "strategy", "NWL23"), filepath.Join(strategy, "NWL23"))
+	}
+	klv, err := os.ReadFile(filepath.Join(src, "lexica", "gaddag", "CSW24.klv2"))
+	if err != nil {
+		t.Skipf("no CSW24 leaves: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(strategy, "NWL23", "alt.klv2"), klv, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 // logRows are a log file's rows past its header.
 func logRows(t *testing.T, path string) []string {
 	t.Helper()
@@ -157,11 +200,13 @@ func TestAutoplayFrontEnd(t *testing.T) {
 	if err != nil || enginePath == "" {
 		t.Skip("no engine binary")
 	}
+	dataPath := altLeavesDataPath(t)
 	run := func(engine string, p2 *pb.AutoplayPlayerConfig, pairs bool) (turns, games []string) {
 		t.Helper()
 		cfg := config.DefaultConfig()
 		cfg.Set(config.ConfigEngine, engine)
 		cfg.Set(config.ConfigZigEngine, enginePath)
+		cfg.Set(config.ConfigDataPath, dataPath)
 		dir := t.TempDir()
 		id, err := automatic.StartAutoplayFromConfig(context.Background(), cfg, &pb.AutoplayConfig{
 			Lexicon:   "NWL23",
@@ -185,6 +230,23 @@ func TestAutoplayFrontEnd(t *testing.T) {
 		zigTurns, zigGames := run("zig", hasty, pairs)
 		compareRows(t, "turn", goTurns, zigTurns)
 		compareRows(t, "game", goGames, zigGames)
+	}
+	// A player's own leave values (CSW24's, under another name) or
+	// pre-endgame table, and the no-leave bot: the engine plays them as
+	// Macondo does, and they play other games than HastyBot.
+	plainTurns, _ := run("go", hasty, true)
+	for _, p2 := range []*pb.AutoplayPlayerConfig{
+		{BotCode: pb.BotRequest_HASTY_BOT, LeaveFile: "alt.klv2"},
+		{BotCode: pb.BotRequest_HASTY_BOT, PegFile: "quackle_preendgame.json"},
+		{BotCode: pb.BotRequest_NO_LEAVE_BOT},
+	} {
+		goTurns, goGames := run("go", p2, true)
+		zigTurns, zigGames := run("zig", p2, true)
+		compareRows(t, p2.String()+" turn", goTurns, zigTurns)
+		compareRows(t, p2.String()+" game", goGames, zigGames)
+		if strings.Join(goTurns, "\n") == strings.Join(plainTurns, "\n") {
+			t.Fatalf("%s: the same games as HastyBot", p2)
+		}
 	}
 	_, games := run("zig", &pb.AutoplayPlayerConfig{BotCode: pb.BotRequest_LEVEL1_PROBABILISTIC}, true)
 	if len(games) != 20 {

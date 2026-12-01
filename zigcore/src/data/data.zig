@@ -593,6 +593,39 @@ pub const Store = struct {
         return null;
     }
 
+    /// The leave values a player chose by file name, as Macondo's
+    /// LeavesFileForLexicon reads its leavefile: "" or "leaves.klv2" the
+    /// lexicon's own (leavesFor), "super-leaves.klv2" its
+    /// SuperCrosswordGame leaves, any other name a file in the lexicon's
+    /// strategy folders (strategyDirs). Error.FileNotFound if there is none.
+    pub fn namedLeaves(self: *Store, data_path: []const u8, name: []const u8, file: []const u8) Error!*Leaves {
+        if (file.len == 0 or std.mem.eql(u8, file, "leaves.klv2") or std.mem.eql(u8, file, "super-leaves.klv2")) {
+            return try self.leavesFor(data_path, name, file.len > 0 and file[0] == 's') orelse error.FileNotFound;
+        }
+        if (!validName(name) or !validFileName(file)) return error.InvalidName;
+        var buf: [128]u8 = undefined;
+        for (strategyDirs(name)) |dir| {
+            if (self.leaveFile(data_path, try strategyPath(&buf, dir, file))) |l| {
+                return l;
+            } else |err| if (err != error.FileNotFound) return err;
+        }
+        return error.FileNotFound;
+    }
+
+    /// A pre-endgame table a player chose by file name, from the
+    /// lexicon's strategy folders as Macondo's StratFileForLexicon finds
+    /// it. Error.FileNotFound if there is none.
+    pub fn namedPreEndgame(self: *Store, data_path: []const u8, name: []const u8, file: []const u8) Error![]const f64 {
+        if (!validName(name) or !validFileName(file)) return error.InvalidName;
+        var buf: [128]u8 = undefined;
+        for (strategyDirs(name)) |dir| {
+            if (self.pegFile(data_path, try strategyPath(&buf, dir, file))) |v| {
+                return v;
+            } else |err| if (err != error.FileNotFound) return err;
+        }
+        return error.FileNotFound;
+    }
+
     /// Pre-endgame equity adjustments for lexicon `name`, indexed by tiles
     /// in the bag after the play plus 7 (preendgame.json in the strategy
     /// folders). Empty if there are none.
@@ -672,6 +705,16 @@ pub fn defaultForLexicon(name: []const u8) []const u8 {
 }
 
 /// Names become file names: no path separators or dots allowed.
+/// A data file's name: a name (validName) with dots, none first, so it
+/// stays in its folder.
+fn validFileName(file: []const u8) bool {
+    if (file.len == 0 or file.len > 64 or file[0] == '.') return false;
+    for (file) |c| {
+        if (!(std.ascii.isAlphanumeric(c) or c == '_' or c == '-' or c == '.')) return false;
+    }
+    return true;
+}
+
 fn validName(name: []const u8) bool {
     if (name.len == 0 or name.len > 64) return false;
     for (name) |c| {

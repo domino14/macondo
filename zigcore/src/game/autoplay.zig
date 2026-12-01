@@ -23,6 +23,16 @@ const Allocator = std.mem.Allocator;
 const Move = move_mod.Move;
 const Game = game_mod.Game;
 
+/// A player's own equity values (Macondo's leaveFile, pegFile and
+/// NO_LEAVE_BOT), in place of the position's: they value its moves, its
+/// searches' moves for both sides, and its reads.
+pub const Values = struct {
+    leaves: ?*const @import("../data/kwg.zig").Klv,
+    peg: []const f64,
+    /// The rack info table made from `leaves`, if any.
+    rit: ?*const @import("../data/rit.zig").Rit,
+};
+
 /// A bot: HastyBot (the best move by static equity), a filtering bot, or
 /// a searching bot (game/elite.zig), which sees only its own rack.
 pub const Player = union(enum) {
@@ -127,6 +137,8 @@ pub const Runner = struct {
     /// Each bot's quick endgames (needs setSearch), if it plays them: not
     /// a searching bot's that solves its endgames.
     quick: [2]?elite.QuickEndgame = .{ null, null },
+    /// Each bot's own equity values, if not the position's.
+    values: [2]?Values = .{ null, null },
     openings: ?Openings = null,
 
     pub fn init(gpa: Allocator, base: *const position.Position, players: [2]Player) Allocator.Error!Runner {
@@ -183,6 +195,7 @@ pub const Runner = struct {
         while (g.playing) {
             const seat = g.on_turn;
             const bot: u1 = first ^ seat;
+            self.install(&g, bot);
             const rack = g.pos.racks[seat];
             const bag = g.tilesInBag();
             var chosen: Move = undefined;
@@ -240,6 +253,15 @@ pub const Runner = struct {
         }
         for (0..2) |s| end.scores[first ^ @as(u1, @intCast(s))] = g.pos.scores[s];
         return end;
+    }
+
+    /// Values `bot`'s moves with its own equity values, or the position's.
+    fn install(self: *Runner, g: *Game, bot: u1) void {
+        const v: Values = self.values[bot] orelse .{ .leaves = self.base.leaves, .peg = self.base.peg, .rit = self.base.rit };
+        g.pos.leaves = v.leaves;
+        g.pos.peg = v.peg;
+        g.pos.rit = v.rit;
+        self.gen.rit = v.rit;
     }
 
     /// A sampled opening move (Openings), as Macondo's sampleOpeningMove

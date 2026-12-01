@@ -55,6 +55,7 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 	rest.SimThreads, rest.EndgameThreads, rest.PreendgameThreads = 0, 0, 0
 	rest.QuickEndgamePlies, rest.QuickEndgameMargin, rest.QuickEndgameCapMs = 0, 0, 0
 	rest.QuickEndgameNoPrune = false
+	rest.LeaveFile, rest.PEGFile = "", ""
 	searching := isEngineSearcher(p.BotCode)
 	if searching {
 		rest.MinSimPlies, rest.FixedSimPlies, rest.SimPlays = 0, 0, 0
@@ -69,17 +70,34 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 	if !reflect.DeepEqual(rest, AutomaticRunnerPlayer{}) {
 		return "", false
 	}
-	if searching {
-		return engineSearchSpec(p) + engineQuickSpec(p), true
-	}
-	if p.BotCode == pb.BotRequest_HASTY_BOT {
-		return "gen" + engineQuickSpec(p), true
+	switch {
+	case searching:
+		return engineSearchSpec(p) + engineValuesSpec(p) + engineQuickSpec(p), true
+	case p.BotCode == pb.BotRequest_HASTY_BOT:
+		return "gen" + engineValuesSpec(p) + engineQuickSpec(p), true
+	case p.BotCode == pb.BotRequest_NO_LEAVE_BOT:
+		// Score and the opening and endgame adjustments alone: no leave
+		// file or pre-endgame table changes it.
+		return "gen noleave" + engineQuickSpec(p), true
 	}
 	opts, ok, err := bot.EngineBotOptions(p.BotCode, lexicon)
 	if err != nil || !ok {
 		return "", false
 	}
-	return "gen " + opts + engineQuickSpec(p), true
+	return "gen " + opts + engineValuesSpec(p) + engineQuickSpec(p), true
+}
+
+// engineValuesSpec is a bot's own leave file and pre-endgame table as
+// `autoplayer` options, with a leading space.
+func engineValuesSpec(p AutomaticRunnerPlayer) string {
+	s := ""
+	if p.LeaveFile != "" {
+		s += " leavefile " + p.LeaveFile
+	}
+	if p.PEGFile != "" {
+		s += " pegfile " + p.PEGFile
+	}
+	return s
 }
 
 // engineQuickSpec is a bot's quick endgames as `autoplayer` options, with a

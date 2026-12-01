@@ -566,7 +566,7 @@ pub const Engine = struct {
     /// plays as player 1 or 2 (the name its log gives), with the options
     /// of `go gen`: HastyBot, or a filtering bot. `autoplayer <1|2> <name>
     /// auto [...]`: a searching bot (autoSearcher). Either takes quick
-    /// endgames (QuickOptions).
+    /// endgames (PlayerOptions).
     fn autoplayer(self: *Engine, args: []const u8, out: *Writer) Error!void {
         var params: Params = .init(args);
         const which = (try params.int(u2, 1, 2)) orelse return fail(out, "bad-autoplayer", "player");
@@ -574,13 +574,16 @@ pub const Engine = struct {
         if (name.len > AutoPlayer.max_name) return fail(out, "bad-autoplayer", "name");
         const mode = params.it.next() orelse return fail(out, "bad-autoplayer", "mode");
         var ap: AutoPlayer = .{};
-        var quick: QuickOptions = .{};
+        var quick: PlayerOptions = .{};
         if (std.mem.eql(u8, mode, "auto")) {
             ap.player = .{ .search = try autoSearcher(&params, &quick, out) orelse return };
         } else if (std.mem.eql(u8, mode, "gen")) {
             ap.player = try self.autoFilter(&params, &quick, out) orelse return;
         } else return fail(out, "bad-autoplayer", mode);
+        if (quick.values.none and (quick.values.leaves.len > 0 or quick.values.peg.len > 0))
+            return fail(out, "bad-autoplayer", "noleave");
         ap.quick = quick.get();
+        ap.values = quick.values;
         @memcpy(ap.name_buf[0..name.len], name);
         ap.name_len = name.len;
         self.autoplayers[which - 1] = ap;
@@ -592,9 +595,9 @@ pub const Engine = struct {
     /// the late game at least that deep (default 2), and the sim's
     /// `candidates`, `stopcondition`, `cap`, `bestcap`, `cycle 0|1`,
     /// `leaves 0|1` and `inferbudget <n>` (a read first; default none), as
-    /// `go sim` takes them; and quick endgames (QuickOptions) for a bot
+    /// `go sim` takes them; and quick endgames (PlayerOptions) for a bot
     /// without the endgame. Null after writing an error.
-    fn autoSearcher(params: *Params, quick: *QuickOptions, out: *Writer) Error!?elite.Options {
+    fn autoSearcher(params: *Params, quick: *PlayerOptions, out: *Writer) Error!?elite.Options {
         var o: elite.Options = .{};
         while (params.it.next()) |key| {
             if (try quick.parse(params, key)) |ok| {
@@ -629,8 +632,8 @@ pub const Engine = struct {
     }
 
     /// HastyBot or a filtering bot, from `go gen`'s options, and its
-    /// quick endgames (QuickOptions). Null after writing an error.
-    fn autoFilter(self: *Engine, params: *Params, quick: *QuickOptions, out: *Writer) Error!?autoplay_mod.Player {
+    /// quick endgames (PlayerOptions). Null after writing an error.
+    fn autoFilter(self: *Engine, params: *Params, quick: *PlayerOptions, out: *Writer) Error!?autoplay_mod.Player {
         var filt: filter_mod.Filter = .{};
         while (params.it.next()) |key| {
             if (try quick.parse(params, key)) |ok| {
@@ -693,6 +696,13 @@ pub const Engine = struct {
             run.players[i] = pl;
             run.quick[i] = self.autoplayers[i].quick;
             if (run.quick[i] != null) searching = true;
+            run.values[i] = self.playerValues(p, &self.autoplayers[i].values) catch |err| {
+                self.gpa.destroy(run);
+                return switch (err) {
+                    error.OutOfMemory => error.OutOfMemory,
+                    else => |e| self.dataError(e, out),
+                };
+            };
         }
         if (searching) {
             // Each worker's game gets its share of the Hash option for its
@@ -706,6 +716,24 @@ pub const Engine = struct {
             run.tt_bytes = (@as(u64, self.options.hash_mb) << 20) / threads;
         }
         self.startSearch(&run.bg, AutoplayRun.runBg);
+    }
+
+    /// An autoplayer's own equity values (ValueFiles) for a run on `p`, or
+    /// null for the position's.
+    fn playerValues(self: *Engine, p: *const Position, files: *const ValueFiles) data.Error!?autoplay_mod.Values {
+        if (!files.any()) return null;
+        if (files.none) return .{ .leaves = null, .peg = &.{}, .rit = null };
+        var v: autoplay_mod.Values = .{ .leaves = p.leaves, .peg = p.peg, .rit = p.rit };
+        const data_path = self.options.data_path;
+        if (files.leaves.get()) |f| {
+            const l = try self.store.namedLeaves(data_path, p.lexiconName(), f);
+            v.leaves = &l.klv;
+            // A rack table holds one leave file's values.
+            v.rit = null;
+            if (p.word_map) |w| v.rit = try self.store.rackInfoTable(data_path, p.lexiconName(), p.lexicon, l, w, p.dist, self.options.rack_tables);
+        }
+        if (files.peg.get()) |f| v.peg = try self.store.namedPreEndgame(data_path, p.lexiconName(), f);
+        return v;
     }
 
     /// `go [<mode>] [<parameter> ...]`. A refused go writes an error and
@@ -1972,6 +2000,7 @@ const AutoPlayer = struct {
     name_len: usize = 0,
     player: autoplay_mod.Player = .static,
     quick: ?elite.QuickEndgame = null,
+    values: ValueFiles = .{},
 
     const max_name = 64;
 
@@ -1982,20 +2011,33 @@ const AutoPlayer = struct {
     }
 };
 
-/// An autoplayer's quick endgames (elite.QuickEndgame): `quick <plies>`
-/// searches close endgames that deep, `quickmargin <points>` those whose
-/// spread is at most that either way (default 0, every one), and
-/// `quickprune 0` generates over the lexicon's word graph rather than one
-/// pruned to the endgame's tiles.
-const QuickOptions = struct {
+/// What either kind of autoplayer takes. Quick endgames
+/// (elite.QuickEndgame): `quick <plies>` searches close endgames that
+/// deep, `quickmargin <points>` those whose spread is at most that either
+/// way (default 0, every one), and `quickprune 0` generates over the
+/// lexicon's word graph rather than one pruned to the endgame's tiles.
+/// Its own equity values (autoplay.Values): `leavefile <file>` and
+/// `pegfile <file>` from the lexicon's strategy folders (Macondo's
+/// leaveFile and pegFile), or `noleave`, no leave values or pre-endgame
+/// table (Macondo's NO_LEAVE_BOT).
+const PlayerOptions = struct {
     plies: u32 = 0,
     margin: u32 = 0,
     prune: bool = true,
+    values: ValueFiles = .{},
 
     /// Whether `key` (its value next in `params`) is one of these: null if
     /// not, false if its value is bad.
-    fn parse(q: *QuickOptions, params: *Params, key: []const u8) Error!?bool {
-        if (std.mem.eql(u8, key, "quick")) {
+    fn parse(q: *PlayerOptions, params: *Params, key: []const u8) Error!?bool {
+        if (std.mem.eql(u8, key, "leavefile") or std.mem.eql(u8, key, "pegfile")) {
+            const file = params.it.next() orelse return false;
+            if (file.len > ValueFiles.max_name) return false;
+            const f = if (key[0] == 'l') &q.values.leaves else &q.values.peg;
+            @memcpy(f.buf[0..file.len], file);
+            f.len = file.len;
+        } else if (std.mem.eql(u8, key, "noleave")) {
+            q.values.none = true;
+        } else if (std.mem.eql(u8, key, "quick")) {
             q.plies = try params.int(u32, 1, endgame.max_variant) orelse return false;
         } else if (std.mem.eql(u8, key, "quickmargin")) {
             q.margin = try params.int(u32, 0, 100_000) orelse return false;
@@ -2005,9 +2047,32 @@ const QuickOptions = struct {
         return true;
     }
 
-    fn get(q: QuickOptions) ?elite.QuickEndgame {
+    fn get(q: PlayerOptions) ?elite.QuickEndgame {
         if (q.plies == 0) return null;
         return .{ .plies = q.plies, .margin = q.margin, .prune = q.prune };
+    }
+};
+
+/// The files an autoplayer's equity values come from (PlayerOptions),
+/// read when a run starts, against its position's lexicon.
+const ValueFiles = struct {
+    leaves: Name = .{},
+    peg: Name = .{},
+    /// No leave values or pre-endgame table.
+    none: bool = false,
+
+    const max_name = 64;
+    const Name = struct {
+        buf: [max_name]u8 = undefined,
+        len: usize = 0,
+
+        fn get(n: *const Name) ?[]const u8 {
+            return if (n.len > 0) n.buf[0..n.len] else null;
+        }
+    };
+
+    fn any(v: *const ValueFiles) bool {
+        return v.none or v.leaves.len > 0 or v.peg.len > 0;
     }
 };
 
@@ -2029,6 +2094,7 @@ const AutoplayRun = struct {
     search: ?elite.Shared = null,
     tt_bytes: u64 = 0,
     quick: [2]?elite.QuickEndgame = .{ null, null },
+    values: [2]?autoplay_mod.Values = .{ null, null },
     openings: ?autoplay_mod.Openings = null,
     /// The next game, or pair, to play.
     next: std.atomic.Value(u64) = .init(0),
@@ -2076,6 +2142,7 @@ const AutoplayRun = struct {
         defer runner.deinit();
         if (r.search) |sh| runner.setSearch(sh, r.tt_bytes);
         runner.quick = r.quick;
+        runner.values = r.values;
         runner.openings = r.openings;
         var buf: std.Io.Writer.Allocating = .init(gpa);
         defer buf.deinit();
@@ -3525,6 +3592,52 @@ test "autoplay log: quick endgames, the same on any number of workers" {
     var lines = t.lines();
     try testing.expectEqualStrings("info string error bad-autoplayer quick", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-autoplayer quickprune", TestEngine.nextLine(&lines));
+}
+
+test "autoplay log: a player's own leave values and pre-endgame table" {
+    var rows: [4]std.ArrayList([]const u8) = .{ .empty, .empty, .empty, .empty };
+    defer for (&rows) |*r| {
+        for (r.items) |l| testing.allocator.free(l);
+        r.deinit(testing.allocator);
+    };
+    const runs = [_][2][]const u8{
+        .{ "autoplayer 1 A gen", "autoplayer 2 B gen" },
+        // The lexicon's own leaves, by their legacy name: the same games.
+        .{ "autoplayer 1 A gen leavefile leaves.klv2", "autoplayer 2 B gen" },
+        .{ "autoplayer 1 A gen pegfile quackle_preendgame.json", "autoplayer 2 B gen" },
+        .{ "autoplayer 1 A gen noleave", "autoplayer 2 B gen" },
+    };
+    for (runs, &rows) |players, *r| try testing.expectEqual(@as(usize, 16), try autoplayRows(&players, 16, 2, r));
+    const same = struct {
+        fn f(a: []const []const u8, b: []const []const u8) bool {
+            if (a.len != b.len) return false;
+            for (a, b) |x, y| if (!std.mem.eql(u8, x, y)) return false;
+            return true;
+        }
+    }.f;
+    try testing.expect(same(rows[0].items, rows[1].items));
+    try testing.expect(!same(rows[0].items, rows[2].items));
+    try testing.expect(!same(rows[0].items, rows[3].items));
+
+    // Refused: no file named, a name that leaves its folder, a file that
+    // isn't there, and no leaves with a leave file.
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex NWL23;");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    t.out.clearRetainingCapacity();
+    try t.send("autoplayer 1 A gen pegfile");
+    try t.send("autoplayer 1 A gen noleave pegfile quackle_preendgame.json");
+    try t.send("autoplayer 1 A gen pegfile ../default/preendgame.json");
+    try t.send("autoplay games 2 seed 1 log");
+    try t.send("autoplayer 1 A auto sim 0 leavefile nosuch.klv2");
+    try t.send("autoplay games 2 seed 1 log");
+    var lines = t.lines();
+    try testing.expectEqualStrings("info string error bad-autoplayer pegfile", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-autoplayer noleave", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-name", TestEngine.nextLine(&lines));
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info string error data-not-found "));
 }
 
 test "position with moves; through tiles written in parentheses" {

@@ -290,6 +290,14 @@ sends one command and writes the lines to its logs):
   workers, at least 2^24 entries each), seeded by the game's seed and the
   turn: a run plays the same games on any number of workers. No time
   limits: the budgets bound the searches.
+- Either kind of bot takes its own equity values, in place of the
+  lexicon's: `leavefile <file>` and `pegfile <file>`, a leave file and a
+  pre-endgame table from the lexicon's strategy folders as Macondo finds
+  a player's `leaveFile` and `pegFile` (`leaves.klv2` is the lexicon's
+  own leaves), or `noleave`, neither (Macondo's NO_LEAVE_BOT: score and
+  the opening and endgame adjustments alone). They value the bot's moves,
+  its searches' moves for both sides, and its reads. The files are read
+  when `autoplay` starts (`data-not-found`, `bad-name`).
 - Either kind of bot takes quick endgames, Macondo's for bots that don't
   solve endgames: `quick <plies>` searches its turns once the bag is
   empty, that many plies deep (no iterative deepening), the leaves valued

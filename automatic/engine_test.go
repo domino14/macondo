@@ -41,6 +41,14 @@ func TestEngineBotSpec(t *testing.T) {
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT_NO_EG, FixedSimPlies: 2, QuickEndgamePlies: 2},
 			"auto sim 1 endgame 0 peg 0 depth 2 quick 2", true},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT, QuickEndgamePlies: 2}, "auto sim 1 endgame 1 peg 1", true},
+		// Each bot's own leave file and pre-endgame table; the no-leave bot
+		// has neither, whatever it is given.
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_BOT, LeaveFile: "alt.klv2", PEGFile: "quackle_preendgame.json",
+			QuickEndgamePlies: 2}, "gen leavefile alt.klv2 pegfile quackle_preendgame.json quick 2", true},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT, PEGFile: "quackle_preendgame.json"},
+			"auto sim 1 endgame 1 peg 1 pegfile quackle_preendgame.json", true},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_NO_LEAVE_BOT, LeaveFile: "alt.klv2", QuickEndgamePlies: 2},
+			"gen noleave quick 2", true},
 		// What only Macondo does: another stop rule, a pinned temperature,
 		// a model, the bots it has no search for.
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT, SimStopRule: "classic"}, "", false},
