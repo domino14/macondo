@@ -35,6 +35,11 @@ func NewPreEndgameAdjustmentCalculator(cfg *config.Config, lexiconName string, p
 	return calc, nil
 }
 
+// Values are the adjustments, by tiles in the bag less tiles played plus 7.
+func (pac PreEndgameAdjustmentCalculator) Values() []float64 {
+	return pac.preEndgameAdjustmentValues
+}
+
 func (pac PreEndgameAdjustmentCalculator) Type() string {
 	return "PreEndgameAdjustmentCalculator"
 }

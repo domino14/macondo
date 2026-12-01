@@ -11,7 +11,6 @@ import (
 	"github.com/domino14/macondo/ai/turnplayer"
 	"github.com/domino14/macondo/cgp"
 	"github.com/domino14/macondo/equity"
-	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/movegen"
 )
@@ -21,6 +20,10 @@ import (
 // Quackle table gives +10 for leaving 8 tiles unseen), so the shadow bound
 // has to include them, as MAGPIE's static_eval_get_shadow_equity does, or
 // plays they lift are pruned.
+//
+// Both ways of valuing moves are checked: one combined calculator (the
+// shell's), and the bots' separate calculators (leave, opening,
+// pre-endgame, endgame), whose bound once left the adjustments out.
 func TestShadowPreEndgameBound(t *testing.T) {
 	calc, err := equity.NewCombinedStaticCalculator("CSW21", DefaultConfig, "", "quackle_preendgame.json")
 	if err != nil {
@@ -29,7 +32,24 @@ func TestShadowPreEndgameBound(t *testing.T) {
 	if len(calc.PEGValues()) == 0 {
 		t.Skip("no quackle_preendgame.json")
 	}
-	calcs := []equity.EquityCalculator{calc}
+	leaves, err := equity.NewExhaustiveLeaveCalculator("CSW21", DefaultConfig, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pac, err := equity.NewPreEndgameAdjustmentCalculator(DefaultConfig, "CSW21", "quackle_preendgame.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, calcs := range [][]equity.EquityCalculator{
+		{calc},
+		{leaves, &equity.OpeningAdjustmentCalculator{}, pac, &equity.EndgameAdjustmentCalculator{}},
+	} {
+		checkShadowPreEndgameBound(t, calcs)
+	}
+}
+
+func checkShadowPreEndgameBound(t *testing.T, calcs []equity.EquityCalculator) {
+	t.Helper()
 	gd, err := kwg.GetKWG(DefaultConfig.WGLConfig(), "CSW21")
 	if err != nil {
 		t.Fatal(err)
@@ -73,18 +93,16 @@ func TestShadowPreEndgameBound(t *testing.T) {
 		// Every move, valued one by one as the search values them (score
 		// plus leave value and adjustment), ties broken the same way.
 		all := movegen.NewGordonGenerator(gd, g.Board(), g.Bag().LetterDistribution())
-		peg := calc.PEGValues()
 		var best *move.Move
 		bestEq := 0.0
 		for _, m := range all.GenAll(g.RackFor(0), false) {
 			if m.Action() != move.MoveTypePlay {
 				continue
 			}
-			adj := calc.LeaveValue(m.Leave())
-			if i := inBag - m.TilesPlayed() + game.RackTileLimit; i < len(peg) {
-				adj += peg[i]
+			eq := 0.0
+			for _, c := range calcs {
+				eq += c.Equity(m, g.Board(), g.Bag(), g.RackFor(1))
 			}
-			eq := float64(m.Score()) + adj
 			if best == nil || eq > bestEq || (eq == bestEq && m.TiebreaksBetter(best)) {
 				best, bestEq = m, eq
 			}
