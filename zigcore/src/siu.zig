@@ -956,7 +956,7 @@ pub const Engine = struct {
             // The read gets at most a fifth of the turn.
             const plies = if (depth) |d| @min(d, sim_mod.max_plies) else pl.plies;
             try args.print(gpa, "candidates {d} depth {d} stopcondition 99 cap {d} bestcap {d} cycle 1 movetime {d}", .{
-                default_auto_candidates, plies, default_sim_cap, default_sim_best_cap, turn_ms,
+                default_auto_candidates, plies, elite_sim_cap, default_sim_best_cap, turn_ms,
             });
             if (infer_budget > 0) try args.print(gpa, " inferbudget {d} infertime {d}", .{ infer_budget, infer_ms orelse @min(default_auto_infer_ms, turn_ms / 5 + 1) });
             try args.print(gpa, "{s}{s}", .{ sim_args.items, common.items });
@@ -3269,9 +3269,11 @@ const default_auto_sim_plies = 5;
 const default_auto_infer_budget = 1000;
 const default_auto_infer_ms = 20_000;
 
-/// A best-arm sim's budget in rollouts per play, and the rollouts after
-/// which it settles for the leading play: the elite bot's.
-const default_sim_cap = 1000;
+/// A best-arm sim's budget in rollouts per play: no practical limit for
+/// `go sim` (each caller names its cap), the elite bot's for `go auto`;
+/// and the rollouts after which it settles for the leading play.
+const default_sim_cap = 10_000_000;
+const elite_sim_cap = 1000;
 const default_sim_best_cap = 10000;
 
 /// The turn number a position's seeds use: 1 for one reached by a last

@@ -133,7 +133,7 @@ own parameters, by mode:
 | gen | `softmax <temperature>`, `findweight <w>`, `longweight <v>` | , 1, 1 | A filtering bot that chooses by a softmax (below) |
 | gen | `seed <n>`, `trace 0\|1` | 1, 0 | A filtering bot's rolls; each move looked at first |
 | sim | `candidates <n>`, `depth <n>`, `top <n>` | 15, 2, all | |
-| sim | `cap <n>` | 1000 | Best-arm runs: stop once n rollouts per candidate are spent |
+| sim | `cap <n>` | 10000000 | Best-arm runs: stop once n rollouts per candidate are spent (no practical limit unless given; `go auto` and the searching autoplayers use 1000) |
 | sim | `bestcap <n>` | 10000 | Best-arm runs: stop once the leader has n rollouts (0: no limit) |
 | sim | `cycle 0\|1` | 0 | Best-arm runs: each sample a bag cycle (every unseen tile on the opponent's rack once), the elite bot's setting |
 | sim | `leaves 0\|1` | 1 | With two tiles or fewer in the bag, search the endgames rollouts reach |
