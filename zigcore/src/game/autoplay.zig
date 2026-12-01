@@ -39,6 +39,17 @@ pub const Player = union(enum) {
     static,
     filter: filter_mod.Filter,
     search: elite.Options,
+    random: Random,
+};
+
+/// Macondo's RANDOM_BOT_WITH_TEMPERATURE: while more than `bag` tiles are
+/// in the bag, a softmax over static equity (`temperature` in points)
+/// across the best `top_n` moves, drawn from the game's seed; then the
+/// best move.
+pub const Random = struct {
+    temperature: f64,
+    bag: i32,
+    top_n: usize = 50,
 };
 
 /// One turn, for the log.
@@ -226,6 +237,24 @@ pub const Runner = struct {
                         eq = self.ranked.items[i].eq;
                     } else chosen = .pass();
                 },
+                .random => |r| {
+                    if (bag > r.bag) {
+                        try rankedForTurn(self.gpa, &g, self.gen, &self.ranked);
+                        const all = self.ranked.items;
+                        var random = prngs[seat].random();
+                        const pick = try self.softmaxPick(all[0..@min(r.top_n, all.len)], r.temperature, random.float(f64));
+                        chosen = pick.m;
+                        eq = pick.eq;
+                    } else {
+                        const ex = g.exchangeRules();
+                        self.gen.max_can_exchange = ex.max;
+                        const ctx = g.equityContext();
+                        var rk = rack;
+                        const best = try self.gen.genBest(&rk, ex.allowed, &ctx);
+                        chosen = best.move;
+                        eq = best.equity;
+                    }
+                },
                 .search => |*o| {
                     const shared = self.shared orelse return error.NoSearchSetUp;
                     const view = viewFor(&g, last);
@@ -272,20 +301,27 @@ pub const Runner = struct {
         if (o.uniform > 0 and rng.float64() < o.uniform) return all[rng.intn(all.len)];
         const moves = all[0..@min(if (o.top_n == 0) 50 else o.top_n, all.len)];
         if (o.temperature < 1e-6) return moves[0];
+        return self.softmaxPick(moves, o.temperature, rng.float64());
+    }
+
+    /// A move of `moves` (best first) by a softmax over their equity at
+    /// `temperature`, `u` the uniform draw: Macondo's
+    /// ChooseMoveWithExplorationRand.
+    fn softmaxPick(self: *Runner, moves: []const Ranked, temperature: f64, u: f64) !Ranked {
+        if (temperature < 1e-6) return moves[0];
         const probs = &self.weights;
         probs.clearRetainingCapacity();
         var sum: f64 = 0;
         for (moves) |m| {
-            const p = gomath.exp((m.eq - moves[0].eq) / o.temperature);
+            const p = gomath.exp((m.eq - moves[0].eq) / temperature);
             try probs.append(self.gpa, p);
             sum += p;
         }
         for (probs.items) |*p| p.* /= sum;
-        const r = rng.float64();
         var cdf: f64 = 0;
         for (moves, probs.items) |m, p| {
             cdf += p;
-            if (r < cdf) return m;
+            if (u < cdf) return m;
         }
         return moves[moves.len - 1];
     }

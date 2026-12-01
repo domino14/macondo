@@ -637,6 +637,7 @@ pub const Engine = struct {
     /// quick endgames (PlayerOptions). Null after writing an error.
     fn autoFilter(self: *Engine, params: *Params, quick: *PlayerOptions, out: *Writer) Error!?autoplay_mod.Player {
         var filt: filter_mod.Filter = .{};
+        var random: ?autoplay_mod.Random = null;
         while (params.it.next()) |key| {
             if (try quick.parse(params, key)) |ok| {
                 if (!ok) return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
@@ -665,7 +666,15 @@ pub const Engine = struct {
                 filt.common = lex.kwg;
             } else if (std.mem.eql(u8, key, "twos")) {
                 filt.twos = (try params.int(u1, 0, 1) orelse return failNull(autoplay_mod.Player, out, "bad-autoplayer", key)) == 1;
+            } else if (std.mem.eql(u8, key, "random")) {
+                const temperature = params.float(0, 1e9) orelse return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
+                const bag = try params.int(i32, 0, 1000) orelse return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
+                random = .{ .temperature = temperature, .bag = bag };
             } else return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
+        }
+        if (random) |r| {
+            if (filt.active()) return failNull(autoplay_mod.Player, out, "bad-autoplayer", "random");
+            return .{ .random = r };
         }
         return if (filt.active()) .{ .filter = filt } else .static;
     }
@@ -688,7 +697,7 @@ pub const Engine = struct {
             run.names[i] = self.autoplayers[i].name(@intCast(i));
             var pl = self.autoplayers[i].player;
             switch (pl) {
-                .static => {},
+                .static, .random => {},
                 .filter => |*f| {
                     f.game_lexicon = p.lexicon.kwg;
                     f.anagrams = p.lexicon.kwg.alpha;
@@ -3663,6 +3672,41 @@ test "autoplay log: a player's own leave values and pre-endgame table" {
     try testing.expectEqualStrings("info string error bad-autoplayer noleave", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-name", TestEngine.nextLine(&lines));
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info string error data-not-found "));
+}
+
+test "autoplay log: the random bot, seeded, its softmax while the bag is full" {
+    var rows: [4]std.ArrayList([]const u8) = .{ .empty, .empty, .empty, .empty };
+    defer for (&rows) |*r| {
+        for (r.items) |l| testing.allocator.free(l);
+        r.deinit(testing.allocator);
+    };
+    const random = [_][]const u8{ "autoplayer 1 A gen random 1 60", "autoplayer 2 B gen" };
+    try testing.expectEqual(@as(usize, 12), try autoplayRows(&random, 12, 1, &rows[0]));
+    try testing.expectEqual(@as(usize, 12), try autoplayRows(&random, 12, 3, &rows[1]));
+    // Temperature 0 is HastyBot.
+    const cold = [_][]const u8{ "autoplayer 1 A gen random 0 60", "autoplayer 2 B gen" };
+    const hasty = [_][]const u8{ "autoplayer 1 A gen", "autoplayer 2 B gen" };
+    _ = try autoplayRows(&cold, 12, 1, &rows[2]);
+    _ = try autoplayRows(&hasty, 12, 1, &rows[3]);
+    const same = struct {
+        fn f(a: []const []const u8, b: []const []const u8) bool {
+            if (a.len != b.len) return false;
+            for (a, b) |x, y| if (!std.mem.eql(u8, x, y)) return false;
+            return true;
+        }
+    }.f;
+    try testing.expect(same(rows[0].items, rows[1].items));
+    try testing.expect(same(rows[2].items, rows[3].items));
+    try testing.expect(!same(rows[0].items, rows[3].items));
+
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("autoplayer 1 A gen random 1");
+    try t.send("autoplayer 1 A gen random 1 60 filter 0.5 0.5 0.5");
+    var lines = t.lines();
+    try testing.expectEqualStrings("info string error bad-autoplayer random", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-autoplayer random", TestEngine.nextLine(&lines));
 }
 
 test "position with moves; through tiles written in parentheses" {

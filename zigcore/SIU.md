@@ -276,6 +276,10 @@ sends one command and writes the lines to its logs):
 - `autoplayer <1|2> <name> gen [<gen options>]` sets player 1 or 2: the
   name the log gives it, and `go gen`'s options: none for HastyBot, or a
   filtering bot's (`filter`, `commonwords`, `twos`). Kept until changed.
+  `random <temperature> <bag>` is Macondo's RANDOM_BOT_WITH_TEMPERATURE:
+  while more than `bag` tiles are in the bag, a softmax over static
+  equity (`temperature` in points) across the best 50 moves, drawn from
+  the game's seed as a filtering bot's rolls are; then the best move.
 - `autoplayer <1|2> <name> auto [<options>]` sets a searching bot, which
   plays the elite bot's turn as `go auto` chooses its search (the
   endgame with seven tiles or fewer unseen, the pre-endgame with eight,

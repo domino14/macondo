@@ -76,6 +76,11 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 		return engineSearchSpec(p) + engineValuesSpec(p) + engineQuickSpec(p), true
 	case p.BotCode == pb.BotRequest_HASTY_BOT:
 		return "gen" + engineValuesSpec(p) + engineQuickSpec(p), true
+	case p.BotCode == pb.BotRequest_RANDOM_BOT_WITH_TEMPERATURE:
+		// A softmax at temperature 1 over the best 50 while more than 60
+		// tiles are in the bag (BotTurnPlayer.BestPlay); seeded in the
+		// engine, where Macondo's draws can't be replayed.
+		return "gen random 1 60" + engineValuesSpec(p) + engineQuickSpec(p), true
 	case p.BotCode == pb.BotRequest_NO_LEAVE_BOT:
 		// Score and the opening and endgame adjustments alone: no leave
 		// file or pre-endgame table changes it.
