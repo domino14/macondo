@@ -327,9 +327,15 @@ func (p *BotTurnPlayer) GenerateMoves(numPlays int) []*move.Move {
 
 	p.AssignEquity(plays, p.Board(), p.Bag(), oppRack)
 	if numPlays == 1 {
-		// Plays aren't sorted yet
+		// Plays aren't sorted yet. Equal equities go by TiebreaksBetter, as
+		// TopPlays and the best-play search order them, not by where the
+		// sort leaves them.
 		sort.Slice(plays, func(i, j int) bool {
-			return plays[i].Equity() > plays[j].Equity()
+			ei, ej := plays[i].Equity(), plays[j].Equity()
+			if ei != ej {
+				return ei > ej
+			}
+			return plays[i].TiebreaksBetter(plays[j])
 		})
 		return []*move.Move{filter(p.Config(), p.Game, curRack, plays, p.botType, p.LexiconName())}
 	}
