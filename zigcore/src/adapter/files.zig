@@ -10,7 +10,36 @@ pub const Files = struct {
     io: Io,
 
     pub fn source(self: *Files) macondo.data.Source {
-        return .{ .ctx = self, .loadFn = load, .mapFn = map, .unmapFn = unmap, .sizeFn = fileSize, .saveFn = save };
+        return .{ .ctx = self, .loadFn = load, .mapFn = map, .unmapFn = unmap, .sizeFn = fileSize, .saveFn = save, .createFn = create };
+    }
+
+    /// A file written as the engine goes: each write at the end of the
+    /// last.
+    const Out = struct {
+        io: Io,
+        file: Io.File,
+        offset: u64 = 0,
+
+        fn write(ctx: *anyopaque, bytes: []const u8) macondo.data.SaveError!void {
+            const self: *Out = @ptrCast(@alignCast(ctx));
+            self.file.writePositionalAll(self.io, bytes, self.offset) catch return error.WriteFailed;
+            self.offset += bytes.len;
+        }
+
+        fn close(ctx: *anyopaque) void {
+            const self: *Out = @ptrCast(@alignCast(ctx));
+            self.file.close(self.io);
+            std.heap.smp_allocator.destroy(self);
+        }
+    };
+
+    fn create(ctx: *anyopaque, path: []const u8) macondo.data.SaveError!macondo.data.Stream {
+        const self: *Files = @ptrCast(@alignCast(ctx));
+        const out = std.heap.smp_allocator.create(Out) catch return error.WriteFailed;
+        errdefer std.heap.smp_allocator.destroy(out);
+        const file = Io.Dir.cwd().createFile(self.io, path, .{}) catch return error.WriteFailed;
+        out.* = .{ .io = self.io, .file = file };
+        return .{ .ctx = out, .writeFn = Out.write, .closeFn = Out.close };
     }
 
     /// Maps a file read-only (rack info tables: gigabytes, used in place).

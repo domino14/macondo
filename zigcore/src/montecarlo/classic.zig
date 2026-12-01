@@ -36,7 +36,7 @@ pub fn run(sim: *Sim, max_iters: u64, opts: Options) std.mem.Allocator.Error!voi
     std.debug.assert(sim.plays.len <= max_plays);
     var ran: u64 = 0;
     while (max_iters == 0 or ran < max_iters) : (ran += 1) {
-        try sim.workers[0].iterate(null);
+        try sim.workers[0].iterate(null, sim.iterations);
         sim.iterations += 1;
         if (sim.iterations % opts.check_interval == 0) {
             sim.collect(null);

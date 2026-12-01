@@ -82,7 +82,7 @@ from `endgame-hash`).
 | `continue` | drop | The engine doesn't resume a sim; run it again with a larger budget. |
 | `show`, `details`, `winner`, `output` | wire | From the engine's info lines and `result`. |
 | `heatmap`, `playstats`, `tilestats` | wire | `result heatmap`, `scores`, `tiles`. |
-| `log` | port | The engine writes Go's rollout log (the same YAML records) to a file, so the same tools read it. |
+| `log` | port | `go sim ... log <path>` writes Go's rollout log (the same YAML records, byte for byte on one thread) to a file, so the same tools read it. |
 | `trim` | Go | Edits the play list for the next sim. |
 
 ### `infer`

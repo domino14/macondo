@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -48,6 +49,8 @@ type simCase struct {
 	// leaves has Go's sim search the endgames its rollouts reach (the Zig
 	// engine's always does, with two tiles or fewer in the bag).
 	leaves bool
+	// log, if set, gets Go's rollout log.
+	log io.Writer
 }
 
 func (c simCase) command() string {
@@ -397,6 +400,9 @@ func goSim(t *testing.T, cfg *config.Config, cgpStr string, seed [32]byte, c sim
 	// After PrepareSim, which clears it.
 	if len(known) > 0 {
 		s.SetKnownOppRack(known)
+	}
+	if c.log != nil {
+		s.SetLogStream(c.log)
 	}
 	if c.classic {
 		s.SetStoppingCondition(montecarlo.Stop99)

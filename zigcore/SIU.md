@@ -144,6 +144,7 @@ own parameters, by mode:
 | sim | `candidates <n>`, `depth <n>`, `top <n>` | 15, 2, all | |
 | sim | `cap <n>` | 10000000 | Best-arm runs: stop once n rollouts per candidate are spent (no practical limit unless given; `go auto` and the searching autoplayers use 1000) |
 | sim | `bestcap <n>` | 10000 | Best-arm runs: stop once the leader has n rollouts (0: no limit) |
+| sim | `log <path>` | | Writes Macondo's rollout log to the file at `path` (emptied first) as the sim goes: its YAML records (montecarlo.LogIteration), a record per iteration with every play, or per best-arm sample with its play (a bag cycle's first rollout), the same bytes as Macondo's on one thread. Closed before `bestmove`. `cannot-log` if the engine can't write files, `log-failed <path>` if it couldn't write |
 | sim | `cycle 0\|1` | 0 | Best-arm runs: each sample a bag cycle (every unseen tile on the opponent's rack once), the elite bot's setting |
 | sim | `leaves 0\|1` | 1 | With two tiles or fewer in the bag, search the endgames rollouts reach |
 | sim | `inferbudget <n>` | | Read the opponent's leave first, with n mini-sims (`useinference`: 200) |
@@ -448,7 +449,7 @@ from Macondo's Zobrist.Dump, so that searches compare node for node.
 
 `unsupported-variant`, `unknown-option`, `bad-value`, `rack-too-big`, `bad-load`, `bad-name`,
 `bad-tiles`, `no-last-move`, `bad-result`, `bad-wordmap`, `cannot-save`,
-`save-failed <path>`, `data-not-found <path>`,
+`save-failed <path>`, `cannot-log`, `log-failed <path>`, `data-not-found <path>`,
 `data-read-failed <path>`, `data-invalid <path>`, `line-too-long`, and
 `sim-failed`, `endgame-failed`, `peg-failed`, `infer-failed` when a search
 breaks.

@@ -14,6 +14,22 @@ const rit_mod = @import("rit.zig");
 pub const LoadError = error{ FileNotFound, ReadFailed, OutOfMemory };
 pub const SaveError = error{WriteFailed};
 
+/// A file the engine writes as it goes (a sim's rollout log), from
+/// Source.createFn. Closed once, after the last write.
+pub const Stream = struct {
+    ctx: *anyopaque,
+    writeFn: *const fn (ctx: *anyopaque, bytes: []const u8) SaveError!void,
+    closeFn: *const fn (ctx: *anyopaque) void,
+
+    pub fn write(self: Stream, bytes: []const u8) SaveError!void {
+        return self.writeFn(self.ctx, bytes);
+    }
+
+    pub fn close(self: Stream) void {
+        self.closeFn(self.ctx);
+    }
+};
+
 /// Whether positions use a rack info table (see rit.zig): `auto` when
 /// there is one for the lexicon and leaves, `always` making (and keeping)
 /// one if there isn't, `never`.
@@ -36,6 +52,10 @@ pub const Source = struct {
     /// Optional: writes a file the engine made, so that it is there next
     /// time (rack info tables). Without it they are not kept.
     saveFn: ?*const fn (ctx: *anyopaque, data_path: []const u8, rel_path: []const u8, bytes: []const u8) SaveError!void = null,
+    /// Optional: creates the file at `path` (as the user gave it, not
+    /// under the data path; emptied if it is there) to write as the
+    /// engine goes. Without it, nothing is written that way.
+    createFn: ?*const fn (ctx: *anyopaque, path: []const u8) SaveError!Stream = null,
 
     pub fn load(self: Source, gpa: Allocator, data_path: []const u8, rel_path: []const u8) LoadError![]align(4) u8 {
         return self.loadFn(self.ctx, gpa, data_path, rel_path);

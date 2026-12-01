@@ -30,6 +30,7 @@ pub const wmp_movegen = @import("movegen/wmp_movegen.zig");
 pub const wordmap_gen = @import("movegen/wordmap_gen.zig");
 pub const sim = @import("montecarlo/sim.zig");
 pub const summary = @import("montecarlo/summary.zig");
+pub const rollout_log = @import("montecarlo/rollout_log.zig");
 pub const carry = @import("movegen/carry.zig");
 pub const gomath = @import("gocompat/gomath.zig");
 pub const bai = @import("montecarlo/bai.zig");

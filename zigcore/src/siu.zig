@@ -31,6 +31,7 @@ const ttable = @import("endgame/ttable.zig");
 const bai_mod = @import("montecarlo/bai.zig");
 const peg = @import("preendgame/peg.zig");
 const summary_mod = @import("montecarlo/summary.zig");
+const rollout_log = @import("montecarlo/rollout_log.zig");
 
 pub const engine_name = "MacondoZig";
 pub const engine_author = "the Macondo authors";
@@ -1226,6 +1227,7 @@ pub const Engine = struct {
         var infer_ms: u64 = 0;
         var leaves = true;
         var summarize = true;
+        var log_path: ?[]const u8 = null;
         var top: usize = std.math.maxInt(usize);
         var threads = self.options.threads;
         var only: std.ArrayList([]const u8) = .empty;
@@ -1272,10 +1274,13 @@ pub const Engine = struct {
                 top = try params.int(usize, 1, std.math.maxInt(usize)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "summaries")) {
                 summarize = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
+            } else if (std.mem.eql(u8, key, "log")) {
+                log_path = params.it.next() orelse return fail(out, "bad-go", key);
             } else if (!try params.ignore(key, out)) return fail(out, "bad-go", key);
         }
         if (p.racks[0].num_tiles > movegen.rack_tile_limit) return fail(out, "rack-too-big", "");
         const win_table = self.store.winTable(self.options.data_path) catch |err| return self.dataError(err, out);
+        if (log_path != null and self.store.source.createFn == null) return fail(out, "cannot-log", "");
 
         // The candidates: those given, else the best by static equity and
         // any added.
@@ -1307,6 +1312,20 @@ pub const Engine = struct {
         const sim = try sim_mod.Sim.create(self.gpa, g, game_seed, turn, moves, plies, win_table, threads);
         errdefer sim.destroy();
         if (summarize) try sim.summarizeRollouts();
+        // The rollout log, written as the sim goes.
+        var log: ?*RolloutLog = null;
+        if (log_path) |path| {
+            const stream = self.store.source.createFn.?(self.store.source.ctx, path) catch return fail(out, "log-failed", path);
+            errdefer stream.close();
+            const l = try self.gpa.create(RolloutLog);
+            errdefer self.gpa.destroy(l);
+            l.* = .{ .stream = stream, .path = undefined, .path_len = @min(path.len, 256), .log = .{ .ctx = undefined, .writeFn = RolloutLog.write, .ld = p.dist } };
+            @memcpy(l.path[0..l.path_len], path[0..l.path_len]);
+            l.log.ctx = l;
+            sim.setLog(&l.log);
+            log = l;
+        }
+        errdefer if (log) |l| l.destroy(self.gpa);
         // The tiles known to be on the opponent's rack are dealt to them
         // every rollout (an inference's read takes their place).
         var known: [movegen.rack_tile_limit]tiles.MachineLetter = undefined;
@@ -1352,6 +1371,7 @@ pub const Engine = struct {
             .playing = g.playing,
             .reading = reading,
             .infer_ms = infer_ms,
+            .log = log,
         };
         self.startSearch(&search.bg, Search.runBg);
     }
@@ -2498,6 +2518,32 @@ fn writeShortMove(m: *const Move, ld: *const tiles.LetterDistribution, w: *Write
 }
 
 /// A sim running in the background: it owns its game, moves and sim.
+/// A sim's rollout log (`go sim ... log <path>`): the file, and what the
+/// sim writes to it.
+const RolloutLog = struct {
+    stream: data.Stream,
+    path: [256]u8,
+    path_len: usize,
+    log: rollout_log.Log,
+    closed: bool = false,
+
+    fn write(ctx: *anyopaque, bytes: []const u8) anyerror!void {
+        const self: *RolloutLog = @ptrCast(@alignCast(ctx));
+        return self.stream.write(bytes);
+    }
+
+    fn close(self: *RolloutLog) void {
+        if (self.closed) return;
+        self.stream.close();
+        self.closed = true;
+    }
+
+    fn destroy(self: *RolloutLog, gpa: Allocator) void {
+        self.close();
+        gpa.destroy(self);
+    }
+};
+
 const Search = struct {
     bg: Background = .{ .destroy = destroyBg, .kind = .sim },
     engine: *Engine,
@@ -2539,6 +2585,8 @@ const Search = struct {
     /// The rollouts' summary, merged from the workers' when first asked
     /// for.
     summary: ?summary_mod.Summary = null,
+    /// `log <path>`: the rollout log.
+    log: ?*RolloutLog = null,
 
     const Reading = struct {
         pos: *Position,
@@ -2566,6 +2614,7 @@ const Search = struct {
         gpa.free(s.also);
         if (s.summary) |*sm| sm.deinit();
         s.sim.destroy();
+        if (s.log) |l| l.destroy(gpa);
         if (s.reading) |*r| {
             if (r.result) |*res| res.deinit(gpa);
             gpa.destroy(r.pos);
@@ -2672,6 +2721,9 @@ const Search = struct {
             if (!inferring) if (order) |o| s.writeProgress(o);
         }
         if (computing) |*f| f.await(io);
+        // The log's last record is in: the file is closed before the
+        // result says the sim is done.
+        if (s.log) |l| l.close();
         s.writeResult(order);
     }
 
@@ -2727,6 +2779,7 @@ const Search = struct {
         const out = e.out;
         defer out.flush() catch {};
         if (s.err) |err| out.print("info string error sim-failed {t}\n", .{err}) catch {};
+        if (s.log) |l| if (l.log.failed) out.print("info string error log-failed {s}\n", .{l.path[0..l.path_len]}) catch {};
         const order = order_buf orelse {
             out.writeAll("bestmove pass\n") catch {};
             return;
@@ -3978,6 +4031,68 @@ test "autoplay log: a bot's reads graded on the leave kept, and an oracle" {
         moved += 1;
     }
     try testing.expect(moved > 0);
+}
+
+test "go sim log: the rollout log written as the sim goes" {
+    const testdata = @import("testing/testdata.zig");
+    const build_options = @import("build_options");
+    const gpa = testing.allocator;
+    // What the engine streams, kept in memory.
+    const Sink = struct {
+        bytes: std.ArrayList(u8) = .empty,
+        path: [64]u8 = undefined,
+        path_len: usize = 0,
+        closed: bool = false,
+        fn create(ctx: *anyopaque, path: []const u8) data.SaveError!data.Stream {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            @memcpy(self.path[0..path.len], path);
+            self.path_len = path.len;
+            return .{ .ctx = self, .writeFn = write, .closeFn = close };
+        }
+        fn write(ctx: *anyopaque, b: []const u8) data.SaveError!void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            self.bytes.appendSlice(gpa, b) catch return error.WriteFailed;
+        }
+        fn close(ctx: *anyopaque) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            self.closed = true;
+        }
+    };
+    var sink: Sink = .{};
+    defer sink.bytes.deinit(gpa);
+    var source = testdata.file_source;
+    source.ctx = &sink;
+    source.createFn = Sink.create;
+    var out: Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    var engine = try Engine.init(gpa, testing.io, "0.0.0", source, &out.writer);
+    defer engine.deinit();
+    var buf: [256]u8 = undefined;
+    _ = try engine.handle(try std.fmt.bufPrint(&buf, "setoption name DataPath value {s}", .{build_options.data_path}));
+    _ = try engine.handle("setoption name Threads value 1");
+    _ = try engine.handle("position cgp 15/15/15/15/15/15/15/6SCATTER2/15/15/15/15/15/15/15 AEINRST/ 0/20 0 lex NWL20;");
+    if (std.mem.indexOf(u8, out.written(), "data-not-found") != null) return error.SkipZigTest;
+    _ = try engine.handle("go sim depth 2 candidates 3 iterations 2 log sim.yaml");
+    engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, out.written(), "bestmove ") != null);
+    try testing.expectEqualStrings("sim.yaml", sink.path[0..sink.path_len]);
+    // Two records of three plays each, then the file closed with the
+    // search.
+    const log = sink.bytes.items;
+    try testing.expect(std.mem.startsWith(u8, log, "- iteration: 0\n  plays:\n    - play: ' H8 (C)"));
+    try testing.expect(std.mem.indexOf(u8, log, "- iteration: 1\n") != null);
+    try testing.expectEqual(@as(usize, 6), std.mem.count(u8, log, "    - play: "));
+    try testing.expectEqual(@as(usize, 2), std.mem.count(u8, log, "  thread: 0\n"));
+    try testing.expect(sink.closed);
+
+    // Without a way to write files, the sim doesn't start.
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("position cgp 15/15/15/15/15/15/15/6SCATTER2/15/15/15/15/15/15/15 AEINRST/ 0/20 0 lex NWL20;");
+    t.out.clearRetainingCapacity();
+    try t.send("go sim depth 2 iterations 2 log sim.yaml");
+    try testing.expectEqualStrings("info string error cannot-log\n", t.out.written());
 }
 
 test "wordmap make: a lexicon's word map written, Go's byte for byte" {
