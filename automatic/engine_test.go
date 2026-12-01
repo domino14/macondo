@@ -44,10 +44,9 @@ func TestEngineBotSpec(t *testing.T) {
 		// Read settings for a bot that doesn't read change nothing.
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT, InferenceTau: 0.05}, "auto sim 1 endgame 1 peg 1", true},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_PLUS_ENDGAME_BOT}, "auto sim 0 endgame 1 peg 1", true},
-		// Quick endgames, their time cap no matter; none for a bot that
-		// solves its endgames.
-		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_BOT, QuickEndgamePlies: 2, QuickEndgameMargin: 60,
-			QuickEndgameCapMs: 100, QuickEndgameNoPrune: true}, "gen quick 2 quickmargin 60 quickprune 0", true},
+		// Quick endgames; none for a bot that solves its endgames.
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_BOT, QuickEndgamePlies: 2, QuickEndgameMargin: 60},
+			"gen quick 2 quickmargin 60", true},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_LEVEL4_COMMON_WORD_BOT, QuickEndgamePlies: 3},
 			"gen commonwords ECWL quick 3", true},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT_NO_EG, FixedSimPlies: 2, QuickEndgamePlies: 2},

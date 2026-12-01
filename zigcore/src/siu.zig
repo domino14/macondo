@@ -2036,16 +2036,13 @@ const AutoPlayer = struct {
 /// What either kind of autoplayer takes. Quick endgames
 /// (elite.QuickEndgame): `quick <plies>` searches close endgames that
 /// deep, `quickmargin <points>` those whose spread is at most that either
-/// way (default 0, every one), and `quickprune 0` generates over the
-/// lexicon's word graph rather than one pruned to the endgame's tiles.
-/// Its own equity values (autoplay.Values): `leavefile <file>` and
+/// way (default 0, every one). Its own equity values (autoplay.Values): `leavefile <file>` and
 /// `pegfile <file>` from the lexicon's strategy folders (Macondo's
 /// leaveFile and pegFile), or `noleave`, no leave values or pre-endgame
 /// table (Macondo's NO_LEAVE_BOT).
 const PlayerOptions = struct {
     plies: u32 = 0,
     margin: u32 = 0,
-    prune: bool = true,
     values: ValueFiles = .{},
 
     /// Whether `key` (its value next in `params`) is one of these: null if
@@ -2063,15 +2060,13 @@ const PlayerOptions = struct {
             q.plies = try params.int(u32, 1, endgame.max_variant) orelse return false;
         } else if (std.mem.eql(u8, key, "quickmargin")) {
             q.margin = try params.int(u32, 0, 100_000) orelse return false;
-        } else if (std.mem.eql(u8, key, "quickprune")) {
-            q.prune = (try params.int(u1, 0, 1) orelse return false) == 1;
         } else return null;
         return true;
     }
 
     fn get(q: PlayerOptions) ?elite.QuickEndgame {
         if (q.plies == 0) return null;
-        return .{ .plies = q.plies, .margin = q.margin, .prune = q.prune };
+        return .{ .plies = q.plies, .margin = q.margin };
     }
 };
 
@@ -3627,7 +3622,7 @@ test "autoplay log: quick endgames, the same on any number of workers" {
         for (r.items) |l| testing.allocator.free(l);
         r.deinit(testing.allocator);
     };
-    const quick = [_][]const u8{ "autoplayer 1 A gen quick 2 quickprune 0", "autoplayer 2 B gen quick 2 quickmargin 500" };
+    const quick = [_][]const u8{ "autoplayer 1 A gen quick 2", "autoplayer 2 B gen quick 2 quickmargin 500" };
     try testing.expectEqual(@as(usize, 12), try autoplayRows(&quick, 12, 1, &rows[0]));
     try testing.expectEqual(@as(usize, 12), try autoplayRows(&quick, 12, 3, &rows[1]));
     try testing.expectEqual(rows[0].items.len, rows[1].items.len);

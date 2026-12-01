@@ -15,7 +15,7 @@ EXP=${EXP:-tf-${M1#macondo-nn-tf-}-v-${M2#macondo-nn-tf-}-pairs}
 log() { echo "$(date '+%F %T') $*"; }
 settings() {
     local qe=""
-    [ -n "$QUICK_ENDGAME" ] && [ "$QUICK_ENDGAME" != 0 ] && qe=", \"quickEndgamePlies\": $QUICK_ENDGAME, \"quickEndgameMargin\": 60, \"quickEndgameCapMs\": 250"
+    [ -n "$QUICK_ENDGAME" ] && [ "$QUICK_ENDGAME" != 0 ] && qe=", \"quickEndgamePlies\": $QUICK_ENDGAME, \"quickEndgameMargin\": 60"
     cat <<EOF
 {"lexicon": "$LEXICON", "numGames": $PAIRS, "gamePairs": true, "threads": $THREADS,
  "block": true, "experimentId": "$EXP",

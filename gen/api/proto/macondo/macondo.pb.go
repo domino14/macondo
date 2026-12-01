@@ -2886,17 +2886,11 @@ type AutoplayPlayerConfig struct {
 	InferenceBudget int32 `protobuf:"varint,12,opt,name=inference_budget,json=inferenceBudget,proto3" json:"inference_budget,omitempty"`
 	// quick_endgame_plies > 0 makes any non-solving bot play close endgames
 	// (bag empty, |spread| <= quick_endgame_margin, 0 = no gate) with a
-	// quick N-ply endgame search, greedy playout at the leaves, capped at
-	// quick_endgame_cap_ms per move (0 = 250) with the static move as the
-	// fallback. Makes game results accurate where greedy play gets them
-	// wrong, at a few solves per close game.
+	// quick N-ply endgame search, greedy playout at the leaves, bounded by its
+	// depth (no time cap, no pruned word graph). Makes game results accurate
+	// where greedy play gets them wrong, at a few solves per close game.
 	QuickEndgamePlies  int32 `protobuf:"varint,13,opt,name=quick_endgame_plies,json=quickEndgamePlies,proto3" json:"quick_endgame_plies,omitempty"`
 	QuickEndgameMargin int32 `protobuf:"varint,14,opt,name=quick_endgame_margin,json=quickEndgameMargin,proto3" json:"quick_endgame_margin,omitempty"`
-	QuickEndgameCapMs  int32 `protobuf:"varint,15,opt,name=quick_endgame_cap_ms,json=quickEndgameCapMs,proto3" json:"quick_endgame_cap_ms,omitempty"`
-	// quick_endgame_no_prune skips the pruned word graph the endgame solver
-	// builds per solve. Pruning pays off in deep endgames; for a 2-ply quick
-	// solve building it costs more than it saves (net-vs-net generation).
-	QuickEndgameNoPrune bool `protobuf:"varint,19,opt,name=quick_endgame_no_prune,json=quickEndgameNoPrune,proto3" json:"quick_endgame_no_prune,omitempty"`
 	// fixed_sim_plies, when positive, makes every sim exactly this many plies
 	// deep whenever tiles are left in the bag. Without it a simming bot sims
 	// min_sim_plies in the midgame but `unseen` plies (9..14) once the bag is
@@ -3074,20 +3068,6 @@ func (x *AutoplayPlayerConfig) GetQuickEndgameMargin() int32 {
 		return x.QuickEndgameMargin
 	}
 	return 0
-}
-
-func (x *AutoplayPlayerConfig) GetQuickEndgameCapMs() int32 {
-	if x != nil {
-		return x.QuickEndgameCapMs
-	}
-	return 0
-}
-
-func (x *AutoplayPlayerConfig) GetQuickEndgameNoPrune() bool {
-	if x != nil {
-		return x.QuickEndgameNoPrune
-	}
-	return false
 }
 
 func (x *AutoplayPlayerConfig) GetFixedSimPlies() int32 {
@@ -3642,7 +3622,7 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\restimated_elo\x18\n" +
 	" \x01(\x01R\festimatedElo\x12)\n" +
 	"\x10available_bingos\x18\v \x01(\x05R\x0favailableBingos\x12#\n" +
-	"\rmissed_bingos\x18\f \x01(\x05R\fmissedBingos\"\xf0\t\n" +
+	"\rmissed_bingos\x18\f \x01(\x05R\fmissedBingos\"\xc4\t\n" +
 	"\x14AutoplayPlayerConfig\x126\n" +
 	"\bbot_code\x18\x01 \x01(\x0e2\x1b.macondo.BotRequest.BotCodeR\abotCode\x12\x1d\n" +
 	"\n" +
@@ -3660,9 +3640,7 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\x1finference_max_enumerated_leaves\x18\v \x01(\x05R\x1cinferenceMaxEnumeratedLeaves\x12)\n" +
 	"\x10inference_budget\x18\f \x01(\x05R\x0finferenceBudget\x12.\n" +
 	"\x13quick_endgame_plies\x18\r \x01(\x05R\x11quickEndgamePlies\x120\n" +
-	"\x14quick_endgame_margin\x18\x0e \x01(\x05R\x12quickEndgameMargin\x12/\n" +
-	"\x14quick_endgame_cap_ms\x18\x0f \x01(\x05R\x11quickEndgameCapMs\x123\n" +
-	"\x16quick_endgame_no_prune\x18\x13 \x01(\bR\x13quickEndgameNoPrune\x12&\n" +
+	"\x14quick_endgame_margin\x18\x0e \x01(\x05R\x12quickEndgameMargin\x12&\n" +
 	"\x0ffixed_sim_plies\x18\x10 \x01(\x05R\rfixedSimPlies\x12!\n" +
 	"\ftriton_model\x18\x11 \x01(\tR\vtritonModel\x124\n" +
 	"\x16external_engine_binary\x18\x14 \x01(\tR\x14externalEngineBinary\x120\n" +
@@ -3676,7 +3654,7 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\fsim_play_cap\x18\x1d \x01(\x05R\n" +
 	"simPlayCap\x12*\n" +
 	"\x11inference_tau_cap\x18\x19 \x01(\x01R\x0finferenceTauCap\x121\n" +
-	"\x15no_sim_endgame_leaves\x18\x1a \x01(\bR\x12noSimEndgameLeavesJ\x04\b\x12\x10\x13R\fsim_leaf_win\"\xa4\x05\n" +
+	"\x15no_sim_endgame_leaves\x18\x1a \x01(\bR\x12noSimEndgameLeavesJ\x04\b\x0f\x10\x10J\x04\b\x13\x10\x14J\x04\b\x12\x10\x13R\x14quick_endgame_cap_msR\x16quick_endgame_no_pruneR\fsim_leaf_win\"\xa4\x05\n" +
 	"\x0eAutoplayConfig\x12 \n" +
 	"\vdescription\x18\x01 \x01(\tR\vdescription\x12#\n" +
 	"\rexperiment_id\x18\x02 \x01(\tR\fexperimentId\x12\x18\n" +

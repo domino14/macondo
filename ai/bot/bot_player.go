@@ -7,7 +7,6 @@ import (
 	"math"
 	"sort"
 	"sync"
-	"time"
 
 	"github.com/domino14/word-golib/tilemapping"
 
@@ -88,13 +87,10 @@ type BotConfig struct {
 	InferenceBudget int
 	// QuickEndgamePlies > 0 makes a non-solving bot play close endgames
 	// (bag empty, |spread| <= QuickEndgameMargin; margin 0 = always) with a
-	// quick N-ply search (greedy playout at the leaves), capped at
-	// QuickEndgameCapMs per move (0 = 250), falling back to the static move.
+	// quick N-ply search (greedy playout at the leaves), bounded by its depth
+	// and the turn's context, falling back to the static move.
 	QuickEndgamePlies  int
 	QuickEndgameMargin int
-	QuickEndgameCapMs  int
-	// QuickEndgameNoPrune skips the solver's pruned word graph.
-	QuickEndgameNoPrune bool
 	// NoSimEndgameLeaves makes the bot's sims play endgames out with static
 	// moves even with one or two tiles in the bag, instead of searching them
 	// (montecarlo.EndgameLeafMaxBag).
@@ -567,12 +563,7 @@ func (p *BotTurnPlayer) quickEndgameMove(ctx context.Context) (*move.Move, bool)
 			return nil, false
 		}
 	}
-	capMs := cfg.QuickEndgameCapMs
-	if capMs <= 0 {
-		capMs = 250
-	}
-	_, seq, err := QuickEndgameSearch(ctx, p.Game, cfg.QuickEndgamePlies,
-		time.Duration(capMs)*time.Millisecond, cfg.QuickEndgameNoPrune)
+	_, seq, err := QuickEndgameSearch(ctx, p.Game, cfg.QuickEndgamePlies)
 	if err != nil || len(seq) == 0 {
 		return nil, false
 	}
@@ -586,12 +577,11 @@ func (p *BotTurnPlayer) quickEndgameMove(ctx context.Context) (*move.Move, bool)
 // solve endgames (see BotConfig.QuickEndgamePlies), for the player on turn
 // in g: one search plies deep on one thread, with no iterative deepening,
 // each leaf valued by a greedy playout, looking only for the game's result
-// (a (-1, 1) window around an even final spread). g is not changed. If limit
-// passes first it returns the context's error; the bots then fall back to
-// their static move. The value is relative to the current spread, and with
+// (a (-1, 1) window around an even final spread). g is not changed. Its depth
+// bounds it, so it has no time limit of its own; if ctx ends first it returns
+// the context's error, and the bots fall back to their static move. The value is relative to the current spread, and with
 // the result-only window only its sign against that spread means anything.
-func QuickEndgameSearch(ctx context.Context, g *game.Game, plies int,
-	limit time.Duration, noPrune bool) (int16, []*move.Move, error) {
+func QuickEndgameSearch(ctx context.Context, g *game.Game, plies int) (int16, []*move.Move, error) {
 
 	gd, err := kwg.GetKWG(g.Config().WGLConfig(), g.LexiconName())
 	if err != nil {
@@ -613,15 +603,11 @@ func QuickEndgameSearch(ctx context.Context, g *game.Game, plies int,
 	s.SetTTable(quickEndgameTable)
 	s.SetThreads(1)
 	s.SetSkipMaterialize(false)
-	if noPrune {
-		// Building a pruned word graph per solve costs more than a 2-ply
-		// search saves with it (+3.6% net-vs-net generation, 10/17/26).
-		s.SetPrunedKWGOptim(false)
-	}
+	// Building a pruned word graph per solve costs more than a 2-ply search
+	// saves with it: quick endgames never prune.
+	s.SetPrunedKWGOptim(false)
 	// Result-only search: a (-1, 1) root window. Same game results as the
 	// full window on 500 close endgames, at a tenth of the time.
 	s.SetFirstWinOptim(true)
-	sctx, cancel := context.WithTimeout(ctx, limit)
-	defer cancel()
-	return s.QuickAndDirtySolve(sctx, plies, 0)
+	return s.QuickAndDirtySolve(ctx, plies, 0)
 }

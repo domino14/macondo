@@ -31,7 +31,7 @@ DATA=$HOME/data
 # QUICK_ENDGAME-ply searches (margin 60), unless it is 0.
 settings() {
     local qe=""
-    [ "$QUICK_ENDGAME" != 0 ] && qe=", \"quickEndgamePlies\": $QUICK_ENDGAME, \"quickEndgameMargin\": 60, \"quickEndgameCapMs\": 250"
+    [ "$QUICK_ENDGAME" != 0 ] && qe=", \"quickEndgamePlies\": $QUICK_ENDGAME, \"quickEndgameMargin\": 60"
     cat <<EOF
 {"lexicon": "$LEXICON", "numGames": $GAMES, "threads": $THREADS,
  "block": true, "experimentId": "$TAG",

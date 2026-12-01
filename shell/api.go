@@ -670,8 +670,9 @@ func (sc *ShellController) endgameQuick(cmd *shellcmd) (*Response, error) {
 	}
 	sc.showMessage(fmt.Sprintf("quick endgame: plies %v, maxtime %v", plies, maxtime))
 	start := time.Now()
-	val, seq, err := bot.QuickEndgameSearch(context.Background(), sc.game.Game, plies,
-		time.Duration(maxtime*float64(time.Second)), false)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(maxtime*float64(time.Second)))
+	defer cancel()
+	val, seq, err := bot.QuickEndgameSearch(ctx, sc.game.Game, plies)
 	elapsed := time.Since(start)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {

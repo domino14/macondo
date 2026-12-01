@@ -312,8 +312,9 @@ sends one command and writes the lines to its logs):
   empty, that many plies deep (no iterative deepening), the leaves valued
   by greedy playouts, looking only for the result (the window (-1, 1));
   `quickmargin <points>` only when the spread is at most that either way
-  (default 0, every endgame); `quickprune 0` generates over the lexicon's
-  word graph rather than one pruned to the endgame's tiles. Each solve
+  (default 0, every endgame). It generates over the lexicon's word graph
+  (one pruned to the endgame's tiles costs more to make than a search this
+  shallow saves), has no time limit (its depth bounds it), and each solve
   starts from an empty table of 2^18 entries. A searching bot with the
   endgame solves it instead.
 - `autoplay games <n> seed <s> log [pairs] [threads <t>] [openings <mean>

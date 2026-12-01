@@ -211,8 +211,6 @@ func playerFromProto(p *pb.AutoplayPlayerConfig) AutomaticRunnerPlayer {
 		OracleInference:              p.OracleInference,
 		QuickEndgamePlies:            int(p.QuickEndgamePlies),
 		QuickEndgameMargin:           int(p.QuickEndgameMargin),
-		QuickEndgameCapMs:            int(p.QuickEndgameCapMs),
-		QuickEndgameNoPrune:          p.QuickEndgameNoPrune,
 		NoSimEndgameLeaves:           p.NoSimEndgameLeaves,
 		EndgameThreads:               int(p.EndgameThreads),
 		PreendgameThreads:            int(p.PreendgameThreads),

@@ -55,8 +55,7 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 	rest := p
 	rest.BotCode = 0
 	rest.SimThreads, rest.EndgameThreads, rest.PreendgameThreads = 0, 0, 0
-	rest.QuickEndgamePlies, rest.QuickEndgameMargin, rest.QuickEndgameCapMs = 0, 0, 0
-	rest.QuickEndgameNoPrune = false
+	rest.QuickEndgamePlies, rest.QuickEndgameMargin = 0, 0
 	rest.LeaveFile, rest.PEGFile = "", ""
 	// An oracle is a searching bot's (its sim's); others ignore it.
 	rest.OracleInference = false
@@ -120,9 +119,6 @@ func engineQuickSpec(p AutomaticRunnerPlayer) string {
 	s := fmt.Sprintf(" quick %d", p.QuickEndgamePlies)
 	if p.QuickEndgameMargin > 0 {
 		s += fmt.Sprintf(" quickmargin %d", p.QuickEndgameMargin)
-	}
-	if p.QuickEndgameNoPrune {
-		s += " quickprune 0"
 	}
 	return s
 }

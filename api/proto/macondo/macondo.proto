@@ -496,17 +496,14 @@ message AutoplayPlayerConfig {
   int32 inference_budget = 12;
   // quick_endgame_plies > 0 makes any non-solving bot play close endgames
   // (bag empty, |spread| <= quick_endgame_margin, 0 = no gate) with a
-  // quick N-ply endgame search, greedy playout at the leaves, capped at
-  // quick_endgame_cap_ms per move (0 = 250) with the static move as the
-  // fallback. Makes game results accurate where greedy play gets them
-  // wrong, at a few solves per close game.
+  // quick N-ply endgame search, greedy playout at the leaves, bounded by its
+  // depth (no time cap, no pruned word graph). Makes game results accurate
+  // where greedy play gets them wrong, at a few solves per close game.
   int32 quick_endgame_plies = 13;
   int32 quick_endgame_margin = 14;
-  int32 quick_endgame_cap_ms = 15;
-  // quick_endgame_no_prune skips the pruned word graph the endgame solver
-  // builds per solve. Pruning pays off in deep endgames; for a 2-ply quick
-  // solve building it costs more than it saves (net-vs-net generation).
-  bool quick_endgame_no_prune = 19;
+  // A quick endgame's time cap and its pruned word graph went.
+  reserved 15, 19;
+  reserved "quick_endgame_cap_ms", "quick_endgame_no_prune";
   // fixed_sim_plies, when positive, makes every sim exactly this many plies
   // deep whenever tiles are left in the bag. Without it a simming bot sims
   // min_sim_plies in the midgame but `unseen` plies (9..14) once the bag is

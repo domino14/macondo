@@ -82,7 +82,7 @@ fi
 # plies, margin 60; 0 or empty for static endgames).
 QUICK_ENDGAME=${QUICK_ENDGAME-2}
 qe=""
-[ -n "$QUICK_ENDGAME" ] && [ "$QUICK_ENDGAME" != 0 ] && qe=", \"quickEndgamePlies\": $QUICK_ENDGAME, \"quickEndgameMargin\": 60, \"quickEndgameCapMs\": 250"
+[ -n "$QUICK_ENDGAME" ] && [ "$QUICK_ENDGAME" != 0 ] && qe=", \"quickEndgamePlies\": $QUICK_ENDGAME, \"quickEndgameMargin\": 60"
 SETTINGS=$(cat <<EOF
 {"lexicon": "${LEXICON:-NWL23}", "numGames": 100000, "gamePairs": true, "threads": 12, "block": true,
  "player1": {"botCode": "FAST_ML_BOT"$qe},

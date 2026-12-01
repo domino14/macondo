@@ -198,8 +198,6 @@ pub const QuickEndgame = struct {
     plies: u32,
     /// Only when the spread is at most this either way; 0 always.
     margin: u32 = 0,
-    /// Generate over a word graph pruned to the endgame's tiles.
-    prune: bool = true,
 
     /// Whether player 0 of `p` searches its turn.
     pub fn applies(q: QuickEndgame, p: *const Position) bool {
@@ -224,7 +222,9 @@ pub fn quickEndgame(gpa: Allocator, shared: Shared, state: *State, p: *const Pos
         .clear_tt = false,
         .iterative_deepening = false,
         .first_win = true,
-        .pruned_kwg = q.prune,
+        // A word graph pruned to the endgame's tiles costs more to make
+        // than a search this shallow saves with it.
+        .pruned_kwg = false,
     }, &state.workspace, 0) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return null,
@@ -418,11 +418,9 @@ test "a quick endgame: when it applies, and its move" {
     const shared: Shared = .{ .io = testing.io, .win_table = win_table, .zobrist = &z };
     var state: State = .init(gpa, 0);
     defer state.deinit();
-    for ([_]bool{ true, false }) |prune| {
-        const m = (try quickEndgame(gpa, shared, &state, &p, .{ .plies = 2, .prune = prune })).?;
-        try testing.expect(m.kind == .play);
-        // The same move again: the table starts empty each time.
-        const again = (try quickEndgame(gpa, shared, &state, &p, .{ .plies = 2, .prune = prune })).?;
-        try testing.expect(peg.sameMove(&m, &again));
-    }
+    const m = (try quickEndgame(gpa, shared, &state, &p, .{ .plies = 2 })).?;
+    try testing.expect(m.kind == .play);
+    // The same move again: the table starts empty each time.
+    const again = (try quickEndgame(gpa, shared, &state, &p, .{ .plies = 2 })).?;
+    try testing.expect(peg.sameMove(&m, &again));
 }

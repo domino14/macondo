@@ -35,7 +35,7 @@ fi
 
 # A chunk's autoplay settings.
 settings() {
-    local qe='"quickEndgamePlies": 2, "quickEndgameMargin": 60, "quickEndgameCapMs": 250, "quickEndgameNoPrune": true'
+    local qe='"quickEndgamePlies": 2, "quickEndgameMargin": 60'
     cat <<EOF
 {"lexicon": "$LEXICON", "numGames": $CHUNK_GAMES, "threads": $THREADS,
  "block": true, "experimentId": "$1",
