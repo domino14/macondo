@@ -47,6 +47,11 @@ pub const Options = struct {
     /// none (owned; empty: the CGP reader's defaults).
     lexicon: []u8 = &.{},
     distribution: []u8 = &.{},
+    /// The leave file and pre-endgame table positions are valued with, by
+    /// name from the lexicon's strategy folders (owned; empty: the
+    /// lexicon's own).
+    leave_file: []u8 = &.{},
+    peg_file: []u8 = &.{},
     /// Use word maps in the best-play search (making them if missing).
     word_maps: bool = true,
     /// The opponent's rack is full whatever the CGP knows of it
@@ -119,6 +124,8 @@ pub const Engine = struct {
         self.gpa.free(self.options.data_path);
         self.gpa.free(self.options.lexicon);
         self.gpa.free(self.options.distribution);
+        self.gpa.free(self.options.leave_file);
+        self.gpa.free(self.options.peg_file);
         self.* = undefined;
     }
 
@@ -256,6 +263,8 @@ pub const Engine = struct {
         try out.writeAll("option name KWGPathPrefix type string default <empty>\n");
         try out.writeAll("option name Lexicon type string default NWL23\n");
         try out.writeAll("option name LetterDistribution type string default english\n");
+        try out.writeAll("option name Leaves type string default <empty>\n");
+        try out.writeAll("option name PreEndgameTable type string default <empty>\n");
         try out.writeAll("option name WordMaps type combo default true var true var read var false\n");
         try out.writeAll("option name WordMapMaxMB type spin default 0 min 0 max 65536\n");
         try out.writeAll("option name WordMapBudgetMB type spin default 0 min 0 max 1048576\n");
@@ -285,7 +294,14 @@ pub const Engine = struct {
             name_len += t.len;
         }
         const name = name_buf[0..name_len];
-        if (name.len == 0 or value.len == 0) return fail(out, "bad-option", name);
+        if (name.len == 0) return fail(out, "bad-option", name);
+        // A string option that can be empty is cleared by `value <empty>`
+        // (UCI's way) or by no value at all; the rest need one.
+        const clearable = for ([_][]const u8{ "kwgpathprefix", "lexicon", "letterdistribution", "leaves", "preendgametable" }) |n| {
+            if (std.mem.eql(u8, name, n)) break true;
+        } else false;
+        if (std.mem.eql(u8, value, "<empty>")) value = "";
+        if (value.len == 0 and !clearable) return fail(out, "bad-option", name);
 
         if (std.mem.eql(u8, name, "threads")) {
             self.options.threads = parseSpin(value, 1, threads_max) orelse return fail(out, "bad-value", name);
@@ -342,6 +358,10 @@ pub const Engine = struct {
             try replace(self.gpa, &self.options.lexicon, value);
         } else if (std.mem.eql(u8, name, "letterdistribution")) {
             try replace(self.gpa, &self.options.distribution, value);
+        } else if (std.mem.eql(u8, name, "leaves")) {
+            try replace(self.gpa, &self.options.leave_file, value);
+        } else if (std.mem.eql(u8, name, "preendgametable")) {
+            try replace(self.gpa, &self.options.peg_file, value);
         } else {
             try fail(out, "unknown-option", name);
         }
@@ -379,6 +399,8 @@ pub const Engine = struct {
             .rack_tables = self.options.rack_tables,
             .default_lexicon = if (self.options.lexicon.len > 0) self.options.lexicon else null,
             .default_distribution = if (self.options.distribution.len > 0) self.options.distribution else null,
+            .leave_file = if (self.options.leave_file.len > 0) self.options.leave_file else null,
+            .peg_file = if (self.options.peg_file.len > 0) self.options.peg_file else null,
         }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.FileNotFound, error.ReadFailed, error.InvalidData, error.InvalidName => |e| return self.dataError(e, out),
@@ -916,10 +938,13 @@ pub const Engine = struct {
 
     /// The line that says what produced a search's results.
     fn provenance(self: *Engine, p: *const Position, out: *Writer) Writer.Error!void {
-        try out.print("info string provenance engine={s}/{s} leaves={s} winpct=default lexicon={s}\n", .{
+        try out.print("info string provenance engine={s}/{s} leaves={s} winpct=default lexicon={s}", .{
             engine_name,                                          self.version,
             if (p.leaves_name.len > 0) p.leaves_name else "none", p.lexiconName(),
         });
+        // A pre-endgame table other than the lexicon's.
+        if (p.pegFile().len > 0) try out.print(" preendgame={s}", .{p.pegFile()});
+        try out.writeAll("\n");
     }
 
     /// `go gen [top <n>]`: the best moves by static equity (score,
@@ -3414,6 +3439,8 @@ test "siu handshake" {
         \\option name KWGPathPrefix type string default <empty>
         \\option name Lexicon type string default NWL23
         \\option name LetterDistribution type string default english
+        \\option name Leaves type string default <empty>
+        \\option name PreEndgameTable type string default <empty>
         \\option name WordMaps type combo default true var true var read var false
         \\option name WordMapMaxMB type spin default 0 min 0 max 65536
         \\option name WordMapBudgetMB type spin default 0 min 0 max 1048576
@@ -3883,6 +3910,62 @@ test "go turn: an autoplayer's move in a game another program referees" {
     try testing.expectEqualStrings(a, TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-go player", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-go seed", TestEngine.nextLine(&lines));
+}
+
+test "Leaves and PreEndgameTable: the values positions load, cleared with <empty>" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // Two tiles in the bag, the opponent's rack known.
+    const pos = "position cgp 1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/EEIOOST 370/341 0 lex CSW19;";
+    try t.send(pos);
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    const steps = [_][]const u8{
+        "",
+        "setoption name PreEndgameTable value quackle_preendgame.json",
+        // The lexicon's own leaves by their legacy name: no change.
+        "setoption name Leaves value leaves.klv2",
+        "setoption name PreEndgameTable value <empty>",
+    };
+    var lines_seen: [steps.len][2][]u8 = undefined;
+    var n: usize = 0;
+    defer for (lines_seen[0..n]) |l| {
+        testing.allocator.free(l[0]);
+        testing.allocator.free(l[1]);
+    };
+    for (steps) |step| {
+        if (step.len > 0) try t.send(step);
+        t.out.clearRetainingCapacity();
+        try t.send(pos);
+        try t.send("go gen top 1");
+        var lines = t.lines();
+        var prov: []const u8 = "";
+        var gen: []const u8 = "";
+        while (lines.next()) |l| {
+            if (std.mem.startsWith(u8, l, "info string provenance ")) prov = l;
+            if (std.mem.startsWith(u8, l, "info gen move ")) gen = l;
+        }
+        lines_seen[n] = .{ try testing.allocator.dupe(u8, prov), try testing.allocator.dupe(u8, gen) };
+        n += 1;
+    }
+    // Quackle's table moves F(UN)G's equity (two tiles from a bag of two:
+    // its entry 7, +2), and the provenance names it.
+    try testing.expect(!std.mem.eql(u8, lines_seen[0][1], lines_seen[1][1]));
+    try testing.expect(std.mem.endsWith(u8, lines_seen[1][0], " preendgame=quackle_preendgame.json"));
+    try testing.expectEqualStrings(lines_seen[1][1], lines_seen[2][1]);
+    // Cleared: the lexicon's own again.
+    try testing.expectEqualStrings(lines_seen[0][0], lines_seen[3][0]);
+    try testing.expectEqualStrings(lines_seen[0][1], lines_seen[3][1]);
+
+    // A file that isn't there: the position is refused.
+    t.out.clearRetainingCapacity();
+    try t.send("setoption name Leaves value nosuch.klv2");
+    try t.send(pos);
+    var lines = t.lines();
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info string error data-not-found "));
+    try t.send("setoption name Leaves value");
+    try t.send("setoption name Threads value");
+    try testing.expect(std.mem.endsWith(u8, t.out.written(), "info string error bad-option threads\n"));
 }
 
 test "position with moves; through tiles written in parentheses" {

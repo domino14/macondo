@@ -48,8 +48,11 @@ pub const Position = struct {
     /// file's name (the store owns it; empty without leaves).
     leaves: ?*const kwg_mod.Klv,
     leaves_name: []const u8 = "",
-    /// Pre-endgame equity adjustments (see equity.Context.peg).
+    /// Pre-endgame equity adjustments (see equity.Context.peg), and the
+    /// file they came from when not the lexicon's own (empty).
     peg: []const f64,
+    peg_file_buf: [64]u8 = undefined,
+    peg_file_len: usize = 0,
     /// The lexicon's word map, for the best-play search; null on boards
     /// it isn't made for, or when not asked for.
     word_map: ?*const wmp.Wmp = null,
@@ -125,6 +128,11 @@ pub const Position = struct {
         };
     }
 
+    /// The pre-endgame table's file when not the lexicon's own, else "".
+    pub fn pegFile(self: *const Position) []const u8 {
+        return self.peg_file_buf[0..self.peg_file_len];
+    }
+
     pub fn lexiconName(self: *const Position) []const u8 {
         return self.lexicon_name[0..self.lexicon_name_len];
     }
@@ -145,6 +153,11 @@ pub const Position = struct {
         /// The lexicon and letter distribution of a CGP that names none.
         default_lexicon: ?[]const u8 = null,
         default_distribution: ?[]const u8 = null,
+        /// A leave file and a pre-endgame table by name, from the
+        /// lexicon's strategy folders (data.Store.namedLeaves,
+        /// namedPreEndgame), in place of the lexicon's own.
+        leave_file: ?[]const u8 = null,
+        peg_file: ?[]const u8 = null,
     };
 
     /// fromCgp, with the extras the best-play search can use.
@@ -166,8 +179,8 @@ pub const Position = struct {
         const dist = try store.distribution(data_path, c.letter_distribution);
         const lex = if (wordsmog) try store.alphaLexicon(data_path, c.lexicon) else try store.lexicon(data_path, c.lexicon);
         const super = layout == &board_mod.super_crossword_game;
-        const leaves = try store.leavesFor(data_path, c.lexicon, super);
-        const peg = try store.preEndgameValues(data_path, c.lexicon);
+        const leaves = if (extras.leave_file) |f| try store.namedLeaves(data_path, c.lexicon, f) else try store.leavesFor(data_path, c.lexicon, super);
+        const peg = if (extras.peg_file) |f| try store.namedPreEndgame(data_path, c.lexicon, f) else try store.preEndgameValues(data_path, c.lexicon);
 
         var p: Position = .{
             .board = .init(layout),
@@ -184,6 +197,11 @@ pub const Position = struct {
             .max_scoreless_turns = c.max_scoreless_turns,
         };
         @memcpy(p.lexicon_name[0..c.lexicon.len], c.lexicon);
+        if (extras.peg_file) |f| {
+            if (f.len > p.peg_file_buf.len) return error.InvalidName;
+            @memcpy(p.peg_file_buf[0..f.len], f);
+            p.peg_file_len = f.len;
+        }
 
         if (c.num_rows != p.board.dim) return error.BadRowCount;
         // Count every tile in play against the distribution.

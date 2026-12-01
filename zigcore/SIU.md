@@ -19,6 +19,8 @@ debug commands the cross-checks use.
 < option name KWGPathPrefix type string default <empty>
 < option name Lexicon type string default NWL23
 < option name LetterDistribution type string default english
+< option name Leaves type string default <empty>
+< option name PreEndgameTable type string default <empty>
 < option name WordMaps type combo default true var true var read var false
 < option name WordMapMaxMB type spin default 0 min 0 max 65536
 < option name WordMapBudgetMB type spin default 0 min 0 max 1048576
@@ -26,6 +28,30 @@ debug commands the cross-checks use.
 < option name FullRacks type check default true
 ```
 
+- String options that may be empty (`KWGPathPrefix`, `Lexicon`,
+  `LetterDistribution`, `Leaves`, `PreEndgameTable`) are cleared with
+  `value <empty>`, UCI's way, or no value at all.
+- `Lexicon`, `LetterDistribution`, `Leaves`, `PreEndgameTable`, `WordMaps`,
+  `RackTables` and `FullRacks` are read when a position is set: a change
+  applies from the next `position` on.
+- `Leaves`: the leave values every search and bot values moves with, a
+  file by name, in place of the lexicon's own: `leaves.klv2` (or
+  `super-leaves.klv2`) names the lexicon's own, any other name a file in
+  the lexicon's strategy folders (`strategy/<lexicon>/`, then that of the
+  lexicon it derives from, or `strategy/` itself for one that derives from
+  none, then `strategy/default/`), as Macondo finds a `leaveFile`. A file that isn't there refuses the position
+  (`data-not-found`). The provenance's `leaves=` names the file. A rack
+  info table (`RackTables`) is one leave file's: one is made or read for
+  the file chosen.
+- `PreEndgameTable` (the engine's own): the pre-endgame table every search
+  and bot values moves with, a JSON array of adjustments indexed by tiles
+  in the bag less tiles played plus 7, by name from the lexicon's strategy
+  folders as `Leaves`, in place of the lexicon's `preendgame.json` (most
+  have none: an empty table); for experiments with fitted values
+  (`quackle_preendgame.json` is Quackle's). It applies to plays with tiles
+  in the bag. The provenance line adds `preendgame=<file>`.
+- An autoplay player takes its own of either (`autoplayer ... leavefile
+  <file>`, `pegfile <file>`, `noleave`: Autoplay).
 - `KWGPathPrefix` (the engine's own): the folder under `lexica/gaddag/`
   holding the word graphs and leaves, as Macondo's kwg path prefix lays
   out a data volume (the bot Lambda's: `2024`).
@@ -57,7 +83,7 @@ debug commands the cross-checks use.
   opponent's rack as every unseen tile. `false` counts the opponent's
   unknown tiles as in the bag, as Macondo reads a CGP (the cross-checks
   against it).
-- Not offered: `Leaves`, `WinPctTable`, `ChallengeRule`, `Variant`, `Model`.
+- Not offered: `WinPctTable`, `ChallengeRule`, `Variant`, `Model`.
 
 ## Positions and data
 
@@ -66,7 +92,10 @@ debug commands the cross-checks use.
   (`super-<lexicon>.klv2` on the SuperCrosswordGame board),
   `strategy/<lexicon>/preendgame.json`. A lexicon without leaves of its own
   uses those of the lexicon it derives from (CSW19: CSW24's), else plays by
-  score.
+  score. `Leaves` and `PreEndgameTable` choose other files.
+- Each search says what produced it first: `info string provenance
+  engine=MacondoZig/<version> leaves=<leave file's name> winpct=default
+  lexicon=<lexicon>`, and `preendgame=<file>` with a `PreEndgameTable`.
 - A CGP's `-lm` is checked against the board: the new tiles there, the word
   whole, the play touching what was on the board before it, the score right
   when given; otherwise `bad-position bad-last-move`.
