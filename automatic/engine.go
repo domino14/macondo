@@ -63,6 +63,7 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 		rest.NoSimEndgameLeaves = false
 		// Bounded by leaves, a read doesn't look at the clock.
 		rest.InferenceBudget, rest.InferenceTimeSecs = 0, 0
+		rest.InferenceTau, rest.InferenceTauCap, rest.InferenceSimIters = 0, 0, 0
 		if rest.SimStopRule == "bai" {
 			rest.SimStopRule = ""
 		}
@@ -165,6 +166,20 @@ func engineSearchSpec(p AutomaticRunnerPlayer) string {
 			budget = rangefinder.DefaultPairedInferenceBudget
 		}
 		parts = append(parts, fmt.Sprintf("inferbudget %d", budget))
+		// The read's temperature pinned, its cap (0 the default 0.1,
+		// negative none: the engine's 0), a mini-sim's iterations.
+		if p.InferenceTau > 0 {
+			parts = append(parts, "infertau "+strconv.FormatFloat(p.InferenceTau, 'g', -1, 64))
+		}
+		switch {
+		case p.InferenceTauCap > 0:
+			parts = append(parts, "infertaucap "+strconv.FormatFloat(p.InferenceTauCap, 'g', -1, 64))
+		case p.InferenceTauCap < 0:
+			parts = append(parts, "infertaucap 0")
+		}
+		if p.InferenceSimIters > 0 {
+			parts = append(parts, fmt.Sprintf("inferiterations %d", p.InferenceSimIters))
+		}
 	}
 	return strings.Join(parts, " ")
 }

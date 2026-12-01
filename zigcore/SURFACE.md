@@ -204,7 +204,7 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | `simStopRule` | drop | Best-arm only. |
 | `simThreads`, `endgameThreads`, `preendgameThreads` | drop | One thread per game; `threads` sets the games at once. Against an engine that stops on the clock (Quackle): one thread a game on both sides, Macondo's budgets set to its time per move. |
 | `inferenceTimeSecs` | drop | `inferenceBudget` (`-inferencebudget1/2`) bounds reads: 200 mini-sims unless set. |
-| `inferenceTau`, `inferenceTauCap`, `inferenceSimIters` | port | The engine's `tau`, `taucap`, `iterations`, passed on by `autoplayer ... auto`. |
+| `inferenceTau`, `inferenceTauCap`, `inferenceSimIters` | port | `autoplayer ... auto`'s `infertau`, `infertaucap` (a negative cap is `0`, none), `inferiterations`, as `go sim` takes them. |
 | `inferenceMaxEnumeratedLeaves` | drop | As `infer -maxleaves`. |
 | `oracleInference` | port | The engine knows the true leave in its own games. |
 | `leaveFile` | port | `autoplayer ... leavefile <file>`, from the lexicon's strategy folders. |

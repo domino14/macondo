@@ -88,6 +88,9 @@ pub const Options = struct {
     cycle: bool = true,
     /// The inference read's budget in mini-sims; 0 for none.
     infer_budget: u32 = 0,
+    /// The read's other settings (its temperature, the cap on it, a
+    /// mini-sim's iterations); its budget and threads are set apart.
+    read: infer_mod.Options = .{},
     /// Sims search the endgames their rollouts reach.
     leaves: bool = true,
 };
@@ -242,7 +245,10 @@ fn simulate(gpa: Allocator, shared: Shared, state: *State, p: *const Position, s
     var read: ?infer_mod.Result = null;
     defer if (read) |*r| r.deinit(gpa);
     if (o.infer_budget > 0) {
-        read = infer_mod.infer(gpa, shared.io, p, seed, turn_no, shared.win_table, .{ .budget = o.infer_budget, .threads = 1 }) catch |err| switch (err) {
+        var ro = o.read;
+        ro.budget = o.infer_budget;
+        ro.threads = 1;
+        read = infer_mod.infer(gpa, shared.io, p, seed, turn_no, shared.win_table, ro) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => null,
         };

@@ -626,6 +626,8 @@ pub const Engine = struct {
                 o.best_cap = try params.int(u64, 0, std.math.maxInt(u64)) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
             } else if (std.mem.eql(u8, key, "inferbudget")) {
                 o.infer_budget = try params.int(u32, 0, 1_000_000) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
+            } else if (try readOption(params, key, &o.read)) |ok| {
+                if (!ok) return failNull(elite.Options, out, "bad-autoplayer", key);
             } else return failNull(elite.Options, out, "bad-autoplayer", key);
         }
         return o;
@@ -797,7 +799,8 @@ pub const Engine = struct {
                 }
             } else if (std.mem.eql(u8, key, "seed") or std.mem.eql(u8, key, "candidates") or std.mem.eql(u8, key, "iterations") or
                 std.mem.eql(u8, key, "stopcondition") or std.mem.eql(u8, key, "leaves") or std.mem.eql(u8, key, "cap") or
-                std.mem.eql(u8, key, "bestcap") or std.mem.eql(u8, key, "summaries"))
+                std.mem.eql(u8, key, "bestcap") or std.mem.eql(u8, key, "summaries") or std.mem.eql(u8, key, "infertau") or
+                std.mem.eql(u8, key, "infertaucap") or std.mem.eql(u8, key, "inferiterations"))
             {
                 const v = params.it.next() orelse return fail(out, "bad-go", key);
                 try sim_args.print(gpa, " {s} {s}", .{ key, v });
@@ -1036,6 +1039,7 @@ pub const Engine = struct {
         var time_ms: u64 = 0;
         var cycle = false;
         var infer_budget: u32 = 0;
+        var read_opts: infer_mod.Options = .{};
         var infer_ms: u64 = 0;
         var leaves = true;
         var summarize = true;
@@ -1077,6 +1081,8 @@ pub const Engine = struct {
                 infer_budget = try params.int(u32, 1, 1_000_000) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "infertime")) {
                 infer_ms = try params.int(u64, 1, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
+            } else if (try readOption(params, key, &read_opts)) |ok| {
+                if (!ok) return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "leaves")) {
                 leaves = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
             } else if (std.mem.eql(u8, key, "top")) {
@@ -1133,7 +1139,9 @@ pub const Engine = struct {
         if (infer_budget > 0) {
             const copy = try self.gpa.create(Position);
             copy.* = p.*;
-            reading = .{ .pos = copy, .seed = game_seed, .turn = turn, .opts = .{ .budget = infer_budget, .threads = threads }, .win_table = win_table };
+            reading = .{ .pos = copy, .seed = game_seed, .turn = turn, .opts = read_opts, .win_table = win_table };
+            reading.?.opts.budget = infer_budget;
+            reading.?.opts.threads = threads;
         }
         errdefer if (reading) |r| self.gpa.destroy(r.pos);
         const snaps = try self.gpa.alloc(sim_mod.Sim.Snapshot, moves.len);
@@ -2052,6 +2060,23 @@ const PlayerOptions = struct {
         return .{ .plies = q.plies, .margin = q.margin, .prune = q.prune };
     }
 };
+
+/// A read's settings past its budget (infer.Options), for the searches
+/// that read first: `infertau <x>` pins its temperature (0, the default,
+/// by the tiles in the bag), `infertaucap <x>` caps it (0 for no cap;
+/// 0.1 by default), `inferiterations <n>` a mini-sim's iterations (200).
+/// Null if `key` is none of these, false if its value is bad.
+fn readOption(params: *Params, key: []const u8, o: *infer_mod.Options) Error!?bool {
+    if (std.mem.eql(u8, key, "infertau") or std.mem.eql(u8, key, "infertaucap")) {
+        const v = params.it.next() orelse return false;
+        const x = std.fmt.parseFloat(f64, v) catch return false;
+        if (!(x >= 0) or std.math.isInf(x)) return false;
+        if (key.len == "infertau".len) o.tau = x else o.tau_cap = x;
+    } else if (std.mem.eql(u8, key, "inferiterations")) {
+        o.sim_iters = try params.int(u64, 1, std.math.maxInt(u64)) orelse return false;
+    } else return null;
+    return true;
+}
 
 /// The files an autoplayer's equity values come from (PlayerOptions),
 /// read when a run starts, against its position's lexicon.
@@ -4193,6 +4218,42 @@ test "go infer runs in the background: a read, stop and movetime" {
     try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AEINRST/ 0/0 0 -lex NWL20");
     try t.send("go infer");
     try testing.expectEqualStrings("info string error cannot-infer no-last-move\n", t.out.written());
+}
+
+test "a sim's read: its temperature pinned or capped, a mini-sim's iterations" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 /AEINRST 0/0 0 -lex NWL20 moves 8H.ZA");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    const cases = [_]struct { args: []const u8, tau: []const u8 }{
+        // By the bag (93 tiles), its schedule's 0.021...
+        .{ .args = "", .tau = " tau 0.021" },
+        .{ .args = " infertau 0.3 infertaucap 0", .tau = " tau 0.3 " },
+        .{ .args = " infertau 0.3", .tau = " tau 0.1 " },
+        .{ .args = " infertaucap 0.01 inferiterations 20", .tau = " tau 0.01 " },
+    };
+    for (cases) |c| {
+        t.out.clearRetainingCapacity();
+        var buf: [160]u8 = undefined;
+        try t.send(try std.fmt.bufPrint(&buf, "go sim inferbudget 8{s} candidates 2 iterations 4 depth 1 seed 1", .{c.args}));
+        t.engine.waitSearch();
+        const w = t.out.written();
+        const at = std.mem.indexOf(u8, w, "info infer summary ") orelse return error.TestUnexpectedResult;
+        const line = w[at .. std.mem.indexOfScalarPos(u8, w, at, '\n') orelse w.len];
+        if (std.mem.indexOf(u8, line, c.tau) == null) {
+            std.debug.print("{s}: {s}\n", .{ c.args, line });
+            return error.TestUnexpectedResult;
+        }
+    }
+    t.out.clearRetainingCapacity();
+    try t.send("go sim inferbudget 8 infertau -1");
+    try t.send("autoplayer 1 A auto inferbudget 8 inferiterations 0");
+    try t.send("autoplayer 1 A auto inferbudget 8 infertau 0.05 infertaucap 0.2 inferiterations 50");
+    var lines = t.lines();
+    try testing.expectEqualStrings("info string error bad-go infertau", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-autoplayer inferiterations", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("", TestEngine.nextLine(&lines));
 }
 
 test "result leave, leaves and leavetiles: a read's leaves after it" {

@@ -108,6 +108,7 @@ own parameters, by mode:
 | sim | `leaves 0\|1` | 1 | With two tiles or fewer in the bag, search the endgames rollouts reach |
 | sim | `inferbudget <n>` | | Read the opponent's leave first, with n mini-sims (`useinference`: 200) |
 | sim | `infertime <ms>` | | Stop the read this long after the start, the sim going on from what it measured |
+| sim | `infertau <x>`, `infertaucap <x>`, `inferiterations <n>` | by bag, 0.1, 200 | The read's temperature pinned, its cap (0: none), a mini-sim's iterations (`go infer`'s `tau`, `taucap`, `iterations`) |
 | sim | `summaries 0\|1` | 1 | Keep the summaries `result` queries read |
 | infer | `budget <n>`, `top <n>` | 200, 100 | Mini-sims in all; leaves listed |
 | infer | `tau <x>`, `taucap <x>` | by bag, 0.1 | The softmax temperature, and its cap |
@@ -263,8 +264,9 @@ Lambda's limit); the read stops at `infertime` (default: a fifth of the
 turn, at most 20000) with the posterior from what it measured, and the
 sim has the rest. `inferbudget <n>` (0: no read), `depth`, `top`, `only`,
 `also`, `threads`, `firstwin` (endgame), and the sim's `seed`,
-`candidates`, `iterations`, `stopcondition`, `cap`, `bestcap`, `leaves`
-and `summaries` are passed on; any other parameter refuses the `go`.
+`candidates`, `iterations`, `stopcondition`, `cap`, `bestcap`, `leaves`,
+`summaries`, `infertau`, `infertaucap` and `inferiterations` are passed
+on; any other parameter refuses the `go`.
 
 ## Autoplay
 
@@ -285,7 +287,8 @@ sends one command and writes the lines to its logs):
   `candidates <n>` (100), `stopcondition <c>` (99), `cap <n>` (1000),
   `bestcap <n>` (10000), `cycle 0|1` (1), `leaves 0|1` (1), and
   `inferbudget <n>`, an inference read of that many mini-sims first
-  (default none). Each game's searches run on its worker's thread, with
+  (default none), with `infertau`, `infertaucap` and `inferiterations`
+  as `go sim` takes them. Each game's searches run on its worker's thread, with
   the game's own endgame table (`EndgameHash` shared out among the
   workers, at least 2^24 entries each), seeded by the game's seed and the
   turn: a run plays the same games on any number of workers. No time

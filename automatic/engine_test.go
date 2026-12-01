@@ -31,6 +31,14 @@ func TestEngineBotSpec(t *testing.T) {
 			"auto sim 1 endgame 1 peg 1 minplies 3 inferbudget 200", true},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_INFER_BOT, InferenceBudget: 1000},
 			"auto sim 1 endgame 1 peg 1 inferbudget 1000", true},
+		// The read's temperature, its cap and a mini-sim's iterations; a
+		// negative cap is none.
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_INFER_BOT, InferenceTau: 0.05, InferenceTauCap: 0.25,
+			InferenceSimIters: 120}, "auto sim 1 endgame 1 peg 1 inferbudget 200 infertau 0.05 infertaucap 0.25 inferiterations 120", true},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_INFER_BOT_NO_EG, InferenceTauCap: -1},
+			"auto sim 1 endgame 0 peg 0 inferbudget 200 infertaucap 0", true},
+		// Read settings for a bot that doesn't read change nothing.
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT, InferenceTau: 0.05}, "auto sim 1 endgame 1 peg 1", true},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_PLUS_ENDGAME_BOT}, "auto sim 0 endgame 1 peg 1", true},
 		// Quick endgames, their time cap no matter; none for a bot that
 		// solves its endgames.
@@ -49,10 +57,9 @@ func TestEngineBotSpec(t *testing.T) {
 			"auto sim 1 endgame 1 peg 1 pegfile quackle_preendgame.json", true},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_NO_LEAVE_BOT, LeaveFile: "alt.klv2", QuickEndgamePlies: 2},
 			"gen noleave quick 2", true},
-		// What only Macondo does: another stop rule, a pinned temperature,
-		// a model, the bots it has no search for.
+		// What only Macondo does: another stop rule, a model, the bots it
+		// has no search for.
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT, SimStopRule: "classic"}, "", false},
-		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_INFER_BOT, InferenceTau: 0.05}, "", false},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_FAST_ML_BOT}, "", false},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_BOT, MinSimPlies: 3}, "", false},
 	}
