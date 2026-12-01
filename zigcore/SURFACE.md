@@ -71,7 +71,7 @@ from `endgame-hash`).
 | `-bagcycle` | wire | `cycle`. |
 | `-maxtime` | wire | `movetime`. |
 | `-opprack` | wire | Known tiles on the opponent's rack, in the CGP. |
-| `-useinferences weightedrandomracks` | wire | The engine's `useinference`: the sim reads first and draws the opponent's racks from the read's complete posterior, as Go's `weightedrandomracks` does with a complete read; no `infer` needed first. |
+| `-useinferences weightedrandomracks` | wire | The engine's `useinference`. A sim reads only when asked: with it, the engine runs the read at the start of that sim and draws the opponent's racks from the read's complete posterior, as Go's `weightedrandomracks` does with a complete read, so no separate `infer` comes first. Without it, no read. |
 | `-useinferences weightedrandomtiles` | drop | Deprecated in Go (it warns), and drawn in a Go map's order, so it never replays. |
 | `-endgame-leaves` | wire | `leaves`. |
 | `-collect-heatmap` | drop | The engine always keeps summaries (`summaries`). |
