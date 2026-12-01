@@ -61,13 +61,10 @@ Config fields:
     outputDir          Directory for output files. Defaults to current directory.
     block              If true, wait for all games to complete before returning.
 
-    seedFile           Path to a seed file for deterministic/reproducible games.
-    generateSeeds      If true, generate seeds and save to seedFile, then exit.
-    deterministic      If true, load seeds from seedFile and use them for games.
     seed               Master seed for the run. Every game derives its own seed
                        from this, so the same value replays the same experiment.
-                       If the run needs seeds and none is given, one is
-                       generated and logged so you can replay it later.
+                       If none is given, one is picked and logged so you can
+                       replay the run later.
     gamePairs          If true, play every game twice: same seed, same tile
                        order, with the two bots swapping who moves first.
                        numGames then counts pairs, so the run plays 2*numGames
@@ -146,18 +143,16 @@ turn has no deadline. For example:
                     "externalEngineArgs": ["--datadir=/path/to/quackle/data",
                                            "--player=Speedy Player"]}}'
 
-Deterministic workflow example:
+Replaying a run:
 
-    # Generate seeds
-    autoplay base.json -set numGames=1000 -set generateSeeds=true -set seedFile=/tmp/seeds.txt
+Every run is seeded, so the same seed replays the same games: compare two
+versions of a bot on the same games by giving both runs one seed.
 
-    # Run on master branch with seeds
-    autoplay base.json -set numGames=1000 -set deterministic=true \
-        -set seedFile=/tmp/seeds.txt -set experimentId=master-run1
+    # On master
+    autoplay base.json -set seed=42 -set experimentId=master-run1
 
-    # Run on feature branch with same seeds
-    autoplay base.json -set numGames=1000 -set deterministic=true \
-        -set seedFile=/tmp/seeds.txt -set experimentId=feature-run1
+    # On a feature branch: the same games
+    autoplay base.json -set seed=42 -set experimentId=feature-run1
 
 Game pairs:
 

@@ -152,13 +152,9 @@ func engineSearchSpec(p AutomaticRunnerPlayer) string {
 }
 
 // engineAutoplay says whether the engine plays this run itself, and the
-// players' specs: both bots must be ones it plays, and no list of seeds
-// (it deals from a master seed).
-func engineAutoplay(players []AutomaticRunnerPlayer, lexicon string, detConfig *DeterministicConfig) ([2]string, bool) {
+// players' specs: both bots must be ones it plays.
+func engineAutoplay(players []AutomaticRunnerPlayer, lexicon string) ([2]string, bool) {
 	var specs [2]string
-	if detConfig != nil && len(detConfig.Seeds) > 0 {
-		return specs, false
-	}
 	for i, p := range players {
 		s, ok := engineBotSpec(p, lexicon)
 		if !ok {

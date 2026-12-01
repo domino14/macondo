@@ -87,6 +87,8 @@ func TestParseAutoplayConfigErrors(t *testing.T) {
 		{`{}`, []string{"player1.botCode=NOT_A_BOT"}, "-set"},
 		{`{"player1": {"botCode": "NOT_A_BOT"}}`, nil, "parsing autoplay config"},
 		{`{"player2": {"botCode": 999}}`, nil, "player2: unknown botCode 999"},
+		// Seed files gave way to the master seed.
+		{`{"seedFile": "seeds.txt", "deterministic": true}`, nil, "parsing autoplay config"},
 	} {
 		_, err := ParseAutoplayConfig(c.json, c.sets)
 		is.True(err != nil)

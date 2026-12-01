@@ -3193,20 +3193,14 @@ type AutoplayConfig struct {
 	Player2   *AutoplayPlayerConfig `protobuf:"bytes,9,opt,name=player2,proto3" json:"player2,omitempty"`
 	// If true, block until all games complete before returning.
 	Block bool `protobuf:"varint,10,opt,name=block,proto3" json:"block,omitempty"`
-	// Path to a seed file for deterministic autoplay.
-	SeedFile string `protobuf:"bytes,11,opt,name=seed_file,json=seedFile,proto3" json:"seed_file,omitempty"`
-	// If true, generate seeds (numGames worth) and save to seed_file, then exit.
-	GenerateSeeds bool `protobuf:"varint,12,opt,name=generate_seeds,json=generateSeeds,proto3" json:"generate_seeds,omitempty"`
-	// If true, load seeds from seed_file and use them for deterministic games.
-	Deterministic bool `protobuf:"varint,13,opt,name=deterministic,proto3" json:"deterministic,omitempty"`
 	// If true, play every game twice: same seed, same tile order, with the two
 	// bots swapping who moves first. num_games counts pairs, so the run plays
 	// 2 * num_games games. Pairing cancels out draw luck, which is what lets a
 	// small strategy improvement show up without being buried in variance.
 	GamePairs bool `protobuf:"varint,14,opt,name=game_pairs,json=gamePairs,proto3" json:"game_pairs,omitempty"`
 	// Master seed for the run. Each game (or pair) derives its own seed from
-	// this, so the same value replays the same experiment. If 0 and the run
-	// needs seeds, one is generated and logged.
+	// this, so the same value replays the same experiment. If 0, one is picked
+	// and logged.
 	Seed uint64 `protobuf:"varint,15,opt,name=seed,proto3" json:"seed,omitempty"`
 	// Random openings (both seats, any bot type). Each game's first K plies
 	// are sampled instead of played by the bots, with K drawn per game from a
@@ -3321,27 +3315,6 @@ func (x *AutoplayConfig) GetPlayer2() *AutoplayPlayerConfig {
 func (x *AutoplayConfig) GetBlock() bool {
 	if x != nil {
 		return x.Block
-	}
-	return false
-}
-
-func (x *AutoplayConfig) GetSeedFile() string {
-	if x != nil {
-		return x.SeedFile
-	}
-	return ""
-}
-
-func (x *AutoplayConfig) GetGenerateSeeds() bool {
-	if x != nil {
-		return x.GenerateSeeds
-	}
-	return false
-}
-
-func (x *AutoplayConfig) GetDeterministic() bool {
-	if x != nil {
-		return x.Deterministic
 	}
 	return false
 }
@@ -3703,7 +3676,7 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\fsim_play_cap\x18\x1d \x01(\x05R\n" +
 	"simPlayCap\x12*\n" +
 	"\x11inference_tau_cap\x18\x19 \x01(\x01R\x0finferenceTauCap\x121\n" +
-	"\x15no_sim_endgame_leaves\x18\x1a \x01(\bR\x12noSimEndgameLeavesJ\x04\b\x12\x10\x13R\fsim_leaf_win\"\xd2\x05\n" +
+	"\x15no_sim_endgame_leaves\x18\x1a \x01(\bR\x12noSimEndgameLeavesJ\x04\b\x12\x10\x13R\fsim_leaf_win\"\xa4\x05\n" +
 	"\x0eAutoplayConfig\x12 \n" +
 	"\vdescription\x18\x01 \x01(\tR\vdescription\x12#\n" +
 	"\rexperiment_id\x18\x02 \x01(\tR\fexperimentId\x12\x18\n" +
@@ -3716,17 +3689,14 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\aplayer1\x18\b \x01(\v2\x1d.macondo.AutoplayPlayerConfigR\aplayer1\x127\n" +
 	"\aplayer2\x18\t \x01(\v2\x1d.macondo.AutoplayPlayerConfigR\aplayer2\x12\x14\n" +
 	"\x05block\x18\n" +
-	" \x01(\bR\x05block\x12\x1b\n" +
-	"\tseed_file\x18\v \x01(\tR\bseedFile\x12%\n" +
-	"\x0egenerate_seeds\x18\f \x01(\bR\rgenerateSeeds\x12$\n" +
-	"\rdeterministic\x18\r \x01(\bR\rdeterministic\x12\x1d\n" +
+	" \x01(\bR\x05block\x12\x1d\n" +
 	"\n" +
 	"game_pairs\x18\x0e \x01(\bR\tgamePairs\x12\x12\n" +
 	"\x04seed\x18\x0f \x01(\x04R\x04seed\x12,\n" +
 	"\x12opening_plies_mean\x18\x10 \x01(\x01R\x10openingPliesMean\x12/\n" +
 	"\x13opening_temperature\x18\x11 \x01(\x01R\x12openingTemperature\x12\"\n" +
 	"\ropening_top_n\x18\x12 \x01(\x05R\vopeningTopN\x120\n" +
-	"\x14opening_uniform_prob\x18\x13 \x01(\x01R\x12openingUniformProb*C\n" +
+	"\x14opening_uniform_prob\x18\x13 \x01(\x01R\x12openingUniformProbJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eR\tseed_fileR\x0egenerate_seedsR\rdeterministic*C\n" +
 	"\tPlayState\x12\v\n" +
 	"\aPLAYING\x10\x00\x12\x1a\n" +
 	"\x16WAITING_FOR_FINAL_PASS\x10\x01\x12\r\n" +
