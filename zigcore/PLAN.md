@@ -293,7 +293,7 @@ The steps from here close the rows of `SURFACE.md` (what ships, option by
 option): each `wire`, `port` and `fix` row lands in the step that names its
 area, and each `drop` row with it. A release waits for every such row.
 
-- [ ] **13. Autoplay and the bots in the engine.** The Go engine is
+- [x] **13. Autoplay and the bots in the engine.** The Go engine is
       retired, so the Go side plays through the Zig engine, with no
       fallback:
       - **Autoplay in the engine.** `autoplay` grows a player spec per side:
