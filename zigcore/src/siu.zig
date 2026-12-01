@@ -71,10 +71,6 @@ pub const Engine = struct {
     options: Options,
     store: data.Store,
     position: ?Position = null,
-    /// The equity values the position's CGP loaded, which a `go` naming
-    /// other files (`leavefile`, `pegfile`, `noleave`) sets aside for its
-    /// search.
-    position_values: ?autoplay_mod.Values = null,
     /// Where responses go: from the command loop and from a search running
     /// in the background, one at a time.
     out: *Writer,
@@ -401,7 +397,6 @@ pub const Engine = struct {
             };
         }
         self.position = p;
-        self.position_values = .{ .leaves = p.leaves, .peg = p.peg, .rit = p.rit };
     }
 
     /// `info string wordmap <lexicon> ...`: what the store did about a word
@@ -821,45 +816,7 @@ pub const Engine = struct {
     /// `go [<mode>] [<parameter> ...]`. A refused go writes an error and
     /// no bestmove; one that starts writes its provenance first.
     fn go(self: *Engine, args: []const u8, out: *Writer) Error!void {
-        // A search with its own equity values: `leavefile <file>`,
-        // `pegfile <file>` or `noleave` (as an autoplayer takes them) set
-        // the position's for it; a go naming none has the CGP's.
-        var rest: std.ArrayList(u8) = .empty;
-        defer rest.deinit(self.gpa);
-        var files: ValueFiles = .{};
-        var toks = std.mem.tokenizeAny(u8, args, " \t\r");
-        while (toks.next()) |t| {
-            if (std.mem.eql(u8, t, "leavefile") or std.mem.eql(u8, t, "pegfile")) {
-                const f = toks.next() orelse return fail(out, "bad-go", t);
-                if (f.len > ValueFiles.max_name) return fail(out, "bad-go", t);
-                const name = if (t[0] == 'l') &files.leaves else &files.peg;
-                @memcpy(name.buf[0..f.len], f);
-                name.len = f.len;
-            } else if (std.mem.eql(u8, t, "noleave")) {
-                files.none = true;
-            } else {
-                try rest.appendSlice(self.gpa, t);
-                try rest.append(self.gpa, ' ');
-            }
-        }
-        if (files.none and (files.leaves.len > 0 or files.peg.len > 0)) return fail(out, "bad-go", "noleave");
-        if (self.position) |*pos| {
-            if (self.position_values) |v| {
-                pos.leaves = v.leaves;
-                pos.peg = v.peg;
-                pos.rit = v.rit;
-            }
-            const own = self.playerValues(pos, &files) catch |err| return switch (err) {
-                error.OutOfMemory => error.OutOfMemory,
-                else => |e| self.dataError(e, out),
-            };
-            if (own) |v| {
-                pos.leaves = v.leaves;
-                pos.peg = v.peg;
-                pos.rit = v.rit;
-            }
-        }
-        var params: Params = .init(rest.items);
+        var params: Params = .init(args);
         var mode: []const u8 = "auto";
         if (params.it.peek()) |first| {
             if (specParam(first) == null) mode = params.it.next().?;
@@ -3926,42 +3883,6 @@ test "go turn: an autoplayer's move in a game another program referees" {
     try testing.expectEqualStrings(a, TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-go player", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-go seed", TestEngine.nextLine(&lines));
-}
-
-test "go with its own equity values: leavefile, pegfile, noleave" {
-    var t: TestEngine = undefined;
-    try t.init();
-    defer t.deinit();
-    // Two tiles in the bag, the opponent's rack known.
-    try t.send("position cgp 1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/EEIOOST 370/341 0 lex CSW19;");
-    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
-    const runs = [_][]const u8{ "go gen top 1", "go gen top 1 pegfile quackle_preendgame.json", "go gen top 1", "go gen top 1 noleave" };
-    var tops: [runs.len][]u8 = undefined;
-    var n: usize = 0;
-    defer for (tops[0..n]) |l| testing.allocator.free(l);
-    for (runs) |r| {
-        t.out.clearRetainingCapacity();
-        try t.send(r);
-        var lines = t.lines();
-        tops[n] = try testing.allocator.dupe(u8, TestEngine.nextLine(&lines));
-        n += 1;
-    }
-    // Quackle's table moves the equities: F(UN)G, two tiles from a bag of
-    // two, gets its entry 2 - 2 + 7 = 7, +2.
-    try testing.expect(!std.mem.eql(u8, tops[0], tops[1]));
-    // A go naming none has the CGP's values again.
-    try testing.expectEqualStrings(tops[0], tops[2]);
-    // No leaves: equity is the score.
-    try testing.expect(std.mem.endsWith(u8, tops[3], " eq 44 leave ATX"));
-
-    t.out.clearRetainingCapacity();
-    try t.send("go gen pegfile nosuch.json");
-    try t.send("go gen noleave pegfile quackle_preendgame.json");
-    try t.send("go gen pegfile");
-    var lines = t.lines();
-    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info string error data-not-found "));
-    try testing.expectEqualStrings("info string error bad-go noleave", TestEngine.nextLine(&lines));
-    try testing.expectEqualStrings("info string error bad-go pegfile", TestEngine.nextLine(&lines));
 }
 
 test "position with moves; through tiles written in parentheses" {
