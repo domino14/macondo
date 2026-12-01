@@ -474,8 +474,11 @@ pub const Engine = struct {
         }
         // The mover keeps their rack after a pass or a phony (its tiles
         // come back); after an exchange it is unknown.
+        // (Copies first: the result is built in place, so the second
+        // element would read the first.)
         const scores = p.scores;
-        p.racks = .{ p.racks[1], if (parsed.move.kind == .exchange) .{} else p.racks[0] };
+        const racks = p.racks;
+        p.racks = .{ racks[1], if (parsed.move.kind == .exchange) .{} else racks[0] };
         p.scores = .{ scores[1], scores[0] };
         p.scoreless_turns += 1;
         p.last_move = .{ .move = parsed.move, .score = 0, .phony = parsed.phony };
@@ -4405,6 +4408,58 @@ test "go infer: the bag is the tiles unseen less the opponent's rack, known or n
         try t.send("go infer");
         var want: [64]u8 = undefined;
         try testing.expectEqualStrings(try std.fmt.bufPrint(&want, "info string error cannot-infer {s}\n", .{c[1]}), t.out.written());
+    }
+}
+
+test "go infer: a phony's tiles stay known until played" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // They phony BAILI (taken back: five of their tiles now known), we
+    // pass, they play BI: they still hold A, I and L, and every leave the
+    // read weighs holds them, the read only over its two other tiles.
+    const empty = "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15";
+    var cmd: [400]u8 = undefined;
+    try t.send(try std.fmt.bufPrint(&cmd, "position cgp {s} ABIIL/ 0/0 0 -lex NWL23 moves phony.8D.BAILI pass 8G.BI", .{empty}));
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    try t.send("go infer budget 30 iterations 20");
+    t.engine.waitSearch();
+    std.debug.print("\nafter phony.8D.BAILI pass 8G.BI:\n{s}", .{summaryLine(t.out.written())});
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " kept 5 ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " known 3 ") != null);
+    try expectLeaveTiles(&t, &.{ .{ 'A', 1 }, .{ 'I', 1 }, .{ 'L', 1 } });
+
+    // We pass again, they play LI over the B (LIB): only the A is still
+    // known, and every leave holds it.
+    t.out.clearRetainingCapacity();
+    try t.send(try std.fmt.bufPrint(&cmd, "position cgp {s} ABIIL/ 0/0 0 -lex NWL23 moves phony.8D.BAILI pass 8G.BI pass G6.LI(B)", .{empty}));
+    try t.send("go infer budget 30 iterations 20");
+    t.engine.waitSearch();
+    std.debug.print("after phony.8D.BAILI pass 8G.BI pass G6.LI(B):\n{s}", .{summaryLine(t.out.written())});
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " known 1 ") != null);
+    try expectLeaveTiles(&t, &.{.{ 'A', 1 }});
+}
+
+/// The read's summary line in `out`, with its newline.
+fn summaryLine(out: []const u8) []const u8 {
+    const at = std.mem.indexOf(u8, out, "info infer summary") orelse return "";
+    const end = std.mem.indexOfScalarPos(u8, out, at, '\n') orelse out.len;
+    return out[at..@min(out.len, end + 1)];
+}
+
+/// Prints `result leavetiles` and checks that each tile `want` names is
+/// kept at least as often as it says.
+fn expectLeaveTiles(t: *TestEngine, want: []const struct { u8, f64 }) !void {
+    t.out.clearRetainingCapacity();
+    try t.send("result leavetiles");
+    const out = t.out.written();
+    std.debug.print("{s}", .{out});
+    for (want) |w| {
+        var key: [32]u8 = undefined;
+        const k = try std.fmt.bufPrint(&key, "leavetile {c} prob ", .{w[0]});
+        const at = std.mem.indexOf(u8, out, k) orelse return error.TestUnexpectedResult;
+        const prob = try std.fmt.parseFloat(f64, std.mem.sliceTo(out[at + k.len ..], ' '));
+        try testing.expect(prob >= w[1] - 1e-9);
     }
 }
 
