@@ -600,4 +600,8 @@ message AutoplayConfig {
   double opening_temperature = 17;
   int32 opening_top_n = 18;
   double opening_uniform_prob = 19;
+  // Each game's endgame table, in MB, when the engine plays the run (its
+  // searching bots' endgames, pre-endgames and sims' endgame leaves). 0 is
+  // the engine's default, 256 MB, the least it makes.
+  int32 endgame_hash_mb = 20;
 }

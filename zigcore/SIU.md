@@ -294,10 +294,10 @@ sends one command and writes the lines to its logs):
   (default none), with `infertau`, `infertaucap` and `inferiterations`
   as `go sim` takes them. `oracle` deals the opponent the leave they
   really kept, in place of the read (Macondo's oracleInference: the most
-  a read could give); a read is still made, and graded. Each game's searches run on its worker's thread, with
-  the game's own endgame table (`EndgameHash` shared out among the
-  workers, at least 2^24 entries each), seeded by the game's seed and the
-  turn: a run plays the same games on any number of workers. No time
+  a read could give); a read is still made, and graded. Each game's
+  searches run on its worker's thread, with the game's own endgame table
+  (`gamehash`), seeded by the game's seed and the turn: a run plays the
+  same games on any number of workers. No time
   limits: the budgets bound the searches.
 - Either kind of bot takes its own equity values, in place of the
   lexicon's: `leavefile <file>` and `pegfile <file>`, a leave file and a
@@ -317,10 +317,11 @@ sends one command and writes the lines to its logs):
   shallow saves), has no time limit (its depth bounds it), and each solve
   starts from an empty table of 2^18 entries. A searching bot with the
   endgame solves it instead.
-- `autoplay games <n> seed <s> log [pairs] [threads <t>] [openings <mean>
-  <temperature> <topn> <uniform>]` plays n games on
+- `autoplay games <n> seed <s> log [pairs] [threads <t>] [gamehash <mb>]
+  [openings <mean> <temperature> <topn> <uniform>]` plays n games on
   the position's layout and lexicon, in the background on `threads`
-  workers (the `Threads` option's by default); `stop` ends it once the
+  workers (the `Threads` option's by default), each game's endgame table
+  `gamehash` MB (256 by default; at least 2^24 entries, 256 MB); `stop` ends it once the
   games under way are done. Game i is dealt from automatic.DeriveSeed(s,
   i) and player 1 moves first in even games; with `pairs` (n even), pair
   i is one seed played twice from a paired bag, the players swapping

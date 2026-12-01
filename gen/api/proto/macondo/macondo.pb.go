@@ -3195,8 +3195,12 @@ type AutoplayConfig struct {
 	OpeningTemperature float64 `protobuf:"fixed64,17,opt,name=opening_temperature,json=openingTemperature,proto3" json:"opening_temperature,omitempty"`
 	OpeningTopN        int32   `protobuf:"varint,18,opt,name=opening_top_n,json=openingTopN,proto3" json:"opening_top_n,omitempty"`
 	OpeningUniformProb float64 `protobuf:"fixed64,19,opt,name=opening_uniform_prob,json=openingUniformProb,proto3" json:"opening_uniform_prob,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Each game's endgame table, in MB, when the engine plays the run (its
+	// searching bots' endgames, pre-endgames and sims' endgame leaves). 0 is
+	// the engine's default, 256 MB, the least it makes.
+	EndgameHashMb int32 `protobuf:"varint,20,opt,name=endgame_hash_mb,json=endgameHashMb,proto3" json:"endgame_hash_mb,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AutoplayConfig) Reset() {
@@ -3337,6 +3341,13 @@ func (x *AutoplayConfig) GetOpeningTopN() int32 {
 func (x *AutoplayConfig) GetOpeningUniformProb() float64 {
 	if x != nil {
 		return x.OpeningUniformProb
+	}
+	return 0
+}
+
+func (x *AutoplayConfig) GetEndgameHashMb() int32 {
+	if x != nil {
+		return x.EndgameHashMb
 	}
 	return 0
 }
@@ -3654,7 +3665,7 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\fsim_play_cap\x18\x1d \x01(\x05R\n" +
 	"simPlayCap\x12*\n" +
 	"\x11inference_tau_cap\x18\x19 \x01(\x01R\x0finferenceTauCap\x121\n" +
-	"\x15no_sim_endgame_leaves\x18\x1a \x01(\bR\x12noSimEndgameLeavesJ\x04\b\x0f\x10\x10J\x04\b\x13\x10\x14J\x04\b\x12\x10\x13R\x14quick_endgame_cap_msR\x16quick_endgame_no_pruneR\fsim_leaf_win\"\xa4\x05\n" +
+	"\x15no_sim_endgame_leaves\x18\x1a \x01(\bR\x12noSimEndgameLeavesJ\x04\b\x0f\x10\x10J\x04\b\x13\x10\x14J\x04\b\x12\x10\x13R\x14quick_endgame_cap_msR\x16quick_endgame_no_pruneR\fsim_leaf_win\"\xcc\x05\n" +
 	"\x0eAutoplayConfig\x12 \n" +
 	"\vdescription\x18\x01 \x01(\tR\vdescription\x12#\n" +
 	"\rexperiment_id\x18\x02 \x01(\tR\fexperimentId\x12\x18\n" +
@@ -3674,7 +3685,8 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\x12opening_plies_mean\x18\x10 \x01(\x01R\x10openingPliesMean\x12/\n" +
 	"\x13opening_temperature\x18\x11 \x01(\x01R\x12openingTemperature\x12\"\n" +
 	"\ropening_top_n\x18\x12 \x01(\x05R\vopeningTopN\x120\n" +
-	"\x14opening_uniform_prob\x18\x13 \x01(\x01R\x12openingUniformProbJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eR\tseed_fileR\x0egenerate_seedsR\rdeterministic*C\n" +
+	"\x14opening_uniform_prob\x18\x13 \x01(\x01R\x12openingUniformProb\x12&\n" +
+	"\x0fendgame_hash_mb\x18\x14 \x01(\x05R\rendgameHashMbJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eR\tseed_fileR\x0egenerate_seedsR\rdeterministic*C\n" +
 	"\tPlayState\x12\v\n" +
 	"\aPLAYING\x10\x00\x12\x1a\n" +
 	"\x16WAITING_FOR_FINAL_PASS\x10\x01\x12\r\n" +

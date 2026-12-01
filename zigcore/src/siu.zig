@@ -500,6 +500,7 @@ pub const Engine = struct {
         var show_moves = false;
         var log = false;
         var threads: u32 = self.options.threads;
+        var game_hash_mb: u64 = default_game_hash_mb;
         var openings: ?autoplay_mod.Openings = null;
         var tokens = std.mem.tokenizeAny(u8, args, " \t\r");
         while (tokens.next()) |key| {
@@ -518,6 +519,10 @@ pub const Engine = struct {
                 show_moves = true;
             } else if (std.mem.eql(u8, key, "log")) {
                 log = true;
+            } else if (std.mem.eql(u8, key, "gamehash")) {
+                const v = tokens.next() orelse return fail(out, "bad-autoplay", key);
+                game_hash_mb = std.fmt.parseInt(u64, v, 10) catch return fail(out, "bad-autoplay", key);
+                if (game_hash_mb == 0 or game_hash_mb > 1 << 20) return fail(out, "bad-autoplay", key);
             } else if (std.mem.eql(u8, key, "games") or std.mem.eql(u8, key, "seed") or std.mem.eql(u8, key, "threads")) {
                 const v = tokens.next() orelse return fail(out, "bad-autoplay", key);
                 const n = std.fmt.parseInt(u64, v, 10) catch return fail(out, "bad-autoplay", key);
@@ -530,7 +535,7 @@ pub const Engine = struct {
         }
         if (log) {
             if (pairs and games % 2 != 0) return fail(out, "bad-autoplay", "odd-pairs");
-            return self.startAutoplay(p, games, master, pairs, threads, openings, out);
+            return self.startAutoplay(p, games, master, pairs, threads, game_hash_mb, openings, out);
         }
         if (openings != null) return fail(out, "bad-autoplay", "openings");
 
@@ -681,7 +686,7 @@ pub const Engine = struct {
         return if (filt.active()) .{ .filter = filt } else .static;
     }
 
-    fn startAutoplay(self: *Engine, p: *const Position, games: u64, master: u64, pairs: bool, threads: u32, openings: ?autoplay_mod.Openings, out: *Writer) Error!void {
+    fn startAutoplay(self: *Engine, p: *const Position, games: u64, master: u64, pairs: bool, threads: u32, game_hash_mb: u64, openings: ?autoplay_mod.Openings, out: *Writer) Error!void {
         const run = try self.gpa.create(AutoplayRun);
         run.* = .{
             .engine = self,
@@ -721,15 +726,14 @@ pub const Engine = struct {
             };
         }
         if (searching) {
-            // Each worker's game gets its share of the Hash option for its
-            // endgame table, as Macondo splits its table memory.
+            // Each game's endgame table, a setting of the run.
             const win_table = self.store.winTable(self.options.data_path) catch |err| {
                 self.gpa.destroy(run);
                 return self.dataError(err, out);
             };
             try self.ensureZobrist(p.board.dim);
             run.search = .{ .io = self.io, .win_table = win_table, .zobrist = &self.zobrist.? };
-            run.tt_bytes = (@as(u64, self.options.hash_mb) << 20) / threads;
+            run.tt_bytes = game_hash_mb << 20;
         }
         self.startSearch(&run.bg, AutoplayRun.runBg);
     }
@@ -3130,6 +3134,9 @@ const PegSearch = struct {
     }
 };
 
+/// Each autoplay game's endgame table, in MB (`autoplay ... gamehash`).
+const default_game_hash_mb = 256;
+
 /// How many of the leaves an inference read `go infer` lists by default.
 const default_infer_leaves = 100;
 
@@ -3772,6 +3779,26 @@ test "autoplay log: a bot's reads graded on the leave kept, and an oracle" {
         if (!std.mem.eql(u8, a, b)) same = false;
     };
     try testing.expect(!same);
+}
+
+test "autoplay: each game's endgame table, a setting of the run" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex NWL23;");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    t.out.clearRetainingCapacity();
+    try t.send("autoplay games 2 seed 1 log gamehash 0");
+    try t.send("autoplay games 2 seed 1 log gamehash many");
+    var lines = t.lines();
+    try testing.expectEqualStrings("info string error bad-autoplay gamehash", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-autoplay gamehash", TestEngine.nextLine(&lines));
+    // A searching bot's games with a table of its own size.
+    t.out.clearRetainingCapacity();
+    try t.send("autoplayer 1 A auto sim 0");
+    try t.send("autoplay games 2 seed 1 log gamehash 512");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.endsWith(u8, t.out.written(), "autoplayok games 2\n"));
 }
 
 test "position with moves; through tiles written in parentheses" {

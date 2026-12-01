@@ -211,7 +211,8 @@ func engineAutoplay(players []AutomaticRunnerPlayer, lexicon string) ([2]string,
 // StartCompVCompStaticGames: the per-turn log and games-<log>.
 func startEngineAutoplay(ctx context.Context, cfg *config.Config, enginePath string,
 	numGames int, block bool, threads int, outputFilename, lexicon, letterDistribution string,
-	players []AutomaticRunnerPlayer, specs [2]string, detConfig *DeterministicConfig, opening OpeningConfig) error {
+	players []AutomaticRunnerPlayer, specs [2]string, detConfig *DeterministicConfig, opening OpeningConfig,
+	gameHashMB int) error {
 
 	gamePairs := detConfig != nil && detConfig.GamePairs
 	var master uint64
@@ -285,6 +286,9 @@ func startEngineAutoplay(ctx context.Context, cfg *config.Config, enginePath str
 		log.Info().Msgf("Starting %v game pairs (%v games), %v threads, in the engine", total, 2*total, threads)
 	} else {
 		log.Info().Msgf("Starting %v games, %v threads, in the engine", total, threads)
+	}
+	if gameHashMB > 0 {
+		cmd += fmt.Sprintf(" gamehash %d", gameHashMB)
 	}
 	if opening.Enabled() {
 		cmd += fmt.Sprintf(" openings %s %s %d %s", engineFloat(opening.Mean), engineFloat(opening.Temperature),

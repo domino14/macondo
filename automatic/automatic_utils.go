@@ -302,7 +302,7 @@ func StartAutoplayFromConfig(ctx context.Context, appCfg *config.Config, expCfg 
 	if enginePath := ZigEnginePath(appCfg); enginePath != "" {
 		if specs, ok := engineAutoplay(players, lexicon); ok {
 			return experimentID, startEngineAutoplay(ctx, appCfg, enginePath, numGames, expCfg.Block, threads,
-				logfile, lexicon, letterDist, players, specs, detConfig, opening)
+				logfile, lexicon, letterDist, players, specs, detConfig, opening, int(expCfg.EndgameHashMb))
 		}
 		log.Info().Msg("autoplay: the engine doesn't play these bots in its autoplay yet; Macondo plays them")
 	}
