@@ -564,7 +564,7 @@ func splitTurnHalves(rows [][]string) [][][]string {
 	return append(halves, rows[start:])
 }
 
-// ExportGCG writes one game from an autoplay log as GCG. In a -gamepairs run a
+// ExportGCG writes one game from an autoplay log as GCG. In a gamePairs run a
 // game ID names a pair rather than a game, so half picks which of its two
 // seatings to write; it is 1 for anything else.
 func ExportGCG(cfg *config.Config, filename, letterdist, lexicon, boardlayout, gid string,

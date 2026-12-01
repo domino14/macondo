@@ -186,7 +186,7 @@ fi
 # down. Overrides go on the command line so the config file stays as written.
 LOG="$MACONDO_DIR/$EXPID.log"
 say "Starting (log: $LOG)"
-nohup sh -c "printf 'autoplay $CONFIG -threads $THREADS -numgames $NUMGAMES -experimentid $EXPID\nexit\n' | ./bin/shell" \
+nohup sh -c "printf 'autoplay $CONFIG -set threads=$THREADS -set numGames=$NUMGAMES -set experimentId=$EXPID\nexit\n' | ./bin/shell" \
   > "$LOG" 2>&1 &
 PID=$!
 sleep 5

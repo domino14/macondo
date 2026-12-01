@@ -22,7 +22,7 @@ The boardlayout will default to CrosswordGame if not specified.
 
 Game pairs:
 
-For a run made with `autoplay -gamepairs`, autoanalyze adds a "Game pairs"
+For a run made with `gamePairs` set, autoanalyze adds a "Game pairs"
 section, which is the part to read. The two games of a pair are played from
 one bag with the seats swapped, so they are not independent results and the
 per-game figures above that section overstate the uncertainty. The pair

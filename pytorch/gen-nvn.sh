@@ -33,6 +33,18 @@ if pgrep -f "[t]raining.py" >/dev/null; then
 fi
 ./triton-models.sh load "$MODEL" "$VER" || exit 1
 
+# A chunk's autoplay settings.
+settings() {
+    local qe='"quickEndgamePlies": 2, "quickEndgameMargin": 60, "quickEndgameCapMs": 250, "quickEndgameNoPrune": true'
+    cat <<EOF
+{"lexicon": "$LEXICON", "numGames": $CHUNK_GAMES, "threads": $THREADS,
+ "block": true, "experimentId": "$1",
+ "openingPliesMean": 2, "openingTemperature": 3, "openingTopN": 50,
+ "player1": {"botCode": "FAST_ML_BOT", $qe},
+ "player2": {"botCode": "FAST_ML_BOT", $qe}}
+EOF
+}
+
 for i in $(seq 1 "$CHUNKS"); do
     name=$(printf '%s-%03d' "$TAG" "$i")
     if [ -f "$OUT/$name.txt.gz" ]; then continue; fi
@@ -41,11 +53,7 @@ for i in $(seq 1 "$CHUNKS"); do
     ( cd "$OUT" && rm -f "$name.txt" "games-$name.txt" && \
       env MACONDO_TRITON_USE_TRITON=true MACONDO_TRITON_URL=localhost:8101 \
         MACONDO_TRITON_MODEL_NAME="$MODEL" MACONDO_TRITON_MODEL_VERSION="$VER" \
-        "$REPO/bin/shell" autoplay -botcode1 FAST_ML_BOT -botcode2 FAST_ML_BOT \
-        -lexicon "$LEXICON" -quickendgame 2 -quickendgamemargin 60 -quickendgamecap 250 -quickendgamenoprune true \
-        -openingplies 2 -openingtemp 3 -openingtopn 50 -openinguniform 0 \
-        -numgames "$CHUNK_GAMES" -threads "$THREADS" -block true -experimentid "$name" \
-        > "$name.autoplay.log" 2>&1 )
+        "$REPO/bin/shell" autoplay "$(settings "$name")" > "$name.autoplay.log" 2>&1 )
     rc=$?
     games=$(( $(wc -l < "$OUT/games-$name.txt") - 1 ))
     if [ $rc -ne 0 ] || [ "$games" -lt "$CHUNK_GAMES" ]; then

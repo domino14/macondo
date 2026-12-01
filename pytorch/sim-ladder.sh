@@ -21,6 +21,16 @@ OUT=${OUT:-$HOME/data/simbench}
 LEXICON=${LEXICON:-NWL23}
 mkdir -p "$OUT"
 log() { echo "$(date '+%F %T') $*"; }
+# A run's settings: a fixed $1-ply SIMMING_BOT_NO_EG against HastyBot, $2
+# pairs.
+settings() {
+    cat <<EOF
+{"lexicon": "$LEXICON", "numGames": $2, "gamePairs": true, "threads": $THREADS,
+ "block": true, "experimentId": "$EXP", "outputDir": "$OUT",
+ "player1": {"botCode": "SIMMING_BOT_NO_EG", "fixedSimPlies": $1, "simThreads": 1},
+ "player2": {"botCode": "HASTY_BOT"}}
+EOF
+}
 cd "$REPO"
 # One sim match at a time: wait for any already running.
 while pgrep -f "[b]in/shell autoplay.*SIMMING_BOT_NO_EG" >/dev/null; do sleep 60; done
@@ -31,9 +41,7 @@ for run in $RUNS; do
     pgrep -f "[b]in/shell autoplay.*FAST_ML_BOT" >/dev/null && THREADS=10
     EXP=$tag-v-hasty-pairs
     log "starting fixed $p-ply SIMMING_BOT_NO_EG vs HASTY_BOT, $LEXICON, $pairs pairs, $THREADS game threads ($EXP)"
-    nice ./bin/shell autoplay -botcode1 SIMMING_BOT_NO_EG -botcode2 HASTY_BOT -lexicon $LEXICON \
-        -fixedsimplies1 $p -simthreads1 1 -numgames $pairs -gamepairs true -threads $THREADS \
-        -block true -experimentid $EXP -outputdir "$OUT" > "$OUT/$EXP.log" 2>&1 < /dev/null
+    nice ./bin/shell autoplay "$(settings "$p" "$pairs")" > "$OUT/$EXP.log" 2>&1 < /dev/null
     log "$EXP done: $(python3 pytorch/pairs-stats.py "$OUT/games-$EXP.txt" | tail -1)"
     log "$p-ply pooled: $(python3 pytorch/pairs-stats.py "$OUT"/games-sim$p*-v-hasty-pairs.txt | tail -1 | sed 's/^.*pairs.txt: //')"
 done

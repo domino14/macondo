@@ -186,7 +186,7 @@ func startEngineAutoplay(ctx context.Context, cfg *config.Config, enginePath str
 		if master, err = RandomMasterSeed(); err != nil {
 			return err
 		}
-		log.Info().Uint64("seed", master).Msg("engine autoplay deals from a master seed; pass it back with -seed to replay this run")
+		log.Info().Uint64("seed", master).Msg("engine autoplay deals from a master seed; pass it back with -set seed=<seed> to replay this run")
 	}
 	if IsPlaying.Value() > 0 {
 		return errors.New("games are already being played, please wait till complete")

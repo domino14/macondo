@@ -15,18 +15,29 @@ The NWL23 leave values can be found in `./data/strategy/NWL23/leaves.klv2`. Slig
 See [How to make leaves and GADDAG files](/macondo/manual/make_leaves_structure.html) for how
 this file was created.
 
-## Options
+## Settings
 
-`-logfile foo.txt` will log games to the given file. Note that another file will be created, `games-foo.txt` in this case, with very basic metadata
-about each game (the final score and who went first). `foo.txt` will contain more-in depth turn-per-turn data.
+Autoplay takes its settings as JSON: a file, or the JSON itself in quotes.
+Any key can then be overridden with `-set <path>=<value>`, as many times as
+needed:
 
-`-lexicon CSW19` uses the CSW19 lexicon, for example
+```
+autoplay my-run.json
+autoplay my-run.json -set numGames=5000 -set player1.leaveFile=quackleleaves.klv2
+autoplay '{"lexicon": "CSW24", "player2": {"botCode": "NO_LEAVE_BOT"}}'
+autoplay -set player2.botCode=NO_LEAVE_BOT
+```
 
-`-letterdistribution norwegian` uses the norwegian letter distribution, for example
+A few of the keys (`help autoplay` in the shell lists them all):
 
-`-leavefile1 filename.klv2` sets the first bot's leavefile to `filename.klv2`. Note that the `filename.klv2` must be located inside the `./data/strategy/<lexicon>` directory in order to be found.
-
-`-leavefile2 filename.klv2` sets the second bot's leavefile to `filename.klv2`.
+- `experimentId` names the logs. `<experimentId>.txt` has turn-by-turn data,
+  and `games-<experimentId>.txt` one line per game (the final score and who
+  went first). They go in `outputDir`, the current directory by default.
+- `lexicon` (`CSW24`, say) and `letterDistribution` (`norwegian`, say).
+- `numGames`, `threads` and `block` (wait for the games to finish).
+- `player1` and `player2`: each player's `botCode` (HASTY_BOT by default),
+  and options such as `leaveFile`, a leave file in
+  `./data/strategy/<lexicon>/`.
 
 ## Starting and stopping
 
@@ -36,15 +47,15 @@ To STOP autoplay cleanly, type in `autoplay stop`. It will take a couple of seco
 
 ## Analyzing log files
 
-A very simple analyzer can be accessed with the `autoanalyze` command. This command's only argument is the `games-foo.txt` file that was created with the `-logfile` option.
+A very simple analyzer can be accessed with the `autoanalyze` command. This command's only argument is the `games-<experimentId>.txt` file autoplay wrote.
 
 ## Examples
 
 ### Player1 is an exhaustive-leave bot, Player2 is a greedy bot:
 
-`autoplay -botcode2 NO_LEAVE_BOT`
+`autoplay -set player2.botCode=NO_LEAVE_BOT -set experimentId=noleave`
 
-Leave it running for a bit, then do an `autoplay stop` and then an `autoanalyze /tmp/games-autoplay.txt`:
+Leave it running for a bit, then do an `autoplay stop` and then an `autoanalyze games-noleave.txt`:
 
 ```
 Games played: 20111
@@ -63,7 +74,7 @@ The stats above show that a bot that uses leave values wins nearly 2/3 of its ga
 
 ### Player1 uses a special set of leave values, Player2 uses the default set:
 
-`autoplay -leavefile1 quackleleaves.klv2`
+`autoplay -set player1.leaveFile=quackleleaves.klv2`
 
 **Note:** The file `quackleleaves.klv2` in this case must be in your `./data/strategy/<lexicon>/` directory.
 
@@ -87,12 +98,12 @@ We don't have a simming player working yet, but I think the difference might be 
 
 ### Different bot levels
 
-`autoplay -botcode1 LEVEL4_PROBABILISTIC -botcode2 HASTY_BOT -numgames 20000`
+`autoplay -set player1.botCode=LEVEL4_PROBABILISTIC -set numGames=20000`
 
 This plays 20000 games between a Level 4 probabilistic bot and a HastyBot. "Probabilistic" bots miss more plays than HastyBot randomly; the weaker, the more plays it misses.
 
 You can see `macondo.proto` in the source for a list of the different bots.
 
-`autoplay -lexicon FRA20 -letterdistribution french -botcode1 LEVEL1_PROBABILISTIC -botcode2 HASTY_BOT`
+`autoplay '{"lexicon": "FRA20", "letterDistribution": "french", "player1": {"botCode": "LEVEL1_PROBABILISTIC"}}'`
 
 In order to specify a non-English lexicon, you must also specify the letter distribution, as in the example above.

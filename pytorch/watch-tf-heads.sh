@@ -78,21 +78,28 @@ if ! ./triton-models.sh load "$MODEL" "$VER"; then
 fi
 
 # --- match -----------------------------------------------------------------
-# Both bots search close endgames, as the training games did (QUICK_ENDGAME;
-# set it empty for static endgames).
-QUICK_ENDGAME=${QUICK_ENDGAME-"-quickendgame 2 -quickendgamemargin 60 -quickendgamecap 250"}
+# Both bots search close endgames, as the training games did (QUICK_ENDGAME
+# plies, margin 60; 0 or empty for static endgames).
+QUICK_ENDGAME=${QUICK_ENDGAME-2}
+qe=""
+[ -n "$QUICK_ENDGAME" ] && [ "$QUICK_ENDGAME" != 0 ] && qe=", \"quickEndgamePlies\": $QUICK_ENDGAME, \"quickEndgameMargin\": 60, \"quickEndgameCapMs\": 250"
+SETTINGS=$(cat <<EOF
+{"lexicon": "${LEXICON:-NWL23}", "numGames": 100000, "gamePairs": true, "threads": 12, "block": true,
+ "player1": {"botCode": "FAST_ML_BOT"$qe},
+ "player2": {"botCode": "HASTY_BOT"$qe}}
+EOF
+)
 cd "$REPO"
 log "starting paired match: FAST_ML_BOT($MODEL v$VER) vs HASTY_BOT, ${LEXICON:-NWL23}, 100k pairs, 12 threads"
 setsid nohup env MACONDO_TRITON_USE_TRITON=true MACONDO_TRITON_URL=localhost:8101 \
     MACONDO_TRITON_MODEL_NAME=$MODEL MACONDO_TRITON_MODEL_VERSION=$VER \
-    ./bin/shell autoplay -botcode1 FAST_ML_BOT -botcode2 HASTY_BOT -lexicon ${LEXICON:-NWL23} $QUICK_ENDGAME -numgames 100000 \
-    -gamepairs true -threads 12 -block true -experimentid $EXP \
+    ./bin/shell autoplay "$SETTINGS" -set experimentId=$EXP \
     > $EXP.log 2>&1 < /dev/null &
 sleep 90
-if pgrep -f "bin/shell autoplay.*experimentid $EXP" >/dev/null; then
+if pgrep -f "[e]xperimentId=$EXP" >/dev/null; then
     log "match running: $(( $(wc -l < games-$EXP.txt) - 1 )) games after 90 s; log $EXP.log"
     # Free the card when the match is over: unload the model again.
-    setsid nohup bash -c "while pgrep -f '[a]utoplay.*experimentid $EXP' >/dev/null; do sleep 60; done; \
+    setsid nohup bash -c "while pgrep -f '[e]xperimentId=$EXP' >/dev/null; do sleep 60; done; \
         cd '$REPO/pytorch' && ./triton-models.sh unload '$MODEL' >> watch-unload.log 2>&1" > /dev/null 2>&1 < /dev/null &
 else
     log "match process died; tail of $EXP.log:"

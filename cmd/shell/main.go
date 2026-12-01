@@ -107,8 +107,7 @@ func main() {
 		}
 	}()
 
-	argsLine := strings.Join(args, " ")
-	argsLineTrimmed := strings.TrimSpace(argsLine)
+	argsLineTrimmed := shell.CommandLine(args)
 
 	sc := shell.NewShellController(cfg, exPath, GitVersion)
 	var cmdErr error

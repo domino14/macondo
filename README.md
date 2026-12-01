@@ -106,9 +106,9 @@ head. Training runs and matches are logged in `pytorch/RUNS.md` and
 (any alphabet: see `pytorch/features.py`), follow `pytorch/TRAINING.md`.
 
 To pick one for a whole session, set `triton-model-name` (e.g.
-`MACONDO_TRITON_MODEL_NAME=macondo-tf-selfplay`). In `autoplay`,
-`-tritonmodel1` / `-tritonmodel2` give each player its own model, so the two
-can play each other.
+`MACONDO_TRITON_MODEL_NAME=macondo-tf-selfplay`). In `autoplay`, a
+player's `tritonModel` gives it its own model, so the two can play each
+other.
 
 Each lexicon family can have its own net. The model name is a base: a game
 plays with `<base>-csw` in the Collins lexica, and `<base>-<distribution>`

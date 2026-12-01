@@ -1,16 +1,15 @@
-autoplay [config-file.json] [overrides] - run a computer vs computer experiment
+autoplay [settings.json | '<json>'] [-set <path>=<value> ...] - run a computer vs computer experiment
 
 Usage:
     autoplay my-experiment.json
-    autoplay my-experiment.json -numgames 500 -tau1 0.008
-    autoplay -botcode1 HASTY_BOT -botcode2 NO_LEAVE_BOT -numgames 100
+    autoplay my-experiment.json -set numGames=500 -set player1.inferenceTau=0.008
+    autoplay '{"numGames": 100, "player2": {"botCode": "NO_LEAVE_BOT"}}'
+    autoplay -set player2.botCode=NO_LEAVE_BOT -set numGames=100
     autoplay stop
 
-If a config file is provided, it is loaded first and any CLI flags override
-individual fields. If no config file is given, all parameters come from flags
-(defaulting to two HASTY_BOT players with default settings).
-
-Experiments are defined in a JSON config file (protojson format).
+The settings are JSON (protojson): a file, or the JSON itself in quotes
+(anything starting with a brace). With neither, every key has its default:
+two HASTY_BOT players. -set then overrides one key (below).
 When an experiment starts, three output files are created in the
 configured output directory:
 
@@ -108,54 +107,21 @@ Per-player fields (player1 / player2):
     externalEngineArgs    CUSTOM_BOT only: extra arguments, before the
                        standard ones.
 
-CLI overrides:
+Overriding keys with -set:
 
-Any config field can be overridden on the command line without editing the
-JSON file. Override flags are applied on top of the loaded config:
+Any key can be overridden without editing the JSON: -set <path>=<value>, as
+many times as needed, applied in order after the JSON is read. The path
+names the key as the JSON does, with dots between levels (snake_case also
+reads). The value is written as in JSON, except that a string or a bot code
+needs no quotes:
 
-    autoplay base.json -numgames 500
-    autoplay base.json -tau1 0.008
-    autoplay base.json -threads 16 -experimentid infer-tau008-run2
+    autoplay base.json -set numGames=500
+    autoplay base.json -set player1.inferenceTau=0.008
+    autoplay base.json -set threads=16 -set experimentId=infer-tau008-run2
+    autoplay base.json -set player2.botCode=CUSTOM_BOT \
+        -set 'player2.externalEngineArgs=["--player", "Speedy Player"]'
 
-Available override flags:
-    -experimentid ID      Override the experiment ID (and thus output filenames)
-    -outputdir PATH       Override the output directory
-    -lexicon NAME         Override the lexicon
-    -letterdistribution X Override the letter distribution
-    -numgames N           Override the number of games
-    -threads N            Override the number of parallel game threads
-    -block                Wait for all games to complete
-    -seedfile PATH        Override the seed file path
-    -genseeds             Generate seeds and save to seedFile, then exit
-    -deterministic        Load seeds from seedFile for deterministic games
-    -seed N               Master seed for the run
-    -gamepairs            Play each game twice with the bots swapping seats
-    -botcode1 CODE        Override player1 bot code
-    -botcode2 CODE        Override player2 bot code
-    -leavefile1 FILE      Override player1 leave file
-    -leavefile2 FILE      Override player2 leave file
-    -pegfile1 FILE        Override player1 pre-endgame adjustment file
-    -pegfile2 FILE        Override player2 pre-endgame adjustment file
-    -stochastic1          Player 1 uses stochastic static evaluation
-    -stochastic2          Player 2 uses stochastic static evaluation
-    -minsimplies1 N       Override player1 minimum sim plies
-    -minsimplies2 N       Override player2 minimum sim plies
-    -fixedsimplies1 N     Override player1 fixed sim plies
-    -fixedsimplies2 N     Override player2 fixed sim plies
-    -tritonmodel1 NAME    Player 1's ML bot queries this Triton model (v1)
-    -tritonmodel2 NAME    Player 2's ML bot queries this Triton model (v1)
-    -simthreads1 N        Override player1 sim threads
-    -simthreads2 N        Override player2 sim threads
-    -tau1 F               Override player1 inference tau
-    -tau2 F               Override player2 inference tau
-    -egthreads1 N         Player 1's threads per endgame solve
-    -egthreads2 N         Player 2's threads per endgame solve
-    -pegthreads1 N        Player 1's threads per pre-endgame solve
-    -pegthreads2 N        Player 2's threads per pre-endgame solve
-    -extbinary1 PATH      Player 1's external engine (with -botcode1 CUSTOM_BOT)
-    -extbinary2 PATH      Player 2's external engine (with -botcode2 CUSTOM_BOT)
-    -extargs1 "ARGS"      Extra arguments for player 1's engine, split on spaces
-    -extargs2 "ARGS"      Extra arguments for player 2's engine, split on spaces
+An unknown key or bot code is an error.
 
 External engines:
 
@@ -171,28 +137,27 @@ line of stdout, one JSON object:
     {"action":"pass"}
 
 Lowercase letters in "tiles" are blanks. The engine keeps its own time; the
-turn has no deadline. Arguments are split on spaces, so a value with a space
-in it (a Quackle player name, say) needs a wrapper script:
+turn has no deadline. For example:
 
-    #!/bin/sh
-    exec quackle-evaluator --datadir=/path/to/quackle/data \
-        --player="Speedy Player" "$@"
-
-    autoplay -botcode1 SIMMING_BOT -botcode2 CUSTOM_BOT \
-        -extbinary2 ./speedy.sh -numgames 100 -threads 8 -block
+    autoplay '{"numGames": 100, "threads": 8, "block": true,
+        "player1": {"botCode": "SIMMING_BOT"},
+        "player2": {"botCode": "CUSTOM_BOT",
+                    "externalEngineBinary": "quackle-evaluator",
+                    "externalEngineArgs": ["--datadir=/path/to/quackle/data",
+                                           "--player=Speedy Player"]}}'
 
 Deterministic workflow example:
 
     # Generate seeds
-    autoplay base.json -numgames 1000 -genseeds -seedfile /tmp/seeds.txt
+    autoplay base.json -set numGames=1000 -set generateSeeds=true -set seedFile=/tmp/seeds.txt
 
     # Run on master branch with seeds
-    autoplay base.json -numgames 1000 -deterministic -seedfile /tmp/seeds.txt \
-        -experimentid master-run1
+    autoplay base.json -set numGames=1000 -set deterministic=true \
+        -set seedFile=/tmp/seeds.txt -set experimentId=master-run1
 
     # Run on feature branch with same seeds
-    autoplay base.json -numgames 1000 -deterministic -seedfile /tmp/seeds.txt \
-        -experimentid feature-run1
+    autoplay base.json -set numGames=1000 -set deterministic=true \
+        -set seedFile=/tmp/seeds.txt -set experimentId=feature-run1
 
 Game pairs:
 
@@ -214,8 +179,8 @@ seat's own draws.
 Exchanges put the tiles back at a random spot in the bag and move one tile out
 of the way, so the fixed order survives them nearly intact.
 
-    autoplay -botcode1 HASTY_BOT -botcode2 NO_LEAVE_BOT \
-        -numgames 1000 -gamepairs -seed 42 -threads 8 -block
+    autoplay '{"numGames": 1000, "gamePairs": true, "seed": 42, "threads": 8,
+        "block": true, "player2": {"botCode": "NO_LEAVE_BOT"}}'
 
 That plays 2000 games. The per-game log gains two columns: "pair", the index
 of the pair a game belongs to, and "divergent", whether the two halves of that
