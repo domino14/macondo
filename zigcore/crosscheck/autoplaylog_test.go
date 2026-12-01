@@ -279,3 +279,53 @@ func TestAutoplayFrontEnd(t *testing.T) {
 	compareRows(t, "sim bot turn", turns1, turns2)
 	compareRows(t, "sim bot game", games1, games2)
 }
+
+// TestAutoplayMixed plays a custom bot (a program that always passes)
+// against HastyBot, Macondo refereeing: with the engine at hand it plays
+// HastyBot's turns (go turn), and the games are Macondo's own, row for row.
+func TestAutoplayMixed(t *testing.T) {
+	t.Parallel()
+	macondoAutoplay.Lock()
+	defer macondoAutoplay.Unlock()
+	enginePath, err := BinaryPath()
+	if err != nil || enginePath == "" {
+		t.Skip("no engine binary")
+	}
+	passer := filepath.Join(t.TempDir(), "passer.sh")
+	if err := os.WriteFile(passer, []byte("#!/bin/sh\necho '{\"action\":\"pass\"}'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := func(engine string, p2 *pb.AutoplayPlayerConfig) (turns, games []string) {
+		t.Helper()
+		cfg := config.DefaultConfig()
+		cfg.Set(config.ConfigEngine, engine)
+		cfg.Set(config.ConfigZigEngine, enginePath)
+		dir := t.TempDir()
+		id, err := automatic.StartAutoplayFromConfig(context.Background(), cfg, &pb.AutoplayConfig{
+			Lexicon: "NWL23", NumGames: 4, Threads: 2, OutputDir: dir, Block: true, Seed: 9,
+			Player1: &pb.AutoplayPlayerConfig{BotCode: pb.BotRequest_CUSTOM_BOT, ExternalEngineBinary: passer},
+			Player2: p2,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return logRows(t, filepath.Join(dir, id+".txt")), logRows(t, filepath.Join(dir, "games-"+id+".txt"))
+	}
+	hasty := &pb.AutoplayPlayerConfig{BotCode: pb.BotRequest_HASTY_BOT}
+	goTurns, goGames := run("go", hasty)
+	zigTurns, zigGames := run("zig", hasty)
+	if len(goGames) != 4 {
+		t.Fatalf("%d games, want 4", len(goGames))
+	}
+	compareRows(t, "turn", goTurns, zigTurns)
+	compareRows(t, "game", goGames, zigGames)
+	// A player only the engine plays: the random bot, seeded, the same
+	// games twice, and not HastyBot's.
+	random := &pb.AutoplayPlayerConfig{Engine: "gen random 1 60"}
+	r1, _ := run("zig", random)
+	r2, _ := run("zig", random)
+	compareRows(t, "random turn", r1, r2)
+	if strings.Join(r1, "\n") == strings.Join(zigTurns, "\n") {
+		t.Fatal("the random bot played HastyBot's games")
+	}
+}

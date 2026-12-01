@@ -312,9 +312,12 @@ func StartAutoplayFromConfig(ctx context.Context, appCfg *config.Config, expCfg 
 				logfile, lexicon, letterDist, players, specs, detConfig, opening, int(expCfg.EndgameHashMb))
 		}
 	}
+	// Against a custom bot Macondo referees and the engine plays the other
+	// side; an engine spec needs the engine.
+	custom := lo.SomeBy(players, func(p AutomaticRunnerPlayer) bool { return p.BotCode == pb.BotRequest_CUSTOM_BOT })
 	for i, p := range players {
-		if p.EngineSpec != "" {
-			return experimentID, fmt.Errorf("player%d: an engine spec is played by the engine, with another player it plays", i+1)
+		if p.EngineSpec != "" && (enginePath == "" || !custom) {
+			return experimentID, fmt.Errorf("player%d: an engine spec is played by the engine, with another player it plays or a custom bot", i+1)
 		}
 	}
 	if enginePath != "" {
@@ -392,6 +395,7 @@ func StartCompVCompStaticGames(ctx context.Context, cfg *config.Config,
 				config: cfg, lexicon: lexicon, letterDistribution: letterDistribution,
 				gamePairs: gamePairs, opening: opening,
 				threads: threads}
+			defer r.Close()
 			err := r.Init(players)
 			if err != nil {
 				log.Err(err).Msg("error initializing runner")

@@ -317,6 +317,14 @@ sends one command and writes the lines to its logs):
   shallow saves), has no time limit (its depth bounds it), and each solve
   starts from an empty table of 2^18 entries. A searching bot with the
   endgame solves it instead.
+- `go turn <1|2> [seed <s>] [turn <n>]` plays one turn of autoplayer 1
+  or 2 on the position, for a game another program referees (Macondo,
+  against a custom bot): its move as its turn in `autoplay` would be
+  chosen (its quick endgames and equity values; a searching bot sees its
+  own rack and the last move), its rolls and searches seeded by `seed`
+  and the turn number `turn`. The position gives both racks, as the
+  referee knows them, and the last move. It answers `bestmove <move>`
+  before taking the next command.
 - `autoplay games <n> seed <s> log [pairs] [threads <t>] [gamehash <mb>]
   [openings <mean> <temperature> <topn> <uniform>]` plays n games on
   the position's layout and lexicon, in the background on `threads`

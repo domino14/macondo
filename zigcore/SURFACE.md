@@ -196,7 +196,7 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | `botCode`: NO_LEAVE_BOT | port | `autoplayer ... gen noleave`: no leave values or pre-endgame table. |
 | `botCode`: RANDOM_BOT_WITH_TEMPERATURE | port | `autoplayer ... gen random 1 60`: the openings' softmax while more than 60 tiles are in the bag, seeded (Macondo's draws can't be replayed). |
 | `botCode`: FAST_ML_BOT, SIMMING_WITH_ML_EVAL_BOT; `tritonModel` | port | ML (step 16); until then the engine's candidates go to Triton from Go. |
-| `botCode`: CUSTOM_BOT; `externalEngineBinary`, `externalEngineArgs` | Go | The mixed path above. |
+| `botCode`: CUSTOM_BOT; `externalEngineBinary`, `externalEngineArgs` | Go | The mixed path above: Macondo referees, and the engine plays the other side's turns (`go turn`). |
 | `minSimPlies`, `fixedSimPlies`, `simPlays`, `simStopCap`, `simPlayCap`, `noSimEndgameLeaves`, `inferenceBudget` | engine | |
 | `quickEndgamePlies`, `quickEndgameMargin` | engine | |
 | `quickEndgameNoPrune` | drop | Quick endgames never prune: making the pruned word graph costs more than a 2-ply search saves (half the time without it). The engine's `quickprune` goes too. |

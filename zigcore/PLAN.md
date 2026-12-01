@@ -310,9 +310,8 @@ area, and each `drop` row with it. A release waits for every such row.
         replays exactly on any number of workers. Bots that don't solve
         endgames may play close ones with a quick search; random openings
         are sampled as Go's autoplay samples them, with Go's random
-        numbers. ML bots wait for step 16;
-        until then, per turn, the engine's best candidates go to Triton
-        from Go.
+        numbers. ML bots come with step 16. A custom bot's games Go
+        referees, the engine playing the other side's turns (`go turn`).
       - **Filtering bots.** `go gen` options for Macondo's filter: plays in
         order of equity, the first to pass taken (a pass if none does);
         a common-word word graph (ECWL, CGL; optionally any two-letter word

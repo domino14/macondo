@@ -131,6 +131,17 @@ func (g *Game) placementNotation(evt *pb.GameEvent) string {
 	return sb.String()
 }
 
+// RefereeCGP is the position as the referee of a game sees it: both racks as
+// they are, and the opponent's move that led to it (lm), for an engine that
+// plays one side's turn as its own autoplay would.
+func (g *Game) RefereeCGP() string {
+	cgp := g.ToCGP(false)
+	if lm := g.lastMoveCGP(); lm != "" {
+		cgp += " lm " + lm + ";"
+	}
+	return cgp
+}
+
 // lastMoveCGP is the opponent's move that led to the position, in CGP's lm
 // notation with its score (the move's alone, without a challenge bonus), as
 // the player on turn saw it: an exchange by its number of tiles. Empty if the

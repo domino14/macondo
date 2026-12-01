@@ -738,6 +738,63 @@ pub const Engine = struct {
         self.startSearch(&run.bg, AutoplayRun.runBg);
     }
 
+    /// `go turn <1|2> [seed <s>] [turn <n>]`: autoplayer 1's or 2's move
+    /// for the player to move, as its turn in the engine's autoplay plays
+    /// it (its quick endgames, its own equity values; a searching bot sees
+    /// only its own rack and the last move), for a game another program
+    /// referees. Its rolls and searches are seeded by `seed` and the turn
+    /// number `turn`. Writes `bestmove <move>` before taking the next
+    /// command.
+    fn goTurn(self: *Engine, p: *const Position, params: *Params, out: *Writer) Error!void {
+        const which = (try params.int(u2, 1, 2)) orelse return fail(out, "bad-go", "player");
+        var seed: u64 = 1;
+        var turn: u32 = 0;
+        while (params.it.next()) |key| {
+            if (std.mem.eql(u8, key, "seed")) {
+                seed = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "turn")) {
+                turn = try params.int(u32, 0, 10_000) orelse return fail(out, "bad-go", key);
+            } else return fail(out, "bad-go", key);
+        }
+        if (p.racks[0].num_tiles == 0) return fail(out, "bad-position", "no-rack");
+        const ap = &self.autoplayers[which - 1];
+        var player = ap.player;
+        switch (player) {
+            .filter => |*f| {
+                f.game_lexicon = p.lexicon.kwg;
+                f.anagrams = p.lexicon.kwg.alpha;
+            },
+            else => {},
+        }
+        const values = self.playerValues(p, &ap.values) catch |err| return switch (err) {
+            error.OutOfMemory => error.OutOfMemory,
+            else => |e| self.dataError(e, out),
+        };
+        var runner: autoplay_mod.Runner = try .init(self.gpa, p, .{ player, player });
+        defer runner.deinit();
+        runner.quick[0] = ap.quick;
+        runner.values[0] = values;
+        if (player == .search or ap.quick != null) {
+            const win_table = self.store.winTable(self.options.data_path) catch |err| return self.dataError(err, out);
+            try self.ensureZobrist(p.board.dim);
+            runner.setSearch(.{ .io = self.io, .win_table = win_table, .zobrist = &self.zobrist.? }, default_game_hash_mb << 20);
+        }
+        const game_seed = game_mod.deriveSeed(seed, turn);
+        var g = game_mod.Game.fromPosition(p, game_seed) catch return fail(out, "bad-position", "tiles");
+        g.turn = turn;
+        if (!g.playing) return fail(out, "bad-position", "game-over");
+        try self.provenance(p, out);
+        runner.install(&g, 0);
+        var prng: std.Random.DefaultPrng = .init(std.mem.readInt(u64, game_seed[0..8], .little));
+        const c = runner.chooseMove(&g, 0, p.last_move, null, prng.random(), autoplay_mod.turnSeed(game_seed, turn)) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return fail(out, "turn-failed", @errorName(err)),
+        };
+        try out.writeAll("bestmove ");
+        try c.move.formatOn(&p.board, p.dist, out);
+        try out.writeAll("\n");
+    }
+
     /// An autoplayer's own equity values (ValueFiles) for a run on `p`, or
     /// null for the position's.
     fn playerValues(self: *Engine, p: *const Position, files: *const ValueFiles) data.Error!?autoplay_mod.Values {
@@ -764,10 +821,11 @@ pub const Engine = struct {
         if (params.it.peek()) |first| {
             if (specParam(first) == null) mode = params.it.next().?;
         }
-        const Mode = enum { gen, sim, infer, endgame, peg, auto };
+        const Mode = enum { gen, sim, infer, endgame, peg, auto, turn };
         const m = std.meta.stringToEnum(Mode, mode) orelse return fail(out, "unsupported-mode", mode);
         const p = &(self.position orelse return fail(out, "no-position", ""));
         switch (m) {
+            .turn => return self.goTurn(p, &params, out),
             .gen => return self.goGen(p, &params, out),
             .sim => return self.goSim(p, &params, out),
             .infer => return self.goInfer(p, &params, out),
@@ -3799,6 +3857,32 @@ test "autoplay: each game's endgame table, a setting of the run" {
     try t.send("autoplay games 2 seed 1 log gamehash 512");
     t.engine.waitSearch();
     try testing.expect(std.mem.endsWith(u8, t.out.written(), "autoplayok games 2\n"));
+}
+
+test "go turn: an autoplayer's move in a game another program referees" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("position cgp 15/15/15/15/15/15/15/4AGHA7/15/15/15/15/15/15/15 ADEEISV/ABELOWX 0/16 0 lex NWL23; lm 8E.AGHA 16;");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    t.out.clearRetainingCapacity();
+    // HastyBot: the best move by static equity, ties to the lower row.
+    try t.send("autoplayer 1 H gen");
+    try t.send("go turn 1 seed 5 turn 1");
+    // A filtering bot and the random bot roll from the seed and the turn:
+    // the same move twice.
+    try t.send("autoplayer 2 R gen random 30 0");
+    try t.send("go turn 2 seed 5 turn 1");
+    try t.send("go turn 2 seed 5 turn 1");
+    try t.send("go turn 3");
+    try t.send("go turn 1 seed x");
+    var lines = t.lines();
+    try testing.expectEqualStrings("bestmove 7G.ADVISEE", TestEngine.nextLine(&lines));
+    const a = TestEngine.nextLine(&lines);
+    try testing.expect(std.mem.startsWith(u8, a, "bestmove "));
+    try testing.expectEqualStrings(a, TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-go player", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-go seed", TestEngine.nextLine(&lines));
 }
 
 test "position with moves; through tiles written in parentheses" {

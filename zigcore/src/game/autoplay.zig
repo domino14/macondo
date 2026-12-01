@@ -221,55 +221,12 @@ pub const Runner = struct {
                 const r = try self.sampleOpening(&g, self.openings.?, &opening_rng);
                 chosen = r.m;
                 eq = r.eq;
-            } else if (try self.quickMove(bot, &g, last)) |m| {
-                chosen = m.move;
-                eq = m.equity;
-            } else switch (self.players[bot]) {
-                .static => {
-                    const ex = g.exchangeRules();
-                    self.gen.max_can_exchange = ex.max;
-                    const ctx = g.equityContext();
-                    var r = rack;
-                    const best = try self.gen.genBest(&r, ex.allowed, &ctx);
-                    chosen = best.move;
-                    eq = best.equity;
-                },
-                .filter => |*f| {
-                    try rankedForTurn(self.gpa, &g, self.gen, &self.ranked);
-                    var random = prngs[seat].random();
-                    const pick = try filter_mod.choose(f, &g.pos.board, g.pos.dist, self.ranked.items, .fromRandom(&random), null, &self.weights, self.gpa);
-                    if (pick) |i| {
-                        chosen = self.ranked.items[i].m;
-                        eq = self.ranked.items[i].eq;
-                    } else chosen = .pass();
-                },
-                .random => |r| {
-                    if (bag > r.bag) {
-                        try rankedForTurn(self.gpa, &g, self.gen, &self.ranked);
-                        const all = self.ranked.items;
-                        var random = prngs[seat].random();
-                        const pick = try self.softmaxPick(all[0..@min(r.top_n, all.len)], r.temperature, random.float(f64));
-                        chosen = pick.m;
-                        eq = pick.eq;
-                    } else {
-                        const ex = g.exchangeRules();
-                        self.gen.max_can_exchange = ex.max;
-                        const ctx = g.equityContext();
-                        var rk = rack;
-                        const best = try self.gen.genBest(&rk, ex.allowed, &ctx);
-                        chosen = best.move;
-                        eq = best.equity;
-                    }
-                },
-                .search => |*o| {
-                    const shared = self.shared orelse return error.NoSearchSetUp;
-                    const view = viewFor(&g, last);
-                    const truth: ?[]const tiles.MachineLetter = if (kept[1 - seat]) |*k| k.slice() else null;
-                    const c = try elite.turn(self.gpa, shared, &self.state.?, &view, turnSeed(seed, g.turn), g.turn, o.*, truth);
-                    chosen = c.move;
-                    eq = c.equity;
-                    read = c.read;
-                },
+            } else {
+                const truth: ?[]const tiles.MachineLetter = if (kept[1 - seat]) |*k| k.slice() else null;
+                const c = try self.chooseMove(&g, bot, last, truth, prngs[seat].random(), turnSeed(seed, g.turn));
+                chosen = c.move;
+                eq = c.equity;
+                read = c.read;
             }
             last = seen(&chosen);
             kept[seat] = if (chosen.kind == .pass) null else .of(chosen.leave(&rack));
@@ -294,8 +251,55 @@ pub const Runner = struct {
         return end;
     }
 
+    /// A bot's choice for one turn.
+    pub const Choice = struct { move: Move, equity: f64, read: ?elite.Read = null };
+
+    /// `bot`'s move in `g` (its seat on turn, its equity values installed):
+    /// its quick endgame if it plays one, else its own choice. `last` is
+    /// the opponent's last move as the bot saw it, `truth` what they kept
+    /// on it (a read's grade, an oracle's deal), `random` the seat's rolls
+    /// and `search_seed` its searches' seed.
+    pub fn chooseMove(self: *Runner, g: *Game, bot: u1, last: ?position.LastMove, truth: ?[]const tiles.MachineLetter, random: std.Random, search_seed: [32]u8) !Choice {
+        if (try self.quickMove(bot, g, last)) |m| return .{ .move = m.move, .equity = m.equity };
+        const rack = g.pos.racks[g.on_turn];
+        switch (self.players[bot]) {
+            .static => return self.staticBest(g, rack),
+            .filter => |*f| {
+                try rankedForTurn(self.gpa, g, self.gen, &self.ranked);
+                var rnd = random;
+                const pick = try filter_mod.choose(f, &g.pos.board, g.pos.dist, self.ranked.items, .fromRandom(&rnd), null, &self.weights, self.gpa);
+                if (pick) |i| return .{ .move = self.ranked.items[i].m, .equity = self.ranked.items[i].eq };
+                return .{ .move = .pass(), .equity = 0 };
+            },
+            .random => |r| {
+                if (g.tilesInBag() <= r.bag) return self.staticBest(g, rack);
+                try rankedForTurn(self.gpa, g, self.gen, &self.ranked);
+                const all = self.ranked.items;
+                var rnd = random;
+                const pick = try self.softmaxPick(all[0..@min(r.top_n, all.len)], r.temperature, rnd.float(f64));
+                return .{ .move = pick.m, .equity = pick.eq };
+            },
+            .search => |*o| {
+                const shared = self.shared orelse return error.NoSearchSetUp;
+                const view = viewFor(g, last);
+                const c = try elite.turn(self.gpa, shared, &self.state.?, &view, search_seed, g.turn, o.*, truth);
+                return .{ .move = c.move, .equity = c.equity, .read = c.read };
+            },
+        }
+    }
+
+    /// The best move by static equity.
+    fn staticBest(self: *Runner, g: *const Game, rack: tiles.Rack) !Choice {
+        const ex = g.exchangeRules();
+        self.gen.max_can_exchange = ex.max;
+        const ctx = g.equityContext();
+        var r = rack;
+        const best = try self.gen.genBest(&r, ex.allowed, &ctx);
+        return .{ .move = best.move, .equity = best.equity };
+    }
+
     /// Values `bot`'s moves with its own equity values, or the position's.
-    fn install(self: *Runner, g: *Game, bot: u1) void {
+    pub fn install(self: *Runner, g: *Game, bot: u1) void {
         const v: Values = self.values[bot] orelse .{ .leaves = self.base.leaves, .peg = self.base.peg, .rit = self.base.rit };
         g.pos.leaves = v.leaves;
         g.pos.peg = v.peg;
