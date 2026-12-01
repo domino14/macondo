@@ -95,6 +95,7 @@ own parameters, by mode:
 
 | Mode | Parameter | Default | Meaning |
 | --- | --- | --- | --- |
+| all | `leavefile <file>`, `pegfile <file>`, `noleave` | the CGP's | The search's own leave values and pre-endgame table, as an autoplayer takes them; a `go` naming none has the CGP's |
 | gen | `top <n>` | 1 | |
 | gen | `filter <base> <long> <parallel>` | | A filtering bot's findability chances (below) |
 | gen | `commonwords <lexicon>` | | A filtering bot's common-word list (`ECWL`, `CGL`) |
