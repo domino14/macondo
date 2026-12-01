@@ -119,7 +119,8 @@ checklist) and `zigcore/SIU.md` (the engine's protocol, SIU; the spec is
 
 Commands (from `zigcore/`): `zig build` (engine binary at
 `zig-out/bin/macondo-zig`), `zig build test` (unit tests),
-`zig fmt --check .`, and from the repo root `go test ./zigcore/crosscheck/`
+`zig fmt --check .`, `zig build lint` (assignments whose aggregate reads
+what it has already written, e.g. a swap `x = .{ x[1], x[0] }`), and from the repo root `go test ./zigcore/crosscheck/`
 (cross-checks; they skip if the binary isn't built, and use
 `MACONDO_ZIG_ENGINE` if set). Speed: write positions with
 `go test ./zigcore/crosscheck/ -run TestWritePositions -crosscheck.positions

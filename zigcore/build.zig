@@ -89,4 +89,20 @@ pub fn build(b: *std.Build) void {
     run_exe_tests.setCwd(b.path("."));
     test_step.dependOn(&run_core_tests.step);
     test_step.dependOn(&run_exe_tests.step);
+
+    // Assignments whose aggregate reads what it has already written
+    // (tools/aliaslint.zig), and the checker's own tests.
+    const lint_mod = b.createModule(.{
+        .root_source_file = b.path("tools/aliaslint.zig"),
+        .target = b.graph.host,
+    });
+    const lint = b.addExecutable(.{ .name = "aliaslint", .root_module = lint_mod });
+    const run_lint = b.addRunArtifact(lint);
+    run_lint.setCwd(b.path("."));
+    run_lint.addArgs(&.{ "src", "tools" });
+    const lint_step = b.step("lint", "Find aggregates that read what they overwrite");
+    lint_step.dependOn(&run_lint.step);
+    const lint_tests = b.addRunArtifact(b.addTest(.{ .root_module = lint_mod, .filters = test_filters }));
+    lint_step.dependOn(&lint_tests.step);
+    test_step.dependOn(&lint_tests.step);
 }

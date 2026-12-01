@@ -60,6 +60,10 @@ jobs:
       - name: Check formatting
         run: zig fmt --check .
 
+      # Aggregates that read what they have already written (built in place).
+      - name: Lint
+        run: zig build lint
+
       - name: Unit tests
         run: zig build test --summary all -Ddata-path=/opt/data
 
