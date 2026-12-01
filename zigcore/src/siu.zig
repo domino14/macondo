@@ -628,6 +628,8 @@ pub const Engine = struct {
                 o.infer_budget = try params.int(u32, 0, 1_000_000) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
             } else if (try readOption(params, key, &o.read)) |ok| {
                 if (!ok) return failNull(elite.Options, out, "bad-autoplayer", key);
+            } else if (std.mem.eql(u8, key, "oracle")) {
+                o.oracle = true;
             } else return failNull(elite.Options, out, "bad-autoplayer", key);
         }
         return o;
@@ -702,7 +704,10 @@ pub const Engine = struct {
                     f.game_lexicon = p.lexicon.kwg;
                     f.anagrams = p.lexicon.kwg.alpha;
                 },
-                .search => searching = true,
+                .search => |o| {
+                    searching = true;
+                    if (o.infer_budget > 0) run.log_reads = true;
+                },
             }
             run.players[i] = pl;
             run.quick[i] = self.autoplayers[i].quick;
@@ -2130,6 +2135,8 @@ const AutoplayRun = struct {
     quick: [2]?elite.QuickEndgame = .{ null, null },
     values: [2]?autoplay_mod.Values = .{ null, null },
     openings: ?autoplay_mod.Openings = null,
+    /// A bot reads: each row has Macondo's read columns.
+    log_reads: bool = false,
     /// The next game, or pair, to play.
     next: std.atomic.Value(u64) = .init(0),
     played: std.atomic.Value(u64) = .init(0),
@@ -2257,11 +2264,27 @@ const AutoplayRun = struct {
             try w.print(",{d},{d},{d},", .{ t.move.score, t.score, tiles_played });
             try writeRackLetters(t.move.leave(&t.rack), ld, w);
             try w.print(",{d:.3},{d},{d}", .{ t.equity, t.bag, t.opp_score });
+            if (self.run.log_reads) try writeReadColumns(t, ld, w);
             if (t.opening_plies) |k| try w.print(",{d}", .{k});
             try w.writeByte('\n');
         }
     };
 };
+
+/// Macondo's read columns (automatic.InferenceLogColumns): `inferCount,
+/// trueLeave,truePost,truePrior,liftBits,trueRank,inferLeaves,trueMeasured`,
+/// the read's leaves and its grade on the leave the opponent kept; empty
+/// for a turn without a read, all but the count for one without a grade.
+fn writeReadColumns(t: autoplay_mod.Turn, ld: *const tiles.LetterDistribution, w: *Writer) Writer.Error!void {
+    const r = t.read orelse return w.writeAll(",,,,,,,,");
+    try w.print(",{d}", .{r.leaves});
+    const g = r.grade orelse return w.writeAll(",,,,,,,");
+    try w.writeByte(',');
+    for (r.truthSlice()) |ml| try w.writeAll(ld.letter(ml, false));
+    try w.print(",{d},{d},", .{ g.posterior, g.prior });
+    if (std.math.isNan(g.lift_bits)) try w.writeAll("NaN") else try w.print("{d:.4}", .{g.lift_bits});
+    try w.print(",{d},{d},{s}", .{ g.rank, r.leaves, if (g.measured) "true" else "false" });
+}
 
 /// A seeded game's ID, as Macondo's SetUidFromSeed: `seed:` and the seed
 /// in unpadded URL-safe base64.
@@ -3707,6 +3730,53 @@ test "autoplay log: the random bot, seeded, its softmax while the bag is full" {
     var lines = t.lines();
     try testing.expectEqualStrings("info string error bad-autoplayer random", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-autoplayer random", TestEngine.nextLine(&lines));
+}
+
+test "autoplay log: a bot's reads graded on the leave kept, and an oracle" {
+    var rows: [2]std.ArrayList([]const u8) = .{ .empty, .empty };
+    defer for (&rows) |*r| {
+        for (r.items) |l| testing.allocator.free(l);
+        r.deinit(testing.allocator);
+    };
+    const reader = "autoplayer 1 A auto sim 1 endgame 0 peg 0 depth 1 candidates 3 cap 8 bestcap 16 leaves 0 inferbudget 8 inferiterations 20";
+    const reads = [_][]const u8{ reader, "autoplayer 2 B gen" };
+    try testing.expectEqual(@as(usize, 2), try autoplayRows(&reads, 2, 1, &rows[0]));
+    var graded: usize = 0;
+    for (rows[0].items) |l| {
+        if (!std.mem.startsWith(u8, l, "logturn ")) continue;
+        var fields: [32][]const u8 = undefined;
+        var n: usize = 0;
+        var it = std.mem.splitScalar(u8, l["logturn ".len..], ',');
+        while (it.next()) |f| : (n += 1) fields[n] = f;
+        // Macondo's 12 columns and the 8 read columns, on every row.
+        try testing.expectEqual(@as(usize, 20), n);
+        if (std.mem.eql(u8, fields[0], "p2")) {
+            for (fields[12..20]) |f| try testing.expectEqualStrings("", f);
+        } else if (fields[13].len > 0) {
+            // The leave kept, its share of the read, its prior, the rank,
+            // the read's leaves.
+            graded += 1;
+            const count = try std.fmt.parseInt(usize, fields[12], 10);
+            try testing.expect(count > 0);
+            try testing.expectEqualStrings(fields[12], fields[18]);
+            const post = try std.fmt.parseFloat(f64, fields[14]);
+            const prior = try std.fmt.parseFloat(f64, fields[15]);
+            try testing.expect(post >= 0 and post <= 1 and prior > 0 and prior <= 1);
+            const rank = try std.fmt.parseInt(usize, fields[17], 10);
+            try testing.expect((post > 0) == (rank > 0));
+            try testing.expect(std.mem.eql(u8, fields[19], "true") or std.mem.eql(u8, fields[19], "false"));
+        }
+    }
+    try testing.expect(graded > 0);
+
+    // The oracle deals what the opponent kept: other games.
+    const oracle = [_][]const u8{ reader ++ " oracle", "autoplayer 2 B gen" };
+    _ = try autoplayRows(&oracle, 2, 1, &rows[1]);
+    var same = rows[0].items.len == rows[1].items.len;
+    if (same) for (rows[0].items, rows[1].items) |a, b| {
+        if (!std.mem.eql(u8, a, b)) same = false;
+    };
+    try testing.expect(!same);
 }
 
 test "position with moves; through tiles written in parentheses" {

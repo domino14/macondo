@@ -37,6 +37,10 @@ func TestEngineBotSpec(t *testing.T) {
 			InferenceSimIters: 120}, "auto sim 1 endgame 1 peg 1 inferbudget 200 infertau 0.05 infertaucap 0.25 inferiterations 120", true},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_INFER_BOT_NO_EG, InferenceTauCap: -1},
 			"auto sim 1 endgame 0 peg 0 inferbudget 200 infertaucap 0", true},
+		// An oracle: the sim deals the opponent's true leave; nothing for a
+		// bot that doesn't sim.
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT, OracleInference: true}, "auto sim 1 endgame 1 peg 1 oracle", true},
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_BOT, OracleInference: true}, "gen", true},
 		// Read settings for a bot that doesn't read change nothing.
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT, InferenceTau: 0.05}, "auto sim 1 endgame 1 peg 1", true},
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_HASTY_PLUS_ENDGAME_BOT}, "auto sim 0 endgame 1 peg 1", true},

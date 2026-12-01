@@ -93,6 +93,24 @@ pub const Options = struct {
     read: infer_mod.Options = .{},
     /// Sims search the endgames their rollouts reach.
     leaves: bool = true,
+    /// The sim deals the opponent the leave they really kept (the turn's
+    /// `truth`) rather than reading it: the most a read could give
+    /// (Macondo's OracleInference).
+    oracle: bool = false,
+};
+
+/// The read a turn's sim made: how many leaves it weighed, and its grade
+/// on the leave the opponent really kept, when that was given.
+pub const Read = struct {
+    leaves: usize,
+    grade: ?infer_mod.Grade = null,
+    /// The leave graded, sorted.
+    truth: [rack_tile_limit]tiles.MachineLetter = undefined,
+    truth_len: u8 = 0,
+
+    pub fn truthSlice(r: *const Read) []const tiles.MachineLetter {
+        return r.truth[0..r.truth_len];
+    }
 };
 
 /// What a game's turns share: its own endgame table (both bots' searches,
@@ -137,21 +155,25 @@ pub const Choice = struct {
     /// Its static equity (the log's).
     equity: f64,
     phase: Phase,
+    /// The sim's read, if it made one.
+    read: ?Read = null,
 };
 
 /// The bot's move for player 0 of `p`, whose rack (player 1's) it doesn't
 /// know beyond the tiles given on it. `seed` and `turn` seed the sim and
-/// the read.
-pub fn turn(gpa: Allocator, shared: Shared, state: *State, p: *const Position, seed: [32]u8, turn_no: u64, o: Options) !Choice {
+/// the read. `truth`, the leave the opponent kept on their last move
+/// (sorted), grades the read, and is what an oracle deals.
+pub fn turn(gpa: Allocator, shared: Shared, state: *State, p: *const Position, seed: [32]u8, turn_no: u64, o: Options, truth: ?[]const tiles.MachineLetter) !Choice {
     const pl = plan(p, o.searches);
+    var read: ?Read = null;
     const m: ?Move = switch (pl.phase) {
         .static => null,
         .endgame => try solveEndgame(gpa, shared, state, p, pl.plies),
         .peg => try solvePeg(gpa, shared, state, p, pl.plies),
-        .sim => try simulate(gpa, shared, state, p, seed, turn_no, pl.plies, o),
+        .sim => try simulate(gpa, shared, state, p, seed, turn_no, pl.plies, o, truth, &read),
     };
     const chosen = m orelse try staticBest(gpa, p);
-    return .{ .move = chosen, .equity = staticEquity(p, &chosen), .phase = if (m == null) .static else pl.phase };
+    return .{ .move = chosen, .equity = staticEquity(p, &chosen), .phase = if (m == null) .static else pl.phase, .read = read };
 }
 
 fn staticBest(gpa: Allocator, p: *const Position) Allocator.Error!Move {
@@ -220,7 +242,7 @@ pub fn quickEndgame(gpa: Allocator, shared: Shared, state: *State, p: *const Pos
 
 /// The best-arm sim of the best `o.candidates` moves (goSim's), the
 /// opponent's racks dealt from an inference read when there is one.
-fn simulate(gpa: Allocator, shared: Shared, state: *State, p: *const Position, seed: [32]u8, turn_no: u64, plies: u32, o: Options) !?Move {
+fn simulate(gpa: Allocator, shared: Shared, state: *State, p: *const Position, seed: [32]u8, turn_no: u64, plies: u32, o: Options, truth: ?[]const tiles.MachineLetter, read_out: *?Read) !?Move {
     const ranked = try ranked_mod.rankedMoves(gpa, p, o.candidates);
     defer gpa.free(ranked);
     const n = @min(o.candidates, ranked.len);
@@ -236,7 +258,8 @@ fn simulate(gpa: Allocator, shared: Shared, state: *State, p: *const Position, s
     const sim = try sim_mod.Sim.create(gpa, g, seed, turn_no, moves, plies, shared.win_table, 1);
     defer sim.destroy();
     var known: [rack_tile_limit]tiles.MachineLetter = undefined;
-    sim.setKnownOpp(known[0..p.racks[1].tiles(&known)]);
+    const oracle = if (o.oracle) truth else null;
+    sim.setKnownOpp(oracle orelse known[0..p.racks[1].tiles(&known)]);
     if (o.leaves and sim.leavesApply()) {
         sim.setEndgameLeaves(.{ .tt = try state.sizedTable(), .zobrist = shared.zobrist });
     }
@@ -252,7 +275,17 @@ fn simulate(gpa: Allocator, shared: Shared, state: *State, p: *const Position, s
             error.OutOfMemory => return error.OutOfMemory,
             else => null,
         };
-        if (read) |*r| try sim.setPosterior(r.leaves);
+        if (read) |*r| {
+            read_out.* = .{ .leaves = r.leaves.len };
+            if (truth) |t| if (t.len == r.rack_length) {
+                const rd = &read_out.*.?;
+                rd.grade = r.grade(t);
+                @memcpy(rd.truth[0..t.len], t);
+                rd.truth_len = @intCast(t.len);
+            };
+            // An oracle knows the leave: the read is only graded.
+            if (oracle == null) try sim.setPosterior(r.leaves);
+        }
     }
     _ = try sim.runBai(shared.io, .{
         .delta = sim_mod.stopDelta(o.stop) orelse return error.BadStopCondition,
@@ -348,7 +381,7 @@ test "an endgame turn plays the solver's first move" {
     const shared: Shared = .{ .io = testing.io, .win_table = win_table, .zobrist = &z };
     var state: State = .init(gpa, 0);
     defer state.deinit();
-    const c = try turn(gpa, shared, &state, &p, @splat(1), 0, .{});
+    const c = try turn(gpa, shared, &state, &p, @splat(1), 0, .{}, null);
     try testing.expectEqual(Phase.endgame, c.phase);
 
     // The solver itself, on the opponent's rack it deduces.

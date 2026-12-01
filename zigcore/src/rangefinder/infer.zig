@@ -133,6 +133,23 @@ pub const Measurement = struct {
     count: u32,
 };
 
+/// How a read did on the leave the opponent really kept (Macondo's
+/// rangefinder.LeaveScore), for autoplay's log.
+pub const Grade = struct {
+    /// The leave's share of the posterior; 0 when the read left it out.
+    posterior: f64 = 0,
+    /// Its chance from the tile counts alone.
+    prior: f64 = 0,
+    /// log2(posterior / prior): what the read added about it; NaN when
+    /// either is 0.
+    lift_bits: f64 = std.math.nan(f64),
+    /// 1 + the leaves weighed more than it (ties share a rank); 0 when the
+    /// read left it out.
+    rank: usize = 0,
+    /// Whether a mini-sim measured it.
+    measured: bool = false,
+};
+
 /// What a read says of one leave (Result.lookup).
 pub const Lookup = union(enum) {
     /// In the posterior: its index in Result.leaves.
@@ -216,6 +233,30 @@ pub const Result = struct {
         }
         if (n == 0) return 1;
         return combinatorialPrior(rest[0..n], self.pool[0..self.alpha]);
+    }
+
+    /// The read's grade on `leave` (sorted, blanks as 0), the leave the
+    /// opponent really kept.
+    pub fn grade(self: *const Result, leave: []const MachineLetter) Grade {
+        var g: Grade = .{ .prior = self.prior(leave) orelse 0 };
+        for (self.measurements) |m| {
+            if (std.mem.eql(MachineLetter, m.leave.slice(), leave)) g.measured = true;
+        }
+        var total: f64 = 0;
+        var weight: ?f64 = null;
+        for (self.leaves) |*l| {
+            total += l.weight;
+            if (weight == null and std.mem.eql(MachineLetter, l.slice(), leave)) weight = l.weight;
+        }
+        const w = weight orelse return g;
+        if (!(total > 0)) return g;
+        g.posterior = w / total;
+        g.rank = 1;
+        for (self.leaves) |l| {
+            if (l.weight > w) g.rank += 1;
+        }
+        if (g.posterior > 0 and g.prior > 0) g.lift_bits = @log2(g.posterior / g.prior);
+        return g;
     }
 
     /// What the read says of `leave` (sorted, blanks as 0).

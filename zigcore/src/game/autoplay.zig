@@ -69,6 +69,8 @@ pub const Turn = struct {
     bag: i32,
     /// The game's sampled opening plies, when the run samples openings.
     opening_plies: ?u32 = null,
+    /// A searching bot's read, graded on the leave the opponent kept.
+    read: ?elite.Read = null,
 };
 
 /// A finished game, by bot.
@@ -197,6 +199,9 @@ pub const Runner = struct {
         var end: End = .{ .scores = .{ 0, 0 }, .bingos = .{ 0, 0 }, .turns = .{ 0, 0 }, .first = first };
         // The last move as the player to move saw it, for a read.
         var last: ?position.LastMove = null;
+        // What each seat kept on its last move (none after a pass), sorted:
+        // the truth a read is graded on, and an oracle deals.
+        var kept: [2]?KeptLeave = .{ null, null };
         var opening_rng: gorand.Rand = undefined;
         var opening_plies: ?u32 = null;
         if (self.openings) |o| {
@@ -211,6 +216,7 @@ pub const Runner = struct {
             const bag = g.tilesInBag();
             var chosen: Move = undefined;
             var eq: f64 = 0;
+            var read: ?elite.Read = null;
             if (opening_plies != null and g.turn < opening_plies.?) {
                 const r = try self.sampleOpening(&g, self.openings.?, &opening_rng);
                 chosen = r.m;
@@ -258,12 +264,15 @@ pub const Runner = struct {
                 .search => |*o| {
                     const shared = self.shared orelse return error.NoSearchSetUp;
                     const view = viewFor(&g, last);
-                    const c = try elite.turn(self.gpa, shared, &self.state.?, &view, turnSeed(seed, g.turn), g.turn, o.*);
+                    const truth: ?[]const tiles.MachineLetter = if (kept[1 - seat]) |*k| k.slice() else null;
+                    const c = try elite.turn(self.gpa, shared, &self.state.?, &view, turnSeed(seed, g.turn), g.turn, o.*, truth);
                     chosen = c.move;
                     eq = c.equity;
+                    read = c.read;
                 },
             }
             last = seen(&chosen);
+            kept[seat] = if (chosen.kind == .pass) null else .of(chosen.leave(&rack));
             g.play(&chosen);
             if (moves) |list| try list.append(self.gpa, chosen);
             end.turns[bot] += 1;
@@ -278,6 +287,7 @@ pub const Runner = struct {
                 .opp_score = g.pos.scores[1 - seat],
                 .bag = bag,
                 .opening_plies = opening_plies,
+                .read = read,
             });
         }
         for (0..2) |s| end.scores[first ^ @as(u1, @intCast(s))] = g.pos.scores[s];
@@ -339,6 +349,25 @@ pub const Runner = struct {
         const shared = self.shared orelse return error.NoSearchSetUp;
         const m = try elite.quickEndgame(self.gpa, shared, &self.state.?, &view, q) orelse return null;
         return .{ .move = m, .equity = elite.staticEquity(&view, &m) };
+    }
+};
+
+/// A leave's tiles, sorted.
+const KeptLeave = struct {
+    tiles: [game_mod.rack_tile_limit]tiles.MachineLetter = undefined,
+    len: u8 = 0,
+
+    fn of(r: tiles.Rack) KeptLeave {
+        var k: KeptLeave = .{};
+        var buf: [tiles.max_alphabet_size * 8]tiles.MachineLetter = undefined;
+        const n = r.tiles(&buf);
+        @memcpy(k.tiles[0..n], buf[0..n]);
+        k.len = @intCast(n);
+        return k;
+    }
+
+    fn slice(k: *const KeptLeave) []const tiles.MachineLetter {
+        return k.tiles[0..k.len];
     }
 };
 

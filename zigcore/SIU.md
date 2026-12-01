@@ -292,7 +292,9 @@ sends one command and writes the lines to its logs):
   `bestcap <n>` (10000), `cycle 0|1` (1), `leaves 0|1` (1), and
   `inferbudget <n>`, an inference read of that many mini-sims first
   (default none), with `infertau`, `infertaucap` and `inferiterations`
-  as `go sim` takes them. Each game's searches run on its worker's thread, with
+  as `go sim` takes them. `oracle` deals the opponent the leave they
+  really kept, in place of the read (Macondo's oracleInference: the most
+  a read could give); a read is still made, and graded. Each game's searches run on its worker's thread, with
   the game's own endgame table (`EndgameHash` shared out among the
   workers, at least 2^24 entries each), seeded by the game's seed and the
   turn: a run plays the same games on any number of workers. No time
@@ -333,8 +335,12 @@ sends one command and writes the lines to its logs):
   `logturn <row>` per turn and `loggame <row>` per game, Macondo's autoplay
   log rows (`playerID,gameID,turn,rack,play,score,totalscore,tilesplayed,leave,equity,tilesremaining,oppscore`;
   `gameID,<p1>_score,<p2>_score,<p1>_bingos,<p2>_bingos,<p1>_turns,<p2>_turns,first`,
-  and with `pairs` the pair and whether its games diverged; with
-  `openings`, each turn's row ends with the game's K), player IDs
+  and with `pairs` the pair and whether its games diverged; when a bot
+  reads, every turn's row has Macondo's read columns,
+  `inferCount,trueLeave,truePost,truePrior,liftBits,trueRank,inferLeaves,trueMeasured`
+  (the read's leaves, and its grade on the leave the opponent kept:
+  infer.Grade), empty on a turn without a read; with `openings`, each
+  turn's row ends with the game's K), player IDs
   `p1` and `p2`, game IDs `seed:` and the seed in URL-safe base64. Then
   `autoplayok games <n>`, the games played.
 

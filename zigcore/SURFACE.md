@@ -206,11 +206,11 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | `inferenceTimeSecs` | drop | `inferenceBudget` (`-inferencebudget1/2`) bounds reads: 200 mini-sims unless set. |
 | `inferenceTau`, `inferenceTauCap`, `inferenceSimIters` | port | `autoplayer ... auto`'s `infertau`, `infertaucap` (a negative cap is `0`, none), `inferiterations`, as `go sim` takes them. |
 | `inferenceMaxEnumeratedLeaves` | drop | As `infer -maxleaves`. |
-| `oracleInference` | port | The engine knows the true leave in its own games. |
+| `oracleInference` | port | `autoplayer ... auto ... oracle`: the sim deals the leave the opponent kept (the engine knows it in its own games). |
 | `leaveFile` | port | `autoplayer ... leavefile <file>`, from the lexicon's strategy folders. |
 | `pegFile` | port | The engine already applies a lexicon's `preendgame.json` (static equity, the shadow's bounds, the leave map); it takes a table chosen per player (`autoplayer ... pegfile <file>`) or per search (`go ... pegfile <file>`), for experiments with fitted values. Quackle's table is a real gain: HastyBot with it against HastyBot without, both with quick endgames (2 plies, margin 60), NWL23, wins 50.38% ± 0.08 (95%) over 100,000 pairs, +0.6 points a game, measured before two fixes that both cost the table's player (its table applied with the bag empty, and left out of the best-play search's bound), so likely an understatement. |
 | `stochasticStaticEval` | drop | |
-| Infer columns in the turn log | port | Macondo logs each read's grade; the engine's rows stop at `oppscore`. |
+| Infer columns in the turn log | port | The engine's rows carry Macondo's read columns when a bot reads: each read graded on the leave the opponent kept. |
 | The per-key flags (`-botcode1`, `-quickendgame`, `-openingplies`, ...) | drop | JSON and `-set` only: no flag resets a JSON value or fails to turn one off. |
 | `-set <path>=<value>` | Go | One generic override, by the key's path. |
 | `engine` (a player's engine spec) | wire | Passed through; the engine's error (`bad-autoplayer ...`) comes back as is. |

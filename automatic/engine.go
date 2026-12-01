@@ -13,6 +13,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/samber/lo"
+
 	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/config"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
@@ -56,6 +58,8 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 	rest.QuickEndgamePlies, rest.QuickEndgameMargin, rest.QuickEndgameCapMs = 0, 0, 0
 	rest.QuickEndgameNoPrune = false
 	rest.LeaveFile, rest.PEGFile = "", ""
+	// An oracle is a searching bot's (its sim's); others ignore it.
+	rest.OracleInference = false
 	searching := isEngineSearcher(p.BotCode)
 	if searching {
 		rest.MinSimPlies, rest.FixedSimPlies, rest.SimPlays = 0, 0, 0
@@ -163,6 +167,9 @@ func engineSearchSpec(p AutomaticRunnerPlayer) string {
 	if p.NoSimEndgameLeaves {
 		parts = append(parts, "leaves 0")
 	}
+	if p.OracleInference && bot.HasSimming(bc) {
+		parts = append(parts, "oracle")
+	}
 	if bot.HasInfer(bc) {
 		// What a pair's reads are bounded by in Macondo's autoplay when no
 		// budget is given (rangefinder.DefaultPairedInferenceBudget).
@@ -260,6 +267,9 @@ func startEngineAutoplay(ctx context.Context, cfg *config.Config, enginePath str
 	turns := bufio.NewWriter(logfile)
 	games := bufio.NewWriter(gamelogfile)
 	theader := "playerID,gameID,turn,rack,play,score,totalscore,tilesplayed,leave,equity,tilesremaining,oppscore"
+	if lo.SomeBy(players, func(p AutomaticRunnerPlayer) bool { return bot.HasInfer(p.BotCode) }) {
+		theader += InferenceLogColumns
+	}
 	if opening.Enabled() {
 		theader += ",openingplies"
 	}
