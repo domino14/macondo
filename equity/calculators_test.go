@@ -13,6 +13,7 @@ import (
 	"github.com/domino14/macondo/cross_set"
 	"github.com/domino14/macondo/equity"
 	"github.com/domino14/macondo/gaddag"
+	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/movegen"
 	"github.com/domino14/macondo/testhelpers"
 )
@@ -161,6 +162,33 @@ func TestPreendgameTiming(t *testing.T) {
 	// This should add a penalty of -3.5 (see quackle_preendgame.json)
 
 	assert.Equal(t, plays[0].Equity(), float64(1780-3.5))
+}
+
+// With the bag empty the pre-endgame table no longer applies: the play
+// gets the endgame adjustment instead, as CombinedStaticCalculator gives
+// it. Quackle's table holds -3.5 for a two-tile play emptying a bag of
+// none.
+func TestPreendgameNotInEndgame(t *testing.T) {
+	gd, err := GaddagFromLexicon("NWL23")
+	assert.Nil(t, err)
+	alph := gd.GetAlphabet()
+	bd := board.MakeBoard(board.CrosswordGameBoard)
+	ld, err := tilemapping.EnglishLetterDistribution(DefaultConfig.WGLConfig())
+	assert.Nil(t, err)
+	pac, err := equity.NewPreEndgameAdjustmentCalculator(DefaultConfig, "NWL20", "quackle_preendgame.json")
+	assert.Nil(t, err)
+	two := move.NewScoringMoveSimple(5, "8H", "AE", "", alph)
+	assert.Equal(t, 2, two.TilesPlayed())
+
+	full := tilemapping.NewBag(ld, alph)
+	tiles := make([]tilemapping.MachineLetter, full.TilesRemaining())
+	full.Draw(full.TilesRemaining(), tiles)
+	assert.Equal(t, 0, full.TilesRemaining())
+	assert.Equal(t, 0.0, pac.Equity(two, bd, full, nil))
+
+	// One tile in the bag: the table's value for it, 1 - 2 + 7 = 6.
+	full.PutBack(tiles[:1])
+	assert.Equal(t, -2.0, pac.Equity(two, bd, full, nil))
 }
 
 func TestOpeningPlayHeuristic(t *testing.T) {

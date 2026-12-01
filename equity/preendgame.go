@@ -42,6 +42,11 @@ func (pac PreEndgameAdjustmentCalculator) Type() string {
 func (pac PreEndgameAdjustmentCalculator) Equity(play *move.Move, board *board.GameBoard,
 	bag *tilemapping.Bag, oppRack *tilemapping.Rack) float64 {
 
+	// The table is for plays made with tiles in the bag; an endgame play
+	// gets the endgame adjustment instead (as CombinedStaticCalculator).
+	if bag.TilesRemaining() == 0 {
+		return 0
+	}
 	bagPlusSeven := bag.TilesRemaining() - play.TilesPlayed() + 7
 	var preEndgameAdjustment float64
 	if bagPlusSeven < len(pac.preEndgameAdjustmentValues) {
