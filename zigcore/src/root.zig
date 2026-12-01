@@ -38,6 +38,7 @@ pub const classic = @import("montecarlo/classic.zig");
 pub const gosort = @import("gocompat/gosort.zig");
 pub const gorand = @import("gocompat/gorand.zig");
 pub const infer = @import("rangefinder/infer.zig");
+pub const read_carry = @import("rangefinder/carry.zig");
 pub const zobrist = @import("endgame/zobrist.zig");
 pub const ttable = @import("endgame/ttable.zig");
 pub const abdada = @import("endgame/abdada.zig");

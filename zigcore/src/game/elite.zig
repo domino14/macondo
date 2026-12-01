@@ -17,6 +17,7 @@ const game_mod = @import("game.zig");
 const ranked_mod = @import("ranked.zig");
 const sim_mod = @import("../montecarlo/sim.zig");
 const infer_mod = @import("../rangefinder/infer.zig");
+const carry_mod = @import("../rangefinder/carry.zig");
 const endgame = @import("../endgame/endgame.zig");
 const zobrist_mod = @import("../endgame/zobrist.zig");
 const ttable = @import("../endgame/ttable.zig");
@@ -97,6 +98,25 @@ pub const Options = struct {
     /// `truth`) rather than reading it: the most a read could give
     /// (Macondo's OracleInference).
     oracle: bool = false,
+    /// Two-turn reads (rangefinder/carry.zig): with a positive power, the
+    /// read is reweighted by the bot's read of the opponent's play before,
+    /// its likelihood raised to this power, when at least `carry_min_bag`
+    /// tiles are in the bag; and after a pass or a phony taken back, that
+    /// read is carried over. 0: off (Macondo's MACONDO_CARRY_POWER and
+    /// MACONDO_CARRY_MINBAG).
+    carry_power: f64 = 0,
+    carry_min_bag: i32 = 0,
+};
+
+/// What a turn knows besides the position: the leave the opponent kept on
+/// their last move (sorted; a read's grade, an oracle's deal), the bot's
+/// read of the opponent's play before it (its turn before), and whether
+/// the opponent's rack is as it was after that play (their last move a
+/// pass, or a phony taken back).
+pub const TurnContext = struct {
+    truth: ?[]const tiles.MachineLetter = null,
+    prev_read: ?*const infer_mod.Result = null,
+    held: bool = false,
 };
 
 /// The read a turn's sim made: how many leaves it weighed, and its grade
@@ -107,6 +127,10 @@ pub const Read = struct {
     /// The leave graded, sorted.
     truth: [rack_tile_limit]tiles.MachineLetter = undefined,
     truth_len: u8 = 0,
+    /// Carried (two-turn read): how far the carry moved the leave graded's
+    /// share of the posterior, in bits (log2 after / before); null if not
+    /// carried or not graded.
+    carry_bits: ?f64 = null,
 
     pub fn truthSlice(r: *const Read) []const tiles.MachineLetter {
         return r.truth[0..r.truth_len];
@@ -157,23 +181,39 @@ pub const Choice = struct {
     phase: Phase,
     /// The sim's read, if it made one.
     read: ?Read = null,
+    /// That read itself, for the bot's next turn's carry (when the bot
+    /// carries); the caller owns it.
+    kept: ?infer_mod.Result = null,
 };
 
 /// The bot's move for player 0 of `p`, whose rack (player 1's) it doesn't
 /// know beyond the tiles given on it. `seed` and `turn` seed the sim and
-/// the read. `truth`, the leave the opponent kept on their last move
-/// (sorted), grades the read, and is what an oracle deals.
-pub fn turn(gpa: Allocator, shared: Shared, state: *State, p: *const Position, seed: [32]u8, turn_no: u64, o: Options, truth: ?[]const tiles.MachineLetter) !Choice {
+/// the read. `ctx`: the truth a read is graded on, and a carry's earlier
+/// read.
+pub fn turn(gpa: Allocator, shared: Shared, state: *State, p: *const Position, seed: [32]u8, turn_no: u64, o: Options, ctx: TurnContext) !Choice {
     const pl = plan(p, o.searches);
     var read: ?Read = null;
+    var kept: ?infer_mod.Result = null;
+    errdefer if (kept) |*k| k.deinit(gpa);
     const m: ?Move = switch (pl.phase) {
         .static => null,
         .endgame => try solveEndgame(gpa, shared, state, p, pl.plies),
         .peg => try solvePeg(gpa, shared, state, p, pl.plies),
-        .sim => try simulate(gpa, shared, state, p, seed, turn_no, pl.plies, o, truth, &read),
+        .sim => try simulate(gpa, shared, state, p, seed, turn_no, pl.plies, o, ctx, &read, &kept),
     };
     const chosen = m orelse try staticBest(gpa, p);
-    return .{ .move = chosen, .equity = staticEquity(p, &chosen), .phase = if (m == null) .static else pl.phase, .read = read };
+    return .{ .move = chosen, .equity = staticEquity(p, &chosen), .phase = if (m == null) .static else pl.phase, .read = read, .kept = kept };
+}
+
+/// The share of the posterior `leaves` puts on `leave` (sorted).
+fn shareOf(leaves: []const infer_mod.Leave, leave: []const tiles.MachineLetter) f64 {
+    var total: f64 = 0;
+    var hit: f64 = 0;
+    for (leaves) |*l| {
+        total += l.weight;
+        if (std.mem.eql(tiles.MachineLetter, l.slice(), leave)) hit += l.weight;
+    }
+    return if (total > 0) hit / total else 0;
 }
 
 fn staticBest(gpa: Allocator, p: *const Position) Allocator.Error!Move {
@@ -242,7 +282,8 @@ pub fn quickEndgame(gpa: Allocator, shared: Shared, state: *State, p: *const Pos
 
 /// The best-arm sim of the best `o.candidates` moves (goSim's), the
 /// opponent's racks dealt from an inference read when there is one.
-fn simulate(gpa: Allocator, shared: Shared, state: *State, p: *const Position, seed: [32]u8, turn_no: u64, plies: u32, o: Options, truth: ?[]const tiles.MachineLetter, read_out: *?Read) !?Move {
+fn simulate(gpa: Allocator, shared: Shared, state: *State, p: *const Position, seed: [32]u8, turn_no: u64, plies: u32, o: Options, ctx: TurnContext, read_out: *?Read, kept: *?infer_mod.Result) !?Move {
+    const truth = ctx.truth;
     const ranked = try ranked_mod.rankedMoves(gpa, p, o.candidates);
     defer gpa.free(ranked);
     const n = @min(o.candidates, ranked.len);
@@ -267,6 +308,10 @@ fn simulate(gpa: Allocator, shared: Shared, state: *State, p: *const Position, s
     // empty bag) is simmed with random racks, as the elite bot does.
     var read: ?infer_mod.Result = null;
     defer if (read) |*r| r.deinit(gpa);
+    // A two-turn read's posterior, which the sim deals from.
+    var carried: ?[]infer_mod.Leave = null;
+    defer if (carried) |c| gpa.free(c);
+    const carrying = o.carry_power > 0 and p.tilesInBag() >= o.carry_min_bag;
     if (o.infer_budget > 0) {
         var ro = o.read;
         ro.budget = o.infer_budget;
@@ -283,9 +328,31 @@ fn simulate(gpa: Allocator, shared: Shared, state: *State, p: *const Position, s
                 @memcpy(rd.truth[0..t.len], t);
                 rd.truth_len = @intCast(t.len);
             };
+            if (carrying) if (ctx.prev_read) |prev| {
+                carried = try carry_mod.carry(gpa, r, prev, o.carry_power);
+            };
+            if (carried) |c| if (read_out.*.?.grade != null) {
+                const t = read_out.*.?.truthSlice();
+                const before = shareOf(r.leaves, t);
+                const after = shareOf(c, t);
+                if (before > 0 and after > 0) read_out.*.?.carry_bits = @log2(after / before);
+            };
             // An oracle knows the leave: the read is only graded.
-            if (oracle == null) try sim.setPosterior(r.leaves);
-        }
+            if (oracle == null) try sim.setPosterior(carried orelse r.leaves);
+        } else if (carrying and ctx.held) if (ctx.prev_read) |prev| {
+            // Nothing new to read: the opponent holds the rack they had
+            // after the play the earlier read read.
+            const unseen = p.unseenRack(0);
+            var known_tiles: [rack_tile_limit]tiles.MachineLetter = undefined;
+            const n_known = p.racks[1].tiles(&known_tiles);
+            carried = try carry_mod.held(gpa, prev, unseen.counts[0..p.dist.size], @min(rack_tile_limit, unseen.num_tiles), known_tiles[0..n_known], o.carry_power);
+            if (oracle == null) if (carried) |c| try sim.setPosterior(c);
+        };
+        // The read itself, raw, for the next turn's carry.
+        if (o.carry_power > 0) if (read) |r| {
+            kept.* = r;
+            read = null;
+        };
     }
     _ = try sim.runBai(shared.io, .{
         .delta = sim_mod.stopDelta(o.stop) orelse return error.BadStopCondition,
@@ -381,7 +448,7 @@ test "an endgame turn plays the solver's first move" {
     const shared: Shared = .{ .io = testing.io, .win_table = win_table, .zobrist = &z };
     var state: State = .init(gpa, 0);
     defer state.deinit();
-    const c = try turn(gpa, shared, &state, &p, @splat(1), 0, .{}, null);
+    const c = try turn(gpa, shared, &state, &p, @splat(1), 0, .{}, .{});
     try testing.expectEqual(Phase.endgame, c.phase);
 
     // The solver itself, on the opponent's rack it deduces.

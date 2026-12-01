@@ -684,6 +684,10 @@ pub const Engine = struct {
                 if (!ok) return failNull(elite.Options, out, "bad-autoplayer", key);
             } else if (std.mem.eql(u8, key, "oracle")) {
                 o.oracle = true;
+            } else if (std.mem.eql(u8, key, "carry")) {
+                o.carry_power = params.float(0, 100) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
+            } else if (std.mem.eql(u8, key, "carrybag")) {
+                o.carry_min_bag = try params.int(i32, 0, 1000) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
             } else return failNull(elite.Options, out, "bad-autoplayer", key);
         }
         return o;
@@ -761,6 +765,7 @@ pub const Engine = struct {
                 .search => |o| {
                     searching = true;
                     if (o.infer_budget > 0) run.log_reads = true;
+                    if (o.infer_budget > 0 and o.carry_power > 0) run.log_carry = true;
                 },
             }
             run.players[i] = pl;
@@ -2246,6 +2251,8 @@ const AutoplayRun = struct {
     openings: ?autoplay_mod.Openings = null,
     /// A bot reads: each row has Macondo's read columns.
     log_reads: bool = false,
+    /// A bot carries its reads: each row also has `carryBits`.
+    log_carry: bool = false,
     /// The next game, or pair, to play.
     next: std.atomic.Value(u64) = .init(0),
     played: std.atomic.Value(u64) = .init(0),
@@ -2374,6 +2381,10 @@ const AutoplayRun = struct {
             try writeRackLetters(t.move.leave(&t.rack), ld, w);
             try w.print(",{d:.3},{d},{d}", .{ t.equity, t.bag, t.opp_score });
             if (self.run.log_reads) try writeReadColumns(t, ld, w);
+            if (self.run.log_carry) {
+                try w.writeByte(',');
+                if (t.read) |r| if (r.carry_bits) |b| try w.print("{d:.4}", .{b});
+            }
             if (t.opening_plies) |k| try w.print(",{d}", .{k});
             try w.writeByte('\n');
         }
@@ -3891,6 +3902,30 @@ test "autoplay log: a bot's reads graded on the leave kept, and an oracle" {
         if (!std.mem.eql(u8, a, b)) same = false;
     };
     try testing.expect(!same);
+
+    // Carrying: a 21st column, how far the carry moved the leave kept,
+    // on a carried turn of the reader's; empty on the other's rows.
+    var carried: std.ArrayList([]const u8) = .empty;
+    defer {
+        for (carried.items) |l| testing.allocator.free(l);
+        carried.deinit(testing.allocator);
+    }
+    const carrying = [_][]const u8{ reader ++ " carry 1", "autoplayer 2 B gen" };
+    _ = try autoplayRows(&carrying, 2, 1, &carried);
+    var moved: usize = 0;
+    for (carried.items) |l| {
+        if (!std.mem.startsWith(u8, l, "logturn ")) continue;
+        var fields: [32][]const u8 = undefined;
+        var n: usize = 0;
+        var it = std.mem.splitScalar(u8, l["logturn ".len..], ',');
+        while (it.next()) |f| : (n += 1) fields[n] = f;
+        try testing.expectEqual(@as(usize, 21), n);
+        if (fields[20].len == 0) continue;
+        try testing.expectEqualStrings("p1", fields[0]);
+        _ = try std.fmt.parseFloat(f64, fields[20]);
+        moved += 1;
+    }
+    try testing.expect(moved > 0);
 }
 
 test "autoplay: each game's endgame table, a setting of the run" {
@@ -4763,9 +4798,15 @@ test "a sim's read: its temperature pinned or capped, a mini-sim's iterations" {
     try t.send("go sim inferbudget 8 infertau -1");
     try t.send("autoplayer 1 A auto inferbudget 8 inferiterations 0");
     try t.send("autoplayer 1 A auto inferbudget 8 infertau 0.05 infertaucap 0.2 inferiterations 50");
+    // Two-turn reads: a power and the least bag.
+    try t.send("autoplayer 1 A auto inferbudget 8 carry 0.5 carrybag 20");
+    try t.send("autoplayer 1 A auto carry -1");
+    try t.send("autoplayer 1 A auto carrybag x");
     var lines = t.lines();
     try testing.expectEqualStrings("info string error bad-go infertau", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-autoplayer inferiterations", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-autoplayer carry", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-autoplayer carrybag", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("", TestEngine.nextLine(&lines));
 }
 

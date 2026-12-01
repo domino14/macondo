@@ -199,6 +199,16 @@ pub const Result = struct {
     /// divergence of the posterior from the prior, in bits (InfoBits).
     /// Null for an exchange, read from values alone, and for no leaves.
     bits: ?f64 = null,
+    /// An exchange's read (from leave values), else a tile play's.
+    exchange: bool = false,
+    /// The tiles the play used, sorted, blanks as 0 (none for an
+    /// exchange): with a leave, the rack it was played from.
+    played: [rack_size]MachineLetter = undefined,
+    n_played: u8 = 0,
+
+    pub fn playedTiles(self: *const Result) []const MachineLetter {
+        return self.played[0..self.n_played];
+    }
 
     pub fn deinit(self: *Result, gpa: Allocator) void {
         gpa.free(self.leaves);
@@ -912,8 +922,13 @@ const Finder = struct {
             .measured = self.imputed.measured_leaves,
             .enumerated = self.enumerated,
             .stopped = self.stopped,
+            .exchange = self.is_exchange,
         };
-        if (!self.is_exchange) res.bits = infoBits(leaves, info);
+        if (!self.is_exchange) {
+            res.bits = infoBits(leaves, info);
+            @memcpy(res.played[0..self.n_played], self.played[0..self.n_played]);
+            res.n_played = @intCast(self.n_played);
+        }
         return res;
     }
 
@@ -1544,7 +1559,7 @@ const Finder = struct {
 
 /// The KL divergence of the posterior from the prior, in bits (Go's
 /// RangeFinder.InfoBits). Null with no weight.
-fn infoBits(leaves: []const Leave, info: []const LeaveInfo) ?f64 {
+pub fn infoBits(leaves: []const Leave, info: []const LeaveInfo) ?f64 {
     var total: f64 = 0;
     for (leaves) |l| total += l.weight;
     if (!(total > 0)) return null;
@@ -1612,7 +1627,7 @@ fn logBinomial(n: usize, k: usize) f64 {
 
 /// P(leave) when drawing its size from the bag: the multivariate
 /// hypergeometric (combinatorialPrior).
-fn combinatorialPrior(leave: []const MachineLetter, bag_map: []const u8) f64 {
+pub fn combinatorialPrior(leave: []const MachineLetter, bag_map: []const u8) f64 {
     if (leave.len == 0) return 0;
     var counts: [256]usize = @splat(0);
     for (leave) |t| counts[t] += 1;

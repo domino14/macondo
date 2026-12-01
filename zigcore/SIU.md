@@ -325,7 +325,17 @@ sends one command and writes the lines to its logs):
   (default none), with `infertau`, `infertaucap` and `inferiterations`
   as `go sim` takes them. `oracle` deals the opponent the leave they
   really kept, in place of the read (Macondo's oracleInference: the most
-  a read could give); a read is still made, and graded. Each game's
+  a read could give); a read is still made, and graded. `carry <power>`
+  makes two-turn reads (Macondo's MACONDO_CARRY_POWER; 0, the default,
+  none), from `carrybag <n>` tiles in the bag up (MACONDO_CARRY_MINBAG;
+  default 0): the bot keeps its last read in the game, and the read of
+  the opponent's next play is reweighted by it (rangefinder/carry.zig:
+  each leave by the mean of the earlier read's likelihood ratio, to the
+  power, over the ways the earlier leave fits in this turn's rack, the
+  leave and the tiles played); after a pass of theirs or a phony taken
+  back, which leave nothing to read, the earlier read is carried over to
+  the rack they still hold (a phony's tiles in it). The read graded in
+  the log is the read itself. Each game's
   searches run on its worker's thread, with the game's own endgame table
   (`gamehash`), seeded by the game's seed and the turn: a run plays the
   same games on any number of workers. No time
@@ -380,7 +390,10 @@ sends one command and writes the lines to its logs):
   reads, every turn's row has Macondo's read columns,
   `inferCount,trueLeave,truePost,truePrior,liftBits,trueRank,inferLeaves,trueMeasured`
   (the read's leaves, and its grade on the leave the opponent kept:
-  infer.Grade), empty on a turn without a read; with `openings`, each
+  infer.Grade), empty on a turn without a read; when a bot carries its
+  reads (`carry`), then `carryBits`, how far the carry moved the share of
+  the leave the opponent kept (log2 of carried over raw), empty on a turn
+  not carried; with `openings`, each
   turn's row ends with the game's K), player IDs
   `p1` and `p2`, game IDs `seed:` and the seed in URL-safe base64. Then
   `autoplayok games <n>`, the games played.

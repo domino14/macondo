@@ -275,7 +275,7 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | `triton-*`, `onnxruntime-lib`, `onnx-threads`, `ml-models-url`, `MACONDO_ML_TOPN`, `MACONDO_ML_DECIDED_THRESHOLD` | port | ML (step 16). |
 | `MACONDO_WMP_ENABLED`, `MACONDO_WMP_BUILD_IF_MISSING`, `MACONDO_WMP_MAX_MB` (Go) | drop | Go's word maps go with Go's movegen. |
 | `MACONDO_LEXICON_URL`, `MACONDO_LEXICON_AUTO_UPDATE` | Go | |
-| `MACONDO_CARRY_POWER`, `MACONDO_CARRY_MINBAG` (two-turn reads) | port | An engine read option (power, least bag), passed by the bots. Also carried across a withdrawn phony or a pass, after which the opponent holds the same rack (Go drops the carry there); the phony's known tiles are then in the rack the carry averages over. |
+| `MACONDO_CARRY_POWER`, `MACONDO_CARRY_MINBAG` (two-turn reads) | port | `autoplayer ... auto ... carry <power> carrybag <n>` (rangefinder/carry.zig). Also carried across a pass or a withdrawn phony, after which the opponent holds the same rack (Go drops the carry there): the earlier read, its prior from the tiles unseen now, and for a phony the chance its tiles were drawn if the leave lacks them. For the shell's searches the engine needs the position's history (step 15). |
 | `MACONDO_CARRY_DEBUG` | drop | Lab logging. |
 | `MACONDO_NO_LLM`, `GENAI_QUIRKY`, `NO_COLOR` | Go | |
 | `config.Load(args)` | fix | Takes no arguments, since none are read. |
