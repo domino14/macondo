@@ -109,6 +109,15 @@ debug commands the cross-checks use.
   to be tiles they kept (a phony's tiles, less those played since): see
   Infer.
 - Moves are read in any of SIU's forms, and in Macondo's `exch.ABC`.
+- `wordmap make <lexicon>... [dist <name>]` makes each lexicon's word map
+  from `lexica/gaddag/<lexicon>.kwg` and writes it to
+  `lexica/<lexicon>.wmp` under `DataPath` (byte for byte Macondo's
+  make_wmp's), for the distribution given (the `Distribution` option's,
+  else `english`): `info string wordmap <lexicon> made from the word
+  graph, <n> MB, in <ms> ms, written to <path>` for each, a lexicon whose
+  alphabet can't have one (over 32 letters) said and skipped, then
+  `wordmapok made <n>`. English takes about a second. An engine that can't
+  write files answers `cannot-save`.
 - **WordSmog** (CGP `var wordsmog` or `wordsmog_super`): any arrangement of
   a word's tiles is a word. The engine plays it out of the lexicon's alpha
   DAWG, `lexica/gaddag/<lexicon>.kad`. Every arrangement being a separate
@@ -438,7 +447,8 @@ from Macondo's Zobrist.Dump, so that searches compare node for node.
 ## Error codes besides the spec's
 
 `unsupported-variant`, `unknown-option`, `bad-value`, `rack-too-big`, `bad-load`, `bad-name`,
-`bad-tiles`, `no-last-move`, `bad-result`, `data-not-found <path>`,
+`bad-tiles`, `no-last-move`, `bad-result`, `bad-wordmap`, `cannot-save`,
+`save-failed <path>`, `data-not-found <path>`,
 `data-read-failed <path>`, `data-invalid <path>`, `line-too-long`, and
 `sim-failed`, `endgame-failed`, `peg-failed`, `infer-failed` when a search
 breaks.

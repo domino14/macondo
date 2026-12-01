@@ -24,6 +24,7 @@ const elite = @import("game/elite.zig");
 const sim_mod = @import("montecarlo/sim.zig");
 const classic = @import("montecarlo/classic.zig");
 const infer_mod = @import("rangefinder/infer.zig");
+const wmp_maker = @import("data/wmp_maker.zig");
 const endgame = @import("endgame/endgame.zig");
 const zobrist_mod = @import("endgame/zobrist.zig");
 const ttable = @import("endgame/ttable.zig");
@@ -228,6 +229,8 @@ pub const Engine = struct {
             try self.result(tokens.rest(), out);
         } else if (std.mem.eql(u8, cmd, "load")) {
             try self.load(tokens.rest(), out);
+        } else if (std.mem.eql(u8, cmd, "wordmap")) {
+            try self.makeWordMaps(tokens.rest(), out);
         } else if (std.mem.eql(u8, cmd, "autoplay")) {
             try self.autoplay(tokens.rest(), out);
         } else if (std.mem.eql(u8, cmd, "autoplayer")) {
@@ -521,6 +524,53 @@ pub const Engine = struct {
                 return fail(out, "bad-load", key);
             }
         }
+    }
+
+    /// `wordmap make <lexicon>... [dist <name>]`: makes each lexicon's word
+    /// map from its word graph and writes it under the data path, as
+    /// `lexica/<lexicon>.wmp` (Macondo's make_wmp, byte for byte). A
+    /// lexicon whose alphabet can't have one is said and skipped.
+    fn makeWordMaps(self: *Engine, args: []const u8, out: *Writer) Error!void {
+        var tokens = std.mem.tokenizeAny(u8, args, " \t\r");
+        const sub = tokens.next() orelse return fail(out, "bad-wordmap", "");
+        if (!std.mem.eql(u8, sub, "make")) return fail(out, "bad-wordmap", sub);
+        var names: std.ArrayList([]const u8) = .empty;
+        defer names.deinit(self.gpa);
+        var dist_name: []const u8 = if (self.options.distribution.len > 0) self.options.distribution else "english";
+        while (tokens.next()) |t| {
+            if (std.mem.eql(u8, t, "dist")) {
+                dist_name = tokens.next() orelse return fail(out, "bad-wordmap", t);
+            } else try names.append(self.gpa, t);
+        }
+        if (names.items.len == 0) return fail(out, "bad-wordmap", "");
+        const save = self.store.source.saveFn orelse return fail(out, "cannot-save", "");
+        const ld = self.store.distribution(self.options.data_path, dist_name) catch |err| return self.dataError(err, out);
+        var made_count: usize = 0;
+        for (names.items) |name| {
+            const lex = self.store.lexicon(self.options.data_path, name) catch |err| {
+                try self.dataError(err, out);
+                continue;
+            };
+            const started = std.Io.Clock.Timestamp.now(self.io, .awake);
+            const bytes = wmp_maker.makeFromKwg(self.gpa, lex.kwg, ld, 15) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => {
+                    try out.print("info string wordmap {s} none: its alphabet can't have one\n", .{name});
+                    continue;
+                },
+            };
+            defer self.gpa.free(bytes);
+            var buf: [128]u8 = undefined;
+            const rel = std.fmt.bufPrint(&buf, "lexica/{s}.wmp", .{name}) catch return fail(out, "bad-name", name);
+            save(self.store.source.ctx, self.options.data_path, rel, bytes) catch {
+                try fail(out, "save-failed", rel);
+                continue;
+            };
+            const ms = started.durationTo(std.Io.Clock.Timestamp.now(self.io, .awake)).raw.toMilliseconds();
+            try out.print("info string wordmap {s} made from the word graph, {d} MB, in {d} ms, written to {s}\n", .{ name, (bytes.len + (1 << 19)) >> 20, ms, rel });
+            made_count += 1;
+        }
+        try out.print("wordmapok made {d}\n", .{made_count});
     }
 
     /// `autoplay games <n> seed <master> [pairs] [moves]`: plays n games
@@ -3928,6 +3978,60 @@ test "autoplay log: a bot's reads graded on the leave kept, and an oracle" {
         moved += 1;
     }
     try testing.expect(moved > 0);
+}
+
+test "wordmap make: a lexicon's word map written, Go's byte for byte" {
+    const testdata = @import("testing/testdata.zig");
+    const build_options = @import("build_options");
+    const gpa = testing.allocator;
+    // The real data files, and what the engine writes kept in memory.
+    const Sink = struct {
+        rel: [64]u8 = undefined,
+        rel_len: usize = 0,
+        bytes: ?[]u8 = null,
+        fn save(ctx: *anyopaque, _: []const u8, rel: []const u8, bytes: []const u8) data.SaveError!void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            @memcpy(self.rel[0..rel.len], rel);
+            self.rel_len = rel.len;
+            self.bytes = gpa.dupe(u8, bytes) catch return error.WriteFailed;
+        }
+    };
+    var sink: Sink = .{};
+    defer if (sink.bytes) |b| gpa.free(b);
+    var source = testdata.file_source;
+    source.ctx = &sink;
+    source.saveFn = Sink.save;
+    var out: Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    var engine = try Engine.init(gpa, testing.io, "0.0.0", source, &out.writer);
+    defer engine.deinit();
+    var buf: [256]u8 = undefined;
+    _ = try engine.handle(try std.fmt.bufPrint(&buf, "setoption name DataPath value {s}", .{build_options.data_path}));
+    const go_made = testdata.loadFile("lexica/NWL20.wmp") catch return error.SkipZigTest;
+    defer gpa.free(go_made);
+
+    _ = try engine.handle("wordmap make NWL20");
+    const text = out.written();
+    try testing.expect(std.mem.startsWith(u8, text, "info string wordmap NWL20 made from the word graph, "));
+    try testing.expect(std.mem.endsWith(u8, text, " written to lexica/NWL20.wmp\nwordmapok made 1\n"));
+    try testing.expectEqualStrings("lexica/NWL20.wmp", sink.rel[0..sink.rel_len]);
+    try testing.expect(std.mem.eql(u8, go_made, sink.bytes.?));
+
+    // A missing lexicon is said and skipped; a bad request refused.
+    out.clearRetainingCapacity();
+    _ = try engine.handle("wordmap make NOSUCH");
+    try testing.expectEqualStrings("info string error data-not-found lexica/gaddag/NOSUCH.kwg\nwordmapok made 0\n", out.written());
+    out.clearRetainingCapacity();
+    _ = try engine.handle("wordmap make");
+    _ = try engine.handle("wordmap remake NWL20");
+    try testing.expectEqualStrings("info string error bad-wordmap\ninfo string error bad-wordmap remake\n", out.written());
+
+    // Without a way to write files, nothing is made.
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("wordmap make NWL20");
+    try testing.expectEqualStrings("info string error cannot-save\n", t.out.written());
 }
 
 test "autoplay: each game's endgame table, a setting of the run" {

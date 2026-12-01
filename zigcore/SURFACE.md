@@ -153,7 +153,7 @@ from `endgame-hash`).
 | `new`, `load`, `unload`, `n`, `p`, `last`, `turn`, `s`, `list`, `add`, `commit` (and `-tileorder`), `rack`, `name`, `note`, `challenge`, `var`, `export`, `cgp`, `gid`, `gamestate`, `check` | Go | Game records and refereeing. |
 | `leave`, `winpct` | wire | The engine's leave and win tables, so Go reads no leave files. |
 | `mleval` | port | ML (step 16). |
-| `build-wmp` | drop | The engine makes word maps; the Zig tool `make_wmp` writes them. |
+| `build-wmp` | drop | The engine makes word maps; its `wordmap make` writes them. |
 | `puzzlegen` (analysis and `selfplay`) | wire | Static analysis by `go gen`, self-play by engine autoplay. |
 | `puzzle`, `render`, `autoanalyze` | Go | |
 | `autoanalyze -export` without `-half` | fix | Errors; the help says the default is 1. |
@@ -286,7 +286,7 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | --- | --- | --- |
 | `fetch_lexica` | Go | |
 | `wasm/` (Go's browser build) and `analyzer` (its only user) | drop | The browser build is the engine's (`PLAN.md`, WASM). |
-| `make_wmp`, `make_all_wmps` | port | An engine command that writes `.wmp` files (it has the maker), for CI and the data volume. |
+| `make_wmp`, `make_all_wmps` | port | `wordmap make <lexicon>... [dist <name>]` writes `.wmp` files, byte for byte Go's, for CI and the data volume. |
 | `mlproducer` | port | Training data: its labels need the engine's endgame search and win table. |
 | `playability` | wire | Its self-play is engine autoplay. |
 | `decidelab`, `inferlab`, `inferdiag`, `exfit`, `taufit`, `simlabel`, `mlreads`, `leaveval`, `shadow_test`, `wmp_test`, `eval` | drop | Lab tools; git history keeps them. |
