@@ -99,8 +99,10 @@ debug commands the cross-checks use.
 - A CGP's `-lm` is checked against the board: the new tiles there, the word
   whole, the play touching what was on the board before it, the score right
   when given; otherwise `bad-position bad-last-move`.
-- In `moves`, an exchange leaves the mover's rack unknown; a pass or a
-  phony leaves it as it was.
+- In `moves`, what is known of the mover's rack (the CGP's racks to
+  start with) follows the moves: a play takes its tiles off it, a phony
+  shows tiles on it (each letter at least as many times as the phony
+  has it), a pass leaves it as it was, and an exchange leaves it unknown.
 - The opponent's known tiles (the CGP's opponent field) are dealt to them in
   sims, as Macondo's known opponent rack is; with the bag empty the
   opponent holds whatever is unseen. A read of their last move takes them

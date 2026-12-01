@@ -450,7 +450,9 @@ pub const Engine = struct {
     }
 
     /// Plays `text` (a `moves` entry) at `p`: a tile play as `play` does,
-    /// a pass, exchange or phony as a turn without a score. `rack.<tiles>`
+    /// a pass, exchange or phony as a turn without a score. A play takes
+    /// its tiles off what is known of the mover's rack, a phony adds those
+    /// it shows, and an exchange leaves nothing known. `rack.<tiles>`
     /// (`last` only) gives the rack of the player then on turn.
     fn applyMove(self: *Engine, p: *Position, text: []const u8, last: bool) (Allocator.Error || error{BadMove})!void {
         if (std.mem.startsWith(u8, text, "rack.")) {
@@ -471,6 +473,28 @@ pub const Engine = struct {
             if (self.cross_cache == null) self.cross_cache = try .init(self.gpa, cross_set.Cache.default_index_bits);
             _ = p.playMove(&parsed, &self.cross_cache.?) orelse return error.BadMove;
             return;
+        }
+        // A phony's tiles were seen: they are on the mover's rack, each
+        // letter at least as many times as the phony shows it.
+        if (parsed.phony) {
+            var shown = move_mod.parse(text["phony.".len..], p.dist, p.board.dim) catch return error.BadMove;
+            try shown.resolveOn(&p.board);
+            var counts: [tiles.max_alphabet_size]u8 = @splat(0);
+            for (shown.move.tileSlice()) |ml| {
+                if (ml != 0) counts[if (tiles.isBlanked(ml)) 0 else ml] += 1;
+            }
+            var rack = p.racks[0];
+            for (0..p.dist.size) |i| {
+                while (rack.counts[i] < counts[i]) rack.add(@intCast(i));
+            }
+            if (rack.num_tiles > movegen.rack_tile_limit) return error.BadMove;
+            // From the tiles neither the board nor the other rack holds.
+            p.racks[0] = .{};
+            const free = p.unseenRack(0);
+            for (0..p.dist.size) |i| {
+                if (@as(u32, rack.counts[i]) + p.racks[1].counts[i] > free.counts[i]) return error.BadMove;
+            }
+            p.racks[0] = rack;
         }
         // The mover keeps their rack after a pass or a phony (its tiles
         // come back); after an exchange it is unknown.
@@ -4415,12 +4439,13 @@ test "go infer: a phony's tiles stay known until played" {
     var t: TestEngine = undefined;
     try t.init();
     defer t.deinit();
-    // They phony BAILI (taken back: five of their tiles now known), we
-    // pass, they play BI: they still hold A, I and L, and every leave the
-    // read weighs holds them, the read only over its two other tiles.
+    // They phony BAILI (taken back: five of their tiles now known, from
+    // the phony alone), we pass, they play BI: they still hold A, I and L,
+    // and every leave the read weighs holds them, the read only over its
+    // two other tiles.
     const empty = "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15";
     var cmd: [400]u8 = undefined;
-    try t.send(try std.fmt.bufPrint(&cmd, "position cgp {s} ABIIL/ 0/0 0 -lex NWL23 moves phony.8D.BAILI pass 8G.BI", .{empty}));
+    try t.send(try std.fmt.bufPrint(&cmd, "position cgp {s} / 0/0 0 -lex NWL23 moves phony.8D.BAILI pass 8G.BI", .{empty}));
     if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
     try t.send("go infer budget 30 iterations 20");
     t.engine.waitSearch();
@@ -4432,12 +4457,142 @@ test "go infer: a phony's tiles stay known until played" {
     // We pass again, they play LI over the B (LIB): only the A is still
     // known, and every leave holds it.
     t.out.clearRetainingCapacity();
-    try t.send(try std.fmt.bufPrint(&cmd, "position cgp {s} ABIIL/ 0/0 0 -lex NWL23 moves phony.8D.BAILI pass 8G.BI pass G6.LI(B)", .{empty}));
+    try t.send(try std.fmt.bufPrint(&cmd, "position cgp {s} / 0/0 0 -lex NWL23 moves phony.8D.BAILI pass 8G.BI pass G6.LI(B)", .{empty}));
     try t.send("go infer budget 30 iterations 20");
     t.engine.waitSearch();
     std.debug.print("after phony.8D.BAILI pass 8G.BI pass G6.LI(B):\n{s}", .{summaryLine(t.out.written())});
     try testing.expect(std.mem.indexOf(u8, t.out.written(), " known 1 ") != null);
     try expectLeaveTiles(&t, &.{.{ 'A', 1 }});
+}
+
+test "position ... moves: the game's position, and what is known of each rack" {
+    // Static games, some of their plays shown first as phonies taken back
+    // (a lost turn in the game). After every move the position replayed
+    // from the start, `position cgp <start> moves ...`, is the game's:
+    // board, scores, turns without a score, last move. What is known of
+    // each rack follows from the moves alone: the rack of the player first
+    // on turn, less what each play takes, more what a phony shows, nothing
+    // after an exchange; and it is always on the rack. `rack.<tiles>` then
+    // gives the whole rack on turn, and the tiles unseen are the game's.
+    const testdata = @import("testing/testdata.zig");
+    const gpa = testing.allocator;
+    var store = testdata.store();
+    defer store.deinit();
+    const empty = "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15";
+    const base = testdata.position(&store, empty ++ " / 0/0 0 lex NWL23;") catch return error.SkipZigTest;
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    var cmd: Writer.Allocating = .init(gpa);
+    defer cmd.deinit();
+    var moves: usize = 0;
+    var phonies: usize = 0;
+    var exchanges: usize = 0;
+    var blanks: usize = 0;
+    for (0..8) |gi| {
+        var g = game_mod.Game.start(&base, game_mod.deriveSeed(11, gi), false);
+        var gen = movegen.Generator.init(gpa, &g.pos.board, g.pos.lexicon.kwg, g.pos.dist);
+        defer gen.deinit();
+        var prng: std.Random.DefaultPrng = .init(gi);
+        const rand = prng.random();
+        const ld = g.pos.dist;
+
+        cmd.clearRetainingCapacity();
+        try cmd.writer.print("position cgp {s} ", .{empty});
+        try writeRack(g.pos.racks[g.on_turn], ld, &cmd.writer);
+        try cmd.writer.writeAll("/ 0/0 0 -lex NWL23 moves");
+        var known: [2]tiles.Rack = .{ .{}, .{} };
+        known[g.on_turn] = g.pos.racks[g.on_turn];
+
+        while (g.playing) {
+            const mover = g.on_turn;
+            const ex = g.exchangeRules();
+            gen.max_can_exchange = ex.max;
+            const ctx = g.equityContext();
+            var rack = g.pos.racks[mover];
+            var m = (try gen.genBest(&rack, ex.allowed, &ctx)).move;
+            // Now and then an exchange of the rack's first few tiles.
+            if (ex.allowed and ex.max >= 3 and rand.uintLessThan(u8, 8) == 0) {
+                var held: [game_mod.rack_tile_limit]tiles.MachineLetter = undefined;
+                _ = g.pos.racks[mover].tiles(&held);
+                m = .{ .kind = .exchange, .len = 3 };
+                @memcpy(m.tiles[0..3], held[0..3]);
+            }
+            const phony = m.kind == .play and rand.uintLessThan(u8, 4) == 0;
+            try cmd.writer.writeAll(if (phony) " phony." else " ");
+            try m.formatOn(&g.pos.board, ld, &cmd.writer);
+
+            // What the moves say of the mover's rack.
+            const k = &known[mover];
+            if (phony) {
+                var shown: tiles.Rack = .{};
+                for (m.tileSlice()) |ml| {
+                    if (ml != 0) shown.add(if (tiles.isBlanked(ml)) 0 else ml);
+                }
+                for (0..ld.size) |i| {
+                    while (k.counts[i] < shown.counts[i]) k.add(@intCast(i));
+                }
+                phonies += 1;
+            } else switch (m.kind) {
+                .play => for (m.tileSlice()) |ml| {
+                    if (ml == 0) continue;
+                    const tile: tiles.MachineLetter = if (tiles.isBlanked(ml)) 0 else ml;
+                    if (tile == 0) blanks += 1;
+                    if (k.has(tile)) k.take(tile);
+                },
+                .exchange => {
+                    k.* = .{};
+                    exchanges += 1;
+                },
+                .pass => {},
+            }
+            g.play(if (phony) &Move.pass() else &m);
+            if (!g.playing) break;
+            moves += 1;
+            const on = g.on_turn;
+
+            t.out.clearRetainingCapacity();
+            try t.send(cmd.written());
+            if (std.mem.indexOf(u8, t.out.written(), "error") != null) {
+                std.debug.print("{s}\n{s}", .{ cmd.written(), t.out.written() });
+                return error.TestUnexpectedResult;
+            }
+            const p = &t.engine.position.?;
+            for (0..g.pos.board.dim) |r| {
+                for (0..g.pos.board.dim) |c| try testing.expectEqual(g.pos.board.getLetter(r, c), p.board.getLetter(r, c));
+            }
+            try testing.expectEqual([2]i32{ g.pos.scores[on], g.pos.scores[mover] }, p.scores);
+            try testing.expectEqual(g.scoreless_turns, p.scoreless_turns);
+            const lm = p.last_move.?;
+            try testing.expectEqual(phony, lm.phony);
+            if (!phony) {
+                try testing.expectEqual(m.kind, lm.move.kind);
+                try testing.expectEqual(m.score, lm.score);
+            }
+            for (0..2) |side| {
+                const seat: u1 = if (side == 0) on else mover;
+                try testing.expectEqual(known[seat], p.racks[side]);
+                for (0..ld.size) |i| try testing.expect(known[seat].counts[i] <= g.pos.racks[seat].counts[i]);
+            }
+
+            // The whole rack on turn given: the tiles unseen are the bag
+            // and the other rack.
+            const len = cmd.written().len;
+            try cmd.writer.writeAll(" rack.");
+            try writeRack(g.pos.racks[on], ld, &cmd.writer);
+            t.out.clearRetainingCapacity();
+            try t.send(cmd.written());
+            try testing.expect(std.mem.indexOf(u8, t.out.written(), "error") == null);
+            cmd.shrinkRetainingCapacity(len);
+            const q = &t.engine.position.?;
+            try testing.expectEqual(g.pos.racks[on], q.racks[0]);
+            var unseen = g.pos.racks[mover];
+            for (g.bag.tiles[0..g.bag.len]) |ml| unseen.add(ml);
+            try testing.expectEqual(unseen, q.unseenRack(0));
+        }
+    }
+    std.debug.print("\n{d} positions replayed: {d} phonies, {d} exchanges, {d} blanks played\n", .{ moves, phonies, exchanges, blanks });
+    try testing.expect(phonies > 0 and exchanges > 0 and blanks > 0);
 }
 
 /// The read's summary line in `out`, with its newline.
