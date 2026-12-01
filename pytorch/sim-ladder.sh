@@ -27,7 +27,7 @@ settings() {
     cat <<EOF
 {"lexicon": "$LEXICON", "numGames": $2, "gamePairs": true, "threads": $THREADS,
  "block": true, "experimentId": "$EXP", "outputDir": "$OUT",
- "player1": {"botCode": "SIMMING_BOT_NO_EG", "fixedSimPlies": $1, "simThreads": 1},
+ "player1": {"botCode": "SIMMING_BOT_NO_EG", "fixedSimPlies": $1},
  "player2": {"botCode": "HASTY_BOT"}}
 EOF
 }

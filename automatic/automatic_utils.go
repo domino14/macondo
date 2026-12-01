@@ -24,7 +24,6 @@ import (
 	"github.com/domino14/macondo/config"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/rangefinder"
 )
 
 var (
@@ -171,21 +170,28 @@ func prettyName(b pb.BotRequest_BotCode) string {
 }
 
 func playerNames(players []AutomaticRunnerPlayer) []string {
+	// An engine spec's player is "Engine".
+	name := func(p AutomaticRunnerPlayer) string {
+		if p.EngineSpec != "" {
+			return "Engine"
+		}
+		return prettyName(p.BotCode)
+	}
 	botct := map[string]int{}
 	botctorig := map[string]int{}
 	for _, p := range players {
-		s := p.BotCode.String()
+		s := name(p)
 		botct[s]++
 		botctorig[s]++
 	}
 	names := []string{}
 	for _, p := range players {
-		s := p.BotCode.String()
+		s := name(p)
 
 		if botct[s] == botctorig[s] {
-			names = append(names, prettyName(p.BotCode))
+			names = append(names, s)
 		} else {
-			names = append(names, prettyName(p.BotCode)+strconv.Itoa(botctorig[s]-botct[s]))
+			names = append(names, s+strconv.Itoa(botctorig[s]-botct[s]))
 		}
 		botct[s]--
 	}
@@ -299,11 +305,19 @@ func StartAutoplayFromConfig(ctx context.Context, appCfg *config.Config, expCfg 
 		UniformProb: expCfg.OpeningUniformProb,
 	}
 	// The Zig engine plays the run itself when it plays both bots.
-	if enginePath := ZigEnginePath(appCfg); enginePath != "" {
+	enginePath := ZigEnginePath(appCfg)
+	if enginePath != "" {
 		if specs, ok := engineAutoplay(players, lexicon); ok {
 			return experimentID, startEngineAutoplay(ctx, appCfg, enginePath, numGames, expCfg.Block, threads,
 				logfile, lexicon, letterDist, players, specs, detConfig, opening, int(expCfg.EndgameHashMb))
 		}
+	}
+	for i, p := range players {
+		if p.EngineSpec != "" {
+			return experimentID, fmt.Errorf("player%d: an engine spec is played by the engine, with another player it plays", i+1)
+		}
+	}
+	if enginePath != "" {
 		log.Info().Msg("autoplay: the engine doesn't play these bots in its autoplay yet; Macondo plays them")
 	}
 	err = StartCompVCompStaticGames(ctx, appCfg, numGames, expCfg.Block, threads,
@@ -325,30 +339,6 @@ func StartCompVCompStaticGames(ctx context.Context, cfg *config.Config,
 	}
 
 	gamePairs := detConfig != nil && detConfig.GamePairs
-	if gamePairs {
-		// A pair is only worth playing if both halves make the same decisions
-		// in the same position. A sim spread over several threads finishes its
-		// iterations in whatever order the scheduler picks, so it does not, and
-		// the pairing buys nothing.
-		for idx, p := range players {
-			if bot.HasSimming(p.BotCode) && p.SimThreads != 1 {
-				return fmt.Errorf(
-					"player %d sims and would need simthreads=1 for game pairs to be reproducible (got %d)",
-					idx+1, p.SimThreads)
-			}
-			if bot.HasInfer(p.BotCode) && players[idx].InferenceBudget == 0 {
-				// Inference bounded by the clock measures however many leaves the
-				// machine had time for, so the same position infers differently
-				// on every run and the two halves of a pair drift apart. Bound it
-				// by leaves instead. See rangefinder.DefaultPairedInferenceBudget
-				// for where the number comes from.
-				players[idx].InferenceBudget = rangefinder.DefaultPairedInferenceBudget
-				log.Info().Int("player", idx+1).
-					Int("budget", players[idx].InferenceBudget).
-					Msg("game-pairs-using-inference-budget")
-			}
-		}
-	}
 
 	if threads > 1 && lo.SomeBy(players, func(p AutomaticRunnerPlayer) bool {
 		return bot.HasEndgame(p.BotCode) || bot.HasPreendgame(p.BotCode)

@@ -248,13 +248,28 @@ func TestAutoplayFrontEnd(t *testing.T) {
 			t.Fatalf("%s: the same games as HastyBot", p2)
 		}
 	}
-	_, games := run("zig", &pb.AutoplayPlayerConfig{BotCode: pb.BotRequest_LEVEL1_PROBABILISTIC}, true)
+	// A player given as an engine spec, and one the engine refuses.
+	_, games := run("zig", &pb.AutoplayPlayerConfig{Engine: "gen random 1 60"}, true)
+	if len(games) != 20 {
+		t.Fatalf("%d games, want 20 (10 pairs)", len(games))
+	}
+	cfg := config.DefaultConfig()
+	cfg.Set(config.ConfigZigEngine, enginePath)
+	cfg.Set(config.ConfigDataPath, dataPath)
+	_, err = automatic.StartAutoplayFromConfig(context.Background(), cfg, &pb.AutoplayConfig{
+		Lexicon: "NWL23", NumGames: 2, Threads: 1, OutputDir: t.TempDir(), Block: true, Seed: 1,
+		Player1: &pb.AutoplayPlayerConfig{Engine: "gen nosuchoption"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "bad-autoplayer") {
+		t.Fatalf("a bad engine spec: %v", err)
+	}
+	_, games = run("zig", &pb.AutoplayPlayerConfig{BotCode: pb.BotRequest_LEVEL1_PROBABILISTIC}, true)
 	if len(games) != 20 {
 		t.Fatalf("%d games, want 20 (10 pairs)", len(games))
 	}
 	// A small sim bot with endgames and pre-endgames, seeded, twice: the
 	// same games.
-	simBot := &pb.AutoplayPlayerConfig{BotCode: pb.BotRequest_SIMMING_BOT, SimThreads: 1,
+	simBot := &pb.AutoplayPlayerConfig{BotCode: pb.BotRequest_SIMMING_BOT,
 		FixedSimPlies: 1, SimPlays: 3, SimStopCap: 8, SimPlayCap: 16, NoSimEndgameLeaves: true}
 	turns1, games1 := run("zig", simBot, true)
 	turns2, games2 := run("zig", simBot, true)

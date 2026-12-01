@@ -52,9 +52,11 @@ func ZigEnginePath(cfg *config.Config) string {
 // plays a game on one thread. Nor do time caps: the engine's searches are
 // bounded by their budgets, so that a seeded game always replays.
 func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
+	if p.EngineSpec != "" {
+		return p.EngineSpec, true
+	}
 	rest := p
 	rest.BotCode = 0
-	rest.SimThreads, rest.EndgameThreads, rest.PreendgameThreads = 0, 0, 0
 	rest.QuickEndgamePlies, rest.QuickEndgameMargin = 0, 0
 	rest.LeaveFile, rest.PEGFile = "", ""
 	// An oracle is a searching bot's (its sim's); others ignore it.
@@ -65,11 +67,8 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 		rest.SimStopCap, rest.SimPlayCap = 0, 0
 		rest.NoSimEndgameLeaves = false
 		// Bounded by leaves, a read doesn't look at the clock.
-		rest.InferenceBudget, rest.InferenceTimeSecs = 0, 0
+		rest.InferenceBudget = 0
 		rest.InferenceTau, rest.InferenceTauCap, rest.InferenceSimIters = 0, 0, 0
-		if rest.SimStopRule == "bai" {
-			rest.SimStopRule = ""
-		}
 	}
 	if !reflect.DeepEqual(rest, AutomaticRunnerPlayer{}) {
 		return "", false
@@ -129,6 +128,13 @@ func isEngineSearcher(bc pb.BotRequest_BotCode) bool {
 	return bot.HasSimming(bc) || bot.HasEndgame(bc) || bot.HasPreendgame(bc)
 }
 
+// A searching bot's sim caps when its settings name none: rollouts per play,
+// and the leading play's rollouts after which the sim settles for it.
+const (
+	botSimCap     = 1000
+	botSimBestCap = 10000
+)
+
 // engineSearchSpec is a searching bot's `autoplayer` spec: which of the
 // sim, endgame and pre-endgame searches it has, and the elite bot's
 // settings (ai/bot/elite.go) as the player overrides them.
@@ -151,14 +157,21 @@ func engineSearchSpec(p AutomaticRunnerPlayer) string {
 	if p.SimPlays > 0 {
 		parts = append(parts, fmt.Sprintf("candidates %d", p.SimPlays))
 	}
-	if p.SimStopCap > 0 {
-		parts = append(parts, fmt.Sprintf("cap %d", p.SimStopCap))
-	}
-	switch {
-	case p.SimPlayCap > 0:
-		parts = append(parts, fmt.Sprintf("bestcap %d", p.SimPlayCap))
-	case p.SimPlayCap < 0:
-		parts = append(parts, "bestcap 0")
+	if bot.HasSimming(bc) {
+		// The sim's caps, named rather than left to the engine's defaults:
+		// the bot's budget per play (1000) and the leading play's rollouts
+		// after which it settles (10000; negative none, the engine's 0).
+		simCap, bestCap := p.SimStopCap, p.SimPlayCap
+		if simCap <= 0 {
+			simCap = botSimCap
+		}
+		switch {
+		case bestCap == 0:
+			bestCap = botSimBestCap
+		case bestCap < 0:
+			bestCap = 0
+		}
+		parts = append(parts, fmt.Sprintf("cap %d bestcap %d", simCap, bestCap))
 	}
 	if p.NoSimEndgameLeaves {
 		parts = append(parts, "leaves 0")

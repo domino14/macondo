@@ -27,6 +27,7 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/movegen"
+	"github.com/domino14/macondo/rangefinder"
 )
 
 var MaxTimePerTurn = 30 * time.Second
@@ -122,27 +123,24 @@ func NewGameRunner(logchan chan string, cfg *config.Config) *GameRunner {
 }
 
 type AutomaticRunnerPlayer struct {
-	LeaveFile            string
-	PEGFile              string
-	BotCode              pb.BotRequest_BotCode
-	MinSimPlies          int
-	FixedSimPlies        int
-	SimPlays             int
-	SimStopRule          string
-	SimStopCap           int
-	SimPlayCap           int
-	TritonModel          string
-	SimThreads           int
-	StochasticStaticEval bool
+	LeaveFile     string
+	PEGFile       string
+	BotCode       pb.BotRequest_BotCode
+	MinSimPlies   int
+	FixedSimPlies int
+	SimPlays      int
+	SimStopCap    int
+	SimPlayCap    int
+	TritonModel   string
 	// InferenceTau pins the softmax temperature for P(play | leave). Leave it
 	// zero for the engine default (SoftmaxTemperature); a value here applies to
 	// the whole game.
-	InferenceTau                 float64
-	InferenceTimeSecs            int
-	InferenceSimIters            int
-	InferenceMaxEnumeratedLeaves int
-	InferenceBudget              int
-	InferenceTauCap              float64
+	InferenceTau      float64
+	InferenceSimIters int
+	// InferenceBudget is a read's mini-sims; 0 is
+	// rangefinder.DefaultPairedInferenceBudget.
+	InferenceBudget int
+	InferenceTauCap float64
 	// QuickEndgamePlies > 0: close endgames (|spread| <= QuickEndgameMargin,
 	// 0 = always) are played with a quick N-ply search. See
 	// AutoplayPlayerConfig.
@@ -152,10 +150,9 @@ type AutomaticRunnerPlayer struct {
 	NoSimEndgameLeaves bool
 	OracleInference    bool
 	ExternalEngine     *externalengine.Config // nil unless BotCode == CUSTOM_BOT
-	// EndgameThreads / PreendgameThreads: threads inside a single solve.
-	// 0 means "default" — the runner resolves it to max(1, NumCPU/concurrentGames).
-	EndgameThreads    int
-	PreendgameThreads int
+	// EngineSpec is the player as the Zig engine's autoplayer takes it, the
+	// other fields unread; only the engine plays it.
+	EngineSpec string
 }
 
 // Init initializes the runner
@@ -222,48 +219,35 @@ func (r *GameRunner) Init(players []AutomaticRunnerPlayer) error {
 			continue
 		}
 
-		// Resolve per-solve thread counts: use explicit value from config if
-		// set, otherwise spread CPU evenly across concurrent games.
-		simThreads := players[idx].SimThreads
-		if simThreads == 0 {
-			simThreads = defaultSolveThreads
-		}
-		egThreads := players[idx].EndgameThreads
-		if egThreads == 0 {
-			egThreads = defaultSolveThreads
-		}
-		pegThreads := players[idx].PreendgameThreads
-		if pegThreads == 0 {
-			pegThreads = defaultSolveThreads
+		// A read bounded by leaves, not the clock, so it replays.
+		budget := players[idx].InferenceBudget
+		if budget == 0 {
+			budget = rangefinder.DefaultPairedInferenceBudget
 		}
 
 		conf := &bot.BotConfig{
-			Config:                       *r.config,
-			PEGAdjustmentFile:            pegfile,
-			LeavesFile:                   leavefile,
-			MinSimPlies:                  players[idx].MinSimPlies,
-			FixedSimPlies:                players[idx].FixedSimPlies,
-			SimPlays:                     players[idx].SimPlays,
-			SimStopRule:                  players[idx].SimStopRule,
-			SimStopCap:                   players[idx].SimStopCap,
-			SimPlayCap:                   players[idx].SimPlayCap,
-			TritonModel:                  players[idx].TritonModel,
-			SimThreads:                   simThreads,
-			StochasticStaticEval:         players[idx].StochasticStaticEval,
-			InferenceTau:                 players[idx].InferenceTau,
-			InferenceTimeSecs:            players[idx].InferenceTimeSecs,
-			InferenceSimIters:            players[idx].InferenceSimIters,
-			InferenceMaxEnumeratedLeaves: players[idx].InferenceMaxEnumeratedLeaves,
-			InferenceBudget:              players[idx].InferenceBudget,
-			InferenceTauCap:              players[idx].InferenceTauCap,
-			QuickEndgamePlies:            players[idx].QuickEndgamePlies,
-			QuickEndgameMargin:           players[idx].QuickEndgameMargin,
-			NoSimEndgameLeaves:           players[idx].NoSimEndgameLeaves,
-			OracleInference:              players[idx].OracleInference,
-			EndgameTTable:                gameTT,
-			EndgameTTableFraction:        perGameFraction,
-			EndgameThreads:               egThreads,
-			PreendgameThreads:            pegThreads,
+			Config:                *r.config,
+			PEGAdjustmentFile:     pegfile,
+			LeavesFile:            leavefile,
+			MinSimPlies:           players[idx].MinSimPlies,
+			FixedSimPlies:         players[idx].FixedSimPlies,
+			SimPlays:              players[idx].SimPlays,
+			SimStopCap:            players[idx].SimStopCap,
+			SimPlayCap:            players[idx].SimPlayCap,
+			TritonModel:           players[idx].TritonModel,
+			SimThreads:            defaultSolveThreads,
+			InferenceTau:          players[idx].InferenceTau,
+			InferenceSimIters:     players[idx].InferenceSimIters,
+			InferenceBudget:       budget,
+			InferenceTauCap:       players[idx].InferenceTauCap,
+			QuickEndgamePlies:     players[idx].QuickEndgamePlies,
+			QuickEndgameMargin:    players[idx].QuickEndgameMargin,
+			NoSimEndgameLeaves:    players[idx].NoSimEndgameLeaves,
+			OracleInference:       players[idx].OracleInference,
+			EndgameTTable:         gameTT,
+			EndgameTTableFraction: perGameFraction,
+			EndgameThreads:        defaultSolveThreads,
+			PreendgameThreads:     defaultSolveThreads,
 		}
 
 		btp, err := bot.NewBotTurnPlayerFromGame(r.game, conf, botcode)

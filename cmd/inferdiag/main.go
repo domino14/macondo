@@ -512,7 +512,6 @@ func workerFunc(
 		{
 			BotCode:     pb.BotRequest_SIMMING_BOT_NO_EG,
 			MinSimPlies: hcfg.simPlies,
-			SimThreads:  hcfg.simThreads,
 		},
 		{
 			BotCode: pb.BotRequest_HASTY_BOT,

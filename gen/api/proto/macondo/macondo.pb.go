@@ -2850,19 +2850,14 @@ func (x *PlayerSummary) GetMissedBingos() int32 {
 
 // AutoplayPlayerConfig configures one player in an autoplay experiment.
 type AutoplayPlayerConfig struct {
-	state                protoimpl.MessageState `protogen:"open.v1"`
-	BotCode              BotRequest_BotCode     `protobuf:"varint,1,opt,name=bot_code,json=botCode,proto3,enum=macondo.BotRequest_BotCode" json:"bot_code,omitempty"`
-	LeaveFile            string                 `protobuf:"bytes,2,opt,name=leave_file,json=leaveFile,proto3" json:"leave_file,omitempty"`
-	PegFile              string                 `protobuf:"bytes,3,opt,name=peg_file,json=pegFile,proto3" json:"peg_file,omitempty"`
-	MinSimPlies          int32                  `protobuf:"varint,4,opt,name=min_sim_plies,json=minSimPlies,proto3" json:"min_sim_plies,omitempty"`
-	SimThreads           int32                  `protobuf:"varint,5,opt,name=sim_threads,json=simThreads,proto3" json:"sim_threads,omitempty"`
-	StochasticStaticEval bool                   `protobuf:"varint,6,opt,name=stochastic_static_eval,json=stochasticStaticEval,proto3" json:"stochastic_static_eval,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	BotCode     BotRequest_BotCode     `protobuf:"varint,1,opt,name=bot_code,json=botCode,proto3,enum=macondo.BotRequest_BotCode" json:"bot_code,omitempty"`
+	LeaveFile   string                 `protobuf:"bytes,2,opt,name=leave_file,json=leaveFile,proto3" json:"leave_file,omitempty"`
+	PegFile     string                 `protobuf:"bytes,3,opt,name=peg_file,json=pegFile,proto3" json:"peg_file,omitempty"`
+	MinSimPlies int32                  `protobuf:"varint,4,opt,name=min_sim_plies,json=minSimPlies,proto3" json:"min_sim_plies,omitempty"`
 	// inference_tau is the softmax temperature for P(play|leave) in inference.
 	// If 0, the default SoftmaxTemperature constant is used.
 	InferenceTau float64 `protobuf:"fixed64,7,opt,name=inference_tau,json=inferenceTau,proto3" json:"inference_tau,omitempty"`
-	// inference_time_secs is the wall-clock budget for inference per turn.
-	// If 0, defaults to 20 seconds.
-	InferenceTimeSecs int32 `protobuf:"varint,8,opt,name=inference_time_secs,json=inferenceTimeSecs,proto3" json:"inference_time_secs,omitempty"`
 	// inference_sim_iters is the max mini-sim iterations per rack candidate.
 	// If 0, defaults to 200. Lower values trade weight accuracy for more
 	// rack coverage in the same time budget.
@@ -2871,18 +2866,8 @@ type AutoplayPlayerConfig struct {
 	// the opponent's true leave (from the game history) directly to the simmer.
 	// This establishes an upper bound on how much perfect inference could help.
 	OracleInference bool `protobuf:"varint,10,opt,name=oracle_inference,json=oracleInference,proto3" json:"oracle_inference,omitempty"`
-	// inference_max_enumerated_leaves is the threshold below which exhaustive
-	// enumeration is used instead of Monte Carlo sampling. When the number of
-	// distinct leaves drawable from the bag is at or below this value, every
-	// leave is evaluated exactly once with full Bayesian weighting
-	// (prior × likelihood). If 0, the rangefinder default (750) is used.
-	InferenceMaxEnumeratedLeaves int32 `protobuf:"varint,11,opt,name=inference_max_enumerated_leaves,json=inferenceMaxEnumeratedLeaves,proto3" json:"inference_max_enumerated_leaves,omitempty"`
 	// inference_budget is how many leaves inference may evaluate, one mini-sim
-	// each. It replaces the wall-clock budget: a deadline makes the answer depend
-	// on how busy the machine was, which is exactly the noise a game-pair run
-	// exists to remove. When set, inference_time_secs is ignored and the work is
-	// bounded by this count instead, so the same position always produces the
-	// same posterior. If 0, inference is bounded by time as before.
+	// each, so the same position always produces the same posterior. If 0, 200.
 	InferenceBudget int32 `protobuf:"varint,12,opt,name=inference_budget,json=inferenceBudget,proto3" json:"inference_budget,omitempty"`
 	// quick_endgame_plies > 0 makes any non-solving bot play close endgames
 	// (bag empty, |spread| <= quick_endgame_margin, 0 = no gate) with a
@@ -2907,23 +2892,13 @@ type AutoplayPlayerConfig struct {
 	// external_engine_args are optional extra arguments prepended before the
 	// standard --gcg/--lexicon/--rack flags.
 	ExternalEngineArgs []string `protobuf:"bytes,21,rep,name=external_engine_args,json=externalEngineArgs,proto3" json:"external_engine_args,omitempty"`
-	// endgame_threads sets the number of threads used inside a single endgame
-	// solve. If 0, defaults to max(1, NumCPU / autoplay_threads).
-	EndgameThreads int32 `protobuf:"varint,22,opt,name=endgame_threads,json=endgameThreads,proto3" json:"endgame_threads,omitempty"`
-	// preendgame_threads sets the number of threads used inside a single
-	// pre-endgame solve. If 0, defaults to max(1, NumCPU / autoplay_threads).
-	PreendgameThreads int32 `protobuf:"varint,23,opt,name=preendgame_threads,json=preendgameThreads,proto3" json:"preendgame_threads,omitempty"`
 	// sim_plays, when positive, is how many of the top plays by static equity
 	// a simming bot starts its sim from (default 100). Lets a sim bot consider
 	// as many plays as FastMlBot ranks.
 	SimPlays int32 `protobuf:"varint,24,opt,name=sim_plays,json=simPlays,proto3" json:"sim_plays,omitempty"`
-	// sim_stop_rule is how a simming bot's sims choose what to roll out and
-	// when to stop: bai (the default), classic or paired (see
-	// montecarlo.StopRule). sim_stop_cap, when positive, is the most rollouts
-	// a bai or paired sim makes, as an average per candidate play (default
-	// 1,000).
-	SimStopRule string `protobuf:"bytes,27,opt,name=sim_stop_rule,json=simStopRule,proto3" json:"sim_stop_rule,omitempty"`
-	SimStopCap  int32  `protobuf:"varint,28,opt,name=sim_stop_cap,json=simStopCap,proto3" json:"sim_stop_cap,omitempty"`
+	// sim_stop_cap, when positive, is the most rollouts a sim makes, as an
+	// average per candidate play (default 1,000).
+	SimStopCap int32 `protobuf:"varint,28,opt,name=sim_stop_cap,json=simStopCap,proto3" json:"sim_stop_cap,omitempty"`
 	// sim_play_cap stops a bai sim once its leading play has been rolled out
 	// this many times, told apart from the rest or not. 0 = the bot's default
 	// (10,000), negative = no such stop.
@@ -2938,8 +2913,12 @@ type AutoplayPlayerConfig struct {
 	// bag searches each endgame its rollouts reach (a quick 2-ply result-only
 	// search, cached per sim) instead.
 	NoSimEndgameLeaves bool `protobuf:"varint,26,opt,name=no_sim_endgame_leaves,json=noSimEndgameLeaves,proto3" json:"no_sim_endgame_leaves,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// engine is the player as the Zig engine's `autoplayer` takes it ("gen
+	// random 1 60", "auto sim 1 depth 3 cap 500"), passed on as written for the
+	// engine to check; bot_code and the other fields are then not read.
+	Engine        string `protobuf:"bytes,30,opt,name=engine,proto3" json:"engine,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AutoplayPlayerConfig) Reset() {
@@ -3000,30 +2979,9 @@ func (x *AutoplayPlayerConfig) GetMinSimPlies() int32 {
 	return 0
 }
 
-func (x *AutoplayPlayerConfig) GetSimThreads() int32 {
-	if x != nil {
-		return x.SimThreads
-	}
-	return 0
-}
-
-func (x *AutoplayPlayerConfig) GetStochasticStaticEval() bool {
-	if x != nil {
-		return x.StochasticStaticEval
-	}
-	return false
-}
-
 func (x *AutoplayPlayerConfig) GetInferenceTau() float64 {
 	if x != nil {
 		return x.InferenceTau
-	}
-	return 0
-}
-
-func (x *AutoplayPlayerConfig) GetInferenceTimeSecs() int32 {
-	if x != nil {
-		return x.InferenceTimeSecs
 	}
 	return 0
 }
@@ -3040,13 +2998,6 @@ func (x *AutoplayPlayerConfig) GetOracleInference() bool {
 		return x.OracleInference
 	}
 	return false
-}
-
-func (x *AutoplayPlayerConfig) GetInferenceMaxEnumeratedLeaves() int32 {
-	if x != nil {
-		return x.InferenceMaxEnumeratedLeaves
-	}
-	return 0
 }
 
 func (x *AutoplayPlayerConfig) GetInferenceBudget() int32 {
@@ -3098,32 +3049,11 @@ func (x *AutoplayPlayerConfig) GetExternalEngineArgs() []string {
 	return nil
 }
 
-func (x *AutoplayPlayerConfig) GetEndgameThreads() int32 {
-	if x != nil {
-		return x.EndgameThreads
-	}
-	return 0
-}
-
-func (x *AutoplayPlayerConfig) GetPreendgameThreads() int32 {
-	if x != nil {
-		return x.PreendgameThreads
-	}
-	return 0
-}
-
 func (x *AutoplayPlayerConfig) GetSimPlays() int32 {
 	if x != nil {
 		return x.SimPlays
 	}
 	return 0
-}
-
-func (x *AutoplayPlayerConfig) GetSimStopRule() string {
-	if x != nil {
-		return x.SimStopRule
-	}
-	return ""
 }
 
 func (x *AutoplayPlayerConfig) GetSimStopCap() int32 {
@@ -3152,6 +3082,13 @@ func (x *AutoplayPlayerConfig) GetNoSimEndgameLeaves() bool {
 		return x.NoSimEndgameLeaves
 	}
 	return false
+}
+
+func (x *AutoplayPlayerConfig) GetEngine() string {
+	if x != nil {
+		return x.Engine
+	}
+	return ""
 }
 
 // AutoplayConfig defines a complete autoplay experiment.
@@ -3633,39 +3570,32 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\restimated_elo\x18\n" +
 	" \x01(\x01R\festimatedElo\x12)\n" +
 	"\x10available_bingos\x18\v \x01(\x05R\x0favailableBingos\x12#\n" +
-	"\rmissed_bingos\x18\f \x01(\x05R\fmissedBingos\"\xc4\t\n" +
+	"\rmissed_bingos\x18\f \x01(\x05R\fmissedBingos\"\xcb\b\n" +
 	"\x14AutoplayPlayerConfig\x126\n" +
 	"\bbot_code\x18\x01 \x01(\x0e2\x1b.macondo.BotRequest.BotCodeR\abotCode\x12\x1d\n" +
 	"\n" +
 	"leave_file\x18\x02 \x01(\tR\tleaveFile\x12\x19\n" +
 	"\bpeg_file\x18\x03 \x01(\tR\apegFile\x12\"\n" +
-	"\rmin_sim_plies\x18\x04 \x01(\x05R\vminSimPlies\x12\x1f\n" +
-	"\vsim_threads\x18\x05 \x01(\x05R\n" +
-	"simThreads\x124\n" +
-	"\x16stochastic_static_eval\x18\x06 \x01(\bR\x14stochasticStaticEval\x12#\n" +
+	"\rmin_sim_plies\x18\x04 \x01(\x05R\vminSimPlies\x12#\n" +
 	"\rinference_tau\x18\a \x01(\x01R\finferenceTau\x12.\n" +
-	"\x13inference_time_secs\x18\b \x01(\x05R\x11inferenceTimeSecs\x12.\n" +
 	"\x13inference_sim_iters\x18\t \x01(\x05R\x11inferenceSimIters\x12)\n" +
 	"\x10oracle_inference\x18\n" +
-	" \x01(\bR\x0foracleInference\x12E\n" +
-	"\x1finference_max_enumerated_leaves\x18\v \x01(\x05R\x1cinferenceMaxEnumeratedLeaves\x12)\n" +
+	" \x01(\bR\x0foracleInference\x12)\n" +
 	"\x10inference_budget\x18\f \x01(\x05R\x0finferenceBudget\x12.\n" +
 	"\x13quick_endgame_plies\x18\r \x01(\x05R\x11quickEndgamePlies\x120\n" +
 	"\x14quick_endgame_margin\x18\x0e \x01(\x05R\x12quickEndgameMargin\x12&\n" +
 	"\x0ffixed_sim_plies\x18\x10 \x01(\x05R\rfixedSimPlies\x12!\n" +
 	"\ftriton_model\x18\x11 \x01(\tR\vtritonModel\x124\n" +
 	"\x16external_engine_binary\x18\x14 \x01(\tR\x14externalEngineBinary\x120\n" +
-	"\x14external_engine_args\x18\x15 \x03(\tR\x12externalEngineArgs\x12'\n" +
-	"\x0fendgame_threads\x18\x16 \x01(\x05R\x0eendgameThreads\x12-\n" +
-	"\x12preendgame_threads\x18\x17 \x01(\x05R\x11preendgameThreads\x12\x1b\n" +
-	"\tsim_plays\x18\x18 \x01(\x05R\bsimPlays\x12\"\n" +
-	"\rsim_stop_rule\x18\x1b \x01(\tR\vsimStopRule\x12 \n" +
+	"\x14external_engine_args\x18\x15 \x03(\tR\x12externalEngineArgs\x12\x1b\n" +
+	"\tsim_plays\x18\x18 \x01(\x05R\bsimPlays\x12 \n" +
 	"\fsim_stop_cap\x18\x1c \x01(\x05R\n" +
 	"simStopCap\x12 \n" +
 	"\fsim_play_cap\x18\x1d \x01(\x05R\n" +
 	"simPlayCap\x12*\n" +
 	"\x11inference_tau_cap\x18\x19 \x01(\x01R\x0finferenceTauCap\x121\n" +
-	"\x15no_sim_endgame_leaves\x18\x1a \x01(\bR\x12noSimEndgameLeavesJ\x04\b\x0f\x10\x10J\x04\b\x13\x10\x14J\x04\b\x12\x10\x13R\x14quick_endgame_cap_msR\x16quick_endgame_no_pruneR\fsim_leaf_win\"\xcc\x05\n" +
+	"\x15no_sim_endgame_leaves\x18\x1a \x01(\bR\x12noSimEndgameLeaves\x12\x16\n" +
+	"\x06engine\x18\x1e \x01(\tR\x06engineJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\b\x10\tJ\x04\b\v\x10\fJ\x04\b\x16\x10\x17J\x04\b\x17\x10\x18J\x04\b\x1b\x10\x1cJ\x04\b\x0f\x10\x10J\x04\b\x13\x10\x14J\x04\b\x12\x10\x13R\vsim_threadsR\x16stochastic_static_evalR\x13inference_time_secsR\x1finference_max_enumerated_leavesR\x0fendgame_threadsR\x12preendgame_threadsR\rsim_stop_ruleR\x14quick_endgame_cap_msR\x16quick_endgame_no_pruneR\fsim_leaf_win\"\xcc\x05\n" +
 	"\x0eAutoplayConfig\x12 \n" +
 	"\vdescription\x18\x01 \x01(\tR\vdescription\x12#\n" +
 	"\rexperiment_id\x18\x02 \x01(\tR\fexperimentId\x12\x18\n" +

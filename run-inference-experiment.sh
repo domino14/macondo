@@ -113,13 +113,11 @@ if [ ! -f "$CONFIG" ]; then
   "player1": {
     "botCode": "SIMMING_INFER_BOT_NO_EG",
     "minSimPlies": 5,
-    "simThreads": 1,
     "inferenceBudget": 200
   },
   "player2": {
     "botCode": "SIMMING_BOT_NO_EG",
-    "minSimPlies": 5,
-    "simThreads": 1
+    "minSimPlies": 5
   }
 }
 JSON

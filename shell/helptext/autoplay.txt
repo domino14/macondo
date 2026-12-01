@@ -35,13 +35,11 @@ Example config file (infer-tau001.json):
       "player1": {
         "botCode": "SIMMING_INFER_BOT_NO_EG",
         "minSimPlies": 5,
-        "simThreads": 6,
         "inferenceTau": 0.01
       },
       "player2": {
         "botCode": "SIMMING_BOT_NO_EG",
-        "minSimPlies": 5,
-        "simThreads": 6
+        "minSimPlies": 5
       }
     }
 
@@ -55,9 +53,8 @@ Config fields:
                        configured default.
     numGames           Number of games to play. Defaults to effectively unlimited.
     threads            Number of parallel game threads. Defaults to NumCPU.
-                       Endgame and pre-endgame bots are fine here: each game
-                       solves on its own transposition table, sized at
-                       ttable-mem-fraction / threads.
+                       Each game searches on one thread, with its own
+                       endgame table (endgameHashMb).
     outputDir          Directory for output files. Defaults to current directory.
     block              If true, wait for all games to complete before returning.
 
@@ -75,7 +72,7 @@ Config fields:
 Per-player fields (player1 / player2):
 
     botCode            Bot strategy. Values from the BotRequest.BotCode enum:
-                         HASTY_BOT, NO_LEAVE_BOT,
+                         HASTY_BOT, NO_LEAVE_BOT, RANDOM_BOT_WITH_TEMPERATURE,
                          SIMMING_BOT, SIMMING_BOT_NO_EG,
                          SIMMING_INFER_BOT, SIMMING_INFER_BOT_NO_EG,
                          HASTY_PLUS_ENDGAME_BOT,
@@ -92,16 +89,23 @@ Per-player fields (player1 / player2):
                        (a no-endgame bot then also sims with one tile in the
                        bag instead of playing statically). For benchmarks
                        where "N-ply" must mean N plies for the whole game.
-    simThreads         Threads for the bot's internal sim (default: all CPUs).
-    stochasticStaticEval  If true, uses stochastic equity evaluation.
-    inferenceTau       Softmax temperature for rack inference (0 = use default 0.05).
-                       Lower = assume opponent plays more optimally.
-                       Higher = allow more weight to sub-optimal plays.
-                       Try 0.008–0.03 for strong opponents.
-    endgameThreads     Threads inside one endgame solve
-                       (default: NumCPU / threads).
-    preendgameThreads  Threads inside one pre-endgame solve
-                       (default: NumCPU / threads).
+    simPlays           Plays a sim starts from, the best by static equity
+                       (default 100).
+    simStopCap         A sim's budget, in rollouts per play (default 1000).
+    simPlayCap         Rollouts of the leading play after which a sim settles
+                       for it (default 10000; negative for none).
+    noSimEndgameLeaves The sims play the endgames they reach out statically.
+    inferenceBudget    Mini-sims in a read (default 200).
+    inferenceTau       Softmax temperature for rack inference (0 = the schedule
+                       by tiles in the bag). Lower = assume opponent plays more
+                       optimally.
+    inferenceTauCap    Cap on the temperature (0 = 0.1; negative for none).
+    inferenceSimIters  A mini-sim's iterations (default 200).
+    oracleInference    The sim deals the leave the opponent really kept: the
+                       most a read could give.
+    quickEndgamePlies  A bot that doesn't solve endgames plays close ones with
+                       a quick search this many plies deep.
+    quickEndgameMargin Only when the spread is at most this (0 = always).
     externalEngineBinary  CUSTOM_BOT only: the engine to run each turn.
     externalEngineArgs    CUSTOM_BOT only: extra arguments, before the
                        standard ones.
@@ -184,12 +188,6 @@ of the pair a game belongs to, and "divergent", whether the two halves of that
 pair ever chose different moves. Pairs that never diverge are exact ties and
 tell you nothing; the divergent fraction is where the difference lives.
 
-Reproducibility has limits. HASTY_BOT and the other static bots are fully
-deterministic, so paired runs of those replay exactly. A simming bot only
-replays if its sim does, which means simThreads must be 1 -- autoplay refuses
-to start a game-pair run with a simming bot on more than one sim thread. Game
-threads can still be as high as you like; each one plays whole pairs.
-
-Note: If using a simming or inference bot, set threads to 1 and let
-simThreads use all CPUs, or balance as needed (e.g. threads=32, simThreads=6
-on a 192-core machine).
+Every bot the engine plays replays exactly: each game's searches run on one
+thread, seeded by the game and the turn, and bounded by budgets rather than
+time. threads sets how many games play at once.
