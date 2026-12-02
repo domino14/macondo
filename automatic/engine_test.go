@@ -3,6 +3,7 @@ package automatic
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/matryer/is"
@@ -122,4 +123,26 @@ func TestCompVsCompStaticOnEngine(t *testing.T) {
 		t.Logf("game %d: %d-%d, %d events", i, g.PointsFor(0), g.PointsFor(1), len(evts))
 	}
 	is.True(r.engine != nil)
+}
+
+// A run's searching bots' tables, one a game at once, within endgame-hash.
+func TestCheckEngineTables(t *testing.T) {
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	cfg.Set(config.ConfigEndgameHash, 1024)
+	if mb, _ := cfg.EndgameHashMB(); mb != 1024 {
+		t.Skip("a machine with less than 2 GB of memory")
+	}
+	hasty := []AutomaticRunnerPlayer{{BotCode: pb.BotRequest_HASTY_BOT}, {BotCode: pb.BotRequest_HASTY_BOT}}
+	simming := []AutomaticRunnerPlayer{{BotCode: pb.BotRequest_HASTY_BOT}, {BotCode: pb.BotRequest_SIMMING_BOT}}
+	// Static bots make no table, however many games.
+	is.NoErr(checkEngineTables(cfg, hasty, 64, 0))
+	// Four 256 MB tables fit in 1024; five don't, and the error says how
+	// many would.
+	is.NoErr(checkEngineTables(cfg, simming, 4, 0))
+	err := checkEngineTables(cfg, simming, 5, 0)
+	is.True(err != nil)
+	is.True(strings.Contains(err.Error(), "-set threads=4"))
+	// A bigger table each: fewer at once.
+	is.True(checkEngineTables(cfg, simming, 2, 1024) != nil)
 }

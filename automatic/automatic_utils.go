@@ -308,6 +308,9 @@ func StartAutoplayFromConfig(ctx context.Context, appCfg *config.Config, expCfg 
 	enginePath := ZigEnginePath(appCfg)
 	if enginePath != "" {
 		if specs, ok := engineAutoplay(players, lexicon); ok {
+			if err := checkEngineTables(appCfg, players, threads, int(expCfg.EndgameHashMb)); err != nil {
+				return experimentID, err
+			}
 			return experimentID, startEngineAutoplay(ctx, appCfg, enginePath, numGames, expCfg.Block, threads,
 				logfile, lexicon, letterDist, players, specs, detConfig, opening, int(expCfg.EndgameHashMb))
 		}

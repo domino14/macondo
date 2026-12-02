@@ -63,7 +63,9 @@ Config fields:
                        If none is given, one is picked and logged so you can
                        replay the run later.
     endgameHashMb      Each game's endgame table in MB when the engine plays
-                       the run (default and least 256).
+                       the run (default and least 256). Only searching bots
+                       make one; with them, threads times this must fit in
+                       endgame-hash (`help set`), or the run is refused.
     gamePairs          If true, play every game twice: same seed, same tile
                        order, with the two bots swapping who moves first.
                        numGames then counts pairs, so the run plays 2*numGames

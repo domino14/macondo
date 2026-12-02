@@ -158,7 +158,7 @@ from `endgame-hash`).
 | `puzzle`, `render`, `autoanalyze` | Go | |
 | `autoanalyze -export` without `-half` | fix | Errors; the help says the default is 1. |
 | `set lexicon/challenge/board/variant/lower` | Go | Sent with each position. |
-| `set ttable-mem-fraction` | fix | Becomes `set endgame-hash <size>`: a size in MB, or a share of RAM (`25%`) turned into a size. Stored as MB, rounded down to a power of two (the table's size). Unset: a quarter of RAM. On load, a stored size more than half this machine's RAM (a config from a bigger machine) is cut to a quarter for the session, with a message, and not rewritten. Go sends it as `EndgameHash` for one search's table (`endgame`, `peg`, sim leaves). Autoplay's per-game table is a setting of the run (default 256 MB, never derived from the worker count, so runs replay on any machine); a run whose workers' tables exceed `endgame-hash` is refused, naming fewer threads or a smaller table. Quick endgames: 4 MB a worker, outside it. |
+| `set ttable-mem-fraction` | fix | Becomes `set endgame-hash <size>`: a size in MB, or a share of RAM (`25%`) turned into a size. Stored as MB, rounded down to a power of two (the table's size). Unset: a quarter of RAM. On load, a stored size more than half this machine's RAM (a config from a bigger machine) is cut to a quarter for the session, with a message, and not rewritten. Go sends it as `EndgameHash` for one search's table (`endgame`, `peg`, sim leaves). Autoplay's per-game table is a setting of the run (default 256 MB, the least the engine makes, never derived from the worker count, so runs replay on any machine); a run with a searching bot whose workers' tables exceed `endgame-hash` is refused, naming the threads that fit (static bots make no table). Quick endgames: 4 MB a worker, outside it. |
 | `setconfig` | fix | Refuse keys that aren't config keys. |
 | `alias`, `help`, `script`, `update`, `exit` | Go | |
 | `script` | fix | Validate options as typed commands do. |
@@ -260,7 +260,7 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | Key or variable | Decision | Note |
 | --- | --- | --- |
 | `data-path`, `kwg-path-prefix`, `default-lexicon`, `default-letter-distribution`, `default-board-layout`, `debug`, `aliases` | Go | Passed on to the engine where it reads data. |
-| `ttable-mem-fraction` | fix | Becomes `endgame-hash`, a size in MB, a power of two (see `set ttable-mem-fraction`); an old fraction is converted once. |
+| `ttable-mem-fraction` | fix | Becomes `endgame-hash`, a size in MB, a power of two (see `set ttable-mem-fraction`); an old fraction in the config file counts as that share of memory while `endgame-hash` is unset (the config is never rewritten unasked). |
 | `engine` | drop | One engine. |
 | `zig-engine` | Go | |
 | `cpu-profile`, `mem-profile` | Go | |

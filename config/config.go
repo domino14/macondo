@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/pbnjay/memory"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/viper"
 
@@ -61,6 +62,9 @@ const (
 	// ConfigZigEngine is the Zig engine's binary; by default macondo-zig
 	// beside the running program.
 	ConfigZigEngine = "zig-engine"
+	// ConfigEndgameHash is the endgame searches' table in MB, a power of
+	// two (EndgameHashMB); unset, a quarter of the machine's memory.
+	ConfigEndgameHash = "endgame-hash"
 )
 
 // DefaultMLModelsURL is where the CPU path downloads a value net it does not
@@ -129,6 +133,7 @@ func (c *Config) Load(args []string) error {
 	c.BindEnv(ConfigKWGPathPrefix)
 	c.BindEnv(ConfigEngine)
 	c.BindEnv(ConfigZigEngine)
+	c.BindEnv(ConfigEndgameHash)
 	c.BindEnv(ConfigCPUProfile)
 	c.BindEnv(ConfigMEMProfile)
 	c.BindEnv(ConfigDefaultBoardLayout)
@@ -329,4 +334,44 @@ func toAbsPath(basepath string, path string, logname string) string {
 		log.Info().Str(logname, path).Msgf("adjusted relative path")
 	}
 	return path
+}
+
+// The engine's largest table, in MB (its EndgameHash option's maximum).
+const maxEndgameHashMB = 65536
+
+// EndgameHashMB is the table endgames, pre-endgames and sims' endgame
+// leaves search with, in MB, a power of two: endgame-hash, else an old
+// ttable-mem-fraction in the config file as that share of the machine's
+// memory, else a quarter of it. A size over half the machine's memory (a
+// config from a bigger machine) is cut to a quarter, note saying so; the
+// config is left as it is.
+func (c *Config) EndgameHashMB() (mb int, note string) {
+	total := int(memory.TotalMemory() >> 20)
+	quarter := 256
+	if total > 0 {
+		quarter = total / 4
+	}
+	switch {
+	case c.GetInt(ConfigEndgameHash) > 0:
+		mb = c.GetInt(ConfigEndgameHash)
+		if total > 0 && mb > total/2 {
+			cut := FloorPowerOfTwo(quarter)
+			note = fmt.Sprintf("endgame-hash %d MB is more than half this machine's memory (%d MB): %d MB, a quarter of it, for this session", mb, total, cut)
+			mb = quarter
+		}
+	case c.InConfig(ConfigTtableMemFraction) && total > 0:
+		mb = int(c.GetFloat64(ConfigTtableMemFraction) * float64(total))
+	default:
+		mb = quarter
+	}
+	return min(FloorPowerOfTwo(mb), maxEndgameHashMB), note
+}
+
+// FloorPowerOfTwo is the largest power of two no more than n (1 for n < 2).
+func FloorPowerOfTwo(n int) int {
+	p := 1
+	for p*2 <= n {
+		p *= 2
+	}
+	return p
 }

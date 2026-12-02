@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pbnjay/memory"
 	"github.com/rs/zerolog/log"
 
 	"github.com/domino14/macondo/automatic"
@@ -39,10 +40,15 @@ func (sc *ShellController) engine() (*siuengine.Engine, error) {
 	if path == "" {
 		return nil, errNoEngine
 	}
+	hashMB, note := sc.config.EndgameHashMB()
+	if note != "" {
+		sc.showMessage(note)
+	}
 	e, err := siuengine.Start(path, siuengine.Options{
 		DataPath:      sc.config.GetString(config.ConfigDataPath),
 		KWGPathPrefix: sc.config.GetString(config.ConfigKWGPathPrefix),
 		Threads:       runtime.NumCPU(),
+		HashMB:        hashMB,
 		Other: [][2]string{
 			// The opponent holds a full rack, its tiles unknown: the bag is
 			// what's left, as in the game.
@@ -55,6 +61,56 @@ func (sc *ShellController) engine() (*siuengine.Engine, error) {
 	log.Debug().Str("engine", e.Name).Int("pid", e.Pid()).Msg("engine-started")
 	sc.eng = e
 	return e, nil
+}
+
+// setEndgameHash is `set endgame-hash <size>`: a size in MB, or a share of
+// memory (`25%`), stored as MB rounded down to a power of two; the engine's
+// table takes it at once.
+func (sc *ShellController) setEndgameHash(arg string) (string, error) {
+	mb, err := parseEndgameHash(arg, int(memory.TotalMemory()>>20))
+	if err != nil {
+		return "", err
+	}
+	if sc.simRunning() || sc.solving() || sc.inferRunning() {
+		return "", errors.New("a search is running; stop it first")
+	}
+	sc.config.Set(config.ConfigEndgameHash, mb)
+	if err := sc.config.Write(); err != nil {
+		log.Err(err).Msg("error-writing-config")
+	}
+	eff, note := sc.config.EndgameHashMB()
+	if sc.eng != nil {
+		if _, err := sc.eng.Command(fmt.Sprintf("setoption name EndgameHash value %d", eff)); err != nil {
+			return "", sc.engineFailed(err)
+		}
+	}
+	if note != "" {
+		return note, nil
+	}
+	return fmt.Sprintf("%d MB", eff), nil
+}
+
+// parseEndgameHash reads a table size: MB (`512`, `512MB`), or a share of
+// totalMB (`25%`), rounded down to a power of two.
+func parseEndgameHash(arg string, totalMB int) (int, error) {
+	bad := fmt.Errorf("endgame-hash takes a size in MB (512) or a share of memory (25%%), not %q", arg)
+	s := strings.TrimSpace(arg)
+	var mb int
+	if pct, ok := strings.CutSuffix(s, "%"); ok {
+		f, err := strconv.ParseFloat(pct, 64)
+		if err != nil || !(f > 0 && f <= 100) || totalMB <= 0 {
+			return 0, bad
+		}
+		mb = int(f / 100 * float64(totalMB))
+	} else {
+		s = strings.TrimSuffix(strings.TrimSuffix(s, "MB"), "mb")
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 {
+			return 0, bad
+		}
+		mb = n
+	}
+	return min(config.FloorPowerOfTwo(mb), 65536), nil
 }
 
 // engineFailed ends a session that failed other than by refusing a

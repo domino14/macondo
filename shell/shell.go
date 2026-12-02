@@ -98,9 +98,19 @@ func (opts *ShellOptions) Show(key string) (bool, string) {
 // ShowConfig shows a config value from the shell controller
 func (sc *ShellController) ShowConfig(key string) (bool, string) {
 	switch key {
-	case "ttable-mem-fraction":
-		val := sc.config.GetFloat64(config.ConfigTtableMemFraction)
-		return true, fmt.Sprintf("%.2f (%.0f%% of memory)", val, val*100)
+	case "endgame-hash":
+		mb, note := sc.config.EndgameHashMB()
+		how := "set"
+		switch {
+		case note != "":
+			how = note
+		case sc.config.GetInt(config.ConfigEndgameHash) > 0:
+		case sc.config.InConfig(config.ConfigTtableMemFraction):
+			how = "from ttable-mem-fraction"
+		default:
+			how = "a quarter of memory"
+		}
+		return true, fmt.Sprintf("%d MB (%s)", mb, how)
 	default:
 		return false, "No such config option: " + key
 	}
@@ -124,7 +134,7 @@ func (sc *ShellController) ToDisplayTextWithConfig() string {
 	out.WriteString(sc.options.ToDisplayText())
 
 	// Add config settings
-	configKeys := []string{"ttable-mem-fraction"}
+	configKeys := []string{"endgame-hash"}
 	for _, key := range configKeys {
 		_, val := sc.ShowConfig(key)
 		out.WriteString("  " + key + ": ")
@@ -443,21 +453,10 @@ func (sc *ShellController) Set(key string, args []string) (string, error) {
 		} else {
 			err = errors.New("Valid options: 'true', 'false'")
 		}
+	case "endgame-hash":
+		ret, err = sc.setEndgameHash(args[0])
 	case "ttable-mem-fraction":
-		val, err := strconv.ParseFloat(args[0], 64)
-		if err != nil {
-			err = errors.New("ttable-mem-fraction must be a number between 0 and 1")
-		} else if val <= 0 || val > 1 {
-			err = errors.New("ttable-mem-fraction must be between 0 and 1 (e.g., 0.25 for 25% of memory)")
-		} else {
-			sc.config.Set(config.ConfigTtableMemFraction, val)
-			err = sc.config.Write()
-			if err != nil {
-				log.Err(err).Msg("error-writing-config")
-			} else {
-				ret = fmt.Sprintf("%.2f (%.0f%% of memory)", val, val*100)
-			}
-		}
+		err = errors.New("ttable-mem-fraction is now endgame-hash, a size in MB or a share of memory: `set endgame-hash 25%`")
 	default:
 		err = errors.New("No such option: " + key)
 	}

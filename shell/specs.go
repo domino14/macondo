@@ -468,7 +468,7 @@ func init() {
 		Name: "set",
 		ArgsFunc: func(_ *ShellController) []string {
 			return []string{"lexicon", "challenge", "board", "variant", "lower",
-				"ttable-mem-fraction"}
+				"endgame-hash"}
 		},
 	})
 	registerSpec(&CommandSpec{

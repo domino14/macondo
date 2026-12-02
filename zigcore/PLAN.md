@@ -383,8 +383,8 @@ area, and each `drop` row with it. A release waits for every such row.
         well, and Go's autoplay check-then-start becomes one atomic step.
       - **Table size**: `set endgame-hash`, a size in MB (or a share of
         RAM, turned into a size), a power of two; an old
-        `ttable-mem-fraction` is converted once; a size too big for the
-        machine is cut for the session.
+        `ttable-mem-fraction` counts while it is unset; a size too big for
+        the machine is cut for the session.
       - **The NATS bot server** (`bot/`, `cmd/bot`; the macondo-bot
         deployment of liwords). It plays the static bots: HastyBot and
         the filtering levels, classic and WordSmog. Each request's move

@@ -343,3 +343,27 @@ func startEngineAutoplay(ctx context.Context, cfg *config.Config, enginePath str
 func engineFloat(x float64) string {
 	return strconv.FormatFloat(x, 'g', -1, 64)
 }
+
+// The least endgame table the engine makes, in MB (2^24 entries).
+const minEngineTableMB = 256
+
+// checkEngineTables refuses a run whose searching bots' endgame tables, one
+// for each game at once of perGameMB (minEngineTableMB when 0), would take
+// more than endgame-hash. A run of static bots makes none.
+func checkEngineTables(cfg *config.Config, players []AutomaticRunnerPlayer, threads, perGameMB int) error {
+	searching := false
+	for _, p := range players {
+		searching = searching || isEngineSearcher(p.BotCode)
+	}
+	if !searching {
+		return nil
+	}
+	perGameMB = max(perGameMB, minEngineTableMB)
+	budget, _ := cfg.EndgameHashMB()
+	if threads*perGameMB <= budget {
+		return nil
+	}
+	return fmt.Errorf("%d games at once, each with a %d MB endgame table, need %d MB, more than endgame-hash (%d MB): "+
+		"play fewer at once (-set threads=%d) or raise endgame-hash (`set endgame-hash` in the shell, or MACONDO_ENDGAME_HASH)",
+		threads, perGameMB, threads*perGameMB, budget, max(1, budget/perGameMB))
+}
