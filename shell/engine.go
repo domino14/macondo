@@ -15,6 +15,7 @@ import (
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gameanalysis"
+	"github.com/domino14/macondo/installer"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/siuengine"
 )
@@ -38,6 +39,13 @@ func (sc *ShellController) engine() (*siuengine.Engine, error) {
 	}
 	path := sc.config.ZigEnginePath()
 	if path == "" {
+		if installer.IsRelease(sc.macondoVersion) {
+			// An update by an older release's updater, which copied only
+			// the shell.
+			return nil, fmt.Errorf("no engine: this release needs macondo-zig beside the shell. "+
+				"Download the zip for your system from https://github.com/%s/releases/tag/%s, "+
+				"unpack it and run `macondo install --replace` from that folder", installer.Repo, sc.macondoVersion)
+		}
 		return nil, errNoEngine
 	}
 	hashMB, note := sc.config.EndgameHashMB()
