@@ -15,9 +15,21 @@ COPY . .
 WORKDIR /opt/program/cmd/bot
 RUN go build
 
+# The Zig engine, which plays the bot server's bots: the Zig version
+# zigcore/build.zig.zon names, for any x86-64 CPU with AVX2.
+FROM alpine AS zig-build
+ARG ZIG_VERSION=0.17.1
+RUN apk add --no-cache curl xz
+RUN curl -sSfL https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz | tar -xJ -C /opt
+COPY zigcore /src/zigcore
+WORKDIR /src/zigcore
+RUN /opt/zig-x86_64-linux-${ZIG_VERSION}/zig build -Doptimize=ReleaseFast -Dtarget=x86_64-linux -Dcpu=x86_64_v3 -p /out
+
 # Build minimal image:
 FROM alpine
 COPY --from=build-env /opt/program/cmd/bot/bot /opt/bot
+# The bot finds the engine beside itself.
+COPY --from=zig-build /out/bin/macondo-zig /opt/macondo-zig
 
 WORKDIR /opt
 # Exec form, so the bot itself gets SIGTERM and drains (see bot.Main).

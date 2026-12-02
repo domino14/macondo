@@ -57,9 +57,15 @@ type Bot struct {
 	game         *bot.BotTurnPlayer
 	awscfg       aws.Config
 	lambdaClient *lambda.Client
-	// engine plays the static bots, when there is a Zig engine.
+	// engine plays the static bots and evaluates moves.
 	engine *staticEngine
+	// goReference answers in Go instead, with no engine: the cross-checks'
+	// reference, until the Go searches go (zigcore/PLAN.md step 18).
+	goReference bool
 }
+
+// errNoEngine: the bot server plays through the Zig engine, and has none.
+var errNoEngine = errors.New("the bot server has no Zig engine (MACONDO_ZIG_ENGINE, or macondo-zig beside it)")
 
 func NewBot(cfg *mcfg.Config, options *turnplayer.GameOptions) *Bot {
 	bot := &Bot{}
@@ -189,15 +195,22 @@ func (bot *Bot) evaluationResponse(req *pb.EvaluationRequest) *pb.BotResponse {
 		evtNickname := players[evt.PlayerIndex].Nickname
 		userMatches := strings.EqualFold(evtNickname, req.User)
 		if userMatches && (evt.Type == pb.GameEvent_TILE_PLACEMENT_MOVE || evt.Type == pb.GameEvent_EXCHANGE) {
-			if bot.engine != nil {
-				eval, err := bot.engine.evaluate(bot.game.Game, idx)
-				if err == nil {
-					evals = append(evals, eval)
-					continue
-				}
-				log.Err(err).Msg("bot-engine-evaluation-error; evaluating in Go")
+			if bot.goReference {
+				evals = append(evals, evalSingleMove(bot.game, idx))
+				continue
 			}
-			eval := evalSingleMove(bot.game, idx)
+			if bot.engine == nil {
+				return errorResponse(errNoEngine.Error(), nil)
+			}
+			eval, err := bot.engine.evaluate(bot.game.Game, idx)
+			if err != nil {
+				// Once more, on a fresh engine if it died.
+				log.Err(err).Msg("bot-engine-evaluation-error; trying again")
+				eval, err = bot.engine.evaluate(bot.game.Game, idx)
+			}
+			if err != nil {
+				return errorResponse("Could not evaluate the game", err)
+			}
 			evals = append(evals, eval)
 		}
 	}
@@ -212,34 +225,24 @@ func (bot *Bot) evaluationResponse(req *pb.EvaluationRequest) *pb.BotResponse {
 
 // bestMove returns the move the bot wants to play.
 //
-// WordSmog is generated natively, in-process. It used to be farmed out to a
-// wolges-awsm server, and that path is still here for a deployment that wants
-// to keep using it while the native generator is validated against it: set
-// MACONDO_WOLGES_AWSM_URL and WordSmog goes back through wolges. Nothing else
-// reads that setting, so having it set is the whole opt-in. If the call fails
-// we generate natively rather than serving a classic move, which is what the
-// old fallback did.
-func (b *Bot) bestMove(botType pb.BotRequest_BotCode) *move.Move {
-	// The static bots play through the Zig engine when there is one.
-	if b.engine != nil {
-		m, ok, err := b.engine.move(b.game.Game, botType)
-		if ok && err == nil {
-			return m
-		}
-		if ok {
-			log.Err(err).Msg("bot-engine-error; playing the move in Go")
-		}
+// bestMove is the move the bot plays: the engine's, tried once more on a
+// fresh engine if it fails. A bot type the engine doesn't play is an error.
+func (b *Bot) bestMove(botType pb.BotRequest_BotCode) (*move.Move, error) {
+	if b.goReference {
+		return b.game.GenerateMoves(1)[0], nil
 	}
-	if game.IsWordSmog(b.game.Rules().Variant()) &&
-		b.config.GetString(mcfg.ConfigWolgesAwsmUrl) != "" {
-
-		moves, err := wolgesAnalyze(b.config, b.game)
-		if err == nil && len(moves) > 0 {
-			return moves[0]
-		}
-		log.Err(err).Msg("wolges-analyze-error; falling back to native generation")
+	if b.engine == nil {
+		return nil, errNoEngine
 	}
-	return b.game.GenerateMoves(1)[0]
+	m, ok, err := b.engine.move(b.game.Game, botType)
+	if !ok {
+		return nil, fmt.Errorf("bot type %v is not one the bot server plays", botType)
+	}
+	if err != nil {
+		log.Err(err).Msg("bot-engine-error; trying again")
+		m, _, err = b.engine.move(b.game.Game, botType)
+	}
+	return m, err
 }
 
 func (b *Bot) handle(data []byte) *pb.BotResponse {
@@ -294,7 +297,10 @@ func (b *Bot) respond(ng *game.Game, req *pb.BotRequest) *pb.BotResponse {
 				return errorResponse(ErrNeedSimmingBot.Error(), nil)
 			}
 
-			m = b.bestMove(botType)
+			m, err = b.bestMove(botType)
+			if err != nil {
+				return errorResponse("Could not generate a move", err)
+			}
 		}
 	} else {
 		m, _ = g.NewPassMove(g.PlayerOnTurn())

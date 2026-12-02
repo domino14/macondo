@@ -36,7 +36,7 @@ type staticEngine struct {
 }
 
 // newStaticEngine is the bot server's engine, or nil when there is none
-// (see automatic.ZigEnginePath): the bots then play in Go.
+// (config.ZigEnginePath): the bot server then answers with an error.
 func newStaticEngine(cfg *mcfg.Config) *staticEngine {
 	path := cfg.ZigEnginePath()
 	if path == "" {
@@ -86,7 +86,7 @@ func (s *staticEngine) start() error {
 
 // move is the bot's move in g's position from the engine, or false for a
 // bot the engine doesn't play. An engine that fails is closed (the next
-// request starts another); the caller plays the move in Go instead.
+// request, or the caller's second try, starts another).
 func (s *staticEngine) move(g *game.Game, botType pb.BotRequest_BotCode) (*move.Move, bool, error) {
 	args, ok := engineGoArgs(botType, g.LexiconName())
 	if !ok {

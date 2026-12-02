@@ -54,7 +54,7 @@ func TestBotServerEngineMoves(t *testing.T) {
 			e.Close()
 		}
 	}()
-	inGo := &Bot{config: cfg}
+	inGo := &Bot{config: cfg, goReference: true}
 	for _, c := range []struct {
 		lexicon, layout, dist string
 		variant               game.Variant
@@ -160,7 +160,7 @@ func TestBotServerEngineEvaluations(t *testing.T) {
 			e.Close()
 		}
 	}()
-	inGo := &Bot{config: cfg}
+	inGo := &Bot{config: cfg, goReference: true}
 	for _, c := range []struct {
 		lexicon string
 		variant game.Variant

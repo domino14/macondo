@@ -25,7 +25,6 @@ const (
 	ConfigTtableMemFraction                = "ttable-mem-fraction"
 	ConfigLambdaFunctionName               = "lambda-function-name"
 	ConfigNatsURL                          = "nats-url"
-	ConfigWolgesAwsmUrl                    = "wolges-awsm-url"
 	ConfigCPUProfile                       = "cpu-profile"
 	ConfigMEMProfile                       = "mem-profile"
 	ConfigTritonUseTriton                  = "triton-use-triton"
@@ -68,7 +67,7 @@ const (
 var Keys = []string{
 	ConfigDebug, ConfigKWGPathPrefix, ConfigDataPath, ConfigDefaultLexicon,
 	ConfigDefaultLetterDistribution, ConfigDefaultBoardLayout, ConfigEndgameHash,
-	ConfigLambdaFunctionName, ConfigNatsURL, ConfigWolgesAwsmUrl,
+	ConfigLambdaFunctionName, ConfigNatsURL,
 	ConfigCPUProfile, ConfigMEMProfile, ConfigTritonUseTriton, ConfigTritonURL,
 	ConfigTritonModelName, ConfigTritonModelVersion, ConfigTritonGRPCCompression,
 	ConfigOnnxRuntimeLib, ConfigOnnxThreads, ConfigMLModelsURL, ConfigMagpieDataPath,
@@ -141,7 +140,6 @@ func (c *Config) Load() error {
 	c.BindEnv(ConfigTtableMemFraction)
 	c.BindEnv(ConfigLambdaFunctionName)
 	c.BindEnv(ConfigNatsURL)
-	c.BindEnv(ConfigWolgesAwsmUrl)
 	c.BindEnv(ConfigDebug)
 	c.BindEnv(ConfigKWGPathPrefix)
 	c.BindEnv(ConfigZigEngine)
