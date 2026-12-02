@@ -105,6 +105,9 @@ type accumulator struct {
 // accumulate walks the simulation log and tallies every sampled continuation
 // of the given root play.
 func (st *SimStats) accumulate(play string) (*accumulator, error) {
+	if st.engine != nil {
+		return st.engineAccumulate(play)
+	}
 	iters, err := st.simmer.ReadHeatmap()
 	if err != nil {
 		return nil, err
@@ -134,6 +137,47 @@ func (st *SimStats) accumulate(play string) (*accumulator, error) {
 				a.ourScores = append(a.ourScores, float64(nextPlay.Pts))
 				a.totalOur++
 			}
+		}
+	}
+	return a, nil
+}
+
+// engineAccumulate tallies the engine's follow-ups of play: the opponent's
+// replies and our next plays, and their scores.
+func (st *SimStats) engineAccumulate(play string) (*accumulator, error) {
+	leave, err := st.engine.Leave(play)
+	if err != nil {
+		return nil, err
+	}
+	a := &accumulator{
+		leave:        leave,
+		oppResponses: map[string]*nextPlay{},
+		ourNextPlays: map[string]*nextPlay{},
+	}
+	for ply, into := range []map[string]*nextPlay{a.oppResponses, a.ourNextPlays} {
+		fus, err := st.engine.Followups(play, ply)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range fus {
+			addNextPlays(f.Play, f.Score, f.Bingo, f.Count, into)
+		}
+		scores, err := st.engine.Scores(play, ply)
+		if err != nil {
+			return nil, err
+		}
+		total := 0
+		var list []float64
+		for score, n := range scores {
+			total += n
+			for range n {
+				list = append(list, float64(score))
+			}
+		}
+		if ply == 0 {
+			a.totalOpp, a.oppScores = total, list
+		} else {
+			a.totalOur, a.ourScores = total, list
 		}
 	}
 	return a, nil

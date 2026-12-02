@@ -66,8 +66,16 @@ func (sc *ShellController) engineFailed(err error) error {
 	return err
 }
 
-// closeEngine ends the session, if there is one.
+// closeEngine ends the session, if there is one, a sim under way stopped
+// first (quietly).
 func (sc *ShellController) closeEngine() {
+	if sc.simRunning() {
+		sc.esim.cancel()
+		select {
+		case <-sc.esim.done:
+		case <-time.After(5 * time.Second):
+		}
+	}
 	if sc.eng != nil {
 		sc.eng.Close()
 		sc.eng = nil

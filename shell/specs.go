@@ -28,6 +28,94 @@ type Option struct {
 	// Deprecated, if non-empty, marks this option as removed. validateSpecOptions
 	// returns an error containing this string as the suggested replacement.
 	Deprecated string
+	// Engine is the parameter of the engine's `go` line the option
+	// becomes (engineArgs), followed by its value; empty for an option of
+	// the shell's own.
+	Engine string
+	// EngineValue, if set, writes a value as the engine takes it: "" leaves
+	// the parameter out, engineFlag writes it alone.
+	EngineValue func(sc *ShellController, v string) (string, error)
+}
+
+// engineFlag is what an EngineValue returns for a parameter written alone.
+const engineFlag = "\x00flag"
+
+// engineArgs is the part of the engine's `go` line that options give: each
+// option with an Engine parameter, in the spec's order, with its value (an
+// option given several times, each time). The engine checks the values.
+func engineArgs(sc *ShellController, spec *CommandSpec, options CmdOptions) (string, error) {
+	var b strings.Builder
+	for i := range spec.Options {
+		o := &spec.Options[i]
+		vals, ok := options[o.Name]
+		if !ok || o.Engine == "" {
+			continue
+		}
+		for _, v := range vals {
+			if o.EngineValue != nil {
+				var err error
+				if v, err = o.EngineValue(sc, v); err != nil {
+					return "", fmt.Errorf("-%s: %w", o.Name, err)
+				}
+			}
+			switch v {
+			case "":
+			case engineFlag:
+				b.WriteString(" " + o.Engine)
+			default:
+				b.WriteString(" " + o.Engine + " " + v)
+			}
+		}
+	}
+	return b.String(), nil
+}
+
+// The usual value conversions.
+
+// engineBool01 writes true and false as 1 and 0.
+func engineBool01(_ *ShellController, v string) (string, error) {
+	if strings.EqualFold(v, "true") {
+		return "1", nil
+	}
+	return "0", nil
+}
+
+// engineBoolFlag writes the parameter alone when true, nothing when false.
+func engineBoolFlag(_ *ShellController, v string) (string, error) {
+	if strings.EqualFold(v, "true") {
+		return engineFlag, nil
+	}
+	return "", nil
+}
+
+// engineSecondsToMs writes seconds as milliseconds (0: no limit).
+func engineSecondsToMs(_ *ShellController, v string) (string, error) {
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil || f < 0 {
+		return "", fmt.Errorf("bad time %q", v)
+	}
+	if f == 0 {
+		return "", nil
+	}
+	return strconv.FormatInt(int64(f*1000), 10), nil
+}
+
+// engineStop writes a stopping condition as SIU's stopcondition: 999 is
+// 99.9.
+func engineStop(_ *ShellController, v string) (string, error) {
+	if v == "999" {
+		return "99.9", nil
+	}
+	return v, nil
+}
+
+// engineMove writes a move typed in the shell's notation in SIU's.
+func engineMove(sc *ShellController, v string) (string, error) {
+	m, err := sc.game.ParseMove(sc.game.PlayerOnTurn(), sc.options.lowercaseMoves, strings.Fields(v), false)
+	if err != nil {
+		return "", err
+	}
+	return sc.siuMove(m), nil
 }
 
 // CommandSpec declares the shape of one shell command. Registering a spec
@@ -166,33 +254,33 @@ func init() {
 
 	registerSpec(&CommandSpec{
 		Name:  "sim",
-		Verbs: []string{"stop", "continue", "show", "details", "log", "trim", "heatmap", "playstats", "tilestats"},
+		Verbs: []string{"stop", "show", "details", "winner", "output", "log", "trim", "heatmap", "playstats", "tilestats"},
 		Options: []Option{
-			{Name: "plies", Type: OptInt},
-			{Name: "threads", Type: OptInt},
-			{Name: "stop", Type: OptInt, Values: stopValues},
-			{Name: "opprack", Type: OptString},
-			{Name: "useinferences", Type: OptString,
-				Values: []string{"weightedrandomtiles", "weightedrandomracks"}},
-			{Name: "collect-heatmap", Type: OptBool, Values: boolValues},
-			{Name: "endgame-leaves", Type: OptBool, Values: boolValues},
-			{Name: "stoprule", Type: OptString, Values: []string{"classic", "bai", "paired"},
-				Help: "with -stop, how the sim chooses what to roll out and when to stop"},
-			{Name: "maxtime", Type: OptFloat,
+			{Name: "plies", Type: OptInt, Engine: "depth",
+				Help: "plies each rollout plays after the candidate (default 2)"},
+			{Name: "threads", Type: OptInt, Engine: "threads",
+				Help: "threads (default all cores)"},
+			{Name: "stop", Type: OptInt, Values: stopValues, Engine: "stopcondition", EngineValue: engineStop,
+				Help: "stop once the best play is told apart at this confidence: 90, 95, 98, 99 or 999 (99.9%); without it the sim runs until `sim stop`"},
+			{Name: "opprack", Type: OptString,
+				Help: "tiles known to be on the opponent's rack"},
+			{Name: "useinferences", Type: OptString, Values: []string{"weightedrandomracks"},
+				Engine: "useinference", EngineValue: func(*ShellController, string) (string, error) { return engineFlag, nil },
+				Help: "read the opponent's leave from their last play first, and deal their racks from the read"},
+			{Name: "endgame-leaves", Type: OptBool, Values: boolValues, Engine: "leaves", EngineValue: engineBool01,
+				Help: "with two tiles or fewer in the bag, search the endgames rollouts reach (default true)"},
+			{Name: "stoprule", Type: OptString, Values: []string{"bai"},
+				Help: "with -stop, how the sim stops: bai, best-arm identification (the only rule)"},
+			{Name: "maxtime", Type: OptFloat, Engine: "movetime", EngineValue: engineSecondsToMs,
 				Help: "stop the sim after this many seconds (0, the default, is no limit)"},
-			{Name: "stopcap", Type: OptInt,
-				Help: "with -stoprule bai or paired, the most rollouts to make, as an average per play (default 1500)"},
-			{Name: "playcap", Type: OptInt,
-				Help: "with -stoprule bai, stop once the leading play has this many rollouts (default 0, no such stop)"},
-			{Name: "bagcycle", Type: OptBool, Values: boolValues,
-				Help: "with -stoprule bai, deal the opponent every unseen tile in turn within a sample (default true)"},
-			{Name: "fixedsimiters", Type: OptInt},
-			{Name: "fixedsimplies", Type: OptInt},
-			{Name: "fixedsimcount", Type: OptInt},
-			{Name: "autostopcheckinterval", Type: OptInt},
-			{Name: "stop-ppscaling", Type: OptInt},
-			{Name: "stop-itercutoff", Type: OptInt},
-			{Name: "avoid-prune", Type: OptStringArray},
+			{Name: "stopcap", Type: OptInt, Engine: "cap",
+				Help: "with -stop, the most rollouts to make, as an average per play (default 1500)"},
+			{Name: "playcap", Type: OptInt, Engine: "bestcap",
+				Help: "with -stop, stop once the leading play has this many rollouts (default 0, no such stop)"},
+			{Name: "bagcycle", Type: OptBool, Values: boolValues, Engine: "cycle", EngineValue: engineBool01,
+				Help: "with -stop, deal the opponent every unseen tile in turn within a sample (default true)"},
+			{Name: "avoid-prune", Type: OptStringArray, Engine: "also", EngineValue: engineMove,
+				Help: "a play to report whatever its rank (repeatable)"},
 		},
 	})
 

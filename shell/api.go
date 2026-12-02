@@ -238,6 +238,7 @@ func (sc *ShellController) solving() bool {
 	return (sc.endgameSolver != nil && sc.endgameSolver.IsSolving()) ||
 		(sc.preendgameSolver != nil && sc.preendgameSolver.IsSolving()) ||
 		(sc.simmer != nil && sc.simmer.IsSimming()) ||
+		sc.simRunning() ||
 		(sc.rangefinder != nil && sc.rangefinder.IsBusy()) ||
 		sc.botBusy
 }

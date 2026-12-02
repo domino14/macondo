@@ -167,7 +167,10 @@ type ShellController struct {
 	simCancel     context.CancelFunc
 	simTicker     *time.Ticker
 	simTickerDone chan bool
-	simLogFile    *os.File
+	// esim is the engine's last sim for the shell (enginesim.go), and
+	// simLogNext has the next one write its rollout log.
+	esim       *engineSim
+	simLogNext bool
 
 	rangefinder     *rangefinder.RangeFinder
 	rangefinderFile *os.File
