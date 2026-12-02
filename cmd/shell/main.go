@@ -97,15 +97,19 @@ func main() {
 		close(idleConnsClosed)
 	}()
 
-	serveAddr := os.Getenv("MACONDO_SERVE")
-	if serveAddr == "" {
-		serveAddr = ":8180"
+	// The autoplay logs' summaries over HTTP, only when MACONDO_SERVE names
+	// an address (e.g. :8180), and only the logs under this directory.
+	if serveAddr := os.Getenv("MACONDO_SERVE"); serveAddr != "" {
+		go func() {
+			wd, err := os.Getwd()
+			if err == nil {
+				err = automatic.StartServer(serveAddr, wd)
+			}
+			if err != nil {
+				log.Error().Err(err).Msg("analyze server failed")
+			}
+		}()
 	}
-	go func() {
-		if err := automatic.StartServer(serveAddr); err != nil {
-			log.Error().Err(err).Msg("analyze server failed")
-		}
-	}()
 
 	argsLineTrimmed := shell.CommandLine(args)
 
