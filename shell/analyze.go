@@ -298,8 +298,16 @@ func (sc *ShellController) analyzeTurn(cmd *shellcmd) (*Response, error) {
 
 	// Get current turn number
 	turnNumOpt := sc.game.Turn()
+	// -turn n: the turn `turn n` goes to, without going there.
+	if _, ok := cmd.options["turn"]; ok {
+		n, err := cmd.options.Int("turn")
+		if err != nil || n < 0 {
+			return nil, errors.New("-turn takes a turn number")
+		}
+		turnNumOpt = n
+	}
 	if turnNumOpt >= len(history.Events) {
-		return nil, fmt.Errorf("current turn %d is out of range (game has %d events)", turnNumOpt, len(history.Events))
+		return nil, fmt.Errorf("turn %d is out of range (game has %d events)", turnNumOpt, len(history.Events))
 	}
 
 	// Create analyzer

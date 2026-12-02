@@ -165,7 +165,7 @@ func gen(L *lua.LState) int {
 func add(L *lua.LState) int {
 	lv := L.ToString(1)
 	sc := getShell(L)
-	cmd, err := extractFields("add " + lv)
+	cmd, err := scriptCommand("add " + lv)
 	if err != nil {
 		log.Err(err).Msg("error-parsing-add")
 		return 0
@@ -242,7 +242,7 @@ func elitePlay(L *lua.LState) int {
 func endgameSync(L *lua.LState) int {
 	lv := L.ToString(1)
 	sc := getShell(L)
-	cmd, err := extractFields("endgame " + lv)
+	cmd, err := scriptCommand("endgame " + lv)
 	if err != nil {
 		log.Err(err).Msg("error-parsing-endgame")
 		L.Push(lua.LString("ERROR: " + err.Error()))
@@ -261,7 +261,7 @@ func endgameSync(L *lua.LState) int {
 func pegSync(L *lua.LState) int {
 	lv := L.ToString(1)
 	sc := getShell(L)
-	cmd, err := extractFields("peg " + lv)
+	cmd, err := scriptCommand("peg " + lv)
 	if err != nil {
 		log.Err(err).Msg("error-parsing-peg")
 		L.Push(lua.LString("ERROR: " + err.Error()))
@@ -280,7 +280,7 @@ func pegSync(L *lua.LState) int {
 func simSync(L *lua.LState) int {
 	lv := L.ToString(1)
 	sc := getShell(L)
-	cmd, err := extractFields("sim " + lv)
+	cmd, err := scriptCommand("sim " + lv)
 	if err != nil {
 		log.Err(err).Msg("error-parsing-sim")
 		L.Push(lua.LString("ERROR: " + err.Error()))
@@ -299,7 +299,7 @@ func simSync(L *lua.LState) int {
 func inferSync(L *lua.LState) int {
 	lv := L.ToString(1)
 	sc := getShell(L)
-	cmd, err := extractFields("infer " + lv)
+	cmd, err := scriptCommand("infer " + lv)
 	if err != nil {
 		log.Err(err).Msg("error-parsing-infer")
 		L.Push(lua.LString("ERROR: " + err.Error()))
@@ -318,7 +318,7 @@ func inferSync(L *lua.LState) int {
 func analyze(L *lua.LState) int {
 	lv := L.ToString(1)
 	sc := getShell(L)
-	cmd, err := extractFields("analyze " + lv)
+	cmd, err := scriptCommand("analyze " + lv)
 	if err != nil {
 		log.Err(err).Msg("error-parsing-analyze")
 		L.Push(lua.LString("ERROR: " + err.Error()))
@@ -337,7 +337,7 @@ func analyze(L *lua.LState) int {
 func analyzeBatch(L *lua.LState) int {
 	lv := L.ToString(1)
 	sc := getShell(L)
-	cmd, err := extractFields("analyze-batch " + lv)
+	cmd, err := scriptCommand("analyze-batch " + lv)
 	if err != nil {
 		log.Err(err).Msg("error-parsing-analyze-batch")
 		L.Push(lua.LString("ERROR: " + err.Error()))
@@ -358,7 +358,7 @@ func analyzeBatch(L *lua.LState) int {
 func endgameAsync(L *lua.LState) int {
 	lv := L.ToString(1)
 	sc := getShell(L)
-	cmd, err := extractFields("endgame " + lv)
+	cmd, err := scriptCommand("endgame " + lv)
 	if err != nil {
 		log.Err(err).Msg("error-parsing-endgame")
 		L.Push(lua.LString("ERROR: " + err.Error()))
@@ -377,7 +377,7 @@ func endgameAsync(L *lua.LState) int {
 func pegAsync(L *lua.LState) int {
 	lv := L.ToString(1)
 	sc := getShell(L)
-	cmd, err := extractFields("peg " + lv)
+	cmd, err := scriptCommand("peg " + lv)
 	if err != nil {
 		log.Err(err).Msg("error-parsing-peg")
 		L.Push(lua.LString("ERROR: " + err.Error()))
@@ -410,7 +410,7 @@ func simNodes(L *lua.LState) int {
 func simAsync(L *lua.LState) int {
 	lv := L.ToString(1)
 	sc := getShell(L)
-	cmd, err := extractFields("sim " + lv)
+	cmd, err := scriptCommand("sim " + lv)
 	if err != nil {
 		log.Err(err).Msg("error-parsing-sim")
 		L.Push(lua.LString("ERROR: " + err.Error()))
@@ -433,7 +433,7 @@ func simAsync(L *lua.LState) int {
 func inferAsync(L *lua.LState) int {
 	lv := L.ToString(1)
 	sc := getShell(L)
-	cmd, err := extractFields("infer " + lv)
+	cmd, err := scriptCommand("infer " + lv)
 	if err != nil {
 		log.Err(err).Msg("error-parsing-infer")
 		L.Push(lua.LString("ERROR: " + err.Error()))
@@ -500,4 +500,18 @@ func (sc *ShellController) script(cmd *shellcmd) (*Response, error) {
 		return nil, err
 	}
 	return nil, nil
+}
+
+// scriptCommand parses a script's command line and checks its options as
+// a typed command's are: an option the command doesn't take is an error,
+// not ignored.
+func scriptCommand(line string) (*shellcmd, error) {
+	cmd, err := extractFields(line)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateSpecOptions(cmd); err != nil {
+		return nil, err
+	}
+	return cmd, nil
 }

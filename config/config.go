@@ -56,9 +56,6 @@ const (
 	ConfigWooglesURL            = "woogles-url"
 	ConfigAliases               = "aliases"
 
-	// ConfigEngine is the engine that searches: "zig" (the default), or
-	// "go" for Macondo's own.
-	ConfigEngine = "engine"
 	// ConfigZigEngine is the Zig engine's binary; by default macondo-zig
 	// beside the running program.
 	ConfigZigEngine = "zig-engine"
@@ -66,6 +63,21 @@ const (
 	// two (EndgameHashMB); unset, a quarter of the machine's memory.
 	ConfigEndgameHash = "endgame-hash"
 )
+
+// Keys are the config keys `setconfig` sets.
+var Keys = []string{
+	ConfigDebug, ConfigKWGPathPrefix, ConfigDataPath, ConfigDefaultLexicon,
+	ConfigDefaultLetterDistribution, ConfigDefaultBoardLayout, ConfigEndgameHash,
+	ConfigLambdaFunctionName, ConfigNatsURL, ConfigWolgesAwsmUrl,
+	ConfigCPUProfile, ConfigMEMProfile, ConfigTritonUseTriton, ConfigTritonURL,
+	ConfigTritonModelName, ConfigTritonModelVersion, ConfigTritonGRPCCompression,
+	ConfigOnnxRuntimeLib, ConfigOnnxThreads, ConfigMLModelsURL, ConfigMagpieDataPath,
+	ConfigGenaiProvider, ConfigGeminiModel, ConfigOpenaiModel, ConfigDeepseekModel,
+	ConfigGeminiApiKey, ConfigOpenaiApiKey, ConfigOpenaiBaseURL,
+	ConfigOpenrouterApiKey, ConfigOpenrouterModel, ConfigOpenrouterBaseURL,
+	ConfigDeepseekApiKey, ConfigLlamaCppApiKey, ConfigLlamaCppModel,
+	ConfigLlamaCppBaseURL, ConfigWooglesApiKey, ConfigWooglesURL, ConfigZigEngine,
+}
 
 // DefaultMLModelsURL is where the CPU path downloads a value net it does not
 // have: <url>/<name>/<version>/model.onnx. It names a fixed revision of the
@@ -97,7 +109,6 @@ func DefaultConfig() *Config {
 	c.SetDefault(ConfigDefaultLetterDistribution, "English")
 	c.SetDefault(ConfigTtableMemFraction, 0.25)
 	c.SetDefault(ConfigDefaultBoardLayout, "CrosswordGame")
-	c.SetDefault(ConfigEngine, "zig")
 	c.SetDefault(ConfigTritonUseTriton, false)
 	c.SetDefault(ConfigTritonURL, "localhost:8001")
 	c.SetDefault(ConfigTritonModelName, "macondo-tf")
@@ -111,7 +122,9 @@ func DefaultConfig() *Config {
 	return c
 }
 
-func (c *Config) Load(args []string) error {
+// Load reads the config file (config.yaml in Macondo's config folder) and
+// the MACONDO_ environment variables.
+func (c *Config) Load() error {
 	c.Viper = *viper.New()
 	c.SetConfigName("config")
 	c.SetConfigType("yaml")
@@ -131,7 +144,6 @@ func (c *Config) Load(args []string) error {
 	c.BindEnv(ConfigWolgesAwsmUrl)
 	c.BindEnv(ConfigDebug)
 	c.BindEnv(ConfigKWGPathPrefix)
-	c.BindEnv(ConfigEngine)
 	c.BindEnv(ConfigZigEngine)
 	c.BindEnv(ConfigEndgameHash)
 	c.BindEnv(ConfigCPUProfile)
@@ -205,7 +217,6 @@ func (c *Config) Load(args []string) error {
 	c.SetDefault(ConfigDefaultLetterDistribution, "English")
 	c.SetDefault(ConfigTtableMemFraction, 0.25)
 	c.SetDefault(ConfigDefaultBoardLayout, "CrosswordGame")
-	c.SetDefault(ConfigEngine, "zig")
 	c.SetDefault(ConfigTritonURL, "localhost:8001")
 	c.SetDefault(ConfigTritonModelName, "macondo-tf")
 	c.SetDefault(ConfigTritonModelVersion, "")
@@ -378,11 +389,8 @@ func FloorPowerOfTwo(n int) int {
 
 // ZigEnginePath is the Zig engine's binary: the zig-engine setting
 // (MACONDO_ZIG_ENGINE), or macondo-zig beside the running program. Empty
-// when there is none, or when the engine setting is "go".
+// when there is none.
 func (c *Config) ZigEnginePath() string {
-	if c.GetString(ConfigEngine) == "go" {
-		return ""
-	}
 	if p := c.GetString(ConfigZigEngine); p != "" {
 		return p
 	}

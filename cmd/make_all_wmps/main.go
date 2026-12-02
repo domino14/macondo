@@ -80,7 +80,7 @@ func main() {
 	flag.Parse()
 
 	cfg := config.DefaultConfig()
-	if err := cfg.Load(nil); err != nil {
+	if err := cfg.Load(); err != nil {
 		log.Fatal().Err(err).Msg("could not load config")
 	}
 	wglCfg := cfg.WGLConfig()

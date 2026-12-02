@@ -17,6 +17,8 @@ The analysis shows:
   - Special flags (phony, missed challenge, blown endgame, missed bingo)
 
 Example:
-  analyze-turn -turn 5    # Analyze event #5
+  analyze-turn            # Analyze the current turn
+  analyze-turn -turn 5    # Analyze turn 5, as `turn 5` would show it,
+                          # without going there
 
 See also: analyze, analyze-batch, list

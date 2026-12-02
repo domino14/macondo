@@ -127,8 +127,7 @@ func main() {
 	exPath := filepath.Dir(ex)
 
 	cfg := &config.Config{}
-	args := flag.Args()
-	cfg.Load(args)
+	cfg.Load()
 	log.Info().Msgf("Loaded config: %v", cfg.SanitizedSettings())
 	cfg.AdjustRelativePaths(exPath)
 

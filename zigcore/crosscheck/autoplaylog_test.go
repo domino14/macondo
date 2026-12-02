@@ -204,8 +204,8 @@ func TestAutoplayFrontEnd(t *testing.T) {
 	run := func(engine string, p2 *pb.AutoplayPlayerConfig, pairs bool) (turns, games []string) {
 		t.Helper()
 		cfg := config.DefaultConfig()
-		cfg.Set(config.ConfigEngine, engine)
-		cfg.Set(config.ConfigZigEngine, enginePath)
+		// Go's autoplay: no engine path (and none beside the test).
+		cfg.Set(config.ConfigZigEngine, map[bool]string{true: "", false: enginePath}[engine == "go"])
 		cfg.Set(config.ConfigDataPath, dataPath)
 		dir := t.TempDir()
 		id, err := automatic.StartAutoplayFromConfig(context.Background(), cfg, &pb.AutoplayConfig{
@@ -298,8 +298,8 @@ func TestAutoplayMixed(t *testing.T) {
 	run := func(engine string, p2 *pb.AutoplayPlayerConfig) (turns, games []string) {
 		t.Helper()
 		cfg := config.DefaultConfig()
-		cfg.Set(config.ConfigEngine, engine)
-		cfg.Set(config.ConfigZigEngine, enginePath)
+		// Go's autoplay: no engine path (and none beside the test).
+		cfg.Set(config.ConfigZigEngine, map[bool]string{true: "", false: enginePath}[engine == "go"])
 		dir := t.TempDir()
 		id, err := automatic.StartAutoplayFromConfig(context.Background(), cfg, &pb.AutoplayConfig{
 			Lexicon: "NWL23", NumGames: 4, Threads: 2, OutputDir: dir, Block: true, Seed: 9,

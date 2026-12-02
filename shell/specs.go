@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/domino14/macondo/config"
 )
 
 // OptType is the value shape of an Option.
@@ -474,10 +476,7 @@ func init() {
 	registerSpec(&CommandSpec{
 		Name: "setconfig",
 		ArgsFunc: func(_ *ShellController) []string {
-			return []string{
-				"data-path", "default-lexicon", "default-letter-distribution",
-				"triton-use-triton", "triton-url", "triton-model-name", "triton-model-version",
-			}
+			return config.Keys
 		},
 	})
 	registerSpec(&CommandSpec{
@@ -523,6 +522,13 @@ func init() {
 	}
 
 	registerSpec(&CommandSpec{
+		Name: "analyze-turn",
+		Options: []Option{
+			{Name: "turn", Type: OptInt,
+				Help: "the turn to analyze, as `turn` numbers them (default the current one)"},
+		},
+	})
+	registerSpec(&CommandSpec{
 		Name:  "volunteer",
 		Verbs: []string{"stop"},
 		Options: []Option{
@@ -537,7 +543,7 @@ func init() {
 		"exit", "help", "new", "load", "unload", "last", "n", "p", "s",
 		"name", "note", "turn", "rack", "add", "challenge", "aiplay",
 		"hastyplay", "selftest", "list", "export", "script",
-		"analyze-turn", "gid", "leave", "cgp", "check",
+		"gid", "leave", "cgp", "check",
 		"update", "gamestate", "mleval", "winpct",
 	} {
 		registerSpec(&CommandSpec{Name: name})

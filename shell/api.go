@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -160,6 +161,18 @@ func (sc *ShellController) set(cmd *shellcmd) (*Response, error) {
 	return msg("set " + opt + " to " + ret), nil
 }
 
+// checkConfigKey refuses a key setconfig doesn't set (it would be written
+// to the config file and never read).
+func checkConfigKey(key string) error {
+	switch {
+	case key == config.ConfigTtableMemFraction:
+		return errors.New("ttable-mem-fraction is now endgame-hash: `set endgame-hash 25%`, or a size in MB")
+	case !slices.Contains(config.Keys, key):
+		return fmt.Errorf("%q is not a config key; the keys are: %s", key, strings.Join(config.Keys, ", "))
+	}
+	return nil
+}
+
 func (sc *ShellController) setConfig(cmd *shellcmd) (*Response, error) {
 	if cmd.args == nil || len(cmd.args) < 2 {
 		return nil, errors.New("usage: setconfig <key> <value>")
@@ -167,6 +180,9 @@ func (sc *ShellController) setConfig(cmd *shellcmd) (*Response, error) {
 
 	key := cmd.args[0]
 	value := cmd.args[1]
+	if err := checkConfigKey(key); err != nil {
+		return nil, err
+	}
 
 	// Set the configuration value
 	sc.config.Set(key, value)
@@ -1046,12 +1062,10 @@ func (sc *ShellController) autoAnalyze(cmd *shellcmd) (*Response, error) {
 		safeGameID = strings.ReplaceAll(safeGameID, "/", "_")
 		safeGameID = strings.ReplaceAll(safeGameID, "+", "-")
 
-		half, err := options.Int("half")
-		if err != nil {
-			return nil, err
-		}
-		if half == 0 {
-			half = 1
+		// The first seating of a pair unless -half says which.
+		half, err := options.IntDefault("half", 1)
+		if err != nil || half < 1 || half > 2 {
+			return nil, errors.New("-half takes 1 or 2")
 		}
 		if half > 1 {
 			// The halves of a pair share an ID, so they would share a filename too.

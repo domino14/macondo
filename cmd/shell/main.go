@@ -48,7 +48,7 @@ func main() {
 
 	cfg := &config.Config{}
 	args := os.Args[1:]
-	cfg.Load(args)
+	cfg.Load()
 	log.Info().Msgf("Loaded config: %v", cfg.SanitizedSettings())
 	cfg.AdjustRelativePaths(exPath)
 
