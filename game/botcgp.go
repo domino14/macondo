@@ -188,3 +188,59 @@ func (g *Game) lastMoveCGP() string {
 	}
 	return ""
 }
+
+// EarlierReadCGP is the position for a two-turn read's earlier read (SIU's
+// `position ... earlier <cgp>`): the position right after the opponent's
+// play before their last, as ToCGP(true) writes it, that play its last
+// move. That play is their latest tile play or exchange before their last
+// move, their moves between them only passes and phonies taken back (a
+// two-turn read holds a read over those). "" when there is none.
+func (g *Game) EarlierReadCGP() (string, error) {
+	if g.history == nil || g.turnnum == 0 {
+		return "", nil
+	}
+	opp := uint32(otherPlayer(g.onturn))
+	evts := g.history.Events[:g.turnnum]
+	// The opponent's turns in order: where each ends (after its phony's
+	// return and any challenge bonus), and whether it can be read.
+	type turn struct {
+		end      int
+		readable bool
+	}
+	var theirs []turn
+	for i := 0; i < len(evts); i++ {
+		e := evts[i]
+		t := turn{end: i + 1}
+		switch e.Type {
+		case pb.GameEvent_TILE_PLACEMENT_MOVE:
+			t.readable = true
+			if t.end < len(evts) && evts[t.end].Type == pb.GameEvent_PHONY_TILES_RETURNED {
+				t.readable = false
+				t.end++
+			}
+			for t.end < len(evts) && evts[t.end].Type == pb.GameEvent_CHALLENGE_BONUS {
+				t.end++
+			}
+		case pb.GameEvent_EXCHANGE:
+			t.readable = true
+		case pb.GameEvent_PASS, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS:
+		default:
+			continue
+		}
+		if e.PlayerIndex == opp {
+			theirs = append(theirs, t)
+		}
+		i = t.end - 1
+	}
+	for j := len(theirs) - 2; j >= 0; j-- {
+		if !theirs[j].readable {
+			continue
+		}
+		c := g.CopyWithHistory()
+		if err := c.PlayToTurn(theirs[j].end); err != nil {
+			return "", err
+		}
+		return c.ToCGP(true), nil
+	}
+	return "", nil
+}

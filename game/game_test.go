@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/matryer/is"
 	"github.com/rs/zerolog/log"
@@ -359,4 +361,48 @@ func TestToCGPForBotAfterChallengeBonus(t *testing.T) {
 	is.Equal(g.history.Events[len(g.history.Events)-1].Type, pb.GameEvent_CHALLENGE_BONUS)
 	f := strings.SplitN(g.ToCGP(true), " ", 2)
 	is.Equal(f[1], g.RackFor(1).String()+"/ 0/71 0 lex NWL20; ld english; lm 8D.STAINER 66;")
+}
+
+// The earlier read's position: right after the opponent's play before
+// their last, passing over their phonies taken back.
+func TestEarlierReadCGP(t *testing.T) {
+	is := is.New(t)
+	rules, err := NewBasicGameRules(DefaultConfig, "NWL20", board.CrosswordGameLayout, "english", CrossScoreOnly, "")
+	is.NoErr(err)
+	bytes, err := os.ReadFile("../gcgio/testdata/doug_v_emely.json")
+	is.NoErr(err)
+	h := &pb.GameHistory{}
+	is.NoErr(json.Unmarshal(bytes, h))
+	// TIL.. came off the board on a challenge.
+	h.ChallengeRule = pb.ChallengeRule_DOUBLE
+	at := func(turn int) *Game {
+		g, err := NewFromHistory(proto.Clone(h).(*pb.GameHistory), rules, turn)
+		is.NoErr(err)
+		return g
+	}
+	// Events: 0 WINDY, 1 GALE, 2 JAVELIN, 3 VOX, 4 DONATES, 5 TIL.. and
+	// 6 its tiles returned, 7 EAU, 8 Z...
+	cases := []struct{ turn, earlier int }{
+		{2, -1}, // after GALE, emely's first play: none
+		{4, 2},  // after VOX: GALE's
+		{7, 4},  // after the phony: VOX's (the read is held over)
+		{9, 4},  // after Z..: VOX's, past the phony
+	}
+	for _, c := range cases {
+		got, err := at(c.turn).EarlierReadCGP()
+		is.NoErr(err)
+		if c.earlier < 0 {
+			is.Equal(got, "")
+			continue
+		}
+		is.Equal(got, at(c.earlier).ToCGP(true))
+	}
+	is.True(strings.Contains(must(at(9).EarlierReadCGP()), " lm F2.VOX 39;"))
+}
+
+func must(s string, err error) string {
+	if err != nil {
+		panic(err)
+	}
+	return s
 }
