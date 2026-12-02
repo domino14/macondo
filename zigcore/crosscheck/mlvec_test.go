@@ -16,8 +16,6 @@ import (
 	"github.com/domino14/word-golib/kwg"
 
 	aibot "github.com/domino14/macondo/ai/bot"
-	"github.com/domino14/word-golib/tilemapping"
-
 	"github.com/domino14/macondo/ai/turnplayer"
 	"github.com/domino14/macondo/automatic"
 	"github.com/domino14/macondo/board"
@@ -609,7 +607,7 @@ func TestMLAutoplayCrossCheck(t *testing.T) {
 	if len(games) != 2*pairs {
 		t.Fatalf("%d games logged, want %d", len(games), 2*pairs)
 	}
-	mlTurns, afterBingo, reracked := 0, 0, 0
+	mlTurns, afterBingo := 0, 0
 	for gi, rows := range games {
 		rules, err := game.NewBasicGameRules(cfg, "NWL23", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
 		if err != nil {
@@ -640,15 +638,8 @@ func TestMLAutoplayCrossCheck(t *testing.T) {
 				t.Fatalf("game %d: Go's game is over (%v, scores %d %d) before the engine's turn %d: %v; earlier %v", gi, g.Playing(), g.PointsFor(0), g.PointsFor(1), ti, row, rows[max(ti-2, 0):ti])
 			}
 			onturn := g.PlayerOnTurn()
-			// After an exchange in a pair's second game the engine's bag
-			// order and Go's can part (they reinsert exchanged tiles
-			// differently): give Go the engine's rack, which the unseen
-			// tiles hold either way.
 			if rack := g.RackLettersFor(onturn); sortedLetters(rack) != sortedLetters(row[3]) {
-				if err := g.SetRackFor(onturn, tilemapping.RackFromString(row[3], g.Alphabet())); err != nil {
-					t.Fatalf("game %d turn %d: Go's rack %s, the engine's %s: %v", gi, ti, rack, row[3], err)
-				}
-				reracked++
+				t.Fatalf("game %d turn %d: Go's rack %s, the engine's %s", gi, ti, rack, row[3])
 			}
 			var m *move.Move
 			if row[0] == "p1" {
@@ -682,7 +673,7 @@ func TestMLAutoplayCrossCheck(t *testing.T) {
 	if afterBingo == 0 {
 		t.Fatal("no ML turn after an opponent's bingo: the bingo count went untested")
 	}
-	t.Logf("%d games, %d ML turns (%d after an opponent's bingo) as Go's; Go given the engine's rack %d times", len(games), mlTurns, afterBingo, reracked)
+	t.Logf("%d games, %d ML turns (%d after an opponent's bingo) as Go's", len(games), mlTurns, afterBingo)
 }
 
 // sortedLetters is a rack's letters in order.

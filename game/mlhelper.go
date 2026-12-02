@@ -195,8 +195,17 @@ func (g *Game) forEachMLMove(moves []*move.Move, f func(m *move.Move) error) err
 		}
 		// Put the opponent's rack back into the bag for evaluation.
 		// This is necessary to ensure the model sees the correct bag state.
+		// A paired game's bag is in fixed order, and PutBack would shuffle
+		// it with the game's RNG, which the restore below doesn't wind
+		// back: the game's next exchange would reinsert its tiles elsewhere.
 		oppRack := g.RackFor(1 - g.PlayerOnTurn())
+		if g.pairedBag {
+			g.bag.SetFixedOrder(false)
+		}
 		g.bag.PutBack(oppRack.TilesOn())
+		if g.pairedBag {
+			g.bag.SetFixedOrder(true)
+		}
 
 		err := f(m)
 		g.onturn = 1 - g.onturn // switch turn back to the original player
