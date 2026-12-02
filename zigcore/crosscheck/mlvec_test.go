@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,6 +16,10 @@ import (
 	"github.com/domino14/word-golib/kwg"
 
 	aibot "github.com/domino14/macondo/ai/bot"
+	"github.com/domino14/word-golib/tilemapping"
+
+	"github.com/domino14/macondo/ai/turnplayer"
+	"github.com/domino14/macondo/automatic"
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/equity"
@@ -537,4 +542,152 @@ func TestMLBotCrossCheck(t *testing.T) {
 		}
 	}
 	t.Logf("%d turns compared", compared)
+}
+
+// TestMLAutoplayCrossCheck: the engine's own autoplay of the ML bot
+// against HastyBot (`autoplay ... log pairs`, as Macondo's matches run),
+// replayed in Go from the same seeds: at every turn Go's FAST_ML_BOT, told
+// the game's moves so far, or Go's HastyBot picks the move the engine's
+// log shows. Every input of the net (the opponent's turns since their last
+// bingo included, which only the engine's autoplay counts itself) is
+// Go's. MACONDO_CROSSCHECK_TRITON_HTTP, _GRPC and _MODEL as for
+// TestMLEvalTritonCrossCheck; MACONDO_CROSSCHECK_ML_GAMES pairs (default 5).
+func TestMLAutoplayCrossCheck(t *testing.T) {
+	t.Parallel()
+	httpURL := os.Getenv("MACONDO_CROSSCHECK_TRITON_HTTP")
+	grpcURL := os.Getenv("MACONDO_CROSSCHECK_TRITON_GRPC")
+	if httpURL == "" || grpcURL == "" {
+		t.Skip("no Triton server; set MACONDO_CROSSCHECK_TRITON_HTTP and MACONDO_CROSSCHECK_TRITON_GRPC")
+	}
+	model := os.Getenv("MACONDO_CROSSCHECK_TRITON_MODEL")
+	if model == "" {
+		model = "macondo-tf"
+	}
+	pairs := 5
+	if n, err := strconv.Atoi(os.Getenv("MACONDO_CROSSCHECK_ML_GAMES")); err == nil && n > 0 {
+		pairs = n
+	}
+	cfg := config.DefaultConfig()
+	cfg.Set(config.ConfigTritonUseTriton, true)
+	cfg.Set(config.ConfigTritonURL, grpcURL)
+	cfg.Set(config.ConfigTritonModelName, model)
+	e := startEngine(t)
+	const master = 20261202
+	for _, line := range []string{
+		"setoption name DataPath value " + cfg.GetString(config.ConfigDataPath),
+		"setoption name TritonUrl value " + httpURL,
+		"setoption name Threads value 1",
+		"position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex NWL23; ld english;",
+		"autoplayer 1 ml ml model " + model,
+		"autoplayer 2 hasty gen",
+	} {
+		if err := e.Send(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lines, err := e.Command(fmt.Sprintf("autoplay games %d seed %d log pairs threads 1", 2*pairs, master), "autoplayok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One game at a time, in order (one thread): a game's turns count up
+	// from 1 (a pair's two games share a game ID).
+	var games [][][]string
+	for _, l := range lines {
+		if row, ok := strings.CutPrefix(l, "logturn "); ok {
+			f := strings.Split(row, ",")
+			if f[2] == "1" {
+				games = append(games, nil)
+			}
+			if len(games) == 0 {
+				t.Fatalf("a game's first row isn't turn 1: %q", l)
+			}
+			games[len(games)-1] = append(games[len(games)-1], f)
+		} else if strings.HasPrefix(l, "info string error") {
+			t.Fatal(l)
+		}
+	}
+	if len(games) != 2*pairs {
+		t.Fatalf("%d games logged, want %d", len(games), 2*pairs)
+	}
+	mlTurns, afterBingo, reracked := 0, 0, 0
+	for gi, rows := range games {
+		rules, err := game.NewBasicGameRules(cfg, "NWL23", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := game.NewGame(rules, []*pb.PlayerInfo{{Nickname: "p1", RealName: "p1"}, {Nickname: "p2", RealName: "p2"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The seat moving first draws the pair's first tiles, whichever
+		// bot it is (the log's player column says which bot moved).
+		g.SetPairedBagMode(true)
+		g.SeedBag(automatic.DeriveSeed(master, gi/2))
+		g.StartGame()
+		g.SetBackupMode(game.InteractiveGameplayMode)
+		g.SetStateStackLength(1)
+		ml, err := aibot.NewBotTurnPlayerFromGame(g, &aibot.BotConfig{Config: *cfg}, pb.BotRequest_FAST_ML_BOT)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hasty, err := aibot.NewBotTurnPlayerFromGame(g, &aibot.BotConfig{Config: *cfg}, pb.BotRequest_HASTY_BOT)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var played []*move.Move
+		for ti, row := range rows {
+			if g.Playing() != pb.PlayState_PLAYING {
+				t.Fatalf("game %d: Go's game is over (%v, scores %d %d) before the engine's turn %d: %v; earlier %v", gi, g.Playing(), g.PointsFor(0), g.PointsFor(1), ti, row, rows[max(ti-2, 0):ti])
+			}
+			onturn := g.PlayerOnTurn()
+			// After an exchange in a pair's second game the engine's bag
+			// order and Go's can part (they reinsert exchanged tiles
+			// differently): give Go the engine's rack, which the unseen
+			// tiles hold either way.
+			if rack := g.RackLettersFor(onturn); sortedLetters(rack) != sortedLetters(row[3]) {
+				if err := g.SetRackFor(onturn, tilemapping.RackFromString(row[3], g.Alphabet())); err != nil {
+					t.Fatalf("game %d turn %d: Go's rack %s, the engine's %s: %v", gi, ti, rack, row[3], err)
+				}
+				reracked++
+			}
+			var m *move.Move
+			if row[0] == "p1" {
+				ml.SetLastMoves(played)
+				m, err = ml.BestPlay(context.Background())
+				if err != nil {
+					t.Fatal(err)
+				}
+				mlTurns++
+				if n := turnsSinceOppBingo(played); n < (len(played)+1)/2 && g.Bag().TilesRemaining() > 0 {
+					afterBingo++
+				}
+			} else {
+				m = turnplayer.GenBestStaticTurn(g, hasty, onturn)
+			}
+			if got, want := strings.TrimSpace(row[4]), strings.TrimSpace(m.ShortDescription()); got != want {
+				t.Fatalf("game %d turn %d (%s, rack %s, opponent's turns since a bingo %d): engine %q, Go %q",
+					gi, ti, row[0], row[3], turnsSinceOppBingo(played), got, want)
+			}
+			chosen := new(move.Move)
+			chosen.CopyFrom(m)
+			if err := g.PlayMove(chosen, true, 0); err != nil {
+				t.Fatal(err)
+			}
+			played = append(played, chosen)
+		}
+		if g.Playing() == pb.PlayState_PLAYING {
+			t.Fatalf("game %d: the engine's game ended, Go's goes on", gi)
+		}
+	}
+	if afterBingo == 0 {
+		t.Fatal("no ML turn after an opponent's bingo: the bingo count went untested")
+	}
+	t.Logf("%d games, %d ML turns (%d after an opponent's bingo) as Go's; Go given the engine's rack %d times", len(games), mlTurns, afterBingo, reracked)
+}
+
+// sortedLetters is a rack's letters in order.
+func sortedLetters(s string) string {
+	r := []rune(s)
+	slices.Sort(r)
+	return string(r)
 }
