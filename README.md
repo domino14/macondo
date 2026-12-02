@@ -73,8 +73,12 @@ You need Docker and the NVIDIA Container Toolkit (for GPU access from Docker).
    ```
 
 4. **Point macondo at it:** set the `MACONDO_TRITON_USE_TRITON` environment
-   variable to `true` (and `MACONDO_TRITON_URL` if Triton's gRPC port is not
-   `localhost:8001`).
+   variable to `true` (and `MACONDO_TRITON_HTTP_URL` if Triton's HTTP port
+   is not `localhost:8000`, `MACONDO_TRITON_URL` if its gRPC port is not
+   `localhost:8001`). The engine's ML bot (`FAST_ML_BOT` in `autoplay`)
+   reaches Triton over HTTP; Macondo's other uses of the nets over gRPC.
+   For a Triton across a network, `MACONDO_TRITON_GRPC_COMPRESSION=gzip`
+   compresses the requests of both.
 
 The model is chosen with `triton-model-name` and `triton-model-version` in
 the config (or `MACONDO_TRITON_MODEL_NAME` / `MACONDO_TRITON_MODEL_VERSION`).

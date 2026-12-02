@@ -72,6 +72,10 @@ pub const Options = struct {
     model_version: []u8 = &.{},
     onnx_library: []u8 = &.{},
     onnx_threads: u32 = 0,
+    /// A Triton server's HTTP address (owned; empty: the net runs on ONNX
+    /// Runtime in the engine) and whether requests to it are gzipped.
+    triton_url: []u8 = &.{},
+    triton_gzip: bool = false,
 };
 
 /// What the adapter should do after a command.
@@ -115,6 +119,8 @@ pub const Engine = struct {
     tt: ttable.Table = .{},
     /// What runs the value net (set by the adapter; null: none).
     ml_backend: ?ml_evaluator.Backend = null,
+    /// The backend for a net on a Triton server (option TritonUrl).
+    triton_backend: ?ml_evaluator.Backend = null,
 
     /// `source` is how the engine reads data files; see data.Source.
     /// Responses are written to `out`, and flushed after each command and
@@ -146,6 +152,7 @@ pub const Engine = struct {
         self.gpa.free(self.options.model);
         self.gpa.free(self.options.model_version);
         self.gpa.free(self.options.onnx_library);
+        self.gpa.free(self.options.triton_url);
         self.* = undefined;
     }
 
@@ -302,6 +309,8 @@ pub const Engine = struct {
         try out.writeAll("option name ModelVersion type string default 1\n");
         try out.writeAll("option name OnnxRuntimeLib type string default <empty>\n");
         try out.writeAll("option name OnnxThreads type spin default 0 min 0 max 512\n");
+        try out.writeAll("option name TritonUrl type string default <empty>\n");
+        try out.writeAll("option name TritonCompression type combo default none var none var gzip\n");
         try out.writeAll("siuok\n");
     }
 
@@ -409,6 +418,14 @@ pub const Engine = struct {
             try replace(self.gpa, &self.options.onnx_library, value);
         } else if (std.mem.eql(u8, name, "onnxthreads")) {
             self.options.onnx_threads = parseSpin(value, 0, 512) orelse return fail(out, "bad-value", name);
+        } else if (std.mem.eql(u8, name, "tritonurl")) {
+            try replace(self.gpa, &self.options.triton_url, value);
+        } else if (std.mem.eql(u8, name, "tritoncompression")) {
+            if (std.ascii.eqlIgnoreCase(value, "gzip")) {
+                self.options.triton_gzip = true;
+            } else if (std.ascii.eqlIgnoreCase(value, "none")) {
+                self.options.triton_gzip = false;
+            } else return fail(out, "bad-value", name);
         } else {
             try fail(out, "unknown-option", name);
         }
@@ -2204,7 +2221,8 @@ pub const Engine = struct {
             try fail(out, "no-model", "");
             return null;
         }
-        const backend = self.ml_backend orelse {
+        const on_triton = self.options.triton_url.len > 0;
+        const backend = (if (on_triton) self.triton_backend else self.ml_backend) orelse {
             try fail(out, "no-model-backend", "");
             return null;
         };
@@ -2212,9 +2230,11 @@ pub const Engine = struct {
             .data_path = self.options.data_path,
             .lexicon = p.lexiconName(),
             .name = model,
-            .version = if (self.options.model_version.len > 0) self.options.model_version else "1",
+            .version = if (self.options.model_version.len > 0 or on_triton) self.options.model_version else "1",
             .ort_library = self.options.onnx_library,
             .ort_threads = self.options.onnx_threads,
+            .triton_url = self.options.triton_url,
+            .triton_gzip = self.options.triton_gzip,
         }) catch |err| {
             try out.print("info string error model-failed {s} {t}: {s}\n", .{ model, err, backend.lastError() });
             return null;
@@ -4150,6 +4170,8 @@ test "siu handshake" {
         \\option name ModelVersion type string default 1
         \\option name OnnxRuntimeLib type string default <empty>
         \\option name OnnxThreads type spin default 0 min 0 max 512
+        \\option name TritonUrl type string default <empty>
+        \\option name TritonCompression type combo default none var none var gzip
         \\siuok
         \\
     , got);

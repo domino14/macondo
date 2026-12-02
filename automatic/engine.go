@@ -21,6 +21,7 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/rangefinder"
 	"github.com/domino14/macondo/siuengine"
+	"github.com/domino14/macondo/triton"
 	"github.com/domino14/word-golib/tilemapping"
 )
 
@@ -78,13 +79,13 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 
 // engineMLSpec is the ML bot's (FAST_ML_BOT's) `autoplayer` spec: `ml`
 // with its net, the lexicon's variant of the player's model (or the
-// configured one), made available here first, since the engine reads
-// model files but never downloads one; MACONDO_ML_TOPN and
-// MACONDO_ML_DECIDED_THRESHOLD become its `candidates` and `decided`. Not
-// ok when the net runs on Triton, which the engine doesn't reach yet, or
-// when the player has settings the engine's ML bot doesn't take.
+// configured one): on Triton (triton-use-triton) one the server has, else
+// a file, made available here first, since the engine never downloads
+// one. MACONDO_ML_TOPN and MACONDO_ML_DECIDED_THRESHOLD become its
+// `candidates` and `decided`. Not ok when the player has settings the
+// engine's ML bot doesn't take.
 func engineMLSpec(cfg *config.Config, p AutomaticRunnerPlayer, lexicon, letterDist string) (string, bool, error) {
-	if p.BotCode != pb.BotRequest_FAST_ML_BOT || cfg.GetBool(config.ConfigTritonUseTriton) {
+	if p.BotCode != pb.BotRequest_FAST_ML_BOT {
 		return "", false, nil
 	}
 	rest := p
@@ -102,12 +103,18 @@ func engineMLSpec(cfg *config.Config, p AutomaticRunnerPlayer, lexicon, letterDi
 	if base == "" {
 		base = cfg.GetString(config.ConfigTritonModelName)
 	}
-	name, err := game.ResolveMLModel(cfg, base, lexicon, ld)
+	server := ""
+	if cfg.GetBool(config.ConfigTritonUseTriton) {
+		server = triton.HTTPBase(cfg.GetString(config.ConfigTritonHTTPURL))
+	}
+	name, err := game.ResolveMLModelOn(cfg, base, lexicon, ld, server)
 	if err != nil {
 		return "", false, err
 	}
-	if err := game.EnsureMLModel(cfg, name, lexicon); err != nil {
-		return "", false, fmt.Errorf("model %s: %w", name, err)
+	if server == "" {
+		if err := game.EnsureMLModel(cfg, name, lexicon); err != nil {
+			return "", false, fmt.Errorf("model %s: %w", name, err)
+		}
 	}
 	spec := "ml model " + name
 	if v := os.Getenv("MACONDO_ML_TOPN"); v != "" {
@@ -133,9 +140,22 @@ func engineSpecFor(cfg *config.Config, p AutomaticRunnerPlayer, lexicon, letterD
 	return s, ok, nil
 }
 
-// engineMLOptions are the engine's settings for running a value net:
-// ONNX Runtime's library and threads, and the models' version.
+// engineMLOptions are the engine's settings for running a value net: on
+// Triton (triton-use-triton), its HTTP address, compression and the
+// models' version (empty: the server's latest), else ONNX Runtime's
+// library and threads and the models' version.
 func engineMLOptions(cfg *config.Config) [][2]string {
+	if cfg.GetBool(config.ConfigTritonUseTriton) {
+		compression := cfg.GetString(config.ConfigTritonGRPCCompression)
+		if compression != "gzip" {
+			compression = "none"
+		}
+		return [][2]string{
+			{"TritonUrl", triton.HTTPBase(cfg.GetString(config.ConfigTritonHTTPURL))},
+			{"TritonCompression", compression},
+			{"ModelVersion", cfg.GetString(config.ConfigTritonModelVersion)},
+		}
+	}
 	var o [][2]string
 	if lib := cfg.GetString(config.ConfigOnnxRuntimeLib); lib != "" {
 		o = append(o, [2]string{"OnnxRuntimeLib", lib})

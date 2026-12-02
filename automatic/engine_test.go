@@ -3,6 +3,7 @@ package automatic
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -153,9 +154,17 @@ func TestCheckEngineTables(t *testing.T) {
 func TestEngineMLSpec(t *testing.T) {
 	cfg := config.DefaultConfig()
 	ml := AutomaticRunnerPlayer{BotCode: pb.BotRequest_FAST_ML_BOT, QuickEndgamePlies: 2}
+	// On Triton the engine is told the server's HTTP address.
 	cfg.Set(config.ConfigTritonUseTriton, true)
-	if _, ok, err := engineSpecFor(cfg, ml, "NWL23", "english"); ok || err != nil {
-		t.Fatalf("on Triton: ok %v err %v", ok, err)
+	cfg.Set(config.ConfigTritonHTTPURL, "gpu:8100")
+	cfg.Set(config.ConfigTritonGRPCCompression, "gzip")
+	want := [][2]string{{"TritonUrl", "http://gpu:8100"}, {"TritonCompression", "gzip"}, {"ModelVersion", ""}}
+	if got := engineMLOptions(cfg); !reflect.DeepEqual(got, want) {
+		t.Fatalf("Triton options %v, want %v", got, want)
+	}
+	// An English lexicon without its own net needs no server to resolve.
+	if spec, ok, err := engineSpecFor(cfg, ml, "NWL23", "english"); !ok || err != nil || spec != "ml model macondo-tf quick 2" {
+		t.Fatalf("on Triton: %q ok %v err %v", spec, ok, err)
 	}
 	cfg.Set(config.ConfigTritonUseTriton, false)
 	// A model on disk, so that nothing is downloaded.

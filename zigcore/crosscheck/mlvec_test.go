@@ -205,13 +205,51 @@ func TestMLEvalCrossCheck(t *testing.T) {
 	cfg.Set(config.ConfigTritonModelName, mlEvalModel)
 	cfg.Set(config.ConfigOnnxRuntimeLib, lib)
 	cfg.Set(config.ConfigOnnxThreads, 1)
-	e := startEngine(t)
-	for _, line := range []string{
+	mlEvalCrossCheck(t, cfg, []string{
 		"setoption name DataPath value " + dataPath,
 		"setoption name Model value " + mlEvalModel,
 		"setoption name OnnxRuntimeLib value " + lib,
 		"setoption name OnnxThreads value 1",
-	} {
+	})
+}
+
+// TestMLEvalTritonCrossCheck: the engine's value net on a Triton server,
+// over HTTP (plain and gzipped), against Go's gRPC client on the same
+// server and model. MACONDO_CROSSCHECK_TRITON_HTTP and _GRPC are the
+// server's addresses (host:port); MACONDO_CROSSCHECK_TRITON_MODEL a model
+// it has loaded (default macondo-tf).
+func TestMLEvalTritonCrossCheck(t *testing.T) {
+	httpURL := os.Getenv("MACONDO_CROSSCHECK_TRITON_HTTP")
+	grpcURL := os.Getenv("MACONDO_CROSSCHECK_TRITON_GRPC")
+	if httpURL == "" || grpcURL == "" {
+		t.Skip("no Triton server; set MACONDO_CROSSCHECK_TRITON_HTTP and MACONDO_CROSSCHECK_TRITON_GRPC")
+	}
+	model := os.Getenv("MACONDO_CROSSCHECK_TRITON_MODEL")
+	if model == "" {
+		model = "macondo-tf"
+	}
+	for _, compression := range []string{"none", "gzip"} {
+		t.Run(compression, func(t *testing.T) {
+			cfg := config.DefaultConfig()
+			cfg.Set(config.ConfigTritonUseTriton, true)
+			cfg.Set(config.ConfigTritonURL, grpcURL)
+			cfg.Set(config.ConfigTritonModelName, model)
+			mlEvalCrossCheck(t, cfg, []string{
+				"setoption name DataPath value " + cfg.GetString(config.ConfigDataPath),
+				"setoption name Model value " + model,
+				"setoption name TritonUrl value " + httpURL,
+				"setoption name TritonCompression value " + compression,
+			})
+		})
+	}
+}
+
+// mlEvalCrossCheck plays a game, and at each turn compares the engine's
+// `mleval` (set up by `options`) with Go's evaluation (set up by `cfg`) of
+// a sample of the moves, bit for bit.
+func mlEvalCrossCheck(t *testing.T, cfg *config.Config, options []string) {
+	e := startEngine(t)
+	for _, line := range options {
 		if err := e.Send(line); err != nil {
 			t.Fatal(err)
 		}

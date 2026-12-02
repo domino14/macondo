@@ -61,9 +61,10 @@ pub const Evaluator = struct {
     }
 };
 
-/// Which model: its name and version, and where the files are (for a
-/// backend that reads them: strategy/<lexicon>/models/<name>/<version>/
-/// model.onnx under the data path, else strategy/default/...).
+/// Which model: its name and version (empty: a Triton server's latest),
+/// and where it is: the files (for a backend that reads them:
+/// strategy/<lexicon>/models/<name>/<version>/model.onnx under the data
+/// path, else strategy/default/...) or the server.
 pub const ModelRef = struct {
     data_path: []const u8,
     lexicon: []const u8,
@@ -74,6 +75,10 @@ pub const ModelRef = struct {
     /// its default).
     ort_library: []const u8 = "",
     ort_threads: u32 = 0,
+    /// A Triton server's HTTP address ("host:port" or "http://host:port")
+    /// and whether requests to it are gzipped.
+    triton_url: []const u8 = "",
+    triton_gzip: bool = false,
 };
 
 /// How the engine gets an evaluator for a model. The backend keeps the

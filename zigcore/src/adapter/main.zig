@@ -6,6 +6,11 @@ const Io = std.Io;
 const macondo = @import("macondo");
 const Files = @import("files.zig").Files;
 const Ort = @import("ort.zig").Ort;
+const Triton = @import("triton.zig").Triton;
+
+/// The engine speaks plain HTTP only (to a Triton server, through a tunnel
+/// if it's remote).
+pub const std_options: std.Options = .{ .http_disable_tls = true };
 
 /// Longest accepted input line. CGP strings are well under this.
 const max_line = 64 * 1024;
@@ -22,6 +27,8 @@ pub fn main(init: std.process.Init) !void {
     var files: Files = .{ .io = io };
     var ort: Ort = .init(gpa, io);
     defer ort.deinit();
+    var triton: Triton = .init(gpa, io);
+    defer triton.deinit();
 
     var in_buf: [max_line]u8 = undefined;
     var stdin_reader: Io.File.Reader = .init(.stdin(), io, &in_buf);
@@ -35,6 +42,7 @@ pub fn main(init: std.process.Init) !void {
     var engine = try macondo.siu.Engine.init(gpa, io, macondo.version, files.source(), &stdout_writer.interface);
     defer engine.deinit();
     engine.ml_backend = ort.backend();
+    engine.triton_backend = triton.backend();
 
     while (true) {
         const line = in.takeDelimiter('\n') catch |err| switch (err) {
@@ -48,4 +56,8 @@ pub fn main(init: std.process.Init) !void {
         } orelse break;
         if (try engine.handle(line) == .quit) break;
     }
+}
+
+test {
+    _ = @import("triton.zig");
 }

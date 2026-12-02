@@ -30,6 +30,8 @@ debug commands the cross-checks use.
 < option name ModelVersion type string default 1
 < option name OnnxRuntimeLib type string default <empty>
 < option name OnnxThreads type spin default 0 min 0 max 512
+< option name TritonUrl type string default <empty>
+< option name TritonCompression type combo default none var none var gzip
 ```
 
 - String options that may be empty (`KWGPathPrefix`, `Lexicon`,
@@ -99,13 +101,21 @@ debug commands the cross-checks use.
   one; choosing a lexicon's variant of a net is up to the interface. A
   model whose board takes uint8 gets its planes as bytes, else as floats.
   `info string error model-failed <name> <why>` if it can't be run: no
-  file, a model of another alphabet, or no ONNX Runtime.
+  file, a model of another alphabet, or no ONNX Runtime. With `TritonUrl`
+  set the net runs on that server instead, by the same name and version
+  (an empty version: the server's latest).
 - `OnnxRuntimeLib`, `OnnxThreads` (the engine's own): ONNX Runtime's
   shared library, loaded the first time a net is run (its path, or empty
   for `libonnxruntime.so`, `.dylib` or `onnxruntime.dll` on the system's
   search path; 1.16 or later), and the threads each model runs on (0: ONNX
   Runtime's default). A build without the system's C library (the static
   Linux builds) can't load it.
+- `TritonUrl`, `TritonCompression` (the engine's own): a Triton server's
+  HTTP address (`host:port` or `http://host:port`; plain HTTP only, so a
+  remote server is reached through a tunnel) to run the value net on,
+  over Triton's HTTP protocol (KServe v2) with binary tensors; empty runs
+  it on ONNX Runtime in the engine. `gzip` compresses the requests, for a
+  server across a slow link; on the same machine it only costs time.
 - Not offered: `WinPctTable`, `ChallengeRule`, `Variant`.
 
 ## Positions and data

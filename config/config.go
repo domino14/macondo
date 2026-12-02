@@ -29,9 +29,13 @@ const (
 	ConfigMEMProfile                       = "mem-profile"
 	ConfigTritonUseTriton                  = "triton-use-triton"
 	ConfigTritonURL                        = "triton-url"
-	ConfigTritonModelName                  = "triton-model-name"
-	ConfigTritonModelVersion               = "triton-model-version"
-	// ConfigTritonGRPCCompression: "none" (default) or "gzip" (for a Triton across a network).
+	// ConfigTritonHTTPURL: Triton's HTTP address, where the Zig engine
+	// reaches it (triton-url is its gRPC address, for Macondo's own nets).
+	ConfigTritonHTTPURL      = "triton-http-url"
+	ConfigTritonModelName    = "triton-model-name"
+	ConfigTritonModelVersion = "triton-model-version"
+	// ConfigTritonGRPCCompression: "none" (default) or "gzip" (for a Triton
+	// across a network), for Macondo's gRPC requests and the engine's HTTP ones.
 	ConfigTritonGRPCCompression = "triton-grpc-compression"
 	ConfigOnnxRuntimeLib        = "onnxruntime-lib"
 	ConfigOnnxThreads           = "onnx-threads"
@@ -67,7 +71,7 @@ var Keys = []string{
 	ConfigDebug, ConfigKWGPathPrefix, ConfigDataPath, ConfigDefaultLexicon,
 	ConfigDefaultLetterDistribution, ConfigDefaultBoardLayout, ConfigEndgameHash,
 	ConfigLambdaFunctionName, ConfigNatsURL,
-	ConfigCPUProfile, ConfigMEMProfile, ConfigTritonUseTriton, ConfigTritonURL,
+	ConfigCPUProfile, ConfigMEMProfile, ConfigTritonUseTriton, ConfigTritonURL, ConfigTritonHTTPURL,
 	ConfigTritonModelName, ConfigTritonModelVersion, ConfigTritonGRPCCompression,
 	ConfigOnnxRuntimeLib, ConfigOnnxThreads, ConfigMLModelsURL,
 	ConfigGenaiProvider, ConfigGeminiModel, ConfigOpenaiModel, ConfigDeepseekModel,
@@ -109,6 +113,7 @@ func DefaultConfig() *Config {
 	c.SetDefault(ConfigDefaultBoardLayout, "CrosswordGame")
 	c.SetDefault(ConfigTritonUseTriton, false)
 	c.SetDefault(ConfigTritonURL, "localhost:8001")
+	c.SetDefault(ConfigTritonHTTPURL, "localhost:8000")
 	c.SetDefault(ConfigTritonModelName, "macondo-tf")
 	c.SetDefault(ConfigTritonModelVersion, "")
 	c.SetDefault(ConfigTritonGRPCCompression, "none")
@@ -147,6 +152,7 @@ func (c *Config) Load() error {
 	c.BindEnv(ConfigDefaultBoardLayout)
 	c.BindEnv(ConfigTritonUseTriton)
 	c.BindEnv(ConfigTritonURL)
+	c.BindEnv(ConfigTritonHTTPURL)
 	c.BindEnv(ConfigTritonModelName)
 	c.BindEnv(ConfigTritonModelVersion)
 	c.BindEnv(ConfigTritonGRPCCompression)
@@ -213,6 +219,7 @@ func (c *Config) Load() error {
 	c.SetDefault(ConfigTtableMemFraction, 0.25)
 	c.SetDefault(ConfigDefaultBoardLayout, "CrosswordGame")
 	c.SetDefault(ConfigTritonURL, "localhost:8001")
+	c.SetDefault(ConfigTritonHTTPURL, "localhost:8000")
 	c.SetDefault(ConfigTritonModelName, "macondo-tf")
 	c.SetDefault(ConfigTritonModelVersion, "")
 	c.SetDefault(ConfigTritonGRPCCompression, "none")
