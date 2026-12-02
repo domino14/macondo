@@ -536,9 +536,12 @@ func (r *GameRunner) PlayBestTurn(playerIdx int, addToHistory bool) error {
 	if err != nil {
 		return err
 	}
-	// Tell both players about the last move.
-	r.aiplayers[0].AddLastMove(bestPlay)
-	r.aiplayers[1].AddLastMove(bestPlay)
+	// Tell both players about the last move: a copy, since the move
+	// generator hands back the same object next turn (see recordMoves).
+	told := &move.Move{}
+	told.CopyFrom(bestPlay)
+	r.aiplayers[0].AddLastMove(told)
+	r.aiplayers[1].AddLastMove(told)
 
 	if r.logchan != nil {
 		openingField := ""
