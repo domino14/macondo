@@ -409,8 +409,6 @@ area, and each `drop` row with it. A release waits for every such row.
       - **`volunteer`**: a game that fails its analysis is reported, after
         one retry on a restarted engine, with the failing turn's position;
         heartbeats carry the turn; the volunteer's own thread count.
-      - **Challenge rules** (single, double, void, five-point): Go keeps
-        refereeing the game; the engine is told what changes its values.
       - **Everything else**: the `fix` rows of the shell, the bots and the
         config; the `drop` rows removed from the code, the help and the
         specs (with `bin/analyzer-worker` and the lab binaries); the HTTP
