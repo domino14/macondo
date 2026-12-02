@@ -3,10 +3,10 @@
 # simming bot (SIMMING_BOT_NO_EG: 100 candidates, Stop99, static play once
 # the bag is empty) at each ply depth vs HastyBot, in game pairs, so the
 # paired win rates sit beside FastMlBot's (57.65% for streamopen).
-# Pairs need a single-threaded sim (-simthreads1 1); games run in parallel.
-# N-ply means N plies for the whole game (-fixedsimplies1): without it the
+# Each game's sim runs on one thread; games run in parallel.
+# N-ply means N plies for the whole game (fixedSimPlies): without it the
 # bot sims `unseen` plies (9..14) once the bag is down to 2..7 tiles and
-# plays statically with one tile in the bag, whatever -minsimplies says.
+# plays statically with one tile in the bag, whatever minSimPlies says.
 # CPU only: safe beside a GPU match or training.
 #
 #   RUNS  "plies:pairs:tag ..." played in order; runs of one depth pool
