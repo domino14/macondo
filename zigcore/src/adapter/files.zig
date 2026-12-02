@@ -10,7 +10,7 @@ pub const Files = struct {
     io: Io,
 
     pub fn source(self: *Files) macondo.data.Source {
-        return .{ .ctx = self, .loadFn = load, .mapFn = map, .unmapFn = unmap, .sizeFn = fileSize, .saveFn = save, .createFn = create };
+        return .{ .ctx = self, .loadFn = load, .mapFn = map, .unmapFn = unmap, .sizeFn = fileSize, .saveFn = save, .createFn = create, .memoryFn = memoryFree };
     }
 
     /// A file written as the engine goes: each write at the end of the
@@ -107,6 +107,51 @@ pub const Files = struct {
                 return error.ReadFailed;
             },
         };
+    }
+
+    /// The memory the machine can still give: Linux's MemAvailable, less
+    /// if a cgroup (a container) caps the engine's memory lower. Null
+    /// elsewhere, or if it can't be read.
+    fn memoryFree(ctx: *anyopaque) ?u64 {
+        if (@import("builtin").os.tag != .linux) return null;
+        const self: *Files = @ptrCast(@alignCast(ctx));
+        var buf: [8192]u8 = undefined;
+        const meminfo = readSmall(self.io, "/proc/meminfo", &buf) orelse return null;
+        var free = memAvailable(meminfo) orelse return null;
+        // cgroup v2: memory.max ("max": no cap) less memory.current.
+        var max_buf: [64]u8 = undefined;
+        var cur_buf: [64]u8 = undefined;
+        const max_text = readSmall(self.io, "/sys/fs/cgroup/memory.max", &max_buf) orelse return free;
+        const cur_text = readSmall(self.io, "/sys/fs/cgroup/memory.current", &cur_buf) orelse return free;
+        const max = std.fmt.parseInt(u64, std.mem.trim(u8, max_text, " \n"), 10) catch return free;
+        const cur = std.fmt.parseInt(u64, std.mem.trim(u8, cur_text, " \n"), 10) catch return free;
+        free = @min(free, max -| cur);
+        return free;
+    }
+
+    /// A small file (procfs and sysfs report no size): what fits in buf.
+    fn readSmall(io: Io, path: []const u8, buf: []u8) ?[]const u8 {
+        const file = Io.Dir.cwd().openFile(io, path, .{}) catch return null;
+        defer file.close(io);
+        const n = file.readPositionalAll(io, buf, 0) catch return null;
+        return buf[0..n];
+    }
+
+    /// MemAvailable in /proc/meminfo's text, in bytes.
+    fn memAvailable(meminfo: []const u8) ?u64 {
+        var lines = std.mem.splitScalar(u8, meminfo, '\n');
+        while (lines.next()) |line| {
+            const rest = std.mem.cutPrefix(u8, line, "MemAvailable:") orelse continue;
+            var fields = std.mem.tokenizeScalar(u8, rest, ' ');
+            const kb = std.fmt.parseInt(u64, fields.next() orelse return null, 10) catch return null;
+            return kb * 1024;
+        }
+        return null;
+    }
+
+    test memAvailable {
+        try std.testing.expectEqual(659876 * 1024, memAvailable("MemTotal:         930828 kB\nMemFree:           99472 kB\nMemAvailable:     659876 kB\nBuffers:           50000 kB\n"));
+        try std.testing.expectEqual(null, memAvailable("MemTotal: 1 kB\n"));
     }
 
     /// The whole file, read into one allocation of its size (word maps run

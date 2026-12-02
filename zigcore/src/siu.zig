@@ -25,7 +25,6 @@ const sim_mod = @import("montecarlo/sim.zig");
 const classic = @import("montecarlo/classic.zig");
 const infer_mod = @import("rangefinder/infer.zig");
 const carry_mod = @import("rangefinder/carry.zig");
-const wmp_maker = @import("data/wmp_maker.zig");
 const endgame = @import("endgame/endgame.zig");
 const zobrist_mod = @import("endgame/zobrist.zig");
 const ttable = @import("endgame/ttable.zig");
@@ -479,6 +478,7 @@ pub const Engine = struct {
             .skipped => |e| out.print("info string wordmap {s} skipped: {d} MB, over the {d} MB limit; played on the word graph\n", .{ e.name, mb(e.bytes), mb(e.max) }) catch {},
             .none => |e| out.print("info string wordmap {s} none: played on the word graph\n", .{e.name}) catch {},
             .dropped => |e| out.print("info string wordmap {s} dropped ({d} MB, least recently used) to stay within {d} MB\n", .{ e.name, mb(e.bytes), mb(e.budget) }) catch {},
+            .no_room => |e| out.print("info string wordmap {s} not made: it needs more than the {d} MB of free memory it may use; played on the word graph\n", .{ e.name, mb(e.limit) }) catch {},
         }
     }
 
@@ -587,9 +587,13 @@ pub const Engine = struct {
                 continue;
             };
             const started = std.Io.Clock.Timestamp.now(self.io, .awake);
-            const bytes = wmp_maker.makeFromKwg(self.gpa, lex.kwg, ld, 15) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => {
+            const bytes = switch (try self.store.makeWordMap(lex, ld)) {
+                .bytes => |b| b,
+                .no_room => |limit| {
+                    try out.print("info string wordmap {s} not made: it needs more than the {d} MB of free memory it may use\n", .{ name, (limit + (1 << 19)) >> 20 });
+                    continue;
+                },
+                .incompatible => {
                     try out.print("info string wordmap {s} none: its alphabet can't have one\n", .{name});
                     continue;
                 },
@@ -4546,6 +4550,43 @@ test "wordmap make: a lexicon's word map written, Go's byte for byte" {
     defer t.deinit();
     try t.send("wordmap make NWL20");
     try testing.expectEqualStrings("info string error cannot-save\n", t.out.written());
+}
+
+test "word maps: none made where the memory is short" {
+    const testdata = @import("testing/testdata.zig");
+    const build_options = @import("build_options");
+    const gpa = testing.allocator;
+    // 64 MB free: making NWL20's (about 720 MB at its peak) won't fit.
+    const Short = struct {
+        fn free(_: *anyopaque) ?u64 {
+            return 64 << 20;
+        }
+        fn save(_: *anyopaque, _: []const u8, _: []const u8, _: []const u8) data.SaveError!void {
+            return error.WriteFailed;
+        }
+    };
+    var source = testdata.file_source;
+    source.memoryFn = Short.free;
+    source.saveFn = Short.save;
+    var out: Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    var engine = try Engine.init(gpa, testing.io, "0.0.0", source, &out.writer);
+    defer engine.deinit();
+    var buf: [256]u8 = undefined;
+    _ = try engine.handle(try std.fmt.bufPrint(&buf, "setoption name DataPath value {s}", .{build_options.data_path}));
+    out.clearRetainingCapacity();
+    _ = try engine.handle("wordmap make NWL20");
+    try testing.expectEqualStrings("info string wordmap NWL20 not made: it needs more than the 56 MB of free memory it may use\nwordmapok made 0\n", out.written());
+
+    // A position in a lexicon with no file: played on its word graph.
+    _ = try engine.handle("setoption name WordMaps value true");
+    _ = try engine.handle("setoption name Lexicon value CSW19");
+    out.clearRetainingCapacity();
+    _ = try engine.handle("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex CSW19;");
+    const text = out.written();
+    if (std.mem.indexOf(u8, text, "data-not-found") != null) return error.SkipZigTest;
+    if (std.mem.indexOf(u8, text, " read lexica/CSW19.wmp") != null) return error.SkipZigTest;
+    try testing.expect(std.mem.indexOf(u8, text, "info string wordmap CSW19 not made: it needs more than the 56 MB of free memory it may use; played on the word graph\n") != null);
 }
 
 test "autoplay: each game's endgame table, a setting of the run" {

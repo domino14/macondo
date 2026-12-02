@@ -63,7 +63,12 @@ debug commands the cross-checks use.
   `true` one is made from the word graph in memory (a second or two) when
   there is no file; `read` never makes one (it takes several times the
   map's size in memory); `false` uses none. A word map makes sims about
-  three times faster.
+  three times faster. Making one uses at most seven eighths of the memory
+  the machine has free (on Linux, MemAvailable, or less where a cgroup
+  caps the engine); one that needs more isn't made (`info string wordmap
+  <lexicon> not made: ...`) and the lexicon is played on its word graph.
+  NWL23's, 122 MB, takes about 720 MB to make. `wordmap make` keeps to the
+  same limit.
 - `WordMapMaxMB`: a lexicon whose word map is larger is played on its word
   graph alone (0: any size; a plain file's size is checked before it is
   read, a compressed one's from its header).

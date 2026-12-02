@@ -56,6 +56,10 @@ pub const Source = struct {
     /// under the data path; emptied if it is there) to write as the
     /// engine goes. Without it, nothing is written that way.
     createFn: ?*const fn (ctx: *anyopaque, path: []const u8) SaveError!Stream = null,
+    /// Optional: the memory the machine can still give, in bytes (null if
+    /// it can't tell), so that a word map is made only where it fits.
+    /// Without it, word maps are made whatever the memory.
+    memoryFn: ?*const fn (ctx: *anyopaque) ?u64 = null,
 
     pub fn load(self: Source, gpa: Allocator, data_path: []const u8, rel_path: []const u8) LoadError![]align(4) u8 {
         return self.loadFn(self.ctx, gpa, data_path, rel_path);
@@ -100,6 +104,9 @@ pub const WordMapEvent = union(enum) {
     none: struct { name: []const u8 },
     /// Given back to make room within the budget.
     dropped: struct { name: []const u8, bytes: u64, budget: u64 },
+    /// No file, and making one would take more than `limit`, the share
+    /// of the machine's free memory it may use: played on the word graph.
+    no_room: struct { name: []const u8, limit: u64 },
 };
 
 pub const WordMapObserver = struct {
@@ -131,6 +138,60 @@ pub const RackTable = struct {
 
 /// Everything loaded so far, by name. Entries live until deinit, so
 /// pointers to them stay valid.
+/// The share of the machine's free memory that making a word map may use,
+/// leaving the rest to everything else.
+const word_map_free_share: struct { num: u64, den: u64 } = .{ .num = 7, .den = 8 };
+
+/// An allocator that refuses to hold more than `limit` bytes at once (and
+/// says so in `refused`), counting what it was asked for. Single-threaded.
+const LimitedAllocator = struct {
+    child: Allocator,
+    limit: u64,
+    used: u64 = 0,
+    refused: bool = false,
+
+    fn allocator(self: *LimitedAllocator) Allocator {
+        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
+    }
+
+    /// Whether `more` bytes fit; if not, it is refused.
+    fn fits(self: *LimitedAllocator, more: usize) bool {
+        if (self.used + more <= self.limit) return true;
+        self.refused = true;
+        return false;
+    }
+
+    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ra: usize) ?[*]u8 {
+        const self: *LimitedAllocator = @ptrCast(@alignCast(ctx));
+        if (!self.fits(len)) return null;
+        const p = self.child.rawAlloc(len, alignment, ra) orelse return null;
+        self.used += len;
+        return p;
+    }
+
+    fn resize(ctx: *anyopaque, mem: []u8, alignment: std.mem.Alignment, new_len: usize, ra: usize) bool {
+        const self: *LimitedAllocator = @ptrCast(@alignCast(ctx));
+        if (new_len > mem.len and !self.fits(new_len - mem.len)) return false;
+        if (!self.child.rawResize(mem, alignment, new_len, ra)) return false;
+        self.used = self.used - mem.len + new_len;
+        return true;
+    }
+
+    fn remap(ctx: *anyopaque, mem: []u8, alignment: std.mem.Alignment, new_len: usize, ra: usize) ?[*]u8 {
+        const self: *LimitedAllocator = @ptrCast(@alignCast(ctx));
+        if (new_len > mem.len and !self.fits(new_len - mem.len)) return null;
+        const p = self.child.rawRemap(mem, alignment, new_len, ra) orelse return null;
+        self.used = self.used - mem.len + new_len;
+        return p;
+    }
+
+    fn free(ctx: *anyopaque, mem: []u8, alignment: std.mem.Alignment, ra: usize) void {
+        const self: *LimitedAllocator = @ptrCast(@alignCast(ctx));
+        self.child.rawFree(mem, alignment, ra);
+        self.used -= mem.len;
+    }
+};
+
 pub const Store = struct {
     gpa: Allocator,
     source: Source,
@@ -437,10 +498,15 @@ pub const Store = struct {
                     return null;
                 }
                 self.tell(.{ .loading = .{ .name = name, .rel = "" } });
-                const b = wmp_maker.makeFromKwg(self.gpa, lex.kwg, ld, 15) catch |e| switch (e) {
-                    error.OutOfMemory => return error.OutOfMemory,
+                const b = switch (try self.makeWordMap(lex, ld)) {
+                    .bytes => |b| b,
+                    .no_room => |limit| {
+                        self.tell(.{ .no_room = .{ .name = name, .limit = limit } });
+                        try self.word_maps.put(self.gpa, key, null);
+                        return null;
+                    },
                     // This distribution can't have a word map.
-                    else => {
+                    .incompatible => {
                         self.tell(.{ .none = .{ .name = name } });
                         try self.word_maps.put(self.gpa, key, null);
                         return null;
@@ -470,6 +536,32 @@ pub const Store = struct {
     }
 
     const WordMapRead = union(enum) { bytes: []align(4) u8, too_big: u64, missing };
+
+    pub const MadeWordMap = union(enum) {
+        /// The word map file's bytes (the store's allocator's).
+        bytes: []align(4) u8,
+        /// Making it would have taken more than this many bytes.
+        no_room: u64,
+        /// The distribution can't have one.
+        incompatible,
+    };
+
+    /// Makes a lexicon's word map (for a 15x15 board) from its word graph,
+    /// within word_map_free_share of the memory the source says is free:
+    /// making one takes several times its size (NWL23's, 122 MB, takes
+    /// 720 MB), more than a small machine has.
+    pub fn makeWordMap(self: *Store, lex: *const Lexicon, ld: *const tiles.LetterDistribution) Allocator.Error!MadeWordMap {
+        const free = if (self.source.memoryFn) |f| f(self.source.ctx) else null;
+        var limited: LimitedAllocator = .{
+            .child = self.gpa,
+            .limit = if (free) |f| f / word_map_free_share.den * word_map_free_share.num else std.math.maxInt(u64),
+        };
+        const b = wmp_maker.makeFromKwg(limited.allocator(), lex.kwg, ld, 15) catch |e| switch (e) {
+            error.OutOfMemory => return if (limited.refused) .{ .no_room = limited.limit } else error.OutOfMemory,
+            else => return .incompatible,
+        };
+        return .{ .bytes = b };
+    }
 
     fn tell(self: *const Store, event: WordMapEvent) void {
         if (self.word_map_observer) |o| o.report(o.ctx, event);
@@ -939,6 +1031,25 @@ test "word maps: compressed or not, too big, made room for" {
     _ = (try tight.wordMap("d", "AAA", lex, ld)).?;
     try testing.expect(tight.word_maps.get("BBB") == null);
     try testing.expectEqualStrings("lexica/AAA.wmp.zst lexica/AAA.wmp ", mem.asked.items);
+}
+
+test "a limited allocator refuses past its limit, and counts what is freed" {
+    var limited: LimitedAllocator = .{ .child = testing.allocator, .limit = 1000 };
+    const a = limited.allocator();
+    const x = try a.alloc(u8, 600);
+    try testing.expectError(error.OutOfMemory, a.alloc(u8, 600));
+    try testing.expect(limited.refused);
+    a.free(x);
+    try testing.expectEqual(0, limited.used);
+    // Growing counts too.
+    limited.refused = false;
+    var y = try a.alloc(u8, 400);
+    y = try a.realloc(y, 900);
+    try testing.expectEqual(900, limited.used);
+    try testing.expectError(error.OutOfMemory, a.realloc(y, 1100));
+    try testing.expect(limited.refused);
+    a.free(y);
+    try testing.expectEqual(0, limited.used);
 }
 
 test "pre-endgame values" {
