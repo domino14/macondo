@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -495,11 +496,12 @@ func MLTurnsSinceLastOppBingo(lastMoves []*move.Move) int {
 // MLTurnsSinceOppBingo is MLTurnsSinceLastOppBingo from the game's record
 // up to the current turn: the opponent's turns back to their last bingo
 // (all of them if they haven't bingoed). A play withdrawn as a phony was a
-// turn, not a bingo.
-func (g *Game) MLTurnsSinceOppBingo() int {
+// turn, not a bingo. known is false when the record doesn't reach back
+// that far: a game loaded from a position, the opponent not having
+// bingoed since.
+func (g *Game) MLTurnsSinceOppBingo() (n int, known bool) {
 	onturn := uint32(g.PlayerOnTurn())
 	evts := g.history.Events[:min(g.turnnum, len(g.history.Events))]
-	n := 0
 	withdrawn := false
 	for i := len(evts) - 1; i >= 0; i-- {
 		e := evts[i]
@@ -511,7 +513,7 @@ func (g *Game) MLTurnsSinceOppBingo() int {
 			withdrawn = true
 		case pb.GameEvent_TILE_PLACEMENT_MOVE:
 			if !withdrawn && g.eventTilesPlayed(e) == RackTileLimit {
-				return n
+				return n, true
 			}
 			withdrawn = false
 			n++
@@ -519,7 +521,51 @@ func (g *Game) MLTurnsSinceOppBingo() int {
 			n++
 		}
 	}
-	return n
+	if g.history.StartingCgp == "" {
+		return n, true
+	}
+	// A game loaded from a CGP: the move its lm opcode says led there was
+	// made by the player who wasn't on turn then (player 1).
+	if onturn == 0 {
+		if lm := cgpOpcode(g.history.StartingCgp, "lm"); lm != "" {
+			if g.cgpMoveTilesPlayed(lm) == RackTileLimit {
+				return n, true
+			}
+			n++
+		}
+	}
+	return n, false
+}
+
+// cgpMoveTilesPlayed is the number of tiles a CGP's lm move put down: 0
+// for an exchange, a pass or a withdrawn phony.
+func (g *Game) cgpMoveTilesPlayed(lm string) int {
+	f := strings.Fields(lm)
+	if len(f) == 0 || strings.HasPrefix(f[0], "phony.") {
+		return 0
+	}
+	_, word, ok := strings.Cut(f[0], ".")
+	if !ok {
+		return 0
+	}
+	// Tiles played through are in parentheses.
+	var placed strings.Builder
+	depth := 0
+	for _, r := range word {
+		switch {
+		case r == '(':
+			depth++
+		case r == ')':
+			depth--
+		case depth == 0:
+			placed.WriteRune(r)
+		}
+	}
+	mls, err := tilemapping.ToMachineLetters(placed.String(), g.alph)
+	if err != nil {
+		return 0
+	}
+	return len(mls)
 }
 
 // eventTilesPlayed is the number of tiles a play put down (not those it

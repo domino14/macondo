@@ -1262,12 +1262,23 @@ func (sc *ShellController) winpct(cmd *shellcmd) (*Response, error) {
 }
 
 func (sc *ShellController) mleval(cmd *shellcmd) (*Response, error) {
+	oppBingo, known := sc.game.MLTurnsSinceOppBingo()
+	if _, given := cmd.options["oppbingo"]; given {
+		n, err := cmd.options.Int("oppbingo")
+		if err != nil || n < 0 {
+			return nil, errors.New("-oppbingo takes the opponent's turns since their last bingo (0 or more)")
+		}
+		oppBingo = n
+	} else if !known {
+		sc.showMessage(fmt.Sprintf("The game's record doesn't go back to the opponent's last bingo: "+
+			"the net is told it was %d turns ago. Give -oppbingo <turns> to say when it was.", oppBingo))
+	}
 	if len(cmd.args) > 0 {
 		m, err := sc.game.ParseMove(sc.game.PlayerOnTurn(), sc.options.lowercaseMoves, cmd.args, false)
 		if err != nil {
 			return nil, err
 		}
-		evals, err := sc.engineMLEval([]*move.Move{m})
+		evals, err := sc.engineMLEval([]*move.Move{m}, oppBingo)
 		if err != nil {
 			return nil, err
 		}
@@ -1278,7 +1289,7 @@ func (sc *ShellController) mleval(cmd *shellcmd) (*Response, error) {
 	if len(sc.curPlayList) == 0 {
 		return nil, errors.New("no moves to evaluate: generate them first (gen), or give a move")
 	}
-	evals, err := sc.engineMLEval(sc.curPlayList)
+	evals, err := sc.engineMLEval(sc.curPlayList, oppBingo)
 	if err != nil {
 		return nil, err
 	}
@@ -1299,8 +1310,10 @@ func (sc *ShellController) mleval(cmd *shellcmd) (*Response, error) {
 
 // engineMLEval is the value net's answers for moves in the position, from
 // the engine, as one batch: the configured net (triton-model-name) for the
-// game's lexicon, on Triton or ONNX Runtime as configured.
-func (sc *ShellController) engineMLEval(moves []*move.Move) (*triton.ModelOutputs, error) {
+// game's lexicon, on Triton or ONNX Runtime as configured, told the
+// opponent's last move (the position's) and their turns since their last
+// bingo.
+func (sc *ShellController) engineMLEval(moves []*move.Move, oppBingo int) (*triton.ModelOutputs, error) {
 	e, err := sc.engine()
 	if err != nil {
 		return nil, err
@@ -1319,7 +1332,7 @@ func (sc *ShellController) engineMLEval(moves []*move.Move) (*triton.ModelOutput
 	if _, err := e.SetPosition(sc.positionCGP()); err != nil {
 		return nil, sc.engineFailed(err)
 	}
-	line := fmt.Sprintf("mleval oppbingo %d", sc.game.MLTurnsSinceOppBingo())
+	line := fmt.Sprintf("mleval oppbingo %d", oppBingo)
 	for _, m := range moves {
 		line += " " + sc.siuMove(m)
 	}

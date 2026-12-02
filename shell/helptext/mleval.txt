@@ -1,0 +1,26 @@
+mleval [-oppbingo <turns>] [<move>] - the value net's view of moves
+
+Usage:
+    mleval              every move of the list (gen first), best first
+    mleval 8D QUIXOTE   one move
+    mleval -oppbingo 3  ... the opponent last bingoed 3 of their turns ago
+
+The configured net (triton-model-name) for the game's lexicon, run by the
+engine on Triton or ONNX Runtime as configured. For each move: the net's
+value (as a win percentage, draws half), the mover's expected final
+spread, and where the net has them the chance the opponent bingos next
+and their predicted next score.
+
+The net also reads the game's history: the opponent's last move (the
+play that led to the position) and how many of their turns ago they last
+bingoed. Both come from the game's record. A position loaded from a CGP
+has no record: its last move is the CGP's lm opcode, if it has one
+(e.g. `... lex NWL23; lm 8D.QUIXOTE 98;`), and unless that move was a
+bingo the turns since the opponent's last one aren't known: mleval says
+so and counts the opponent's turns it does know of (its lm, the turns
+played since loading), unless -oppbingo gives them.
+
+Options:
+    -oppbingo <turns>   the opponent's turns since their last bingo (all
+                        their turns if they haven't bingoed), overriding
+                        the game's record

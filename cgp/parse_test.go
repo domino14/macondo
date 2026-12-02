@@ -1,11 +1,15 @@
 package cgp
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/matryer/is"
 
+	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/game"
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/testhelpers"
 	"github.com/domino14/word-golib/tilemapping"
 )
@@ -51,5 +55,51 @@ func TestRowToLettersMultichar(t *testing.T) {
 		parsed, err := rowToLetters(tc.row, catalan.TileMapping())
 		is.NoErr(err)
 		is.Equal(parsed, tc.parsed)
+	}
+}
+
+// A game's position as the engine is given it (its last move included)
+// loads back as the same position: the move that led there comes from the
+// CGP's lm opcode, and the record can't say when the opponent last
+// bingoed.
+func TestLastMoveSurvivesLoading(t *testing.T) {
+	is := is.New(t)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL23", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	is.NoErr(err)
+	g, err := game.NewGame(rules, []*pb.PlayerInfo{{Nickname: "a"}, {Nickname: "b"}})
+	is.NoErr(err)
+	g.SeedBag([32]byte{'l', 'm'})
+	g.StartGame()
+	is.NoErr(g.SetRackFor(0, tilemapping.RackFromString("AEINRST", g.Alphabet())))
+	_, err = g.PlayScoringMove("8D", "RETAINS", true)
+	is.NoErr(err)
+	want := g.ToCGP(true)
+	is.True(strings.Contains(want, " lm "))
+
+	loaded, err := ParseCGP(DefaultConfig, want)
+	is.NoErr(err)
+	is.Equal(loaded.Game.ToCGP(true), want)
+	// The opponent's last move, RETAINS, was a bingo: 0 turns ago, as the
+	// game it came from knows.
+	for _, gm := range []*game.Game{loaded.Game, g} {
+		n, known := gm.MLTurnsSinceOppBingo()
+		is.Equal(n, 0)
+		is.True(known)
+	}
+	// Without the lm, or after a play that wasn't a bingo, the record
+	// can't say.
+	for _, c := range []struct {
+		cgp  string
+		want int
+	}{
+		{strings.Replace(want, " lm 8D.RETAINS 66;", "", 1), 0},
+		{"15/15/15/15/15/15/15/7QI6/15/15/15/15/15/15/15 AEINRST/ 0/22 0 lex NWL23; ld english; lm 8H.QI 22;", 1},
+		{"15/15/15/15/15/15/15/7QI6/15/15/15/15/15/15/15 AEINRST/ 0/0 1 lex NWL23; ld english; lm exch.ABC 0;", 1},
+	} {
+		p, err := ParseCGP(DefaultConfig, c.cgp)
+		is.NoErr(err)
+		n, known := p.Game.MLTurnsSinceOppBingo()
+		is.Equal(n, c.want)
+		is.True(!known)
 	}
 }

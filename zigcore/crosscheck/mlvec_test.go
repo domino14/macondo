@@ -134,7 +134,7 @@ func mlVectorGame(t *testing.T, e *Engine, cfg *config.Config, lexicon, dist str
 		}
 		oppBingo := turnsSinceOppBingo(played)
 		// The shell counts it from the game's record.
-		if got := g.MLTurnsSinceOppBingo(); got != oppBingo {
+		if got, known := g.MLTurnsSinceOppBingo(); got != oppBingo || !known {
 			t.Fatalf("%s: the record's count of the opponent's turns since a bingo is %d, the moves' %d", cgpStr, got, oppBingo)
 		}
 		if oppBingo < (len(played)+1)/2 {

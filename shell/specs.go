@@ -537,6 +537,14 @@ func init() {
 		},
 	})
 
+	registerSpec(&CommandSpec{
+		Name: "mleval",
+		Options: []Option{
+			{Name: "oppbingo", Type: OptInt,
+				Help: "the opponent's turns since their last bingo, when the game's record doesn't show it"},
+		},
+	})
+
 	// Leaf commands — no options, no special args. Registered for
 	// commandNames coverage and future validation completeness.
 	for _, name := range []string{
@@ -544,7 +552,7 @@ func init() {
 		"name", "note", "turn", "rack", "add", "challenge", "aiplay",
 		"hastyplay", "selftest", "list", "export", "script",
 		"gid", "leave", "cgp", "check",
-		"update", "gamestate", "mleval", "winpct",
+		"update", "gamestate", "winpct",
 	} {
 		registerSpec(&CommandSpec{Name: name})
 	}

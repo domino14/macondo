@@ -147,8 +147,12 @@ func (g *Game) RefereeCGP() string {
 // the player on turn saw it: an exchange by its number of tiles. Empty if the
 // opponent has made no move, or the last event isn't theirs.
 func (g *Game) lastMoveCGP() string {
-	if g.history == nil || g.turnnum == 0 {
+	if g.history == nil {
 		return ""
+	}
+	if g.turnnum == 0 {
+		// A game loaded from a CGP: the move its lm opcode says led there.
+		return cgpOpcode(g.history.StartingCgp, "lm")
 	}
 	opp := uint32(otherPlayer(g.onturn))
 	evts := g.history.Events[:g.turnnum]
@@ -243,4 +247,19 @@ func (g *Game) EarlierReadCGP() (string, error) {
 		return c.ToCGP(true), nil
 	}
 	return "", nil
+}
+
+// cgpOpcode is the value of a CGP's opcode (`lm 8D.QI 22;` -> "8D.QI 22"),
+// "" if it has none.
+func cgpOpcode(cgp, name string) string {
+	fields := strings.SplitN(strings.TrimSpace(cgp), " ", 5)
+	if len(fields) < 5 {
+		return ""
+	}
+	for _, op := range strings.Split(fields[4], ";") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(op), name+" "); ok {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
 }

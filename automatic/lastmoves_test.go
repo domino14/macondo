@@ -24,7 +24,10 @@ func TestRunnerLastMovesAreTheGames(t *testing.T) {
 		for runner.game.Playing() == pb.PlayState_PLAYING {
 			p := runner.game.PlayerOnTurn()
 			told := game.MLTurnsSinceLastOppBingo(runner.aiplayers[p].(*bot.BotTurnPlayer).LastMoves())
-			want := runner.game.MLTurnsSinceOppBingo()
+			want, known := runner.game.MLTurnsSinceOppBingo()
+			if !known {
+				t.Fatalf("game %d turn %d: the count isn't known from a whole game's record", gi, runner.game.Turn())
+			}
 			if told != want {
 				t.Fatalf("game %d turn %d: the bot is told the opponent's last bingo was %d turns ago, the game's record says %d",
 					gi, runner.game.Turn(), told, want)
