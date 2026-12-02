@@ -65,7 +65,12 @@ for rel in "$@"; do
     dir=/models/$(dirname "$rel")
     echo "== $rel"
     python3 -W ignore /opt/onnx_fp16.py "/models/$rel" /tmp/fp16.onnx
-    shapes() { echo "board:$1x85x15x15,scalars:$1x72"; }
+    # The input sizes depend on the alphabet (85 planes and 72 scalars in
+    # English, 91 and 76 in Spanish): read them from the model'"'"'s config.
+    dim() { sed -n "/name: *\"$1\"/,/dims/p" "$dir/../config.pbtxt" | sed -n "s/.*dims: *\[ *-1, *\([0-9]*\).*/\1/p"; }
+    planes=$(dim board); scalars=$(dim scalars)
+    [ -n "$planes" ] && [ -n "$scalars" ] || { echo "no board/scalars dims in $dir/../config.pbtxt"; exit 1; }
+    shapes() { echo "board:$1x${planes}x15x15,scalars:$1x${scalars}"; }
     trtexec --onnx=/tmp/fp16.onnx --saveEngine="$dir/model.plan.tmp" --skipInference \
         --minShapes="$(shapes 1)" --optShapes="$(shapes $((max / 2)))" --maxShapes="$(shapes $max)" \
         --memPoolSize=workspace:1024M > /tmp/trtexec.log 2>&1 \
