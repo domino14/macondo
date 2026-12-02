@@ -169,22 +169,27 @@ runs the same model's `model.onnx` on the CPU with
 GPU (a turn's 50 candidates take about a second on four cores), but
 enough for `mleval` and the occasional game.
 
-1. Get ONNX Runtime 1.16 or later for your platform: the archive from its
-   [releases page](https://github.com/microsoft/onnxruntime/releases)
-   (e.g. `onnxruntime-linux-x64-<version>.tgz`), unpacked anywhere;
-   `pip install onnxruntime` (the library is
-   `onnxruntime/capi/libonnxruntime.so.*` in the package); or on macOS
+Nothing to set up on Linux (x86-64 and ARM), Apple Silicon Macs (macOS 14
+or later) and Windows: the first time a net runs, macondo downloads ONNX
+Runtime (Microsoft's release on PyPI, checked against a pinned SHA-256)
+into `data/onnxruntime/`, and the model as below. Elsewhere (an Intel Mac),
+or to use another copy:
+
+1. Get ONNX Runtime 1.16 or later: `pip install onnxruntime` (the library
+   is `onnxruntime/capi/libonnxruntime.*` in the package) or, on macOS,
    `brew install onnxruntime`.
 2. Point macondo at the library, in the config or the environment:
-   `onnxruntime-lib: /path/to/lib/libonnxruntime.so`
+   `onnxruntime-lib: /path/to/libonnxruntime.so`
    (`MACONDO_ONNXRUNTIME_LIB`); without it the engine looks on the
    system's library search path, which leaves out Homebrew's
-   `/opt/homebrew/lib`. Optional: `onnx-threads` (`MACONDO_ONNX_THREADS`),
-   threads per evaluation; ONNX Runtime picks one per core by default.
-3. Pick the model as above (`triton-model-name`); macondo makes
-   `data/strategy/default/models/<name>/<version, default 1>/model.onnx`
-   available, downloading it the first time (see
-   [Getting the models](#getting-the-models)), and the engine loads it.
+   `/opt/homebrew/lib`.
+
+Optional: `onnx-threads` (`MACONDO_ONNX_THREADS`), threads per
+evaluation; ONNX Runtime picks one per core by default. The model is
+picked as above (`triton-model-name`); macondo makes
+`data/strategy/default/models/<name>/<version, default 1>/model.onnx`
+available, downloading it the first time (see
+[Getting the models](#getting-the-models)), and the engine loads it.
 
 The engine needs a build linked against the system's C library to load
 ONNX Runtime: native builds on Linux are, the static Linux builds are not.

@@ -433,10 +433,11 @@ area, and each `drop` row with it. A release waits for every such row.
       binaries are replaced by renaming, never written over. One Go
       library does this for the shell and, later, the GUI. ONNX Runtime
       isn't shipped: the first time a net runs without Triton, Macondo
-      downloads Microsoft's release of it for the system, checks it
-      against a SHA-256 pinned in Macondo, and keeps its library in the
-      data directory (`onnxruntime-lib` overrides it), as it does the
-      models; the Linux engine is linked against glibc so it can load it.
+      downloads Microsoft's release of it for the system (the wheel on
+      PyPI, where Intel Macs are no longer covered), checks it against a
+      SHA-256 pinned in Macondo, and keeps its library in the data
+      directory (`onnxruntime-lib` overrides it), as it does the models;
+      the Linux engine is linked against glibc so it can load it.
       Check: install, update and restart from the previous release on all
       three systems, and a migration from an old layout.
 - [ ] **18. Retire the Go reference.** Once the last port that checks

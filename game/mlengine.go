@@ -24,7 +24,8 @@ import (
 
 // EngineMLModel is the net a game in this lexicon plays with, given a base
 // name (see ResolveMLModel): one the Triton server has, else a model file,
-// downloaded if it isn't there yet (the engine never downloads one).
+// downloaded if it isn't there yet (the engine never downloads one), with
+// ONNX Runtime to run it on (EnsureOnnxRuntime).
 func EngineMLModel(cfg *config.Config, base, lexicon string, ld *tilemapping.LetterDistribution) (string, error) {
 	server := ""
 	if cfg.GetBool(config.ConfigTritonUseTriton) {
@@ -40,6 +41,11 @@ func EngineMLModel(cfg *config.Config, base, lexicon string, ld *tilemapping.Let
 	if server == "" {
 		if err := EnsureMLModel(cfg, name, lexicon); err != nil {
 			return "", fmt.Errorf("model %s: %w", name, err)
+		}
+		// The engine will run it on ONNX Runtime: download that too if
+		// it isn't there (the engine says so if it can't load it).
+		if err := EnsureOnnxRuntime(cfg); err != nil {
+			log.Warn().Err(err).Msg("could not download ONNX Runtime")
 		}
 	}
 	return name, nil
@@ -64,7 +70,7 @@ func EngineMLOptions(cfg *config.Config) [][2]string {
 	}
 	return [][2]string{
 		{"TritonUrl", "<empty>"},
-		{"OnnxRuntimeLib", emptyOption(cfg.GetString(config.ConfigOnnxRuntimeLib))},
+		{"OnnxRuntimeLib", emptyOption(OnnxRuntimeLib(cfg))},
 		{"OnnxThreads", strconv.Itoa(max(cfg.GetInt(config.ConfigOnnxThreads), 0))},
 		{"ModelVersion", MLModelVersion(cfg)},
 	}

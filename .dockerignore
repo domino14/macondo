@@ -10,6 +10,7 @@ bin
 data/letterdistributions
 data/lexica
 data/strategy
+data/onnxruntime
 zigcore/.zig-cache
 zigcore/zig-out
 zig-out-bin

@@ -39,8 +39,9 @@ data/strategy/default/models-bak*
 *.plan
 *.plan.onnx-sha256
 
-# Value nets are downloaded from Hugging Face (see README)
+# Value nets are downloaded from Hugging Face, ONNX Runtime from PyPI (see README)
 data/strategy/default/models/
+data/onnxruntime/
 # Zig core build output
 zigcore/zig-out/
 zigcore/.zig-cache/
