@@ -797,7 +797,7 @@ func (sc *ShellController) render3D(cmd *shellcmd) (*Response, error) {
 	var heatmapMove *move.Move
 	if heatmapPlay != "" {
 		if sc.simStats == nil {
-			return nil, errors.New("no simulation stats available - run sim with -collect-heatmap true first")
+			return nil, errors.New("no simulation stats available - run a sim first")
 		}
 
 		// Parse and validate the move
