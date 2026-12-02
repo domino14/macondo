@@ -405,3 +405,82 @@ test "lgamma matches Go" {
     // math.Lgamma from Go, bit for bit.
     for (@import("golgamma_golden.zig").cases) |c| try std.testing.expectEqual(c[1], lgamma(c[0]));
 }
+
+const tanh_p = [_]f64{ -9.64399179425052238628e-1, -9.92877231001918586564e1, -1.61468768441708447952e3 };
+const tanh_q = [_]f64{ 1.12811678491632931402e2, 2.23548839060100448583e3, 4.84406305325125486048e3 };
+
+/// Go's math.Tanh (tanh.go, with its Exp): the net's input features scale
+/// scores with it.
+pub fn tanh(x: f64) f64 {
+    const maxlog = 8.8029691931113054295988e+01; // log(2**127)
+    var z = @abs(x);
+    if (z > 0.5 * maxlog) {
+        return if (x < 0) -1 else 1;
+    } else if (z >= 0.625) {
+        const s = exp(2 * z);
+        z = 1 - 2 / (s + 1);
+        if (x < 0) z = -z;
+    } else {
+        if (x == 0) return x;
+        const s = x * x;
+        z = x + x * s * ((tanh_p[0] * s + tanh_p[1]) * s + tanh_p[2]) / (((s + tanh_q[0]) * s + tanh_q[1]) * s + tanh_q[2]);
+    }
+    return z;
+}
+
+/// (x, Go's math.Tanh(x)) as bits: a spread of arguments, and the ones the
+/// net's features take (f32 quotients).
+const tanh_cases = [_][2]u64{
+    .{ 0x0000000000000000, 0x0000000000000000 },
+    .{ 0x3e112e0be826d695, 0x3e112e0be826d695 },
+    .{ 0xbfd3333333333333, 0xbfd2a4dda7d914fa },
+    .{ 0x3fb999999999999a, 0x3fb983d7795f413a },
+    .{ 0x3fe0000000000000, 0x3fdd9353d7568af3 },
+    .{ 0x3fe3ff2e48e8a71e, 0x3fe1beb6b2b3786c },
+    .{ 0x3fe4000000000000, 0x3fe1bf47eabb8f96 },
+    .{ 0xbfe4000000000000, 0xbfe1bf47eabb8f96 },
+    .{ 0x3feccccccccccccd, 0x3fe6ebe982d6605d },
+    .{ 0x3ffb333333333333, 0x3fedeedf00d3e7f5 },
+    .{ 0xc002666666666666, 0xbfef5cf31e1c8103 },
+    .{ 0x400921f9f01b866e, 0x3fefe175ef8f055d },
+    .{ 0x401e000000000000, 0x3feffffeb78a3c73 },
+    .{ 0xc028000000000000, 0xbfeffffffff59f7c },
+    .{ 0x4034000000000000, 0x3ff0000000000000 },
+    .{ 0x40460ccccccccccd, 0x3ff0000000000000 },
+    .{ 0xc046800000000000, 0xbff0000000000000 },
+    .{ 0x404e000000000000, 0x3ff0000000000000 },
+    .{ 0xc002000000000000, 0xbfef4bfd6c2dfd1e },
+    .{ 0xc006000000000000, 0xbfefbd509ae7ae3e },
+    .{ 0xbfd6276280000000, 0xbfd54f383aa6fd8e },
+    .{ 0xbff2000000000000, 0xbfe9e5cb5ba44d69 },
+    .{ 0xbfe0000000000000, 0xbfdd9353d7568af3 },
+    .{ 0x0000000000000000, 0x0000000000000000 },
+    .{ 0xbff0ccccc0000000, 0xbfe9048eba439aea },
+    .{ 0xbfd6666660000000, 0xbfd5872d44d94d5c },
+    .{ 0x3f97a17a20000000, 0x3f97a06745bb5e9b },
+    .{ 0xbfe0ccccc0000000, 0xbfded1b62b2dcd44 },
+    .{ 0x3fe6666660000000, 0x3fe356fb139f397c },
+    .{ 0x3fc7a17a20000000, 0x3fc75dac69a03e79 },
+    .{ 0x3fe99999a0000000, 0x3fe53fca0e087efc },
+    .{ 0x400accccc0000000, 0x3fefebdb8707ce88 },
+    .{ 0x3fe2f42f40000000, 0x3fe1027c0bcf86ee },
+    .{ 0x4001000000000000, 0x3fef1994df724fc8 },
+    .{ 0x4018000000000000, 0x3fefffe63abe253c },
+    .{ 0x3ff0000000000000, 0x3fe85efab514f394 },
+    .{ 0xc01d800000000000, 0xbfeffffe5a3fc05b },
+    .{ 0xc02a000000000000, 0xbfeffffffffe987b },
+    .{ 0xbffec4ec40000000, 0xbfeea9544b109756 },
+    .{ 0x402bc00000000000, 0x3fefffffffffc186 },
+    .{ 0x403d800000000000, 0x3ff0000000000000 },
+    .{ 0x4012762760000000, 0x3feffe65176501be },
+};
+
+test "tanh is Go's" {
+    if (!use_fma) return error.SkipZigTest;
+    for (tanh_cases) |c| {
+        testing.expectEqual(c[1], @as(u64, @bitCast(tanh(bits(c[0]))))) catch |err| {
+            std.debug.print("tanh({e})\n", .{bits(c[0])});
+            return err;
+        };
+    }
+}

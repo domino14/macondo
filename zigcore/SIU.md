@@ -502,6 +502,7 @@ Used by the cross-check harness.
 | `play <m> [rack <tiles>]` | Plays a tile play as a game does, cross-sets brought up to date incrementally; `playok score <n>` |
 | `takeback [rack <tiles>]` | Takes the last move back, as inference does; `takebackok` |
 | `cgp` | The position's first four CGP fields |
+| `mlvec [oppbingo <n>] <move>` | The value net's features of a move in the position, the opponent's turns since their last bingo given (0 if not): `mlvec planes` and the indexes of the board planes' ones, `mlvec scalars` and the scalars as hex f32 bits, then `mlvecok` |
 | `load lex <name> [dist <name>]` | Loads data ahead of time |
 
 `setoption name ZobristFile value <path>` takes the endgame's position keys

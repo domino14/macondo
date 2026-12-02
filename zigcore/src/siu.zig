@@ -10,6 +10,7 @@ const Writer = std.Io.Writer;
 const data = @import("data/data.zig");
 const tiles = @import("data/tiles.zig");
 const board_mod = @import("board/board.zig");
+const ml_features = @import("ml/features.zig");
 const cross_set = @import("board/cross_set.zig");
 const move_mod = @import("board/move.zig");
 const Position = @import("board/position.zig").Position;
@@ -255,6 +256,8 @@ pub const Engine = struct {
             try self.takeBack(tokens.rest(), out);
         } else if (std.mem.eql(u8, cmd, "cgp")) {
             try self.printCgp(out);
+        } else if (std.mem.eql(u8, cmd, "mlvec")) {
+            try self.printMlVector(tokens.rest(), out);
         } else {
             try fail(out, "unknown-command", cmd);
         }
@@ -2079,6 +2082,53 @@ pub const Engine = struct {
     fn printWinPct(self: *Engine, args: []const u8, out: *Writer) Error!void {
         const table = self.store.winTable(self.options.data_path) catch |err| return self.dataError(err, out);
         return printWinPctFor(table, args, out);
+    }
+
+    /// Debug: `mlvec [oppbingo <n>] <move>`, the value net's features of
+    /// a move in the position (the opponent's turns since their last
+    /// bingo given, 0 if not): `mlvec planes` and the indexes of the board
+    /// planes' ones, `mlvec scalars` and the scalars' bits (hex f32s),
+    /// then `mlvecok`.
+    fn printMlVector(self: *Engine, args: []const u8, out: *Writer) Error!void {
+        const p = &(self.position orelse return fail(out, "no-position", ""));
+        var tokens = std.mem.tokenizeAny(u8, args, " \t\r");
+        var hist: ml_features.History = .{};
+        var text = tokens.next() orelse return fail(out, "bad-mlvec", "");
+        if (std.mem.eql(u8, text, "oppbingo")) {
+            const n = tokens.next() orelse return fail(out, "bad-mlvec", text);
+            hist.opp_turns_since_bingo = std.fmt.parseInt(u32, n, 10) catch return fail(out, "bad-mlvec", n);
+            text = tokens.next() orelse return fail(out, "bad-mlvec", "");
+        }
+        if (tokens.next() != null) return fail(out, "bad-mlvec", "");
+        var parsed = move_mod.parse(text, p.dist, p.board.dim) catch return fail(out, "bad-mlvec", text);
+        parsed.resolveOn(&p.board) catch return fail(out, "bad-mlvec", text);
+        var m = parsed.move;
+        if (m.kind == .play) m.score = m.scoreOn(&p.board, p.dist);
+        const leave = m.leave(&p.racks[0]);
+        var mls: [tiles.max_alphabet_size]tiles.MachineLetter = undefined;
+        const n = leave.tiles(&mls);
+        const leave_value: f64 = if (p.leaves) |klv| klv.leaveValue(mls[0..n]) else 0;
+        const lay = ml_features.Layout.init(p.dist) catch return fail(out, "bad-mlvec", "distribution");
+        const planes = try self.gpa.alloc(u8, lay.plane_len);
+        defer self.gpa.free(planes);
+        const fplanes = try self.gpa.alloc(f32, lay.plane_len);
+        defer self.gpa.free(fplanes);
+        const scalars = try self.gpa.alloc(f32, lay.num_scalars);
+        defer self.gpa.free(scalars);
+        const fscalars = try self.gpa.alloc(f32, lay.num_scalars);
+        defer self.gpa.free(fscalars);
+        const scratch = try self.gpa.create(board_mod.Board);
+        defer self.gpa.destroy(scratch);
+        ml_features.build(u8, &lay, p, &m, leave_value, hist, scratch, planes, scalars) catch return fail(out, "bad-mlvec", "board");
+        ml_features.build(f32, &lay, p, &m, leave_value, hist, scratch, fplanes, fscalars) catch return fail(out, "bad-mlvec", "board");
+        // The byte planes and the float planes are the same features.
+        for (planes, fplanes) |b, f| std.debug.assert(@as(f32, @floatFromInt(b)) == f);
+        std.debug.assert(std.mem.eql(f32, scalars, fscalars));
+        try out.writeAll("mlvec planes");
+        for (planes, 0..) |b, i| if (b != 0) try out.print(" {d}", .{i});
+        try out.writeAll("\nmlvec scalars");
+        for (scalars) |v| try out.print(" {x:0>8}", .{@as(u32, @bitCast(v))});
+        try out.writeAll("\nmlvecok\n");
     }
 
     fn printLeave(self: *Engine, args: []const u8, out: *Writer) Error!void {
