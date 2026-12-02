@@ -418,9 +418,10 @@ area, and each `drop` row with it. A release waits for every such row.
       the bot server's moves match Go's for the same requests (HastyBot
       exactly; filter bots given the same rolls); games played through
       the shell and autoplay end to end.
-- [ ] **16. ML.** Feature extraction, `Evaluator` interface, `ort` and
+- [x] **16. ML.** Feature extraction, `Evaluator` interface, `ort` and
       `triton` backends; the ML bots in autoplay, `mleval`, and
-      `mlproducer`'s labels from the engine's searches.
+      `mlproducer`'s feature vectors from the engine (its labels are the
+      games' own results).
 - [ ] **17. Install and update.** `SURFACE.md`, Shipping and Install and
       update: the release zips carry `macondo-zig`, cross-compiled for
       Linux, macOS (Intel and Apple Silicon) and Windows, with SHA-256

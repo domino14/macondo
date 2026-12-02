@@ -6,6 +6,13 @@ It has two components:
 
 - game_assembler assembles games and does the hard work of actually turning it into features for a model. A more in-depth description below.
 
+The feature vectors come from the engine (`macondo-zig`, its `mlvec`
+command), one session per worker: it must be found (beside the binary, or
+`zig-engine` / `MACONDO_ZIG_ENGINE`). They equal those Macondo's own
+`game.BuildMLVector` builds (`TestEngineVectorsMatchGo`; set
+`MACONDO_MLPRODUCER_LOG` to a one-thread autoplay log for
+`TestEngineVectorsMatchGoOnLog`).
+
 #### Labels
 
 Every emitted frame is `[features | value, spread, wdl, opp_bingo, opp_score |

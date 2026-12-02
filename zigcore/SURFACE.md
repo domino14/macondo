@@ -285,7 +285,7 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | `fetch_lexica` | Go | |
 | `wasm/` (Go's browser build) and `analyzer` (its only user) | drop | The browser build is the engine's (`PLAN.md`, WASM). |
 | `make_wmp`, `make_all_wmps` | port | `wordmap make <lexicon>... [dist <name>]` writes `.wmp` files, byte for byte Go's, for CI and the data volume. |
-| `mlproducer` | port | Training data: its labels need the engine's endgame search and win table. |
+| `mlproducer` | port | Training data: its feature vectors come from the engine (`mlvec`); its labels are the logged games' results (the endgame labeler was shelved) and the win table, read as data. |
 | `playability` | wire | Its self-play is engine autoplay. |
 | `decidelab`, `inferlab`, `inferdiag`, `exfit`, `taufit`, `simlabel`, `mlreads`, `leaveval`, `shadow_test`, `wmp_test`, `eval` | drop | Lab tools; git history keeps them. |
 | Go's searches (move generation for bots, sims, endgame, pre-endgame, inference, the bots' search paths, Go's word maps) and `zigcore/crosscheck` | drop | Once the last port that checks against them lands. Before deleting, their answers are frozen as golden files the engine's tests keep checking; later changes are checked against an older Macondo checkout or MAGPIE. The Go core keeps what it needs for game records and rules (`game`, `board`, `cross_set`, GCG, CGP, lexica), audited package by package. |

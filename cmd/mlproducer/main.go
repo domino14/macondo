@@ -18,6 +18,7 @@ import (
 	"github.com/cespare/xxhash"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
+	"github.com/domino14/macondo/siuengine"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
@@ -194,12 +195,21 @@ func main() {
 	var workersWg sync.WaitGroup
 	log.Info().Msgf("Creating %d job channels", numWorkers)
 	var totalGames atomic.Int64
+	// Each worker asks its own engine session for the feature vectors.
+	engines := make([]*siuengine.Engine, numWorkers)
+	for i := range engines {
+		if engines[i], err = startFeatureEngine(cfg); err != nil {
+			log.Fatal().Err(err).Msg("starting the engine")
+		}
+		defer engines[i].Close()
+	}
 	for i := 0; i < numWorkers; i++ {
 		jobChans[i] = make(chan Turn, 128)
 		workersWg.Add(1)
-		go func(jobChan <-chan Turn) {
+		go func(jobChan <-chan Turn, eng *siuengine.Engine) {
 			defer workersWg.Done()
 			assembler := NewGameAssembler(NPlies)
+			assembler.engine = eng
 			assembler.valueFromResult = labeler == "result"
 			if perGame {
 				assembler.pickMax = pickMax
@@ -212,7 +222,7 @@ func main() {
 				}
 			}
 			totalGames.Add(assembler.gamesProcessed)
-		}(jobChans[i])
+		}(jobChans[i], engines[i])
 	}
 	log.Info().Msgf("Started %d worker goroutines", numWorkers)
 	// Closer goroutine

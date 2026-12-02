@@ -3,8 +3,12 @@
 package main
 
 import (
+	"fmt"
+	"math"
 	"math/rand"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/cespare/xxhash"
@@ -20,6 +24,7 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/montecarlo/stats"
 	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/macondo/turnplayer"
 )
 
@@ -50,6 +55,9 @@ type GameAssembler struct {
 	// (0 or 1 = one). Each is emitted like the single pick; the game's
 	// outcome labels are shared, the positions are not.
 	picks int
+	// engine builds the feature vectors (`mlvec`); nil in tests that build
+	// them with Macondo's own game.BuildMLVector, the engine's reference.
+	engine *siuengine.Engine
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -430,6 +438,15 @@ func (ga *GameAssembler) updateBoardAndExtractFeatures(gw *gameWindow, t Turn) p
 		// game (2x the unplayed tiles) correctly if this move plays out.
 		setRackFromBag(gw, 1-gw.game.PlayerOnTurn())
 	}
+	// With one position per game, a drawn turn that lands in the endgame
+	// (bag already empty) emits nothing: the bot hands the endgame to the
+	// solver and never consults the net there.
+	wanted := gw.pick == 0 || (gw.wants(t.TurnNumber) && t.TilesRemaining > 0)
+	// The engine plays the move itself on the position before it.
+	var before string
+	if wanted && ga.engine != nil {
+		before = preMoveCGP(gw.game.Game, gw.history)
+	}
 	// PlayMove plays the move, updates board, cross-checks, player on turn, scores, etc.
 	// It also draws replenishment tiles from the bag. We don't want that for
 	// training purposes.
@@ -470,13 +487,13 @@ func (ga *GameAssembler) updateBoardAndExtractFeatures(gw *gameWindow, t Turn) p
 		spread: float32(gw.game.SpreadFor(mover)),
 		bag:    gw.game.Bag().TilesRemaining(),
 	}
-	// With one position per game, a drawn turn that lands in the endgame
-	// (bag already empty) emits nothing: the bot hands the endgame to the
-	// solver and never consults the net there.
-	wanted := gw.pick == 0 || (gw.wants(t.TurnNumber) && t.TilesRemaining > 0)
 	if wanted {
-		leaveVal := ga.eqCalc.LeaveValue(rack.TilesOn())
-		p.state, err = gw.game.BuildMLVector(m, leaveVal, gw.moveHistory())
+		if ga.engine != nil {
+			p.state, err = engineFeatures(ga.engine, gw.game.Game, before, m, game.MLTurnsSinceLastOppBingo(gw.history))
+		} else {
+			leaveVal := ga.eqCalc.LeaveValue(rack.TilesOn())
+			p.state, err = gw.game.BuildMLVector(m, leaveVal, gw.moveHistory())
+		}
 		if err != nil {
 			log.Fatal().Msgf("Failed to build ML vector: %v", err)
 		}
@@ -574,4 +591,83 @@ func (ga *GameAssembler) makeTrainingVector(gw *gameWindow, now, next, future in
 	}
 
 	return ov, true
+}
+
+// preMoveCGP is the position before the move about to be played, as the
+// engine is given it: the mover's rack (the opponent's is in the bag, or
+// with the bag empty all that's unseen), and the move that led to it (the
+// game's last), which the features read. The replay keeps no game record,
+// so the move comes from the producer's own history.
+func preMoveCGP(g *game.Game, history []*move.Move) string {
+	cgp := g.ToCGP(false)
+	if len(history) == 0 {
+		return cgp
+	}
+	last := history[len(history)-1]
+	switch last.Action() {
+	case move.MoveTypePlay:
+		return cgp + fmt.Sprintf(" lm %s %d;", siuengine.MoveToSIU(last, g.Alphabet()), last.Score())
+	case move.MoveTypeExchange:
+		return cgp + fmt.Sprintf(" lm ex.%d 0;", len(last.Tiles()))
+	}
+	return cgp + " lm pass 0;"
+}
+
+// engineFeatures is the feature vector of m played in the position cgp
+// (before m), from the engine's `mlvec`: the board planes, then the
+// scalars, as game.BuildMLVector lays them out.
+func engineFeatures(e *siuengine.Engine, g *game.Game, cgp string, m *move.Move, oppBingo int) (*[]float32, error) {
+	lay, err := game.MLLayoutFor(g.Rules().LetterDistribution())
+	if err != nil {
+		return nil, err
+	}
+	lines, err := e.Command(fmt.Sprintf("position cgp %s\nmlvec oppbingo %d %s", cgp, oppBingo, siuengine.MoveToSIU(m, g.Alphabet())))
+	if err != nil {
+		return nil, fmt.Errorf("%s, %s: %w", cgp, m.ShortDescription(), err)
+	}
+	vec := game.MLVectorPool.Get().(*[]float32)
+	*vec = slices.Grow((*vec)[:0], lay.RowLen)[:lay.PlaneLen]
+	clear(*vec)
+	planes, scalars := false, false
+	for _, l := range lines {
+		if rest, ok := strings.CutPrefix(l, "mlvec planes"); ok {
+			for _, f := range strings.Fields(rest) {
+				i, err := strconv.Atoi(f)
+				if err != nil || i < 0 || i >= lay.PlaneLen {
+					return nil, fmt.Errorf("engine planes %q", l)
+				}
+				(*vec)[i] = 1
+			}
+			planes = true
+		} else if rest, ok := strings.CutPrefix(l, "mlvec scalars"); ok {
+			for _, f := range strings.Fields(rest) {
+				bits, err := strconv.ParseUint(f, 16, 32)
+				if err != nil {
+					return nil, fmt.Errorf("engine scalars %q", l)
+				}
+				*vec = append(*vec, math.Float32frombits(uint32(bits)))
+			}
+			scalars = true
+		}
+	}
+	if !planes || !scalars || len(*vec) != lay.RowLen {
+		return nil, fmt.Errorf("engine features for %s in %s: %d values, want %d", m.ShortDescription(), cgp, len(*vec), lay.RowLen)
+	}
+	return vec, nil
+}
+
+// startFeatureEngine starts an engine session for one worker's feature
+// vectors: one thread, no word maps or rack tables (`mlvec` doesn't
+// search).
+func startFeatureEngine(cfg *config.Config) (*siuengine.Engine, error) {
+	path := cfg.ZigEnginePath()
+	if path == "" {
+		return nil, fmt.Errorf("no engine: macondo-zig was not found (set zig-engine or MACONDO_ZIG_ENGINE)")
+	}
+	return siuengine.Start(path, siuengine.Options{
+		DataPath:      cfg.GetString(config.ConfigDataPath),
+		KWGPathPrefix: cfg.GetString(config.ConfigKWGPathPrefix),
+		Threads:       1,
+		Other:         [][2]string{{"WordMaps", "false"}, {"RackTables", "false"}},
+	})
 }
