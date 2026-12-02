@@ -75,7 +75,7 @@ from `endgame-hash`).
 | `-useinferences weightedrandomtiles` | drop | Deprecated in Go (it warns), and drawn in a Go map's order, so it never replays. |
 | `-endgame-leaves` | wire | `leaves`. |
 | `-collect-heatmap` | drop | The engine always keeps summaries (`summaries`). |
-| `-avoid-prune` | wire | `also`. |
+| `-avoid-prune` | wire | `also`: the play is kept, and a best-arm sim tops it up to the leader's samples when it stops (Go's baiTopUp). |
 | `-autostopcheckinterval`, `-stop-ppscaling`, `-stop-itercutoff` | drop | Classic auto-stop knobs. |
 | `-fixedsimiters`, `-fixedsimplies`, `-fixedsimcount` | drop | Experiment mode. |
 | `stop` | wire | `stop`. |

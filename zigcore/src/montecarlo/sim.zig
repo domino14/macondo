@@ -795,7 +795,139 @@ pub const Sim = struct {
         self.winner = res.best;
         self.stats_mutex.unlock(io);
         self.iterations = res.samples * rot / @max(n, 1);
+        if (res.status != .canceled) {
+            const best = try self.topUp(io, &runner, res.best, opts.stop);
+            self.stats_mutex.lockUncancelable(io);
+            self.winner = best;
+            self.stats_mutex.unlock(io);
+        }
         return res;
+    }
+
+    /// Gives every play the caller asked to keep (`unignorable`) as many
+    /// samples as the most sampled play has, once the run has stopped, so
+    /// that its numbers are as good as the leaders' (Go's baiTopUp, after
+    /// MAGPIE's sim_unpruned_to_winner). The samples are the play's next
+    /// ones, on the same luck as the others' at the same ordinals, drawn
+    /// ordinal by ordinal across the kept plays (a top-up cut short by
+    /// `stop` leaves each a whole prefix) and committed in that order,
+    /// whatever thread drew them. They go into the plays' statistics only.
+    /// A kept play its top-up puts ahead of the winner, by the reward the
+    /// run ran on, is the winner; returns the winner.
+    fn topUp(self: *Sim, io: std.Io, runner: *const bai.Runner(Sample), best_in: usize, stop: ?*const std.atomic.Value(bool)) !usize {
+        const gpa = self.gpa;
+        const n = self.plays.len;
+        var target: u64 = 0;
+        for (0..n) |i| target = @max(target, runner.count(i));
+        const Job = struct { arm: usize, ordinal: u64 };
+        var jobs: std.ArrayList(Job) = .empty;
+        defer jobs.deinit(gpa);
+        const next = try gpa.alloc(u64, n);
+        defer gpa.free(next);
+        var open: usize = 0;
+        for (self.plays, 0..) |*p, i| {
+            next[i] = runner.count(i);
+            if (p.unignorable and next[i] < target) open += 1 else next[i] = target;
+        }
+        while (open > 0) {
+            for (0..n) |i| {
+                if (next[i] >= target) continue;
+                try jobs.append(gpa, .{ .arm = i, .ordinal = next[i] });
+                next[i] += 1;
+                if (next[i] == target) open -= 1;
+            }
+        }
+        // The top-up's rewards by play, for the winner.
+        const sums = try gpa.alloc(f64, n);
+        defer gpa.free(sums);
+        @memset(sums, 0);
+        const counts = try gpa.alloc(u64, n);
+        defer gpa.free(counts);
+        @memset(counts, 0);
+
+        // In chunks, so that the held samples stay few.
+        const chunk_len = @max(self.workers.len * 4, 1);
+        const held = try gpa.alloc(Sample, chunk_len);
+        defer gpa.free(held);
+        const rewards = try gpa.alloc(f64, chunk_len);
+        defer gpa.free(rewards);
+        const done = try gpa.alloc(bool, chunk_len);
+        defer gpa.free(done);
+        var start: usize = 0;
+        top: while (start < jobs.items.len) : (start += chunk_len) {
+            const chunk = jobs.items[start..@min(start + chunk_len, jobs.items.len)];
+            @memset(done, false);
+            var claimed: std.atomic.Value(usize) = .init(0);
+            var failed: ?anyerror = null;
+            const Ctx = struct {
+                sim: *Sim,
+                chunk: []const Job,
+                held: []Sample,
+                rewards: []f64,
+                done: []bool,
+                claimed: *std.atomic.Value(usize),
+                stop: ?*const std.atomic.Value(bool),
+                failed: *?anyerror,
+
+                fn run(c: *const @This(), worker: usize) void {
+                    while (true) {
+                        if (c.stop) |st| if (st.load(.monotonic)) return;
+                        const j = c.claimed.fetchAdd(1, .monotonic);
+                        if (j >= c.chunk.len) return;
+                        c.rewards[j] = c.sim.baiSample(worker, c.chunk[j].arm, c.chunk[j].ordinal, &c.held[j]) catch |err| {
+                            c.failed.* = err;
+                            return;
+                        };
+                        c.done[j] = true;
+                    }
+                }
+            };
+            const ctx: Ctx = .{ .sim = self, .chunk = chunk, .held = held, .rewards = rewards, .done = done, .claimed = &claimed, .stop = stop, .failed = &failed };
+            if (self.workers.len == 1) {
+                ctx.run(0);
+            } else {
+                var group: std.Io.Group = .init;
+                for (1..self.workers.len) |w| group.concurrent(io, Ctx.run, .{ &ctx, w }) catch break;
+                ctx.run(0);
+                group.await(io) catch {};
+            }
+            // In the jobs' order, up to the first not drawn.
+            for (chunk, 0..) |job, j| {
+                if (!done[j]) {
+                    // Drawn ahead of one cut short: its record is not
+                    // written.
+                    for (j..chunk.len) |k| if (done[k]) self.dropHeld(&held[k]);
+                    break :top;
+                }
+                self.baiCommit(&held[j]);
+                sums[job.arm] += rewards[j];
+                counts[job.arm] += 1;
+            }
+            if (failed) |err| return err;
+        }
+
+        var best = best_in;
+        var best_mean = runner.mean(best_in);
+        for (self.plays, 0..) |*p, i| {
+            if (!p.unignorable or counts[i] == 0) continue;
+            const c: f64 = @floatFromInt(runner.count(i));
+            const mean = (runner.mean(i) * c + sums[i]) / (c + @as(f64, @floatFromInt(counts[i])));
+            if (mean > best_mean) {
+                best = i;
+                best_mean = mean;
+            }
+        }
+        return best;
+    }
+
+    /// Frees a held sample's record that won't be written.
+    fn dropHeld(self: *Sim, held: *const Sample) void {
+        const id = held.log orelse return;
+        const io = self.bai_io;
+        if (io) |x| self.log_held_mutex.lockUncancelable(x);
+        defer if (io) |x| self.log_held_mutex.unlock(x);
+        if (self.log_held.items[id]) |b| self.gpa.free(b);
+        self.log_held.items[id] = null;
     }
 
     fn baiSample(self: *Sim, worker: usize, arm: usize, ordinal: u64, held: *Sample) anyerror!f64 {
@@ -867,6 +999,8 @@ pub const Sim = struct {
     }
 
     fn baiSimilar(self: *Sim, a: usize, b: usize) bool {
+        // A play the caller asked to keep has to be beaten on its own.
+        if (self.plays[a].unignorable or self.plays[b].unignorable) return false;
         return similarPlays(&self.plays[a].move, &self.plays[b].move);
     }
 

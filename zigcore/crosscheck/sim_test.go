@@ -51,6 +51,9 @@ type simCase struct {
 	leaves bool
 	// log, if set, gets Go's rollout log.
 	log io.Writer
+	// keepLast keeps the last candidate (Go's AvoidPruningMoves, the
+	// engine's `also`): a best-arm sim tops it up to the leader's samples.
+	keepLast bool
 }
 
 func (c simCase) command() string {
@@ -148,6 +151,8 @@ func TestSimCrossCheck(t *testing.T) {
 					{plies: plies, stop: 99, cap: 3 * *simIterations, bestCap: 2000, seed: uint64(i + 1), threads: 4},
 					{plies: plies, stop: 99, cap: 3 * *simIterations, bestCap: 2000, seed: uint64(i + 1), cycle: true},
 					{plies: plies, stop: 99, cap: 3 * *simIterations, bestCap: 2000, seed: uint64(i + 1), cycle: true, threads: 4},
+					{plies: plies, stop: 99, cap: 3 * *simIterations, bestCap: 2000, seed: uint64(i + 1), keepLast: true},
+					{plies: plies, stop: 99, cap: 3 * *simIterations, bestCap: 2000, seed: uint64(i + 1), cycle: true, keepLast: true, threads: 4},
 					{plies: 2, iters: 200, seed: uint64(i + 1), classic: true},
 					{plies: plies, iters: 1000, seed: uint64(i + 1), classic: true},
 				} {
@@ -189,6 +194,9 @@ func TestSimCrossCheck(t *testing.T) {
 func compareSim(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, c simCase) {
 	t.Helper()
 	cmd := c.command()
+	if c.keepLast {
+		cmd += " also " + lastCandidate(t, cfg, cgpStr, 10)
+	}
 	threads := max(c.threads, 1)
 	if err := e.Send(fmt.Sprintf("setoption name Threads value %d", threads)); err != nil {
 		t.Fatal(err)
@@ -263,6 +271,15 @@ func compareSim(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, c si
 			adaptiveSims++
 		}
 	}
+}
+
+// lastCandidate is the last of the nplays candidates goSim sims, as the
+// engine reads moves.
+func lastCandidate(t *testing.T, cfg *config.Config, cgpStr string, nplays int) string {
+	t.Helper()
+	g := parseCGP(t, cfg, cgpStr)
+	plays := staticPlayer(t, cfg, g).GenerateMoves(nplays)
+	return ucgiMove(plays[len(plays)-1], g.Alphabet())
 }
 
 // adaptiveSims counts the best-arm sims that got past the round-robin
@@ -403,6 +420,9 @@ func goSim(t *testing.T, cfg *config.Config, cgpStr string, seed [32]byte, c sim
 	}
 	if c.log != nil {
 		s.SetLogStream(c.log)
+	}
+	if c.keepLast {
+		s.AvoidPruningMoves([]*move.Move{plays[len(plays)-1]})
 	}
 	if c.classic {
 		s.SetStoppingCondition(montecarlo.Stop99)

@@ -1313,6 +1313,15 @@ pub const Engine = struct {
         const turn = positionTurn(p);
         const sim = try sim_mod.Sim.create(self.gpa, g, game_seed, turn, moves, plies, win_table, threads);
         errdefer sim.destroy();
+        // The plays given with `also` are kept: never merged with similar
+        // ones by a best-arm run, and topped up to the leader's samples
+        // when it stops (Macondo's AvoidPruningMoves).
+        for (also.items) |text| {
+            const m = findMove(p, ranked, text).?;
+            for (sim.plays) |*play| {
+                if (peg.sameMove(&play.move, &m)) play.unignorable = true;
+            }
+        }
         if (summarize) try sim.summarizeRollouts();
         // The rollout log, written as the sim goes.
         var log: ?*RolloutLog = null;
@@ -4131,6 +4140,40 @@ test "autoplay log: a bot's reads graded on the leave kept, and an oracle" {
         moved += 1;
     }
     try testing.expect(moved > 0);
+}
+
+test "go sim also: a kept play topped up to the leader's samples" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("setoption name Threads value 1");
+    try t.send("position cgp 15/15/15/15/15/15/15/3TRAINS6/15/15/15/15/15/15/15 DGLMOSU/ 0/14 0 lex NWL20;");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    // Without it, the tenth play gets few samples; kept, as many as the
+    // most sampled play.
+    var iters: [2]u64 = undefined;
+    for ([_][]const u8{ "", " also C3.MOULDS" }, 0..) |also, k| {
+        t.out.clearRetainingCapacity();
+        var cmd: [256]u8 = undefined;
+        try t.send(try std.fmt.bufPrint(&cmd, "go sim seed 3 depth 2 candidates 10 stopcondition 99 cap 300 bestcap 0{s}", .{also}));
+        t.engine.waitSearch();
+        const out = t.out.written();
+        const final = std.mem.indexOf(u8, out, "info sim status ") orelse return error.TestUnexpectedResult;
+        var most: u64 = 0;
+        var kept: u64 = 0;
+        var lines = std.mem.splitScalar(u8, out[final..], '\n');
+        while (lines.next()) |l| {
+            if (!std.mem.startsWith(u8, l, "info sim move ")) continue;
+            const at = std.mem.indexOf(u8, l, " iters ").?;
+            const n = try std.fmt.parseInt(u64, std.mem.sliceTo(l[at + 7 ..], ' '), 10);
+            most = @max(most, n);
+            if (std.mem.startsWith(u8, l, "info sim move C3.MOULDS ")) kept = n;
+        }
+        try testing.expect(kept > 0);
+        if (k == 1) try testing.expectEqual(most, kept);
+        iters[k] = kept;
+    }
+    try testing.expect(iters[0] < iters[1]);
 }
 
 test "go sim log: the rollout log written as the sim goes" {

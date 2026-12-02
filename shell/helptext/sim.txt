@@ -162,4 +162,7 @@ Options:
 
     Any plays you specify with potentially repeated `-avoid-prune` options
     are added to the sim if they are not in it, and always shown. This is
-    good for comparing plays you made to the top plays.
+    good for comparing plays you made to the top plays. With -stop, once
+    the sim has stopped, each such play is rolled out until it has as many
+    rollouts as the most rolled out play, so its numbers are as good as the
+    leaders' (a sim you stopped skips this).

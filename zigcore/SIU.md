@@ -142,6 +142,7 @@ own parameters, by mode:
 | gen | `softmax <temperature>`, `findweight <w>`, `longweight <v>` | , 1, 1 | A filtering bot that chooses by a softmax (below) |
 | gen | `seed <n>`, `trace 0\|1` | 1, 0 | A filtering bot's rolls; each move looked at first |
 | sim | `candidates <n>`, `depth <n>`, `top <n>` | 15, 2, all | |
+| sim | `also <m> ...` | | Plays simmed and reported whatever they rank, and kept: a best-arm run never merges them with similar plays, and when it stops (but for `stop`) samples each until it has as many samples as the most sampled play, on the same luck as the others' at the same ordinals; one that ends up ahead becomes the pick (Macondo's AvoidPruningMoves) |
 | sim | `cap <n>` | 10000000 | Best-arm runs: stop once n rollouts per candidate are spent (no practical limit unless given; `go auto` and the searching autoplayers use 1000) |
 | sim | `bestcap <n>` | 10000 | Best-arm runs: stop once the leader has n rollouts (0: no limit) |
 | sim | `log <path>` | | Writes Macondo's rollout log to the file at `path` (emptied first) as the sim goes: its YAML records (montecarlo.LogIteration), a record per iteration with every play, or per best-arm sample with its play (a bag cycle's first rollout), the same bytes as Macondo's on one thread. Closed before `bestmove`. `cannot-log` if the engine can't write files, `log-failed <path>` if it couldn't write |

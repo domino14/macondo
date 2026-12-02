@@ -791,7 +791,9 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 		stop = "99"
 	}
 	// Best-arm identification: the sim spends its rollouts on the plays in
-	// contention. The played move is simmed whatever it ranks (`also`).
+	// contention, and when it stops rolls the played move out as often as
+	// the most rolled out play (`also` keeps it), so that the two numbers
+	// the analysis compares are equally good.
 	args := fmt.Sprintf("sim seed %d depth %d candidates %d stopcondition %s cap 1500 bestcap %d cycle 1 top 100000 also %s",
 		seed, plies, numPlays, stop, a.analysisCfg.SimBestPlayCap, siuengine.MoveToSIU(analysis.PlayedMove, g.Alphabet()))
 	if a.analysisCfg.Threads > 0 {
