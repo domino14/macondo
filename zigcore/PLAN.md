@@ -367,7 +367,7 @@ area, and each `drop` row with it. A release waits for every such row.
       Check: two-turn reads identical to Go's where Go reads them; rollout
       records identical to Go's on one thread; `.wmp` files identical to
       Go's byte for byte.
-- [ ] **15. The shell, the bots and analysis on the engine.** Every
+- [x] **15. The shell, the bots and analysis on the engine.** Every
       `wire` row: the shell's searches (`gen`, `sim`, `infer`, `endgame`,
       `peg`, `explain`, `aiplay`, `speedtest`), `leave` and `winpct`,
       `puzzlegen`, game analysis and `volunteer`, through one persistent
