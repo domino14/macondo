@@ -443,6 +443,7 @@ Used by the cross-check harness.
 | `gen raw` | The tile plays in the order the generator makes them |
 | `crosssets` | `cs <row> <col> <h\|v> set <hex> score <n> anchor <0\|1> lext <hex> rext <hex>` per square and direction, then `crosssetsok` |
 | `leave <tiles>` | The leave value as stored (a 32-bit float) |
+| `winpct <spread> <unseen>` | The win table's chance of winning `spread` ahead with `unseen` tiles unseen (the bag and the opponent's rack), the spread clamped to ±300: `winpct <p>` |
 | `autoplay games <n> seed <s> [pairs] [moves]` (no `log`) | Games between static players, seeded as Macondo's autoplay, played at once; `game <i> score <a> <b> turns <t>`, then `autoplayok` |
 | `minisim plies <n> plays <n> iterations <n> seed <s>` | The inference's mini-sim, reported as a sim |
 | `play <m> [rack <tiles>]` | Plays a tile play as a game does, cross-sets brought up to date incrementally; `playok score <n>` |
@@ -456,7 +457,7 @@ from Macondo's Zobrist.Dump, so that searches compare node for node.
 ## Error codes besides the spec's
 
 `unsupported-variant`, `unknown-option`, `bad-value`, `rack-too-big`, `bad-load`, `bad-name`,
-`bad-tiles`, `no-last-move`, `bad-result`, `bad-wordmap`, `cannot-save`,
+`bad-tiles`, `no-last-move`, `bad-result`, `bad-wordmap`, `bad-winpct`, `cannot-save`,
 `save-failed <path>`, `cannot-log`, `log-failed <path>`, `data-not-found <path>`,
 `data-read-failed <path>`, `data-invalid <path>`, `line-too-long`, and
 `sim-failed`, `endgame-failed`, `peg-failed`, `infer-failed` when a search

@@ -242,6 +242,8 @@ pub const Engine = struct {
             try self.printCrossSets(out);
         } else if (std.mem.eql(u8, cmd, "leave")) {
             try self.printLeave(tokens.rest(), out);
+        } else if (std.mem.eql(u8, cmd, "winpct")) {
+            try self.printWinPct(tokens.rest(), out);
         } else if (std.mem.eql(u8, cmd, "minisim")) {
             try self.miniSim(tokens.rest(), out);
         } else if (std.mem.eql(u8, cmd, "play")) {
@@ -1973,6 +1975,11 @@ pub const Engine = struct {
 
     /// Debug: `leave <tiles>` prints the value of keeping the tiles, from
     /// the leave values the position's lexicon is played with (0 if none).
+    fn printWinPct(self: *Engine, args: []const u8, out: *Writer) Error!void {
+        const table = self.store.winTable(self.options.data_path) catch |err| return self.dataError(err, out);
+        return printWinPctFor(table, args, out);
+    }
+
     fn printLeave(self: *Engine, args: []const u8, out: *Writer) Error!void {
         const p = &(self.position orelse return fail(out, "no-position", ""));
         const text = std.mem.trim(u8, args, " \t\r");
@@ -1986,6 +1993,20 @@ pub const Engine = struct {
         try out.print("leave {d}\n", .{v});
     }
 };
+
+/// `winpct <spread> <unseen>`: the win table's chance of winning
+/// `spread` ahead with `unseen` tiles unseen (the bag and the opponent's
+/// rack), the spread clamped to the table's, as `winpct <p>`.
+fn printWinPctFor(table: *const sim_mod.WinTable, args: []const u8, out: *Writer) Writer.Error!void {
+    var it = std.mem.tokenizeAny(u8, args, " \t\r");
+    const spread_text = it.next() orelse return fail(out, "bad-winpct", "");
+    const unseen_text = it.next() orelse return fail(out, "bad-winpct", "");
+    const spread = std.fmt.parseInt(i32, spread_text, 10) catch return fail(out, "bad-winpct", spread_text);
+    const unseen = std.fmt.parseInt(i32, unseen_text, 10) catch return fail(out, "bad-winpct", unseen_text);
+    if (unseen < 0 or unseen > sim_mod.max_win_unseen) return fail(out, "bad-winpct", unseen_text);
+    const s = std.math.clamp(spread, -sim_mod.max_win_spread, sim_mod.max_win_spread);
+    try out.print("winpct {d}\n", .{table.rows[@intCast(sim_mod.max_win_spread - s)][@intCast(unseen)]});
+}
 
 /// Writes `info string error <code>[ <detail>]`.
 fn fail(out: *Writer, code: []const u8, detail: []const u8) Writer.Error!void {
@@ -4172,6 +4193,25 @@ test "go sim log: the rollout log written as the sim goes" {
     t.out.clearRetainingCapacity();
     try t.send("go sim depth 2 iterations 2 log sim.yaml");
     try testing.expectEqualStrings("info string error cannot-log\n", t.out.written());
+}
+
+test "winpct: the win table's chance, the spread clamped" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("winpct 0 93");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    try t.send("winpct 10000 7");
+    try t.send("winpct -10000 7");
+    try t.send("winpct 5 94");
+    try t.send("winpct x 7");
+    var lines = t.lines();
+    const even = TestEngine.nextLine(&lines);
+    try testing.expect(std.mem.startsWith(u8, even, "winpct 0.5") or std.mem.startsWith(u8, even, "winpct 0.4"));
+    try testing.expectEqualStrings("winpct 1", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("winpct 0", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-winpct 94", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-winpct x", TestEngine.nextLine(&lines));
 }
 
 test "wordmap make: a lexicon's word map written, Go's byte for byte" {
