@@ -316,7 +316,14 @@ pub const Engine = struct {
         if (std.mem.eql(u8, name, "threads")) {
             self.options.threads = parseSpin(value, 1, threads_max) orelse return fail(out, "bad-value", name);
         } else if (std.mem.eql(u8, name, "endgamehash")) {
-            self.options.hash_mb = parseSpin(value, 1, hash_mb_max) orelse return fail(out, "bad-value", name);
+            const mb = parseSpin(value, 1, hash_mb_max) orelse return fail(out, "bad-value", name);
+            // A new size: the table goes, and the next search that uses it
+            // makes it anew (a sim's endgame leaves keep the one there is).
+            if (mb != self.options.hash_mb) {
+                self.tt.deinit(self.gpa);
+                self.tt = .{};
+            }
+            self.options.hash_mb = mb;
         } else if (std.mem.eql(u8, name, "fullracks")) {
             self.options.full_racks = parseCheck(value) orelse return fail(out, "bad-value", name);
         } else if (std.mem.eql(u8, name, "wordmaps")) {
@@ -5081,6 +5088,20 @@ test "go infer: the bag is the tiles unseen less the opponent's rack, known or n
         var want: [64]u8 = undefined;
         try testing.expectEqualStrings(try std.fmt.bufPrint(&want, "info string error cannot-infer {s}\n", .{c[1]}), t.out.written());
     }
+}
+
+test "setoption EndgameHash: a new size drops the table" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    t.engine.tt.deinit(t.engine.gpa);
+    t.engine.tt = .{};
+    try t.engine.tt.reset(t.engine.gpa, 1 << 20);
+    try t.send("setoption name EndgameHash value 256");
+    try testing.expect(t.engine.tt.slots.len > 0);
+    try t.send("setoption name EndgameHash value 8");
+    try testing.expectEqual(0, t.engine.tt.slots.len);
+    try testing.expectEqual(8, t.engine.options.hash_mb);
 }
 
 test "go infer, go sim: two-turn reads from position ... earlier" {
