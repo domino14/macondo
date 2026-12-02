@@ -17,7 +17,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/domino14/macondo/bot"
+	"github.com/domino14/macondo/bot/lambdaevent"
 	"github.com/domino14/macondo/cgp"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
@@ -29,7 +29,7 @@ var nc *nats.Conn
 
 const HardTimeLimit = 180 // max time per turn in seconds
 
-func HandleRequest(ctx context.Context, evt bot.LambdaEvent) (string, error) {
+func HandleRequest(ctx context.Context, evt lambdaevent.LambdaEvent) (string, error) {
 	// Return something but we have to block till we're done.
 
 	logger := log.With().
@@ -84,7 +84,7 @@ func HandleRequest(ctx context.Context, evt bot.LambdaEvent) (string, error) {
 // is quick (on a new engine if the old one died). Other bot types, and no
 // engine, are errors. It returns the move as an event and its short
 // description.
-func decide(_ context.Context, logger zerolog.Logger, evt bot.LambdaEvent) (*pb.GameEvent, string, error) {
+func decide(_ context.Context, logger zerolog.Logger, evt lambdaevent.LambdaEvent) (*pb.GameEvent, string, error) {
 	g, err := cgp.ParseCGP(cfg, evt.CGP)
 	if err != nil {
 		return nil, "", err

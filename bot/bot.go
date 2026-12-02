@@ -21,6 +21,7 @@ import (
 
 	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/board"
+	"github.com/domino14/macondo/bot/lambdaevent"
 	mcfg "github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
@@ -28,14 +29,8 @@ import (
 	"github.com/domino14/macondo/turnplayer"
 )
 
-type LambdaEvent struct {
-	CGP          string `json:"cgp"`
-	BotType      int    `json:"botType"`
-	ReplyChannel string `json:"replyChannel"`
-	GameID       string `json:"gameId"`
-	// RequestID is BotRequest.request_id, for the lambda to echo.
-	RequestID string `json:"requestId,omitempty"`
-}
+// LambdaEvent is the request sent to the bot Lambda.
+type LambdaEvent = lambdaevent.LambdaEvent
 
 var (
 	ErrNeedSimmingBot = errors.New("need simming bot")

@@ -12,7 +12,7 @@ import (
 
 	"github.com/domino14/macondo/automatic"
 	"github.com/domino14/macondo/board"
-	"github.com/domino14/macondo/bot"
+	"github.com/domino14/macondo/bot/lambdaevent"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
@@ -60,7 +60,7 @@ func TestZigEnginePlaysGames(t *testing.T) {
 		g.StartGame()
 		for turn := 0; g.Playing() == pb.PlayState_PLAYING; turn++ {
 			// Thirty seconds on the bot's clock: a few seconds a turn.
-			evt := bot.LambdaEvent{
+			evt := lambdaevent.LambdaEvent{
 				CGP:     g.ToCGP(true) + " tmr 30000/1000;",
 				BotType: int(bots[g.PlayerOnTurn()]),
 			}
@@ -111,7 +111,7 @@ func TestZigEngineRequired(t *testing.T) {
 	if cfg.GetString(config.ConfigDataPath) == "" {
 		t.Skip("no data path; set MACONDO_DATA_PATH")
 	}
-	evt := bot.LambdaEvent{CGP: openingEvent, BotType: int(pb.BotRequest_SIMMING_INFER_BOT)}
+	evt := lambdaevent.LambdaEvent{CGP: openingEvent, BotType: int(pb.BotRequest_SIMMING_INFER_BOT)}
 	if _, desc, err := decide(context.Background(), log.With().Logger(), evt); err == nil {
 		t.Fatalf("played %s with no engine", desc)
 	}
@@ -149,7 +149,7 @@ func TestZigEngineStaticMoveAfterAFailure(t *testing.T) {
 	dead := zigEngine
 	dead.Close()
 	played := zigPlayed
-	evt := bot.LambdaEvent{CGP: openingEvent, BotType: int(pb.BotRequest_SIMMING_INFER_BOT)}
+	evt := lambdaevent.LambdaEvent{CGP: openingEvent, BotType: int(pb.BotRequest_SIMMING_INFER_BOT)}
 	gevt, desc, err := decide(context.Background(), log.With().Logger(), evt)
 	if err != nil {
 		t.Fatal(err)
