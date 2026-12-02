@@ -205,7 +205,9 @@ func parseInferLeave(f []string) (inferLeave, bool) {
 
 // parse reads the read's lines: the summary, the leaves, each tile.
 func (r *inferRead) parse(sc *ShellController, pool map[tilemapping.MachineLetter]int) {
-	r.summary = map[string]string{}
+	if r.summary == nil {
+		r.summary = map[string]string{}
+	}
 	expected := map[string]float64{}
 	holds := map[string]float64{}
 	for _, l := range r.lines {

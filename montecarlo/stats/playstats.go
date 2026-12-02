@@ -218,6 +218,15 @@ func (st *SimStats) CalculatePlayStatsData(play string) (*PlayStats, error) {
 	ps.OurFollowups = exportFamilies(ourDisplayed, a.totalOur)
 	ps.OppBingoPct = bingoPct(ps.oppByFreq, a.totalOpp)
 	ps.OurBingoPct = bingoPct(ps.ourByFreq, a.totalOur)
+	if st.engine != nil {
+		// Every rollout counted, not only the moves the follow-ups hold.
+		if ps.OppBingoPct, err = st.engine.BingoPct(play, 0); err != nil {
+			return nil, err
+		}
+		if ps.OurBingoPct, err = st.engine.BingoPct(play, 1); err != nil {
+			return nil, err
+		}
+	}
 
 	st.oppHist = histogram.Hist(15, a.oppScores)
 	st.ourHist = histogram.Hist(15, a.ourScores)
@@ -260,14 +269,14 @@ func (ps *PlayStats) RenderWith(o RenderOptions) string {
 	var ss strings.Builder
 	if o.OppTopScoring {
 		ss.WriteString(playStatsStr(ps.st, ps.Leave, ps.oppByScore, "### Opponent's highest scoring plays",
-			oppTopScoringToDisplay, ps.TotalOppReplies, false, false))
+			oppTopScoringToDisplay, ps.TotalOppReplies, -1, false))
 		ss.WriteString("\n\n")
 	}
 	ss.WriteString(playStatsStr(ps.st, ps.Leave, ps.oppByFreq, "### Opponent's next play",
-		rows(o.OppReplies, followupsToDisplay), ps.TotalOppReplies, true, false))
+		rows(o.OppReplies, followupsToDisplay), ps.TotalOppReplies, ps.OppBingoPct, false))
 	ss.WriteString("\n")
 	ss.WriteString(playStatsStr(ps.st, ps.Leave, ps.ourByFreq, "### Our follow-up play",
-		rows(o.Followups, followupsToDisplay), ps.TotalOurFollowups, true, true))
+		rows(o.Followups, followupsToDisplay), ps.TotalOurFollowups, ps.OurBingoPct, true))
 	ss.WriteString("\n")
 	return ss.String()
 }

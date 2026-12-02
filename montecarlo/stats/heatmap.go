@@ -73,6 +73,34 @@ type EngineResults interface {
 	Tiles() (present, count map[tilemapping.MachineLetter]int, racks int, err error)
 	// Leave is what play keeps.
 	Leave(play string) (string, error)
+	// Lanes are the moves at ply after play by the row or column they
+	// were made in (two tiles or more), with the totals.
+	Lanes(play string, ply int) (*EngineLanes, error)
+	// BingoPct is how often the move at ply after play was a bingo, as a
+	// percentage of every rollout (the follow-ups hold a capped number of
+	// moves, and bingos are mostly ones seen once).
+	BingoPct(play string, ply int) (float64, error)
+}
+
+// EngineLanes is the engine's lane breakdown of the moves at a ply.
+type EngineLanes struct {
+	// Total moves; those of two tiles or more, of one, and passes and
+	// exchanges.
+	Total, Placements, SingleTile, Scoreless int
+	Lanes                                    []EngineLane
+}
+
+// EngineLane is a row (or, Vertical, a column) moves were made in.
+type EngineLane struct {
+	Vertical  bool
+	Index     int
+	Count     int
+	MeanScore float64
+	MaxScore  int
+	Bingos    int
+	// Best is the first move with the lane's best score, as the shell
+	// writes moves.
+	Best string
 }
 
 // Followup is a move made in the rollouts and how often.
@@ -479,7 +507,8 @@ const (
 	variantPlayCol = "%-15s "
 )
 
-func playStatsStr(st *SimStats, ourPlayLeave string, families []*playFamily, desc string, maxToDisplay int, totalPlayCount int, showBingos bool,
+// bingoPct, if not negative, is the bingo probability the table ends with.
+func playStatsStr(st *SimStats, ourPlayLeave string, families []*playFamily, desc string, maxToDisplay int, totalPlayCount int, bingoPct float64,
 	showNeededDraw bool) string {
 	var ss strings.Builder
 	if len(families) == 0 {
@@ -496,13 +525,7 @@ func playStatsStr(st *SimStats, ourPlayLeave string, families []*playFamily, des
 		fmt.Fprintf(&ss, playCol+scoreCol+countCol+"%-16s\n", "Play", "Score", "Count", "% of time")
 	}
 
-	bingos := 0
 	for i, fam := range families {
-		for _, np := range fam.variants {
-			if np.bingo {
-				bingos += np.count
-			}
-		}
 		if i >= maxToDisplay {
 			continue
 		}
@@ -536,8 +559,8 @@ func playStatsStr(st *SimStats, ourPlayLeave string, families []*playFamily, des
 			}
 		}
 	}
-	if showBingos {
-		fmt.Fprintf(&ss, "Bingo probability: %.2f%%\n", float64(bingos*100)/float64(totalPlayCount))
+	if bingoPct >= 0 {
+		fmt.Fprintf(&ss, "Bingo probability: %.2f%%\n", bingoPct)
 	}
 	return ss.String()
 }

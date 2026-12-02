@@ -82,7 +82,7 @@ func TestExportedFamiliesMatchTheTable(t *testing.T) {
 
 	// Every exported play appears in the table the model is shown, so a
 	// lookup can never succeed for a play the model can't see.
-	table := playStatsStr(nil, "", fams, "### Our follow-up play", 15, total, true, false)
+	table := playStatsStr(nil, "", fams, "### Our follow-up play", 15, total, bingoPct(fams, total), false)
 	for _, fam := range exported {
 		is.True(strings.Contains(table, strings.TrimSpace(fam.Play)))
 	}

@@ -171,6 +171,8 @@ type ShellController struct {
 	// simLogNext has the next one write its rollout log.
 	esim       *engineSim
 	simLogNext bool
+	// simExtra is added to the next sim's go line (explain's read time).
+	simExtra string
 	// eread is the engine's last read for the shell (engineinfer.go), and
 	// inferLogNext has the next one written to InferLog.
 	eread        *inferRead

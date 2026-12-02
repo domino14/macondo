@@ -67,11 +67,25 @@ func (r *RangeFinder) rackShape() *RackShape {
 	if r.inference == nil || len(r.inference.InferredRacks) == 0 {
 		return nil
 	}
-	rackLen := r.inference.RackLength
-	if rackLen <= 0 {
+	racks := make([]WeightedLeave, len(r.inference.InferredRacks))
+	for i, ir := range r.inference.InferredRacks {
+		racks[i] = WeightedLeave{Leave: ir.Leave, Weight: ir.Weight}
+	}
+	return RackShapeOf(racks, r.inference.RackLength, r.inferenceBagMap, r.origGame.Bag().LetterDistribution())
+}
+
+// WeightedLeave is a leave of a read and its weight.
+type WeightedLeave struct {
+	Leave  []tilemapping.MachineLetter
+	Weight float64
+}
+
+// RackShapeOf is what a read's leaves say about the makeup of the rack: the
+// posterior's leaves of rackLen tiles, drawn from pool (counts by tile).
+func RackShapeOf(racks []WeightedLeave, rackLen int, pool []uint8, ld *tilemapping.LetterDistribution) *RackShape {
+	if len(racks) == 0 || rackLen <= 0 {
 		return nil
 	}
-	ld := r.origGame.Bag().LetterDistribution()
 
 	// The read: walk the posterior, counting vowels in each rack against its
 	// weight. Counting racks rather than tile shares is what makes the
@@ -80,7 +94,7 @@ func (r *RangeFinder) rackShape() *RackShape {
 	sumW := 0.0
 	countW := make([]float64, rackLen+1)
 	vowelW, blankW := 0.0, 0.0
-	for _, ir := range r.inference.InferredRacks {
+	for _, ir := range racks {
 		sumW += ir.Weight
 		vowels := 0
 		for _, ml := range ir.Leave {
@@ -102,8 +116,8 @@ func (r *RangeFinder) rackShape() *RackShape {
 
 	// Chance: how many of each kind are left, and what a random draw gives.
 	unseen, unseenVowels, unseenBlanks := 0, 0, 0
-	for i := range r.inferenceBagMap {
-		n := int(r.inferenceBagMap[i])
+	for i := range pool {
+		n := int(pool[i])
 		unseen += n
 		switch {
 		case i == 0:

@@ -58,6 +58,10 @@ type engineSim struct {
 	done    chan struct{}
 	cancel  context.CancelFunc
 	moves   map[string]*move.Move
+	// The read the sim made first, if asked to: its summary line's
+	// fields, or why there was nothing to read.
+	readSummary map[string]string
+	readSkipped string
 }
 
 // simRunning is whether the engine is simming for the shell.
@@ -147,7 +151,7 @@ func (sc *ShellController) startEngineSim(options CmdOptions) error {
 	for i, m := range sc.curPlayList {
 		only[i] = sc.siuMove(m)
 	}
-	line := fmt.Sprintf("go sim seed %d top %d%s only %s", frand.Uint64n(1<<62), len(only), args, strings.Join(only, " "))
+	line := fmt.Sprintf("go sim seed %d top %d%s%s only %s", frand.Uint64n(1<<62), len(only), args, sc.simExtra, strings.Join(only, " "))
 	e, err := sc.engine()
 	if err != nil {
 		return err
@@ -197,6 +201,13 @@ func (s *engineSim) read(sc *ShellController, l string) {
 		}
 	case len(f) >= 1 && f[0] == "bestmove":
 		s.flush()
+	case len(f) > 3 && f[0] == "info" && f[1] == "infer" && f[2] == "summary":
+		s.readSummary = map[string]string{}
+		for i := 3; i+1 < len(f); i += 2 {
+			s.readSummary[f[i]] = f[i+1]
+		}
+	case len(f) > 3 && f[0] == "info" && f[1] == "infer" && f[2] == "skipped":
+		s.readSkipped = strings.Join(f[3:], " ")
 	}
 }
 
