@@ -1,16 +1,20 @@
+# The build context of Dockerfile-bot-prod, the only image: the Go sources
+# and zigcore/. The rest of a working checkout (data, caches, training
+# files, built binaries) stays out.
+.git
 *.csv.gz
 *.csv
-notebooks/*
+notebooks
 pytorch
-pytorch/*
-cmd/*
 bin
-bin/*
-*.png
-*.txt
-.git
-.gitignore
-macondo-simlog
-macondo-endgamelog
-endgame
-preendgame
+data/letterdistributions
+data/lexica
+data/strategy
+zigcore/.zig-cache
+zigcore/zig-out
+zig-out-bin
+zig-lambda
+.aws-sam
+**/venv
+*.dat
+*-pairs.txt
