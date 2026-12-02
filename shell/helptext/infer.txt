@@ -4,6 +4,7 @@ Example:
     infer
     infer -budget 2000
     infer -time 30
+    infer -carry 1
     infer details
     infer ranks 20 imputed
     infer leave ITZ
@@ -88,7 +89,8 @@ Options:
     -time 60
 
     Stop the read after this many seconds, with the read from what was
-    measured by then. With -time and no -budget, the time decides.
+    measured by then. With -time and no -budget, the read runs as many
+    mini-sims as fit in that time.
 
     -tau 0.05
 
@@ -107,3 +109,25 @@ Options:
 
     Refinement rounds after the first (see above). Set to 0 for a read that
     measures only leaves drawn at random. Defaults to 6.
+
+    -carry 1
+
+    A two-turn read. The opponent's rack this turn was the leave they kept
+    on their play before and the tiles they drew to it, so the read of
+    that play says something about this one. With -carry, the shell also
+    reads their play before (their last tile play or exchange before this
+    one, past any passes or phonies that came off) and weighs each leave of
+    this read by how well it fits that earlier read, raised to this power:
+    1 takes the earlier read at its word, 0.5 trusts it half as much.
+    Defaults to 0, no carry. It reads twice, so it takes about twice as
+    long (with -time and no -budget, each read gets half the time).
+
+    If their last move was a pass, or a phony that came off, there is
+    nothing new to read: they still hold the rack they had after their
+    play before, so with -carry that play's read is held over (each leave
+    marked "held"), where without it there is no read.
+
+    -carrybag 10
+
+    With -carry, carry only with at least this many tiles in the bag.
+    Defaults to 0.

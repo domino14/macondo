@@ -15,6 +15,7 @@ Example:
     sim playstats "H3 FOO"
     sim tilestats
     sim -useinferences weightedrandomracks
+    sim -useinferences weightedrandomracks -carry 1
     sim -endgame-leaves false
     sim -stop 99 -stopcap 1000
 
@@ -105,6 +106,13 @@ Options:
     Read the opponent's leave from their last play first (as `infer` does,
     with 200 mini-sims), and deal their racks from what the read says they
     kept, each leave as often as it is likely.
+
+    -carry 1
+
+    With -useinferences, a two-turn read, as `infer -carry` makes it (see
+    `help infer`): the read is weighed by the read of the opponent's play
+    before, and after their pass or a phony that came off, that read is
+    held over. -carrybag 10 carries only with at least 10 tiles in the bag.
 
     -stopcap 1000
 

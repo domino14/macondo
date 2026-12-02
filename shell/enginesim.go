@@ -122,6 +122,9 @@ func (sc *ShellController) startEngineSim(options CmdOptions) error {
 	if err != nil {
 		return err
 	}
+	if cgp, err = sc.withEarlier(cgp, options); err != nil {
+		return err
+	}
 	args, err := engineArgs(sc, commandSpecs["sim"], options)
 	if err != nil {
 		return err

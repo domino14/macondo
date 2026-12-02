@@ -91,6 +91,20 @@ func (sc *ShellController) positionCGP() string {
 	return sc.game.ToCGP(true)
 }
 
+// withEarlier adds to a position, when options ask for a two-turn read
+// (-carry), the position of the opponent's play before their last
+// (`earlier`), if there was one.
+func (sc *ShellController) withEarlier(cgp string, options CmdOptions) (string, error) {
+	if _, ok := options["carry"]; !ok {
+		return cgp, nil
+	}
+	earlier, err := sc.game.EarlierReadCGP()
+	if err != nil || earlier == "" {
+		return cgp, err
+	}
+	return cgp + " earlier " + earlier, nil
+}
+
 // engineGen is the engine's move list for the position: the best n by
 // static equity (all of them for n 0), then any of `also` (moves in SIU's
 // notation) not among them, each with its equity.

@@ -292,6 +292,10 @@ func init() {
 				Help: "with -stop, deal the opponent every unseen tile in turn within a sample (default true)"},
 			{Name: "avoid-prune", Type: OptStringArray, Engine: "also", EngineValue: engineMove,
 				Help: "a play to report whatever its rank (repeatable)"},
+			{Name: "carry", Type: OptFloat, Engine: "carry",
+				Help: "a two-turn read: weigh the read by the read of the opponent's play before, its likelihood to this power (1: at its word; default 0, none); after their pass or withdrawn phony, that read held over"},
+			{Name: "carrybag", Type: OptInt, Engine: "carrybag",
+				Help: "with -carry, only with at least this many tiles in the bag (default 0)"},
 		},
 	})
 
@@ -311,6 +315,10 @@ func init() {
 				Help: "mini-sims to run (default 1000, as the elite bot's read)"},
 			{Name: "rounds", Type: OptInt, Engine: "rounds",
 				Help: "refinement rounds drawn from the posterior (default 6)"},
+			{Name: "carry", Type: OptFloat, Engine: "carry",
+				Help: "a two-turn read: weigh the read by the read of the opponent's play before, its likelihood to this power (1: at its word; default 0, none); after their pass or withdrawn phony, that read held over"},
+			{Name: "carrybag", Type: OptInt, Engine: "carrybag",
+				Help: "with -carry, only with at least this many tiles in the bag (default 0)"},
 		},
 	})
 

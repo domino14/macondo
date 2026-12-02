@@ -3,6 +3,7 @@ package shell
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"strconv"
@@ -46,6 +47,10 @@ type inferRead struct {
 	done    chan struct{}
 	err     error
 	summary map[string]string // the summary line's fields
+	// A two-turn read's: the earlier read's summary, and the carry line's
+	// fields (power, held, leaves).
+	earlier map[string]string
+	carry   map[string]string
 	top     []inferLeave
 	tiles   []rangefinder.TileDeviation
 	lines   []string
@@ -123,7 +128,10 @@ func (sc *ShellController) startEngineInfer(options CmdOptions) (*inferRead, err
 	}
 	r := &inferRead{running: true, done: make(chan struct{})}
 	sc.eread = r
-	cgp := sc.positionCGP()
+	cgp, err := sc.withEarlier(sc.positionCGP(), options)
+	if err != nil {
+		return nil, err
+	}
 	pool := sc.unseenPool()
 	logNext := sc.inferLogNext
 	sc.inferLogNext = false
@@ -192,7 +200,7 @@ func parseInferLeave(f []string) (inferLeave, bool) {
 		case "measured":
 			l.source = "measured"
 			l.measured = int(x)
-		case "imputed", "known", "valued":
+		case "imputed", "known", "valued", "held":
 			l.source = f[i]
 		case "ruled-out", "negligible", "impossible":
 			l.dropped = f[i]
@@ -215,6 +223,16 @@ func (r *inferRead) parse(sc *ShellController, pool map[tilemapping.MachineLette
 			for i := 3; i+1 < len(f); i += 2 {
 				r.summary[f[i]] = f[i+1]
 			}
+		case len(f) > 3 && f[1] == "infer" && (f[2] == "earlier" || f[2] == "carry"):
+			m := map[string]string{}
+			for i := 3; i+1 < len(f); i += 2 {
+				m[f[i]] = f[i+1]
+			}
+			if f[2] == "earlier" {
+				r.earlier = m
+			} else {
+				r.carry = m
+			}
 		case len(f) > 3 && f[1] == "infer" && f[2] == "leave":
 			if il, ok := parseInferLeave(f); ok {
 				r.top = append(r.top, il)
@@ -224,6 +242,17 @@ func (r *inferRead) parse(sc *ShellController, pool map[tilemapping.MachineLette
 			e, _ := strconv.ParseFloat(field(f, "expected"), 64)
 			holds[f[3]], expected[f[3]] = p, e
 		}
+	}
+	if len(r.summary) == 0 && r.carry["held"] == "1" {
+		// No read of its own: the earlier read's, held over, its leaves
+		// with the tiles known since (as many as they hold on average).
+		maps.Copy(r.summary, r.earlier)
+		mean := 0.0
+		for _, e := range expected {
+			mean += e
+		}
+		r.summary["kept"] = strconv.Itoa(int(math.Round(mean)))
+		r.summary["leaves"] = r.carry["leaves"]
 	}
 	kept, _ := strconv.Atoi(r.summary["kept"])
 	unseen := 0
@@ -307,6 +336,17 @@ func (sc *ShellController) inferSummary(detailed bool) string {
 	}
 	if k := s["known"]; k != "" && k != "0" {
 		fmt.Fprintf(&ss, "; %s tiles known", k)
+	}
+	if c := r.carry; c != nil {
+		if c["held"] == "1" {
+			fmt.Fprintf(&ss, "\nThey passed or a phony came off since their play before: that play's read, held over (power %s).", c["power"])
+		} else if e := r.earlier; e != nil {
+			fmt.Fprintf(&ss, "\nCarried from the read of their play before (power %s): %s leaves of %s tiles", c["power"], e["leaves"], e["kept"])
+			if x, err := strconv.ParseFloat(e["bits"], 64); err == nil {
+				fmt.Fprintf(&ss, ", %.2f bits", x)
+			}
+			ss.WriteString(".")
+		}
 	}
 	ss.WriteString("\n\n")
 	if !detailed {
