@@ -188,7 +188,7 @@ Macondo is built on the work of many people:
 - **Maven** — Brian Sheppard. The first truly great crossword game AI. Its
   endgame algorithm may still have the best balance of speed and accuracy of
   any.
-- **[Quackle](https://github.com/jasonkb/quackle)** — John O'Laughlin and
+- **[Quackle](https://github.com/quackle/quackle)** — John O'Laughlin and
   Jason Katz-Brown. They generously open-sourced their engine, and it spread
   far and wide. Quackle introduced superleaves: a value for every possible
   leave.
