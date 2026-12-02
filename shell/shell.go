@@ -295,7 +295,6 @@ func (sc *ShellController) showError(err error) {
 }
 
 func NewShellController(cfg *config.Config, execPath, gitVersion string) *ShellController {
-	execPath = config.FindBasePath(execPath)
 	opts := NewShellOptions()
 	opts.SetDefaults(cfg)
 

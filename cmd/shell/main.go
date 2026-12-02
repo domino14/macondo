@@ -62,7 +62,15 @@ func main() {
 	args := os.Args[1:]
 	cfg.Load()
 	log.Info().Msgf("Loaded config: %v", cfg.SanitizedSettings())
-	cfg.AdjustRelativePaths(exPath)
+	if layout, err := installer.DefaultLayout(); err == nil {
+		var ask func(string) string
+		if len(args) == 0 {
+			ask = terminalAsk()
+		}
+		setDataPath(cfg, exPath, layout, ask, cfg.Write, os.Stdout)
+	} else {
+		cfg.AdjustRelativePaths(exPath)
+	}
 
 	output := zerolog.ConsoleWriter{Out: os.Stderr, TimeFormat: time.RFC3339}
 	output.FormatLevel = func(i interface{}) string {

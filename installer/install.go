@@ -150,3 +150,27 @@ func CleanOld(l Layout) {
 		os.Remove(filepath.Join(l.App, b+".old"))
 	}
 }
+
+// MoveData moves the data folder old to dst (which mustn't exist): a
+// rename on the same disk, else a copy, old then left in place. copied
+// says which.
+func MoveData(old, dst string) (copied bool, err error) {
+	if _, err := os.Stat(dst); err == nil {
+		return false, fmt.Errorf("%s already exists", dst)
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return false, err
+	}
+	if err := os.Rename(old, dst); err == nil {
+		return false, nil
+	}
+	// Another disk: copy, through a temporary name so that dst is never
+	// half there.
+	tmp := dst + ".partial"
+	os.RemoveAll(tmp)
+	if err := syncDir(old, tmp); err != nil {
+		os.RemoveAll(tmp)
+		return false, err
+	}
+	return true, os.Rename(tmp, dst)
+}
