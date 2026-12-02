@@ -426,6 +426,11 @@ const Thread = struct {
     nodes: []Node,
     lists: []std.ArrayList(Move),
     endgames: u64 = 0,
+    /// Endgames and their positions searched so far, published after each
+    /// endgame for progress reports (Solver.progressSoFar).
+    published_endgames: std.atomic.Value(u64) = .init(0),
+    published_nodes: std.atomic.Value(u64) = .init(0),
+    nodes_done: u64 = 0,
     /// The endgame solver, made once and reset for each endgame, and the
     /// position it searches.
     eg: ?*endgame.Solver = null,
@@ -904,6 +909,18 @@ pub const Solver = struct {
         return .{ .plays = out, .endgames = endgames, .plies = self.plies };
     }
 
+    /// Endgames solved so far, and their positions, by every thread: safe
+    /// to read while the search runs, on another thread.
+    pub fn progressSoFar(self: *const Solver) struct { endgames: u64, nodes: u64 } {
+        var e: u64 = 0;
+        var n: u64 = 0;
+        for (self.threads) |th| {
+            e += th.published_endgames.load(.monotonic);
+            n += th.published_nodes.load(.monotonic);
+        }
+        return .{ .endgames = e, .nodes = n };
+    }
+
     /// Solves every play: each a job, or each ordering of each play when
     /// there are fewer plays than threads (Go's per-permutation jobs).
     fn solvePlays(self: *Solver, plays: []Play) Error!void {
@@ -1239,6 +1256,9 @@ pub const Solver = struct {
         solver.halt = &t.cancel;
         const res = try solver.solve(self.plies, null, null);
         t.endgames += 1;
+        t.nodes_done += res.nodes;
+        t.published_endgames.store(t.endgames, .monotonic);
+        t.published_nodes.store(t.nodes_done, .monotonic);
         const final = @as(i32, res.value) + pos.scores[0] - pos.scores[1];
         return if (n.us) final else -final;
     }

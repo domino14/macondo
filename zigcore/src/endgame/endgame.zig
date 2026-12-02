@@ -36,6 +36,10 @@ const Board = board_mod.Board;
 const Move = move_mod.Move;
 
 pub const huge: i16 = 32000;
+/// How often (in nodes) a solver publishes its node count for progress
+/// reports (Solver.nodesSoFar).
+const publish_every = 1024;
+
 pub const max_variant = 25;
 const max_playout = max_variant;
 const aspiration_window = 25;
@@ -1015,6 +1019,13 @@ pub const Solver = struct {
     reach: u64 = 0,
     nodes: u64 = 0,
     playout_nodes: u64 = 0,
+    /// If set, every so many nodes this solver adds the positions it has
+    /// searched since (playouts left out) to it, for a progress report on
+    /// another thread; its helpers add to it too. `published` is what this
+    /// solver has added in its current search.
+    progress: ?*std.atomic.Value(u64) = null,
+    published: u64 = 0,
+    publish_tick: u32 = 0,
     stop: ?*const std.atomic.Value(bool) = null,
     lists: ?pathlists.PathLists = null,
     pruned: ?wordprune.Pruned = null,
@@ -1901,6 +1912,14 @@ pub const Solver = struct {
             if (h.load(.monotonic)) return error.Stopped;
         }
         if (self.opts.node_limit != 0 and self.nodes >= self.opts.node_limit) return error.Stopped;
+        self.publish_tick +%= 1;
+        if (self.publish_tick & (publish_every - 1) == 0) {
+            if (self.progress) |p| {
+                const searched = self.nodes - self.playout_nodes;
+                _ = p.fetchAdd(searched - self.published, .monotonic);
+                self.published = searched;
+            }
+        }
         // ABDADA: this thread is in the position (see abdada.zig).
         const counted = self.abdada != null and depth >= abdada_mod.min_depth;
         if (counted) self.abdada.?.enter(node_key);
@@ -2216,6 +2235,7 @@ pub const Solver = struct {
         self.stack_len = plies + 2 + max_playout;
         self.nodes = 0;
         self.playout_nodes = 0;
+        self.published = 0;
         self.impure = 0;
     }
 
@@ -2238,6 +2258,7 @@ pub const Solver = struct {
             errdefer helper.deinit();
             helper.halt = &self.helpers_halt;
             helper.stop = self.stop;
+            helper.progress = self.progress;
             helper.abdada = table;
             try helper.prepare(plies, self);
             helper.root_moves = try self.gpa.dupe(SmallMove, self.root_moves);

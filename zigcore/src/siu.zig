@@ -2981,8 +2981,14 @@ const EndgameSearch = struct {
     time_ms: u64,
     started: std.Io.Clock.Timestamp,
     computed: std.Io.Event = .unset,
-    /// The first move of the last depth reported (null before the first).
+    /// The first move of the last depth reported (null before the first),
+    /// that depth and its value (under the output lock).
     best: ?Move = null,
+    best_depth: u32 = 0,
+    best_value: i16 = 0,
+    best_nodes: u64 = 0,
+    /// Positions searched so far, by every solve and thread.
+    progress: std.atomic.Value(u64) = .init(0),
     err: ?anyerror = null,
     /// How many of the best moves to solve, each in a solve of its own
     /// that leaves the ones found out; then the value of each move of
@@ -3025,22 +3031,53 @@ const EndgameSearch = struct {
     fn runBg(bg: *Background) void {
         const s: *EndgameSearch = @alignCast(@fieldParentPtr("bg", bg));
         const io = s.engine.io;
+        s.solver.progress = &s.progress;
         var computing = io.concurrent(compute, .{s}) catch null;
         if (computing == null) compute(s);
+        var next_progress: i64 = progress_ms;
         while (!s.computed.isSet()) {
-            var timeout: std.Io.Timeout = .none;
+            const now = s.elapsedMs();
+            var wait_ms: i64 = @max(next_progress - now, 1);
             if (s.time_ms > 0) {
-                const left = @as(i64, @intCast(s.time_ms)) - s.elapsedMs();
+                const left = @as(i64, @intCast(s.time_ms)) - now;
                 if (left <= 0) {
                     s.bg.stop.store(true, .monotonic);
-                } else timeout = .{ .duration = .{ .raw = .fromMilliseconds(left), .clock = .awake } };
+                } else wait_ms = @min(wait_ms, left);
             }
             if (s.bg.stop.load(.monotonic)) break;
-            s.computed.waitTimeout(io, timeout) catch {};
+            s.computed.waitTimeout(io, .{ .duration = .{ .raw = .fromMilliseconds(wait_ms), .clock = .awake } }) catch {};
+            if (s.computed.isSet()) break;
+            if (s.elapsedMs() >= next_progress) {
+                next_progress += progress_ms;
+                s.writeProgress();
+            }
         }
         if (computing) |*f| f.await(io);
         s.writeResult();
     }
+
+    /// `info time <ms> nodes <n> nps <n>`, and the last depth's best move
+    /// (`depth <d> spread <v> best <m>`) once there is one: once a second.
+    fn writeProgress(s: *EndgameSearch) void {
+        const e = s.engine;
+        e.out_mutex.lockUncancelable(e.io);
+        defer e.out_mutex.unlock(e.io);
+        const out = e.out;
+        const ms = @max(s.elapsedMs(), 1);
+        // (Each thread publishes its count every so many nodes: the last
+        // depth's count is the floor.)
+        const nodes = @max(s.progress.load(.monotonic), s.best_nodes);
+        out.print("info time {d} nodes {d} nps {d}", .{ ms, nodes, @divTrunc(@as(i64, @intCast(nodes)) * 1000, ms) }) catch return;
+        if (s.best) |*m| {
+            out.print(" depth {d} spread {d} best ", .{ s.best_depth, s.best_value }) catch return;
+            m.formatOn(&s.pos.board, s.dist, out) catch return;
+        }
+        out.writeAll("\n") catch return;
+        out.flush() catch {};
+    }
+
+    /// How often progress lines are written.
+    const progress_ms = 1000;
 
     fn elapsedMs(s: *const EndgameSearch) i64 {
         return s.started.durationTo(std.Io.Clock.Timestamp.now(s.engine.io, .awake)).raw.toMilliseconds();
@@ -3118,6 +3155,9 @@ const EndgameSearch = struct {
         const best = if (n > 0) moves[0] else Move.pass();
         s.same = if (s.best != null and peg.sameMove(&s.best.?, &best)) s.same + 1 else 1;
         s.best = best;
+        s.best_depth = r.depth;
+        s.best_value = r.value;
+        s.best_nodes = r.nodes;
         // The same best move depth after depth: settle for it.
         if (s.stable > 0 and s.same >= s.stable) s.bg.stop.store(true, .monotonic);
         try out.print("info endgame depth {d} move ", .{r.depth});
@@ -3191,6 +3231,11 @@ const PegSearch = struct {
     solve_ms: i64 = 0,
     explanation: ?peg.Explanation = null,
     err: ?anyerror = null,
+    /// The best play of the last depth reported, its depth and points
+    /// (under the output lock).
+    best: ?Move = null,
+    best_depth: u32 = 0,
+    best_points: f64 = 0,
 
     fn destroyBg(bg: *Background) void {
         const s: *PegSearch = @alignCast(@fieldParentPtr("bg", bg));
@@ -3208,21 +3253,50 @@ const PegSearch = struct {
         const io = s.engine.io;
         var computing = io.concurrent(compute, .{s}) catch null;
         if (computing == null) compute(s);
+        var next_progress: i64 = progress_ms;
         while (!s.computed.isSet()) {
-            var timeout: std.Io.Timeout = .none;
+            const now = s.elapsedMs();
+            var wait_ms: i64 = @max(next_progress - now, 1);
             if (s.time_ms > 0) {
-                const left = @as(i64, @intCast(s.time_ms)) - s.elapsedMs();
+                const left = @as(i64, @intCast(s.time_ms)) - now;
                 if (left <= 0) {
                     if (!s.bg.stop.load(.monotonic)) s.timed_out = true;
                     s.bg.stop.store(true, .monotonic);
-                } else timeout = .{ .duration = .{ .raw = .fromMilliseconds(left), .clock = .awake } };
+                } else wait_ms = @min(wait_ms, left);
             }
             if (s.bg.stop.load(.monotonic)) break;
-            s.computed.waitTimeout(io, timeout) catch {};
+            s.computed.waitTimeout(io, .{ .duration = .{ .raw = .fromMilliseconds(wait_ms), .clock = .awake } }) catch {};
+            if (s.computed.isSet()) break;
+            if (s.elapsedMs() >= next_progress) {
+                next_progress += progress_ms;
+                s.writeProgress();
+            }
         }
         if (computing) |*f| f.await(io);
         s.writeResult();
     }
+
+    /// `info time <ms> nodes <n> nps <n> endgames <n>` (the endgames'
+    /// positions, and the endgames solved), and the last depth's best play
+    /// (`depth <d> points <p> best <m>`) once there is one: once a second.
+    fn writeProgress(s: *PegSearch) void {
+        const e = s.engine;
+        e.out_mutex.lockUncancelable(e.io);
+        defer e.out_mutex.unlock(e.io);
+        const out = e.out;
+        const ms = @max(s.elapsedMs(), 1);
+        const pr = s.solver.progressSoFar();
+        out.print("info time {d} nodes {d} nps {d} endgames {d}", .{ ms, pr.nodes, @divTrunc(@as(i64, @intCast(pr.nodes)) * 1000, ms), pr.endgames }) catch return;
+        if (s.best) |*m| {
+            out.print(" depth {d} points {d} best ", .{ s.best_depth, s.best_points }) catch return;
+            m.formatOn(&s.board, s.dist, out) catch return;
+        }
+        out.writeAll("\n") catch return;
+        out.flush() catch {};
+    }
+
+    /// How often progress lines are written.
+    const progress_ms = 1000;
 
     fn elapsedMs(s: *const PegSearch) i64 {
         return s.started.durationTo(std.Io.Clock.Timestamp.now(s.engine.io, .awake)).raw.toMilliseconds();
@@ -3254,9 +3328,12 @@ const PegSearch = struct {
         e.out_mutex.lockUncancelable(e.io);
         defer e.out_mutex.unlock(e.io);
         const out = e.out;
+        s.best = r.plays[0].move;
+        s.best_depth = r.plies;
+        s.best_points = @as(f64, @floatFromInt(r.plays[0].points2)) / 2;
         out.print("info peg depth {d} endgames {d} time {d} best ", .{ r.plies, r.endgames, s.elapsedMs() }) catch return;
         r.plays[0].move.formatOn(&s.board, s.dist, out) catch return;
-        out.print(" points {d}\n", .{@as(f64, @floatFromInt(r.plays[0].points2)) / 2}) catch return;
+        out.print(" points {d}\n", .{s.best_points}) catch return;
         out.flush() catch {};
     }
 
@@ -3559,9 +3636,11 @@ const TestEngine = struct {
     }
 
     /// The next line but provenance and word map lines (whether a word map
-    /// was read depends on what earlier tests loaded).
+    /// was read depends on what earlier tests loaded) and progress lines.
     fn nextLine(it: *std.mem.SplitIterator(u8, .scalar)) []const u8 {
         while (it.next()) |l| {
+            // Progress lines come with time, so tests don't count on them.
+            if (std.mem.startsWith(u8, l, "info time ")) continue;
             if (!std.mem.startsWith(u8, l, "info string provenance ") and !std.mem.startsWith(u8, l, "info string wordmap ")) return l;
         }
         return "";

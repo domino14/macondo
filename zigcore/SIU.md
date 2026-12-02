@@ -261,6 +261,9 @@ tiles known than were kept (`known-not-kept`) can't be.
 
 ### Endgame
 
+- **Progress**: once a second, `info time <ms> nodes <n> nps <n>`, with
+  the best move of the last depth finished (`depth <d> spread <n> best
+  <m>`) once there is one; and after each depth, its line.
 - **Exactness.** A value is exact when no line behind it stopped short of
   the game's end; the search then stops, reporting the value at the depth
   asked for. A playout whose first move goes out, and the moves searched
@@ -277,6 +280,11 @@ tiles known than were kept (`known-not-kept`) can't be.
 - Two scoreless turns end the game, as in Macondo's endgame mode.
 
 ### Pre-endgame
+
+- **Progress**: once a second, `info time <ms> nodes <n> nps <n> endgames
+  <n>` (the endgames' positions, and the endgames solved), with the best
+  play of the last depth finished (`depth <d> points <p> best <m>`) once
+  there is one; and after each depth but the last, its line.
 
 Macondo's pessimistic model: each play valued over every ordering of the
 unseen tiles, the opponent knowing the bag and trying every reply; at our
