@@ -2,6 +2,7 @@ package main
 
 import (
 	_ "embed"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/domino14/macondo/automatic"
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/installer"
 	"github.com/domino14/macondo/shell"
 )
 
@@ -41,8 +43,18 @@ func main() {
 		panic(err)
 	}
 	exPath := filepath.Dir(ex)
+	if len(os.Args) > 1 && os.Args[1] == "install" {
+		os.Exit(install(exPath, os.Args[2:]))
+	}
 	fmt.Printf("%s%d\n", macondobanner, time.Now().Year())
 	fmt.Println(GitVersion)
+	if layout, err := installer.DefaultLayout(); err == nil {
+		installer.CleanOld(layout)
+		// A release run from where it was unpacked: say how to install it.
+		if installer.IsRelease(GitVersion) && !layout.Runs() && !layout.Installed() {
+			fmt.Printf("To install Macondo for your user (in %s): %s install\n", layout.App, os.Args[0])
+		}
+	}
 
 	log.Info().Msgf("executable path: %v", exPath)
 
@@ -150,4 +162,32 @@ func main() {
 		// not look like success.
 		os.Exit(1)
 	}
+}
+
+// install is `macondo install [--replace]`: this release (the folder the
+// shell runs from) installed for the user.
+func install(src string, args []string) int {
+	replace := false
+	for _, a := range args {
+		switch a {
+		case "--replace", "-replace":
+			replace = true
+		default:
+			fmt.Fprintf(os.Stderr, "usage: macondo install [--replace]\n")
+			return 2
+		}
+	}
+	layout, err := installer.DefaultLayout()
+	if err == nil {
+		err = installer.Install(src, layout, replace, os.Stdout)
+	}
+	if errors.Is(err, installer.ErrInstalled) {
+		fmt.Fprintf(os.Stderr, "Macondo is already installed in %s: update it from the shell (`update install`), or run `macondo install --replace`.\n", layout.App)
+		return 1
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "install failed: %v\n", err)
+		return 1
+	}
+	return 0
 }

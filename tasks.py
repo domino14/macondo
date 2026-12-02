@@ -52,11 +52,10 @@ def build(c, target):
         c.run("rm -f macondo macondo-zig")
     elif target == "windows":
         _go_build(c, "macondo.exe", "./cmd/shell", gitflags, "windows", "amd64")
-        _go_build(c, "updater.exe", "./cmd/updater", gitflags, "windows", "amd64")
         _zig_build(c, "macondo-zig.exe", "x86_64-windows", "x86_64_v2")
         # No zip on Windows runners; 7-Zip is preinstalled.
-        c.run(f"7z a -tzip macondo-{tag}-win64.zip macondo.exe macondo-zig.exe updater.exe data scripts\\lua explainer")
-        for f in ("macondo.exe", "macondo-zig.exe", "updater.exe"):
+        c.run(f"7z a -tzip macondo-{tag}-win64.zip macondo.exe macondo-zig.exe data scripts\\lua explainer")
+        for f in ("macondo.exe", "macondo-zig.exe"):
             os.remove(f)
     else:
         raise ValueError(f"unknown target {target!r}: mac, linux or windows")

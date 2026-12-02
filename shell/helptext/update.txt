@@ -1,0 +1,23 @@
+update [install | restart] - get the latest release of Macondo
+
+Usage:
+    update           is there a newer release?
+    update install   download it, check it and install it
+    update restart   start the installed version in place of this one
+
+`update install` downloads the release for this system from GitHub,
+checks it against the SHA-256 the release lists, and runs the new
+version's own `macondo install --replace`: the program is replaced in
+the install location (binaries by renaming, so this shell keeps running),
+the shipped data files in the data directory are brought up to date, and
+the lexica and nets you downloaded and your own files are left alone.
+Then `update restart`, or quit and start Macondo again.
+
+Only releases update themselves (never to an older version); a
+development build is updated by hand (git pull, make).
+
+To install a release you unpacked: `macondo install` (in a terminal, from
+the unpacked folder). It goes, for your user only, to
+~/.local/share/macondo (Linux, with a link in ~/.local/bin), ~/Library/
+Application Support/Macondo (macOS) or %LOCALAPPDATA%\Programs\Macondo
+(Windows).
