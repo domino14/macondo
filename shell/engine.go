@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/domino14/macondo/automatic"
+	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/move"
@@ -215,4 +216,30 @@ func (sc *ShellController) engineMoveLister(g *game.Game, made *move.Move) ([]*m
 		moves = append(moves, m)
 	}
 	return moves, nil
+}
+
+// emptyBoardCGP is an empty board of layout, with lexicon and letter
+// distribution ld (the position a command that needs only the data, such
+// as `leave`, is asked on).
+func emptyBoardCGP(lexicon, ld, layout string) (string, error) {
+	dim := 15
+	switch layout {
+	case "", board.CrosswordGameLayout:
+	case board.SuperCrosswordGameLayout:
+		dim = 21
+	default:
+		return "", fmt.Errorf("unknown board layout %q", layout)
+	}
+	rows := make([]string, dim)
+	for i := range rows {
+		rows[i] = strconv.Itoa(dim)
+	}
+	cgp := fmt.Sprintf("%s / 0/0 0 lex %s;", strings.Join(rows, "/"), lexicon)
+	if ld != "" {
+		cgp += " ld " + ld + ";"
+	}
+	if layout != "" && layout != board.CrosswordGameLayout {
+		cgp += " bdn " + layout + ";"
+	}
+	return cgp, nil
 }

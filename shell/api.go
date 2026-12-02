@@ -26,7 +26,6 @@ import (
 	"github.com/domino14/macondo/automatic"
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/equity"
 	"github.com/domino14/macondo/explainer"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gcgio"
@@ -1129,23 +1128,35 @@ func (sc *ShellController) leave(cmd *shellcmd) (*Response, error) {
 	if len(cmd.args) != 1 {
 		return nil, errors.New("please provide a leave")
 	}
-	if sc.exhaustiveLeaveCalculator == nil {
-		err := sc.setExhaustiveLeaveCalculator()
-		if err != nil {
-			return nil, err
+	// The engine's leave values: those of the default lexicon, on an empty
+	// board of the default layout.
+	e, err := sc.engine()
+	if err != nil {
+		return nil, err
+	}
+	cgp, err := emptyBoardCGP(sc.config.GetString(config.ConfigDefaultLexicon),
+		sc.config.GetString(config.ConfigDefaultLetterDistribution),
+		sc.config.GetString(config.ConfigDefaultBoardLayout))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := e.SetPosition(cgp); err != nil {
+		return nil, sc.engineFailed(err)
+	}
+	lines, err := e.Command("leave " + cmd.args[0])
+	if err != nil {
+		return nil, sc.engineFailed(err)
+	}
+	for _, l := range lines {
+		if v, ok := strings.CutPrefix(l, "leave "); ok {
+			res, err := strconv.ParseFloat(v, 64)
+			if err != nil {
+				return nil, err
+			}
+			return msg(strconv.FormatFloat(res, 'f', 3, 64)), nil
 		}
 	}
-	ldName := sc.config.GetString(config.ConfigDefaultLetterDistribution)
-	dist, err := tilemapping.GetDistribution(sc.config.WGLConfig(), ldName)
-	if err != nil {
-		return nil, err
-	}
-	leave, err := tilemapping.ToMachineWord(cmd.args[0], dist.TileMapping())
-	if err != nil {
-		return nil, err
-	}
-	res := sc.exhaustiveLeaveCalculator.LeaveValue(leave)
-	return msg(strconv.FormatFloat(res, 'f', 3, 64)), nil
+	return nil, errors.New("the engine gave no leave value")
 }
 
 func (sc *ShellController) cgp(cmd *shellcmd) (*Response, error) {
@@ -1198,7 +1209,6 @@ func (sc *ShellController) winpct(cmd *shellcmd) (*Response, error) {
 	if len(cmd.args) != 2 {
 		return nil, errors.New("please provide a spread and tiles remaining to check win percentage")
 	}
-
 	spread, err := strconv.Atoi(cmd.args[0])
 	if err != nil {
 		return nil, fmt.Errorf("invalid spread: %v", err)
@@ -1210,16 +1220,25 @@ func (sc *ShellController) winpct(cmd *shellcmd) (*Response, error) {
 	if tilesRemaining < 0 || tilesRemaining > 93 {
 		return nil, fmt.Errorf("tiles remaining must be between 0 and 93, got %d", tilesRemaining)
 	}
-
-	if spread > equity.MaxRepresentedWinSpread {
-		spread = equity.MaxRepresentedWinSpread
-	} else if spread < -equity.MaxRepresentedWinSpread {
-		spread = -equity.MaxRepresentedWinSpread
+	// The engine's win table.
+	e, err := sc.engine()
+	if err != nil {
+		return nil, err
 	}
-	wpct := sc.winpcts[int(equity.MaxRepresentedWinSpread-spread)][tilesRemaining]
-
-	return msg(fmt.Sprintf("Win percentage: %.2f%%", wpct*100)), nil
-
+	lines, err := e.Command(fmt.Sprintf("winpct %d %d", spread, tilesRemaining))
+	if err != nil {
+		return nil, sc.engineFailed(err)
+	}
+	for _, l := range lines {
+		if v, ok := strings.CutPrefix(l, "winpct "); ok {
+			wpct, err := strconv.ParseFloat(v, 64)
+			if err != nil {
+				return nil, err
+			}
+			return msg(fmt.Sprintf("Win percentage: %.2f%%", wpct*100)), nil
+		}
+	}
+	return nil, errors.New("the engine gave no win percentage")
 }
 
 func (sc *ShellController) mleval(cmd *shellcmd) (*Response, error) {
