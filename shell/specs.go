@@ -505,16 +505,14 @@ func init() {
 		}
 		return ids
 	}
-	registerSpec(&CommandSpec{
-		Name:     "var",
-		Verbs:    []string{"list", "main", "info", "delete", "promote"},
-		ArgsFunc: varIDsFunc,
-	})
-	registerSpec(&CommandSpec{
-		Name:     "variation",
-		Verbs:    []string{"list", "main", "info", "delete", "promote"},
-		ArgsFunc: varIDsFunc,
-	})
+	// One command under three names.
+	for _, name := range []string{"var", "variation", "variations"} {
+		registerSpec(&CommandSpec{
+			Name:     name,
+			Verbs:    []string{"list", "main", "info", "delete", "promote"},
+			ArgsFunc: varIDsFunc,
+		})
+	}
 
 	// Leaf commands — no options, no special args. Registered for
 	// commandNames coverage and future validation completeness.
