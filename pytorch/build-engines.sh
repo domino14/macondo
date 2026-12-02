@@ -4,6 +4,7 @@
 # itself so the TensorRT version always matches the server.
 #
 #   pytorch/build-engines.sh              # build missing or stale engines
+#                                         # (built from another model.onnx)
 #   FORCE=1 pytorch/build-engines.sh      # rebuild them all
 #   pytorch/build-engines.sh macondo-tf   # just these models
 #
@@ -31,7 +32,17 @@ for cfg in "$MODELS"/*/config.pbtxt; do
     for onnx in "$dir"/*/model.onnx; do
         [ -f "$onnx" ] || continue
         plan=$(dirname "$onnx")/model.plan
-        if [ -n "${FORCE:-}" ] || [ ! -f "$plan" ] || [ "$onnx" -nt "$plan" ]; then
+        # An engine records the model.onnx it was built from (its SHA-256 in
+        # model.plan.onnx-sha256): one built from another file is stale,
+        # whatever the files' dates. Older engines go by date.
+        stamp=$plan.onnx-sha256
+        stale=
+        if [ -f "$stamp" ]; then
+            [ "$(cat "$stamp")" = "$(sha256sum "$onnx" | cut -d' ' -f1)" ] || stale=1
+        elif [ "$onnx" -nt "$plan" ]; then
+            stale=1
+        fi
+        if [ -n "${FORCE:-}" ] || [ ! -f "$plan" ] || [ -n "$stale" ]; then
             todo+=("${onnx#"$MODELS"/}")
         fi
     done
@@ -60,6 +71,7 @@ for rel in "$@"; do
         --memPoolSize=workspace:1024M > /tmp/trtexec.log 2>&1 \
         || { tail -20 /tmp/trtexec.log; exit 1; }
     mv "$dir/model.plan.tmp" "$dir/model.plan"
+    sha256sum "/models/$rel" | cut -d" " -f1 > "$dir/model.plan.onnx-sha256"
     echo "   wrote $(dirname "$rel")/model.plan"
 done
 ' _ "${todo[@]}"

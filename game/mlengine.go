@@ -1,12 +1,20 @@
 package game
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/rs/zerolog/log"
 
 	"github.com/domino14/word-golib/tilemapping"
 
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/dataloaders"
 	"github.com/domino14/macondo/triton"
 )
 
@@ -25,6 +33,9 @@ func EngineMLModel(cfg *config.Config, base, lexicon string, ld *tilemapping.Let
 	name, err := ResolveMLModelOn(cfg, base, lexicon, ld, server)
 	if err != nil {
 		return "", err
+	}
+	if server != "" {
+		warnStaleEngine(cfg, name)
 	}
 	if server == "" {
 		if err := EnsureMLModel(cfg, name, lexicon); err != nil {
@@ -65,4 +76,45 @@ func emptyOption(s string) string {
 		return "<empty>"
 	}
 	return s
+}
+
+var staleEngineChecked sync.Map // model name -> struct{}
+
+// warnStaleEngine warns, once per model, when the TensorRT engine in the
+// local model repository (which Triton serves, when it's this machine's)
+// wasn't built from the model.onnx beside it: built from another file
+// (pytorch/build-engines.sh records the file's SHA-256), or older than it.
+func warnStaleEngine(cfg *config.Config, name string) {
+	if _, done := staleEngineChecked.LoadOrStore(name, struct{}{}); done {
+		return
+	}
+	dir := filepath.Join(dataloaders.StrategyParamsPath(cfg.WGLConfig()), "default", "models", name, MLModelVersion(cfg))
+	stale := engineStale(dir)
+	if stale {
+		log.Warn().Str("model", name).Str("dir", dir).
+			Msg("Triton's engine for this model was not built from its model.onnx: run pytorch/build-engines.sh and reload the model")
+	}
+}
+
+// engineStale says whether the model.plan in dir wasn't built from the
+// model.onnx beside it (false when either is missing).
+func engineStale(dir string) bool {
+	plan, err := os.Stat(filepath.Join(dir, "model.plan"))
+	if err != nil {
+		return false
+	}
+	onnxPath := filepath.Join(dir, "model.onnx")
+	onnx, err := os.Stat(onnxPath)
+	if err != nil {
+		return false
+	}
+	stamp, err := os.ReadFile(filepath.Join(dir, "model.plan.onnx-sha256"))
+	if err != nil {
+		return onnx.ModTime().After(plan.ModTime())
+	}
+	b, err := os.ReadFile(onnxPath)
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(string(stamp)) != fmt.Sprintf("%x", sha256.Sum256(b))
 }
