@@ -30,11 +30,5 @@ macondo_bot:
 mlproducer:
 	go build -trimpath -o bin/mlproducer cmd/mlproducer/*.go
 
-inferdiag:
-	go build -trimpath -o bin/inferdiag cmd/inferdiag/main.go
-
-taufit:
-	go build -trimpath -o bin/taufit cmd/taufit/main.go
-
 clean:
 	rm -f bin/*

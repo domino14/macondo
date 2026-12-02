@@ -551,12 +551,13 @@ func tauForBag(bag int) float64 {
 }
 
 // fittedTauKnots is the maximum-likelihood temperature at each knot of the
-// bag, fitted with cmd/taufit on 16,550 BestBot turns from 2,000 NWL23 games
-// on woogles, with log tau piecewise linear in the bag between knots. The
-// curve is tight (95% game-bootstrap intervals within about 10%) except at
-// 2 in the bag, where it is [1.9, 3.4]. Folds held out by game: 0.67 nats
-// per position better than one constant, 0.05 better than the best three
-// fitted steps and 0.17 better than tauForBag.
+// bag, fitted (by cmd/taufit, a lab tool now in git history only) on 16,550
+// BestBot turns from 2,000 NWL23 games on woogles, with log tau piecewise
+// linear in the bag between knots. The curve is tight (95% game-bootstrap
+// intervals within about 10%) except at 2 in the bag, where it is [1.9,
+// 3.4]. Folds held out by game: 0.67 nats per position better than one
+// constant, 0.05 better than the best three fitted steps and 0.17 better
+// than tauForBag.
 //
 // It deliberately leaves out how many tiles the play used. Fitted on its own
 // that looks strong -- one-tile plays want twenty times the temperature of

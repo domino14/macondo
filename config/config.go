@@ -36,7 +36,6 @@ const (
 	ConfigOnnxRuntimeLib        = "onnxruntime-lib"
 	ConfigOnnxThreads           = "onnx-threads"
 	ConfigMLModelsURL           = "ml-models-url"
-	ConfigMagpieDataPath        = "magpie-data-path"
 	ConfigGenaiProvider         = "genai-provider"
 	ConfigGeminiModel           = "gemini-model"
 	ConfigOpenaiModel           = "openai-model"
@@ -70,7 +69,7 @@ var Keys = []string{
 	ConfigLambdaFunctionName, ConfigNatsURL,
 	ConfigCPUProfile, ConfigMEMProfile, ConfigTritonUseTriton, ConfigTritonURL,
 	ConfigTritonModelName, ConfigTritonModelVersion, ConfigTritonGRPCCompression,
-	ConfigOnnxRuntimeLib, ConfigOnnxThreads, ConfigMLModelsURL, ConfigMagpieDataPath,
+	ConfigOnnxRuntimeLib, ConfigOnnxThreads, ConfigMLModelsURL,
 	ConfigGenaiProvider, ConfigGeminiModel, ConfigOpenaiModel, ConfigDeepseekModel,
 	ConfigGeminiApiKey, ConfigOpenaiApiKey, ConfigOpenaiBaseURL,
 	ConfigOpenrouterApiKey, ConfigOpenrouterModel, ConfigOpenrouterBaseURL,
@@ -116,7 +115,6 @@ func DefaultConfig() *Config {
 	c.SetDefault(ConfigMLModelsURL, DefaultMLModelsURL)
 	// Read from an env var MACONDO_DATA_PATH. This might not be a good way to do it:
 	c.SetDefault(ConfigDataPath, c.GetString(ConfigDataPath))
-	c.SetDefault(ConfigMagpieDataPath, c.GetString(ConfigMagpieDataPath))
 
 	return c
 }
@@ -155,7 +153,6 @@ func (c *Config) Load() error {
 	c.BindEnv(ConfigOnnxRuntimeLib)
 	c.BindEnv(ConfigOnnxThreads)
 	c.BindEnv(ConfigMLModelsURL)
-	c.BindEnv(ConfigMagpieDataPath)
 	c.BindEnv(ConfigGenaiProvider)
 	c.BindEnv(ConfigGeminiModel)
 	c.BindEnv(ConfigOpenaiModel)
@@ -220,7 +217,6 @@ func (c *Config) Load() error {
 	c.SetDefault(ConfigTritonModelVersion, "")
 	c.SetDefault(ConfigTritonGRPCCompression, "none")
 	c.SetDefault(ConfigMLModelsURL, DefaultMLModelsURL)
-	c.SetDefault(ConfigMagpieDataPath, "../magpie/data")
 	c.SetDefault(ConfigGenaiProvider, "gemini")
 	c.SetDefault(ConfigGeminiModel, "gemini-2.5-flash")
 	c.SetDefault(ConfigOpenaiModel, "gpt-4.1")
