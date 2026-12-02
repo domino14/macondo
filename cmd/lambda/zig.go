@@ -19,7 +19,8 @@ import (
 )
 
 // The Zig engine (zigcore/, `go auto`: the elite bot's turn) plays for the
-// Lambda when MACONDO_ZIG_ENGINE names its binary. It runs as a child process
+// Lambda: MACONDO_ZIG_ENGINE names its binary (else macondo-zig beside the
+// Lambda's; config.ZigEnginePath). It runs as a child process
 // kept between invocations of a warm Lambda. MACONDO_ZIG_HASH_MB sizes its
 // endgame table. It reads word maps (compressed ones first) but never makes
 // one; MACONDO_WMP_MAX_MB is the largest it uses (a lexicon with a larger one
@@ -28,9 +29,11 @@ import (
 // It uses no rack info tables. MACONDO_ZIG_PRELOAD lists lexicons (LEX or LEX:distribution) whose data it
 // loads when the Lambda starts, before the first turn.
 
-// errNoZigEngine: the Zig engine doesn't play this turn (none configured, or
-// a bot type it doesn't play).
-var errNoZigEngine = errors.New("no zig engine for this bot")
+// errNoZigEngine: no engine is configured.
+var errNoZigEngine = errors.New("no Zig engine (MACONDO_ZIG_ENGINE)")
+
+// errBotType: a bot type the Lambda doesn't play.
+var errBotType = errors.New("a bot type the Lambda doesn't play")
 
 var zigEngine *siuengine.Engine
 
@@ -71,7 +74,7 @@ func startZigEngine(logger zerolog.Logger) error {
 	if zigEngine != nil {
 		return nil
 	}
-	path := os.Getenv("MACONDO_ZIG_ENGINE")
+	path := cfg.ZigEnginePath()
 	if path == "" {
 		return errNoZigEngine
 	}
@@ -167,7 +170,7 @@ func logZigLines(logger zerolog.Logger, lines []string) {
 func zigMove(logger zerolog.Logger, g *game.Game, cgpStr string, bt pb.BotRequest_BotCode, limit time.Duration) (*move.Move, error) {
 	args, ok := zigGoArgs(bt)
 	if !ok {
-		return nil, errNoZigEngine
+		return nil, fmt.Errorf("%w: %v", errBotType, bt)
 	}
 	if err := startZigEngine(logger); err != nil {
 		return nil, err
@@ -193,3 +196,27 @@ func zigMove(logger zerolog.Logger, g *game.Game, cgpStr string, bt pb.BotReques
 	zigPlayed++
 	return m, nil
 }
+
+// zigStaticMove is the engine's best move by static equity in the position
+// cgpStr (`go gen`), the bot's move when its search failed: quick, and on
+// a new engine if the old one died.
+func zigStaticMove(logger zerolog.Logger, g *game.Game, cgpStr string) (*move.Move, error) {
+	if err := startZigEngine(logger); err != nil {
+		return nil, err
+	}
+	best, lines, err := zigEngine.Search(cgpStr, "gen", staticMoveLimit)
+	logZigLines(logger, lines)
+	if err != nil {
+		var refused *siuengine.RefusedError
+		if !errors.As(err, &refused) {
+			zigEngine.Close()
+			zigEngine = nil
+		}
+		return nil, err
+	}
+	logger.Info().Str("best", best).Msg("zig-engine-static-move")
+	return siuengine.MoveFromSIU(g, best)
+}
+
+// staticMoveLimit bounds the static move's search (it answers at once).
+const staticMoveLimit = 10 * time.Second

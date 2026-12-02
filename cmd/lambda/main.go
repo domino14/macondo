@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -16,7 +17,6 @@ import (
 	"github.com/rs/zerolog/log"
 	"google.golang.org/protobuf/proto"
 
-	aibot "github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/bot"
 	"github.com/domino14/macondo/cgp"
 	"github.com/domino14/macondo/config"
@@ -79,11 +79,12 @@ func HandleRequest(ctx context.Context, evt bot.LambdaEvent) (string, error) {
 }
 
 // decide picks the bot's move in the event's position, within the time the
-// bot's clock allows: the Zig engine's choice for the bot types it plays
-// (if the engine fails, the best move by static equity, which is quick);
-// without the engine, the Go bot's. It returns the move as an event and its
-// short description.
-func decide(ctx context.Context, logger zerolog.Logger, evt bot.LambdaEvent) (*pb.GameEvent, string, error) {
+// bot's clock allows: the Zig engine's choice for the bot types it plays,
+// or if its search fails, the engine's best move by static equity, which
+// is quick (on a new engine if the old one died). Other bot types, and no
+// engine, are errors. It returns the move as an event and its short
+// description.
+func decide(_ context.Context, logger zerolog.Logger, evt bot.LambdaEvent) (*pb.GameEvent, string, error) {
 	g, err := cgp.ParseCGP(cfg, evt.CGP)
 	if err != nil {
 		return nil, "", err
@@ -115,10 +116,6 @@ func decide(ctx context.Context, logger zerolog.Logger, evt bot.LambdaEvent) (*p
 		Str("cgp", evt.CGP).
 		Float64("max-time-should-take", maxTimeShouldTake).Msg("time-management")
 
-	ctx, cancel := context.WithTimeout(ctx, time.Duration(maxTimeShouldTake)*time.Second)
-	defer cancel()
-	ctx = logger.WithContext(ctx)
-
 	lexicon := g.History().Lexicon
 	if lexicon == "" {
 		lexicon = cfg.GetString(config.ConfigDefaultLexicon)
@@ -130,26 +127,16 @@ func decide(ctx context.Context, logger zerolog.Logger, evt bot.LambdaEvent) (*p
 	botType := pb.BotRequest_BotCode(evt.BotType)
 	limit := time.Duration(maxTimeShouldTake * float64(time.Second))
 	m, err := zigMove(logger, g.Game, evt.CGP, botType, limit)
-	if err == nil {
-		return g.EventFromMove(m), m.ShortDescription(), nil
+	if errors.Is(err, errNoZigEngine) || errors.Is(err, errBotType) {
+		return nil, "", err
 	}
-	if !errors.Is(err, errNoZigEngine) {
+	if err != nil {
 		logger.Err(err).Msg("zig-engine-failed-static-move")
-		botType = pb.BotRequest_HASTY_BOT
+		if m, err = zigStaticMove(logger, g.Game, evt.CGP); err != nil {
+			return nil, "", fmt.Errorf("the engine's static move: %w", err)
+		}
 	}
-	conf := &aibot.BotConfig{Config: *cfg, MinSimPlies: 5, UseOppRacksInAnalysis: true}
-	tp, err := aibot.NewBotTurnPlayerFromGame(g.Game, conf, botType)
-	if err != nil {
-		return nil, "", err
-	}
-	tp.SetBackupMode(game.InteractiveGameplayMode)
-	tp.SetStateStackLength(1)
-	tp.RecalculateBoard()
-	m, err = tp.BestPlay(ctx)
-	if err != nil {
-		return nil, "", err
-	}
-	return tp.EventFromMove(m), m.ShortDescription(), nil
+	return g.EventFromMove(m), m.ShortDescription(), nil
 }
 
 func main() {
