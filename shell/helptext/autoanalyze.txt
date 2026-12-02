@@ -17,8 +17,10 @@ you should analyze is called /tmp/games-auto.txt.
 You can use the second form of the command to export a game from the 
 in-depth file. It will export as gid.gcg in the current directory.
 
-The letterdist will default to english if not specified.
-The boardlayout will default to CrosswordGame if not specified.
+The letterdist will default to english if not specified, the lexicon
+(-lex) to the configured one, and the boardlayout to CrosswordGame. For a
+run made with `gamePairs` set, -half 2 exports the pair's second seating
+(as gid-half2.gcg) instead of its first.
 
 Game pairs:
 

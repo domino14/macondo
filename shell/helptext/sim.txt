@@ -96,6 +96,8 @@ Options:
     A sim without -stop runs until you stop it (or -maxtime), rolling every
     play out equally.
 
+    -stoprule bai, the only rule, is accepted for older scripts.
+
     -opprack AENST
 
     You can specify the opponent's rack (or partial rack) if you know it, for a

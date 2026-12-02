@@ -8,8 +8,8 @@ Example:
 
 About:
     Macondo can solve an n-tile-in-the-bag pre-endgame exhaustively. It does this
-    by solving all possible endgames using a fast search for it (see -first-win-optim
-    option in the endgame).
+    by solving all possible endgames using a fast search for it (see the
+    endgame command's first-win-optim option).
 
     When considering `pass` as a move, Macondo will try all options exhaustively
     for our opponent. Our opponent may make a "mistake" from their perspective,
@@ -21,7 +21,7 @@ About:
 
     If there is more than 1 winner - i.e., more than 1 top play with
     the same number of pre-endgame wins, Macondo will solve the resulting
-    endgames more accurately (-first-win option will be set to false).
+    endgames more accurately.
     Instead of just finding a win, it will try to find the best win, and
     keep track of the total spreads. The play with the most wins and most
     spread is the overall pre-endgame winner. For now it will just try to
@@ -94,6 +94,10 @@ Options:
     Note: if you use -only-solve to specify particular moves, those moves are
     always solved regardless of this setting.
 
+    -maxsolutions 30 (default)
+
+    How many plays to show.
+
     -opprack AENST
 
     If you have partial rack info for the opponent, enter it here. This can make
@@ -104,7 +108,7 @@ Options:
     Setting this option to true will skip the spread-based tiebreaker. This can
     save some time since solving these endgames more accurately will be slower.
 
-    -skip-losses true
+    -skip-loss true
 
     Setting this option to true will skip analyzing any pre-endgame plays as soon
     as it finds a loss. This can save some time if all you want to find are wins

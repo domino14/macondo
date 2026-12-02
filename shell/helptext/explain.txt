@@ -12,6 +12,7 @@ explain [options] - Generate AI explanation for the current position
   Options:
     -plies <n>      Number of simulation plies (default: 5)
     -opprack <rack> Set opponent's rack for simulation
+    -threads <n>    Threads for the simulation (default: all of them)
     -stop <n>       Stop simulation at n% confidence level (default: 99).
                     The sim uses the bai stop rule (see `help sim`) and also
                     stops once the leading play has 10,000 rollouts.
