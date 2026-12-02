@@ -1,14 +1,12 @@
 package shell
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/cjoudrey/gluahttp"
-	"github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/rs/zerolog/log"
 	lua "github.com/yuin/gopher-lua"
 	luajson "layeh.com/gopher-json"
@@ -28,11 +26,11 @@ var exports = map[string]lua.LGFunction{
 	"gamestate": gamestate,
 
 	// Synchronous versions (preferred for scripts)
-	"endgame":       endgameSync, // sync by default
-	"peg":           pegSync,     // sync by default
-	"sim":           simSync,     // sync by default
-	"infer":         inferSync,   // sync by default
-	"analyze":       analyze,     // game analysis
+	"endgame":       endgameSync,  // sync by default
+	"peg":           pegSync,      // sync by default
+	"sim":           simSync,      // sync by default
+	"infer":         inferSync,    // sync by default
+	"analyze":       analyze,      // game analysis
 	"analyze-batch": analyzeBatch, // batch game analysis
 
 	// Async versions (for advanced use cases)
@@ -225,21 +223,17 @@ func gid(L *lua.LState) int {
 
 func elitePlay(L *lua.LState) int {
 	sc := getShell(L)
-	sc.botCtx, sc.botCtxCancel = context.WithTimeout(context.Background(), time.Second*time.Duration(60))
-	defer sc.botCtxCancel()
-
-	if sc.elitebot.History().PlayState == macondo.PlayState_GAME_OVER {
+	if !sc.IsPlaying() {
 		log.Error().Msg("game is over")
 		return 0
 	}
-
-	m, err := sc.elitebot.BestPlay(sc.botCtx)
+	m, details, err := sc.engineAutoDetails(time.Minute)
 	if err != nil {
 		log.Err(err).Msg("error with eliteplay")
 		return 0
 	}
 	L.Push(lua.LString(sc.game.Board().MoveDescriptionWithPlaythrough(m)))
-	L.Push(lua.LString(sc.elitebot.BestPlayDetails(sc.botCtx)))
+	L.Push(lua.LString(details))
 	return 2
 }
 
@@ -399,9 +393,17 @@ func pegAsync(L *lua.LState) int {
 	return 1
 }
 
+// simNodes is the moves the last sim made, as of its last progress report
+// (once a second).
 func simNodes(L *lua.LState) int {
 	sc := getShell(L)
-	L.Push(lua.LNumber(sc.simmer.NodeCount()))
+	n := 0
+	if sc.esim != nil {
+		sc.esim.mu.Lock()
+		n = sc.esim.nodes
+		sc.esim.mu.Unlock()
+	}
+	L.Push(lua.LNumber(n))
 	return 1
 }
 

@@ -481,7 +481,7 @@ func init() {
 	registerSpec(&CommandSpec{
 		Name: "mode",
 		ArgsFunc: func(_ *ShellController) []string {
-			return []string{"standard", "endgamedebug"}
+			return []string{"standard"}
 		},
 	})
 	varIDsFunc := func(sc *ShellController) []string {
@@ -523,7 +523,7 @@ func init() {
 		"name", "note", "turn", "rack", "add", "challenge", "aiplay",
 		"hastyplay", "selftest", "list", "export", "script",
 		"analyze-turn", "volunteer", "gid", "leave", "cgp", "check",
-		"update", "gamestate", "mleval", "winpct", "build-wmp",
+		"update", "gamestate", "mleval", "winpct",
 	} {
 		registerSpec(&CommandSpec{Name: name})
 	}

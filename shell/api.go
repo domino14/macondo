@@ -32,7 +32,6 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/triton"
-	wmppkg "github.com/domino14/macondo/wmp"
 )
 
 // defaultEndgamePlies is the default depth for `endgame`. This is a single
@@ -228,13 +227,9 @@ func (sc *ShellController) newGame(cmd *shellcmd) (*Response, error) {
 }
 
 func (sc *ShellController) solving() bool {
-	return (sc.endgameSolver != nil && sc.endgameSolver.IsSolving()) ||
-		(sc.preendgameSolver != nil && sc.preendgameSolver.IsSolving()) ||
-		(sc.simmer != nil && sc.simmer.IsSimming()) ||
-		sc.simRunning() ||
+	return sc.simRunning() ||
 		sc.inferRunning() ||
 		sc.searchRunning() ||
-		(sc.rangefinder != nil && sc.rangefinder.IsBusy()) ||
 		sc.botBusy
 }
 
@@ -1455,17 +1450,4 @@ func parseSimOptions(fields []string) CmdOptions {
 	}
 
 	return options
-}
-
-func (sc *ShellController) buildWMP(cmd *shellcmd) (*Response, error) {
-	if cmd.args == nil {
-		return nil, errors.New("usage: build-wmp <lexicon>")
-	}
-	lexicon := cmd.args[0]
-
-	_, err := wmppkg.EnsureWMP(sc.config.WGLConfig(), lexicon)
-	if err != nil {
-		return nil, err
-	}
-	return msg(fmt.Sprintf("WMP for %s built successfully.", lexicon)), nil
 }

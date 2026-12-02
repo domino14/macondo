@@ -158,6 +158,32 @@ func (sc *ShellController) assignEquity(m *move.Move) error {
 	return fmt.Errorf("the engine didn't value %s", m.ShortDescription())
 }
 
+// engineAutoDetails is engineAuto, with what the engine said about its
+// choice (its search's mode, and the final result lines).
+func (sc *ShellController) engineAutoDetails(limit time.Duration) (*move.Move, string, error) {
+	e, err := sc.engine()
+	if err != nil {
+		return nil, "", err
+	}
+	best, lines, err := e.Search(sc.positionCGP(), fmt.Sprintf("auto movetime %d", limit.Milliseconds()), limit)
+	if err != nil {
+		return nil, "", sc.engineFailed(err)
+	}
+	m, err := sc.moveFromEngine(best)
+	if err != nil {
+		return nil, "", err
+	}
+	var details []string
+	for _, l := range lines {
+		if strings.HasPrefix(l, "info time ") || strings.HasPrefix(l, "info string provenance") ||
+			strings.HasPrefix(l, "info string wordmap") || l == "readyok" {
+			continue
+		}
+		details = append(details, l)
+	}
+	return m, strings.Join(details, "\n"), nil
+}
+
 // engineAuto is the elite bot's move in the position (`go auto`: the
 // endgame, the pre-endgame, or a read and a sim, as the tiles left say),
 // within limit.

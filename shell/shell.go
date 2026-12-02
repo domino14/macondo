@@ -19,9 +19,7 @@ import (
 	"time"
 
 	"github.com/chzyer/readline"
-	"github.com/domino14/word-golib/cache"
 	wglconfig "github.com/domino14/word-golib/config"
-	"github.com/domino14/word-golib/kwg"
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/kballard/go-shellquote"
 	"github.com/rs/zerolog/log"
@@ -40,15 +38,11 @@ import (
 	"github.com/domino14/macondo/gameanalysis"
 	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
-	"github.com/domino14/macondo/montecarlo"
 	"github.com/domino14/macondo/montecarlo/stats"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/movegen"
 	"github.com/domino14/macondo/preendgame"
-	"github.com/domino14/macondo/rangefinder"
 	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/macondo/turnplayer"
-	wmppkg "github.com/domino14/macondo/wmp"
 )
 
 const (
@@ -160,13 +154,8 @@ type ShellController struct {
 
 	game *bot.BotTurnPlayer
 
-	simmer *montecarlo.Simmer
 	// eng is the engine session the searches run in (engine.go).
-	eng           *siuengine.Engine
-	simCtx        context.Context
-	simCancel     context.CancelFunc
-	simTicker     *time.Ticker
-	simTickerDone chan bool
+	eng *siuengine.Engine
 	// esim is the engine's last sim for the shell (enginesim.go), and
 	// simLogNext has the next one write its rollout log.
 	esim       *engineSim
@@ -181,39 +170,21 @@ type ShellController struct {
 	// (engineendgame.go).
 	esearch *engineSearch
 
-	rangefinder     *rangefinder.RangeFinder
-	rangefinderFile *os.File
-
 	gameRunnerCtx     context.Context
 	gameRunnerCancel  context.CancelFunc
 	gameRunnerRunning bool
 	gameRunnerTicker  *time.Ticker
 
-	curTurnNum       int
-	gen              movegen.MoveGenerator
-	backupgen        movegen.MoveGenerator // used for endgame engine
-	curMode          Mode
-	endgameSolver    *negamax.Solver
-	preendgameSolver *preendgame.Solver
+	curTurnNum int
+	curMode    Mode
 
-	endgameCtx     context.Context
-	endgameCancel  context.CancelFunc
-	endgameLogFile *os.File
-	pegCtx         context.Context
-	pegCancel      context.CancelFunc
-	pegLogFile     *os.File
-	pegTraceFile   *os.File
-
-	curPlayList  []*move.Move
-	elitebot     *bot.BotTurnPlayer
-	botCtx       context.Context
-	botCtxCancel context.CancelFunc
-	botBusy      bool
+	curPlayList []*move.Move
+	// botBusy: the engine is playing aiplay's turn.
+	botBusy bool
 
 	exhaustiveLeaveCalculator *equity.ExhaustiveLeaveCalculator
 
 	simStats *stats.SimStats
-	winpcts  [][]float32 // win percentages for each spread, indexed by int(equity.MaxRepresentedWinSpread - spread)
 
 	// Variation tree for exploring different lines of play
 	variationRoot    *VariationNode // Root of the variation tree (initial game position)
@@ -249,7 +220,6 @@ type Mode int
 
 const (
 	StandardMode Mode = iota
-	EndgameDebugMode
 	InvalidMode
 )
 
@@ -313,17 +283,6 @@ func NewShellController(cfg *config.Config, execPath, gitVersion string) *ShellC
 	opts := NewShellOptions()
 	opts.SetDefaults(cfg)
 
-	// fix hardcoding later
-	winpct, err := cache.Load(cfg.WGLConfig(), "winpctfile:NWL20:winpct.csv", equity.WinPCTLoadFunc)
-	if err != nil {
-		panic(err)
-	}
-	var ok bool
-	winPcts, ok := winpct.([][]float32)
-	if !ok {
-		panic("win percentages not correct type")
-	}
-
 	// Load aliases from config
 	aliases := make(map[string]string)
 	if aliasesFromConfig := cfg.GetStringMapString(config.ConfigAliases); aliasesFromConfig != nil {
@@ -337,7 +296,6 @@ func NewShellController(cfg *config.Config, execPath, gitVersion string) *ShellC
 		options:        opts,
 		aliases:        aliases,
 		macondoVersion: gitVersion,
-		winpcts:        winPcts,
 	}
 
 	// Create the autocompleter with reference to the controller
@@ -370,9 +328,6 @@ func NewShellController(cfg *config.Config, execPath, gitVersion string) *ShellC
 }
 
 func (sc *ShellController) Cleanup() {
-	if sc.simmer != nil {
-		sc.simmer.CleanupTempFile()
-	}
 	sc.closeEngine()
 }
 
@@ -441,12 +396,6 @@ func (sc *ShellController) Set(key string, args []string) (string, error) {
 					"leave values for "+lexName)
 				fetchLeaves(sc.config.WGLConfig(), "super-"+lexName,
 					"SuperCrosswordGame leave values for "+lexName)
-				// Build WMP if not already on disk (build-on-miss is intentional
-				// here since the user is doing an interactive lexicon switch).
-				if _, wmpErr := wmppkg.EnsureWMP(sc.config.WGLConfig(), sc.options.Lexicon.Name); wmpErr != nil {
-					log.Info().Err(wmpErr).Str("lexicon", sc.options.Lexicon.Name).
-						Msg("WMP not available for this lexicon; sim will use the KWG algorithm")
-				}
 			}
 			_, ret = sc.options.Show("lexicon")
 		}
@@ -520,61 +469,14 @@ func (sc *ShellController) Set(key string, args []string) (string, error) {
 }
 
 func (sc *ShellController) initGameDataStructures() error {
-	if sc.simmer != nil {
-		sc.simmer.CleanupTempFile()
-	}
+	// A new game: the play list and the last searches' results go.
 	sc.curPlayList = nil
-	sc.simmer = &montecarlo.Simmer{}
-	sc.simStats = stats.NewSimStats(sc.simmer, sc.game)
-
-	c, err := equity.NewCombinedStaticCalculator(
-		sc.game.LexiconName(),
-		sc.config, "", equity.PEGAdjustmentFilename)
-	if err != nil {
-		return err
-	}
-	sc.simmer.Init(sc.game.Game, []equity.EquityCalculator{c}, c, sc.config)
-	// WMP is wired into the simmer only. The interactive `gen` /
-	// `best` / endgame paths use sc.gen (and sc.backupgen below),
-	// which deliberately do NOT get a WMP — those code paths need
-	// the full enumeration that AllPlaysRecorder / endgame solvers
-	// rely on, and WMP's win is only in the shadow + best-first
-	// rollout loop that Monte Carlo sim drives. The TopN equivalence
-	// test (montecarlo/wmp_equivalence_test.go) covers the sim path
-	// only; mirror this constraint if WMP is ever extended elsewhere.
-	sc.simmer.TryLoadWMP(sc.config.WGLConfig(), sc.game.LexiconName())
-	sc.gen = sc.game.MoveGenerator()
-
-	gd, err := kwg.GetKWG(sc.config.WGLConfig(), sc.game.LexiconName(), kwg.WithDistribution(sc.game.Rules().LetterDistributionName()))
-	if err != nil {
-		return err
-	}
-
-	sc.backupgen = movegen.NewGordonGenerator(gd, sc.game.Board(), sc.game.Bag().LetterDistribution())
-
-	sc.rangefinder = &rangefinder.RangeFinder{}
-	sc.rangefinder.Init(sc.game.Game, []equity.EquityCalculator{c}, sc.config)
-
-	// initialize the elite bot
-
-	leavesFile := ""
-	if sc.game.Board().Dim() == 21 { // ghetto
-		leavesFile = "super-leaves.klv2"
-	}
-
-	conf := &bot.BotConfig{Config: *sc.config, MinSimPlies: 5, LeavesFile: leavesFile,
-		UseOppRacksInAnalysis: false}
-	tp, err := bot.NewBotTurnPlayerFromGame(sc.game.Game, conf, pb.BotRequest_BotCode(pb.BotRequest_SIMMING_BOT))
-	if err != nil {
-		return err
-	}
-	tp.SetBackupMode(game.InteractiveGameplayMode)
-	tp.SetStateStackLength(1)
-	sc.elitebot = tp
-
+	sc.simStats = nil
+	sc.esim = nil
+	sc.eread = nil
+	sc.esearch = nil
 	// Initialize variation tree with root node (main line)
 	sc.initializeVariationTree()
-
 	return nil
 }
 
@@ -732,25 +634,12 @@ func (sc *ShellController) variationSwitch(varID int) (*Response, error) {
 	sc.curTurnNum = targetChild.turnNumber
 	sc.curPlayList = nil
 
-	// Reinitialize game data structures (but NOT the variation tree)
-	if sc.simmer != nil {
-		sc.simmer.CleanupTempFile()
-	}
-	sc.simmer = &montecarlo.Simmer{}
-	sc.simStats = stats.NewSimStats(sc.simmer, sc.game)
-
-	c, err := equity.NewCombinedStaticCalculator(
-		sc.game.LexiconName(),
-		sc.config, "", equity.PEGAdjustmentFilename)
-	if err != nil {
-		return nil, err
-	}
-	sc.simmer.Init(sc.game.Game, []equity.EquityCalculator{c}, c, sc.config)
-	sc.simmer.TryLoadWMP(sc.config.WGLConfig(), sc.game.LexiconName())
-	sc.gen = sc.game.MoveGenerator()
-
-	sc.rangefinder = &rangefinder.RangeFinder{}
-	sc.rangefinder.Init(sc.game.Game, []equity.EquityCalculator{c}, sc.config)
+	// The last searches' results are of another position (the variation
+	// tree stays).
+	sc.simStats = nil
+	sc.esim = nil
+	sc.eread = nil
+	sc.esearch = nil
 
 	// Restore variation tree (don't reinitialize it!)
 	sc.variationRoot = oldVariationRoot
@@ -1044,10 +933,6 @@ func (sc *ShellController) loadGCG(args []string) error {
 	if err := turnplayer.EnsureKWG(lexicon, sc.config.WGLConfig()); err != nil {
 		return fmt.Errorf("could not ensure lexicon %s: %w", lexicon, err)
 	}
-	if _, wmpErr := wmppkg.EnsureWMP(sc.config.WGLConfig(), lexicon); wmpErr != nil {
-		log.Info().Err(wmpErr).Str("lexicon", lexicon).
-			Msg("WMP not available for this lexicon; sim will use the KWG algorithm")
-	}
 	boardLayout, ldName, variant := game.HistoryToVariant(history)
 	rules, err := game.NewBasicGameRules(sc.config, lexicon, boardLayout, ldName, game.CrossScoreAndSet, variant)
 	if err != nil {
@@ -1201,10 +1086,6 @@ func (sc *ShellController) loadCGP(cgpstr string) error {
 	if err := turnplayer.EnsureKWG(lex, sc.config.WGLConfig()); err != nil {
 		return fmt.Errorf("could not ensure lexicon %s: %w", lex, err)
 	}
-	if _, wmpErr := wmppkg.EnsureWMP(sc.config.WGLConfig(), lex); wmpErr != nil {
-		log.Info().Err(wmpErr).Str("lexicon", lex).
-			Msg("WMP not available for this lexicon; sim will use the KWG algorithm")
-	}
 	g, err := cgp.ParseCGP(sc.config, cgpstr)
 	if err != nil {
 		return err
@@ -1248,8 +1129,6 @@ func (sc *ShellController) setToTurn(turnnum int) error {
 	}
 	log.Debug().Msgf("Set to turn %v", turnnum)
 	sc.curPlayList = nil
-	sc.simmer.Reset()
-	sc.rangefinder.Reset()
 	sc.curTurnNum = sc.game.Turn()
 	if sc.curTurnNum != turnnum {
 		return errors.New("unexpected turn number")
@@ -1386,8 +1265,6 @@ func modeFromStr(mode string) (Mode, error) {
 	switch mode {
 	case "standard":
 		return StandardMode, nil
-	case "endgamedebug":
-		return EndgameDebugMode, nil
 	}
 	return InvalidMode, errors.New("mode " + mode + " is not a valid choice")
 }
@@ -1396,8 +1273,6 @@ func modeToStr(mode Mode) string {
 	switch mode {
 	case StandardMode:
 		return "standard"
-	case EndgameDebugMode:
-		return "endgamedebug"
 	default:
 		return "invalid"
 	}
@@ -1506,7 +1381,6 @@ func (sc *ShellController) commitMove(m *move.Move) error {
 	}
 
 	sc.curPlayList = nil
-	sc.simmer.Reset()
 	sc.showMessage(sc.game.ToDisplayText())
 	return nil
 }
@@ -1966,8 +1840,6 @@ func (sc *ShellController) standardModeSwitch(line string, sig chan os.Signal) (
 		return sc.winpct(cmd)
 	case "explain":
 		return sc.explain(cmd)
-	case "build-wmp":
-		return sc.buildWMP(cmd)
 	default:
 		msg := fmt.Sprintf("command %v not found", strconv.Quote(cmd.cmd))
 		log.Info().Msg(msg)
@@ -2004,11 +1876,6 @@ func (sc *ShellController) Loop(sig chan os.Signal) {
 			} else if resp != nil {
 				sc.showMessage(resp.message)
 			}
-		} else if sc.curMode == EndgameDebugMode {
-			err := sc.endgameDebugModeSwitch(line, sig)
-			if err != nil {
-				sc.showError(err)
-			}
 		}
 
 	}
@@ -2026,12 +1893,6 @@ func (sc *ShellController) Execute(sig chan os.Signal, line string) error {
 			return err
 		} else if resp != nil {
 			sc.showMessage(resp.message)
-		}
-	} else if sc.curMode == EndgameDebugMode {
-		err := sc.endgameDebugModeSwitch(line, sig)
-		if err != nil {
-			sc.showError(err)
-			return err
 		}
 	}
 	return nil
