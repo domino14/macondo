@@ -1,10 +1,13 @@
 package automatic
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/matryer/is"
 
+	"github.com/domino14/macondo/config"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
@@ -84,4 +87,39 @@ func TestPlayerNamesEngineSpec(t *testing.T) {
 		[]string{"Engine", "HastyBot"})
 	is.Equal(playerNames([]AutomaticRunnerPlayer{{EngineSpec: "gen"}, {EngineSpec: "gen random 1 60"}}),
 		[]string{"Engine", "Engine1"})
+}
+
+// HastyBot against itself on the engine (PlayOnEngine), as puzzle
+// generation plays its games: whole games, recorded by Macondo, the
+// engine started once for all of them.
+func TestCompVsCompStaticOnEngine(t *testing.T) {
+	is := is.New(t)
+	path := os.Getenv("MACONDO_ZIG_ENGINE")
+	if path == "" {
+		path, _ = filepath.Abs("../zigcore/zig-out/bin/macondo-zig")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Skip("no Zig engine built (zig build in zigcore/, or MACONDO_ZIG_ENGINE)")
+	}
+	cfg := config.DefaultConfig()
+	cfg.Set(config.ConfigZigEngine, path)
+	r := NewGameRunner(nil, cfg)
+	r.PlayOnEngine()
+	defer r.Close()
+	for i := range 3 {
+		is.NoErr(r.CompVsCompStatic(true))
+		g := r.Game()
+		is.Equal(g.Playing(), pb.PlayState_GAME_OVER)
+		evts := g.History().Events
+		is.True(len(evts) > 10)
+		placed := 0
+		for _, e := range evts {
+			if e.Type == pb.GameEvent_TILE_PLACEMENT_MOVE {
+				placed++
+			}
+		}
+		is.True(placed > 5)
+		t.Logf("game %d: %d-%d, %d events", i, g.PointsFor(0), g.PointsFor(1), len(evts))
+	}
+	is.True(r.engine != nil)
 }
