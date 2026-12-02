@@ -125,13 +125,13 @@ func TestPuzzleGeneration(t *testing.T) {
 	game, err := game.NewFromHistory(gameHistory, rules, 0)
 	is.NoErr(err)
 
-	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, nil)
+	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, nil, goMoves)
 	is.True(err != nil)
 	is.Equal(err.Error(), "puzzle generation request is nil")
 
 	puzzleGenerationReq := &pb.PuzzleGenerationRequest{}
 
-	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, puzzleGenerationReq)
+	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, puzzleGenerationReq, goMoves)
 	is.True(err != nil)
 	is.Equal(err.Error(), "buckets are nil in puzzle generation request")
 
@@ -263,7 +263,7 @@ func TestLostChallenge(t *testing.T) {
 	is.NoErr(err)
 	// This would fail if there was no check for the
 	// game event type in CreatePuzzlesFromGame
-	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, dpgr)
+	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, dpgr, goMoves)
 	is.NoErr(err)
 }
 
@@ -284,7 +284,7 @@ func TestPhonyTilesReturned(t *testing.T) {
 	err = InitializePuzzleGenerationRequest(dpgr)
 	is.NoErr(err)
 
-	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, dpgr)
+	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, dpgr, goMoves)
 	is.NoErr(err)
 }
 
@@ -335,7 +335,7 @@ func TestEquityLossLimit(t *testing.T) {
 	// Find the smallest whole-number limit this game fits under.
 	limit := 0
 	for limit = 1; limit <= 50; limit++ {
-		pzls, err := CreatePuzzlesFromGame(DefaultConfig, limit, game, puzzleGenerationReq)
+		pzls, err := CreatePuzzlesFromGame(DefaultConfig, limit, game, puzzleGenerationReq, goMoves)
 		is.NoErr(err)
 		if len(pzls) > 0 {
 			break
@@ -347,12 +347,12 @@ func TestEquityLossLimit(t *testing.T) {
 	t.Logf("game fits under an equity loss limit of %d", limit)
 
 	// One point of equity looser still admits it...
-	pzls, err := CreatePuzzlesFromGame(DefaultConfig, limit+1, game, puzzleGenerationReq)
+	pzls, err := CreatePuzzlesFromGame(DefaultConfig, limit+1, game, puzzleGenerationReq, goMoves)
 	is.NoErr(err)
 	is.True(len(pzls) > 0)
 
 	// ...and one point tighter rejects the whole game.
-	pzls, err = CreatePuzzlesFromGame(DefaultConfig, limit-1, game, puzzleGenerationReq)
+	pzls, err = CreatePuzzlesFromGame(DefaultConfig, limit-1, game, puzzleGenerationReq, goMoves)
 	is.NoErr(err)
 	is.Equal(len(pzls), 0)
 }
@@ -390,7 +390,7 @@ func TestIsPuzzleStillValid(t *testing.T) {
 	err = InitializePuzzleGenerationRequest(puzzleGenerationReq)
 	is.NoErr(err)
 
-	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 22, game, puzzleGenerationReq)
+	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 22, game, puzzleGenerationReq, goMoves)
 	is.NoErr(err)
 	is.True(len(pzls) > 0)
 	for i := range pzls {
@@ -430,7 +430,7 @@ func puzzlesMatch(is *is.I, gcgfile string, puzzleGenerationReq *pb.PuzzleGenera
 		panic(err)
 	}
 
-	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 1000, game, puzzleGenerationReq)
+	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 1000, game, puzzleGenerationReq, goMoves)
 	if err != nil {
 		panic(err)
 	}
@@ -779,7 +779,7 @@ func puzzlesByGCG(t *testing.T, gcgfile string, req *pb.PuzzleGenerationRequest)
 	if err != nil {
 		t.Fatalf("NewFromHistory: %v", err)
 	}
-	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 1000, g, req)
+	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 1000, g, req, goMoves)
 	if err != nil {
 		t.Fatalf("CreatePuzzlesFromGame: %v", err)
 	}
@@ -808,7 +808,7 @@ func TestCELPlusTwos(t *testing.T) {
 	req := proto.Clone(DefaultPuzzleGenerationReq).(*pb.PuzzleGenerationRequest)
 	is.NoErr(InitializePuzzleGenerationRequest(req))
 
-	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 1000, g, req)
+	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 1000, g, req, goMoves)
 	is.NoErr(err)
 	is.True(len(pzls) > 0)
 

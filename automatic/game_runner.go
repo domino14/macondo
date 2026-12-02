@@ -6,6 +6,7 @@ package automatic
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"math/rand"
@@ -50,6 +51,8 @@ type GameRunner struct {
 	// engine plays the bots it can (enginePlayer) in a run it doesn't play
 	// whole, a custom bot's opponent say; nil if none.
 	engine *siuengine.Engine
+	// onEngine has the engine play every bot it can (PlayOnEngine).
+	onEngine bool
 	// seed is the game's, which seeds an engine bot's turns.
 	seed [32]byte
 	// quickEndgame[i]: player i plays close endgames with a quick search
@@ -207,12 +210,16 @@ func (r *GameRunner) Init(players []AutomaticRunnerPlayer) error {
 	// same instance).
 	gameTT := &negamax.TranspositionTable{}
 
-	// Against a custom bot, the engine plays the bots it can, Macondo
-	// refereeing: each game's turns go to it one at a time.
+	// Against a custom bot (or with PlayOnEngine), the engine plays the
+	// bots it can, Macondo refereeing: each game's turns go to it one at a
+	// time.
 	enginePath := ZigEnginePath(r.config)
-	mixed := enginePath != "" && lo.SomeBy(players, func(p AutomaticRunnerPlayer) bool {
+	if r.onEngine && enginePath == "" {
+		return errors.New("no engine (macondo-zig) to play the bots")
+	}
+	mixed := enginePath != "" && (r.onEngine || lo.SomeBy(players, func(p AutomaticRunnerPlayer) bool {
 		return p.BotCode == pb.BotRequest_CUSTOM_BOT
-	})
+	}))
 
 	for idx := range players {
 		if spec, ok := engineBotSpec(players[idx], r.lexicon); mixed && ok && players[idx].BotCode != pb.BotRequest_CUSTOM_BOT {
@@ -288,6 +295,13 @@ func (r *GameRunner) Init(players []AutomaticRunnerPlayer) error {
 		}
 	}
 	return nil
+}
+
+// PlayOnEngine has the engine play every bot it can, Macondo refereeing
+// the game and keeping its record (the games a caller wants whole, as
+// puzzlegen's self-play does). Close the runner after.
+func (r *GameRunner) PlayOnEngine() {
+	r.onEngine = true
 }
 
 func (r *GameRunner) StartGame(gidx int) {

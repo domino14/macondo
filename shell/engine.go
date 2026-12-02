@@ -12,6 +12,7 @@ import (
 
 	"github.com/domino14/macondo/automatic"
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/siuengine"
 )
@@ -169,4 +170,49 @@ func (sc *ShellController) engineAuto(limit time.Duration) (*move.Move, error) {
 		return nil, sc.engineFailed(err)
 	}
 	return sc.moveFromEngine(best)
+}
+
+// engineMoveLister is puzzles.MoveLister on the engine: every move of the
+// player on turn in g by static equity, made valued too.
+func (sc *ShellController) engineMoveLister(g *game.Game, made *move.Move) ([]*move.Move, error) {
+	e, err := sc.engine()
+	if err != nil {
+		return nil, err
+	}
+	cgp, err := siuengine.SetRackField(g.ToCGP(false), "")
+	if err != nil {
+		return nil, err
+	}
+	madeText := siuengine.MoveToSIU(made, g.Alphabet())
+	_, lines, err := e.Search(cgp, "gen top 100000 also "+madeText, engineQuickLimit)
+	var refused *siuengine.RefusedError
+	if errors.As(err, &refused) && strings.HasPrefix(refused.Msg, "bad-move") {
+		// A phony, which the engine can't place: valued at its score.
+		made.SetEquity(float64(made.Score()))
+		_, lines, err = e.Search(cgp, "gen top 100000", engineQuickLimit)
+	}
+	if err != nil {
+		return nil, sc.engineFailed(err)
+	}
+	var moves []*move.Move
+	for _, l := range lines {
+		f := strings.Fields(l)
+		if len(f) < 8 || f[0] != "info" || f[1] != "gen" || f[2] != "move" || f[6] != "eq" {
+			continue
+		}
+		m, err := siuengine.MoveFromSIU(g, f[3])
+		if err != nil {
+			return nil, err
+		}
+		eq, err := strconv.ParseFloat(f[7], 64)
+		if err != nil {
+			return nil, err
+		}
+		m.SetEquity(eq)
+		if m.Equals(made, false, true) {
+			made.SetEquity(eq)
+		}
+		moves = append(moves, m)
+	}
+	return moves, nil
 }
