@@ -1,6 +1,6 @@
 everything: all
 
-all: macondo_shell macondo_bot bot_shell mlproducer
+all: macondo_shell macondo_bot mlproducer
 
 .PHONY: macondo_zig
 
@@ -26,9 +26,6 @@ macondo_shell:
 
 macondo_bot:
 	go build -trimpath -o bin/bot cmd/bot/main.go
-
-bot_shell:
-	go build -trimpath -o bin/bot_shell cmd/bot_shell/main.go
 
 mlproducer:
 	go build -trimpath -o bin/mlproducer cmd/mlproducer/*.go

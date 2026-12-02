@@ -9,14 +9,13 @@ Macondo is a crossword board game solver written in Go, designed to be "the best
 ## Build and Development Commands
 
 ### Core Build Commands
-- `make` - Builds all main binaries (shell, bot, bot_shell, analyze, mlproducer)
+- `make` - Builds all main binaries (shell, bot, analyze, mlproducer)
 - `make clean` - Remove all binaries from bin/ directory
 - `go generate` - Generate protobuf files (requires protoc-gen-go)
 
 ### Individual Binary Builds
 - `make macondo_shell` - Interactive shell interface (bin/shell)
 - `make macondo_bot` - Bot client (bin/bot)
-- `make bot_shell` - Bot shell interface (bin/bot_shell)
 - `make mlproducer` - Machine learning data producer (bin/mlproducer)
 
 ### Testing

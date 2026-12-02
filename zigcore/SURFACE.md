@@ -227,13 +227,10 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | Go fallback for the filtering bots | drop | It has no softmax: the levels play differently without the engine. |
 | `wolges-awsm-url` | drop | The engine plays WordSmog. |
 | `triton-*` in the bot | drop | The bot never asks the net. |
-| `-profilepath` (bot, bot_shell) | drop | Never parsed. |
+| `-profilepath` (bot) | drop | Never parsed. |
 | `nats-url`, `lambda-function-name`, `data-path`, `kwg-path-prefix`, `debug` | Go | |
 | `millis_remaining` | Go | Forwarded to the Lambda. |
-| `bot_shell` commands | Go | |
-| `bot_shell` NATS URL | fix | Reads `nats-url`. |
-| `bot_shell exchange` with no tiles | fix | Panics. |
-| `bot_shell` ShellOptions (`lexicon`, `challenge`, `lower`) | drop | No command reaches them. |
+| `bot_shell` | drop | A shell that sent bot requests over NATS by hand; unused. |
 
 ## Bot Lambda
 
