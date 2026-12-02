@@ -27,6 +27,34 @@ pub const default_library = switch (builtin.os.tag) {
     else => "libonnxruntime.so",
 };
 
+/// A shared library: Zig's DynLib, or on Windows (which it doesn't cover)
+/// kernel32's loader.
+const Lib = if (builtin.os.tag == .windows) WinLib else std.DynLib;
+
+const WinLib = struct {
+    module: *anyopaque,
+
+    extern "kernel32" fn LoadLibraryW(name: [*:0]const u16) callconv(.winapi) ?*anyopaque;
+    extern "kernel32" fn GetProcAddress(module: *anyopaque, name: [*:0]const u8) callconv(.winapi) ?*const anyopaque;
+    extern "kernel32" fn FreeLibrary(module: *anyopaque) callconv(.winapi) c_int;
+
+    fn open(path: []const u8) error{FileNotFound}!WinLib {
+        var buf: [4096:0]u16 = undefined;
+        if (path.len >= buf.len) return error.FileNotFound;
+        const n = std.unicode.utf8ToUtf16Le(&buf, path) catch return error.FileNotFound;
+        buf[n] = 0;
+        return .{ .module = LoadLibraryW(buf[0..n :0]) orelse return error.FileNotFound };
+    }
+
+    fn lookup(self: *WinLib, comptime T: type, name: [:0]const u8) ?T {
+        return @ptrCast(GetProcAddress(self.module, name) orelse return null);
+    }
+
+    fn close(self: *WinLib) void {
+        _ = FreeLibrary(self.module);
+    }
+};
+
 /// ONNX Runtime 1.16's API (ORT_API_VERSION 16): every function used here.
 const min_api: u32 = 16;
 
@@ -140,7 +168,7 @@ pub const Ort = struct {
     gpa: std.mem.Allocator,
     io: Io,
     mutex: Io.Mutex = .init,
-    lib: ?std.DynLib = null,
+    lib: ?Lib = null,
     fns: Fns = undefined,
     env: ?*Env = null,
     mem: ?*MemoryInfo = null,
@@ -211,7 +239,7 @@ pub const Ort = struct {
     }
 
     fn loadLibrary(self: *Ort, library: []const u8) evaluator.Error!void {
-        var lib = std.DynLib.open(library) catch {
+        var lib = Lib.open(library) catch {
             self.setError("can't load {s}", .{library});
             return error.Unavailable;
         };

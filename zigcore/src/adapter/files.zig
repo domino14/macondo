@@ -8,6 +8,12 @@ const macondo = @import("macondo");
 /// Reads data files from disk for the engine.
 pub const Files = struct {
     io: Io,
+    /// The files mapped and not yet unmapped (a handful: rack info tables
+    /// and word maps), to unmap by their bytes.
+    maps: [max_maps]?Io.File.MemoryMap = @splat(null),
+    maps_mutex: Io.Mutex = .init,
+
+    const max_maps = 64;
 
     pub fn source(self: *Files) macondo.data.Source {
         return .{ .ctx = self, .loadFn = load, .mapFn = map, .unmapFn = unmap, .sizeFn = fileSize, .saveFn = save, .createFn = create, .memoryFn = memoryFree };
@@ -54,11 +60,28 @@ pub const Files = struct {
         defer file.close(self.io);
         const size = file.length(self.io) catch return error.ReadFailed;
         if (size == 0) return error.ReadFailed;
-        const bytes = std.posix.mmap(null, @intCast(size), .{ .READ = true }, .{ .TYPE = .PRIVATE }, file.handle, 0) catch |err| switch (err) {
+        // Mapped where the system can (POSIX mmap, a Windows section), else
+        // read into memory.
+        var mm = Io.File.MemoryMap.create(self.io, file, .{
+            .len = std.math.cast(usize, size) orelse return error.OutOfMemory,
+            .protection = .{ .read = true, .write = false },
+            .populate = false,
+        }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return error.ReadFailed,
         };
-        return bytes;
+        mm.read(self.io) catch {
+            mm.destroy(self.io);
+            return error.ReadFailed;
+        };
+        self.maps_mutex.lockUncancelable(self.io);
+        defer self.maps_mutex.unlock(self.io);
+        for (&self.maps) |*slot| if (slot.* == null) {
+            slot.* = mm;
+            return mm.memory;
+        };
+        mm.destroy(self.io);
+        return error.OutOfMemory;
     }
 
     /// A file's size, unread (to skip a word map too big to use).
@@ -74,8 +97,15 @@ pub const Files = struct {
         return file.length(self.io) catch error.ReadFailed;
     }
 
-    fn unmap(_: *anyopaque, bytes: []align(16) const u8) void {
-        std.posix.munmap(@alignCast(bytes));
+    fn unmap(ctx: *anyopaque, bytes: []align(16) const u8) void {
+        const self: *Files = @ptrCast(@alignCast(ctx));
+        self.maps_mutex.lockUncancelable(self.io);
+        defer self.maps_mutex.unlock(self.io);
+        for (&self.maps) |*slot| if (slot.*) |*mm| if (mm.memory.ptr == bytes.ptr) {
+            mm.destroy(self.io);
+            slot.* = null;
+            return;
+        };
     }
 
     /// Writes a file the engine made: to a temporary name first, then
