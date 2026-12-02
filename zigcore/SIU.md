@@ -148,11 +148,11 @@ own parameters, by mode:
 | sim | `log <path>` | | Writes Macondo's rollout log to the file at `path` (emptied first) as the sim goes: its YAML records (montecarlo.LogIteration), a record per iteration with every play, or per best-arm sample with its play (a bag cycle's first rollout), the same bytes as Macondo's on one thread. Closed before `bestmove`. `cannot-log` if the engine can't write files, `log-failed <path>` if it couldn't write |
 | sim | `cycle 0\|1` | 0 | Best-arm runs: each sample a bag cycle (every unseen tile on the opponent's rack once), the elite bot's setting |
 | sim | `leaves 0\|1` | 1 | With two tiles or fewer in the bag, search the endgames rollouts reach |
-| sim | `inferbudget <n>` | | Read the opponent's leave first, with n mini-sims (`useinference`: 200) |
-| sim | `infertime <ms>` | | Stop the read this long after the start, the sim going on from what it measured |
+| sim | `inferbudget <n>` | | Read the opponent's leave first, with n mini-sims (`useinference`: 200; 0: no read) |
+| sim | `infertime <ms>` | | With `inferbudget`, stop the read this long after the start, the sim going on from what it measured; without it, read first for that long (as many mini-sims as fit: see Infer) |
 | sim | `infertau <x>`, `infertaucap <x>`, `inferiterations <n>` | by bag, 0.1, 200 | The read's temperature pinned, its cap (0: none), a mini-sim's iterations (`go infer`'s `tau`, `taucap`, `iterations`) |
 | sim | `summaries 0\|1` | 1 | Keep the summaries `result` queries read |
-| infer | `budget <n>`, `top <n>` | 200, 100 | Mini-sims in all; leaves listed |
+| infer | `budget <n>`, `top <n>` | 200, 100 | Mini-sims in all (with `movetime` and no `budget`: as many as fit in the time; see Infer); leaves listed |
 | infer | `tau <x>`, `taucap <x>` | by bag, 0.1 | The softmax temperature, and its cap |
 | infer | `iterations <n>`, `plays <n>`, `plies <n>`, `rounds <n>` | 200, 10, 2, 6 | A mini-sim's iterations, plays and plies; refinement rounds |
 | infer | `trace 0\|1` | 0 | Each mini-sim's leave and likelihood first |
@@ -235,6 +235,15 @@ and up to six rounds drawn from the posterior refine it (a leave of six
 tiles, after a one-tile play, is read value first). An exchange is read
 from leave values alone, with no mini-sims. `stop` or `movetime` ends a read
 between batches with the posterior from what was measured.
+
+**A read given a time and no budget** (`go infer movetime <ms>`, `go sim
+infertime <ms>`) takes about that long: its first batch of mini-sims (twice
+the threads, at least 8) is timed, its budget set to the mini-sims the rest
+of the time holds, a tenth spared, and the read then goes as a read of that
+budget, its exploration and refinement rounds included; the time stops it
+if it runs over. The timed batch's measurements are not kept. Its reads
+differ from run to run as the machine's speed does; a budget is what
+replays.
 
 The summary line ends with `bits`, how far the read moved from the tile
 counts alone: the posterior's KL divergence from the prior, in bits, as

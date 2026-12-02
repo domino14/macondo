@@ -61,8 +61,15 @@ pub const Error = error{
 } || Allocator.Error;
 
 pub const Options = struct {
-    /// Mini-sims in all (the elite bot's paired budget).
+    /// Mini-sims in all (the elite bot's paired budget); 0, with `time_ms`,
+    /// for as many as fit in that time (budgetFromTime).
     budget: u32 = 200,
+    /// With no budget: the time the read is to take, in ms. The first batch
+    /// of mini-sims is timed, and the budget set to what the rest of the
+    /// time holds (a tenth spared). It needs `io` (its clock); without it,
+    /// the default budget. Stopping the read at the time is the caller's
+    /// (`stop`).
+    time_ms: u64 = 0,
     /// A mini-sim's iteration cap, plays and plies.
     sim_iters: u64 = 200,
     mini_plays: usize = 10,
@@ -951,6 +958,7 @@ const Finder = struct {
             self.enumerated = true;
             return;
         }
+        if (self.budget == 0 and self.opts.time_ms > 0) try self.budgetFromTime();
         const limit: u64 = if (self.opts.max_enumerated > 0) self.opts.max_enumerated else if (self.budget > 0) self.budget else default_max_enumerated;
         if (countMultisets(&self.bag_map, self.alpha, self.free_k) <= limit) return self.inferEnumerated();
         try self.initImputation();
@@ -960,22 +968,46 @@ const Finder = struct {
         var left = self.stage0Budget();
         while (left > 0) {
             const batch = jobs[0..@min(left, batch_size)];
-            for (batch) |*j| {
-                // The tiles played and those known, the rest of the rack
-                // drawn.
-                var dealt: [rack_size]MachineLetter = undefined;
-                @memcpy(dealt[0..self.n_played], self.played[0..self.n_played]);
-                @memcpy(dealt[self.n_played..][0..self.n_known], self.known[0..self.n_known]);
-                var extra: [rack_size]MachineLetter = undefined;
-                const n = self.dealer.setRandomRack(0, dealt[0 .. self.n_played + self.n_known], &extra) catch unreachable;
-                j.* = .{ .game = self.dealer, .leave = self.withKnown(extra[0..n]) };
-            }
+            for (batch) |*j| self.drawPrior(j);
             try self.measureAll(batch);
             for (batch) |*j| try self.recordSample(j.leave.slice(), j.likelihood, 1);
             left -= @intCast(batch.len);
         }
         try self.finalize();
         try self.refineRounds();
+    }
+
+    /// A job of a leave drawn from the prior: the tiles played and those
+    /// known, the rest of the rack drawn.
+    fn drawPrior(self: *Finder, j: *Job) void {
+        var dealt: [rack_size]MachineLetter = undefined;
+        @memcpy(dealt[0..self.n_played], self.played[0..self.n_played]);
+        @memcpy(dealt[self.n_played..][0..self.n_known], self.known[0..self.n_known]);
+        var extra: [rack_size]MachineLetter = undefined;
+        const n = self.dealer.setRandomRack(0, dealt[0 .. self.n_played + self.n_known], &extra) catch unreachable;
+        j.* = .{ .game = self.dealer, .leave = self.withKnown(extra[0..n]) };
+    }
+
+    /// A read with a time and no budget: a batch of mini-sims of leaves
+    /// drawn from the prior, timed, sets the budget to the mini-sims the
+    /// rest of the time holds, a tenth spared. The batch's measurements
+    /// aren't kept (the read's schedule starts after it).
+    fn budgetFromTime(self: *Finder) Error!void {
+        const io = self.io orelse {
+            self.budget = (Options{}).budget;
+            return;
+        };
+        const n = @min(batch_size, @max(2 * self.opts.threads, 8));
+        const jobs = try self.gpa.alloc(Job, n);
+        defer self.gpa.free(jobs);
+        const start = std.Io.Clock.Timestamp.now(io, .awake);
+        for (jobs) |*j| self.drawPrior(j);
+        try self.measureAll(jobs);
+        self.sims -= n;
+        const spent: u64 = @intCast(@max(start.durationTo(std.Io.Clock.Timestamp.now(io, .awake)).raw.toMilliseconds(), 1));
+        const left: f64 = @floatFromInt(self.opts.time_ms -| spent);
+        const per_sim = @as(f64, @floatFromInt(spent)) / @as(f64, @floatFromInt(n));
+        self.budget = @intFromFloat(std.math.clamp(0.9 * left / per_sim, 1, 1_000_000));
     }
 
     /// The leave of the known tiles and `rest`, sorted.

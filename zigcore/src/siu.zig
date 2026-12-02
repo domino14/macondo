@@ -1227,6 +1227,8 @@ pub const Engine = struct {
         var infer_budget: u32 = 0;
         var read_opts: infer_mod.Options = .{};
         var infer_ms: u64 = 0;
+        var budget_given = false;
+        var use_read = false;
         var leaves = true;
         var summarize = true;
         var log_path: ?[]const u8 = null;
@@ -1253,7 +1255,7 @@ pub const Engine = struct {
             } else if (std.mem.eql(u8, key, "threads")) {
                 threads = try params.int(u32, 1, threads_max) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "useinference")) {
-                if (infer_budget == 0) infer_budget = (infer_mod.Options{}).budget;
+                use_read = true;
             } else if (std.mem.eql(u8, key, "only")) {
                 try params.moves(self.gpa, &only);
             } else if (std.mem.eql(u8, key, "also")) {
@@ -1266,6 +1268,7 @@ pub const Engine = struct {
                 cycle = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
             } else if (std.mem.eql(u8, key, "inferbudget")) {
                 infer_budget = try params.int(u32, 1, 1_000_000) orelse return fail(out, "bad-go", key);
+                budget_given = true;
             } else if (std.mem.eql(u8, key, "infertime")) {
                 infer_ms = try params.int(u64, 1, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
             } else if (try readOption(params, key, &read_opts)) |ok| {
@@ -1348,12 +1351,18 @@ pub const Engine = struct {
             if (self.tt.slots.len == 0) try self.tt.reset(self.gpa, @as(u64, self.options.hash_mb) << 20);
             sim.setEndgameLeaves(.{ .tt = &self.tt, .zobrist = &self.zobrist.? });
         }
+        // The read first: `inferbudget` mini-sims (`infertime` a cap on
+        // them); `infertime` alone, as many as fit in that time;
+        // `useinference` alone, the default budget.
+        const timed_read = !budget_given and infer_ms > 0;
+        if (!budget_given and use_read and !timed_read) infer_budget = (infer_mod.Options{}).budget;
         var reading: ?Search.Reading = null;
-        if (infer_budget > 0) {
+        if (infer_budget > 0 or timed_read) {
             const copy = try self.gpa.create(Position);
             copy.* = p.*;
             reading = .{ .pos = copy, .seed = game_seed, .turn = turn, .opts = read_opts, .win_table = win_table };
-            reading.?.opts.budget = infer_budget;
+            reading.?.opts.budget = if (timed_read) 0 else infer_budget;
+            if (timed_read) reading.?.opts.time_ms = infer_ms;
             reading.?.opts.threads = threads;
         }
         errdefer if (reading) |r| self.gpa.destroy(r.pos);
@@ -1652,6 +1661,7 @@ pub const Engine = struct {
         var trace = false;
         var top: usize = default_infer_leaves;
         var time_ms: u64 = 0;
+        var budget_given = false;
         while (params.it.next()) |key| {
             if (std.mem.eql(u8, key, "tau") or std.mem.eql(u8, key, "taucap")) {
                 const v = params.it.next() orelse return fail(out, "bad-go", key);
@@ -1660,6 +1670,7 @@ pub const Engine = struct {
                 if (key.len == 3) opts.tau = x else opts.tau_cap = x;
             } else if (std.mem.eql(u8, key, "budget")) {
                 opts.budget = try params.int(u32, 1, 1_000_000) orelse return fail(out, "bad-go", key);
+                budget_given = true;
             } else if (std.mem.eql(u8, key, "seed")) {
                 seed = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "iterations")) {
@@ -1679,6 +1690,11 @@ pub const Engine = struct {
             } else if (std.mem.eql(u8, key, "threads")) {
                 opts.threads = try params.int(usize, 1, threads_max) orelse return fail(out, "bad-go", key);
             } else if (!try params.ignore(key, out)) return fail(out, "bad-go", key);
+        }
+        // A time and no budget: as many mini-sims as fit in the time.
+        if (!budget_given and time_ms > 0) {
+            opts.budget = 0;
+            opts.time_ms = time_ms;
         }
         const win_table = self.store.winTable(self.options.data_path) catch |err| return self.dataError(err, out);
         // Nothing to read: refused, before the search starts.
@@ -4851,6 +4867,38 @@ test "go infer: the bag is the tiles unseen less the opponent's rack, known or n
         var want: [64]u8 = undefined;
         try testing.expectEqualStrings(try std.fmt.bufPrint(&want, "info string error cannot-infer {s}\n", .{c[1]}), t.out.written());
     }
+}
+
+test "go infer and go sim: a read given a time and no budget" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    const board = "15/14R/2P11E/2FA2HOLING2C/2UN6AI1PO/2IT4DEBT1OM/3I2ADOS3OM/3R1FLAX2NIDI/3EWE1HYENA2T/3DAW3SOYUZ1/4G8O1/1JIVE6SNUB/12UKE/13S1/15";
+    var cmd: [400]u8 = undefined;
+    try t.send(try std.fmt.bufPrint(&cmd, "position cgp {s} AEILNRT/ 285/316 0 -lex NWL20 -lm 12B.JIVE 36", .{board}));
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    // A budget decides however long the time.
+    t.out.clearRetainingCapacity();
+    try t.send("go infer budget 7 iterations 10 movetime 600000");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " sims 7 ") != null);
+    // A time alone: as many as fit in it (here, not the default 200), and
+    // it ends about then.
+    t.out.clearRetainingCapacity();
+    const start = std.Io.Clock.Timestamp.now(testing.io, .awake);
+    try t.send("go infer iterations 10 movetime 1500");
+    t.engine.waitSearch();
+    const ms = start.durationTo(std.Io.Clock.Timestamp.now(testing.io, .awake)).raw.toMilliseconds();
+    const out = t.out.written();
+    const at = std.mem.indexOf(u8, out, " sims ") orelse return error.TestUnexpectedResult;
+    const sims = try std.fmt.parseInt(u32, std.mem.sliceTo(out[at + 6 ..], ' '), 10);
+    try testing.expect(sims > 0 and sims != 200);
+    try testing.expect(ms < 1500 + 1000);
+    // In a sim, `infertime` alone reads first.
+    t.out.clearRetainingCapacity();
+    try t.send("go sim depth 1 candidates 2 iterations 2 infertime 1000 inferiterations 10");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info infer summary ") != null);
 }
 
 test "go infer: a phony's tiles stay known until played" {

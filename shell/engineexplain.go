@@ -65,12 +65,14 @@ func (r engineSimResult) CandidateStats() []montecarlo.CandidateStats {
 	return out
 }
 
+// Iterations is the rollouts of the play the sim ranks first: a best-arm
+// sim gives its plays different numbers, the leaders the most.
 func (r engineSimResult) Iterations() int {
-	plays, s := r.sc.simReport()
-	if s == nil {
+	plays, _ := r.sc.simReport()
+	if len(plays) == 0 {
 		return 0
 	}
-	return simIterations(plays, s.bai)
+	return plays[0].iters
 }
 
 func (r *engineResults) BingoPct(play string, ply int) (float64, error) {
@@ -170,6 +172,8 @@ func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
 			simOptions[k] = v
 		}
 	}
+	// The play compared against, kept (` also <m>`).
+	keep := ""
 	compare, err := sc.comparisonPlay(cmd.options.String("vs"))
 	if err != nil {
 		return nil, err
@@ -179,13 +183,15 @@ func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
 			sc.showMessage(fmt.Sprintf("Comparing against the play you made: %s (use -vs off to skip)",
 				strings.TrimSpace(sc.describe(compare.Move))))
 		}
-		// Simmed whatever it ranks: the sim rolls out every play listed.
+		// Simmed whatever it ranks, and topped up to the leader's rollouts
+		// when the sim stops (kept with -avoid-prune).
 		if !slices.ContainsFunc(sc.curPlayList, func(m2 *move.Move) bool { return m2.Equals(compare.Move, false, true) }) {
 			if err := sc.assignEquity(compare.Move); err != nil {
 				return nil, err
 			}
 			sc.curPlayList = append(sc.curPlayList, compare.Move)
 		}
+		keep = " also " + sc.siuMove(compare.Move)
 	}
 
 	inferring := cmd.options.Bool("infer") || cmd.options.String("infer-time") != ""
@@ -194,7 +200,7 @@ func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
 		// The same plays without the read first: the engine keeps only its
 		// last sim's results, and the explanation is of the sim with it.
 		sc.showMessage("Simulating without a read of the opponent's rack, to see what the read changes...")
-		if err := sc.runEngineSimWait(simOptions, ""); err != nil {
+		if err := sc.runEngineSimWait(simOptions, keep); err != nil {
 			return nil, fmt.Errorf("failed to run simulation: %w", err)
 		}
 		baseline := engineSimResult{sc}.CandidateStats()
@@ -211,7 +217,8 @@ func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
 		}
 		withRead["useinferences"] = []string{"weightedrandomracks"}
 		sc.showMessage(fmt.Sprintf("Reading the opponent's rack from their last play (up to %ds), then simulating...", secs))
-		if err := sc.runEngineSimWait(withRead, fmt.Sprintf(" infertime %d", secs*1000)); err != nil {
+		// The read runs for its time (-infer-time, 20 s by default).
+		if err := sc.runEngineSimWait(withRead, keep+fmt.Sprintf(" infertime %d", secs*1000)); err != nil {
 			return nil, fmt.Errorf("failed to run simulation: %w", err)
 		}
 		summary, err := sc.simReadSummary()
@@ -228,7 +235,7 @@ func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
 		}
 	} else {
 		sc.showMessage("Running simulation for AI explanation...")
-		if err := sc.runEngineSimWait(simOptions, ""); err != nil {
+		if err := sc.runEngineSimWait(simOptions, keep); err != nil {
 			return nil, fmt.Errorf("failed to run simulation: %w", err)
 		}
 	}

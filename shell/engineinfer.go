@@ -112,12 +112,10 @@ func (sc *ShellController) startEngineInfer(options CmdOptions) (*inferRead, err
 	}
 	_, budget := options["budget"]
 	_, timed := options["time"]
-	switch {
-	case !budget && !timed:
+	// Without either, the elite bot's budget; with a time alone, the
+	// engine reads as many mini-sims as fit in it.
+	if !budget && !timed {
 		args += fmt.Sprintf(" budget %d", inferDefaultBudget)
-	case !budget:
-		// The time decides.
-		args += " budget 1000000"
 	}
 	e, err := sc.engine()
 	if err != nil {
