@@ -111,6 +111,25 @@ type Analyzer struct {
 	version     string
 	// engine runs the analysis's searches (SetEngine).
 	engine *siuengine.Engine
+	// restart gives a fresh engine after a turn failed (SetRestart).
+	restart func() (*siuengine.Engine, error)
+	// progress is told of each turn done (SetProgress).
+	progress func(done, total, turn int)
+}
+
+// SetRestart has a turn whose analysis fails tried once more on the engine
+// restart gives (the caller closes the old one); a second failure is
+// recorded in the result's Failed. Without it a failed turn is recorded at
+// once.
+func (a *Analyzer) SetRestart(restart func() (*siuengine.Engine, error)) {
+	a.restart = restart
+}
+
+// SetProgress has AnalyzeGame call progress after each turn it analyzes
+// or fails on: the turns done, the turns to analyze in all, and that
+// turn's event index.
+func (a *Analyzer) SetProgress(progress func(done, total, turn int)) {
+	a.progress = progress
 }
 
 // errNoEngine is an analysis's error when it has no engine to search with.
@@ -339,7 +358,7 @@ func (a *Analyzer) AnalyzeGame(ctx context.Context, history *pb.GameHistory) (*G
 	// Count total analyzable turns for progress reporting
 	totalTurns := 0
 	for _, evt := range history.Events {
-		if a.isAnalyzableEvent(evt) {
+		if a.isAnalyzableEvent(evt) && shouldAnalyzePlayer(int(evt.PlayerIndex)) {
 			totalTurns++
 		}
 	}
@@ -361,12 +380,36 @@ func (a *Analyzer) AnalyzeGame(ctx context.Context, history *pb.GameHistory) (*G
 
 		// Analyze this turn using the shared helper function
 		analysis, err := a.AnalyzeSingleTurn(ctx, history, rules, turnNum)
+		if err != nil && ctx.Err() == nil && a.restart != nil {
+			// Once more, on a fresh engine.
+			log.Warn().Err(err).Int("turn", turnNum).Msg("turn failed; restarting the engine to try it again")
+			var eng *siuengine.Engine
+			if eng, err = a.restart(); err == nil {
+				a.engine = eng
+				analysis, err = a.AnalyzeSingleTurn(ctx, history, rules, turnNum)
+			}
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if err != nil {
 			log.Warn().Err(err).Int("turn", turnNum).Msg("failed to analyze turn")
+			f := &TurnFailure{Turn: turnNum, Err: err}
+			if g, gerr := game.NewFromHistory(history, rules, turnNum); gerr == nil {
+				f.CGP = g.ToCGP(true)
+			}
+			result.Failed = append(result.Failed, f)
+			analyzedCount++
+			if a.progress != nil {
+				a.progress(analyzedCount, totalTurns, turnNum)
+			}
 			continue
 		}
 
 		result.Turns = append(result.Turns, analysis)
+		if a.progress != nil {
+			a.progress(analyzedCount+1, totalTurns, turnNum)
+		}
 
 		// Log progress
 		analyzedCount++

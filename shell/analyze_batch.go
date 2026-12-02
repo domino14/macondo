@@ -347,6 +347,7 @@ func (sc *ShellController) analyzeBatch(cmd *shellcmd) (*Response, error) {
 		return nil, err
 	}
 	analyzer.SetEngine(eng)
+	analyzer.SetRestart(sc.restartEngine)
 	ctx := context.Background()
 
 	// Analyze each game
@@ -490,6 +491,7 @@ func (sc *ShellController) analyzeBatch(cmd *shellcmd) (*Response, error) {
 			continue
 		}
 
+		sc.warnFailedTurns(result)
 		gameResult.Result = result
 		batchResult.AddGameResult(gameResult)
 

@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -205,11 +206,16 @@ type ShellController struct {
 	aiexplainer    *explainer.Service
 
 	// Volunteer mode state
-	volunteerMode   bool
-	volunteerStop   bool // Signal to stop after current job
-	volunteerBusy   bool // True while processing a job
-	volunteerCtx    context.Context
-	volunteerCancel context.CancelFunc
+	// The volunteer loop's state, read and written from its goroutine and
+	// the shell's.
+	volunteerMode atomic.Bool
+	volunteerStop atomic.Bool // stop after the current job
+	volunteerBusy atomic.Bool // a job being analyzed (the engine busy)
+	// volunteerThreads is `volunteer -threads`: the analysis's threads
+	// (0: the engine's, all cores).
+	volunteerThreads int
+	volunteerCtx     context.Context
+	volunteerCancel  context.CancelFunc
 
 	// Local analysis persistence
 	gameSource    string                      // source identifier for the currently loaded game

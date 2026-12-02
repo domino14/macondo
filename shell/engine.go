@@ -15,6 +15,7 @@ import (
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
+	"github.com/domino14/macondo/gameanalysis"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/siuengine"
 )
@@ -111,6 +112,21 @@ func parseEndgameHash(arg string, totalMB int) (int, error) {
 		mb = n
 	}
 	return min(config.FloorPowerOfTwo(mb), 65536), nil
+}
+
+// restartEngine ends the session and starts another (an analysis's turn
+// tried once more after a failure).
+func (sc *ShellController) restartEngine() (*siuengine.Engine, error) {
+	sc.closeEngine()
+	return sc.engine()
+}
+
+// warnFailedTurns says which turns an analysis could not analyze, each
+// with its position, to reproduce it.
+func (sc *ShellController) warnFailedTurns(result *gameanalysis.GameAnalysisResult) {
+	for _, f := range result.Failed {
+		sc.showMessage(fmt.Sprintf("Warning: turn %d was not analyzed: %v", f.Turn+1, f))
+	}
 }
 
 // engineFailed ends a session that failed other than by refusing a

@@ -230,7 +230,8 @@ func (sc *ShellController) solving() bool {
 	return sc.simRunning() ||
 		sc.inferRunning() ||
 		sc.searchRunning() ||
-		sc.botBusy
+		sc.botBusy ||
+		sc.volunteerBusy.Load()
 }
 
 func (sc *ShellController) load(cmd *shellcmd) (*Response, error) {

@@ -2,6 +2,8 @@ volunteer - Donate your computer's processing power to analyze Woogles games
 
 Usage:
     volunteer           Start volunteer mode (begin polling for jobs)
+    volunteer -threads 4  The same, each analysis searching on 4 threads
+                        (by default all your cores)
     volunteer stop      Stop polling after current job completes
 
 Before volunteering:
@@ -13,7 +15,12 @@ While volunteering:
     - Your computer will poll for analysis jobs every 30 seconds
     - When a job is found, Macondo will analyze the game automatically
     - Polling pauses during analysis and resumes when complete
+    - The shell's own searches are refused while a job runs (busy)
     - Avoid running other computationally heavy tasks
+    - If a turn's analysis fails, the engine is restarted and the turn
+      tried again; if it fails again, the game is reported to Woogles as
+      one that can't be analyzed, with the turn's position, rather than
+      handed to another volunteer to fail the same way
 
 To stop:
     - Use `volunteer stop` to finish current job and stop gracefully

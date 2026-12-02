@@ -522,13 +522,22 @@ func init() {
 		})
 	}
 
+	registerSpec(&CommandSpec{
+		Name:  "volunteer",
+		Verbs: []string{"stop"},
+		Options: []Option{
+			{Name: "threads", Type: OptInt,
+				Help: "threads each analysis searches on (default all cores)"},
+		},
+	})
+
 	// Leaf commands — no options, no special args. Registered for
 	// commandNames coverage and future validation completeness.
 	for _, name := range []string{
 		"exit", "help", "new", "load", "unload", "last", "n", "p", "s",
 		"name", "note", "turn", "rack", "add", "challenge", "aiplay",
 		"hastyplay", "selftest", "list", "export", "script",
-		"analyze-turn", "volunteer", "gid", "leave", "cgp", "check",
+		"analyze-turn", "gid", "leave", "cgp", "check",
 		"update", "gamestate", "mleval", "winpct",
 	} {
 		registerSpec(&CommandSpec{Name: name})

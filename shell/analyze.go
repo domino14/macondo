@@ -55,6 +55,7 @@ func (sc *ShellController) analyze(cmd *shellcmd) (*Response, error) {
 		return nil, err
 	}
 	analyzer.SetEngine(eng)
+	analyzer.SetRestart(sc.restartEngine)
 
 	// Show progress message
 	sc.showMessage(fmt.Sprintf("Analyzing game: %s vs %s (%d turns)",
@@ -68,6 +69,7 @@ func (sc *ShellController) analyze(cmd *shellcmd) (*Response, error) {
 	if err != nil {
 		return nil, fmt.Errorf("analysis failed: %w", err)
 	}
+	sc.warnFailedTurns(result)
 
 	// Serialize to protojson (used for both JSON export and DB save)
 	resultProto := result.ToProto()
