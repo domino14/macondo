@@ -24,6 +24,7 @@ const elite = @import("game/elite.zig");
 const sim_mod = @import("montecarlo/sim.zig");
 const classic = @import("montecarlo/classic.zig");
 const infer_mod = @import("rangefinder/infer.zig");
+const carry_mod = @import("rangefinder/carry.zig");
 const wmp_maker = @import("data/wmp_maker.zig");
 const endgame = @import("endgame/endgame.zig");
 const zobrist_mod = @import("endgame/zobrist.zig");
@@ -78,6 +79,9 @@ pub const Engine = struct {
     options: Options,
     store: data.Store,
     position: ?Position = null,
+    /// `position ... earlier <cgp>`: the position right after the
+    /// opponent's play before their last, for two-turn reads (`carry`).
+    earlier: ?Position = null,
     /// Where responses go: from the command loop and from a search running
     /// in the background, one at a time.
     out: *Writer,
@@ -384,19 +388,43 @@ pub const Engine = struct {
         }
     }
 
-    /// `position cgp <CGP> [moves <move> ... [rack.<tiles>]]`. A position
-    /// that fails leaves none.
+    /// `position cgp <CGP> [moves <move> ... [rack.<tiles>]] [earlier
+    /// <CGP>]`. A position that fails leaves none.
     fn setPosition(self: *Engine, args: []const u8, out: *Writer) Error!void {
         self.position = null;
+        self.earlier = null;
         self.dropFinished();
         const trimmed = std.mem.trim(u8, args, " \t\r");
         if (!std.mem.startsWith(u8, trimmed, "cgp ")) return fail(out, "bad-position", "expected position cgp <cgp>");
         var text = trimmed["cgp ".len..];
+        // The earlier position, for two-turn reads: the opponent's play
+        // before their last is its last move.
+        var earlier: ?Position = null;
+        if (std.mem.indexOf(u8, text, " earlier ")) |i| {
+            earlier = try self.parseCgp(text[i + " earlier ".len ..], out) orelse return;
+            if (earlier.?.last_move == null) return fail(out, "bad-position", "earlier-without-last-move");
+            text = text[0..i];
+        }
         var moves: []const u8 = "";
         if (std.mem.indexOf(u8, text, " moves ")) |i| {
             moves = text[i + " moves ".len ..];
             text = text[0..i];
         }
+        var p = try self.parseCgp(text, out) orelse return;
+        var it = std.mem.tokenizeAny(u8, moves, " \t\r");
+        while (it.next()) |m| {
+            self.applyMove(&p, m, it.peek() == null) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.BadMove => return fail(out, "bad-move", m),
+            };
+        }
+        self.position = p;
+        self.earlier = earlier;
+    }
+
+    /// A CGP as the engine's options read it; null (the error written) if
+    /// it is refused.
+    fn parseCgp(self: *Engine, text: []const u8, out: *Writer) Error!?Position {
         var p: Position = undefined;
         // Word maps loaded, skipped or given back are said as they happen.
         self.store.word_map_observer = .{ .ctx = self, .report = reportWordMap };
@@ -409,22 +437,19 @@ pub const Engine = struct {
             .peg_file = if (self.options.peg_file.len > 0) self.options.peg_file else null,
         }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.FileNotFound, error.ReadFailed, error.InvalidData, error.InvalidName => |e| return self.dataError(e, out),
+            error.FileNotFound, error.ReadFailed, error.InvalidData, error.InvalidName => |e| {
+                try self.dataError(e, out);
+                return null;
+            },
             else => |e| {
                 try out.writeAll("info string error bad-position ");
                 try writeKebab(out, @errorName(e));
-                return out.writeAll("\n");
+                try out.writeAll("\n");
+                return null;
             },
         };
         p.full_racks = self.options.full_racks;
-        var it = std.mem.tokenizeAny(u8, moves, " \t\r");
-        while (it.next()) |m| {
-            self.applyMove(&p, m, it.peek() == null) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.BadMove => return fail(out, "bad-move", m),
-            };
-        }
-        self.position = p;
+        return p;
     }
 
     /// `info string wordmap <lexicon> ...`: what the store did about a word
@@ -983,7 +1008,8 @@ pub const Engine = struct {
             } else if (std.mem.eql(u8, key, "seed") or std.mem.eql(u8, key, "candidates") or std.mem.eql(u8, key, "iterations") or
                 std.mem.eql(u8, key, "stopcondition") or std.mem.eql(u8, key, "leaves") or std.mem.eql(u8, key, "cap") or
                 std.mem.eql(u8, key, "bestcap") or std.mem.eql(u8, key, "summaries") or std.mem.eql(u8, key, "infertau") or
-                std.mem.eql(u8, key, "infertaucap") or std.mem.eql(u8, key, "inferiterations"))
+                std.mem.eql(u8, key, "infertaucap") or std.mem.eql(u8, key, "inferiterations") or std.mem.eql(u8, key, "carry") or
+                std.mem.eql(u8, key, "carrybag"))
             {
                 const v = params.it.next() orelse return fail(out, "bad-go", key);
                 try sim_args.print(gpa, " {s} {s}", .{ key, v });
@@ -1229,6 +1255,7 @@ pub const Engine = struct {
         var infer_ms: u64 = 0;
         var budget_given = false;
         var use_read = false;
+        var carry: CarryOptions = .{};
         var leaves = true;
         var summarize = true;
         var log_path: ?[]const u8 = null;
@@ -1273,6 +1300,8 @@ pub const Engine = struct {
                 infer_ms = try params.int(u64, 1, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
             } else if (try readOption(params, key, &read_opts)) |ok| {
                 if (!ok) return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "carry") or std.mem.eql(u8, key, "carrybag")) {
+                _ = carry.parse(key, params) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "leaves")) {
                 leaves = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
             } else if (std.mem.eql(u8, key, "top")) {
@@ -1364,8 +1393,21 @@ pub const Engine = struct {
             reading.?.opts.budget = if (timed_read) 0 else infer_budget;
             if (timed_read) reading.?.opts.time_ms = infer_ms;
             reading.?.opts.threads = threads;
+            // A two-turn read: the earlier position read too (a read given
+            // a time shares it with it, but for one held over).
+            const earlier: ?*const Position = if (self.earlier) |*e| e else null;
+            if (carry.applies(earlier, p)) {
+                const ep = try self.gpa.create(Position);
+                ep.* = earlier.?.*;
+                reading.?.earlier = ep;
+                reading.?.carry_power = carry.power;
+                if (timed_read and !CarryOptions.holds(p)) reading.?.opts.time_ms = @max(infer_ms / 2, 1);
+            }
         }
-        errdefer if (reading) |r| self.gpa.destroy(r.pos);
+        errdefer if (reading) |r| {
+            self.gpa.destroy(r.pos);
+            if (r.earlier) |ep| self.gpa.destroy(ep);
+        };
         const snaps = try self.gpa.alloc(sim_mod.Sim.Snapshot, moves.len);
         errdefer self.gpa.free(snaps);
         // The moves given with `also`, reported whether or not in the top.
@@ -1662,6 +1704,7 @@ pub const Engine = struct {
         var top: usize = default_infer_leaves;
         var time_ms: u64 = 0;
         var budget_given = false;
+        var carry: CarryOptions = .{};
         while (params.it.next()) |key| {
             if (std.mem.eql(u8, key, "tau") or std.mem.eql(u8, key, "taucap")) {
                 const v = params.it.next() orelse return fail(out, "bad-go", key);
@@ -1689,7 +1732,11 @@ pub const Engine = struct {
                 time_ms = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "threads")) {
                 opts.threads = try params.int(usize, 1, threads_max) orelse return fail(out, "bad-go", key);
-            } else if (!try params.ignore(key, out)) return fail(out, "bad-go", key);
+            } else if (carry.parse(key, params)) |ok| {
+                if (!ok) {
+                    if (!try params.ignore(key, out)) return fail(out, "bad-go", key);
+                }
+            } else return fail(out, "bad-go", key);
         }
         // A time and no budget: as many mini-sims as fit in the time.
         if (!budget_given and time_ms > 0) {
@@ -1697,8 +1744,11 @@ pub const Engine = struct {
             opts.time_ms = time_ms;
         }
         const win_table = self.store.winTable(self.options.data_path) catch |err| return self.dataError(err, out);
-        // Nothing to read: refused, before the search starts.
-        infer_mod.check(p) catch |err| {
+        // Nothing to read: refused, before the search starts; but after a
+        // pass or a phony taken back, a two-turn read holds the earlier
+        // read over.
+        const earlier: ?*const Position = if (self.earlier) |*e| e else null;
+        infer_mod.check(p) catch |err| if (!(err == error.MoveNotSupported and carry.applies(earlier, p) and CarryOptions.holds(p))) {
             try out.writeAll("info string error cannot-infer ");
             try writeKebab(out, @errorName(err));
             return out.writeAll("\n");
@@ -1717,13 +1767,21 @@ pub const Engine = struct {
             .top = top,
             .time_ms = time_ms,
             .started = std.Io.Clock.Timestamp.now(self.io, .awake),
+            .earlier = if (carry.applies(earlier, p)) earlier.?.* else null,
+            .carry = carry,
         };
         search.opts.stop = &search.bg.stop;
         self.startSearch(&search.bg, InferSearch.runBg);
     }
 
     fn writeInferSummary(res: *const infer_mod.Result, out: *Writer) Writer.Error!void {
-        try out.print("info infer summary leaves {d} kept {d} tau {d} sims {d} measured {d} enumerated {d} known {d}", .{ res.leaves.len, res.rack_length, res.tau, res.sims, res.measured, @intFromBool(res.enumerated), res.known });
+        return writeInferSummaryAs("summary", res, out);
+    }
+
+    /// `info infer <head> leaves ...`: a read's summary (`summary`, or
+    /// `earlier` for a two-turn read's earlier read).
+    fn writeInferSummaryAs(head: []const u8, res: *const infer_mod.Result, out: *Writer) Writer.Error!void {
+        try out.print("info infer {s} leaves {d} kept {d} tau {d} sims {d} measured {d} enumerated {d} known {d}", .{ head, res.leaves.len, res.rack_length, res.tau, res.sims, res.measured, @intFromBool(res.enumerated), res.known });
         if (res.bits) |b| try out.print(" bits {d}", .{b});
         try out.writeAll("\n");
     }
@@ -1859,27 +1917,34 @@ pub const Engine = struct {
     /// <n>]` and `result leavetiles`, after `go infer` or a sim's read.
     fn inferQuery(self: *Engine, fin: *Background, by_name: bool, by_tile: bool, it: *std.mem.TokenIterator(u8, .any), out: *Writer) Error!void {
         var dist: *const tiles.LetterDistribution = undefined;
-        const res: *const infer_mod.Result = switch (fin.kind) {
-            .infer => blk: {
+        // The read, and its two-turn posterior when it carried.
+        var res: ?*const infer_mod.Result = null;
+        var carried: ?*const Carried = null;
+        switch (fin.kind) {
+            .infer => {
                 const s: *InferSearch = @alignCast(@fieldParentPtr("bg", fin));
                 dist = s.dist;
-                break :blk if (s.result) |*r| r else return fail(out, "no-result", "");
+                if (s.result) |*r| res = r;
+                if (s.carried) |*c| carried = c;
             },
-            .sim => blk: {
+            .sim => {
                 const s: *Search = @alignCast(@fieldParentPtr("bg", fin));
                 dist = s.dist;
                 const r = if (s.reading) |*r| r else return fail(out, "no-result", "");
-                break :blk if (r.result) |*x| x else return fail(out, "no-result", "");
+                if (r.result) |*x| res = x;
+                if (r.carried) |*c| carried = c;
             },
             else => return fail(out, "no-result", ""),
-        };
-        var ranked = try InferRanking.init(self.gpa, res);
+        }
+        if (res == null and carried == null) return fail(out, "no-result", "");
+        const alpha = (res orelse &carried.?.earlier).alpha;
+        var ranked = try InferRanking.of(self.gpa, res, carried);
         defer ranked.deinit(self.gpa);
         if (by_tile) {
             // Each tile's chance of being kept, and how many are expected.
             var present: [tiles.max_alphabet_size]f64 = @splat(0);
             var expected: [tiles.max_alphabet_size]f64 = @splat(0);
-            for (res.leaves, 0..) |*l, i| {
+            for (ranked.leaves, 0..) |*l, i| {
                 const p = ranked.prob(i);
                 var last: ?tiles.MachineLetter = null;
                 for (l.slice()) |t| {
@@ -1888,7 +1953,7 @@ pub const Engine = struct {
                     last = t;
                 }
             }
-            for (present[0..res.alpha], expected[0..res.alpha], 0..) |p, e, t| {
+            for (present[0..alpha], expected[0..alpha], 0..) |p, e, t| {
                 if (p <= 0) continue;
                 try out.print("info infer leavetile {s} prob {d} expected {d}\n", .{ dist.letter(@intCast(t), false), p, e });
             }
@@ -1918,7 +1983,7 @@ pub const Engine = struct {
         var matched: usize = 0;
         var mass: f64 = 0;
         for (ranked.order) |i| {
-            const l = &res.leaves[i];
+            const l = &ranked.leaves[i];
             if (want) |w| if (!containsTiles(l.slice(), w.slice())) continue;
             if (matched < top) try ranked.writeLeave(i, dist, out);
             matched += 1;
@@ -2641,6 +2706,11 @@ const Search = struct {
         opts: infer_mod.Options,
         win_table: *const sim_mod.WinTable,
         result: ?infer_mod.Result = null,
+        /// A two-turn read (`carry`): the earlier position, its power, and
+        /// what it carried.
+        earlier: ?*Position = null,
+        carry_power: f64 = 0,
+        carried: ?Carried = null,
     };
 
     /// How often progress lines are written.
@@ -2663,6 +2733,8 @@ const Search = struct {
         if (s.log) |l| l.destroy(gpa);
         if (s.reading) |*r| {
             if (r.result) |*res| res.deinit(gpa);
+            if (r.carried) |*c| c.deinit(gpa);
+            if (r.earlier) |ep| gpa.destroy(ep);
             gpa.destroy(r.pos);
         }
         gpa.destroy(s.game);
@@ -2707,24 +2779,40 @@ const Search = struct {
         var line: [256]u8 = undefined;
         var opts = r.opts;
         opts.stop = &s.infer_stop;
-        const res = infer_mod.infer(e.gpa, e.io, r.pos, r.seed, r.turn, r.win_table, opts) catch |err| {
-            if (err == error.OutOfMemory) {
+        // After a pass or a phony taken back, a two-turn read holds the
+        // earlier read over.
+        const held = r.earlier != null and CarryOptions.holds(r.pos);
+        if (!held) {
+            const res = infer_mod.infer(e.gpa, e.io, r.pos, r.seed, r.turn, r.win_table, opts) catch |err| {
+                if (err == error.OutOfMemory) {
+                    s.err = err;
+                    return;
+                }
+                const text = std.fmt.bufPrint(&line, "info infer skipped {t}", .{err}) catch return;
+                e.writeLine(text) catch {};
+                return;
+            };
+            r.result = res;
+            var w: Writer = .fixed(&line);
+            if (res.stopped) w.print("info infer status {s}\n", .{if (s.infer_timed_out or s.timed_out) "movetime" else "stopped"}) catch return;
+            Engine.writeInferSummary(&res, &w) catch return;
+            e.writeLine(std.mem.trimEnd(u8, w.buffered(), "\n")) catch {};
+        }
+        if (r.earlier) |ep| {
+            r.carried = carryRead(e.gpa, e.io, ep, r.pos, if (r.result) |*x| x else null, r.seed, r.win_table, opts, r.carry_power) catch |err| {
                 s.err = err;
                 return;
-            }
-            const text = std.fmt.bufPrint(&line, "info infer skipped {t}", .{err}) catch return;
-            e.writeLine(text) catch {};
-            return;
-        };
-        r.result = res;
-        s.sim.setPosterior(res.leaves) catch |err| {
+            };
+            if (r.carried) |*c| {
+                var w: Writer = .fixed(&line);
+                c.write(r.carry_power, &w) catch return;
+                e.writeLine(std.mem.trimEnd(u8, w.buffered(), "\n")) catch {};
+            } else if (held) e.writeLine("info infer skipped NothingToCarry") catch {};
+        }
+        const posterior = if (r.carried) |c| c.leaves else if (r.result) |x| x.leaves else return;
+        s.sim.setPosterior(posterior) catch |err| {
             s.err = err;
-            return;
         };
-        var w: Writer = .fixed(&line);
-        if (res.stopped) w.print("info infer status {s}\n", .{if (s.infer_timed_out or s.timed_out) "movetime" else "stopped"}) catch return;
-        Engine.writeInferSummary(&res, &w) catch return;
-        e.writeLine(std.mem.trimEnd(u8, w.buffered(), "\n")) catch {};
     }
 
     fn run(s: *Search) void {
@@ -2864,11 +2952,17 @@ const InferSearch = struct {
     computed: std.Io.Event = .unset,
     result: ?infer_mod.Result = null,
     err: ?anyerror = null,
+    /// A two-turn read (`carry`): the earlier position, when the read
+    /// carries from it, and what it carried.
+    earlier: ?Position = null,
+    carry: CarryOptions = .{},
+    carried: ?Carried = null,
 
     fn destroyBg(bg: *Background) void {
         const s: *InferSearch = @alignCast(@fieldParentPtr("bg", bg));
         const gpa = s.engine.gpa;
         if (s.result) |*r| r.deinit(gpa);
+        if (s.carried) |*c| c.deinit(gpa);
         gpa.destroy(s);
     }
 
@@ -2895,10 +2989,23 @@ const InferSearch = struct {
 
     fn compute(s: *InferSearch) void {
         defer s.computed.set(s.engine.io);
-        s.result = infer_mod.infer(s.engine.gpa, s.engine.io, &s.pos, s.seed, s.turn, s.win_table, s.opts) catch |err| {
+        const gpa = s.engine.gpa;
+        // After a pass or a phony taken back, only the earlier read.
+        const held = s.earlier != null and CarryOptions.holds(&s.pos);
+        var opts = s.opts;
+        // A read given a time shares it with the earlier read.
+        if (s.earlier != null and !held and opts.budget == 0 and opts.time_ms > 0) opts.time_ms = @max(opts.time_ms / 2, 1);
+        if (!held) s.result = infer_mod.infer(gpa, s.engine.io, &s.pos, s.seed, s.turn, s.win_table, opts) catch |err| {
             s.err = err;
             return;
         };
+        if (s.earlier) |*e| {
+            s.carried = carryRead(gpa, s.engine.io, e, &s.pos, if (s.result) |*r| r else null, s.seed, s.win_table, opts, s.carry.power) catch |err| {
+                s.err = err;
+                return;
+            };
+            if (held and s.carried == null) s.err = error.NothingToCarry;
+        }
     }
 
     fn writeResult(s: *InferSearch) void {
@@ -2912,7 +3019,8 @@ const InferSearch = struct {
     }
 
     fn write(s: *InferSearch, out: *Writer) Writer.Error!void {
-        const res = if (s.result) |*r| r else {
+        const carried: ?*const Carried = if (s.carried) |*c| c else null;
+        const res: ?*const infer_mod.Result = if (s.result) |*r| r else if (carried == null) {
             if (s.err.? == error.Stopped) {
                 try out.print("info infer status {s}\n", .{if (s.timed_out) "movetime" else "stopped"});
             } else {
@@ -2921,50 +3029,144 @@ const InferSearch = struct {
                 try out.writeAll("\n");
             }
             return out.writeAll("bestmove none\n");
-        };
-        if (s.trace) {
-            for (res.draws) |*d| {
-                try out.print("info infer draw round {d} leave ", .{d.round});
-                try writeLetters(d.leave.slice(), s.dist, out);
-                try out.print(" likelihood {d}\n", .{d.likelihood});
+        } else null;
+        if (res) |r| {
+            if (s.trace) {
+                for (r.draws) |*d| {
+                    try out.print("info infer draw round {d} leave ", .{d.round});
+                    try writeLetters(d.leave.slice(), s.dist, out);
+                    try out.print(" likelihood {d}\n", .{d.likelihood});
+                }
             }
-        }
-        // Stopped short: the read from what was measured.
-        if (res.stopped) try out.print("info infer status {s}\n", .{if (s.timed_out) "movetime" else "stopped"});
-        try Engine.writeInferSummary(res, out);
+            // Stopped short: the read from what was measured.
+            if (r.stopped) try out.print("info infer status {s}\n", .{if (s.timed_out) "movetime" else "stopped"});
+            try Engine.writeInferSummary(r, out);
+        } else if (carried.?.earlier.stopped) try out.print("info infer status {s}\n", .{if (s.timed_out) "movetime" else "stopped"});
+        if (carried) |c| try c.write(s.carry.power, out);
         // The most likely first (equal weights in Macondo's order), as many
-        // as `top` asks for.
-        var ranked = InferRanking.init(s.engine.gpa, res) catch return out.writeAll("info string error out-of-memory\nbestmove none\n");
+        // as `top` asks for: the two-turn read's when it carried.
+        var ranked = InferRanking.of(s.engine.gpa, res, carried) catch return out.writeAll("info string error out-of-memory\nbestmove none\n");
         defer ranked.deinit(s.engine.gpa);
         for (ranked.order[0..@min(s.top, ranked.order.len)]) |i| try ranked.writeLeave(i, s.dist, out);
         try out.writeAll("bestmove none\n");
     }
 };
 
+/// `carry <power>` and `carrybag <n>`: two-turn reads, from the position
+/// `position ... earlier` gave (Macondo's MACONDO_CARRY_POWER and
+/// MACONDO_CARRY_MINBAG; autoplay's `carry`).
+const CarryOptions = struct {
+    power: f64 = 0,
+    min_bag: i32 = 0,
+
+    /// Reads `carry` or `carrybag`'s value; false for any other key.
+    fn parse(co: *CarryOptions, key: []const u8, params: *Params) ?bool {
+        if (std.mem.eql(u8, key, "carry")) {
+            co.power = params.float(0, 100) orelse return null;
+        } else if (std.mem.eql(u8, key, "carrybag")) {
+            const v = params.it.next() orelse return null;
+            co.min_bag = std.fmt.parseInt(i32, v, 10) catch return null;
+        } else return false;
+        return true;
+    }
+
+    /// Whether a read at `p` carries from `earlier`: a power, an earlier
+    /// position, and at least `carrybag` tiles in the bag.
+    fn applies(co: CarryOptions, earlier: ?*const Position, p: *const Position) bool {
+        return co.power > 0 and earlier != null and p.tilesInBag() >= co.min_bag;
+    }
+
+    /// Whether the opponent's last move at `p` left the rack they held
+    /// after the earlier play (a pass, or a phony taken back): the earlier
+    /// read is held over.
+    fn holds(p: *const Position) bool {
+        const lm = p.last_move orelse return false;
+        return lm.move.kind == .pass or lm.phony;
+    }
+};
+
+/// A two-turn read: the posterior dealt from and listed, and the earlier
+/// read it came from.
+const Carried = struct {
+    /// This turn's read reweighted by the earlier one (its leaves, in its
+    /// order), or with `held` the earlier read held over (its leaves, with
+    /// the tiles known since).
+    leaves: []infer_mod.Leave,
+    held: bool,
+    earlier: infer_mod.Result,
+
+    fn deinit(c: *Carried, gpa: Allocator) void {
+        gpa.free(c.leaves);
+        c.earlier.deinit(gpa);
+    }
+
+    /// `info infer earlier ...` (the earlier read's summary) and `info
+    /// infer carry power <p> held <0|1> leaves <n>`.
+    fn write(c: *const Carried, power: f64, out: *Writer) Writer.Error!void {
+        try Engine.writeInferSummaryAs("earlier", &c.earlier, out);
+        try out.print("info infer carry power {d} held {d} leaves {d}\n", .{ power, @intFromBool(c.held), c.leaves.len });
+    }
+};
+
+/// Reads `earlier` (the opponent's play before their last) with `opts`,
+/// and reweights `cur`, this turn's read, by it (rangefinder/carry.zig);
+/// with no read this turn because the opponent passed or a phony of
+/// theirs was taken back, holds the earlier read over to the rack they
+/// hold now. Null when there is nothing to carry: the earlier read or
+/// this turn's failed, or no leave of the earlier read fits.
+fn carryRead(gpa: Allocator, io: ?std.Io, earlier: *const Position, p: *const Position, cur: ?*const infer_mod.Result, seed: [32]u8, win_table: *const sim_mod.WinTable, opts: infer_mod.Options, power: f64) Allocator.Error!?Carried {
+    if (cur == null and !CarryOptions.holds(p)) return null;
+    var prev = infer_mod.infer(gpa, io, earlier, seed, positionTurn(earlier), win_table, opts) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return null,
+    };
+    errdefer prev.deinit(gpa);
+    const leaves = if (cur) |c| try carry_mod.carry(gpa, c, &prev, power) else blk: {
+        const unseen = p.unseenRack(0);
+        var known: [movegen.rack_tile_limit]tiles.MachineLetter = undefined;
+        const n_known = p.racks[1].tiles(&known);
+        break :blk try carry_mod.held(gpa, &prev, unseen.counts[0..p.dist.size], @min(movegen.rack_tile_limit, unseen.num_tiles), known[0..n_known], power);
+    };
+    const l = leaves orelse {
+        prev.deinit(gpa);
+        return null;
+    };
+    return .{ .leaves = l, .held = cur == null, .earlier = prev };
+}
+
 /// An inference's leaves, most likely first (equal weights in Macondo's
-/// order), for its leave lines.
+/// order), for its leave lines: a read's, or a two-turn read's posterior
+/// (`leaves`), with `res` the read whose leaves they are, reweighted, or
+/// null for an earlier read held over (its lines say `held`).
 const InferRanking = struct {
-    res: *const infer_mod.Result,
-    /// Indices into res.leaves, most likely first.
+    leaves: []const infer_mod.Leave,
+    res: ?*const infer_mod.Result,
+    /// Indices into leaves, most likely first.
     order: []u32,
     /// Each leave's rank, from 1, by index.
     rank: []u32,
     total: f64,
 
-    fn init(gpa: Allocator, res: *const infer_mod.Result) Allocator.Error!InferRanking {
-        const order = try gpa.alloc(u32, res.leaves.len);
+    fn init(gpa: Allocator, leaves: []const infer_mod.Leave, res: ?*const infer_mod.Result) Allocator.Error!InferRanking {
+        const order = try gpa.alloc(u32, leaves.len);
         errdefer gpa.free(order);
-        const rank = try gpa.alloc(u32, res.leaves.len);
+        const rank = try gpa.alloc(u32, leaves.len);
         for (order, 0..) |*o, i| o.* = @intCast(i);
-        std.mem.sort(u32, order, res.leaves, struct {
-            fn before(leaves: []const infer_mod.Leave, a: u32, b: u32) bool {
-                return leaves[a].weight > leaves[b].weight;
+        std.mem.sort(u32, order, leaves, struct {
+            fn before(ls: []const infer_mod.Leave, a: u32, b: u32) bool {
+                return ls[a].weight > ls[b].weight;
             }
         }.before);
         for (order, 0..) |i, r| rank[i] = @intCast(r + 1);
         var total: f64 = 0;
-        for (res.leaves) |*l| total += l.weight;
-        return .{ .res = res, .order = order, .rank = rank, .total = total };
+        for (leaves) |*l| total += l.weight;
+        return .{ .leaves = leaves, .res = res, .order = order, .rank = rank, .total = total };
+    }
+
+    /// The ranking of a read, or of its carried posterior when it has one.
+    fn of(gpa: Allocator, res: ?*const infer_mod.Result, carried: ?*const Carried) Allocator.Error!InferRanking {
+        if (carried) |c| return init(gpa, c.leaves, if (c.held) null else res);
+        return init(gpa, res.?.leaves, res);
     }
 
     fn deinit(self: *InferRanking, gpa: Allocator) void {
@@ -2973,18 +3175,21 @@ const InferRanking = struct {
     }
 
     fn prob(self: *const InferRanking, i: usize) f64 {
-        return if (self.total > 0) self.res.leaves[i].weight / self.total else 0;
+        return if (self.total > 0) self.leaves[i].weight / self.total else 0;
     }
 
     /// `info infer leave <tiles> prob <p> weight <w> rank <r> prior <x>
     /// likelihood <y>` and where the weight came from: `measured <n>`
     /// (mini-sims of it), `imputed`, `valued` (an exchange's) or `known`.
+    /// An earlier read held over has only `held` after the rank.
     fn writeLeave(self: *const InferRanking, i: usize, dist: *const tiles.LetterDistribution, out: *Writer) Writer.Error!void {
-        const l = &self.res.leaves[i];
-        const in = self.res.info[i];
+        const l = &self.leaves[i];
         try out.writeAll("info infer leave ");
         try writeLetters(l.slice(), dist, out);
-        try out.print(" prob {d} weight {d} rank {d} prior {d} likelihood {d} {t}", .{ self.prob(i), l.weight, self.rank[i], in.prior, in.likelihood, in.source });
+        try out.print(" prob {d} weight {d} rank {d}", .{ self.prob(i), l.weight, self.rank[i] });
+        const res = self.res orelse return out.writeAll(" held\n");
+        const in = res.info[i];
+        try out.print(" prior {d} likelihood {d} {t}", .{ in.prior, in.likelihood, in.source });
         if (in.source == .measured) try out.print(" {d}", .{in.count});
         try out.writeAll("\n");
     }
@@ -2992,12 +3197,21 @@ const InferRanking = struct {
     /// The line for any leave: as listed, or why it isn't (`ruled-out` or
     /// `negligible`, with what was measured, or `impossible`).
     fn writeLookup(self: *const InferRanking, leave: []const tiles.MachineLetter, dist: *const tiles.LetterDistribution, out: *Writer) Writer.Error!void {
-        switch (self.res.lookup(leave)) {
+        const res = self.res orelse {
+            // Held over: listed or not.
+            for (self.leaves, 0..) |*l, i| {
+                if (std.mem.eql(tiles.MachineLetter, l.slice(), leave)) return self.writeLeave(i, dist, out);
+            }
+            try out.writeAll("info infer leave ");
+            try writeLetters(leave, dist, out);
+            return out.writeAll(" unlisted held\n");
+        };
+        switch (res.lookup(leave)) {
             .listed => |i| return self.writeLeave(i, dist, out),
             .dropped => |m| {
                 try out.writeAll("info infer leave ");
                 try writeLetters(leave, dist, out);
-                try out.print(" {s} prior {d} likelihood {d} measured {d}\n", .{ if (m.likelihood > 0) "negligible" else "ruled-out", self.res.prior(leave) orelse 0, m.likelihood, m.count });
+                try out.print(" {s} prior {d} likelihood {d} measured {d}\n", .{ if (m.likelihood > 0) "negligible" else "ruled-out", res.prior(leave) orelse 0, m.likelihood, m.count });
             },
             .negligible => |p| {
                 try out.writeAll("info infer leave ");
@@ -4867,6 +5081,86 @@ test "go infer: the bag is the tiles unseen less the opponent's rack, known or n
         var want: [64]u8 = undefined;
         try testing.expectEqualStrings(try std.fmt.bufPrint(&want, "info string error cannot-infer {s}\n", .{c[1]}), t.out.written());
     }
+}
+
+test "go infer, go sim: two-turn reads from position ... earlier" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // The opponent played 12B.JIVE; we 13E.RATLINE; then they played
+    // H12.C(L)OG, or passed.
+    const x = "15/14R/2P11E/2FA2HOLING2C/2UN6AI1PO/2IT4DEBT1OM/3I2ADOS3OM/3R1FLAX2NIDI/3EWE1HYENA2T/3DAW3SOYUZ1/4G8O1/1JIVE6SNUB/12UKE/13S1/15 AEILNRT/ 285/316 0 -lex NWL20 -lm 12B.JIVE 36";
+    var cmd: [1200]u8 = undefined;
+    try t.send(try std.fmt.bufPrint(&cmd, "position cgp {s}", .{x}));
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    const read = "go infer budget 40 iterations 10 top 1";
+    // The earlier read on its own.
+    t.out.clearRetainingCapacity();
+    try t.send(read);
+    t.engine.waitSearch();
+    const head = "info infer summary ";
+    const at = std.mem.indexOf(u8, t.out.written(), head) orelse return error.TestUnexpectedResult;
+    var alone_buf: [256]u8 = undefined;
+    const alone_line = std.mem.sliceTo(t.out.written()[at + head.len ..], '\n');
+    const alone = alone_buf[0..alone_line.len];
+    @memcpy(alone, alone_line);
+
+    // After their play: the read reweighted by the earlier one, which is
+    // the read above.
+    try t.send(try std.fmt.bufPrint(&cmd, "position cgp {s} moves 13E.RATLINE H12.C(L)OG rack.EELRTTV earlier {s}", .{ x, x }));
+    t.out.clearRetainingCapacity();
+    try t.send(read);
+    t.engine.waitSearch();
+    var plain_buf: [256]u8 = undefined;
+    const plain_at = std.mem.indexOf(u8, t.out.written(), "info infer leave ") orelse return error.TestUnexpectedResult;
+    const plain_line = std.mem.sliceTo(t.out.written()[plain_at..], '\n');
+    const plain = plain_buf[0..plain_line.len];
+    @memcpy(plain, plain_line);
+    t.out.clearRetainingCapacity();
+    try t.send(read ++ " carry 1");
+    t.engine.waitSearch();
+    var out = t.out.written();
+    try testing.expect(std.mem.indexOf(u8, out, "info infer summary ") != null);
+    var want: [300]u8 = undefined;
+    try testing.expect(std.mem.indexOf(u8, out, try std.fmt.bufPrint(&want, "info infer earlier {s}\n", .{alone})) != null);
+    try testing.expect(std.mem.indexOf(u8, out, "info infer carry power 1 held 0 leaves ") != null);
+    const carried_at = std.mem.indexOf(u8, out, "info infer leave ") orelse return error.TestUnexpectedResult;
+    try testing.expect(!std.mem.eql(u8, std.mem.sliceTo(out[carried_at..], '\n'), plain));
+    // The queries answer from it.
+    t.out.clearRetainingCapacity();
+    try t.send("result leavetiles");
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info infer leavetile ") != null);
+    // Too few tiles in the bag for `carrybag`: the read alone.
+    t.out.clearRetainingCapacity();
+    try t.send(read ++ " carry 1 carrybag 50");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info infer carry ") == null);
+
+    // After a pass: nothing to read, but the earlier read held over.
+    try t.send(try std.fmt.bufPrint(&cmd, "position cgp {s} moves 13E.RATLINE pass rack.EELRTTV earlier {s}", .{ x, x }));
+    t.out.clearRetainingCapacity();
+    try t.send(read);
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "cannot-infer move-not-supported") != null);
+    t.out.clearRetainingCapacity();
+    try t.send(read ++ " carry 1");
+    t.engine.waitSearch();
+    out = t.out.written();
+    try testing.expect(std.mem.indexOf(u8, out, "info infer carry power 1 held 1 leaves ") != null);
+    try testing.expect(std.mem.indexOf(u8, out, " held\n") != null);
+    t.out.clearRetainingCapacity();
+    try t.send("result leaves contains A top 1");
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info infer leaves matched ") != null);
+    // A sim deals from it.
+    t.out.clearRetainingCapacity();
+    try t.send("go sim depth 1 candidates 2 iterations 4 inferbudget 40 inferiterations 10 carry 1");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info infer carry power 1 held 1 ") != null);
+
+    // The earlier position must say the play it read.
+    t.out.clearRetainingCapacity();
+    try t.send(try std.fmt.bufPrint(&cmd, "position cgp {s} earlier {s}", .{ x, x[0..std.mem.indexOf(u8, x, " -lm").?] }));
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "earlier-without-last-move") != null);
 }
 
 test "go infer and go sim: a read given a time and no budget" {

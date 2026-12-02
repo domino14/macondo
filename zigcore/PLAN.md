@@ -343,13 +343,15 @@ area, and each `drop` row with it. A release waits for every such row.
       from the same seeds; filter bots choose as Go's filter given the
       same rolls; the new options' games identical to Go's, where Go's
       are seeded.
-- [ ] **14. Engine ports for the shell.** What the shell asks of the
+- [x] **14. Engine ports for the shell.** What the shell asks of the
       engine that it can't do yet:
       - **Two-turn reads**: a read reweighted by the read of the
         opponent's play before (power, least bag), as Macondo's
         `rangefinder.CarryFrom`, also across a withdrawn phony or a pass
         (the opponent holds the same rack; the phony's known tiles are in
-        it).
+        it): `carry <power>` and `carrybag <n>` on `go infer`, `go sim`
+        and `go auto`, the earlier position given with `position ...
+        earlier <cgp>`.
       - **The sim's rollout log**: Go's YAML records written to a file, so
         `montecarlo/stats` and the notebooks read it.
       - **Word map files**: an engine command that writes `.wmp` files

@@ -109,6 +109,13 @@ debug commands the cross-checks use.
   to be tiles they kept (a phony's tiles, less those played since): see
   Infer.
 - Moves are read in any of SIU's forms, and in Macondo's `exch.ABC`.
+- `position cgp <CGP> [moves ...] earlier <CGP>` gives, for two-turn reads
+  (`carry`, see Infer), the position right after the opponent's play
+  before their last, that play its `lm` (else `bad-position
+  earlier-without-last-move`). The client picks it: the opponent's latest
+  tile play or exchange before their last move, their moves between them
+  only passes and phonies taken back. The position itself is as without
+  it.
 - `wordmap make <lexicon>... [dist <name>]` makes each lexicon's word map
   from `lexica/gaddag/<lexicon>.kwg` and writes it to
   `lexica/<lexicon>.wmp` under `DataPath` (byte for byte Macondo's
@@ -152,10 +159,12 @@ own parameters, by mode:
 | sim | `infertime <ms>` | | With `inferbudget`, stop the read this long after the start, the sim going on from what it measured; without it, read first for that long (as many mini-sims as fit: see Infer) |
 | sim | `infertau <x>`, `infertaucap <x>`, `inferiterations <n>` | by bag, 0.1, 200 | The read's temperature pinned, its cap (0: none), a mini-sim's iterations (`go infer`'s `tau`, `taucap`, `iterations`) |
 | sim | `summaries 0\|1` | 1 | Keep the summaries `result` queries read |
+| sim | `carry <power>`, `carrybag <n>` | 0, 0 | A two-turn read (see Infer), with at least n tiles in the bag; the sim deals from it |
 | infer | `budget <n>`, `top <n>` | 200, 100 | Mini-sims in all (with `movetime` and no `budget`: as many as fit in the time; see Infer); leaves listed |
 | infer | `tau <x>`, `taucap <x>` | by bag, 0.1 | The softmax temperature, and its cap |
 | infer | `iterations <n>`, `plays <n>`, `plies <n>`, `rounds <n>` | 200, 10, 2, 6 | A mini-sim's iterations, plays and plies; refinement rounds |
 | infer | `trace 0\|1` | 0 | Each mini-sim's leave and likelihood first |
+| infer | `carry <power>`, `carrybag <n>` | 0, 0 | A two-turn read (below), with at least n tiles in the bag (0 power: none) |
 | endgame | `depth <n>`, `top <n>` | 25, 1 | |
 | endgame | `winout` | | Before searching, play the move that goes out and wins by the most, if any |
 | endgame | `stable <n>` | | Stop once the best move has been the same for n depths in a row |
@@ -262,6 +271,35 @@ info infer leave NORS prob 0.0134 weight 1 rank 1 prior 0.00033 likelihood 0.53 
 `result leave`, `result leaves` and `result leavetiles` look up any leave
 after the read (Results).
 
+**Two-turn reads** (`carry <power>`, given an `earlier` position): the
+opponent's rack this turn was the leave they kept on their play before
+and the tiles they drew to it, so the read of that play informs this one.
+The engine reads the earlier position too (same parameters and seed; a
+read given a time and no budget gives each read half of it, and a cap
+from `movetime` or `infertime` covers both), and weighs each leave of
+this turn's read by the mean, over the ways that leave and the tiles
+played could hold a leave of the earlier read's size, of the earlier
+read's likelihood ratio (its posterior over its prior), raised to
+`power`: 1 takes the earlier read at its word, less tempers it (Macondo's
+rangefinder.CarryFrom and MACONDO_CARRY_POWER; autoplay's `carry`). When
+their last move was a pass or a phony taken back, there is nothing new to
+read: they hold the rack they had after the earlier play, so the earlier
+read is held over to it, each of its leaves weighed by its chance from
+the tiles unseen now and holding a phony's tiles (a read that would be
+refused with `cannot-infer move-not-supported` is made). Nothing is
+carried with fewer than `carrybag` tiles in the bag, when either read
+fails, or when either is an exchange's.
+
+After the read's own summary (none when held over) come `info infer
+earlier ...`, the earlier read's summary, and `info infer carry power <p>
+held <0|1> leaves <n>`; the leave lines are the carried posterior's. A
+carried read's lines keep this turn's prior, likelihood and source, with
+the carried weight; a read held over has the earlier read's leaves, each
+line ending `held` after its rank. `result` queries answer from the
+carried posterior (a leave a held-over read doesn't list is `unlisted
+held`). In a sim the carry's lines follow the read's, `info infer skipped
+NothingToCarry` when there was none to hold over.
+
 Tiles known on the opponent's rack are in their leave for certain: they
 come out of the pool, and the read is over the rest of the leave alone,
 drawn from the tiles left as the tiles played are; every leave holds them
@@ -324,8 +362,8 @@ turn, at most 20000) with the posterior from what it measured, and the
 sim has the rest. `inferbudget <n>` (0: no read), `depth`, `top`, `only`,
 `also`, `threads`, `firstwin` (endgame), and the sim's `seed`,
 `candidates`, `iterations`, `stopcondition`, `cap`, `bestcap`, `leaves`,
-`summaries`, `infertau`, `infertaucap` and `inferiterations` are passed
-on; any other parameter refuses the `go`.
+`summaries`, `infertau`, `infertaucap`, `inferiterations`, `carry` and
+`carrybag` are passed on; any other parameter refuses the `go`.
 
 ## Autoplay
 
