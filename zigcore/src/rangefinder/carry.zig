@@ -166,8 +166,10 @@ fn choose(n: usize, k: usize) f64 {
 /// them), times prev's likelihood ratio, times the chance that the draw
 /// holds the `known` tiles (a phony's, sorted) the leave doesn't. Each leave
 /// returned is prev's with those known tiles added: the sim deals it and
-/// draws the rest of their `rack_tiles`. Weights relative to the heaviest;
-/// the caller owns them. Null when prev is an exchange's or empty, `power`
+/// draws the rest of their `rack_tiles`. Two of prev's leaves can become the
+/// same one (AB from A with a B known, or B with an A): it is returned once,
+/// its weight the sum, the leaves in tile order. Weights relative to the
+/// heaviest; the caller owns them. Null when prev is an exchange's or empty, `power`
 /// isn't positive, or no leave of it can be theirs now.
 pub fn held(gpa: Allocator, prev: *const Result, unseen: []const u8, rack_tiles: usize, known: []const MachineLetter, power: f64) Allocator.Error!?[]Leave {
     if (!(power > 0) or prev.exchange or prev.leaves.len == 0 or unseen.len > max_alpha) return null;
@@ -219,6 +221,24 @@ pub fn held(gpa: Allocator, prev: *const Result, unseen: []const u8, rack_tiles:
         out.deinit(gpa);
         return null;
     }
+    // Each leave once.
+    std.mem.sort(Leave, out.items, {}, struct {
+        fn before(_: void, a: Leave, b: Leave) bool {
+            return std.mem.order(MachineLetter, a.slice(), b.slice()) == .lt;
+        }
+    }.before);
+    var n: usize = 0;
+    for (out.items) |l| {
+        if (n > 0 and std.mem.eql(MachineLetter, out.items[n - 1].slice(), l.slice())) {
+            out.items[n - 1].weight += l.weight;
+        } else {
+            out.items[n] = l;
+            n += 1;
+        }
+    }
+    out.shrinkRetainingCapacity(n);
+    max_w = 0;
+    for (out.items) |l| max_w = @max(max_w, l.weight);
     for (out.items) |*l| l.weight /= max_w;
     return try out.toOwnedSlice(gpa);
 }
@@ -387,6 +407,21 @@ test "held: a phony's tiles are on their rack, the leave's or drawn since" {
     try testing.expectEqualSlices(MachineLetter, &.{A}, out[0].slice());
     try testing.expectEqualSlices(MachineLetter, &.{ A, B }, out[1].slice());
     try testing.expectApproxEqAbs((3.0 / 8.0 * 0.2 / 7.0) / (1.0 / 8.0 * 1.8), out[1].weight, 1e-12);
+}
+
+test "held: two earlier leaves that become the same leave are one" {
+    var pl: [2]Leave = undefined;
+    var pi: [2]infer.LeaveInfo = undefined;
+    const prev = prevRead(&pl, &pi);
+    const unseen = [_]u8{ 0, 1, 3, 4 };
+    // The phony showed an A and a B: kept A, the B was drawn; kept B, the
+    // A. Either way AB, once, its weight the two summed (the only leave, so
+    // 1).
+    const out = (try held(testing.allocator, &prev, &unseen, 2, &.{ A, B }, 1)).?;
+    defer testing.allocator.free(out);
+    try testing.expectEqual(1, out.len);
+    try testing.expectEqualSlices(MachineLetter, &.{ A, B }, out[0].slice());
+    try testing.expectEqual(1.0, out[0].weight);
 }
 
 test "containsChance: draws holding the tiles needed" {
