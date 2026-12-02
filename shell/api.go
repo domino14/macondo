@@ -509,7 +509,9 @@ func (sc *ShellController) generate(cmd *shellcmd) (*Response, error) {
 			return nil, err
 		}
 	}
-	sc.genMoves(numPlays)
+	if err := sc.genMoves(numPlays); err != nil {
+		return nil, err
+	}
 	return msg(sc.displayMoveList(preview)), nil
 }
 
@@ -581,8 +583,11 @@ func (sc *ShellController) selftest(cmd *shellcmd) (*Response, error) {
 		return nil, err
 	}
 	for sc.IsPlaying() {
-		err := sc.commitAIMove()
+		m, err := sc.engineAuto(eliteBotShellTimeout)
 		if err != nil {
+			return nil, err
+		}
+		if err := sc.commitMove(m); err != nil {
 			return nil, err
 		}
 	}
@@ -2144,7 +2149,9 @@ func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
 	// First generate moves if we haven't already
 	if len(sc.curPlayList) == 0 {
 		// Generate 40 moves like the Lua script does
-		_ = sc.genMovesAndDescription(40)
+		if _, err := sc.genMovesAndDescription(40); err != nil {
+			return nil, err
+		}
 	}
 
 	// Parse optional sim parameters
@@ -2497,7 +2504,9 @@ func (sc *ShellController) speedtest(cmd *shellcmd) (*Response, error) {
 	}
 
 	// Generate moves (top 40 for testing)
-	sc.genMoves(40)
+	if err := sc.genMoves(40); err != nil {
+		return nil, err
+	}
 
 	if len(sc.curPlayList) == 0 {
 		return nil, errors.New("no moves generated for test position")

@@ -46,6 +46,7 @@ import (
 	"github.com/domino14/macondo/movegen"
 	"github.com/domino14/macondo/preendgame"
 	"github.com/domino14/macondo/rangefinder"
+	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/macondo/turnplayer"
 	wmppkg "github.com/domino14/macondo/wmp"
 )
@@ -159,7 +160,9 @@ type ShellController struct {
 
 	game *bot.BotTurnPlayer
 
-	simmer        *montecarlo.Simmer
+	simmer *montecarlo.Simmer
+	// eng is the engine session the searches run in (engine.go).
+	eng           *siuengine.Engine
 	simCtx        context.Context
 	simCancel     context.CancelFunc
 	simTicker     *time.Ticker
@@ -358,6 +361,7 @@ func (sc *ShellController) Cleanup() {
 	if sc.simmer != nil {
 		sc.simmer.CleanupTempFile()
 	}
+	sc.closeEngine()
 }
 
 func (sc *ShellController) setExhaustiveLeaveCalculator() error {
@@ -1319,9 +1323,11 @@ func (sc *ShellController) endgameSequenceString(moves []*move.Move, numSearched
 	return sb.String()
 }
 
-func (sc *ShellController) genMovesAndDescription(numPlays int) string {
-	sc.genMoves(numPlays)
-	return sc.displayMoveList(0)
+func (sc *ShellController) genMovesAndDescription(numPlays int) (string, error) {
+	if err := sc.genMoves(numPlays); err != nil {
+		return "", err
+	}
+	return sc.displayMoveList(0), nil
 }
 
 // moveListPreview is how many plays the shell shows of a list it was not
@@ -1352,8 +1358,15 @@ func (sc *ShellController) displayMoveList(limit int, also ...*move.Move) string
 	return s.String()
 }
 
-func (sc *ShellController) genMoves(numPlays int) {
-	sc.curPlayList = sc.game.GenerateMoves(numPlays)
+// genMoves makes the play list the engine's best numPlays by static
+// equity.
+func (sc *ShellController) genMoves(numPlays int) error {
+	moves, err := sc.engineGen(numPlays)
+	if err != nil {
+		return err
+	}
+	sc.curPlayList = moves
+	return nil
 }
 
 func modeFromStr(mode string) (Mode, error) {
@@ -1387,9 +1400,9 @@ func (sc *ShellController) addRack(rack string) error {
 }
 
 func (sc *ShellController) addMoveToList(playerid int, m *move.Move) error {
-	opp := (playerid + 1) % sc.game.NumPlayers()
-	oppRack := sc.game.RackFor(opp)
-	sc.game.AssignEquity([]*move.Move{m}, sc.game.Board(), sc.game.Bag(), oppRack)
+	if err := sc.assignEquity(m); err != nil {
+		return err
+	}
 	sc.curPlayList = append(sc.curPlayList, m)
 	sort.Slice(sc.curPlayList, func(i, j int) bool {
 		return sc.curPlayList[j].Equity() < sc.curPlayList[i].Equity()
@@ -1595,7 +1608,12 @@ func (sc *ShellController) commitHastyMove() error {
 	if sc.solving() {
 		return errMacondoSolving
 	}
-	sc.genMoves(15)
+	if err := sc.genMoves(1); err != nil {
+		return err
+	}
+	if len(sc.curPlayList) == 0 {
+		return errors.New("the engine found no move")
+	}
 	m := sc.curPlayList[0]
 	return sc.commitMove(m)
 }
@@ -1608,21 +1626,24 @@ func (sc *ShellController) commitAIMove() error {
 		return errMacondoSolving
 	}
 
+	if _, err := sc.engine(); err != nil {
+		return err
+	}
+	sc.botBusy = true
 	go func() {
-		log.Info().Msgf("Please wait, thinking for up to %v...", eliteBotShellTimeout)
-		sc.botCtx, sc.botCtxCancel = context.WithTimeout(context.Background(),
-			eliteBotShellTimeout)
-		sc.botBusy = true
 		defer func() {
 			sc.botBusy = false
 		}()
-		m, err := sc.elitebot.BestPlay(sc.botCtx)
+		log.Info().Msgf("Please wait, thinking for up to %v...", eliteBotShellTimeout)
+		m, err := sc.engineAuto(eliteBotShellTimeout)
 		if err != nil {
-			log.Err(err).Msg("error with eliteplay")
+			sc.showError(err)
+			return
 		}
-		sc.commitMove(m)
+		if err := sc.commitMove(m); err != nil {
+			sc.showError(err)
+		}
 	}()
-
 	return nil
 }
 
