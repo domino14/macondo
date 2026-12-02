@@ -50,6 +50,11 @@ func (sc *ShellController) analyze(cmd *shellcmd) (*Response, error) {
 
 	// Create analyzer
 	analyzer := gameanalysis.New(sc.config, cfg, sc.macondoVersion)
+	eng, err := sc.engine()
+	if err != nil {
+		return nil, err
+	}
+	analyzer.SetEngine(eng)
 
 	// Show progress message
 	sc.showMessage(fmt.Sprintf("Analyzing game: %s vs %s (%d turns)",
@@ -298,6 +303,11 @@ func (sc *ShellController) analyzeTurn(cmd *shellcmd) (*Response, error) {
 	// Create analyzer
 	cfg := gameanalysis.DefaultAnalysisConfig()
 	analyzer := gameanalysis.New(sc.config, cfg, sc.macondoVersion)
+	eng, err := sc.engine()
+	if err != nil {
+		return nil, err
+	}
+	analyzer.SetEngine(eng)
 
 	// Analyze just this turn
 	ctx := context.Background()

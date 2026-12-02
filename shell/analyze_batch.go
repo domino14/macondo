@@ -344,6 +344,11 @@ func (sc *ShellController) analyzeBatch(cmd *shellcmd) (*Response, error) {
 
 	// Create analyzer
 	analyzer := gameanalysis.New(sc.config, cfg, sc.macondoVersion)
+	eng, err := sc.engine()
+	if err != nil {
+		return nil, err
+	}
+	analyzer.SetEngine(eng)
 	ctx := context.Background()
 
 	// Analyze each game

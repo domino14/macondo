@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -81,69 +80,10 @@ func (sc *ShellController) stopSearch(kind string) error {
 	return nil
 }
 
-// endgameLine is an `info endgame` line read.
-type endgameLine struct {
-	rank   int
-	depth  int
-	move   string
-	spread int
-	exact  bool
-	moves  []string // the line
-	search int      // how many of them the search looked at
-}
-
-func parseEndgameLine(l string) (endgameLine, bool) {
-	f := strings.Fields(l)
-	if len(f) < 3 || f[0] != "info" || f[1] != "endgame" {
-		return endgameLine{}, false
-	}
-	var el endgameLine
-	for i := 2; i < len(f); i++ {
-		switch f[i] {
-		case "rank":
-			el.rank, _ = strconv.Atoi(f[i+1])
-		case "depth":
-			el.depth, _ = strconv.Atoi(f[i+1])
-		case "move":
-			el.move = f[i+1]
-		case "spread":
-			el.spread, _ = strconv.Atoi(f[i+1])
-		case "exact":
-			el.exact = f[i+1] == "1"
-		case "line":
-			el.search = -1
-			for _, m := range f[i+1:] {
-				if m == "|" {
-					el.search = len(el.moves)
-					continue
-				}
-				el.moves = append(el.moves, m)
-			}
-			if el.search < 0 {
-				el.search = len(el.moves)
-			}
-			return el, el.move != ""
-		}
-	}
-	return el, el.move != ""
-}
-
 // lineMoves are the moves of a line as Go moves, each read on the game as
-// it stands when it is made (a copy).
+// it stands when it is made.
 func (sc *ShellController) lineMoves(line []string) ([]*move.Move, error) {
-	g := sc.game.Game.Copy()
-	var out []*move.Move
-	for _, text := range line {
-		m, err := siuengine.MoveFromSIU(g, text)
-		if err != nil {
-			return out, err
-		}
-		out = append(out, m)
-		if err := g.PlayMove(m, false, 0); err != nil {
-			return out, err
-		}
-	}
-	return out, nil
+	return siuengine.ReplayLine(sc.game.Game, line)
 }
 
 // endgame runs the endgame in the background (for interactive use).
@@ -236,37 +176,21 @@ func (sc *ShellController) endgameOutput(short bool, quick ...bool) (string, err
 	s.mu.Lock()
 	lines := slices.Clone(s.lines)
 	s.mu.Unlock()
-	var best *endgameLine
-	var ranked []endgameLine
-	for _, l := range lines {
-		el, ok := parseEndgameLine(l)
-		if !ok {
-			continue
-		}
-		if el.rank > 0 {
-			ranked = append(ranked, el)
-			continue
-		}
-		e := el
-		best = &e
-	}
-	if len(ranked) > 0 {
-		best = &ranked[0]
-	}
+	best, ranked := siuengine.EndgameResult(lines)
 	if best == nil {
 		return "", errors.New("the endgame search stopped before it found any move; give it more time")
 	}
-	moves, err := sc.lineMoves(best.moves)
+	moves, err := sc.lineMoves(best.Line)
 	if err != nil {
 		return "", err
 	}
 	if short {
 		return sc.nlbString(moves), nil
 	}
-	final := best.spread + sc.game.CurrentSpread()
+	final := best.Spread + sc.game.CurrentSpread()
 	var b strings.Builder
 	if len(quick) > 0 && quick[0] {
-		fmt.Fprintf(&b, "Quick endgame, as the bots play it: %d plies, then greedy play to the end; it looks only for the result.\n", best.depth)
+		fmt.Fprintf(&b, "Quick endgame, as the bots play it: %d plies, then greedy play to the end; it looks only for the result.\n", best.Depth)
 		switch {
 		case final > 0:
 			b.WriteString("It sees a win.\n")
@@ -277,21 +201,21 @@ func (sc *ShellController) endgameOutput(short bool, quick ...bool) (string, err
 		}
 	} else {
 		how := "estimated at the search's depth"
-		if best.exact {
+		if best.Exact {
 			how = "exact"
 		}
-		fmt.Fprintf(&b, "Best sequence has a spread difference (value) of %+d (%s)\n", best.spread, how)
+		fmt.Fprintf(&b, "Best sequence has a spread difference (value) of %+d (%s)\n", best.Spread, how)
 		fmt.Fprintf(&b, "Final spread after seq: %+d\n", final)
 	}
-	b.WriteString(sc.endgameSequenceString(moves, best.search))
+	b.WriteString(sc.endgameSequenceString(moves, best.Searched))
 	if len(ranked) > 1 {
 		b.WriteString("Other variations:\n")
 		for i, r := range ranked[1:] {
-			rm, err := sc.lineMoves(r.moves)
+			rm, err := sc.lineMoves(r.Line)
 			if err != nil {
 				return "", err
 			}
-			fmt.Fprintf(&b, "%d) %+d: %s\n", i+2, r.spread, sc.nlbString(rm))
+			fmt.Fprintf(&b, "%d) %+d: %s\n", i+2, r.Spread, sc.nlbString(rm))
 		}
 	}
 	return b.String(), nil
@@ -392,14 +316,10 @@ func (sc *ShellController) startPeg(cmd *shellcmd) (*engineSearch, int, error) {
 	return s, shown, err
 }
 
-// pegPlay is a pre-endgame play's result.
+// pegPlay is a pre-endgame play's result, with its move.
 type pegPlay struct {
-	text                string
-	m                   *move.Move
-	points              float64
-	wins, draws, losses int
-	spread              int
-	hasSpread, cut      bool
+	siuengine.PegPlay
+	m *move.Move
 }
 
 // pegPlays reads the last pre-endgame's result lines, best first.
@@ -412,36 +332,12 @@ func (sc *ShellController) pegPlays() ([]pegPlay, error) {
 	lines := slices.Clone(s.lines)
 	s.mu.Unlock()
 	var plays []pegPlay
-	for _, l := range lines {
-		f := strings.Fields(l)
-		if len(f) < 5 || f[0] != "info" || f[1] != "peg" || f[2] != "move" {
-			continue
-		}
-		p := pegPlay{text: f[3]}
-		for i := 4; i+1 < len(f); i += 2 {
-			v := f[i+1]
-			switch f[i] {
-			case "points":
-				p.points, _ = strconv.ParseFloat(v, 64)
-			case "win":
-				p.wins, _ = strconv.Atoi(v)
-			case "draw":
-				p.draws, _ = strconv.Atoi(v)
-			case "loss":
-				p.losses, _ = strconv.Atoi(v)
-			case "spread":
-				p.spread, _ = strconv.Atoi(v)
-				p.hasSpread = true
-			case "cut":
-				p.cut = v == "1"
-			}
-		}
-		m, err := sc.moveFromEngine(p.text)
+	for _, p := range siuengine.PegPlays(lines) {
+		m, err := sc.moveFromEngine(p.Move)
 		if err != nil {
 			return nil, err
 		}
-		p.m = m
-		plays = append(plays, p)
+		plays = append(plays, pegPlay{PegPlay: p, m: m})
 	}
 	return plays, nil
 }
@@ -498,8 +394,8 @@ func (sc *ShellController) pegOutput(n int, short bool) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		total := p.wins + p.draws + p.losses
-		return fmt.Sprintf("%-20s%-8.2f%%%-32s", sc.describe(p.m), 100*p.points/float64(max(total, 1)), out), nil
+		total := p.Orderings()
+		return fmt.Sprintf("%-20s%-8.2f%%%-32s", sc.describe(p.m), 100*p.Points/float64(max(total, 1)), out), nil
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Winner: %s\n", plays[0].m.ShortDescription())
@@ -509,16 +405,16 @@ func (sc *ShellController) pegOutput(n int, short bool) (string, error) {
 		if i >= n {
 			break
 		}
-		total := p.wins + p.draws + p.losses
+		total := p.Orderings()
 		pts, wp, spd, mark := "---", "---", "", ""
 		out := ""
-		if p.cut {
+		if p.Cut {
 			mark = "❌"
 		} else {
-			pts = fmt.Sprintf("%.1f", p.points)
-			wp = fmt.Sprintf("%.2f", 100*p.points/float64(max(total, 1)))
-			if p.hasSpread {
-				spd = fmt.Sprintf("%.2f", float64(p.spread)/float64(max(total, 1)))
+			pts = fmt.Sprintf("%.1f", p.Points)
+			wp = fmt.Sprintf("%.2f", 100*p.Points/float64(max(total, 1)))
+			if p.HasSpread {
+				spd = fmt.Sprintf("%.2f", float64(p.Spread)/float64(max(total, 1)))
 			}
 			if out, err = sc.pegOutcomes(p); err != nil {
 				return "", err
@@ -539,7 +435,7 @@ func (sc *ShellController) pegOutcomes(p *pegPlay) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	lines, err := e.Command("result outcomes " + p.text)
+	lines, err := e.Command("result outcomes " + p.Move)
 	if err != nil {
 		return "", sc.engineFailed(err)
 	}

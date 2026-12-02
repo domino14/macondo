@@ -1,0 +1,268 @@
+package siuengine
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/domino14/macondo/game"
+	"github.com/domino14/macondo/move"
+)
+
+// Reading the engine's result lines (SIU's `info` lines for sims, endgames
+// and pre-endgames).
+
+// SimPlay is a play of a sim as the engine reports it: `info sim move <m>
+// score <n> leave <l> wp <x> wpse <x> eq <x> eqse <x> iters <n> [pruned 1]
+// [ply<k>score <x> ply<k>sd <x> ply<k>bingo <x> ...]`.
+type SimPlay struct {
+	Move string
+	// Win % and its standard error, equity and its standard error.
+	WinPct, WinPctSE, Equity, EquitySE float64
+	Iters                              int
+	Pruned                             bool
+	Plies                              []SimPly
+}
+
+// SimPly is what the rollouts made at a ply after the play: the mean and
+// standard deviation of their scores, and the share of bingos (a %).
+type SimPly struct {
+	Score, Stdev, BingoPct float64
+}
+
+// ParseSimPlay reads an `info sim move` line.
+func ParseSimPlay(line string) (SimPlay, bool) {
+	f := strings.Fields(line)
+	if len(f) < 4 || f[0] != "info" || f[1] != "sim" || f[2] != "move" {
+		return SimPlay{}, false
+	}
+	p := SimPlay{Move: f[3]}
+	for i := 4; i+1 < len(f); i += 2 {
+		key, v := f[i], f[i+1]
+		x, _ := strconv.ParseFloat(v, 64)
+		switch key {
+		case "wp":
+			p.WinPct = x
+		case "wpse":
+			p.WinPctSE = x
+		case "eq":
+			p.Equity = x
+		case "eqse":
+			p.EquitySE = x
+		case "iters":
+			p.Iters = int(x)
+		case "pruned":
+			p.Pruned = v == "1"
+		default:
+			var k int
+			var what string
+			if n, _ := fmt.Sscanf(key, "ply%d%s", &k, &what); n == 2 && k >= 1 {
+				for len(p.Plies) < k {
+					p.Plies = append(p.Plies, SimPly{})
+				}
+				switch what {
+				case "score":
+					p.Plies[k-1].Score = x
+				case "sd":
+					p.Plies[k-1].Stdev = x
+				case "bingo":
+					p.Plies[k-1].BingoPct = x
+				}
+			}
+		}
+	}
+	return p, true
+}
+
+// FinalSimPlays are a sim's final report of its plays, best first: the
+// play lines after its status line.
+func FinalSimPlays(lines []string) []SimPlay {
+	var out []SimPlay
+	final := false
+	for _, l := range lines {
+		if strings.HasPrefix(l, "info sim status ") {
+			final, out = true, nil
+			continue
+		}
+		if !final {
+			continue
+		}
+		if p, ok := ParseSimPlay(l); ok {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// EndgameLine is an `info endgame [rank <k>] depth <d> move <m> spread <n>
+// exact <0|1> nodes <n> time <ms> line <m> ... [| <m> ...]` line.
+type EndgameLine struct {
+	Rank   int
+	Depth  int
+	Move   string
+	Spread int
+	Exact  bool
+	// Line is the moves, Searched how many of them the search looked at
+	// (the rest are its estimate of how the game finishes).
+	Line     []string
+	Searched int
+}
+
+// ParseEndgameLine reads an `info endgame` line.
+func ParseEndgameLine(line string) (EndgameLine, bool) {
+	f := strings.Fields(line)
+	if len(f) < 3 || f[0] != "info" || f[1] != "endgame" {
+		return EndgameLine{}, false
+	}
+	var el EndgameLine
+	for i := 2; i < len(f); i++ {
+		if f[i] == "line" {
+			el.Searched = -1
+			for _, m := range f[i+1:] {
+				if m == "|" {
+					el.Searched = len(el.Line)
+					continue
+				}
+				el.Line = append(el.Line, m)
+			}
+			if el.Searched < 0 {
+				el.Searched = len(el.Line)
+			}
+			break
+		}
+		if i+1 >= len(f) {
+			break
+		}
+		switch f[i] {
+		case "rank":
+			el.Rank, _ = strconv.Atoi(f[i+1])
+		case "depth":
+			el.Depth, _ = strconv.Atoi(f[i+1])
+		case "move":
+			el.Move = f[i+1]
+		case "spread":
+			el.Spread, _ = strconv.Atoi(f[i+1])
+		case "exact":
+			el.Exact = f[i+1] == "1"
+		}
+	}
+	return el, el.Move != ""
+}
+
+// EndgameResult is an endgame search's answer: its best line, and the
+// lines ranked (with `top` or `also`), best first.
+func EndgameResult(lines []string) (best *EndgameLine, ranked []EndgameLine) {
+	for _, l := range lines {
+		el, ok := ParseEndgameLine(l)
+		if !ok {
+			continue
+		}
+		if el.Rank > 0 {
+			ranked = append(ranked, el)
+			continue
+		}
+		e := el
+		best = &e
+	}
+	if len(ranked) > 0 {
+		best = &ranked[0]
+	}
+	return best, ranked
+}
+
+// PegPlay is a pre-endgame play's result: `info peg move <m> points <p> win
+// <n> draw <n> loss <n> [spread <n>]`, or `info peg move <m> cut 1`.
+type PegPlay struct {
+	Move                string
+	Points              float64
+	Wins, Draws, Losses int
+	Spread              int
+	HasSpread, Cut      bool
+}
+
+// Orderings are the orderings the play was valued over.
+func (p PegPlay) Orderings() int { return p.Wins + p.Draws + p.Losses }
+
+// PegPlays reads a pre-endgame's result lines, best first.
+func PegPlays(lines []string) []PegPlay {
+	var out []PegPlay
+	for _, l := range lines {
+		f := strings.Fields(l)
+		if len(f) < 5 || f[0] != "info" || f[1] != "peg" || f[2] != "move" {
+			continue
+		}
+		p := PegPlay{Move: f[3]}
+		for i := 4; i+1 < len(f); i += 2 {
+			v := f[i+1]
+			switch f[i] {
+			case "points":
+				p.Points, _ = strconv.ParseFloat(v, 64)
+			case "win":
+				p.Wins, _ = strconv.Atoi(v)
+			case "draw":
+				p.Draws, _ = strconv.Atoi(v)
+			case "loss":
+				p.Losses, _ = strconv.Atoi(v)
+			case "spread":
+				p.Spread, _ = strconv.Atoi(v)
+				p.HasSpread = true
+			case "cut":
+				p.Cut = v == "1"
+			}
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// PegOutcome is an ordering of a pre-endgame's unseen tiles and its
+// result for a play: `info outcome move <m> bag <tiles> <win|draw|loss>
+// count <n>`, the tiles in the order they are drawn.
+type PegOutcome struct {
+	Bag     string
+	Outcome string
+	Count   int
+}
+
+// PegOutcomes reads `result outcomes` lines.
+func PegOutcomes(lines []string) []PegOutcome {
+	var out []PegOutcome
+	for _, l := range lines {
+		f := strings.Fields(l)
+		if len(f) < 9 || f[0] != "info" || f[1] != "outcome" || f[4] != "bag" {
+			continue
+		}
+		n, _ := strconv.Atoi(f[8])
+		out = append(out, PegOutcome{Bag: f[5], Outcome: f[6], Count: n})
+	}
+	return out
+}
+
+// ReplayLine reads a line of moves the engine wrote as moves of g's game,
+// each on the game as it stands when it is made (a copy of g).
+func ReplayLine(g *game.Game, line []string) ([]*move.Move, error) {
+	c := g.Copy()
+	var out []*move.Move
+	for _, text := range line {
+		m, err := MoveFromSIU(c, text)
+		if err != nil {
+			return out, err
+		}
+		out = append(out, m)
+		if err := c.PlayMove(m, false, 0); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// SetRackField writes a CGP with the opponent's rack field set to opp
+// (tiles known to be on their rack).
+func SetRackField(cgp, opp string) (string, error) {
+	f := strings.SplitN(cgp, " ", 3)
+	if len(f) < 3 {
+		return "", fmt.Errorf("siuengine: bad CGP %q", cgp)
+	}
+	ours, _, _ := strings.Cut(f[1], "/")
+	return f[0] + " " + ours + "/" + opp + " " + f[2], nil
+}

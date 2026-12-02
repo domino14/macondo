@@ -223,50 +223,23 @@ func (s *engineSim) flush() {
 	}
 }
 
-// parse reads `info sim move <m> score <n> leave <l> wp <x> wpse <x> eq <x>
-// eqse <x> iters <n> [ply<k>score <x> ply<k>sd <x> ply<k>bingo <x> ...]`.
+// parse reads an `info sim move` line (siuengine.ParseSimPlay).
 func (s *engineSim) parse(sc *ShellController, f []string) *simPlay {
-	p := &simPlay{text: f[3]}
-	m, ok := s.moves[p.text]
+	sp, ok := siuengine.ParseSimPlay(strings.Join(f, " "))
+	if !ok {
+		return nil
+	}
+	m, ok := s.moves[sp.Move]
 	if !ok {
 		var err error
-		if m, err = sc.moveFromEngine(p.text); err != nil {
+		if m, err = sc.moveFromEngine(sp.Move); err != nil {
 			return nil
 		}
-		s.moves[p.text] = m
+		s.moves[sp.Move] = m
 	}
-	p.m = m
-	for i := 4; i+1 < len(f); i += 2 {
-		key, v := f[i], f[i+1]
-		x, _ := strconv.ParseFloat(v, 64)
-		switch key {
-		case "wp":
-			p.wp = x
-		case "wpse":
-			p.wpse = x
-		case "eq":
-			p.eq = x
-		case "eqse":
-			p.eqse = x
-		case "iters":
-			p.iters = int(x)
-		default:
-			var k int
-			var what string
-			if n, _ := fmt.Sscanf(key, "ply%d%s", &k, &what); n == 2 && k >= 1 {
-				for len(p.plies) < k {
-					p.plies = append(p.plies, simPly{})
-				}
-				switch what {
-				case "score":
-					p.plies[k-1].score = x
-				case "sd":
-					p.plies[k-1].sd = x
-				case "bingo":
-					p.plies[k-1].bingo = x
-				}
-			}
-		}
+	p := &simPlay{text: sp.Move, m: m, wp: sp.WinPct, wpse: sp.WinPctSE, eq: sp.Equity, eqse: sp.EquitySE, iters: sp.Iters}
+	for _, pl := range sp.Plies {
+		p.plies = append(p.plies, simPly{score: pl.Score, sd: pl.Stdev, bingo: pl.BingoPct})
 	}
 	return p
 }
@@ -587,12 +560,7 @@ func (sc *ShellController) positionCGPWith(opp string) (string, error) {
 	if _, err := tilemapping.ToMachineLetters(opp, sc.game.Alphabet()); err != nil {
 		return "", fmt.Errorf("opponent's rack %q: %w", opp, err)
 	}
-	f := strings.SplitN(cgp, " ", 3)
-	if len(f) < 3 {
-		return "", errors.New("bad position")
-	}
-	ours, _, _ := strings.Cut(f[1], "/")
-	return f[0] + " " + ours + "/" + opp + " " + f[2], nil
+	return siuengine.SetRackField(cgp, opp)
 }
 
 // engineResults reads the last sim's results from the engine.

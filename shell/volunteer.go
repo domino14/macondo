@@ -285,6 +285,11 @@ func (sc *ShellController) processVolunteerJob(client *worker.WooglesClient, job
 	}
 
 	analyzer := gameanalysis.New(sc.config, analysisConfig, sc.macondoVersion)
+	eng, err := sc.engine()
+	if err != nil {
+		return err
+	}
+	analyzer.SetEngine(eng)
 
 	log.Info().
 		Str("job-id", job.JobID).

@@ -1,6 +1,6 @@
 everything: all
 
-all: macondo_shell macondo_bot bot_shell mlproducer analyzer_worker
+all: macondo_shell macondo_bot bot_shell mlproducer
 
 .PHONY: macondo_zig
 
@@ -32,9 +32,6 @@ bot_shell:
 
 mlproducer:
 	go build -trimpath -o bin/mlproducer cmd/mlproducer/*.go
-
-analyzer_worker:
-	go build -trimpath -ldflags "-X main.GitVersion=$(shell git describe --tags --always)" -o bin/analyzer-worker cmd/analyzer-worker/main.go
 
 inferdiag:
 	go build -trimpath -o bin/inferdiag cmd/inferdiag/main.go
