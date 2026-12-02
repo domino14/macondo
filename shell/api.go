@@ -2,7 +2,6 @@ package shell
 
 import (
 	"bytes"
-	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -32,7 +31,6 @@ import (
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
-	"github.com/domino14/macondo/montecarlo"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/triton"
 	wmppkg "github.com/domino14/macondo/wmp"
@@ -1395,42 +1393,17 @@ func (sc *ShellController) speedtest(cmd *shellcmd) (*Response, error) {
 		return nil, errors.New("no moves generated for test position")
 	}
 
-	// Set up simmer with 5 plies and autostop at 99%
-	params := simParams{
-		threads:           runtime.NumCPU(),
-		plies:             5,
-		stoppingCondition: montecarlo.Stop99,
-	}
-
-	err = sc.setSimmerParams(sc.simmer, params)
-	if err != nil {
-		return nil, fmt.Errorf("failed to prepare simulation: %w", err)
-	}
-
-	// Record start time and node count
-	startTime := time.Now()
-	startNodes := sc.simmer.NodeCount()
-
-	// Create a context with 10-second timeout
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	// Run simulation
-	err = sc.simmer.Simulate(ctx)
-	if err != nil && err != context.DeadlineExceeded && err != context.Canceled {
+	// A 5-ply sim for 5 seconds on every core.
+	if err := sc.runEngineSimWait(CmdOptions{"plies": {"5"}, "maxtime": {"5"}}, ""); err != nil {
 		return nil, fmt.Errorf("simulation failed: %w", err)
 	}
-
-	// Calculate elapsed time and nodes processed
-	elapsed := time.Since(startTime)
-	endNodes := sc.simmer.NodeCount()
-	nodesProcessed := endNodes - startNodes
-
-	// Calculate nodes per second
-	nps := float64(nodesProcessed) / elapsed.Seconds()
-
-	// Clean up
-	sc.simmer.Reset()
+	sc.esim.mu.Lock()
+	nodes, ms := sc.esim.nodes, sc.esim.ms
+	sc.esim.mu.Unlock()
+	if ms <= 0 {
+		return nil, errors.New("the sim ended before its first progress report")
+	}
+	nps := float64(nodes) * 1000 / float64(ms)
 
 	// Report results
 	if nps < 7500 {

@@ -62,6 +62,8 @@ type engineSim struct {
 	// fields, or why there was nothing to read.
 	readSummary map[string]string
 	readSkipped string
+	// The last progress report's time and moves made (nodes).
+	ms, nodes int
 }
 
 // simRunning is whether the engine is simming for the shell.
@@ -192,6 +194,8 @@ func (s *engineSim) read(sc *ShellController, l string) {
 	case len(f) >= 2 && f[0] == "info" && f[1] == "time":
 		// A progress report starts: the one before is whole.
 		s.flush()
+		s.ms, _ = strconv.Atoi(field(f, "time"))
+		s.nodes, _ = strconv.Atoi(field(f, "nodes"))
 	case len(f) >= 4 && f[0] == "info" && f[1] == "sim" && f[2] == "status":
 		s.flush()
 		s.status = f[3]

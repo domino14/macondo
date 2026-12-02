@@ -426,16 +426,8 @@ func init() {
 		Verbs: []string{"open", "next", "prev", "goto", "keep", "unkeep", "kept", "answer", "info", "list"},
 	})
 
-	// speedtest accepts sim-style options.
-	registerSpec(&CommandSpec{
-		Name: "speedtest",
-		Options: []Option{
-			{Name: "plies", Type: OptInt},
-			{Name: "threads", Type: OptInt},
-			{Name: "stop", Type: OptInt, Values: stopValues},
-			{Name: "opprack", Type: OptString},
-		},
-	})
+	// speedtest: a fixed sim, no options.
+	registerSpec(&CommandSpec{Name: "speedtest"})
 
 	// explain accepts sim-style options (plies/stop passed through to simmer).
 	registerSpec(&CommandSpec{
