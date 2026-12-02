@@ -146,14 +146,34 @@ func Normalize(p string) string {
 
 	// Define a regular expression to match groups in parentheses
 
-	// Replace each match with as many dots as there are characters inside the parentheses
+	// Replace each match with a dot for each tile inside the parentheses
 	normalized := throughPlayRe.ReplaceAllStringFunc(trimmed, func(match string) string {
 		// Extract the content inside parentheses using capturing group
 		content := throughPlayRe.FindStringSubmatch(match)[1]
-		return strings.Repeat(".", len(content))
+		return strings.Repeat(".", tileCount(content))
 	})
 
 	return normalized
+}
+
+// tileCount counts the tiles a run of letters holds: one for each character
+// (not each byte: Ę and Ñ take two), and one for a bracketed multi-character
+// tile such as [CH].
+func tileCount(s string) int {
+	n := 0
+	inBracket := false
+	for _, r := range s {
+		switch {
+		case r == '[':
+			inBracket = true
+		case r == ']':
+			inBracket = false
+			n++
+		case !inBracket:
+			n++
+		}
+	}
+	return n
 }
 
 // getHeatColor returns an ANSI escape sequence for a given heat level.

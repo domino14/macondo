@@ -1,0 +1,252 @@
+# This engine's SIU
+
+The engine speaks SIU 0.3, specified in the open-protocols repository
+(`siu/siu.md`, with a conformance harness in `siu/conformance/`; run it with
+`bench/siu_conformance.sh`). This file covers only what is particular to
+this engine: what it declares, its defaults, its own options and
+parameters, how its searches behave beyond what the spec says, and the
+debug commands the cross-checks use.
+
+## Handshake and options
+
+```
+< id name MacondoZig <version>
+< id protocol siu 0.3
+< capability gen sim infer endgame peg auto stream stop seed
+< option name Threads type spin default 1 min 1 max 512
+< option name EndgameHash type spin default 256 min 1 max 65536
+< option name DataPath type string default ./data
+< option name KWGPathPrefix type string default <empty>
+< option name Lexicon type string default NWL23
+< option name LetterDistribution type string default english
+< option name WordMaps type combo default true var true var read var false
+< option name WordMapMaxMB type spin default 0 min 0 max 65536
+< option name WordMapBudgetMB type spin default 0 min 0 max 1048576
+< option name RackTables type combo default auto var auto var true var false
+```
+
+- `KWGPathPrefix` (the engine's own): the folder under `lexica/gaddag/`
+  holding the word graphs and leaves, as Macondo's kwg path prefix lays
+  out a data volume (the bot Lambda's: `2024`).
+- `EndgameHash` sizes the table that endgames, pre-endgames and sims'
+  endgame searches share (at least 2^24 entries).
+- `WordMaps` (the engine's own): the best-play search uses the lexicon's
+  word map (MAGPIE's format) on 15x15 boards: `lexica/<lexicon>.wmp.zst`
+  (zstd, about a sixth of the size), else `lexica/<lexicon>.wmp`. With
+  `true` one is made from the word graph in memory (a second or two) when
+  there is no file; `read` never makes one (it takes several times the
+  map's size in memory); `false` uses none. A word map makes sims about
+  three times faster.
+- `WordMapMaxMB`: a lexicon whose word map is larger is played on its word
+  graph alone (0: any size; a plain file's size is checked before it is
+  read, a compressed one's from its header).
+- `WordMapBudgetMB`: the most word maps kept at once; the least recently
+  used are given back when a position needs room for another (0: no
+  limit).
+- `RackTables` (the engine's own): a rack info table,
+  `lexica/<lexicon>.<leaves>.zrit`, precomputes per full rack what the
+  search works out before looking at the board (MAGPIE's, with exact leave
+  values). `auto` uses one if it is there and matches the word graph and
+  leaves; `true` also makes and saves one (about 20 s on every core and
+  2.3 GB for English); `false` never. Faster, never different.
+- Not offered: `Leaves`, `WinPctTable`, `ChallengeRule`, `Variant`, `Model`.
+
+## Positions and data
+
+- Data files are under `DataPath`, laid out as Macondo's `data/`:
+  `letterdistributions/<name>`, `lexica/gaddag/<lexicon>.kwg` and `.klv2`
+  (`super-<lexicon>.klv2` on the SuperCrosswordGame board),
+  `strategy/<lexicon>/preendgame.json`. A lexicon without leaves of its own
+  uses those of the lexicon it derives from (CSW19: CSW24's), else plays by
+  score.
+- A CGP's `-lm` is checked against the board: the new tiles there, the word
+  whole, the play touching what was on the board before it, the score right
+  when given; otherwise `bad-position bad-last-move`.
+- In `moves`, an exchange leaves the mover's rack unknown; a pass or a
+  phony leaves it as it was.
+- The opponent's known tiles (the CGP's opponent field) are dealt to them in
+  sims, as Macondo's known opponent rack is; with the bag empty the
+  opponent holds whatever is unseen. A read of their last move takes them
+  to be tiles they kept (a phony's tiles, less those played since): see
+  Infer.
+- Moves are read in any of SIU's forms, and in Macondo's `exch.ABC`.
+- **WordSmog** (CGP `var wordsmog` or `wordsmog_super`): any arrangement of
+  a word's tiles is a word. The engine plays it out of the lexicon's alpha
+  DAWG, `lexica/gaddag/<lexicon>.kad`. Every arrangement being a separate
+  play, the move lists (`go gen top`, a sim's candidates, an inference's
+  mini-sims) are pools of the best, as Macondo's: between 20 and 100, a
+  pass always among them; a move given with `only` or `also` is checked on
+  its own. There is no endgame or pre-endgame search
+  (`unsupported-variant wordsmog`): `go auto` sims in every phase, and sims
+  play their endgames out. No word maps or rack tables.
+
+## Searches
+
+Every `go` but `go gen` runs in the background. Defaults and this engine's
+own parameters, by mode:
+
+| Mode | Parameter | Default | Meaning |
+| --- | --- | --- | --- |
+| gen | `top <n>` | 1 | |
+| sim | `candidates <n>`, `depth <n>`, `top <n>` | 15, 2, all | |
+| sim | `cap <n>` | 1000 | Best-arm runs: stop once n rollouts per candidate are spent |
+| sim | `bestcap <n>` | 10000 | Best-arm runs: stop once the leader has n rollouts (0: no limit) |
+| sim | `cycle 0\|1` | 0 | Best-arm runs: each sample a bag cycle (every unseen tile on the opponent's rack once), the elite bot's setting |
+| sim | `leaves 0\|1` | 1 | With two tiles or fewer in the bag, search the endgames rollouts reach |
+| sim | `inferbudget <n>` | | Read the opponent's leave first, with n mini-sims (`useinference`: 200) |
+| sim | `infertime <ms>` | | Stop the read this long after the start, the sim going on from what it measured |
+| sim | `summaries 0\|1` | 1 | Keep the summaries `result` queries read |
+| infer | `budget <n>`, `top <n>` | 200, 100 | Mini-sims in all; leaves listed |
+| infer | `tau <x>`, `taucap <x>` | by bag, 0.1 | The softmax temperature, and its cap |
+| infer | `iterations <n>`, `plays <n>`, `plies <n>`, `rounds <n>` | 200, 10, 2, 6 | A mini-sim's iterations, plays and plies; refinement rounds |
+| infer | `trace 0\|1` | 0 | Each mini-sim's leave and likelihood first |
+| endgame | `depth <n>`, `top <n>` | 25, 1 | |
+| endgame | `winout` | | Before searching, play the move that goes out and wins by the most, if any |
+| endgame | `stable <n>` | | Stop once the best move has been the same for n depths in a row |
+| endgame | `noid`, `noheur`, `nolists`, `alldepths` | | No iterative deepening; no greedy playout at the horizon; no incremental move lists; every depth |
+| endgame | `noforcedpass`, `nosureout`, `noprecisepure` | | Value searches short of the game's end as Macondo does |
+| endgame | `goorder`, `magpieorder`, `goplayout`, `checklists`, `abdada`, `pvsplit`, ... | | For the cross-checks (`endgameFlag` in `src/siu.zig`) |
+| peg | `depth <n>`, `top <n>` | 3, all | Plies of each endgame |
+| peg | `maxtilesleft <n>` | 1 | Only plays leaving at most n tiles in the bag (-1: all) |
+| peg | `nested <n>` | 1 | Levels of our later turns with tiles in the bag that are solved (-1: all) |
+| peg | `notiebreak`, `cutoff`, `skiploss`, `noid` | | No spread tiebreak; stop a play that can't be best; stop at its first loss; no iterative deepening |
+| peg | `avoid <m> ...` | | Plays the cutoffs never stop (Macondo's avoid-prune) |
+| peg | `outcomes` | | Each play's orderings with its line |
+| peg | `eventuality <tiles>` | | Solve one ordering and explain it |
+
+### Sim
+
+- **Seeded as Macondo.** The game is seeded with SHA-256 of `seed`
+  (default 1) and the turn (1 after a last move, else 0), the bag in
+  machine-letter order: on one thread a sim is Macondo's single-threaded
+  sim of the same position and seed, number for number; on several, the
+  same in distribution.
+- **Best-arm runs** (`stopcondition 90|95|98|99|99.9`), as the elite bot's:
+  128 rollouts each, then mostly the leader and its closest challenger,
+  until the leader is told apart, or `bestcap`, `cap`, the game decided,
+  `stop` or `movetime`. No play is dropped. Samples fold in a fixed order,
+  so the result is the same on any number of threads. Bag cycles are off
+  with known opponent tiles or an inference, as in Macondo.
+- **Endgame leaves**: a rollout that empties the bag (two tiles or fewer
+  in it) is scored by a 2-ply result-only search, as Macondo's sims do;
+  only endgames within 60 points, each once a sim, giving up after a
+  million positions (Macondo: 100 ms).
+- **Status reasons**: `threshold`, `cutoff` (decided), `sample-limit`,
+  `best-arm-limit`, `iterations`, `movetime`, `stop`, `decided` (the game
+  was over).
+- **Summaries** for `result` queries cost about 1.5% of a sim's time.
+  Follow-ups are tabled for plies 1 and 2, at most 2048 moves each. Every
+  rollout is counted; on one thread the answers are what Macondo's
+  `montecarlo/stats` reads from its rollout log.
+
+### Infer
+
+Macondo's rangefinder in budget mode, so a seed gives the same read on one
+thread: mini-sims of the position before the move (the opponent's ten best
+plays and the one made, 2 plies, up to 200 iterations, the classic Stop99
+rule) give each leave's likelihood. Every leave is measured if there are no
+more than `budget`; otherwise 40% of the budget measures leaves drawn from
+the prior, a model of how sub-leaves lift the likelihood imputes the rest,
+and up to six rounds drawn from the posterior refine it (a leave of six
+tiles, after a one-tile play, is read value first). An exchange is read
+from leave values alone, with no mini-sims. `stop` or `movetime` ends a read
+between batches with the posterior from what was measured.
+
+Tiles known on the opponent's rack are in their leave for certain: they
+come out of the pool, and the read is over the rest of the leave alone,
+drawn from the tiles left as the tiles played are; every leave holds them
+(`known <n>` on the summary line), and the sim deals from that. The whole
+rack known (`cannot-infer rack-known`) leaves nothing to read, and more
+tiles known than were kept (`known-not-kept`) can't be.
+
+### Endgame
+
+- **Exactness.** A value is exact when no line behind it stopped short of
+  the game's end; the search then stops, reporting the value at the depth
+  asked for. A playout whose first move goes out, and the moves searched
+  before a cutoff, don't count against it.
+- **Forced passes** (MAGPIE's): a player whose only move is a pass, after
+  a scoring turn, passes without the pass taking a ply.
+- **Depths**: one ply at first, then two at a time, ending on the depth
+  asked for (`alldepths`: every depth).
+- **`top` and `also`**: each further best move from a solve of its own
+  that leaves out the moves found (Macondo's `-multiple-vars`), each move
+  given from a solve of it alone (`-also-solve-var`).
+- **`winout`** is for bots that play to win: a move that goes out and wins
+  is a sure win, which a search can only better by spread.
+- Two scoreless turns end the game, as in Macondo's endgame mode.
+
+### Pre-endgame
+
+Macondo's pessimistic model: each play valued over every ordering of the
+unseen tiles, the opponent knowing the bag and trying every reply; at our
+later turns with tiles in the bag, the play chosen across the orderings we
+can't tell apart, each ordering's result the worst among the plays tied for
+best. Orderings that differ only in tiles nobody draws are counted together
+(from MAGPIE). The same results on any number of threads, but for which
+plays the cutoffs stop.
+
+### Auto
+
+The elite bot's turn, by the tiles the player on turn can't see:
+
+- **Seven or fewer: the endgame**, `depth` max(2, unseen + tiles on the
+  rack − 1), with `winout`.
+- **Eight (one in the bag): the pre-endgame**, its endgames 2, 3, 4 or 5
+  plies deep as the spread is 100, 75, 50 or less, with `cutoff`.
+- **More: inference, then a sim** of the 100 best plays by static equity,
+  as deep as the tiles unseen up to 14, else 5 plies: Stop99 best-arm runs
+  (`cap` 1000, `bestcap` 10000, bag cycles), endgame leaves, the read's
+  budget 1000 mini-sims (about 65 ms each on one thread). Nothing to read
+  (no last move, a pass, a bingo) and the sim deals random racks.
+
+Parameters: `movetime` caps the whole turn (default 180000, the bot
+Lambda's limit); the read stops at `infertime` (default: a fifth of the
+turn, at most 20000) with the posterior from what it measured, and the
+sim has the rest. `inferbudget <n>` (0: no read), `depth`, `top`, `only`,
+`also`, `threads`, `firstwin` (endgame), and the sim's `seed`,
+`candidates`, `iterations`, `stopcondition`, `cap`, `bestcap`, `leaves`
+and `summaries` are passed on; any other parameter refuses the `go`.
+
+## Results
+
+`heatmap`, `scores`, `lanes`, `followups` (plies 1 and 2) and `tiles` after
+a sim; `outcomes` and `pegtiles` after a pre-endgame. Kept until the next
+`position`, `go` or `siunewgame`.
+
+## Not yet implemented
+
+The `Model` option and remote evaluation.
+
+## Debug and test commands
+
+Used by the cross-check harness.
+
+| Command | Answer |
+| --- | --- |
+| `gen` | Every move, best first by static equity (`move <m> score <n> equity <x>`), then `genok count <n>` |
+| `gen raw` | The tile plays in the order the generator makes them |
+| `crosssets` | `cs <row> <col> <h\|v> set <hex> score <n> anchor <0\|1> lext <hex> rext <hex>` per square and direction, then `crosssetsok` |
+| `leave <tiles>` | The leave value as stored (a 32-bit float) |
+| `autoplay games <n> seed <s> [pairs] [moves]` | Games between static players, seeded as Macondo's autoplay; `game <i> score <a> <b> turns <t>`, then `autoplayok` |
+| `minisim plies <n> plays <n> iterations <n> seed <s>` | The inference's mini-sim, reported as a sim |
+| `play <m> [rack <tiles>]` | Plays a tile play as a game does, cross-sets brought up to date incrementally; `playok score <n>` |
+| `takeback [rack <tiles>]` | Takes the last move back, as inference does; `takebackok` |
+| `cgp` | The position's first four CGP fields |
+| `load lex <name> [dist <name>]` | Loads data ahead of time |
+
+`setoption name ZobristFile value <path>` takes the endgame's position keys
+from Macondo's Zobrist.Dump, so that searches compare node for node.
+
+## Error codes besides the spec's
+
+`unsupported-variant`, `unknown-option`, `bad-value`, `rack-too-big`, `bad-load`, `bad-name`,
+`bad-tiles`, `no-last-move`, `bad-result`, `data-not-found <path>`,
+`data-read-failed <path>`, `data-invalid <path>`, `line-too-long`, and
+`sim-failed`, `endgame-failed`, `peg-failed`, `infer-failed` when a search
+breaks.
+
+## To decide
+
+- Whether several positions or searches can be held at once.
+- How a WASM engine gets its data files.

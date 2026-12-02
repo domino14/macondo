@@ -1,0 +1,179 @@
+package game
+
+import (
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/domino14/word-golib/tilemapping"
+
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+)
+
+// What the player on turn knows of the game from its record, for a bot's CGP
+// (ToCGP(true)): only what both players saw, never the opponent's racks the
+// record holds.
+
+// eventTiles is the tiles an event placed (a play's or a phony's), blanks as
+// blanks, the tiles it played through left out.
+func (g *Game) eventTiles(evt *pb.GameEvent) []tilemapping.MachineLetter {
+	mls, err := tilemapping.ToMachineLetters(evt.PlayedTiles, g.alph)
+	if err != nil {
+		return nil
+	}
+	out := mls[:0]
+	for _, t := range mls {
+		if t == 0 {
+			// Played through.
+			continue
+		}
+		out = append(out, t.IntrinsicTileIdx())
+	}
+	return out
+}
+
+// knownOppTiles is the tiles the player on turn knows are on the opponent's
+// rack: those of a phony of theirs that was challenged off, less the tiles
+// they have played since. A later phony adds its tiles (they hold at least as
+// many of each letter as either showed); an exchange, whose tiles the player
+// on turn doesn't see, forgets them all.
+func (g *Game) knownOppTiles() []tilemapping.MachineLetter {
+	if g.history == nil {
+		return nil
+	}
+	opp := uint32(otherPlayer(g.onturn))
+	counts := make([]int, tilemapping.MaxAlphabetSize+1)
+	var beforePlay []int
+	for _, evt := range g.history.Events[:g.turnnum] {
+		if evt.PlayerIndex != opp {
+			continue
+		}
+		switch evt.Type {
+		case pb.GameEvent_TILE_PLACEMENT_MOVE:
+			beforePlay = append(beforePlay[:0], counts...)
+			for _, t := range g.eventTiles(evt) {
+				if counts[t] > 0 {
+					counts[t]--
+				}
+			}
+		case pb.GameEvent_PHONY_TILES_RETURNED:
+			// The play came off the board: the rack is as it was before it,
+			// and holds the phony's tiles.
+			if beforePlay != nil {
+				copy(counts, beforePlay)
+			}
+			phony := make([]int, len(counts))
+			for _, t := range g.eventTiles(evt) {
+				phony[t]++
+			}
+			for i, n := range phony {
+				counts[i] = max(counts[i], n)
+			}
+		case pb.GameEvent_EXCHANGE:
+			clear(counts)
+		}
+	}
+	var out []tilemapping.MachineLetter
+	for i, n := range counts {
+		for range n {
+			out = append(out, tilemapping.MachineLetter(i))
+		}
+	}
+	return out
+}
+
+// cgpTile writes a tile as CGP does: a blank as the lowercase letter it
+// stands for, a tile of more than one character in brackets.
+func (g *Game) cgpTile(ml tilemapping.MachineLetter) string {
+	s := ml.UserVisible(g.alph, false)
+	if utf8.RuneCountInString(s) > 1 && !strings.HasPrefix(s, "[") {
+		return "[" + s + "]"
+	}
+	return s
+}
+
+// placementNotation writes a play's or a phony's event as CGP's lm does:
+// its coordinates and its main word, the tiles it played through (read from
+// the board, which holds them) in parentheses.
+func (g *Game) placementNotation(evt *pb.GameEvent) string {
+	mls, err := tilemapping.ToMachineLetters(evt.PlayedTiles, g.alph)
+	if err != nil {
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString(evt.Position)
+	sb.WriteString(".")
+	row, col := int(evt.Row), int(evt.Column)
+	vertical := evt.Direction == pb.GameEvent_VERTICAL
+	open := false
+	for i, ml := range mls {
+		if ml == 0 {
+			if !open {
+				sb.WriteString("(")
+				open = true
+			}
+			r, c := row, col+i
+			if vertical {
+				r, c = row+i, col
+			}
+			sb.WriteString(g.cgpTile(g.board.GetLetter(r, c)))
+			continue
+		}
+		if open {
+			sb.WriteString(")")
+			open = false
+		}
+		sb.WriteString(g.cgpTile(ml))
+	}
+	if open {
+		sb.WriteString(")")
+	}
+	return sb.String()
+}
+
+// lastMoveCGP is the opponent's move that led to the position, in CGP's lm
+// notation with its score (the move's alone, without a challenge bonus), as
+// the player on turn saw it: an exchange by its number of tiles. Empty if the
+// opponent has made no move, or the last event isn't theirs.
+func (g *Game) lastMoveCGP() string {
+	if g.history == nil || g.turnnum == 0 {
+		return ""
+	}
+	opp := uint32(otherPlayer(g.onturn))
+	evts := g.history.Events[:g.turnnum]
+	i := len(evts) - 1
+	// A challenge bonus follows the play it was for.
+	for i >= 0 && evts[i].PlayerIndex == opp && evts[i].Type == pb.GameEvent_CHALLENGE_BONUS {
+		i--
+	}
+	if i < 0 || evts[i].PlayerIndex != opp {
+		return ""
+	}
+	evt := evts[i]
+	switch evt.Type {
+	case pb.GameEvent_TILE_PLACEMENT_MOVE:
+		if n := g.placementNotation(evt); n != "" {
+			return n + " " + strconv.Itoa(int(evt.Score))
+		}
+	case pb.GameEvent_PHONY_TILES_RETURNED:
+		// Its squares are the play's, the event before it.
+		if i > 0 && evts[i-1].PlayerIndex == opp && evts[i-1].Type == pb.GameEvent_TILE_PLACEMENT_MOVE {
+			if n := g.placementNotation(evts[i-1]); n != "" {
+				return "phony." + n + " 0"
+			}
+		}
+	case pb.GameEvent_EXCHANGE:
+		n := int(evt.NumTilesFromRack)
+		if n == 0 {
+			mls, err := tilemapping.ToMachineLetters(evt.Exchanged, g.alph)
+			if err != nil {
+				return ""
+			}
+			n = len(mls)
+		}
+		return "ex." + strconv.Itoa(n) + " 0"
+	case pb.GameEvent_PASS, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS:
+		return "pass 0"
+	}
+	return ""
+}

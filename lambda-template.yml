@@ -33,14 +33,31 @@ Resources:
           MACONDO_KWG_PATH_PREFIX: 2024
           # Keep the lexicon files already on the EFS volume; only fetch missing ones.
           MACONDO_LEXICON_AUTO_UPDATE: "false"
-          # Read the word maps seeded on the volume, never build one. A build
-          # is paid on every cold start and buys nothing here: CSW24's takes
-          # about as long to build as to read (~1.4s), and the KWG move
-          # generator costs neither. Anything over the limit, or with no word
-          # map on the volume, uses the KWG generator.
+          # The Zig engine plays the elite bots' turns (SIMMING_BOT and
+          # SIMMING_INFER_BOT) with go auto; if it fails, the bot plays the
+          # best move by static equity rather than lose the turn. Unset, the
+          # Go bot plays.
+          MACONDO_ZIG_ENGINE: /var/task/macondo-zig
+          # Its endgame table, in MB.
+          MACONDO_ZIG_HASH_MB: "1024"
+          # Word maps (about 3x faster searches): it reads the compressed
+          # lexica/<lexicon>.wmp.zst beside each map and never makes one
+          # (a build takes several times the map's memory). It uses maps up
+          # to MACONDO_WMP_MAX_MB (RD29's 437 MB is, SLV26's 782 MB isn't: that
+          # lexicon plays on its word graph) and keeps MACONDO_ZIG_WMP_BUDGET_MB
+          # of them at most, giving back the least recently used.
+          MACONDO_WMP_MAX_MB: "500"
+          MACONDO_ZIG_WMP_BUDGET_MB: "1500"
+          # Loaded when the Lambda starts (LEX or LEX:distribution), so that a
+          # cold start's first turn in these doesn't wait for its word map
+          # (NWL23's takes about 2.4 s cold, CSW24's about 3 s).
+          MACONDO_ZIG_PRELOAD: "NWL23,CSW24"
+          # The Go handler only reads the position and writes the move; the
+          # engine, its own process, takes most of the memory: its table and
+          # word maps above, and its searches.
+          GOMEMLIMIT: 1000MiB
+          # Nor does the Go fallback (the static best move) build a word map.
           MACONDO_WMP_BUILD_IF_MISSING: "false"
-          MACONDO_WMP_MAX_MB: "250"
-          GOMEMLIMIT: 5500MiB   # lambda uses mebibytes (6000 MiB would be the limit above). Set go mem limit a bit lower.
           # https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html
           # DEBUG: 1
       VpcConfig:

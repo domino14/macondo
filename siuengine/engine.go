@@ -1,0 +1,290 @@
+// Package siuengine drives an engine that speaks SIU (woogles-io/open-protocols,
+// siu/siu.md) as a child process: the Zig engine core (zigcore/), for the bot
+// Lambda. It keeps one session open, sets a position from a CGP, runs a search
+// within a time limit and reads the engine's move as a Go move.
+package siuengine
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Options are the engine options set when it starts. Zero values leave the
+// engine's defaults.
+type Options struct {
+	// DataPath is the data directory, laid out as Macondo's data/.
+	DataPath string
+	// KWGPathPrefix is the folder under lexica/gaddag/ with the word graphs
+	// and leaves (Macondo's kwg path prefix).
+	KWGPathPrefix string
+	Threads       int
+	// HashMB sizes the endgame searches' table.
+	HashMB int
+	// Other options, as name and value, set last in order.
+	Other [][2]string
+}
+
+// StartTimeout bounds the handshake and each option's acknowledgement.
+const StartTimeout = 30 * time.Second
+
+// DefaultStopGrace is how long a search may run past its time limit before
+// it is stopped, and then how long it has to answer the stop.
+const DefaultStopGrace = 15 * time.Second
+
+// ErrEngineGone is returned once the engine process has ended.
+var ErrEngineGone = errors.New("siuengine: the engine is gone")
+
+// Engine is an SIU session with a child engine process.
+type Engine struct {
+	cmd   *exec.Cmd
+	stdin io.WriteCloser
+	lines chan string
+	// Name is the engine's `id name`.
+	Name string
+	// StopGrace: see DefaultStopGrace.
+	StopGrace time.Duration
+}
+
+// Start launches the engine at path, shakes hands and sets the options.
+func Start(path string, opts Options) (*Engine, error) {
+	cmd := exec.Command(path)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	e := &Engine{cmd: cmd, stdin: stdin, lines: make(chan string, 4096), StopGrace: DefaultStopGrace}
+	go func() {
+		sc := bufio.NewScanner(stdout)
+		sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
+		for sc.Scan() {
+			e.lines <- sc.Text()
+		}
+		close(e.lines)
+	}()
+	if err := e.handshake(opts); err != nil {
+		e.Close()
+		return nil, err
+	}
+	return e, nil
+}
+
+func (e *Engine) handshake(opts Options) error {
+	if err := e.send("siu"); err != nil {
+		return err
+	}
+	lines, err := e.readUntil(time.Now().Add(StartTimeout), "siuok")
+	if err != nil {
+		return err
+	}
+	for _, l := range lines {
+		if name, ok := strings.CutPrefix(l, "id name "); ok {
+			e.Name = name
+		}
+	}
+	set := func(name, value string) error {
+		return e.send("setoption name " + name + " value " + value)
+	}
+	if opts.DataPath != "" {
+		if err := set("DataPath", opts.DataPath); err != nil {
+			return err
+		}
+	}
+	if opts.KWGPathPrefix != "" {
+		if err := set("KWGPathPrefix", opts.KWGPathPrefix); err != nil {
+			return err
+		}
+	}
+	if opts.Threads > 0 {
+		if err := set("Threads", strconv.Itoa(opts.Threads)); err != nil {
+			return err
+		}
+	}
+	if opts.HashMB > 0 {
+		if err := set("EndgameHash", strconv.Itoa(opts.HashMB)); err != nil {
+			return err
+		}
+	}
+	for _, o := range opts.Other {
+		if err := set(o[0], o[1]); err != nil {
+			return err
+		}
+	}
+	if err := e.send("isready"); err != nil {
+		return err
+	}
+	// A bad option is answered with an error line before readyok.
+	_, err = e.readUntil(time.Now().Add(StartTimeout), "readyok")
+	return err
+}
+
+func (e *Engine) send(line string) error {
+	if _, err := io.WriteString(e.stdin, line+"\n"); err != nil {
+		return fmt.Errorf("siuengine: %w", err)
+	}
+	return nil
+}
+
+// RefusedError is an engine's error line (`info string error <Msg>`): a
+// command it refused, such as a position whose data files are missing. The
+// engine is fine and the session can go on.
+type RefusedError struct{ Msg string }
+
+func (e *RefusedError) Error() string { return "siuengine: the engine refused: " + e.Msg }
+
+// errTimeout is readUntil's error when the deadline passes.
+var errTimeout = errors.New("siuengine: timed out")
+
+// next is the engine's next line.
+func (e *Engine) next(deadline time.Time) (string, error) {
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+	select {
+	case l, ok := <-e.lines:
+		if !ok {
+			return "", ErrEngineGone
+		}
+		return l, nil
+	case <-timer.C:
+		return "", errTimeout
+	}
+}
+
+// readUntil reads lines up to and including the first whose first token is
+// final. An error line (`info string error ...`) ends it with a
+// RefusedError.
+func (e *Engine) readUntil(deadline time.Time, final string) ([]string, error) {
+	var got []string
+	for {
+		l, err := e.next(deadline)
+		if err != nil {
+			return got, err
+		}
+		got = append(got, l)
+		if first, _, _ := strings.Cut(l, " "); first == final {
+			return got, nil
+		}
+		if msg, ok := strings.CutPrefix(l, "info string error "); ok {
+			return got, &RefusedError{Msg: msg}
+		}
+	}
+}
+
+// sync sends isready and reads up to its readyok, returning the first error
+// line before it (as a RefusedError): the commands sent before it are done.
+func (e *Engine) sync() ([]string, error) {
+	if err := e.send("isready"); err != nil {
+		return nil, err
+	}
+	var got []string
+	var refused error
+	for {
+		l, err := e.next(time.Now().Add(StartTimeout))
+		if err != nil {
+			return got, err
+		}
+		got = append(got, l)
+		if l == "readyok" {
+			return got, refused
+		}
+		if msg, ok := strings.CutPrefix(l, "info string error "); ok && refused == nil {
+			refused = &RefusedError{Msg: msg}
+		}
+	}
+}
+
+// SetPosition sets the position from a CGP, its data loaded (the engine's
+// lines about it returned): before a search, or to load a lexicon ahead of
+// time.
+func (e *Engine) SetPosition(cgp string) ([]string, error) {
+	if err := e.send("position cgp " + cgp); err != nil {
+		return nil, err
+	}
+	return e.sync()
+}
+
+// Search sets the position from a CGP and runs `go <args>`, whose own limit
+// (movetime) should be limit. It returns the best move in SIU's notation and
+// the engine's lines. A search still running e.StopGrace past limit is
+// stopped; one that doesn't answer the stop in that time is an error,
+// after which the engine should be closed (as after any error but a
+// RefusedError).
+func (e *Engine) Search(cgp, args string, limit time.Duration) (string, []string, error) {
+	lines, err := e.SetPosition(cgp)
+	if err != nil {
+		return "", lines, err
+	}
+	// isready right after go: a go refused writes its error before the
+	// readyok, and writes no bestmove; one under way answers it at once.
+	if err := e.send("go " + args); err != nil {
+		return "", lines, err
+	}
+	if err := e.send("isready"); err != nil {
+		return "", lines, err
+	}
+	ready := false
+	var refused error
+	best := ""
+	deadline := time.Now().Add(limit + e.StopGrace)
+	stopped := false
+	for best == "" || !ready {
+		l, err := e.next(deadline)
+		if errors.Is(err, errTimeout) && !stopped {
+			if err := e.send("stop"); err != nil {
+				return "", lines, err
+			}
+			stopped = true
+			deadline = time.Now().Add(e.StopGrace)
+			continue
+		}
+		if err != nil {
+			return "", lines, err
+		}
+		lines = append(lines, l)
+		switch {
+		case l == "readyok":
+			ready = true
+			if refused != nil {
+				return "", lines, refused
+			}
+		case strings.HasPrefix(l, "bestmove "):
+			best = strings.TrimPrefix(l, "bestmove ")
+		case strings.HasPrefix(l, "info string error ") && refused == nil:
+			refused = &RefusedError{Msg: strings.TrimPrefix(l, "info string error ")}
+		}
+	}
+	return best, lines, nil
+}
+
+// Pid is the engine process's id.
+func (e *Engine) Pid() int { return e.cmd.Process.Pid }
+
+// Close ends the session: quit, and the process killed if it hasn't exited
+// within a few seconds.
+func (e *Engine) Close() error {
+	_ = e.send("quit")
+	_ = e.stdin.Close()
+	done := make(chan error, 1)
+	go func() { done <- e.cmd.Wait() }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(5 * time.Second):
+		_ = e.cmd.Process.Kill()
+		return <-done
+	}
+}
