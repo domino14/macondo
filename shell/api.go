@@ -1420,8 +1420,8 @@ func (sc *ShellController) speedtest(cmd *shellcmd) (*Response, error) {
 	nps := float64(nodes) * 1000 / float64(ms)
 
 	// Report results
-	if nps < 7500 {
-		return msg(fmt.Sprintf("Your computer achieved %.0f nodes/sec. This is below the recommended 7500 nps.\n"+
+	if nps < 75000 {
+		return msg(fmt.Sprintf("Your computer achieved %.0f nodes/sec. This is below the recommended 75000 nps.\n"+
 			"Your computer may be too slow for volunteering, or you may want to close other applications.", nps)), nil
 	}
 
