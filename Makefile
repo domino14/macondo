@@ -22,10 +22,10 @@ proto:
 	protoc --go_out=gen --go_opt=paths=source_relative ./api/proto/macondo/macondo.proto
 
 macondo_shell:
-	go build -trimpath -ldflags "-X main.GitVersion=$(shell git describe --tags --always)" -o bin/shell cmd/shell/main.go
+	go build -trimpath -ldflags "-X main.GitVersion=$(shell git describe --tags --always)" -o bin/shell ./cmd/shell
 
 macondo_bot:
-	go build -trimpath -o bin/bot cmd/bot/main.go
+	go build -trimpath -o bin/bot ./cmd/bot
 
 mlproducer:
 	go build -trimpath -o bin/mlproducer cmd/mlproducer/*.go
