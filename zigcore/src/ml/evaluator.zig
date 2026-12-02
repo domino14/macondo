@@ -30,13 +30,35 @@ pub const Batch = struct {
     scalars: []const f32,
 };
 
-/// The model's answers for a batch, n each: `value` is P(win) - P(loss)
-/// after the play; `spread` the predicted change of the spread to the
-/// game's end (tanh-scaled by features.spread_scale), when the model has
-/// it (Evaluator.has_spread).
+/// The net's outputs ("heads"), as the models name them.
+pub const Head = enum {
+    /// P(win) - P(loss) after the play.
+    value,
+    /// The predicted change of the spread to the game's end, tanh-scaled
+    /// by features.spread_scale.
+    spread,
+    /// The chance the opponent bingos on their next turn.
+    opp_bingo_prob,
+    /// The opponent's predicted next score, in points.
+    opp_score,
+};
+
+/// The model's answers for a batch, n each where asked (an empty slice:
+/// not wanted), each head the model has (Evaluator.has).
 pub const Outputs = struct {
     value: []f32,
-    spread: []f32,
+    spread: []f32 = &.{},
+    opp_bingo_prob: []f32 = &.{},
+    opp_score: []f32 = &.{},
+
+    pub fn of(self: Outputs, h: Head) []f32 {
+        return switch (h) {
+            .value => self.value,
+            .spread => self.spread,
+            .opp_bingo_prob => self.opp_bingo_prob,
+            .opp_score => self.opp_score,
+        };
+    }
 };
 
 /// A model ready to evaluate. Safe to call from several threads at once.
@@ -47,11 +69,16 @@ pub const Evaluator = struct {
     /// The model's input sizes, 0 if it doesn't say.
     planes: usize,
     scalars: usize,
-    has_spread: bool,
+    /// The heads the model has (value always).
+    heads: std.EnumSet(Head),
     evalFn: *const fn (ctx: *anyopaque, batch: *const Batch, out: Outputs) Error!void,
 
     pub fn eval(self: *const Evaluator, batch: *const Batch, out: Outputs) Error!void {
         return self.evalFn(self.ctx, batch, out);
+    }
+
+    pub fn has(self: *const Evaluator, h: Head) bool {
+        return self.heads.contains(h);
     }
 
     /// Whether the model reads positions of this layout.

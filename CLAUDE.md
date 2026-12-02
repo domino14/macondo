@@ -58,7 +58,7 @@ Requires: `go install google.golang.org/protobuf/cmd/protoc-gen-go@latest`
 **Equity Calculation (`equity/`)**
 - Multiple equity calculators for different game phases
 - Leave value calculations, opening/endgame/preendgame evaluators
-- Supports neural network models via ONNX and Triton
+- Supports neural network models (run by the engine, or Triton)
 
 **Move Representation (`move/`, `tinymove/`)**
 - `move/` - Full move representation with metadata
@@ -66,11 +66,14 @@ Requires: `go install google.golang.org/protobuf/cmd/protoc-gen-go@latest`
 
 ### Neural Network Integration
 
-The system supports neural network inference through:
-- **ONNX Go** (default): `github.com/owulveryck/onnx-go`
-- **Triton Server** (recommended): NVIDIA's inference server for better performance
+The value nets run in the Zig engine (`mleval`, the ML bot in autoplay):
+- **ONNX Runtime** (default): the engine loads the library at run time
+  (`onnxruntime-lib`) and runs the model's `model.onnx` on the CPU
+- **Triton Server** (recommended): NVIDIA's inference server, which the
+  engine reaches over HTTP (`triton-http-url`)
   - Set `MACONDO_TRITON_USE_TRITON=true` environment variable
   - Models stored in `data/strategy/default/models/`
+- Macondo's own Go code runs a net only on Triton, over gRPC (`triton-url`)
 
 ### Command Line Interfaces
 

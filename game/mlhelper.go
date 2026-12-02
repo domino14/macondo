@@ -15,6 +15,7 @@ import (
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/equity"
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/triton"
 )
@@ -69,27 +70,28 @@ func (g *Game) MLEvaluateMovesWith(client *triton.TritonClient, moves []*move.Mo
 	if len(moves) == 0 {
 		return nil, nil
 	}
-	if g.config.GetBool(config.ConfigTritonUseTriton) {
-		c := client
-		if c == nil {
-			c = g.tritonClient
+	if !g.config.GetBool(config.ConfigTritonUseTriton) {
+		return nil, errNoTriton
+	}
+	c := client
+	if c == nil {
+		c = g.tritonClient
+	}
+	if c != nil {
+		if err := checkMLModelShape(c.ModelName(), c.InputShape, lay, g.letterDistribution.Name); err != nil {
+			return nil, err
 		}
-		if c != nil {
-			if err := checkMLModelShape(c.ModelName(), c.InputShape, lay, g.letterDistribution.Name); err != nil {
-				return nil, err
-			}
+	}
+	if c != nil && c.BoardUint8() {
+		boards, scalars, err := g.mlByteVectorsInto(g.mlBoardBytesBuf[:0], g.mlScalarsBuf[:0], moves, leaveCalc, lastMoves)
+		if err != nil {
+			return nil, err
 		}
-		if c != nil && c.BoardUint8() {
-			boards, scalars, err := g.mlByteVectorsInto(g.mlBoardBytesBuf[:0], g.mlScalarsBuf[:0], moves, leaveCalc, lastMoves)
-			if err != nil {
-				return nil, err
-			}
-			g.mlBoardBytesBuf, g.mlScalarsBuf = boards, scalars
-			return mlInferBatches(len(moves), func(from, to int) (*triton.ModelOutputs, error) {
-				return c.InferUint8(boards[from*lay.PlaneLen:to*lay.PlaneLen],
-					scalars[from*lay.NumScalars:to*lay.NumScalars], to-from)
-			})
-		}
+		g.mlBoardBytesBuf, g.mlScalarsBuf = boards, scalars
+		return mlInferBatches(len(moves), func(from, to int) (*triton.ModelOutputs, error) {
+			return c.InferUint8(boards[from*lay.PlaneLen:to*lay.PlaneLen],
+				scalars[from*lay.NumScalars:to*lay.NumScalars], to-from)
+		})
 	}
 	allPlaneVectors, allScalarVectors, err := g.mlVectorsInto(g.mlPlanesBuf[:0], g.mlScalarsBuf[:0], moves, leaveCalc, lastMoves)
 	if err != nil {
@@ -98,11 +100,13 @@ func (g *Game) MLEvaluateMovesWith(client *triton.TritonClient, moves []*move.Mo
 	// Keep the (possibly grown) buffers for the next request. The vectors
 	// are consumed before this returns: the inference call is synchronous.
 	g.mlPlanesBuf, g.mlScalarsBuf = allPlaneVectors, allScalarVectors
-	if g.config.GetBool(config.ConfigTritonUseTriton) {
-		return g.mlevaluateMovesTriton(client, lay, len(moves), allPlaneVectors, allScalarVectors)
-	}
-	return g.mlevaluateMovesLocal(lay, len(moves), allPlaneVectors, allScalarVectors)
+	return g.mlevaluateMovesTriton(client, lay, len(moves), allPlaneVectors, allScalarVectors)
 }
+
+// errNoTriton: Macondo runs a net itself only on Triton; without it, the
+// nets run in the engine (mleval, the ML bot in autoplay).
+var errNoTriton = errors.New("Macondo runs value nets on Triton only (triton-use-triton); " +
+	"without it they run in the engine")
 
 // MLVectorsForMoves builds the feature vectors the net sees for each
 // candidate move, concatenated: the position right after the move, from
@@ -475,6 +479,55 @@ func MLTurnsSinceLastOppBingo(lastMoves []*move.Move) int {
 			break
 		}
 		n++
+	}
+	return n
+}
+
+// MLTurnsSinceOppBingo is MLTurnsSinceLastOppBingo from the game's record
+// up to the current turn: the opponent's turns back to their last bingo
+// (all of them if they haven't bingoed). A play withdrawn as a phony was a
+// turn, not a bingo.
+func (g *Game) MLTurnsSinceOppBingo() int {
+	onturn := uint32(g.PlayerOnTurn())
+	evts := g.history.Events[:min(g.turnnum, len(g.history.Events))]
+	n := 0
+	withdrawn := false
+	for i := len(evts) - 1; i >= 0; i-- {
+		e := evts[i]
+		if e.PlayerIndex == onturn {
+			continue
+		}
+		switch e.Type {
+		case pb.GameEvent_PHONY_TILES_RETURNED:
+			withdrawn = true
+		case pb.GameEvent_TILE_PLACEMENT_MOVE:
+			if !withdrawn && g.eventTilesPlayed(e) == RackTileLimit {
+				return n
+			}
+			withdrawn = false
+			n++
+		case pb.GameEvent_EXCHANGE, pb.GameEvent_PASS, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS:
+			n++
+		}
+	}
+	return n
+}
+
+// eventTilesPlayed is the number of tiles a play put down (not those it
+// played through).
+func (g *Game) eventTilesPlayed(e *pb.GameEvent) int {
+	if e.IsBingo {
+		return RackTileLimit
+	}
+	mw, err := tilemapping.ToMachineWord(e.PlayedTiles, g.letterDistribution.TileMapping())
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, t := range mw {
+		if t != 0 {
+			n++
+		}
 	}
 	return n
 }

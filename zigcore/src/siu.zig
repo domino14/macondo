@@ -338,7 +338,7 @@ pub const Engine = struct {
         if (name.len == 0) return fail(out, "bad-option", name);
         // A string option that can be empty is cleared by `value <empty>`
         // (UCI's way) or by no value at all; the rest need one.
-        const clearable = for ([_][]const u8{ "kwgpathprefix", "lexicon", "letterdistribution", "leaves", "preendgametable" }) |n| {
+        const clearable = for ([_][]const u8{ "kwgpathprefix", "lexicon", "letterdistribution", "leaves", "preendgametable", "model", "modelversion", "onnxruntimelib", "tritonurl" }) |n| {
             if (std.mem.eql(u8, name, n)) break true;
         } else false;
         if (std.mem.eql(u8, value, "<empty>")) value = "";
@@ -2250,10 +2250,11 @@ pub const Engine = struct {
         return ev;
     }
 
-    /// Debug: `mleval [oppbingo <n>] <move> ...`, the value net's answers
-    /// for moves in the position, evaluated as one batch: `mleval <move>
-    /// value <v> spread <s>` (the outputs' f32 bits in hex; spread 0 if
-    /// the model has none) for each, then `mlevalok`.
+    /// `mleval [oppbingo <n>] <move> ...`, the value net's answers for
+    /// moves in the position, evaluated as one batch: `mleval <move> value
+    /// <v> spread <s> [oppbingoprob <b>] [oppscore <o>]` (the outputs' f32
+    /// bits in hex; spread 0 if the model has none, the others where it
+    /// has them) for each, then `mlevalok`.
     fn printMlEval(self: *Engine, args: []const u8, out: *Writer) Error!void {
         const p = &(self.position orelse return fail(out, "no-position", ""));
         var tokens = std.mem.tokenizeAny(u8, args, " \t\r");
@@ -2279,9 +2280,15 @@ pub const Engine = struct {
         const lay = ml_features.Layout.init(p.dist) catch return fail(out, "bad-mleval", "distribution");
         const ev = try self.valueNet(p, "", out) orelse return;
         const n = moves.items.len;
-        const values = try self.gpa.alloc(f32, 2 * n);
+        const values = try self.gpa.alloc(f32, 4 * n);
         defer self.gpa.free(values);
         @memset(values, 0);
+        const outs: ml_evaluator.Outputs = .{
+            .value = values[0..n],
+            .spread = values[n .. 2 * n],
+            .opp_bingo_prob = values[2 * n .. 3 * n],
+            .opp_score = values[3 * n ..],
+        };
         var batch = ml_features.Batch.init(self.gpa, &lay, ev.board_bytes, n) catch return error.OutOfMemory;
         defer batch.deinit(self.gpa);
         for (moves.items, 0..) |*m, i| {
@@ -2291,12 +2298,15 @@ pub const Engine = struct {
             const leave_value: f64 = if (p.leaves) |klv| klv.leaveValue(mls[0..k]) else 0;
             batch.set(&lay, p, m, leave_value, hist, i) catch return fail(out, "bad-mleval", "board");
         }
-        ev.eval(&batch.view(&lay, n), .{ .value = values[0..n], .spread = values[n..] }) catch |err| {
+        ev.eval(&batch.view(&lay, n), outs) catch |err| {
             try out.print("info string error model-failed {s} {t}\n", .{ self.options.model, err });
             return;
         };
         for (texts.items, 0..) |t, i| {
-            try out.print("mleval {s} value {x:0>8} spread {x:0>8}\n", .{ t, @as(u32, @bitCast(values[i])), @as(u32, @bitCast(values[n + i])) });
+            try out.print("mleval {s} value {x:0>8} spread {x:0>8}", .{ t, @as(u32, @bitCast(outs.value[i])), @as(u32, @bitCast(outs.spread[i])) });
+            if (ev.has(.opp_bingo_prob)) try out.print(" oppbingoprob {x:0>8}", .{@as(u32, @bitCast(outs.opp_bingo_prob[i]))});
+            if (ev.has(.opp_score)) try out.print(" oppscore {x:0>8}", .{@as(u32, @bitCast(outs.opp_score[i]))});
+            try out.writeByte('\n');
         }
         try out.writeAll("mlevalok\n");
     }
@@ -4889,6 +4899,26 @@ test "go turn: the opponent's hidden tiles are on their rack, not in the bag" {
     var lines = t.lines();
     try testing.expectEqualStrings("bestmove 2E.ETOILE", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("bestmove 12G.O(Y)", TestEngine.nextLine(&lines));
+}
+
+test "the value net's string options are cleared with <empty>" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("setoption name TritonUrl value localhost:8000");
+    try t.send("setoption name Model value macondo-tf");
+    try t.send("setoption name ModelVersion value 2");
+    try t.send("setoption name OnnxRuntimeLib value /opt/ort/libonnxruntime.so");
+    try testing.expectEqualStrings("localhost:8000", t.engine.options.triton_url);
+    for ([_][]const u8{ "TritonUrl", "Model", "ModelVersion", "OnnxRuntimeLib" }) |name| {
+        var buf: [64]u8 = undefined;
+        try t.send(try std.fmt.bufPrint(&buf, "setoption name {s} value <empty>", .{name}));
+    }
+    try testing.expectEqualStrings("", t.out.written());
+    try testing.expectEqualStrings("", t.engine.options.triton_url);
+    try testing.expectEqualStrings("", t.engine.options.model);
+    try testing.expectEqualStrings("", t.engine.options.model_version);
+    try testing.expectEqualStrings("", t.engine.options.onnx_library);
 }
 
 test "Leaves and PreEndgameTable: the values positions load, cleared with <empty>" {

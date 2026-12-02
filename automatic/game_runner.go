@@ -320,7 +320,7 @@ func (r *GameRunner) newEnginePlayer(enginePath string, idx int, name, spec stri
 			DataPath:      r.config.GetString(config.ConfigDataPath),
 			KWGPathPrefix: r.config.GetString(config.ConfigKWGPathPrefix),
 			Threads:       1,
-			Other:         engineMLOptions(r.config),
+			Other:         game.EngineMLOptions(r.config),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("starting the engine: %w", err)

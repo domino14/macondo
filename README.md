@@ -163,24 +163,31 @@ Each model folder holds:
 
 # Running the neural network without a GPU
 
-Without Triton (`triton-use-triton` false), macondo runs the same model's
-`model.onnx` on the CPU with [ONNX Runtime](https://github.com/microsoft/onnxruntime).
-Slower than a GPU, but enough for `mleval` and the occasional game.
+Without Triton (`triton-use-triton` false), the engine (`macondo-zig`)
+runs the same model's `model.onnx` on the CPU with
+[ONNX Runtime](https://github.com/microsoft/onnxruntime). Slower than a
+GPU (a turn's 50 candidates take about a second on four cores), but
+enough for `mleval` and the occasional game.
 
-1. Download ONNX Runtime 1.29 for your platform from its
-   [releases page](https://github.com/microsoft/onnxruntime/releases/tag/v1.29.0)
-   (e.g. `onnxruntime-linux-x64-1.29.0.tgz`) and unpack it anywhere. On
-   macOS, `brew install onnxruntime` also works if it is 1.29.
+1. Get ONNX Runtime 1.16 or later for your platform: the archive from its
+   [releases page](https://github.com/microsoft/onnxruntime/releases)
+   (e.g. `onnxruntime-linux-x64-<version>.tgz`), unpacked anywhere;
+   `pip install onnxruntime` (the library is
+   `onnxruntime/capi/libonnxruntime.so.*` in the package); or on macOS
+   `brew install onnxruntime`.
 2. Point macondo at the library, in the config or the environment:
-   `onnxruntime-lib: /path/to/onnxruntime-linux-x64-1.29.0/lib/libonnxruntime.so`
-   (`MACONDO_ONNXRUNTIME_LIB`). Optional: `onnx-threads` (`MACONDO_ONNX_THREADS`),
+   `onnxruntime-lib: /path/to/lib/libonnxruntime.so`
+   (`MACONDO_ONNXRUNTIME_LIB`); without it the engine looks on the
+   system's library search path, which leaves out Homebrew's
+   `/opt/homebrew/lib`. Optional: `onnx-threads` (`MACONDO_ONNX_THREADS`),
    threads per evaluation; ONNX Runtime picks one per core by default.
-3. Pick the model as above (`triton-model-name`); macondo loads
-   `data/strategy/default/models/<name>/<version, default 1>/model.onnx`,
-   downloading it the first time (see [Getting the models](#getting-the-models)).
+3. Pick the model as above (`triton-model-name`); macondo makes
+   `data/strategy/default/models/<name>/<version, default 1>/model.onnx`
+   available, downloading it the first time (see
+   [Getting the models](#getting-the-models)), and the engine loads it.
 
-This needs a cgo build (the default when building from source on the
-target machine).
+The engine needs a build linked against the system's C library to load
+ONNX Runtime: native builds on Linux are, the static Linux builds are not.
 
 # Acknowledgments
 

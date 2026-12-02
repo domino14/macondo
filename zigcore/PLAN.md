@@ -102,7 +102,7 @@ Go. New subsystems (pre-endgame, WordSmog, ML) get a folder of their own.
 | Autoplay | the game loop of `automatic` (`game_runner.go`) | For fast self-play and data generation. The engine plays whole games (a turn through the protocol costs more than a static turn's search); Go's `autoplay` sends one command and writes the log. Log analysis, corpora and divergence tools stay in Go. |
 | Filtering bots | `ai/bot/filters.go` (common words, findability) | Engine options with numbers (findability chances, a common-word word graph), so autoplay, the bot server and the browser share them; the table of bot levels stays in Go. |
 | ML features | `game/mlbytes.go`, `game/mlhelper.go` (vector building), `game/mllayout.go` | Feature extraction runs per move inside searches, so it belongs in the core. |
-| Local ML inference | `game/mlort.go` (ONNX Runtime through cgo) | Later phase. Zig calls the ONNX Runtime C API directly (declare the needed functions by hand or use the `translate-c` package; `@cImport` was removed in Zig 0.17). Not available in the WASM build at first. |
+| Local ML inference | Go's ONNX Runtime through cgo (removed) | Zig calls the ONNX Runtime C API directly, loading the library at run time (`src/adapter/ort.zig`); Macondo itself runs nets on Triton only. Not available in the WASM build at first. |
 
 ### Stays in Go
 
@@ -430,9 +430,14 @@ area, and each `drop` row with it. A release waits for every such row.
       data there on request. `update` downloads the release, checks it,
       runs the new version's `install --replace`, and restarts on request;
       binaries are replaced by renaming, never written over. One Go
-      library does this for the shell and, later, the GUI. Check: install,
-      update and restart from the previous release on all three systems,
-      and a migration from an old layout.
+      library does this for the shell and, later, the GUI. ONNX Runtime
+      isn't shipped: the first time a net runs without Triton, Macondo
+      downloads Microsoft's release of it for the system, checks it
+      against a SHA-256 pinned in Macondo, and keeps its library in the
+      data directory (`onnxruntime-lib` overrides it), as it does the
+      models; the Linux engine is linked against glibc so it can load it.
+      Check: install, update and restart from the previous release on all
+      three systems, and a migration from an old layout.
 - [ ] **18. Retire the Go reference.** Once the last port that checks
       against Go has landed, Go's answers on the cross-check positions are
       kept as golden files the engine's tests go on checking. Then Go's

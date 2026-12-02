@@ -20,7 +20,9 @@ const Model = struct {
     /// The model's infer URL.
     infer_url: []u8,
     gzip: bool,
-    has_spread: bool,
+    /// The outputs asked for: the model's heads, as a JSON list.
+    outputs_json: [256]u8 = undefined,
+    outputs_len: usize = 0,
     ev: evaluator.Evaluator,
 };
 
@@ -99,7 +101,7 @@ pub const Triton = struct {
         defer self.gpa.free(model_url);
         const m = try self.gpa.create(Model);
         errdefer self.gpa.destroy(m);
-        m.* = .{ .triton = self, .infer_url = undefined, .gzip = ref.triton_gzip, .has_spread = false, .ev = undefined };
+        m.* = .{ .triton = self, .infer_url = undefined, .gzip = ref.triton_gzip, .ev = undefined };
         try self.readMetadata(m, model_url);
         m.infer_url = std.fmt.allocPrint(self.gpa, "{s}/infer", .{model_url}) catch return error.OutOfMemory;
         errdefer self.gpa.free(m.infer_url);
@@ -152,18 +154,25 @@ pub const Triton = struct {
             return self.bad("its board is {s}", .{b.datatype});
         if (!std.mem.eql(u8, s.datatype, "FP32")) return self.bad("its scalars are {s}", .{s.datatype});
         if (b.shape.len != 4 or s.shape.len != 2) return self.bad("its inputs' shapes", .{});
-        var has_value = false;
+        var heads: std.EnumSet(evaluator.Head) = .empty;
         for (parsed.value.outputs) |t| {
-            if (std.mem.eql(u8, t.name, "value")) has_value = true;
-            if (std.mem.eql(u8, t.name, "spread")) m.has_spread = true;
+            if (std.meta.stringToEnum(evaluator.Head, t.name)) |h| heads.insert(h);
         }
-        if (!has_value) return self.bad("no value output", .{});
+        if (!heads.contains(.value)) return self.bad("no value output", .{});
+        var w: Io.Writer = .fixed(&m.outputs_json);
+        var it = heads.iterator();
+        var first = true;
+        while (it.next()) |h| {
+            w.print("{s}{{\"name\":\"{t}\",\"parameters\":{{\"binary_data\":true}}}}", .{ if (first) "" else ",", h }) catch unreachable;
+            first = false;
+        }
+        m.outputs_len = w.end;
         m.ev = .{
             .ctx = m,
             .board_bytes = bytes,
             .planes = @intCast(@max(b.shape[1], 0)),
             .scalars = @intCast(@max(s.shape[1], 0)),
-            .has_spread = m.has_spread,
+            .heads = heads,
             .evalFn = eval,
         };
     }
@@ -223,12 +232,11 @@ pub const Triton = struct {
         const scalars = std.mem.sliceAsBytes(batch.scalars);
         const planes = board.len / (if (m.ev.board_bytes) @as(usize, 1) else 4) / batch.n / 225;
         const board_type = if (m.ev.board_bytes) "UINT8" else "FP32";
-        const spread_out = if (m.has_spread) ",{\"name\":\"spread\",\"parameters\":{\"binary_data\":true}}" else "";
-        var header_buf: [512]u8 = undefined;
+        var header_buf: [768]u8 = undefined;
         const header = std.fmt.bufPrint(&header_buf,
             \\{{"inputs":[{{"name":"board","datatype":"{s}","shape":[{d},{d},15,15],"parameters":{{"binary_data_size":{d}}}}},
             \\{{"name":"scalars","datatype":"FP32","shape":[{d},{d}],"parameters":{{"binary_data_size":{d}}}}}],
-            \\"outputs":[{{"name":"value","parameters":{{"binary_data":true}}}}{s}]}}
+            \\"outputs":[{s}]}}
         , .{
             board_type,
             batch.n,
@@ -237,7 +245,7 @@ pub const Triton = struct {
             batch.n,
             batch.scalars.len / batch.n,
             scalars.len,
-            spread_out,
+            m.outputs_json[0..m.outputs_len],
         }) catch unreachable;
         var len_buf: [20]u8 = undefined;
         const header_len = std.fmt.bufPrint(&len_buf, "{d}", .{header.len}) catch unreachable;
@@ -324,11 +332,11 @@ fn readOutputs(gpa: std.mem.Allocator, answer: []const u8, header_len: usize, n:
         if (at + size > answer.len) return error.ShortAnswer;
         const data = answer[at..][0..size];
         at += size;
-        const is_value = std.mem.eql(u8, o.name, "value");
-        if (!is_value and !std.mem.eql(u8, o.name, "spread")) continue;
+        const h = std.meta.stringToEnum(evaluator.Head, o.name) orelse continue;
         if (size != 4 * n) return error.WrongSize;
-        @memcpy(std.mem.sliceAsBytes((if (is_value) out.value else out.spread)[0..n]), data);
-        got_value = got_value or is_value;
+        const dst = out.of(h);
+        if (dst.len > 0) @memcpy(std.mem.sliceAsBytes(dst[0..n]), data);
+        got_value = got_value or h == .value;
     }
     if (!got_value) return error.NoValue;
 }
@@ -478,7 +486,9 @@ fn testServer(comptime uint8: bool, gzip: bool) !void {
         try testing.expectEqual(uint8, ev.board_bytes);
         try testing.expectEqual(85, ev.planes);
         try testing.expectEqual(72, ev.scalars);
-        try testing.expectEqual(uint8, ev.has_spread);
+        try testing.expectEqual(uint8, ev.has(.spread));
+        try testing.expectEqual(uint8, ev.has(.opp_score));
+        try testing.expect(!ev.has(.opp_bingo_prob));
         // Opened once.
         try testing.expectEqual(ev, try be.open(ref));
         var gone = ref;

@@ -1262,54 +1262,103 @@ func (sc *ShellController) winpct(cmd *shellcmd) (*Response, error) {
 }
 
 func (sc *ShellController) mleval(cmd *shellcmd) (*Response, error) {
-	playerid := sc.game.PlayerOnTurn()
-
-	if sc.exhaustiveLeaveCalculator == nil {
-		err := sc.setExhaustiveLeaveCalculator()
+	if len(cmd.args) > 0 {
+		m, err := sc.game.ParseMove(sc.game.PlayerOnTurn(), sc.options.lowercaseMoves, cmd.args, false)
 		if err != nil {
 			return nil, err
 		}
-	}
-	// If no arguments are provided, evaluate all move
-
-	if len(cmd.args) == 0 {
-		// evaluate all moves
-		evals, err := sc.game.MLEvaluateMoves(sc.curPlayList, sc.exhaustiveLeaveCalculator, nil)
-		if err != nil {
-			return nil, err
-		}
-
-		type moveEval struct {
-			move *move.Move
-			eval float32
-			idx  int
-		}
-
-		pairs := make([]moveEval, len(sc.curPlayList))
-		for i, m := range sc.curPlayList {
-			pairs[i] = moveEval{move: m, eval: evals.Value[i], idx: i}
-		}
-		sort.SliceStable(pairs, func(i, j int) bool {
-			return pairs[i].eval > pairs[j].eval
-		})
-		for i, p := range pairs {
-			sc.showMessage(fmt.Sprintf("%d) %s: %s (was #%d)",
-				i+1, p.move.ShortDescription(), sc.mlevalDescription(p.move, evals, p.idx), p.idx+1))
-		}
-
-		return msg("MLEval for all moves completed."), nil
-	} else {
-		m, err := sc.game.ParseMove(playerid, sc.options.lowercaseMoves, cmd.args, false)
-		if err != nil {
-			return nil, err
-		}
-		eval, err := sc.game.MLEvaluateMove(m, sc.exhaustiveLeaveCalculator, nil)
+		evals, err := sc.engineMLEval([]*move.Move{m})
 		if err != nil {
 			return nil, err
 		}
 		return msg(fmt.Sprintf("MLEval for %s: %s",
-			m.ShortDescription(), sc.mlevalDescription(m, eval, 0))), nil
+			m.ShortDescription(), sc.mlevalDescription(m, evals, 0))), nil
 	}
+	// Every move of the list, best value first.
+	if len(sc.curPlayList) == 0 {
+		return nil, errors.New("no moves to evaluate: generate them first (gen), or give a move")
+	}
+	evals, err := sc.engineMLEval(sc.curPlayList)
+	if err != nil {
+		return nil, err
+	}
+	order := make([]int, len(sc.curPlayList))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		return evals.Value[order[a]] > evals.Value[order[b]]
+	})
+	for rank, i := range order {
+		m := sc.curPlayList[i]
+		sc.showMessage(fmt.Sprintf("%d) %s: %s (was #%d)",
+			rank+1, m.ShortDescription(), sc.mlevalDescription(m, evals, i), i+1))
+	}
+	return msg("MLEval for all moves completed."), nil
+}
+
+// engineMLEval is the value net's answers for moves in the position, from
+// the engine, as one batch: the configured net (triton-model-name) for the
+// game's lexicon, on Triton or ONNX Runtime as configured.
+func (sc *ShellController) engineMLEval(moves []*move.Move) (*triton.ModelOutputs, error) {
+	e, err := sc.engine()
+	if err != nil {
+		return nil, err
+	}
+	model, err := game.EngineMLModel(sc.config, sc.config.GetString(config.ConfigTritonModelName),
+		sc.game.LexiconName(), sc.game.Rules().LetterDistribution())
+	if err != nil {
+		return nil, err
+	}
+	// The settings each time: the configuration may have changed.
+	for _, o := range append(game.EngineMLOptions(sc.config), [2]string{"Model", model}) {
+		if _, err := e.Command("setoption name " + o[0] + " value " + o[1]); err != nil {
+			return nil, sc.engineFailed(err)
+		}
+	}
+	if _, err := e.SetPosition(sc.positionCGP()); err != nil {
+		return nil, sc.engineFailed(err)
+	}
+	line := fmt.Sprintf("mleval oppbingo %d", sc.game.MLTurnsSinceOppBingo())
+	for _, m := range moves {
+		line += " " + sc.siuMove(m)
+	}
+	lines, err := e.Command(line)
+	if err != nil {
+		return nil, sc.engineFailed(err)
+	}
+	return parseMLEval(lines, len(moves))
+}
+
+// parseMLEval reads the engine's `mleval` lines, n in the order asked:
+// `mleval <move> value <hex> spread <hex> [oppbingoprob <hex>] [oppscore
+// <hex>]`, each output's float bits.
+func parseMLEval(lines []string, n int) (*triton.ModelOutputs, error) {
+	out := &triton.ModelOutputs{}
+	heads := map[string]*[]float32{
+		"value": &out.Value, "spread": &out.Spread,
+		"oppbingoprob": &out.BingoProb, "oppscore": &out.OppScore,
+	}
+	got := 0
+	for _, l := range lines {
+		f := strings.Fields(l)
+		if len(f) < 4 || f[0] != "mleval" {
+			continue
+		}
+		for k := 2; k+1 < len(f); k += 2 {
+			dst, ok := heads[f[k]]
+			bits, err := strconv.ParseUint(f[k+1], 16, 32)
+			if !ok || err != nil {
+				return nil, fmt.Errorf("unreadable engine line %q", l)
+			}
+			*dst = append(*dst, math.Float32frombits(uint32(bits)))
+		}
+		got++
+	}
+	if got != n || len(out.Value) != n {
+		return nil, fmt.Errorf("the engine evaluated %d moves of %d", got, n)
+	}
+	return out, nil
 }
 
 // mlevalDescription formats the net's outputs for candidate i: the value

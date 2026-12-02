@@ -84,7 +84,7 @@ pub fn choose(gpa: Allocator, o: *const Options, view: *const position.Position,
     try o.net.eval(&batch.view(&lay, n), .{ .value = values, .spread = spreads });
     try s.order.resize(gpa, n);
     const spread_now = view.scores[0] - view.scores[1];
-    return rank(moves[0..n], values, if (o.net.has_spread) spreads else null, spread_now, o.decided, s.order.items)[0];
+    return rank(moves[0..n], values, if (o.net.has(.spread)) spreads else null, spread_now, o.decided, s.order.items)[0];
 }
 
 const RankCtx = struct { moves: []const Move, values: []const f32 };

@@ -21,7 +21,6 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/rangefinder"
 	"github.com/domino14/macondo/siuengine"
-	"github.com/domino14/macondo/triton"
 	"github.com/domino14/word-golib/tilemapping"
 )
 
@@ -103,18 +102,9 @@ func engineMLSpec(cfg *config.Config, p AutomaticRunnerPlayer, lexicon, letterDi
 	if base == "" {
 		base = cfg.GetString(config.ConfigTritonModelName)
 	}
-	server := ""
-	if cfg.GetBool(config.ConfigTritonUseTriton) {
-		server = triton.HTTPBase(cfg.GetString(config.ConfigTritonHTTPURL))
-	}
-	name, err := game.ResolveMLModelOn(cfg, base, lexicon, ld, server)
+	name, err := game.EngineMLModel(cfg, base, lexicon, ld)
 	if err != nil {
 		return "", false, err
-	}
-	if server == "" {
-		if err := game.EnsureMLModel(cfg, name, lexicon); err != nil {
-			return "", false, fmt.Errorf("model %s: %w", name, err)
-		}
 	}
 	spec := "ml model " + name
 	if v := os.Getenv("MACONDO_ML_TOPN"); v != "" {
@@ -138,32 +128,6 @@ func engineSpecFor(cfg *config.Config, p AutomaticRunnerPlayer, lexicon, letterD
 	}
 	s, ok := engineBotSpec(p, lexicon)
 	return s, ok, nil
-}
-
-// engineMLOptions are the engine's settings for running a value net: on
-// Triton (triton-use-triton), its HTTP address, compression and the
-// models' version (empty: the server's latest), else ONNX Runtime's
-// library and threads and the models' version.
-func engineMLOptions(cfg *config.Config) [][2]string {
-	if cfg.GetBool(config.ConfigTritonUseTriton) {
-		compression := cfg.GetString(config.ConfigTritonGRPCCompression)
-		if compression != "gzip" {
-			compression = "none"
-		}
-		return [][2]string{
-			{"TritonUrl", triton.HTTPBase(cfg.GetString(config.ConfigTritonHTTPURL))},
-			{"TritonCompression", compression},
-			{"ModelVersion", cfg.GetString(config.ConfigTritonModelVersion)},
-		}
-	}
-	var o [][2]string
-	if lib := cfg.GetString(config.ConfigOnnxRuntimeLib); lib != "" {
-		o = append(o, [2]string{"OnnxRuntimeLib", lib})
-	}
-	if n := cfg.GetInt(config.ConfigOnnxThreads); n > 0 {
-		o = append(o, [2]string{"OnnxThreads", strconv.Itoa(n)})
-	}
-	return append(o, [2]string{"ModelVersion", game.MLModelVersion(cfg)})
 }
 
 // engineValuesSpec is a bot's own leave file and pre-endgame table as
@@ -317,7 +281,7 @@ func startEngineAutoplay(ctx context.Context, cfg *config.Config, enginePath str
 		DataPath:      cfg.GetString(config.ConfigDataPath),
 		KWGPathPrefix: cfg.GetString(config.ConfigKWGPathPrefix),
 		Threads:       threads,
-		Other:         engineMLOptions(cfg),
+		Other:         game.EngineMLOptions(cfg),
 	})
 	if err != nil {
 		return fmt.Errorf("starting the engine: %w", err)

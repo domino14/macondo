@@ -120,13 +120,16 @@ const Fns = struct {
 };
 
 /// A model loaded in a session.
+const n_heads = std.enums.values(evaluator.Head).len;
+
 const Model = struct {
     ort: *Ort,
     session: *Session,
-    /// Inputs: board, scalars. Outputs: value, then spread if the model
-    /// has one.
+    /// Inputs: board, scalars. Outputs: the heads the model has, value
+    /// first.
     in_names: [2][*:0]u8,
-    out_names: [2][*:0]u8,
+    out_names: [n_heads][*:0]u8,
+    out_heads: [n_heads]evaluator.Head,
     num_out: usize,
     ev: evaluator.Evaluator,
 };
@@ -300,7 +303,7 @@ pub const Ort = struct {
             return error.BadModel;
         }
         errdefer f.ReleaseSession(session);
-        m.* = .{ .ort = self, .session = session.?, .in_names = undefined, .out_names = undefined, .num_out = 0, .ev = undefined };
+        m.* = .{ .ort = self, .session = session.?, .in_names = undefined, .out_names = undefined, .out_heads = undefined, .num_out = 0, .ev = undefined };
 
         var n_in: usize = 0;
         var n_out: usize = 0;
@@ -336,39 +339,39 @@ pub const Ort = struct {
             self.setError("the board input is neither float nor uint8", .{});
             return error.BadModel;
         }
-        // The value output ("value", else the first) and the spread.
+        // The heads, by name; an unnamed model's first output is its value.
         var names: [16]?[*:0]u8 = @splat(null);
         const k = @min(n_out, names.len);
         for (0..k) |i| {
             if (f.SessionGetOutputName(session.?, i, self.alloc.?, &names[i])) |s| return self.badModel("SessionGetOutputName", s);
         }
-        var value_i: ?usize = null;
-        var spread_i: ?usize = null;
-        for (names[0..k], 0..) |name, i| {
-            const span = std.mem.span(name.?);
-            if (std.mem.eql(u8, span, "value")) value_i = i;
-            if (std.mem.eql(u8, span, "spread")) spread_i = i;
-        }
         if (k == 0) {
             self.setError("the model has no outputs", .{});
             return error.BadModel;
         }
-        const vi = value_i orelse 0;
-        m.out_names[0] = names[vi].?;
-        m.num_out = 1;
-        if (spread_i) |si| {
-            m.out_names[1] = names[si].?;
-            m.num_out = 2;
+        var at: [n_heads]?usize = @splat(null);
+        for (names[0..k], 0..) |name, i| {
+            if (std.meta.stringToEnum(evaluator.Head, std.mem.span(name.?))) |h| at[@backingInt(h)] = i;
+        }
+        if (at[@backingInt(evaluator.Head.value)] == null) at[@backingInt(evaluator.Head.value)] = 0;
+        var heads: std.EnumSet(evaluator.Head) = .empty;
+        m.num_out = 0;
+        for (at, 0..) |i, h| {
+            const idx = i orelse continue;
+            m.out_names[m.num_out] = names[idx].?;
+            m.out_heads[m.num_out] = @fromBackingInt(@intCast(h));
+            heads.insert(@fromBackingInt(@intCast(h)));
+            m.num_out += 1;
         }
         for (names[0..k], 0..) |name, i| {
-            if (i != vi and i != spread_i) _ = f.AllocatorFree(self.alloc.?, name);
+            if (std.mem.findScalar(?usize, &at, i) == null) _ = f.AllocatorFree(self.alloc.?, name);
         }
         m.ev = .{
             .ctx = m,
             .board_bytes = board_type == elem_uint8,
             .planes = if (dims[0][1] > 0) @intCast(dims[0][1]) else 0,
             .scalars = if (dims[1][1] > 0) @intCast(dims[1][1]) else 0,
-            .has_spread = m.num_out == 2,
+            .heads = heads,
             .evalFn = eval,
         };
     }
@@ -406,8 +409,9 @@ pub const Ort = struct {
         defer f.ReleaseValue(scalars);
         const inputs = [_]*const Value{ board.?, scalars.? };
         const in_names = [_][*:0]const u8{ m.in_names[0], m.in_names[1] };
-        const out_names = [_][*:0]const u8{ m.out_names[0], if (m.num_out > 1) m.out_names[1] else m.out_names[0] };
-        var outputs: [2]?*Value = .{ null, null };
+        var out_names: [n_heads][*:0]const u8 = undefined;
+        for (m.out_names[0..m.num_out], 0..) |name, i| out_names[i] = name;
+        var outputs: [n_heads]?*Value = @splat(null);
         if (f.Run(m.session, null, &in_names, &inputs, 2, &out_names, m.num_out, &outputs)) |s| {
             f.ReleaseStatus(s);
             return error.EvalFailed;
@@ -420,8 +424,8 @@ pub const Ort = struct {
                 return error.EvalFailed;
             }
             const data: [*]const f32 = @ptrCast(@alignCast(p.?));
-            const dst = if (i == 0) out.value else out.spread;
-            @memcpy(dst[0..batch.n], data[0..batch.n]);
+            const dst = out.of(m.out_heads[i]);
+            if (dst.len > 0) @memcpy(dst[0..batch.n], data[0..batch.n]);
         }
     }
 };

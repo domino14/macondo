@@ -10,6 +10,7 @@ import (
 	"github.com/matryer/is"
 
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
@@ -158,8 +159,8 @@ func TestEngineMLSpec(t *testing.T) {
 	cfg.Set(config.ConfigTritonUseTriton, true)
 	cfg.Set(config.ConfigTritonHTTPURL, "gpu:8100")
 	cfg.Set(config.ConfigTritonGRPCCompression, "gzip")
-	want := [][2]string{{"TritonUrl", "http://gpu:8100"}, {"TritonCompression", "gzip"}, {"ModelVersion", ""}}
-	if got := engineMLOptions(cfg); !reflect.DeepEqual(got, want) {
+	want := [][2]string{{"TritonUrl", "http://gpu:8100"}, {"TritonCompression", "gzip"}, {"ModelVersion", "<empty>"}}
+	if got := game.EngineMLOptions(cfg); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Triton options %v, want %v", got, want)
 	}
 	// An English lexicon without its own net needs no server to resolve.

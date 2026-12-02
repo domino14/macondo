@@ -35,8 +35,10 @@ debug commands the cross-checks use.
 ```
 
 - String options that may be empty (`KWGPathPrefix`, `Lexicon`,
-  `LetterDistribution`, `Leaves`, `PreEndgameTable`) are cleared with
-  `value <empty>`, UCI's way, or no value at all.
+  `LetterDistribution`, `Leaves`, `PreEndgameTable`, `Model`,
+  `ModelVersion`, `OnnxRuntimeLib`, `TritonUrl`) are cleared with `value
+  <empty>`, UCI's way, or no value at all. An empty `ModelVersion` is 1
+  for a model file and the latest on a Triton server.
 - `Lexicon`, `LetterDistribution`, `Leaves`, `PreEndgameTable`, `WordMaps`,
   `RackTables` and `FullRacks` are read when a position is set: a change
   applies from the next `position` on.
@@ -544,7 +546,7 @@ Used by the cross-check harness.
 | `takeback [rack <tiles>]` | Takes the last move back, as inference does; `takebackok` |
 | `cgp` | The position's first four CGP fields |
 | `mlvec [oppbingo <n>] <move>` | The value net's features of a move in the position, the opponent's turns since their last bingo given (0 if not): `mlvec planes` and the indexes of the board planes' ones, `mlvec scalars` and the scalars as hex f32 bits, then `mlvecok` |
-| `mleval [oppbingo <n>] <move> ...` | The value net's answers (`Model`) for moves in the position, as one batch: `mleval <move> value <v> spread <s>` each (f32 bits in hex; spread 0 if the model has none), then `mlevalok` |
+| `mleval [oppbingo <n>] <move> ...` | The value net's answers (`Model`) for moves in the position, as one batch (`oppbingo`: the opponent's turns since their last bingo): `mleval <move> value <v> spread <s> [oppbingoprob <b>] [oppscore <o>]` each (f32 bits in hex; spread 0 if the model has none; the chance the opponent bingos next and their predicted score where it has them), then `mlevalok` |
 | `load lex <name> [dist <name>]` | Loads data ahead of time |
 
 `setoption name ZobristFile value <path>` takes the endgame's position keys
