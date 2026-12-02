@@ -394,12 +394,12 @@ func (sc *ShellController) startPeg(cmd *shellcmd) (*engineSearch, int, error) {
 
 // pegPlay is a pre-endgame play's result.
 type pegPlay struct {
-	text                   string
-	m                      *move.Move
-	points                 float64
-	wins, draws, losses    int
-	spread                 int
-	hasSpread, cut         bool
+	text                string
+	m                   *move.Move
+	points              float64
+	wins, draws, losses int
+	spread              int
+	hasSpread, cut      bool
 }
 
 // pegPlays reads the last pre-endgame's result lines, best first.
