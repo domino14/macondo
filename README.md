@@ -178,8 +178,43 @@ Slower than a GPU, but enough for `mleval` and the occasional game.
 This needs a cgo build (the default when building from source on the
 target machine).
 
-### Attributions
+# Acknowledgments
 
-KLV and KWG are Andy Kurnia's leave and word graph formats. They are small and fast! See more info at https://github.com/andy-k/wolges
+> If I have seen further, it is by standing on the shoulders of giants.
+> — Isaac Newton
 
-Some of the code for the endgame solver was influenced by the MIT-licensed Chess solver Blunder. See code at https://github.com/algerbrex/blunder
+Macondo is built on the work of many people:
+
+- **Maven** — Brian Sheppard. The first truly great crossword game AI. Its
+  endgame algorithm may still have the best balance of speed and accuracy of
+  any.
+- **[Quackle](https://github.com/jasonkb/quackle)** — John O'Laughlin and
+  Jason Katz-Brown. They generously open-sourced their engine, and it spread
+  far and wide. Quackle introduced superleaves: a value for every possible
+  leave.
+- **[Wolges](https://github.com/andy-k/wolges)** — Andy Kurnia. His shadow
+  move generation and his KWG word graphs (and WordSmog's) were a step change
+  over our old GADDAG algorithms, and his leave values are the best we have.
+  Macondo's KWG and KLV files are his formats.
+- **Heuri** — Alejandro González Romero et al.
+  ([paper](https://upcommons.upc.edu/server/api/core/bitstreams/0b2684a7-a1da-4e17-a795-43da2f8e5f47/content)).
+  They created the word map algorithm, the basis of our word maps (WMP), the
+  fastest method we know for best-first move generation.
+- **Ortograf** — Gilles Blanchette and Francis Desjardins. Their exhaustive
+  endgame and pre-endgame solvers are astonishing. They showed that truly
+  fast endgames are possible with chess techniques such as NegaScout and
+  parallel minimax, and they worked these out without reading the papers.
+  Their endgame is likely still faster than ours.
+- **[MAGPIE](https://github.com/jvc56/MAGPIE)** — Josh Castellano and John
+  O'Laughlin. They heavily optimized many of Macondo's algorithms and invented
+  new ones of their own. Macondo's Zig core is built largely on MAGPIE's
+  optimizations.
+- **Morris Greenberg** — a statistics PhD candidate who drew on his deep
+  knowledge of Bayesian statistics to devise a better algorithm for range
+  finding (inference).
+- **David Shin** — whose ideas greatly improved our neural network.
+- **All of you, and the Woogles community** — for patiently testing every one
+  of our improvements.
+
+Some of the code for the endgame solver was influenced by the MIT-licensed
+chess engine Blunder: https://github.com/algerbrex/blunder
