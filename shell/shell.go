@@ -171,6 +171,10 @@ type ShellController struct {
 	// simLogNext has the next one write its rollout log.
 	esim       *engineSim
 	simLogNext bool
+	// eread is the engine's last read for the shell (engineinfer.go), and
+	// inferLogNext has the next one written to InferLog.
+	eread        *inferRead
+	inferLogNext bool
 
 	rangefinder     *rangefinder.RangeFinder
 	rangefinderFile *os.File

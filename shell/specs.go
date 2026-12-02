@@ -288,16 +288,18 @@ func init() {
 		Name:  "infer",
 		Verbs: []string{"log", "details", "output", "leave", "ranks"},
 		Options: []Option{
-			{Name: "threads", Type: OptInt},
-			{Name: "time", Type: OptInt},
-			{Name: "tau", Type: OptFloat,
-				Help: "pin the inference softmax temperature for the whole game (default 0.05)"},
-
-			{Name: "inferenceiters", Type: OptInt},
-			{Name: "maxleaves", Type: OptInt},
-			{Name: "budget", Type: OptInt,
-				Help: "leaves to measure, instead of a time limit; matches autoplay's -inferencebudget"},
-			{Name: "rounds", Type: OptInt},
+			{Name: "threads", Type: OptInt, Engine: "threads",
+				Help: "threads (default all cores)"},
+			{Name: "time", Type: OptInt, Engine: "movetime", EngineValue: engineSecondsToMs,
+				Help: "stop the read after this many seconds, with what it measured"},
+			{Name: "tau", Type: OptFloat, Engine: "tau",
+				Help: "pin the softmax temperature (default: by the tiles in the bag)"},
+			{Name: "inferenceiters", Type: OptInt, Engine: "iterations",
+				Help: "iterations of each mini-sim (default 200)"},
+			{Name: "budget", Type: OptInt, Engine: "budget",
+				Help: "mini-sims to run (default 1000, as the elite bot's read)"},
+			{Name: "rounds", Type: OptInt, Engine: "rounds",
+				Help: "refinement rounds drawn from the posterior (default 6)"},
 		},
 	})
 

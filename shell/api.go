@@ -239,6 +239,7 @@ func (sc *ShellController) solving() bool {
 		(sc.preendgameSolver != nil && sc.preendgameSolver.IsSolving()) ||
 		(sc.simmer != nil && sc.simmer.IsSimming()) ||
 		sc.simRunning() ||
+		sc.inferRunning() ||
 		(sc.rangefinder != nil && sc.rangefinder.IsBusy()) ||
 		sc.botBusy
 }
@@ -1202,241 +1203,6 @@ func (sc *ShellController) preendgame(cmd *shellcmd) (*Response, error) {
 	}()
 
 	return msg(""), nil
-}
-
-// inferParams holds parsed parameters for inference
-type inferParams struct {
-	timesec int
-	ctx     context.Context
-}
-
-// inferPrepare parses options and prepares the rangefinder for inference.
-func (sc *ShellController) inferPrepare(cmd *shellcmd) (*inferParams, error) {
-	if sc.game == nil {
-		return nil, errors.New("please load a game first with the `load` command")
-	}
-	if sc.solving() {
-		return nil, errMacondoSolving
-	}
-
-	var err error
-	var threads, timesec, simIters, maxLeaves, budget int
-	tau := 0.0
-	rounds := rangefinder.DefaultMaxRefineRounds
-
-	for opt := range cmd.options {
-		switch opt {
-		case "threads":
-			threads, err = cmd.options.Int(opt)
-			if err != nil {
-				return nil, err
-			}
-
-		case "time":
-			timesec, err = cmd.options.Int(opt)
-			if err != nil {
-				return nil, err
-			}
-
-		case "tau":
-			tau, err = cmd.options.Float(opt)
-			if err != nil {
-				return nil, err
-			}
-
-		case "inferenceiters":
-			simIters, err = cmd.options.Int(opt)
-			if err != nil {
-				return nil, err
-			}
-
-		case "budget":
-			budget, err = cmd.options.Int(opt)
-			if err != nil {
-				return nil, err
-			}
-		case "maxleaves":
-			maxLeaves, err = cmd.options.Int(opt)
-			if err != nil {
-				return nil, err
-			}
-
-		case "rounds":
-			rounds, err = cmd.options.Int(opt)
-			if err != nil {
-				return nil, err
-			}
-
-		default:
-			return nil, errors.New("option " + opt + " not recognized")
-		}
-	}
-
-	if threads != 0 {
-		sc.rangefinder.SetThreads(threads)
-	}
-	// Always set tau so a previous call's value doesn't persist.
-	// 0 means "use default" (SoftmaxTemperature) inside Tau().
-	sc.rangefinder.SetTau(tau)
-	if simIters > 0 {
-		sc.rangefinder.SetSimIters(simIters)
-	}
-	// A leaf budget replaces the clock, the same way it does in a game-pair
-	// autoplay run, so a position from one of those can be reproduced here.
-	// Always set it, so a previous call's value does not persist.
-	sc.rangefinder.SetBudget(budget)
-	// Always set maxLeaves so a previous call's value doesn't persist.
-	// 0 means "use default" inside Infer (DefaultMaxEnumeratedLeaves).
-	sc.rangefinder.SetMaxEnumeratedLeaves(maxLeaves)
-	// Always set rounds so a previous call's value doesn't persist. 0 turns
-	// the refine loop off, leaving single-stage inference.
-	sc.rangefinder.SetMaxRounds(rounds)
-	if budget > 0 && timesec == 0 {
-		// Bounded by leaves measured, so the deadline only needs to be generous
-		// enough not to be what stops it.
-		timesec = 3600
-	}
-	if timesec == 0 {
-		timesec = 60
-	}
-
-	err = sc.rangefinder.PrepareFinder(sc.game.RackFor(sc.game.PlayerOnTurn()).TilesOn())
-	if err != nil {
-		return nil, err
-	}
-
-	ctx, _ := context.WithTimeout(
-		context.Background(), time.Duration(timesec*int(time.Second)))
-
-	return &inferParams{
-		timesec: timesec,
-		ctx:     ctx,
-	}, nil
-}
-
-// inferRunSync runs inference synchronously and returns the result.
-func (sc *ShellController) inferRunSync(params *inferParams) (string, error) {
-	err := sc.rangefinder.Infer(params.ctx)
-	if err != nil {
-		return "", err
-	}
-	return sc.rangefinder.AnalyzeInferences(false), nil
-}
-
-// inferSync runs inference synchronously and returns the result.
-// This is the preferred method for scripts.
-func (sc *ShellController) inferSync(cmd *shellcmd) (*Response, error) {
-	if resp, handled, err := sc.inferVerb(cmd); handled {
-		return resp, err
-	}
-
-	params, err := sc.inferPrepare(cmd)
-	if err != nil {
-		return nil, err
-	}
-
-	sc.showMessage("Rangefinding started. Please wait until it is done.")
-
-	result, err := sc.inferRunSync(params)
-	if err != nil {
-		return nil, err
-	}
-
-	return msg(result), nil
-}
-
-// inferVerb reads back the inference that has already run -- its details, its
-// ranked racks, one named leave -- rather than starting a new one. handled is
-// false only when there is no subcommand, meaning the arguments describe a
-// fresh inference. Both the interactive and the scripted path go through here,
-// so a script can ask for ranks instead of silently re-running the read with
-// default settings.
-func (sc *ShellController) inferVerb(cmd *shellcmd) (*Response, bool, error) {
-	if len(cmd.args) == 0 {
-		return nil, false, nil
-	}
-	switch cmd.args[0] {
-	case "log":
-		f, err := os.Create(InferLog)
-		if err != nil {
-			return nil, true, err
-		}
-		sc.rangefinderFile = f
-		sc.rangefinder.SetLogStream(f)
-		sc.showMessage("inference engine will log to " + InferLog)
-		return nil, true, nil
-
-	case "details":
-		return msg(sc.rangefinder.AnalyzeInferences(true)), true, nil
-
-	case "output":
-		return msg(sc.rangefinder.AnalyzeInferences(false)), true, nil
-
-	case "ranks":
-		// infer ranks [n] [measured|imputed], in either order.
-		filter, n := "", 0
-		for _, a := range cmd.args[1:] {
-			switch a {
-			case "measured", "imputed", "all":
-				filter = a
-			default:
-				parsed, err := strconv.Atoi(a)
-				if err != nil || parsed <= 0 {
-					return nil, true, errors.New("usage: infer ranks [n] [measured|imputed], e.g. `infer ranks 50 imputed`")
-				}
-				n = parsed
-			}
-		}
-		out, err := sc.rangefinder.RankedRacks(filter, n)
-		if err != nil {
-			return nil, true, err
-		}
-		return msg(out), true, nil
-
-	case "leave":
-		if len(cmd.args) < 2 {
-			return nil, true, errors.New("usage: infer leave <LEAVE> [<LEAVE> ...], e.g. `infer leave ITZ`")
-		}
-		var sb strings.Builder
-		for _, leaveStr := range cmd.args[1:] {
-			analysis, err := sc.rangefinder.AnalyzeLeave(leaveStr)
-			if err != nil {
-				return nil, true, err
-			}
-			sb.WriteString(analysis)
-		}
-		return msg(sb.String()), true, nil
-
-	default:
-		return nil, true, errors.New("don't recognize " + cmd.args[0])
-	}
-}
-
-// infer runs inference asynchronously (for interactive shell use).
-func (sc *ShellController) infer(cmd *shellcmd) (*Response, error) {
-	if resp, handled, err := sc.inferVerb(cmd); handled {
-		return resp, err
-	}
-
-	params, err := sc.inferPrepare(cmd)
-	if err != nil {
-		return nil, err
-	}
-
-	sc.showMessage("Rangefinding started. Please wait until it is done.")
-	sc.showMessage("Note that the default infer timeout has been increased to 60 seconds for more accuracy. See `help infer` for more information.")
-
-	go func() {
-		result, err := sc.inferRunSync(params)
-		if err != nil {
-			sc.showError(err)
-			return
-		}
-		sc.showMessage(result)
-		log.Debug().Msg("inference thread exiting...")
-	}()
-
-	return nil, nil
 }
 
 func (sc *ShellController) help(cmd *shellcmd) (*Response, error) {
@@ -2468,16 +2234,18 @@ func (sc *ShellController) inferForExplain(options CmdOptions) (*rangefinder.Inf
 		return nil, errors.New("-infer-time must be a positive number of seconds")
 	}
 
-	// Go through the same preparation `infer` does, so the two agree about
-	// every default except the time limit.
-	params, err := sc.inferPrepare(&shellcmd{
-		options: CmdOptions{"time": []string{strconv.Itoa(timesec)}},
-	})
-	if err != nil {
+	// explain reads on Go's rangefinder until it goes through the engine.
+	sc.rangefinder.SetTau(0)
+	sc.rangefinder.SetBudget(0)
+	sc.rangefinder.SetMaxEnumeratedLeaves(0)
+	sc.rangefinder.SetMaxRounds(rangefinder.DefaultMaxRefineRounds)
+	if err := sc.rangefinder.PrepareFinder(sc.game.RackFor(sc.game.PlayerOnTurn()).TilesOn()); err != nil {
 		return nil, err
 	}
 	sc.showMessage(fmt.Sprintf("Inferring the opponent's rack from their last play (%ds)...", timesec))
-	if _, err := sc.inferRunSync(params); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timesec)*time.Second)
+	defer cancel()
+	if err := sc.rangefinder.Infer(ctx); err != nil {
 		return nil, err
 	}
 	return sc.rangefinder.InferenceSummary(explainer.InferredRacksShown), nil
