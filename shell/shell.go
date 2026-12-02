@@ -175,6 +175,9 @@ type ShellController struct {
 	// inferLogNext has the next one written to InferLog.
 	eread        *inferRead
 	inferLogNext bool
+	// esearch is the engine's last endgame or pre-endgame for the shell
+	// (engineendgame.go).
+	esearch *engineSearch
 
 	rangefinder     *rangefinder.RangeFinder
 	rangefinderFile *os.File

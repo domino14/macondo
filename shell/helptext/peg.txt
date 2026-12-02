@@ -30,7 +30,7 @@ About:
 
     Important note: n-in-the-bag for n > 1 is much slower when considering
     non-bag-emptying plays. You can try a few options to speed this up: for
-    example, -max-tiles-left 0, -max-nested-depth 0, or -skip-deep-pass true.
+    example, -max-tiles-left 0 or -max-nested-depth 0.
 
     You can also just solve plays individually with -only-solve. See below for
     more details, or the more in-depth manual at
@@ -144,44 +144,20 @@ Options:
     weeks on positions with many tiles in the bag. Set to 0 to skip all non-bag-emptying
     analysis (equivalent to -max-tiles-left 0).
 
-    -skip-deep-pass true (default)
-
-    By default, pass moves are suppressed when generating candidates inside the nested
-    sub-PEG, except when the previous move was also a pass (so the bounded
-    "pass → pass → game ends" branch is always evaluated). This prevents rare but
-    expensive pass chains from inflating the nested search. Set to false to allow passes
-    as candidates at every level of the nested sub-PEG.
-
     -eventuality "GRL"
 
-    Explain a single pre-endgame outcome. The argument is the draw-order tile sequence
-    Macondo should restrict the solve to — e.g. "GRL" means the bag is drawn in the
-    order G, then R, then L (tiles drawn by you and your opponent over the rest of the
-    game, in that order). Macondo solves only that one outer permutation and prints a
-    structured narrative explanation:
-
-      - Our play, our rack before/after, and the bag content before/after.
-      - Total opponent replies checked, the decisive (loss-forcing) reply if any,
-        and the opp's resulting rack and bag state.
-      - For each nested sub-PEG depth on the actual-draw path: our rack, opp's rack,
-        the unseen tile pool, the best play we'd choose under uncertainty, and the
-        WIN/LOSS/DRAW verdict for every sub-perm — with the actual bag content marked.
-
-    Opponent replies are evaluated in score-descending order; iteration stops at the
-    first loss-forcing reply, so "Opp replies checked: N" means the N-th reply (by
-    score) sealed the verdict and the rest were skipped.
-
-    This mode auto-forces -threads 1, -disable-id true, and -skip-tiebreaker true
-    unless those flags were set explicitly, since explanation collection requires a
-    single deterministic walk of the solve tree.
-
-    Pair this with -only-solve to focus on the single play whose outcome you want
-    to understand. Example:
+    Explain a single pre-endgame outcome, for the play named with -only-solve.
+    The argument is the draw-order tile sequence -- e.g. "GRL" means the bag
+    is drawn in the order G, then R, then L (tiles drawn by you and your
+    opponent over the rest of the game, in that order). The engine solves only
+    that ordering and says how it plays out: our play and its outcome, with
+    our rack, the opponent's and the bag; what we draw; the opponent's reply
+    that decides it and how many replies were tried to find it; and, at each
+    later turn with tiles in the bag, the move chosen across the orderings we
+    can't tell apart and each ordering's verdict. Example:
 
         peg -only-solve "13M P.." -eventuality GRL
 
     -trace-file "peg-trace.txt" (default)
 
-    Path for the per-frame trace file written while -eventuality is set. The structured
-    explanation prints directly to the shell; the trace file contains the verbose
-    internal solver trace for deeper debugging.
+    The file the explanation is also written to.

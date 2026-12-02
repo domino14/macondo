@@ -85,17 +85,14 @@ Options:
 
     -threads 3
 
-    Recruit more cores to help solve the endgame using parallel search. Defaults
-    to your number of cores minus 1. Set to 1 to disable parallel search.
-    The parallel algorithm is selected automatically by default (see -parallel-algo).
+    Recruit more cores to help solve the endgame using parallel search.
+    Defaults to all of your cores. Set to 1 to disable parallel search.
 
-    -parallel-algo auto
+    -parallel-algo pvsplit
 
-    Select the parallel search algorithm. Options: auto, pvsplit, abdada, lazysmp,
-    treesplit. All of them share the transposition table, and all of them find
-    the same value; they differ only in speed. The default is pvsplit, and the
-    others run only if you ask for them by name.
-    - auto (default): the same as pvsplit.
+    Select the parallel search algorithm: pvsplit (the default; auto is the
+    same) or abdada. Both share the transposition table and find the same
+    value; they differ only in speed.
     - pvsplit: Principal variation splitting (Marsland and Campbell, "Parallel
       Search of Strongly Ordered Game Trees", 1982). The solver orders moves
       well, so the first move tried at a node is usually the best one. PV-split
@@ -104,28 +101,10 @@ Options:
       parallel against that bound, where most of them are refuted cheaply. A
       move that beats the bound becomes the new main line and is split in the
       same way. Threads with no move left help with one still being searched.
-
-      In our tests it was as fast as abdada or faster on every position at
-      every thread count: a little faster (about 1.1 to 1.5 times) at 16
-      threads, about twice as fast on long solves at 32 threads and up, and it
-      keeps improving up to around 64 threads, where abdada stops at around 16
-      to 32. It also searches far fewer positions to get there.
+      It keeps getting faster up to around 64 threads.
     - abdada: Alpha-Bêta Distribué avec Droit d'Aînesse. Every thread searches
       the whole tree, and a thread puts off a move that another thread is
-      already searching. The previous default.
-    - lazysmp: Lazy Symmetric Multi-Processing. Threads search independently with a
-      shared transposition table. Its helpers search deeper than the requested
-      depth, and a fixed-depth search can use only their moves, not their values,
-      so it is slower than abdada, about two times as slow on deep endgames.
-    - treesplit: Simple root-level move distribution across threads. Works well
-      for some endgames with high branching.
-
-    -disable-tt true
-
-    This option disables the transposition table. Transposition table can take
-    up a significant portion of your memory; we currently have it hard-coded around
-    25% of total RAM. However, it can greatly speed up many stuck tile endgames
-    and is also needed for multithreading (see threads option).
+      already searching. It stops getting faster at around 16 to 32 threads.
 
     -first-win-optim true
 
@@ -162,25 +141,11 @@ Options:
     sequences as well. The number argument is the number of variations to show.
     Note that searching for more variations is slower.
 
-    -prevent-slowroll true
-
-    The endgame player will always try to find the best endgame for as many plies
-    as are specified. In some situations, for example, a player may have an out-bingo,
-    but the endgame player will try other combinations of plays to see if they
-    perform better. This can be frustrating, especially if the out-bingo already
-    clearly wins. The prevent-slowroll option applies some heuristics to prevent
-    this from happening, at the cost of once in a while missing a better endgame
-    sequence.
-
     -also-solve-var "F5 FOO"
 
     This mode will always solve the variant you specify, in addition to also finding
     the top play. This mode will tell you how far the optimal sequence beginning
     with the specified move is from the optimal sequence.
 
-    Note: The specified variant will be solved to the same ply depth as the optimal
-    move to ensure comparable results. If the main solve times out before reaching
-    the requested plies, the variant will be solved to the last completed ply depth.
-    The variant solve gets a fresh 180-second timeout, so if the main solve reaches
-    maxtime, total solve time may be up to maxtime + 180 seconds.
+    The variant is solved by a search of its own, to the same depth.
 
