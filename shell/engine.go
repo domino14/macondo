@@ -11,7 +11,6 @@ import (
 	"github.com/pbnjay/memory"
 	"github.com/rs/zerolog/log"
 
-	"github.com/domino14/macondo/automatic"
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
@@ -37,7 +36,7 @@ func (sc *ShellController) engine() (*siuengine.Engine, error) {
 	if sc.eng != nil {
 		return sc.eng, nil
 	}
-	path := automatic.ZigEnginePath(sc.config)
+	path := sc.config.ZigEnginePath()
 	if path == "" {
 		return nil, errNoEngine
 	}

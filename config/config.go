@@ -375,3 +375,24 @@ func FloorPowerOfTwo(n int) int {
 	}
 	return p
 }
+
+// ZigEnginePath is the Zig engine's binary: the zig-engine setting
+// (MACONDO_ZIG_ENGINE), or macondo-zig beside the running program. Empty
+// when there is none, or when the engine setting is "go".
+func (c *Config) ZigEnginePath() string {
+	if c.GetString(ConfigEngine) == "go" {
+		return ""
+	}
+	if p := c.GetString(ConfigZigEngine); p != "" {
+		return p
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	p := filepath.Join(filepath.Dir(exe), "macondo-zig")
+	if _, err := os.Stat(p); err != nil {
+		return ""
+	}
+	return p
+}

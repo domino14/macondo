@@ -213,7 +213,7 @@ func (r *GameRunner) Init(players []AutomaticRunnerPlayer) error {
 	// Against a custom bot (or with PlayOnEngine), the engine plays the
 	// bots it can, Macondo refereeing: each game's turns go to it one at a
 	// time.
-	enginePath := ZigEnginePath(r.config)
+	enginePath := r.config.ZigEnginePath()
 	if r.onEngine && enginePath == "" {
 		return errors.New("no engine (macondo-zig) to play the bots")
 	}

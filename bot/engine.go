@@ -12,7 +12,6 @@ import (
 	"lukechampine.com/frand"
 
 	aibot "github.com/domino14/macondo/ai/bot"
-	"github.com/domino14/macondo/automatic"
 	mcfg "github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
@@ -39,7 +38,7 @@ type staticEngine struct {
 // newStaticEngine is the bot server's engine, or nil when there is none
 // (see automatic.ZigEnginePath): the bots then play in Go.
 func newStaticEngine(cfg *mcfg.Config) *staticEngine {
-	path := automatic.ZigEnginePath(cfg)
+	path := cfg.ZigEnginePath()
 	if path == "" {
 		return nil
 	}

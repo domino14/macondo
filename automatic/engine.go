@@ -22,27 +22,6 @@ import (
 	"github.com/domino14/macondo/siuengine"
 )
 
-// ZigEnginePath is the Zig engine's binary: the zig-engine setting, or
-// macondo-zig beside the running program. Empty when there is none, or
-// when the engine setting is "go".
-func ZigEnginePath(cfg *config.Config) string {
-	if cfg.GetString(config.ConfigEngine) == "go" {
-		return ""
-	}
-	if p := cfg.GetString(config.ConfigZigEngine); p != "" {
-		return p
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	p := filepath.Join(filepath.Dir(exe), "macondo-zig")
-	if _, err := os.Stat(p); err != nil {
-		return ""
-	}
-	return p
-}
-
 // engineBotSpec is the engine's `autoplayer` spec for a bot it plays in
 // its own autoplay, or false: HastyBot and the filtering bots (`gen` and
 // its options), and the searching bots (`auto`: the elite bot's turn, each
