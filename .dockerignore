@@ -2,8 +2,8 @@
 # and zigcore/. The rest of a working checkout (data, caches, training
 # files, built binaries) stays out.
 .git
-*.csv.gz
-*.csv
+**/*.csv.gz
+**/*.csv
 notebooks
 pytorch
 bin
@@ -16,5 +16,8 @@ zig-out-bin
 zig-lambda
 .aws-sam
 **/venv
-*.dat
-*-pairs.txt
+**/*.dat
+**/*.bin
+**/*.test
+**/*.pgo
+*.txt
