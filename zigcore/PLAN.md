@@ -131,15 +131,15 @@ Runtime (cgo) or Triton (gRPC). Plan:
    keeps using the Go engine.
 2. **Feature extraction moves to Zig** with byte-for-byte tests against the
    Go vectors (`game/mlalphabet_test.go`, `mllayout_test.go` give fixtures).
-3. **The core gets an `Evaluator` interface** with these backends:
-   - `ort`: ONNX Runtime C API linked from Zig (replaces cgo in Go for the
-     core's own use).
-   - `remote`: the core sends a batch of feature vectors to the interface
-     over SIU (`evalreq` / `evalresp`), and the Go side answers with Triton.
-     Fine for one batched call per turn (ranking the top plays); too slow
-     inside sims.
-   - Later, optionally: Triton's HTTP (KServe v2) protocol straight from Zig,
-     and `onnxruntime-web` through JS imports for WASM.
+3. **The core gets an `Evaluator` interface** with these backends, both
+   in the adapters (the core does no I/O):
+   - `ort`: ONNX Runtime's C API, loaded at run time (the engine starts
+     without it; a net needs it), running the model file in the engine's
+     process. Replaces cgo in Go. Not in the WASM build at first.
+   - `triton`: Triton's HTTP protocol (KServe v2) straight from the
+     engine, the board planes as binary uint8: the GPU runs, where a turn
+     is about a megabyte of planes, too much to pass through Go over SIU.
+   - Later, optionally: `onnxruntime-web` through JS imports for WASM.
 
 ## Port order
 
@@ -419,7 +419,7 @@ area, and each `drop` row with it. A release waits for every such row.
       exactly; filter bots given the same rolls); games played through
       the shell and autoplay end to end.
 - [ ] **16. ML.** Feature extraction, `Evaluator` interface, `ort` and
-      `remote` backends; the ML bots in autoplay, `mleval`, and
+      `triton` backends; the ML bots in autoplay, `mleval`, and
       `mlproducer`'s labels from the engine's searches.
 - [ ] **17. Install and update.** `SURFACE.md`, Shipping and Install and
       update: the release zips carry `macondo-zig`, cross-compiled for
