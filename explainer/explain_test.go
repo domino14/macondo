@@ -11,6 +11,7 @@ import (
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/montecarlo"
 	"github.com/domino14/macondo/montecarlo/stats"
+	"github.com/domino14/word-golib/tilemapping"
 	"github.com/matryer/is"
 
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
@@ -48,9 +49,26 @@ func simulate(t *testing.T, cgpStr string, plays, plies, iters int) (*Analyzer, 
 	simmer.SimSingleThread(iters, plies)
 
 	an := NewAnalyzer()
-	an.SetConfig(cfg)
+	an.SetLeaveValue(testLeaveValue(t, cfg, tp))
 	an.SetGame(tp)
 	return an, simmer, stats.NewSimStats(simmer, tp)
+}
+
+// testLeaveValue is a leave's value in tp's lexicon, from the leave file:
+// what the shell gets from the engine.
+func testLeaveValue(t *testing.T, cfg *config.Config, tp *bot.BotTurnPlayer) func(string) (float64, error) {
+	t.Helper()
+	elc, err := equity.NewExhaustiveLeaveCalculator(tp.LexiconName(), cfg, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(leave string) (float64, error) {
+		mw, err := tilemapping.ToMachineWord(leave, tp.Bag().LetterDistribution().TileMapping())
+		if err != nil {
+			return 0, err
+		}
+		return elc.LeaveValue(mw), nil
+	}
 }
 
 func TestBuildFactsEndToEnd(t *testing.T) {

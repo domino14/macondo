@@ -103,7 +103,7 @@ func TestGetPlayMetadata(t *testing.T) {
 	is.NoErr(err)
 	an := NewAnalyzer()
 	an.SetGame(tp)
-	an.SetConfig(cfg)
+	an.SetLeaveValue(testLeaveValue(t, cfg, tp))
 
 	// Test exchange move with parentheses format (as reported in issue #425)
 	md, err := an.GetPlayMetadata("(exch Q)")
@@ -209,7 +209,7 @@ func newFollowupAnalyzer(t *testing.T) *Analyzer {
 	is.NoErr(err)
 	an := NewAnalyzer()
 	an.SetGame(tp)
-	an.SetConfig(cfg)
+	an.SetLeaveValue(testLeaveValue(t, cfg, tp))
 	return an
 }
 

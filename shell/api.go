@@ -1153,20 +1153,30 @@ func (sc *ShellController) leave(cmd *shellcmd) (*Response, error) {
 	if _, err := e.SetPosition(cgp); err != nil {
 		return nil, sc.engineFailed(err)
 	}
-	lines, err := e.Command("leave " + cmd.args[0])
+	v, err := sc.engineLeaveValue(cmd.args[0])
 	if err != nil {
-		return nil, sc.engineFailed(err)
+		return nil, err
+	}
+	return msg(strconv.FormatFloat(v, 'f', 3, 64)), nil
+}
+
+// engineLeaveValue is the value of the leave `tiles` by the leave values of
+// the engine's position.
+func (sc *ShellController) engineLeaveValue(tiles string) (float64, error) {
+	e, err := sc.engine()
+	if err != nil {
+		return 0, err
+	}
+	lines, err := e.Command("leave " + tiles)
+	if err != nil {
+		return 0, sc.engineFailed(err)
 	}
 	for _, l := range lines {
 		if v, ok := strings.CutPrefix(l, "leave "); ok {
-			res, err := strconv.ParseFloat(v, 64)
-			if err != nil {
-				return nil, err
-			}
-			return msg(strconv.FormatFloat(res, 'f', 3, 64)), nil
+			return strconv.ParseFloat(v, 64)
 		}
 	}
-	return nil, errors.New("the engine gave no leave value")
+	return 0, errors.New("the engine gave no leave value")
 }
 
 func (sc *ShellController) cgp(cmd *shellcmd) (*Response, error) {

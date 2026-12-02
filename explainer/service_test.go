@@ -29,10 +29,11 @@ func TestExplainKeepsTheLastExchange(t *testing.T) {
 	all := simmer.CandidateStats()
 	worst := all[len(all)-1]
 	result, err := svc.Explain(context.Background(), &ExplainInput{
-		Game:     an.game,
-		Simmer:   simmer,
-		SimStats: simStats,
-		Compare:  &ComparisonRequest{Move: worst.Move, FromHistory: true},
+		Game:       an.game,
+		Simmer:     simmer,
+		SimStats:   simStats,
+		Compare:    &ComparisonRequest{Move: worst.Move, FromHistory: true},
+		LeaveValue: an.leaveValue,
 	})
 	is.NoErr(err)
 	is.True(result.Prompt != nil)

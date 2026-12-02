@@ -247,6 +247,8 @@ func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
 		Compare:   compare,
 		Inference: inferInput,
 		Model:     cmd.options.String("model"),
+		// The sim left the engine on this position, in its lexicon.
+		LeaveValue: sc.engineLeaveValue,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate explanation: %w", err)
