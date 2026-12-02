@@ -412,6 +412,11 @@ func (p *BotTurnPlayer) SetLastMoves(m []*move.Move) {
 	p.lastMoves = m
 }
 
+// LastMoves is the game's moves so far, as the bot was told them.
+func (p *BotTurnPlayer) LastMoves() []*move.Move {
+	return p.lastMoves
+}
+
 func (p *BotTurnPlayer) AddLastMove(m *move.Move) {
 	p.lastMoves = append(p.lastMoves, m)
 }

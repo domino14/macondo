@@ -35,13 +35,19 @@ pub fn build(b: *std.Build) void {
         },
     });
 
-    // The native stdio adapter.
+    // The native stdio adapter. It links the system's C library where
+    // there is one to load ONNX Runtime with (the value net); static musl
+    // builds (the Lambda's, the bot image's) run without the net.
+    const t = target.result;
+    const default_libc = t.os.tag == .macos or (t.os.tag == .linux and !t.abi.isMusl());
+    const exe_libc = b.option(bool, "libc", "Link the engine against the system's C library, to load ONNX Runtime (default: on Linux with glibc and on macOS)") orelse default_libc;
     const exe = b.addExecutable(.{
         .name = "macondo-zig",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/adapter/main.zig"),
             .target = target,
             .optimize = optimize,
+            .link_libc = exe_libc,
             .imports = &.{
                 .{ .name = "macondo", .module = core },
             },

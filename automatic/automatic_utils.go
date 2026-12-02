@@ -307,7 +307,11 @@ func StartAutoplayFromConfig(ctx context.Context, appCfg *config.Config, expCfg 
 	// The Zig engine plays the run itself when it plays both bots.
 	enginePath := appCfg.ZigEnginePath()
 	if enginePath != "" {
-		if specs, ok := engineAutoplay(players, lexicon); ok {
+		specs, ok, err := engineAutoplay(appCfg, players, lexicon, letterDist)
+		if err != nil {
+			return experimentID, err
+		}
+		if ok {
 			if err := checkEngineTables(appCfg, players, threads, int(expCfg.EndgameHashMb)); err != nil {
 				return experimentID, err
 			}

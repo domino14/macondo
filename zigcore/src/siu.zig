@@ -11,6 +11,8 @@ const data = @import("data/data.zig");
 const tiles = @import("data/tiles.zig");
 const board_mod = @import("board/board.zig");
 const ml_features = @import("ml/features.zig");
+const ml_evaluator = @import("ml/evaluator.zig");
+const mlbot = @import("game/mlbot.zig");
 const cross_set = @import("board/cross_set.zig");
 const move_mod = @import("board/move.zig");
 const Position = @import("board/position.zig").Position;
@@ -63,6 +65,13 @@ pub const Options = struct {
     /// Use rack info tables (see data.RackTables): auto, true (make one
     /// if missing), false.
     rack_tables: data.RackTables = .auto,
+    /// The value net: its name (owned; empty: none) and version, ONNX
+    /// Runtime's library (owned; empty: the usual name) and the net's
+    /// threads (0: ONNX Runtime's default).
+    model: []u8 = &.{},
+    model_version: []u8 = &.{},
+    onnx_library: []u8 = &.{},
+    onnx_threads: u32 = 0,
 };
 
 /// What the adapter should do after a command.
@@ -104,6 +113,8 @@ pub const Engine = struct {
     /// The endgame threads' caches, kept between solves.
     endgame_workspace: ?endgame.Workspace = null,
     tt: ttable.Table = .{},
+    /// What runs the value net (set by the adapter; null: none).
+    ml_backend: ?ml_evaluator.Backend = null,
 
     /// `source` is how the engine reads data files; see data.Source.
     /// Responses are written to `out`, and flushed after each command and
@@ -132,6 +143,9 @@ pub const Engine = struct {
         self.gpa.free(self.options.distribution);
         self.gpa.free(self.options.leave_file);
         self.gpa.free(self.options.peg_file);
+        self.gpa.free(self.options.model);
+        self.gpa.free(self.options.model_version);
+        self.gpa.free(self.options.onnx_library);
         self.* = undefined;
     }
 
@@ -258,6 +272,8 @@ pub const Engine = struct {
             try self.printCgp(out);
         } else if (std.mem.eql(u8, cmd, "mlvec")) {
             try self.printMlVector(tokens.rest(), out);
+        } else if (std.mem.eql(u8, cmd, "mleval")) {
+            try self.printMlEval(tokens.rest(), out);
         } else {
             try fail(out, "unknown-command", cmd);
         }
@@ -282,6 +298,10 @@ pub const Engine = struct {
         try out.writeAll("option name WordMapBudgetMB type spin default 0 min 0 max 1048576\n");
         try out.writeAll("option name RackTables type combo default auto var auto var true var false\n");
         try out.writeAll("option name FullRacks type check default true\n");
+        try out.writeAll("option name Model type string default <empty>\n");
+        try out.writeAll("option name ModelVersion type string default 1\n");
+        try out.writeAll("option name OnnxRuntimeLib type string default <empty>\n");
+        try out.writeAll("option name OnnxThreads type spin default 0 min 0 max 512\n");
         try out.writeAll("siuok\n");
     }
 
@@ -381,6 +401,14 @@ pub const Engine = struct {
             try replace(self.gpa, &self.options.leave_file, value);
         } else if (std.mem.eql(u8, name, "preendgametable")) {
             try replace(self.gpa, &self.options.peg_file, value);
+        } else if (std.mem.eql(u8, name, "model")) {
+            try replace(self.gpa, &self.options.model, value);
+        } else if (std.mem.eql(u8, name, "modelversion")) {
+            try replace(self.gpa, &self.options.model_version, value);
+        } else if (std.mem.eql(u8, name, "onnxruntimelib")) {
+            try replace(self.gpa, &self.options.onnx_library, value);
+        } else if (std.mem.eql(u8, name, "onnxthreads")) {
+            self.options.onnx_threads = parseSpin(value, 0, 512) orelse return fail(out, "bad-value", name);
         } else {
             try fail(out, "unknown-option", name);
         }
@@ -725,6 +753,8 @@ pub const Engine = struct {
             ap.player = .{ .search = try autoSearcher(&params, &quick, out) orelse return };
         } else if (std.mem.eql(u8, mode, "gen")) {
             ap.player = try self.autoFilter(&params, &quick, out) orelse return;
+        } else if (std.mem.eql(u8, mode, "ml")) {
+            ap.player = try autoMl(&params, &quick, &ap, out) orelse return;
         } else return fail(out, "bad-autoplayer", mode);
         if (quick.values.none and (quick.values.leaves.len > 0 or quick.values.peg.len > 0))
             return fail(out, "bad-autoplayer", "noleave");
@@ -787,6 +817,30 @@ pub const Engine = struct {
 
     /// HastyBot or a filtering bot, from `go gen`'s options, and its
     /// quick endgames (PlayerOptions). Null after writing an error.
+    /// The ML bot's options (game/mlbot.zig): `model <name>` (default: the
+    /// option Model), `candidates <n>` (50) and `decided <x>` (0.97; 0:
+    /// off), and quick endgames (PlayerOptions). Its net is opened when a
+    /// run starts. Null after writing an error.
+    fn autoMl(params: *Params, quick: *PlayerOptions, ap: *AutoPlayer, out: *Writer) Error!?autoplay_mod.Player {
+        var o: mlbot.Options = .{ .net = undefined };
+        while (params.it.next()) |key| {
+            if (try quick.parse(params, key)) |ok| {
+                if (!ok) return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
+            } else if (std.mem.eql(u8, key, "model")) {
+                const name = params.it.next() orelse return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
+                if (name.len > AutoPlayer.max_name) return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
+                @memcpy(ap.model_buf[0..name.len], name);
+                ap.model_len = name.len;
+            } else if (std.mem.eql(u8, key, "candidates")) {
+                o.candidates = try params.int(usize, 1, 1000) orelse return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
+            } else if (std.mem.eql(u8, key, "decided")) {
+                const x = params.float(0, 1) orelse return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
+                o.decided = @floatCast(x);
+            } else return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
+        }
+        return .{ .ml = o };
+    }
+
     fn autoFilter(self: *Engine, params: *Params, quick: *PlayerOptions, out: *Writer) Error!?autoplay_mod.Player {
         var filt: filter_mod.Filter = .{};
         var random: ?autoplay_mod.Random = null;
@@ -859,6 +913,10 @@ pub const Engine = struct {
                     if (o.infer_budget > 0) run.log_reads = true;
                     if (o.infer_budget > 0 and o.carry_power > 0) run.log_carry = true;
                 },
+                .ml => |*o| o.net = try self.valueNet(p, self.autoplayers[i].model(), out) orelse {
+                    self.gpa.destroy(run);
+                    return;
+                },
             }
             run.players[i] = pl;
             run.quick[i] = self.autoplayers[i].quick;
@@ -895,11 +953,14 @@ pub const Engine = struct {
         const which = (try params.int(u2, 1, 2)) orelse return fail(out, "bad-go", "player");
         var seed: u64 = 1;
         var turn: u32 = 0;
+        var opp_since_bingo: u32 = 0;
         while (params.it.next()) |key| {
             if (std.mem.eql(u8, key, "seed")) {
                 seed = try params.int(u64, 0, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "turn")) {
                 turn = try params.int(u32, 0, 10_000) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "oppbingo")) {
+                opp_since_bingo = try params.int(u32, 0, 10_000) orelse return fail(out, "bad-go", key);
             } else return fail(out, "bad-go", key);
         }
         if (p.racks[0].num_tiles == 0) return fail(out, "bad-position", "no-rack");
@@ -910,6 +971,7 @@ pub const Engine = struct {
                 f.game_lexicon = p.lexicon.kwg;
                 f.anagrams = p.lexicon.kwg.alpha;
             },
+            .ml => |*o| o.net = try self.valueNet(p, ap.model(), out) orelse return,
             else => {},
         }
         const values = self.playerValues(p, &ap.values) catch |err| return switch (err) {
@@ -927,12 +989,15 @@ pub const Engine = struct {
         }
         const game_seed = game_mod.deriveSeed(seed, turn);
         var g = game_mod.Game.fromPosition(p, game_seed) catch return fail(out, "bad-position", "tiles");
+        // The opponent holds a full rack, its unknown tiles out of the bag,
+        // as in the refereed game: with the bag empty, every unseen tile.
+        if (p.full_racks) g.fillRack(1);
         g.turn = turn;
         if (!g.playing) return fail(out, "bad-position", "game-over");
         try self.provenance(p, out);
         runner.install(&g, 0);
         var prng: std.Random.DefaultPrng = .init(std.mem.readInt(u64, game_seed[0..8], .little));
-        const c = runner.chooseMove(&g, 0, p.last_move, null, prng.random(), autoplay_mod.turnSeed(game_seed, turn)) catch |err| switch (err) {
+        const c = runner.chooseMove(&g, 0, p.last_move, null, prng.random(), autoplay_mod.turnSeed(game_seed, turn), opp_since_bingo) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return fail(out, "turn-failed", @errorName(err)),
         };
@@ -2131,6 +2196,91 @@ pub const Engine = struct {
         try out.writeAll("\nmlvecok\n");
     }
 
+    /// The value net of the option Model, for the position's lexicon;
+    /// null (and an error written) if there is none.
+    fn valueNet(self: *Engine, p: *const Position, model_in: []const u8, out: *Writer) Error!?*const ml_evaluator.Evaluator {
+        const model = if (model_in.len > 0) model_in else self.options.model;
+        if (model.len == 0) {
+            try fail(out, "no-model", "");
+            return null;
+        }
+        const backend = self.ml_backend orelse {
+            try fail(out, "no-model-backend", "");
+            return null;
+        };
+        const ev = backend.open(.{
+            .data_path = self.options.data_path,
+            .lexicon = p.lexiconName(),
+            .name = model,
+            .version = if (self.options.model_version.len > 0) self.options.model_version else "1",
+            .ort_library = self.options.onnx_library,
+            .ort_threads = self.options.onnx_threads,
+        }) catch |err| {
+            try out.print("info string error model-failed {s} {t}: {s}\n", .{ model, err, backend.lastError() });
+            return null;
+        };
+        const lay = ml_features.Layout.init(p.dist) catch {
+            try out.print("info string error model-failed {s} distribution\n", .{model});
+            return null;
+        };
+        if (!ev.fits(&lay)) {
+            try out.print("info string error model-failed {s} BadModel: it takes {d} planes and {d} scalars; {s} positions have {d} and {d}\n", .{ model, ev.planes, ev.scalars, p.dist.name, lay.num_planes, lay.num_scalars });
+            return null;
+        }
+        return ev;
+    }
+
+    /// Debug: `mleval [oppbingo <n>] <move> ...`, the value net's answers
+    /// for moves in the position, evaluated as one batch: `mleval <move>
+    /// value <v> spread <s>` (the outputs' f32 bits in hex; spread 0 if
+    /// the model has none) for each, then `mlevalok`.
+    fn printMlEval(self: *Engine, args: []const u8, out: *Writer) Error!void {
+        const p = &(self.position orelse return fail(out, "no-position", ""));
+        var tokens = std.mem.tokenizeAny(u8, args, " \t\r");
+        var hist: ml_features.History = .{};
+        var moves: std.ArrayList(move_mod.Move) = .empty;
+        defer moves.deinit(self.gpa);
+        var texts: std.ArrayList([]const u8) = .empty;
+        defer texts.deinit(self.gpa);
+        while (tokens.next()) |t| {
+            if (std.mem.eql(u8, t, "oppbingo")) {
+                const n = tokens.next() orelse return fail(out, "bad-mleval", t);
+                hist.opp_turns_since_bingo = std.fmt.parseInt(u32, n, 10) catch return fail(out, "bad-mleval", n);
+                continue;
+            }
+            var parsed = move_mod.parse(t, p.dist, p.board.dim) catch return fail(out, "bad-mleval", t);
+            parsed.resolveOn(&p.board) catch return fail(out, "bad-mleval", t);
+            var m = parsed.move;
+            if (m.kind == .play) m.score = m.scoreOn(&p.board, p.dist);
+            try moves.append(self.gpa, m);
+            try texts.append(self.gpa, t);
+        }
+        if (moves.items.len == 0) return fail(out, "bad-mleval", "");
+        const lay = ml_features.Layout.init(p.dist) catch return fail(out, "bad-mleval", "distribution");
+        const ev = try self.valueNet(p, "", out) orelse return;
+        const n = moves.items.len;
+        const values = try self.gpa.alloc(f32, 2 * n);
+        defer self.gpa.free(values);
+        @memset(values, 0);
+        var batch = ml_features.Batch.init(self.gpa, &lay, ev.board_bytes, n) catch return error.OutOfMemory;
+        defer batch.deinit(self.gpa);
+        for (moves.items, 0..) |*m, i| {
+            const leave = m.leave(&p.racks[0]);
+            var mls: [tiles.max_alphabet_size]tiles.MachineLetter = undefined;
+            const k = leave.tiles(&mls);
+            const leave_value: f64 = if (p.leaves) |klv| klv.leaveValue(mls[0..k]) else 0;
+            batch.set(&lay, p, m, leave_value, hist, i) catch return fail(out, "bad-mleval", "board");
+        }
+        ev.eval(&batch.view(&lay, n), .{ .value = values[0..n], .spread = values[n..] }) catch |err| {
+            try out.print("info string error model-failed {s} {t}\n", .{ self.options.model, err });
+            return;
+        };
+        for (texts.items, 0..) |t, i| {
+            try out.print("mleval {s} value {x:0>8} spread {x:0>8}\n", .{ t, @as(u32, @bitCast(values[i])), @as(u32, @bitCast(values[n + i])) });
+        }
+        try out.writeAll("mlevalok\n");
+    }
+
     fn printLeave(self: *Engine, args: []const u8, out: *Writer) Error!void {
         const p = &(self.position orelse return fail(out, "no-position", ""));
         const text = std.mem.trim(u8, args, " \t\r");
@@ -2384,8 +2534,15 @@ const AutoPlayer = struct {
     player: autoplay_mod.Player = .static,
     quick: ?elite.QuickEndgame = null,
     values: ValueFiles = .{},
+    /// The ML bot's net, if not the option Model.
+    model_buf: [max_name]u8 = undefined,
+    model_len: usize = 0,
 
     const max_name = 64;
+
+    fn model(self: *const AutoPlayer) []const u8 {
+        return self.model_buf[0..self.model_len];
+    }
 
     /// Its name, or p1/p2 when none was given.
     fn name(self: *const AutoPlayer, i: u1) []const u8 {
@@ -3989,6 +4146,10 @@ test "siu handshake" {
         \\option name WordMapBudgetMB type spin default 0 min 0 max 1048576
         \\option name RackTables type combo default auto var auto var true var false
         \\option name FullRacks type check default true
+        \\option name Model type string default <empty>
+        \\option name ModelVersion type string default 1
+        \\option name OnnxRuntimeLib type string default <empty>
+        \\option name OnnxThreads type spin default 0 min 0 max 512
         \\siuok
         \\
     , got);
@@ -4683,6 +4844,29 @@ test "go turn: an autoplayer's move in a game another program referees" {
     try testing.expectEqualStrings(a, TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-go player", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-go seed", TestEngine.nextLine(&lines));
+}
+
+test "go turn: the opponent's hidden tiles are on their rack, not in the bag" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // Seven unseen tiles and the opponent's rack hidden: the bag is empty,
+    // so HastyBot values moves by score alone (no leaves).
+    const pos = "position cgp 15/15/9SUDD2/11RE2/8VOGUE2/9HOBS2/11B3/6WAP1AIVER/5FOLAcIN2U/1JUNTA5G2N/4ARREAR2M1D/CLOT3Y2WHEEL/I1FIXATIOn2Z1E/NA3YEN4E1T/QI1ICE1G1DAKS1S EEILORT/ 248/474 0 lex NWL23;";
+    try t.send("setoption name FullRacks value true");
+    try t.send(pos);
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    t.out.clearRetainingCapacity();
+    try t.send("autoplayer 1 H gen");
+    try t.send("go turn 1");
+    // Without full racks the hidden tiles count as the bag's (as Macondo
+    // reads a CGP), and the leaves count.
+    try t.send("setoption name FullRacks value false");
+    try t.send(pos);
+    try t.send("go turn 1");
+    var lines = t.lines();
+    try testing.expectEqualStrings("bestmove 2E.ETOILE", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("bestmove 12G.O(Y)", TestEngine.nextLine(&lines));
 }
 
 test "Leaves and PreEndgameTable: the values positions load, cleared with <empty>" {

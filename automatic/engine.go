@@ -17,9 +17,11 @@ import (
 
 	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/rangefinder"
 	"github.com/domino14/macondo/siuengine"
+	"github.com/domino14/word-golib/tilemapping"
 )
 
 // engineBotSpec is the engine's `autoplayer` spec for a bot it plays in
@@ -72,6 +74,76 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 		return "", false
 	}
 	return "gen " + opts + engineValuesSpec(p) + engineQuickSpec(p), true
+}
+
+// engineMLSpec is the ML bot's (FAST_ML_BOT's) `autoplayer` spec: `ml`
+// with its net, the lexicon's variant of the player's model (or the
+// configured one), made available here first, since the engine reads
+// model files but never downloads one; MACONDO_ML_TOPN and
+// MACONDO_ML_DECIDED_THRESHOLD become its `candidates` and `decided`. Not
+// ok when the net runs on Triton, which the engine doesn't reach yet, or
+// when the player has settings the engine's ML bot doesn't take.
+func engineMLSpec(cfg *config.Config, p AutomaticRunnerPlayer, lexicon, letterDist string) (string, bool, error) {
+	if p.BotCode != pb.BotRequest_FAST_ML_BOT || cfg.GetBool(config.ConfigTritonUseTriton) {
+		return "", false, nil
+	}
+	rest := p
+	rest.BotCode, rest.TritonModel = 0, ""
+	rest.QuickEndgamePlies, rest.QuickEndgameMargin = 0, 0
+	rest.LeaveFile, rest.PEGFile = "", ""
+	if !reflect.DeepEqual(rest, AutomaticRunnerPlayer{}) {
+		return "", false, nil
+	}
+	ld, err := tilemapping.GetDistribution(cfg.WGLConfig(), letterDist)
+	if err != nil {
+		return "", false, err
+	}
+	base := p.TritonModel
+	if base == "" {
+		base = cfg.GetString(config.ConfigTritonModelName)
+	}
+	name, err := game.ResolveMLModel(cfg, base, lexicon, ld)
+	if err != nil {
+		return "", false, err
+	}
+	if err := game.EnsureMLModel(cfg, name, lexicon); err != nil {
+		return "", false, fmt.Errorf("model %s: %w", name, err)
+	}
+	spec := "ml model " + name
+	if v := os.Getenv("MACONDO_ML_TOPN"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 {
+			spec += fmt.Sprintf(" candidates %d", n)
+		}
+	}
+	if v := os.Getenv("MACONDO_ML_DECIDED_THRESHOLD"); v != "" {
+		if f, err := strconv.ParseFloat(v, 64); err == nil && f >= 0 && f <= 1 {
+			spec += " decided " + strconv.FormatFloat(f, 'g', -1, 64)
+		}
+	}
+	return spec + engineValuesSpec(p) + engineQuickSpec(p), true, nil
+}
+
+// engineSpecFor is a player's `autoplayer` spec, the ML bot's included
+// (engineMLSpec), or not ok if the engine doesn't play it.
+func engineSpecFor(cfg *config.Config, p AutomaticRunnerPlayer, lexicon, letterDist string) (string, bool, error) {
+	if p.BotCode == pb.BotRequest_FAST_ML_BOT && p.EngineSpec == "" {
+		return engineMLSpec(cfg, p, lexicon, letterDist)
+	}
+	s, ok := engineBotSpec(p, lexicon)
+	return s, ok, nil
+}
+
+// engineMLOptions are the engine's settings for running a value net:
+// ONNX Runtime's library and threads, and the models' version.
+func engineMLOptions(cfg *config.Config) [][2]string {
+	var o [][2]string
+	if lib := cfg.GetString(config.ConfigOnnxRuntimeLib); lib != "" {
+		o = append(o, [2]string{"OnnxRuntimeLib", lib})
+	}
+	if n := cfg.GetInt(config.ConfigOnnxThreads); n > 0 {
+		o = append(o, [2]string{"OnnxThreads", strconv.Itoa(n)})
+	}
+	return append(o, [2]string{"ModelVersion", game.MLModelVersion(cfg)})
 }
 
 // engineValuesSpec is a bot's own leave file and pre-endgame table as
@@ -186,16 +258,16 @@ func engineSearchSpec(p AutomaticRunnerPlayer) string {
 
 // engineAutoplay says whether the engine plays this run itself, and the
 // players' specs: both bots must be ones it plays.
-func engineAutoplay(players []AutomaticRunnerPlayer, lexicon string) ([2]string, bool) {
+func engineAutoplay(cfg *config.Config, players []AutomaticRunnerPlayer, lexicon, letterDist string) ([2]string, bool, error) {
 	var specs [2]string
 	for i, p := range players {
-		s, ok := engineBotSpec(p, lexicon)
-		if !ok {
-			return specs, false
+		s, ok, err := engineSpecFor(cfg, p, lexicon, letterDist)
+		if err != nil || !ok {
+			return specs, false, err
 		}
 		specs[i] = s
 	}
-	return specs, true
+	return specs, true, nil
 }
 
 // startEngineAutoplay plays the run in the Zig engine at enginePath
@@ -225,6 +297,7 @@ func startEngineAutoplay(ctx context.Context, cfg *config.Config, enginePath str
 		DataPath:      cfg.GetString(config.ConfigDataPath),
 		KWGPathPrefix: cfg.GetString(config.ConfigKWGPathPrefix),
 		Threads:       threads,
+		Other:         engineMLOptions(cfg),
 	})
 	if err != nil {
 		return fmt.Errorf("starting the engine: %w", err)

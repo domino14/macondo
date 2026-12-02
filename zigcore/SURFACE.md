@@ -195,7 +195,8 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | `botCode`: HastyBot, the filtering levels, the searching bots | engine | |
 | `botCode`: NO_LEAVE_BOT | port | `autoplayer ... gen noleave`: no leave values or pre-endgame table. |
 | `botCode`: RANDOM_BOT_WITH_TEMPERATURE | port | `autoplayer ... gen random 1 60`: the openings' softmax while more than 60 tiles are in the bag, seeded (Macondo's draws can't be replayed). |
-| `botCode`: FAST_ML_BOT, SIMMING_WITH_ML_EVAL_BOT; `tritonModel` | port | ML (step 16); until then the engine's candidates go to Triton from Go. |
+| `botCode`: FAST_ML_BOT; `tritonModel` | port | ML (step 16): `autoplayer ... ml [model <name>]`, the net run by ONNX Runtime in the engine or by Triton. |
+| `botCode`: SIMMING_WITH_ML_EVAL_BOT | drop | Never had a search of its own: Macondo plays it as HastyBot. |
 | `botCode`: CUSTOM_BOT; `externalEngineBinary`, `externalEngineArgs` | Go | The mixed path above: Macondo referees, and the engine plays the other side's turns (`go turn`). |
 | `minSimPlies`, `fixedSimPlies`, `simPlays`, `simStopCap`, `simPlayCap`, `noSimEndgameLeaves`, `inferenceBudget` | engine | |
 | `quickEndgamePlies`, `quickEndgameMargin` | engine | |

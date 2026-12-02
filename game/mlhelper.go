@@ -409,7 +409,7 @@ func (g *Game) mlScalarsInto(lay *MLLayout, sc []float32, m *move.Move, evalMove
 	if len(lastMoves) > 0 {
 		lastOpp = lastMoves[len(lastMoves)-1]
 	}
-	turnsSinceLastOppBingo := mlTurnsSinceLastOppBingo(lastMoves)
+	turnsSinceLastOppBingo := MLTurnsSinceLastOppBingo(lastMoves)
 
 	rack := g.RackFor(g.PlayerOnTurn())
 	bag := g.bag.PeekMap()
@@ -464,9 +464,10 @@ func (g *Game) mlScalarsInto(lay *MLLayout, sc []float32, m *move.Move, evalMove
 	addlFeatures[4] = NormalizeSpreadForML(float32(g.SpreadFor(g.PlayerOnTurn())))
 }
 
-// mlTurnsSinceLastOppBingo counts the opponent's turns (every other entry
-// of lastMoves, most recent last) back to their last bingo.
-func mlTurnsSinceLastOppBingo(lastMoves []*move.Move) int {
+// MLTurnsSinceLastOppBingo counts the opponent's turns (every other entry
+// of lastMoves, most recent last) back to their last bingo: a feature of
+// the value net (the engine's `oppbingo`).
+func MLTurnsSinceLastOppBingo(lastMoves []*move.Move) int {
 	n := 0
 	for i := len(lastMoves) - 1; i >= 0; i -= 2 {
 		if lastMoves[i].Action() == move.MoveTypePlay && lastMoves[i].TilesPlayed() == RackTileLimit {

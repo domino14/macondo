@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/domino14/macondo/ai/bot"
+	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/siuengine"
 )
@@ -29,7 +30,7 @@ func (p *enginePlayer) BestPlay(ctx context.Context) (*move.Move, error) {
 	g := p.runner.game
 	seed := binary.LittleEndian.Uint64(p.runner.seed[:8])
 	best, _, err := p.runner.engine.Search(g.RefereeCGP(),
-		fmt.Sprintf("turn %d seed %d turn %d", p.slot, seed, g.Turn()), engineTurnLimit)
+		fmt.Sprintf("turn %d seed %d turn %d oppbingo %d", p.slot, seed, g.Turn(), game.MLTurnsSinceLastOppBingo(p.LastMoves())), engineTurnLimit)
 	if err != nil {
 		return nil, fmt.Errorf("engine turn: %w", err)
 	}

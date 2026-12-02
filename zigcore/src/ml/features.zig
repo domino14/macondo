@@ -36,6 +36,7 @@ const move_mod = @import("../board/move.zig");
 const position_mod = @import("../board/position.zig");
 const cross_set = @import("../board/cross_set.zig");
 const gomath = @import("../gocompat/gomath.zig");
+const evaluator = @import("evaluator.zig");
 
 const MachineLetter = tiles.MachineLetter;
 const Position = position_mod.Position;
@@ -263,6 +264,53 @@ pub fn build(
     a[3] = @as(f32, @floatFromInt(tr)) / 100.0;
     a[4] = scaled(@floatFromInt(pos.scores[0] + score - pos.scores[1]), 0, spread_scale);
 }
+
+/// Room for a batch of candidates' features, as the model takes the board
+/// planes (bytes or floats), and the board each is built on.
+pub const Batch = struct {
+    bytes: bool,
+    planes_u8: []u8 = &.{},
+    planes_f32: []f32 = &.{},
+    scalars: []f32,
+    scratch: *board_mod.Board,
+
+    pub fn init(gpa: std.mem.Allocator, lay: *const Layout, bytes: bool, n: usize) std.mem.Allocator.Error!Batch {
+        const scalars = try gpa.alloc(f32, n * lay.num_scalars);
+        errdefer gpa.free(scalars);
+        const scratch = try gpa.create(board_mod.Board);
+        errdefer gpa.destroy(scratch);
+        var b: Batch = .{ .bytes = bytes, .scalars = scalars, .scratch = scratch };
+        if (bytes) b.planes_u8 = try gpa.alloc(u8, n * lay.plane_len) else b.planes_f32 = try gpa.alloc(f32, n * lay.plane_len);
+        return b;
+    }
+
+    pub fn deinit(self: *Batch, gpa: std.mem.Allocator) void {
+        gpa.free(self.planes_u8);
+        gpa.free(self.planes_f32);
+        gpa.free(self.scalars);
+        gpa.destroy(self.scratch);
+    }
+
+    /// Builds candidate i's features.
+    pub fn set(self: *Batch, lay: *const Layout, pos: *const Position, m: *const Move, leave_value: f64, hist: History, i: usize) Error!void {
+        const sc = self.scalars[i * lay.num_scalars ..][0..lay.num_scalars];
+        if (self.bytes) {
+            try build(u8, lay, pos, m, leave_value, hist, self.scratch, self.planes_u8[i * lay.plane_len ..][0..lay.plane_len], sc);
+        } else {
+            try build(f32, lay, pos, m, leave_value, hist, self.scratch, self.planes_f32[i * lay.plane_len ..][0..lay.plane_len], sc);
+        }
+    }
+
+    /// The first n candidates, as the evaluator takes them.
+    pub fn view(self: *const Batch, lay: *const Layout, n: usize) evaluator.Batch {
+        return .{
+            .n = n,
+            .planes_u8 = if (self.bytes) self.planes_u8[0 .. n * lay.plane_len] else &.{},
+            .planes_f32 = if (self.bytes) &.{} else self.planes_f32[0 .. n * lay.plane_len],
+            .scalars = self.scalars[0 .. n * lay.num_scalars],
+        };
+    }
+};
 
 /// Sets the squares where play m put tiles in `plane`.
 fn markMove(comptime T: type, plane: []T, m: *const Move) void {

@@ -146,3 +146,36 @@ func TestCheckEngineTables(t *testing.T) {
 	// A bigger table each: fewer at once.
 	is.True(checkEngineTables(cfg, simming, 2, 1024) != nil)
 }
+
+// TestEngineMLSpec: the ML bot is the engine's when its net runs on ONNX
+// Runtime, with the lexicon's model and the match's knobs; Macondo's while
+// it runs on Triton.
+func TestEngineMLSpec(t *testing.T) {
+	cfg := config.DefaultConfig()
+	ml := AutomaticRunnerPlayer{BotCode: pb.BotRequest_FAST_ML_BOT, QuickEndgamePlies: 2}
+	cfg.Set(config.ConfigTritonUseTriton, true)
+	if _, ok, err := engineSpecFor(cfg, ml, "NWL23", "english"); ok || err != nil {
+		t.Fatalf("on Triton: ok %v err %v", ok, err)
+	}
+	cfg.Set(config.ConfigTritonUseTriton, false)
+	// A model on disk, so that nothing is downloaded.
+	const model = "macondo-nn-tf-nwl23p3"
+	if _, err := os.Stat(filepath.Join(cfg.GetString(config.ConfigDataPath), "strategy", "default", "models", model, "1", "model.onnx")); err != nil {
+		t.Skipf("no %s model", model)
+	}
+	ml.TritonModel = model
+	t.Setenv("MACONDO_ML_TOPN", "60")
+	t.Setenv("MACONDO_ML_DECIDED_THRESHOLD", "0")
+	spec, ok, err := engineSpecFor(cfg, ml, "NWL23", "english")
+	if err != nil || !ok {
+		t.Fatalf("ok %v err %v", ok, err)
+	}
+	if want := "ml model " + model + " candidates 60 decided 0 quick 2"; spec != want {
+		t.Fatalf("spec %q, want %q", spec, want)
+	}
+	// A setting the engine's ML bot doesn't take keeps it Macondo's.
+	ml.MinSimPlies = 3
+	if _, ok, _ := engineSpecFor(cfg, ml, "NWL23", "english"); ok {
+		t.Fatal("a sim setting on the ML bot went to the engine")
+	}
+}

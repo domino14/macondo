@@ -222,7 +222,11 @@ func (r *GameRunner) Init(players []AutomaticRunnerPlayer) error {
 	}))
 
 	for idx := range players {
-		if spec, ok := engineBotSpec(players[idx], r.lexicon); mixed && ok && players[idx].BotCode != pb.BotRequest_CUSTOM_BOT {
+		spec, ok, err := engineSpecFor(r.config, players[idx], r.lexicon, r.letterDistribution)
+		if err != nil {
+			return err
+		}
+		if mixed && ok && players[idx].BotCode != pb.BotRequest_CUSTOM_BOT {
 			ep, err := r.newEnginePlayer(enginePath, idx, pnames[idx], spec)
 			if err != nil {
 				return err
@@ -316,6 +320,7 @@ func (r *GameRunner) newEnginePlayer(enginePath string, idx int, name, spec stri
 			DataPath:      r.config.GetString(config.ConfigDataPath),
 			KWGPathPrefix: r.config.GetString(config.ConfigKWGPathPrefix),
 			Threads:       1,
+			Other:         engineMLOptions(r.config),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("starting the engine: %w", err)

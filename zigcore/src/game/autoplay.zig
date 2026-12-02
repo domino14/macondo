@@ -17,6 +17,7 @@ const equity = @import("../equity/equity.zig");
 const game_mod = @import("game.zig");
 const filter_mod = @import("filter.zig");
 const elite = @import("elite.zig");
+const mlbot = @import("mlbot.zig");
 const gorand = @import("../gocompat/gorand.zig");
 const gomath = @import("../gocompat/gomath.zig");
 const Allocator = std.mem.Allocator;
@@ -33,13 +34,15 @@ pub const Values = struct {
     rit: ?*const @import("../data/rit.zig").Rit,
 };
 
-/// A bot: HastyBot (the best move by static equity), a filtering bot, or
-/// a searching bot (game/elite.zig), which sees only its own rack.
+/// A bot: HastyBot (the best move by static equity), a filtering bot, a
+/// searching bot (game/elite.zig), which sees only its own rack, or the
+/// ML bot (game/mlbot.zig).
 pub const Player = union(enum) {
     static,
     filter: filter_mod.Filter,
     search: elite.Options,
     random: Random,
+    ml: mlbot.Options,
 };
 
 /// Macondo's RANDOM_BOT_WITH_TEMPERATURE: while more than `bag` tiles are
@@ -157,6 +160,9 @@ pub const Runner = struct {
     /// theirs since).
     prev_reads: [2]?@import("../rangefinder/infer.zig").Result = .{ null, null },
     openings: ?Openings = null,
+    /// The ML bot's features and the net's answers, and its candidates.
+    ml_scratch: mlbot.Scratch = .{},
+    ml_moves: std.ArrayList(Move) = .empty,
 
     pub fn init(gpa: Allocator, base: *const position.Position, players: [2]Player) Allocator.Error!Runner {
         const gen = try gpa.create(movegen.Generator);
@@ -185,6 +191,8 @@ pub const Runner = struct {
         if (self.state) |*st| st.deinit();
         self.ranked.deinit(self.gpa);
         self.weights.deinit(self.gpa);
+        self.ml_scratch.deinit(self.gpa);
+        self.ml_moves.deinit(self.gpa);
         self.cross_cache.deinit(self.gpa);
         self.gen.deinit();
         self.gpa.destroy(self.gen);
@@ -208,6 +216,9 @@ pub const Runner = struct {
         // What each seat kept on its last move (none after a pass), sorted:
         // the truth a read is graded on, and an oracle deals.
         var kept: [2]?KeptLeave = .{ null, null };
+        // Each seat's turns since its last bingo (all of them before one):
+        // what the ML bot's features know of the opponent's history.
+        var since_bingo: [2]u32 = .{ 0, 0 };
         var opening_rng: gorand.Rand = undefined;
         var opening_plies: ?u32 = null;
         if (self.openings) |o| {
@@ -229,12 +240,13 @@ pub const Runner = struct {
                 eq = r.eq;
             } else {
                 const truth: ?[]const tiles.MachineLetter = if (kept[1 - seat]) |*k| k.slice() else null;
-                const c = try self.chooseMove(&g, bot, last, truth, prngs[seat].random(), turnSeed(seed, g.turn));
+                const c = try self.chooseMove(&g, bot, last, truth, prngs[seat].random(), turnSeed(seed, g.turn), since_bingo[1 - seat]);
                 chosen = c.move;
                 eq = c.equity;
                 read = c.read;
             }
             last = seen(&chosen);
+            since_bingo[seat] = if (chosen.kind == .play and chosen.tiles_played == game_mod.rack_tile_limit) 0 else since_bingo[seat] + 1;
             kept[seat] = if (chosen.kind == .pass) null else .of(chosen.leave(&rack));
             g.play(&chosen);
             if (moves) |list| try list.append(self.gpa, chosen);
@@ -264,8 +276,9 @@ pub const Runner = struct {
     /// its quick endgame if it plays one, else its own choice. `last` is
     /// the opponent's last move as the bot saw it, `truth` what they kept
     /// on it (a read's grade, an oracle's deal), `random` the seat's rolls
-    /// and `search_seed` its searches' seed.
-    pub fn chooseMove(self: *Runner, g: *Game, bot: u1, last: ?position.LastMove, truth: ?[]const tiles.MachineLetter, random: std.Random, search_seed: [32]u8) !Choice {
+    /// and `search_seed` its searches' seed; `opp_since_bingo` the
+    /// opponent's turns since their last bingo (the ML bot's features).
+    pub fn chooseMove(self: *Runner, g: *Game, bot: u1, last: ?position.LastMove, truth: ?[]const tiles.MachineLetter, random: std.Random, search_seed: [32]u8, opp_since_bingo: u32) !Choice {
         if (try self.quickMove(bot, g, last)) |m| return .{ .move = m.move, .equity = m.equity };
         const rack = g.pos.racks[g.on_turn];
         switch (self.players[bot]) {
@@ -284,6 +297,20 @@ pub const Runner = struct {
                 var rnd = random;
                 const pick = try self.softmaxPick(all[0..@min(r.top_n, all.len)], r.temperature, rnd.float(f64));
                 return .{ .move = pick.m, .equity = pick.eq };
+            },
+            .ml => |*o| {
+                // An empty bag: the best move by static equity, as Macondo's
+                // ML bot plays its endgames.
+                if (g.tilesInBag() == 0) return self.staticBest(g, rack);
+                try rankedForTurn(self.gpa, g, self.gen, &self.ranked);
+                const all = self.ranked.items;
+                if (all.len == 0) return .{ .move = .pass(), .equity = 0 };
+                const n = @min(o.candidates, all.len);
+                try self.ml_moves.resize(self.gpa, n);
+                for (all[0..n], self.ml_moves.items) |r, *m| m.* = r.m;
+                const view = viewFor(g, last);
+                const i = try mlbot.choose(self.gpa, o, &view, self.ml_moves.items, .{ .opp_turns_since_bingo = opp_since_bingo }, &self.ml_scratch);
+                return .{ .move = all[i].m, .equity = all[i].eq };
             },
             .search => |*o| {
                 const shared = self.shared orelse return error.NoSearchSetUp;

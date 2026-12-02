@@ -26,6 +26,10 @@ debug commands the cross-checks use.
 < option name WordMapBudgetMB type spin default 0 min 0 max 1048576
 < option name RackTables type combo default auto var auto var true var false
 < option name FullRacks type check default true
+< option name Model type string default <empty>
+< option name ModelVersion type string default 1
+< option name OnnxRuntimeLib type string default <empty>
+< option name OnnxThreads type spin default 0 min 0 max 512
 ```
 
 - String options that may be empty (`KWGPathPrefix`, `Lexicon`,
@@ -88,7 +92,21 @@ debug commands the cross-checks use.
   opponent's rack as every unseen tile. `false` counts the opponent's
   unknown tiles as in the bag, as Macondo reads a CGP (the cross-checks
   against it).
-- Not offered: `WinPctTable`, `ChallengeRule`, `Variant`, `Model`.
+- `Model`, `ModelVersion` (the engine's own): the value net, by name and
+  version: `strategy/<lexicon>/models/<name>/<version>/model.onnx` under
+  `DataPath`, else the same under `strategy/default/` (Macondo's layout,
+  which Triton serves). The engine reads model files but never downloads
+  one; choosing a lexicon's variant of a net is up to the interface. A
+  model whose board takes uint8 gets its planes as bytes, else as floats.
+  `info string error model-failed <name> <why>` if it can't be run: no
+  file, a model of another alphabet, or no ONNX Runtime.
+- `OnnxRuntimeLib`, `OnnxThreads` (the engine's own): ONNX Runtime's
+  shared library, loaded the first time a net is run (its path, or empty
+  for `libonnxruntime.so`, `.dylib` or `onnxruntime.dll` on the system's
+  search path; 1.16 or later), and the threads each model runs on (0: ONNX
+  Runtime's default). A build without the system's C library (the static
+  Linux builds) can't load it.
+- Not offered: `WinPctTable`, `ChallengeRule`, `Variant`.
 
 ## Positions and data
 
@@ -411,7 +429,17 @@ sends one command and writes the lines to its logs):
   (`gamehash`), seeded by the game's seed and the turn: a run plays the
   same games on any number of workers. No time
   limits: the budgets bound the searches.
-- Either kind of bot takes its own equity values, in place of the
+- `autoplayer <1|2> <name> ml [model <name>] [candidates <n>] [decided
+  <x>]` sets the ML bot (Macondo's FAST_ML_BOT): the best `candidates`
+  moves by static equity (50), each valued by the value net (`model`, else
+  the option `Model`) in the position right after it, the best value
+  played; equal values (within 10^-6) go to the play using more tiles.
+  Once the best value is `decided` (0.97; 0: never) or beyond either way,
+  the moves within 0.01 of it go by expected final spread: the spread
+  after the move plus the net's predicted change to the end. With the bag
+  empty it plays the best move by static equity. The net is opened when a
+  run or turn starts (`model-failed`); every game of a run shares it.
+- Every kind of bot takes its own equity values, in place of the
   lexicon's: `leavefile <file>` and `pegfile <file>`, a leave file and a
   pre-endgame table from the lexicon's strategy folders as Macondo finds
   a player's `leaveFile` and `pegFile` (`leaves.klv2` is the lexicon's
@@ -419,7 +447,7 @@ sends one command and writes the lines to its logs):
   the opening and endgame adjustments alone). They value the bot's moves,
   its searches' moves for both sides, and its reads. The files are read
   when `autoplay` starts (`data-not-found`, `bad-name`).
-- Either kind of bot takes quick endgames, Macondo's for bots that don't
+- Every kind of bot takes quick endgames, Macondo's for bots that don't
   solve endgames: `quick <plies>` searches its turns once the bag is
   empty, that many plies deep (no iterative deepening), the leaves valued
   by greedy playouts, looking only for the result (the window (-1, 1));
@@ -429,14 +457,17 @@ sends one command and writes the lines to its logs):
   shallow saves), has no time limit (its depth bounds it), and each solve
   starts from an empty table of 2^18 entries. A searching bot with the
   endgame solves it instead.
-- `go turn <1|2> [seed <s>] [turn <n>]` plays one turn of autoplayer 1
+- `go turn <1|2> [seed <s>] [turn <n>] [oppbingo <n>]` plays one turn of autoplayer 1
   or 2 on the position, for a game another program referees (Macondo,
   against a custom bot): its move as its turn in `autoplay` would be
   chosen (its quick endgames and equity values; a searching bot sees its
   own rack and the last move), its rolls and searches seeded by `seed`
-  and the turn number `turn`. The position gives both racks, as the
-  referee knows them, and the last move. It answers `bestmove <move>`
-  before taking the next command.
+  and the turn number `turn`. The position gives the mover's rack and the
+  last move; with `FullRacks` the opponent's unknown tiles are on their
+  rack, not in the bag, as in the refereed game. `oppbingo` is the
+  opponent's turns since their last bingo (all of their turns if none),
+  which the ML bot's features read (default 0). It answers `bestmove
+  <move>` before taking the next command.
 - `autoplay games <n> seed <s> log [pairs] [threads <t>] [gamehash <mb>]
   [openings <mean> <temperature> <topn> <uniform>]` plays n games on
   the position's layout and lexicon, in the background on `threads`
@@ -484,7 +515,7 @@ until the next `position`, `go` or `siunewgame`.
 
 ## Not yet implemented
 
-The `Model` option and remote evaluation.
+Triton as a backend for the value net.
 
 ## Debug and test commands
 
@@ -503,6 +534,7 @@ Used by the cross-check harness.
 | `takeback [rack <tiles>]` | Takes the last move back, as inference does; `takebackok` |
 | `cgp` | The position's first four CGP fields |
 | `mlvec [oppbingo <n>] <move>` | The value net's features of a move in the position, the opponent's turns since their last bingo given (0 if not): `mlvec planes` and the indexes of the board planes' ones, `mlvec scalars` and the scalars as hex f32 bits, then `mlvecok` |
+| `mleval [oppbingo <n>] <move> ...` | The value net's answers (`Model`) for moves in the position, as one batch: `mleval <move> value <v> spread <s>` each (f32 bits in hex; spread 0 if the model has none), then `mlevalok` |
 | `load lex <name> [dist <name>]` | Loads data ahead of time |
 
 `setoption name ZobristFile value <path>` takes the endgame's position keys
