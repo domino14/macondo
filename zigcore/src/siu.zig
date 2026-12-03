@@ -1233,6 +1233,16 @@ pub const Engine = struct {
         for (ranked, 0..) |*r, i| {
             if (i < top or isAlso(given.items, &r.m)) try writeGenLine(p, &r.m, r.eq, out);
         }
+        // Moves given that the list doesn't hold (placedPlay), after it.
+        const ctx = p.equityContext();
+        for (given.items) |*m| {
+            for (ranked) |*r| {
+                if (peg.sameMove(&r.m, m)) break;
+            } else {
+                const lv = m.leave(&p.racks[0]);
+                try writeGenLine(p, m, if (m.kind == .pass) equity.static_pass_penalty else ctx.equity(m, &lv), out);
+            }
+        }
         try out.writeAll("bestmove ");
         if (ranked.len > 0) try ranked[0].m.formatOn(&p.board, p.dist, out) else try out.writeAll("pass");
         try out.writeAll("\n");
@@ -3980,8 +3990,11 @@ fn isAlso(also: []const Move, m: *const Move) bool {
     return false;
 }
 
-/// The move `text` (SIU notation, through tiles marked or not) among the
-/// player on turn's moves, or null.
+/// The move `text` names, for `only` and `also`: the move actually played,
+/// which need not be in the engine's list of moves. One in `ranked` is
+/// taken from it; a pass is always legal; any other tile play is taken if
+/// it can be placed (placedPlay), a phony included, so that a play that
+/// stood can be annotated. Null for anything else.
 fn findMove(p: *const Position, ranked: []const Ranked, text: []const u8) ?Move {
     var parsed = move_mod.parse(text, p.dist, p.board.dim) catch return null;
     parsed.resolveOn(&p.board) catch return null;
@@ -3992,24 +4005,24 @@ fn findMove(p: *const Position, ranked: []const Ranked, text: []const u8) ?Move 
     for (ranked) |*r| {
         if (peg.sameMove(&r.m, &want)) return r.m;
     }
-    // In WordSmog the list is only the best of the plays: check the move
-    // itself.
-    if (p.lexicon.kwg.alpha and want.kind == .play) return wordSmogPlay(p, want);
-    return null;
+    return switch (want.kind) {
+        .pass => Move.pass(),
+        .play => placedPlay(p, want),
+        .exchange => null,
+    };
 }
 
-/// `m` (its tiles resolved on the board) if it is a legal WordSmog play for
-/// the player on turn, with its score: its tiles on the rack, joined to the
-/// tiles on the board (through one, or beside one; on an empty board over
-/// the centre square), each new tile allowed by its square's cross-set
-/// (which says whether the word across is one), and the main word's tiles
-/// an arrangement of a word.
-fn wordSmogPlay(p: *const Position, m_in: Move) ?Move {
+/// `m` (its tiles resolved on the board) with its score if the player on
+/// turn can place it: its tiles on the rack, on empty squares, joined to
+/// the tiles on the board (through one, or beside one; on an empty board
+/// over the centre square). The words it forms are not checked: the
+/// engine's own list holds every valid play but those it leaves out by
+/// symmetry (a vertical opening) or for size (WordSmog's best), so a move
+/// found only here is one of those or a phony.
+fn placedPlay(p: *const Position, m_in: Move) ?Move {
     var m = m_in;
     const b = &p.board;
-    const across: board_mod.Direction = if (m.vertical) .horizontal else .vertical;
     var rack = p.racks[0];
-    var t: @import("data/alpha.zig").Tally = @splat(0);
     var joined = false;
     var placed: u32 = 0;
     const centre = b.dim / 2;
@@ -4017,22 +4030,19 @@ fn wordSmogPlay(p: *const Position, m_in: Move) ?Move {
         const r = m.row + if (m.vertical) i else 0;
         const c = m.col + if (m.vertical) 0 else i;
         if (ml == 0) {
-            t[tiles.unblank(b.getLetter(r, c))] += 1;
             joined = true;
             continue;
         }
+        if (b.hasLetter(r, c)) return null;
         const from_rack = tiles.intrinsicIndex(ml);
         if (rack.counts[from_rack] == 0) return null;
         rack.take(from_rack);
-        if (b.crossSet(r, c, across) & (@as(u64, 1) << @intCast(tiles.unblank(ml))) == 0) return null;
         if ((r > 0 and b.hasLetter(r - 1, c)) or (r + 1 < b.dim and b.hasLetter(r + 1, c)) or
             (c > 0 and b.hasLetter(r, c - 1)) or (c + 1 < b.dim and b.hasLetter(r, c + 1))) joined = true;
         if (b.tiles_played == 0 and r == centre and c == centre) joined = true;
-        t[tiles.unblank(ml)] += 1;
         placed += 1;
     }
     if (placed == 0 or !joined) return null;
-    if (!@import("data/alpha.zig").accepts(&p.lexicon.kwg, &t, p.dist.size)) return null;
     m.tiles_played = @intCast(placed);
     m.score = m.scoreOn(b, p.dist);
     return m;
@@ -5885,6 +5895,32 @@ test "word maps said as they are read, skipped and given back" {
     try testing.expect(e.engine.position.?.word_map != null);
 }
 
+test "the move actually played: a vertical opening, a pass, a phony" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // The engine lists openings across only, by symmetry; a pass only when
+    // there is nothing else; and no phony. Each is still the move played.
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AEFOOTX/ 0/0 0 -lex CSW24");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    try t.send("go gen also H8.AFOOT pass 8H.FOXTOEA");
+    // AFOOT down from the centre scores as AFOOT across from it would.
+    for ([_][]const u8{ "info gen move H8.AFOOT score 18 ", "info gen move pass score 0 ", "info gen move 8H.FOXTOEA score 86 " }) |want|
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), want) != null);
+    // Simmed with the engine's own.
+    try t.clear();
+    try t.send("go sim candidates 2 iterations 4 depth 1 seed 1 also H8.AFOOT pass 8H.FOXTOEA");
+    t.engine.waitSearch();
+    for ([_][]const u8{ "info sim move H8.AFOOT ", "info sim move pass ", "info sim move 8H.FOXTOEA " }) |want|
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), want) != null);
+    // Not placeable: off the centre, tiles not on the rack.
+    try t.clear();
+    try t.send("go gen also 9H.AFOOT");
+    try t.send("go gen also H8.ZOOT");
+    for ([_][]const u8{ "info string error bad-move 9H.AFOOT\n", "info string error bad-move H8.ZOOT\n" }) |want|
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), want) != null);
+}
+
 test "WordSmog: best plays, a given play checked, sims only" {
     var t: TestEngine = undefined;
     try t.init();
@@ -5899,15 +5935,15 @@ test "WordSmog: best plays, a given play checked, sims only" {
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info gen move 8A."));
     try testing.expectEqualStrings("bestmove 8A.AEIRST(CAT)b", TestEngine.nextLine(&lines));
 
-    // A play outside the best hundred, checked on its own (CITS's tiles);
-    // one whose tiles spell nothing, refused.
+    // A play outside the best hundred, taken on its own (CITS's tiles);
+    // one whose tiles aren't on the rack, refused.
     try t.clear();
     try t.send("go sim candidates 1 iterations 4 depth 1 seed 1 also G8.(C)ITS");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info sim move G8.(C)ITS score 7 ") != null);
     try t.clear();
-    try t.send("go sim candidates 1 iterations 4 also G8.(C)TS");
-    try testing.expectEqualStrings("info string error bad-move G8.(C)TS\n", t.out.written());
+    try t.send("go sim candidates 1 iterations 4 also G8.(C)ZZ");
+    try testing.expectEqualStrings("info string error bad-move G8.(C)ZZ\n", t.out.written());
 
     // No endgame or pre-endgame search: go auto sims.
     try t.clear();
