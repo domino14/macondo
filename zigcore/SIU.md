@@ -68,8 +68,9 @@ debug commands the cross-checks use.
 - `WordMaps` (the engine's own): the best-play search uses the lexicon's
   word map (MAGPIE's format) on 15x15 boards: `lexica/<lexicon>.wmp.zst`
   (zstd, about a sixth of the size), else `lexica/<lexicon>.wmp`. With
-  `true` one is made from the word graph in memory (a second or two) when
-  there is no file; `read` never makes one (it takes several times the
+  `true` one is made from the word graph (a second or two) when there is
+  no file, and written to `lexica/<lexicon>.wmp` for the next session
+  where the data folder can be written to; `read` never makes one (it takes several times the
   map's size in memory); `false` uses none. A word map makes sims about
   three times faster. Making one uses at most seven eighths of the memory
   the machine has free (on Linux, MemAvailable, or less where a cgroup

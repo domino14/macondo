@@ -110,19 +110,17 @@ pub const Files = struct {
 
     /// Writes a file the engine made: to a temporary name first, then
     /// renamed, so that a file is never there half written.
+    /// Writes a file under the data path through a temporary file of a
+    /// random name, renamed into place: a reader, or another engine saving
+    /// the same file, never sees it half written.
     fn save(ctx: *anyopaque, data_path: []const u8, rel_path: []const u8, bytes: []const u8) macondo.data.SaveError!void {
         const self: *Files = @ptrCast(@alignCast(ctx));
         var buf: [std.fs.max_path_bytes]u8 = undefined;
-        var tmp_buf: [std.fs.max_path_bytes]u8 = undefined;
         const path = std.fmt.bufPrint(&buf, "{s}/{s}", .{ data_path, rel_path }) catch return error.WriteFailed;
-        const tmp = std.fmt.bufPrint(&tmp_buf, "{s}.tmp", .{path}) catch return error.WriteFailed;
-        const dir = Io.Dir.cwd();
-        {
-            const file = dir.createFile(self.io, tmp, .{}) catch return error.WriteFailed;
-            defer file.close(self.io);
-            file.writePositionalAll(self.io, bytes, 0) catch return error.WriteFailed;
-        }
-        dir.rename(tmp, dir, path, self.io) catch return error.WriteFailed;
+        var af = Io.Dir.cwd().createFileAtomic(self.io, path, .{ .replace = true }) catch return error.WriteFailed;
+        defer af.deinit(self.io);
+        af.file.writePositionalAll(self.io, bytes, 0) catch return error.WriteFailed;
+        af.replace(self.io) catch return error.WriteFailed;
     }
 
     fn load(ctx: *anyopaque, gpa: std.mem.Allocator, data_path: []const u8, rel_path: []const u8) macondo.data.LoadError![]align(4) u8 {

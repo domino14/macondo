@@ -95,8 +95,9 @@ pub const WordMapEvent = union(enum) {
     loading: struct { name: []const u8, rel: []const u8 },
     /// Read from `rel`: `file_bytes` read, `bytes` once decompressed.
     read: struct { name: []const u8, rel: []const u8, file_bytes: u64, bytes: u64 },
-    /// Made from the word graph.
-    made: struct { name: []const u8, bytes: u64 },
+    /// Made from the word graph; `saved` names the file it was written
+    /// to (empty if the source can't save, or saving failed).
+    made: struct { name: []const u8, bytes: u64, saved: []const u8 },
     /// Larger than the cap: the lexicon is played on its word graph.
     skipped: struct { name: []const u8, bytes: u64, max: u64 },
     /// No file, and none made (WordMapMode.read, or the distribution
@@ -518,7 +519,12 @@ pub const Store = struct {
                     try self.word_maps.put(self.gpa, key, null);
                     return null;
                 }
-                self.tell(.{ .made = .{ .name = name, .bytes = b.len } });
+                // Kept, so that the next session reads it (tens of ms)
+                // rather than making it again (a second or more).
+                var rel_buf: [128]u8 = undefined;
+                const rel = try fmtName(&rel_buf, "lexica/{s}.wmp", .{name});
+                const saved = if (self.source.saveFn) |save| if (save(self.source.ctx, data_path, rel, b)) rel else |_| "" else "";
+                self.tell(.{ .made = .{ .name = name, .bytes = b.len, .saved = saved } });
                 break :made b;
             },
         };

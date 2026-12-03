@@ -522,7 +522,10 @@ pub const Engine = struct {
                 return;
             },
             .read => |e| out.print("info string wordmap {s} read {s} {d} MB ({d} MB in memory) in {d} ms\n", .{ e.name, e.rel, mb(e.file_bytes), mb(e.bytes), self.wordMapMs() }) catch {},
-            .made => |e| out.print("info string wordmap {s} made from the word graph, {d} MB, in {d} ms\n", .{ e.name, mb(e.bytes), self.wordMapMs() }) catch {},
+            .made => |e| if (e.saved.len > 0)
+                out.print("info string wordmap {s} made from the word graph, {d} MB, in {d} ms, written to {s}\n", .{ e.name, mb(e.bytes), self.wordMapMs(), e.saved }) catch {}
+            else
+                out.print("info string wordmap {s} made from the word graph, {d} MB, in {d} ms\n", .{ e.name, mb(e.bytes), self.wordMapMs() }) catch {},
             .skipped => |e| out.print("info string wordmap {s} skipped: {d} MB, over the {d} MB limit; played on the word graph\n", .{ e.name, mb(e.bytes), mb(e.max) }) catch {},
             .none => |e| out.print("info string wordmap {s} none: played on the word graph\n", .{e.name}) catch {},
             .dropped => |e| out.print("info string wordmap {s} dropped ({d} MB, least recently used) to stay within {d} MB\n", .{ e.name, mb(e.bytes), mb(e.budget) }) catch {},
@@ -4793,6 +4796,53 @@ test "wordmap make: a lexicon's word map written, Go's byte for byte" {
     defer t.deinit();
     try t.send("wordmap make NWL20");
     try testing.expectEqualStrings("info string error cannot-save\n", t.out.written());
+}
+
+test "word maps: one made for a position is saved for the next session" {
+    const testdata = @import("testing/testdata.zig");
+    const build_options = @import("build_options");
+    const gpa = testing.allocator;
+    const Sink = struct {
+        rel: [64]u8 = undefined,
+        rel_len: usize = 0,
+        saved: usize = 0,
+        fail: bool = false,
+        fn save(ctx: *anyopaque, _: []const u8, rel: []const u8, bytes: []const u8) data.SaveError!void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            if (self.fail) return error.WriteFailed;
+            @memcpy(self.rel[0..rel.len], rel);
+            self.rel_len = rel.len;
+            self.saved = bytes.len;
+        }
+    };
+    for ([_]bool{ false, true }) |read_only| {
+        var sink: Sink = .{ .fail = read_only };
+        var source = testdata.file_source;
+        source.ctx = &sink;
+        source.saveFn = Sink.save;
+        var out: Writer.Allocating = .init(gpa);
+        defer out.deinit();
+        var engine = try Engine.init(gpa, testing.io, "0.0.0", source, &out.writer);
+        defer engine.deinit();
+        var buf: [256]u8 = undefined;
+        _ = try engine.handle(try std.fmt.bufPrint(&buf, "setoption name DataPath value {s}", .{build_options.data_path}));
+        out.clearRetainingCapacity();
+        // ECWL has no word map file in the data.
+        _ = try engine.handle("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex ECWL;");
+        const text = out.written();
+        if (std.mem.indexOf(u8, text, "data-not-found") != null) return error.SkipZigTest;
+        if (std.mem.indexOf(u8, text, " read lexica/ECWL.wmp") != null) return error.SkipZigTest;
+        try testing.expect(std.mem.startsWith(u8, text, "info string wordmap ECWL made from the word graph, "));
+        if (read_only) {
+            // Not written (a read-only data folder): said as before.
+            try testing.expect(std.mem.endsWith(u8, text, " ms\n"));
+            try testing.expectEqual(0, sink.saved);
+        } else {
+            try testing.expect(std.mem.endsWith(u8, text, " ms, written to lexica/ECWL.wmp\n"));
+            try testing.expectEqualStrings("lexica/ECWL.wmp", sink.rel[0..sink.rel_len]);
+            try testing.expect(sink.saved > 0);
+        }
+    }
 }
 
 test "word maps: none made where the memory is short" {
