@@ -28,7 +28,7 @@ never read or written.
 | `again` | A second start: nothing downloaded again; the saved word map read, not remade; the first `gen` under 3 s. |
 | `analysis` | A GCG loaded; a sim to its stopping condition; other commands answering "busy" during a sim; `sim stop`; `infer`, and a sim using it; export and reload; an endgame and a pre-endgame solved (the pre-endgame's known answer). |
 | `lexica` | CSW24 downloaded and its word map saved; a changed word graph downloaded again and its stale word map remade; Spanish (FILE2017); WordSmog. |
-| `errors` | Bad input refused while the session goes on; the engine killed under the shell and a new one started; `update` in a development build. |
+| `errors` | Bad input refused while the session goes on; the engine killed under the shell and a new one started; the shell killed mid-sim and its engine quitting too; `update` in a development build. |
 
 After every session it checks that:
 - `exit` ends the shell quietly;

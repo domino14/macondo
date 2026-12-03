@@ -551,6 +551,26 @@ class Driver:
                   name='update in a development build says so')
         self.finish(sh)
 
+        # The shell killed outright mid-sim: its engine sees its input end
+        # and quits too.
+        sh = self.start('errors-killed')
+        self.step(sh, 'new', lambda o: ('Bag + unseen' in o, o[-300:]))
+        self.step(sh, 'gen 10', lambda o: (len(moves(o)) == 10, o[-500:]))
+        self.step(sh, 'sim -plies 2', lambda o: ('Simulation started' in o, o), name='a sim with no limit')
+        pids = sh.engine_pids()
+        os.kill(sh.p.pid, signal.SIGKILL)
+        sh.p.wait()
+        t = time.time()
+        while time.time() - t < 10 and any(alive_pid(p) for p in pids):
+            time.sleep(0.1)
+        left = [p for p in pids if alive_pid(p)]
+        r.add('the engine quits when the shell is killed mid-sim', pids and not left, f'pids {pids}, left {left}',
+              seconds=time.time() - t)
+        for p in left:
+            os.kill(p, signal.SIGKILL)
+        os.close(sh.master)
+        self.check_data_folder()
+
     SESSIONS = ['first', 'again', 'analysis', 'lexica', 'errors']
 
     def main(self):
