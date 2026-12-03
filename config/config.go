@@ -187,9 +187,10 @@ func (c *Config) Load() error {
 		c.configPath = cfgdir
 		err = c.ReadInConfig()
 		if err != nil {
-			if verr, ok := err.(viper.ConfigFileNotFoundError); ok {
-				// it's ok if config file is not found. fall back to environment.
-				log.Err(verr).Msg("no config file found; falling back to environment variables")
+			if _, ok := err.(viper.ConfigFileNotFoundError); ok {
+				// No config file yet (a new user): the environment and the
+				// defaults.
+				log.Info().Str("config-dir", cfgdir).Msg("no config file; using the environment and defaults")
 			} else {
 				panic(fmt.Errorf("fatal error config file: %w", err))
 			}
@@ -198,19 +199,12 @@ func (c *Config) Load() error {
 		}
 		// Handle upgrades of macondo by checking to see if data path still exists,
 		// if we are reading from a file.
-		recreateDataPath := false
-		dp := c.GetString(ConfigDataPath)
-		_, err := os.Stat(dp)
-		if err != nil {
-			log.Err(err).Msg("error-checking-for-datapath")
-			recreateDataPath = true
-		}
-		if os.IsNotExist(err) {
-			recreateDataPath = true
-		}
-		if recreateDataPath {
-			log.Info().Str("old-data-path", dp).Msg("Did not find old data path. Recreating.")
-			c.Set(ConfigDataPath, "./data")
+		// An unset one is no news; a set one that's gone is said.
+		if dp := c.GetString(ConfigDataPath); dp != "" {
+			if _, err := os.Stat(dp); err != nil {
+				log.Warn().Err(err).Str("old-data-path", dp).Msg("the data path is gone; using ./data")
+				c.Set(ConfigDataPath, "./data")
+			}
 		}
 	}
 
