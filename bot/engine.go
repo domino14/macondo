@@ -109,20 +109,17 @@ func (s *staticEngine) move(g *game.Game, botType pb.BotRequest_BotCode) (*move.
 	return m, true, err
 }
 
-// evaluate is evalSingleMove from the engine: the move of event evtIdx of
-// g's history against the best by static equity, in the position it was
-// played in (g is set to it). A phony, which the engine can't place, is
-// valued 0, as in Go.
+// evaluate values the move of event evtIdx of g's history against the best
+// by static equity, in the position it was played in (g is set to it). A
+// phony, which the engine can't place, is valued 0.
 func (s *staticEngine) evaluate(g *game.Game, evtIdx int) (*pb.SingleEvaluation, error) {
 	played := g.History().Events[evtIdx]
 	g.PlayToTurn(evtIdx)
-	notation := ""
-	switch played.Type {
-	case pb.GameEvent_TILE_PLACEMENT_MOVE:
-		notation = played.Position + "." + played.PlayedTiles
-	case pb.GameEvent_EXCHANGE:
-		notation = "ex." + played.Exchanged
+	pm, err := game.MoveFromEvent(played, g.Alphabet(), g.Board())
+	if err != nil {
+		return nil, err
 	}
+	notation := siuengine.MoveToSIU(pm, g.Board(), g.Alphabet())
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.start(); err != nil {

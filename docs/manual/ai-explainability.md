@@ -182,7 +182,7 @@ The tool definitions are included because the request carries them in a field of
 
 One thing the dumps can't show is the tool-call round trips. The agent SDK owns that loop, so the conversation the model finally answers from also contains its own tool-call messages and the JSON our tools returned.
 
-Set `MACONDO_NO_LLM=1` to print the assembled prompt instead of calling an API at all. `explainer/example/` runs the whole thing end to end on a fixed position.
+Set `MACONDO_NO_LLM=1` to print the assembled prompt instead of calling an API at all.
 
 #### Gemini 2.5 Pro Experimental response:
 

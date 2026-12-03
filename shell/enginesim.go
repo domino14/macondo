@@ -168,7 +168,7 @@ func (sc *ShellController) startEngineSim(options CmdOptions) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	sc.esim = s
-	sc.simStats = stats.NewEngineSimStats(&engineResults{sc: sc}, sc.game)
+	sc.simStats = stats.NewEngineSimStats(&engineResults{sc: sc}, sc.game.Game)
 	go func() {
 		defer close(s.done)
 		err := e.Stream(ctx, line, "bestmove", func(l string) { s.read(sc, l) })

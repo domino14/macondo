@@ -11,7 +11,7 @@ import (
 	"github.com/aybabtme/uniplot/histogram"
 	"github.com/rs/zerolog/log"
 
-	"github.com/domino14/macondo/ai/bot"
+	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/montecarlo"
 	"github.com/domino14/macondo/move"
@@ -42,7 +42,7 @@ var throughPlayRe = regexp.MustCompile(`\(([^)]+)\)`)
 
 type SimStats struct {
 	board  *board.GameBoard
-	game   *bot.BotTurnPlayer
+	game   *game.Game
 	simmer *montecarlo.Simmer
 	// engine, if set, is where the sim's results come from instead of the
 	// simmer's rollout records.
@@ -52,7 +52,7 @@ type SimStats struct {
 	ourHist histogram.Histogram
 }
 
-func NewSimStats(simmer *montecarlo.Simmer, g *bot.BotTurnPlayer) *SimStats {
+func NewSimStats(simmer *montecarlo.Simmer, g *game.Game) *SimStats {
 	return &SimStats{simmer: simmer, game: g, board: g.Board()}
 }
 
@@ -112,7 +112,7 @@ type Followup struct {
 }
 
 // NewEngineSimStats reads a sim's results from the engine.
-func NewEngineSimStats(r EngineResults, g *bot.BotTurnPlayer) *SimStats {
+func NewEngineSimStats(r EngineResults, g *game.Game) *SimStats {
 	return &SimStats{engine: r, game: g, board: g.Board()}
 }
 

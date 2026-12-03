@@ -50,8 +50,8 @@ func simulate(t *testing.T, cgpStr string, plays, plies, iters int) (*Analyzer, 
 
 	an := NewAnalyzer()
 	an.SetLeaveValue(testLeaveValue(t, cfg, tp))
-	an.SetGame(tp)
-	return an, simmer, stats.NewSimStats(simmer, tp)
+	an.SetGame(&tp.BaseTurnPlayer)
+	return an, simmer, stats.NewSimStats(simmer, tp.Game)
 }
 
 // testLeaveValue is a leave's value in tp's lexicon, from the leave file:

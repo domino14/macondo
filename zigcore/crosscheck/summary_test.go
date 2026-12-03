@@ -96,7 +96,7 @@ func compareSummary(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	ss := stats.NewSimStats(s, bp)
+	ss := stats.NewSimStats(s, bp.Game)
 
 	// Zig: the same sim.
 	if err := e.Send("setoption name Threads value 1"); err != nil {

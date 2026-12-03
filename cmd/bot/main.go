@@ -14,7 +14,6 @@ import (
 
 	"github.com/domino14/macondo/bot"
 	"github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/turnplayer"
 )
 
 const (
@@ -56,8 +55,7 @@ func main() {
 		log.Info().Msg("got quit signal...")
 	}()
 
-	opts := &turnplayer.GameOptions{}
-	b := bot.NewBot(cfg, opts)
+	b := bot.NewBot(cfg)
 	bot.Main(ctx, "bot.commands", b, GracefulShutdownTimeout)
 	log.Info().Msg("server gracefully shutting down")
 }

@@ -19,8 +19,6 @@ import (
 	"github.com/rs/zerolog/log"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/domino14/macondo/ai/bot"
-	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/bot/lambdaevent"
 	mcfg "github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
@@ -46,27 +44,21 @@ func debugWriteln(msg string) {
 }
 
 type Bot struct {
-	config  *mcfg.Config
-	options *turnplayer.GameOptions
+	config *mcfg.Config
 
-	game         *bot.BotTurnPlayer
+	game         *turnplayer.BaseTurnPlayer
 	awscfg       aws.Config
 	lambdaClient *lambda.Client
 	// engine plays the static bots and evaluates moves.
 	engine *staticEngine
-	// goReference answers in Go instead, with no engine: the cross-checks'
-	// reference, until the Go searches go (zigcore/PLAN.md step 18).
-	goReference bool
 }
 
 // errNoEngine: the bot server plays through the Zig engine, and has none.
 var errNoEngine = errors.New("the bot server has no Zig engine (MACONDO_ZIG_ENGINE, or macondo-zig beside it)")
 
-func NewBot(cfg *mcfg.Config, options *turnplayer.GameOptions) *Bot {
+func NewBot(cfg *mcfg.Config) *Bot {
 	bot := &Bot{}
 	bot.config = cfg
-	bot.options = options
-	bot.game = nil
 	bot.engine = newStaticEngine(cfg)
 
 	ctx := context.Background()
@@ -79,21 +71,6 @@ func NewBot(cfg *mcfg.Config, options *turnplayer.GameOptions) *Bot {
 	}
 
 	return bot
-}
-
-func (b *Bot) newGame() error {
-	players := []*pb.PlayerInfo{
-		{Nickname: "self", RealName: "Macondo Bot"},
-		{Nickname: "opponent", RealName: "Arthur Dent"},
-	}
-
-	conf := &bot.BotConfig{Config: *b.config}
-	game, err := bot.NewBotTurnPlayer(conf, b.options, players, pb.BotRequest_HASTY_BOT)
-	if err != nil {
-		return err
-	}
-	b.game = game
-	return nil
 }
 
 func errorResponse(message string, err error) *pb.BotResponse {
@@ -128,58 +105,6 @@ func (bot *Bot) Deserialize(data []byte) (*game.Game, *pb.BotRequest, error) {
 	return ng, req, nil
 }
 
-func evalSingleMove(g *bot.BotTurnPlayer, evtIdx int) *pb.SingleEvaluation {
-	evts := g.History().Events
-	playedEvt := evts[evtIdx]
-
-	g.PlayToTurn(evtIdx)
-	moves := g.GenerateMoves(100000)
-	// find the played move in the list of moves
-	topEquity := moves[0].Equity()
-	topIsBingo := moves[0].TilesPlayed() == game.RackTileLimit && moves[0].Action() == move.MoveTypePlay
-	topMoveWord := ""
-	if moves[0].Action() == move.MoveTypePlay {
-		if words, err := g.Board().FormedWords(moves[0]); err == nil && len(words) > 0 {
-			topMoveWord = words[0].UserVisible(g.Alphabet())
-		}
-	}
-	foundEquity := float64(0)
-	playedBingo := false
-	hasStarPlay := false
-	if len(moves) > 1 && moves[1].Equity() < topEquity-StarPlayThreshold {
-		hasStarPlay = true
-	}
-	missedStarPlay := false
-	for idx, m := range moves {
-		evt := g.EventFromMove(m)
-		if evt.Type == pb.GameEvent_TILE_PLACEMENT_MOVE || evt.Type == pb.GameEvent_EXCHANGE {
-			if evt.PlayedTiles == playedEvt.PlayedTiles &&
-				evt.Exchanged == playedEvt.Exchanged &&
-				evt.Score == playedEvt.Score {
-
-				if idx > 0 && hasStarPlay {
-					// A star play is a stand-alone play that is better than anything else.
-					missedStarPlay = true
-				}
-				// Same move
-				foundEquity = m.Equity()
-				playedBingo = m.TilesPlayed() == game.RackTileLimit && m.Action() == move.MoveTypePlay
-				break
-			}
-		}
-	}
-	// if we don't find the move it means the user played a phony. This is ok. In the
-	// absence of a better metric, we can evaluate the phony as a 0.
-	return &pb.SingleEvaluation{
-		EquityLoss:       foundEquity - topEquity,
-		TopIsBingo:       topIsBingo,
-		TopMoveWord:      topMoveWord,
-		MissedBingo:      topIsBingo && !playedBingo,
-		PossibleStarPlay: hasStarPlay,
-		MissedStarPlay:   missedStarPlay,
-	}
-}
-
 func (bot *Bot) evaluationResponse(req *pb.EvaluationRequest) *pb.BotResponse {
 
 	evts := bot.game.History().Events
@@ -190,10 +115,6 @@ func (bot *Bot) evaluationResponse(req *pb.EvaluationRequest) *pb.BotResponse {
 		evtNickname := players[evt.PlayerIndex].Nickname
 		userMatches := strings.EqualFold(evtNickname, req.User)
 		if userMatches && (evt.Type == pb.GameEvent_TILE_PLACEMENT_MOVE || evt.Type == pb.GameEvent_EXCHANGE) {
-			if bot.goReference {
-				evals = append(evals, evalSingleMove(bot.game, idx))
-				continue
-			}
 			if bot.engine == nil {
 				return errorResponse(errNoEngine.Error(), nil)
 			}
@@ -223,9 +144,6 @@ func (bot *Bot) evaluationResponse(req *pb.EvaluationRequest) *pb.BotResponse {
 // bestMove is the move the bot plays: the engine's, tried once more on a
 // fresh engine if it fails. A bot type the engine doesn't play is an error.
 func (b *Bot) bestMove(botType pb.BotRequest_BotCode) (*move.Move, error) {
-	if b.goReference {
-		return b.game.GenerateMoves(1)[0], nil
-	}
 	if b.engine == nil {
 		return nil, errNoEngine
 	}
@@ -254,16 +172,7 @@ func (b *Bot) respond(ng *game.Game, req *pb.BotRequest) *pb.BotResponse {
 	evalReq := req.EvaluationRequest
 	botType := req.BotType
 
-	leavesFile := ""
-	if ng.History().BoardLayout == board.SuperCrosswordGameLayout {
-		leavesFile = "super-leaves.klv2"
-	}
-
-	conf := &bot.BotConfig{Config: *b.config, LeavesFile: leavesFile}
-	g, err := bot.NewBotTurnPlayerFromGame(ng, conf, botType)
-	if err != nil {
-		return errorResponse("Could not create AI player", err)
-	}
+	g := &turnplayer.BaseTurnPlayer{Game: ng}
 	b.game = g
 
 	if evalReq != nil {
@@ -275,8 +184,7 @@ func (b *Bot) respond(ng *game.Game, req *pb.BotRequest) *pb.BotResponse {
 	// See if we need to challenge the last move
 	valid := true
 	if g.LastEvent() != nil && g.LastEvent().Type == pb.GameEvent_TILE_PLACEMENT_MOVE {
-		err = g.ValidateWords(g.Lexicon(), g.LastWordsFormed())
-		valid = (err == nil)
+		valid = g.ValidateWords(g.Lexicon(), g.LastWordsFormed()) == nil
 	}
 
 	var m *move.Move
@@ -292,6 +200,7 @@ func (b *Bot) respond(ng *game.Game, req *pb.BotRequest) *pb.BotResponse {
 				return errorResponse(ErrNeedSimmingBot.Error(), nil)
 			}
 
+			var err error
 			m, err = b.bestMove(botType)
 			if err != nil {
 				return errorResponse("Could not generate a move", err)
@@ -356,10 +265,6 @@ func (b *Bot) asyncLambdaCall(data []byte) {
 // It listens until ctx is done, then drains (see serve) for at most
 // drainTimeout, and returns.
 func Main(ctx context.Context, channel string, bot *Bot, drainTimeout time.Duration) {
-	err := bot.newGame()
-	if err != nil {
-		log.Fatal().AnErr("newGameErr", err).Msg(":(")
-	}
 	nc, err := nats.Connect(bot.config.GetString(mcfg.ConfigNatsURL), natsOptions()...)
 	if err != nil {
 		log.Fatal().AnErr("natsConnectErr", err).Msg(":(")

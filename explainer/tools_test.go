@@ -102,7 +102,7 @@ func TestGetPlayMetadata(t *testing.T) {
 	tp, err := bot.NewBotTurnPlayerFromGame(g.Game, conf, pb.BotRequest_HASTY_BOT)
 	is.NoErr(err)
 	an := NewAnalyzer()
-	an.SetGame(tp)
+	an.SetGame(&tp.BaseTurnPlayer)
 	an.SetLeaveValue(testLeaveValue(t, cfg, tp))
 
 	// Test exchange move with parentheses format (as reported in issue #425)
@@ -208,7 +208,7 @@ func newFollowupAnalyzer(t *testing.T) *Analyzer {
 	tp, err := bot.NewBotTurnPlayerFromGame(g.Game, conf, pb.BotRequest_HASTY_BOT)
 	is.NoErr(err)
 	an := NewAnalyzer()
-	an.SetGame(tp)
+	an.SetGame(&tp.BaseTurnPlayer)
 	an.SetLeaveValue(testLeaveValue(t, cfg, tp))
 	return an
 }

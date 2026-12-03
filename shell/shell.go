@@ -25,7 +25,6 @@ import (
 	"github.com/kballard/go-shellquote"
 	"github.com/rs/zerolog/log"
 
-	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/alphadawg"
 	"github.com/domino14/macondo/automatic"
 	"github.com/domino14/macondo/board"
@@ -147,7 +146,7 @@ func (sc *ShellController) ToDisplayTextWithConfig() string {
 // VariationNode represents a position in the variation tree.
 // The tree structure allows exploring different move sequences from the same position.
 type VariationNode struct {
-	gameSnapshot *bot.BotTurnPlayer // Full game copy at this position
+	gameSnapshot *turnplayer.BaseTurnPlayer // Full game copy at this position
 	parent       *VariationNode     // Parent node (nil for root)
 	children     []*VariationNode   // Child variations
 	move         *move.Move         // Move that led to this position (nil for root)
@@ -163,7 +162,7 @@ type ShellController struct {
 	options *ShellOptions
 	aliases map[string]string
 
-	game *bot.BotTurnPlayer
+	game *turnplayer.BaseTurnPlayer
 
 	// eng is the engine session the searches run in (engine.go).
 	eng *siuengine.Engine
@@ -613,17 +612,7 @@ func (sc *ShellController) variationSwitch(varID int) (*Response, error) {
 
 	// Create a fresh copy of the snapshot's game with independent history
 	// Use the deepest node's snapshot to get complete history
-	leavesFile := ""
-	if deepestNode.gameSnapshot.Board().Dim() == 21 {
-		leavesFile = "super-leaves.klv2"
-	}
-	conf := &bot.BotConfig{Config: *sc.config, LeavesFile: leavesFile}
-
-	gameCopy := deepestNode.gameSnapshot.Game.CopyWithHistory()
-	newBot, err := bot.NewBotTurnPlayerFromGame(gameCopy, conf, pb.BotRequest_HASTY_BOT)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create bot from snapshot: %w", err)
-	}
+	newBot := &turnplayer.BaseTurnPlayer{Game: deepestNode.gameSnapshot.Game.CopyWithHistory()}
 	newBot.SetBackupMode(game.InteractiveGameplayMode)
 	newBot.SetStateStackLength(1)
 
@@ -817,7 +806,7 @@ func (sc *ShellController) initializeVariationTree() {
 	// without calling PlayToTurn which would clear the board
 	if history == nil || len(history.Events) == 0 {
 		gameCopy := sc.game.Game.CopyWithHistory()
-		botCopy, _ := bot.NewBotTurnPlayerFromGame(gameCopy, &bot.BotConfig{Config: *sc.config}, pb.BotRequest_HASTY_BOT)
+		botCopy := &turnplayer.BaseTurnPlayer{Game: gameCopy}
 
 		sc.variationRoot = &VariationNode{
 			gameSnapshot: botCopy,
@@ -840,7 +829,7 @@ func (sc *ShellController) initializeVariationTree() {
 	// but position the game at the appropriate turn
 	sc.game.PlayToTurn(0)
 	gameCopy := sc.game.Game.CopyWithHistory()
-	botCopy, _ := bot.NewBotTurnPlayerFromGame(gameCopy, &bot.BotConfig{Config: *sc.config}, pb.BotRequest_HASTY_BOT)
+	botCopy := &turnplayer.BaseTurnPlayer{Game: gameCopy}
 
 	sc.variationRoot = &VariationNode{
 		gameSnapshot: botCopy,
@@ -858,7 +847,7 @@ func (sc *ShellController) initializeVariationTree() {
 		// Create a copy of the full game (with complete history)
 		sc.game.PlayToTurn(originalTurn)               // Restore full history position
 		fullGameCopy := sc.game.Game.CopyWithHistory() // Deep copy with independent history
-		botCopy, _ := bot.NewBotTurnPlayerFromGame(fullGameCopy, &bot.BotConfig{Config: *sc.config}, pb.BotRequest_HASTY_BOT)
+		botCopy := &turnplayer.BaseTurnPlayer{Game: fullGameCopy}
 
 		// Position this copy at the specific turn
 		botCopy.PlayToTurn(turnNum + 1)
@@ -946,16 +935,7 @@ func (sc *ShellController) loadGCG(args []string) error {
 	if err != nil {
 		return err
 	}
-	leavesFile := ""
-	if strings.HasSuffix(ldName, "_super") {
-		leavesFile = "super-leaves.klv2"
-	}
-
-	conf := &bot.BotConfig{Config: *sc.config, LeavesFile: leavesFile}
-	sc.game, err = bot.NewBotTurnPlayerFromGame(g, conf, pb.BotRequest_HASTY_BOT)
-	if err != nil {
-		return err
-	}
+	sc.game = &turnplayer.BaseTurnPlayer{Game: g}
 	sc.game.SetBackupMode(game.InteractiveGameplayMode)
 	sc.game.SetStateStackLength(1)
 
@@ -1101,16 +1081,7 @@ func (sc *ShellController) loadCGP(cgpstr string) error {
 			lexicon)
 	}
 
-	leavesFile := ""
-	if g.History().BoardLayout == board.SuperCrosswordGameLayout {
-		leavesFile = "super-leaves.klv2"
-	}
-
-	conf := &bot.BotConfig{Config: *sc.config, LeavesFile: leavesFile}
-	sc.game, err = bot.NewBotTurnPlayerFromGame(g.Game, conf, pb.BotRequest_HASTY_BOT)
-	if err != nil {
-		return err
-	}
+	sc.game = &turnplayer.BaseTurnPlayer{Game: g.Game}
 	sc.game.SetBackupMode(game.InteractiveGameplayMode)
 	sc.game.SetStateStackLength(1)
 
@@ -1364,7 +1335,7 @@ func (sc *ShellController) commitMove(m *move.Move) error {
 
 	// Create a snapshot of the game state after this move
 	gameCopy := sc.game.Game.CopyWithHistory()
-	botCopy, _ := bot.NewBotTurnPlayerFromGame(gameCopy, &bot.BotConfig{Config: *sc.config}, pb.BotRequest_HASTY_BOT)
+	botCopy := &turnplayer.BaseTurnPlayer{Game: gameCopy}
 
 	newNode := &VariationNode{
 		gameSnapshot: botCopy,

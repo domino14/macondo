@@ -23,9 +23,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"lukechampine.com/frand"
 
-	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/automatic"
-	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/explainer"
 	"github.com/domino14/macondo/game"
@@ -33,6 +31,7 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/triton"
+	"github.com/domino14/macondo/turnplayer"
 )
 
 // defaultEndgamePlies is the default depth for `endgame`. This is a single
@@ -222,14 +221,7 @@ func (sc *ShellController) newGame(cmd *shellcmd) (*Response, error) {
 	}
 
 	opts := sc.options.GameOptions
-	leavesFile := ""
-	if opts.BoardLayoutName == board.SuperCrosswordGameLayout {
-		leavesFile = "super-leaves.klv2"
-	}
-
-	conf := &bot.BotConfig{Config: *sc.config, LeavesFile: leavesFile}
-
-	g, err := bot.NewBotTurnPlayer(conf, &opts, players, pb.BotRequest_HASTY_BOT)
+	g, err := turnplayer.NewBaseTurnPlayer(sc.config, &opts, players)
 	if err != nil {
 		return nil, err
 	}

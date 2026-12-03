@@ -5,12 +5,12 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/montecarlo/stats"
+	"github.com/domino14/macondo/turnplayer"
 )
 
-func (sc *ShellController) placeMove(g *bot.BotTurnPlayer, play string) error {
+func (sc *ShellController) placeMove(g *turnplayer.BaseTurnPlayer, play string) error {
 	normalizedPlay := stats.Normalize(play)
 	m, err := g.ParseMove(
 		g.PlayerOnTurn(), sc.options.lowercaseMoves, strings.Fields(normalizedPlay), false)
@@ -24,7 +24,7 @@ func (sc *ShellController) placeMove(g *bot.BotTurnPlayer, play string) error {
 	return err
 }
 
-func (sc *ShellController) unplaceMove(g *bot.BotTurnPlayer) {
+func (sc *ShellController) unplaceMove(g *turnplayer.BaseTurnPlayer) {
 	log.Debug().Msg("Undoing last move")
 	g.UnplayLastMove()
 	g.SetBackupMode(game.NoBackup)
