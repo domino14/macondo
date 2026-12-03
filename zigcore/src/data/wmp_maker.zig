@@ -401,15 +401,36 @@ test "made word maps read back" {
     try testing.expectError(error.IncompatibleDistribution, make(testing.allocator, &list, &ld, 15));
 }
 
+/// NWL20's word map as Macondo's Go engine made it (cmd/make_wmp, which
+/// MAGPIE's agrees with), by SHA-256, for the word graph it was made from.
+/// For tests: a word graph published since makes another map.
+pub const nwl20_golden = struct {
+    pub const kwg_sha256 = "e78c28b1cc024fa0da696255da0e1fb02cb5e54f866c89af9eac8d7b58c7c582";
+    pub const wmp_sha256 = "870c1f2f91d1fa05082ebef2a9136c5afe71ae8770036333fafe408a9b1ba7ec";
+
+    /// Skips the test unless kwg_bytes is the word graph the golden map
+    /// was made from.
+    pub fn checkKwg(kwg_bytes: []const u8) !void {
+        if (!std.mem.eql(u8, &sha256Hex(kwg_bytes), kwg_sha256)) {
+            std.debug.print("skipping: NWL20.kwg isn't the word graph the golden word map was made from\n", .{});
+            return error.SkipZigTest;
+        }
+    }
+
+    pub fn sha256Hex(bytes: []const u8) [64]u8 {
+        var digest: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
+        return std.fmt.bytesToHex(digest, .lower);
+    }
+};
+
 test "a lexicon's word map is Go's, byte for byte (NWL20)" {
     var ld = try englishDist();
     defer ld.deinit(testing.allocator);
     const kwg_bytes = try testdata.loadFile("lexica/gaddag/NWL20.kwg");
     defer testing.allocator.free(kwg_bytes);
-    const go_made = try testdata.loadFile("lexica/NWL20.wmp");
-    defer testing.allocator.free(go_made);
+    try nwl20_golden.checkKwg(kwg_bytes);
     const made = try makeFromKwg(testing.allocator, try kwg_mod.Kwg.init(kwg_bytes), &ld, 15);
     defer testing.allocator.free(made);
-    try testing.expectEqual(go_made.len, made.len);
-    try testing.expect(std.mem.eql(u8, go_made, made));
+    try testing.expectEqualStrings(nwl20_golden.wmp_sha256, &nwl20_golden.sha256Hex(made));
 }

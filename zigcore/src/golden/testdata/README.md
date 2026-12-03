@@ -115,3 +115,11 @@ mlvec <opponent's turns since their last bingo> <move> <hash>
 
 `hash` covers the engine's two lines for the move, `mlvec planes ...` and
 `mlvec scalars ...`, as Go computed them.
+
+## Word maps
+
+The SHA-256 of NWL20's word map as Go's `cmd/make_wmp` made it, and of the
+word graph it was made from, is `nwl20_golden` in
+`src/data/wmp_maker.zig`. MAGPIE's maker agrees with it. The tests that
+make NWL20's word map compare it with that hash, and skip when the word
+graph on disk is a different one.

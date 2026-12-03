@@ -4771,15 +4771,17 @@ test "wordmap make: a lexicon's word map written, Go's byte for byte" {
     defer engine.deinit();
     var buf: [256]u8 = undefined;
     _ = try engine.handle(try std.fmt.bufPrint(&buf, "setoption name DataPath value {s}", .{build_options.data_path}));
-    const go_made = testdata.loadFile("lexica/NWL20.wmp") catch return error.SkipZigTest;
-    defer gpa.free(go_made);
+    const golden = @import("data/wmp_maker.zig").nwl20_golden;
+    const kwg_bytes = testdata.loadFile("lexica/gaddag/NWL20.kwg") catch return error.SkipZigTest;
+    defer gpa.free(kwg_bytes);
+    try golden.checkKwg(kwg_bytes);
 
     _ = try engine.handle("wordmap make NWL20");
     const text = out.written();
     try testing.expect(std.mem.startsWith(u8, text, "info string wordmap NWL20 made from the word graph, "));
     try testing.expect(std.mem.endsWith(u8, text, " written to lexica/NWL20.wmp\nwordmapok made 1\n"));
     try testing.expectEqualStrings("lexica/NWL20.wmp", sink.rel[0..sink.rel_len]);
-    try testing.expect(std.mem.eql(u8, go_made, sink.bytes.?));
+    try testing.expectEqualStrings(golden.wmp_sha256, &golden.sha256Hex(sink.bytes.?));
 
     // A missing lexicon is said and skipped; a bad request refused.
     out.clearRetainingCapacity();
