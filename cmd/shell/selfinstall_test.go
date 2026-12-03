@@ -50,6 +50,24 @@ func TestOfferInstall(t *testing.T) {
 			t.Errorf("installed a dev build: %q", got)
 		}
 	})
+	t.Run("a build in a git checkout at a release's tag is never installed", func(t *testing.T) {
+		checkout := unpacked(t, "x")
+		if err := os.Mkdir(filepath.Join(checkout, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		bin := filepath.Join(checkout, "bin")
+		if err := os.Mkdir(bin, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, dir := range []string{checkout, bin} {
+			l := layout(t)
+			var out bytes.Buffer
+			asked = 0
+			if got := offerInstall(dir, "v0.15.0-rc.3", l, version("v0.15.0-rc.2"), answer("y"), &out); got != "" || l.Installed() || asked != 0 || out.Len() != 0 {
+				t.Errorf("%s: offered to install a checkout's build: %q %q", dir, got, out.String())
+			}
+		}
+	})
 	t.Run("with no one at a terminal, only the hint", func(t *testing.T) {
 		l := layout(t)
 		var out bytes.Buffer
