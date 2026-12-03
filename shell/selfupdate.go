@@ -33,10 +33,13 @@ func (sc *ShellController) update(cmd *shellcmd) (*Response, error) {
 	if verb != "" && verb != "install" {
 		return nil, fmt.Errorf("update takes install or restart, not %q", verb)
 	}
+	if !installer.IsRelease(sc.macondoVersion) {
+		return nil, installer.ErrDevBuild
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	c := installer.DefaultClient
-	rel, err := c.Latest(ctx)
+	rel, err := c.LatestFor(ctx, sc.macondoVersion)
 	if err != nil {
 		return nil, fmt.Errorf("finding the latest release: %w", err)
 	}

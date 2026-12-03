@@ -90,11 +90,14 @@ jobs:
       - name: Checksums
         run: cd dist && sha256sum macondo-*.zip > SHA256SUMS && cat SHA256SUMS
 
+      # A tag with a suffix (v0.15.0-rc.1) is a preview: a pre-release,
+      # which GitHub's latest release (what `update` offers) skips.
       - name: Release
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             dist/macondo-*.zip
             dist/SHA256SUMS

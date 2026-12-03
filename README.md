@@ -42,6 +42,9 @@ elsewhere. A data folder from an older release, unpacked with the
 program, is offered to be moved there the first time. In the shell,
 `update` says whether a newer release is out, `update install` installs
 it (checked against its SHA-256), and `update restart` starts it.
+Previews (tags like `v0.15.0-rc.1`) are pre-releases: `update` offers
+them only to someone already running a preview, along with the release
+that follows.
 
 A checkout of this repository keeps using its own `data/` folder.
 
@@ -59,7 +62,7 @@ Make sure you have done
 
 (Notes mostly for myself)
 
-Tag the release; i.e. `git tag vX.Y.Z`, then `git push --tags`. This will kick off a github action that builds and uploads the latest binaries. Then you should generate some release notes manually.
+Tag the release; i.e. `git tag vX.Y.Z` (or `vX.Y.Z-rc.1` for a preview, published as a pre-release), then `git push --tags`. This will kick off a github action that builds and uploads the latest binaries. Then you should generate some release notes manually.
 
 # Using Triton
 

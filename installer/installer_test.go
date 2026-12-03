@@ -31,6 +31,15 @@ func TestNewer(t *testing.T) {
 		{"v0.13.9", "v0.14.0", false, nil}, // never a downgrade
 		{"v0.15.0", "v0.14.0-248-gcb37fefb", false, ErrDevBuild},
 		{"v0.15.0", "", false, ErrDevBuild},
+		// Previews.
+		{"v0.15.0", "v0.15.0-rc.1", true, nil},
+		{"v0.15.0-rc.2", "v0.15.0-rc.1", true, nil},
+		{"v0.15.0-rc.10", "v0.15.0-rc.9", true, nil},
+		{"v0.15.0-rc.1", "v0.15.0", false, nil},
+		{"v0.15.0-beta", "v0.15.0-alpha", true, nil},
+		{"v0.15.0-rc.1", "v0.15.0-rc", true, nil},
+		{"v0.15.1-rc.1", "v0.15.0", true, nil},
+		{"v0.15.0", "v0.15.0-rc.1-3-gabcdef0", false, ErrDevBuild},
 	} {
 		got, err := Newer(c.tag, c.running)
 		if got != c.want || !errors.Is(err, c.err) {
@@ -247,6 +256,52 @@ func mustAsset(t *testing.T, tag string) string {
 		t.Skip(err)
 	}
 	return name
+}
+
+func TestIsRelease(t *testing.T) {
+	for v, want := range map[string]bool{
+		"v0.15.0":                true,
+		"v0.15.0-rc.1":           true,
+		"v0.14.0-248-gcb37fefb":  false,
+		"v0.15.0-rc.1-3-gabcdef": false,
+		"0.15.0":                 false,
+		"v0.15":                  false,
+		"v0.15.0-":               false,
+		"v0.15.0-rc..1":          false,
+		"cb37fefb":               false,
+	} {
+		if got := IsRelease(v); got != want {
+			t.Errorf("IsRelease(%q) = %v", v, got)
+		}
+	}
+}
+
+func TestLatestFor(t *testing.T) {
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	mux.HandleFunc("/repos/"+Repo+"/releases/latest", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"tag_name": "v0.15.0"}`)
+	})
+	mux.HandleFunc("/repos/"+Repo+"/releases", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `[{"tag_name": "v0.16.0-rc.2", "draft": true},
+			{"tag_name": "v0.16.0-rc.1"}, {"tag_name": "v0.15.0"},
+			{"tag_name": "v0.15.0-rc.1"}, {"tag_name": "nightly"}]`)
+	})
+	c := Client{HTTP: srv.Client(), APIBase: srv.URL}
+	for running, want := range map[string]string{
+		"v0.14.0":               "v0.15.0",      // a release: releases only
+		"v0.15.0-rc.1":          "v0.16.0-rc.1", // a preview: previews too, never drafts
+		"v0.14.0-248-gcb37fefb": "v0.15.0",
+	} {
+		rel, err := c.LatestFor(context.Background(), running)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rel.Tag != want {
+			t.Errorf("running %s: offered %s, want %s", running, rel.Tag, want)
+		}
+	}
 }
 
 func TestExtractStaysInItsFolder(t *testing.T) {

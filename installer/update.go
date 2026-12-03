@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -41,43 +42,103 @@ type Client struct {
 // DefaultClient is GitHub's API over the default HTTP client.
 var DefaultClient = Client{HTTP: http.DefaultClient, APIBase: "https://api.github.com"}
 
-// Latest is the repository's latest release.
-func (c Client) Latest(ctx context.Context) (*Release, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.APIBase+"/repos/"+Repo+"/releases/latest", nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", "macondo-updater")
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("latest release: %s", resp.Status)
-	}
-	var r struct {
-		TagName string `json:"tag_name"`
-		Assets  []struct {
-			Name string `json:"name"`
-			URL  string `json:"browser_download_url"`
-		} `json:"assets"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
-		return nil, err
-	}
+// githubRelease is a release as GitHub's API lists it.
+type githubRelease struct {
+	TagName string `json:"tag_name"`
+	Draft   bool   `json:"draft"`
+	Assets  []struct {
+		Name string `json:"name"`
+		URL  string `json:"browser_download_url"`
+	} `json:"assets"`
+}
+
+func (r githubRelease) release() *Release {
 	rel := &Release{Tag: r.TagName, Assets: map[string]string{}}
 	for _, a := range r.Assets {
 		rel.Assets[a.Name] = a.URL
 	}
-	return rel, nil
+	return rel
 }
 
-// version is a release tag's numbers, vX.Y.Z; ok is false for anything
-// else (a development build's `git describe`, v0.14.0-248-gcb37fefb).
-func version(tag string) (v [3]int, ok bool) {
-	parts := strings.Split(strings.TrimPrefix(tag, "v"), ".")
-	if !strings.HasPrefix(tag, "v") || len(parts) != 3 {
+// get decodes the API's JSON at path into v.
+func (c Client) get(ctx context.Context, path string, v any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.APIBase+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", "macondo-updater")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s: %s", path, resp.Status)
+	}
+	return json.NewDecoder(resp.Body).Decode(v)
+}
+
+// Latest is the repository's latest release (never a preview: GitHub's
+// latest skips pre-releases).
+func (c Client) Latest(ctx context.Context) (*Release, error) {
+	var r githubRelease
+	if err := c.get(ctx, "/repos/"+Repo+"/releases/latest", &r); err != nil {
+		return nil, fmt.Errorf("latest release: %w", err)
+	}
+	return r.release(), nil
+}
+
+// LatestFor is the release to offer someone running the version running:
+// the latest release, or for someone on a preview the newest of the
+// recent releases and previews.
+func (c Client) LatestFor(ctx context.Context, running string) (*Release, error) {
+	cur, ok := version(running)
+	if !ok || cur.pre == nil {
+		return c.Latest(ctx)
+	}
+	var rs []githubRelease
+	if err := c.get(ctx, "/repos/"+Repo+"/releases?per_page=30", &rs); err != nil {
+		return nil, fmt.Errorf("releases: %w", err)
+	}
+	var best *githubRelease
+	var bestV semver
+	for i, r := range rs {
+		v, ok := version(r.TagName)
+		if r.Draft || !ok {
+			continue
+		}
+		if best == nil || v.compare(bestV) > 0 {
+			best, bestV = &rs[i], v
+		}
+	}
+	if best == nil {
+		return nil, errors.New("no releases")
+	}
+	return best.release(), nil
+}
+
+// semver is a release tag's version: vX.Y.Z, or a preview of it,
+// vX.Y.Z-<pre> (v0.15.0-rc.1), which comes before vX.Y.Z.
+type semver struct {
+	n   [3]int
+	pre []string // nil for a release
+}
+
+var (
+	// A development build's `git describe` ends in -<commits>-g<hash>.
+	describeSuffix = regexp.MustCompile(`-[0-9]+-g[0-9a-f]+$`)
+	preIdent       = regexp.MustCompile(`^[0-9A-Za-z-]+$`)
+)
+
+// version parses a release tag; ok is false for anything else (a
+// development build's `git describe`, v0.14.0-248-gcb37fefb).
+func version(tag string) (v semver, ok bool) {
+	if !strings.HasPrefix(tag, "v") || describeSuffix.MatchString(tag) {
+		return v, false
+	}
+	core, pre, hasPre := strings.Cut(tag[1:], "-")
+	parts := strings.Split(core, ".")
+	if len(parts) != 3 {
 		return v, false
 	}
 	for i, p := range parts {
@@ -85,14 +146,69 @@ func version(tag string) (v [3]int, ok bool) {
 		if err != nil || n < 0 {
 			return v, false
 		}
-		v[i] = n
+		v.n[i] = n
+	}
+	if hasPre {
+		v.pre = strings.Split(pre, ".")
+		for _, id := range v.pre {
+			if !preIdent.MatchString(id) {
+				return v, false
+			}
+		}
 	}
 	return v, true
 }
 
+// compare is -1, 0 or 1 as a comes before, with or after b, by semantic
+// versioning's precedence: a preview before its release, a preview's
+// numeric parts by number (rc.9 before rc.10).
+func (a semver) compare(b semver) int {
+	for i := range a.n {
+		if a.n[i] != b.n[i] {
+			return cmpInt(a.n[i], b.n[i])
+		}
+	}
+	switch {
+	case a.pre == nil && b.pre == nil:
+		return 0
+	case a.pre == nil:
+		return 1
+	case b.pre == nil:
+		return -1
+	}
+	for i := 0; i < len(a.pre) && i < len(b.pre); i++ {
+		x, y := a.pre[i], b.pre[i]
+		xn, xerr := strconv.Atoi(x)
+		yn, yerr := strconv.Atoi(y)
+		switch {
+		case xerr == nil && yerr == nil:
+			if xn != yn {
+				return cmpInt(xn, yn)
+			}
+		case xerr == nil:
+			return -1 // numbers before words
+		case yerr == nil:
+			return 1
+		case x != y:
+			return strings.Compare(x, y)
+		}
+	}
+	return cmpInt(len(a.pre), len(b.pre))
+}
+
+func cmpInt(a, b int) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
 // Newer says whether the release tag is newer than the running version
 // (never a downgrade); ErrDevBuild for a running version that isn't a
-// release.
+// release or a preview.
 func Newer(tag, running string) (bool, error) {
 	cur, ok := version(running)
 	if !ok {
@@ -102,12 +218,7 @@ func Newer(tag, running string) (bool, error) {
 	if !ok {
 		return false, fmt.Errorf("the latest release's tag %q isn't a version", tag)
 	}
-	for i := range v {
-		if v[i] != cur[i] {
-			return v[i] > cur[i], nil
-		}
-	}
-	return false, nil
+	return v.compare(cur) > 0, nil
 }
 
 // AssetName is the release zip for this system.
@@ -313,8 +424,8 @@ func (u *Update) Install(out io.Writer) error {
 	return nil
 }
 
-// IsRelease says whether a version is a release's (vX.Y.Z), not a
-// development build's.
+// IsRelease says whether a version is a release's (vX.Y.Z) or a
+// preview's (vX.Y.Z-rc.1), not a development build's.
 func IsRelease(v string) bool {
 	_, ok := version(v)
 	return ok
