@@ -119,7 +119,7 @@ func TestPuzzleGeneration(t *testing.T) {
 	// Set the correct challenge rule
 	gameHistory.ChallengeRule = pb.ChallengeRule_FIVE_POINT
 
-	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.VarClassic)
 	is.NoErr(err)
 
 	game, err := game.NewFromHistory(gameHistory, rules, 0)
@@ -252,7 +252,7 @@ func TestLostChallenge(t *testing.T) {
 	// Set the correct challenge rule
 	gameHistory.ChallengeRule = pb.ChallengeRule_FIVE_POINT
 
-	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.VarClassic)
 	is.NoErr(err)
 
 	game, err := game.NewFromHistory(gameHistory, rules, 0)
@@ -274,7 +274,7 @@ func TestPhonyTilesReturned(t *testing.T) {
 	is.NoErr(err)
 	err = protojson.Unmarshal(bts, gh)
 	is.NoErr(err)
-	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.VarClassic)
 	is.NoErr(err)
 
 	game, err := game.NewFromHistory(gh, rules, 0)
@@ -306,7 +306,7 @@ func TestEquityLossLimit(t *testing.T) {
 	// Set the correct challenge rule
 	gameHistory.ChallengeRule = pb.ChallengeRule_DOUBLE
 
-	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "english", game.VarClassic)
 	is.NoErr(err)
 
 	game, err := game.NewFromHistory(gameHistory, rules, 0)
@@ -365,7 +365,7 @@ func TestIsPuzzleStillValid(t *testing.T) {
 	// Set the correct challenge rule
 	gameHistory.ChallengeRule = pb.ChallengeRule_DOUBLE
 
-	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "english", game.VarClassic)
 	is.NoErr(err)
 
 	game, err := game.NewFromHistory(gameHistory, rules, 0)
@@ -421,7 +421,7 @@ func puzzlesMatch(t *testing.T, is *is.I, gcgfile string, puzzleGenerationReq *p
 	// so GCGs with challenges will load
 	gameHistory.ChallengeRule = pb.ChallengeRule_FIVE_POINT
 
-	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.VarClassic)
 	if err != nil {
 		panic(err)
 	}
@@ -771,7 +771,7 @@ func puzzlesByGCG(t *testing.T, gcgfile string, req *pb.PuzzleGenerationRequest)
 		t.Fatalf("ParseGCG %s: %v", gcgfile, err)
 	}
 	gameHistory.ChallengeRule = pb.ChallengeRule_FIVE_POINT
-	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.VarClassic)
 	if err != nil {
 		t.Fatalf("NewBasicGameRules: %v", err)
 	}
@@ -800,7 +800,7 @@ func TestCELPlusTwos(t *testing.T) {
 	gameHistory.ChallengeRule = pb.ChallengeRule_FIVE_POINT
 
 	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL23", board.CrosswordGameLayout,
-		"english", game.CrossScoreAndSet, game.VarClassic)
+		"english", game.VarClassic)
 	is.NoErr(err)
 	g, err := game.NewFromHistory(gameHistory, rules, 0)
 	is.NoErr(err)

@@ -163,7 +163,6 @@ func (a *Analyzer) AnalyzeSingleTurnFromHistory(ctx context.Context, history *pb
 		history.Lexicon,
 		boardLayout,
 		ldName,
-		game.CrossScoreAndSet,
 		variant,
 	)
 	if err != nil {
@@ -328,7 +327,6 @@ func (a *Analyzer) AnalyzeGame(ctx context.Context, history *pb.GameHistory) (*G
 		history.Lexicon,
 		boardLayout,
 		ldName,
-		game.CrossScoreAndSet,
 		variant,
 	)
 	if err != nil {

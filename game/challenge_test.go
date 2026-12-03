@@ -20,7 +20,7 @@ func TestChallengeVoid(t *testing.T) {
 		{Nickname: "JD", RealName: "Jesse"},
 		{Nickname: "cesar", RealName: "César"},
 	}
-	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.VarClassic)
 	is.NoErr(err)
 	game, err := game.NewGame(rules, players)
 	is.NoErr(err)
@@ -40,7 +40,7 @@ func TestChallengeDoubleIsLegal(t *testing.T) {
 		{Nickname: "JD", RealName: "Jesse"},
 		{Nickname: "cesar", RealName: "César"},
 	}
-	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.VarClassic)
 	is.NoErr(err)
 	g, _ := game.NewGame(rules, players)
 	alph := g.Alphabet()
@@ -67,13 +67,12 @@ func TestChallengeDoubleIsIllegal(t *testing.T) {
 		{Nickname: "JD", RealName: "Jesse"},
 		{Nickname: "cesar", RealName: "César"},
 	}
-	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.VarClassic)
 	is.NoErr(err)
 	g, _ := game.NewGame(rules, players)
 	alph := g.Alphabet()
 	g.StartGame()
 	g.SetBackupMode(game.InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 	g.SetPlayerOnTurn(0)
 	g.SetRackFor(0, tilemapping.RackFromString("IFFIEST", alph))
 	g.SetChallengeRule(pb.ChallengeRule_DOUBLE)
@@ -95,13 +94,12 @@ func TestChallengeEndOfGamePlusFive(t *testing.T) {
 
 	gameHistory, err := gcgio.ParseGCG(DefaultConfig, "../gcgio/testdata/some_isc_game.gcg")
 	is.NoErr(err)
-	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.VarClassic)
 	is.NoErr(err)
 
 	g, err := game.NewFromHistory(gameHistory, rules, 0)
 	is.NoErr(err)
 	g.SetBackupMode(game.InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 	g.SetChallengeRule(pb.ChallengeRule_FIVE_POINT)
 	err = g.PlayToTurn(21)
 	is.NoErr(err)
@@ -124,13 +122,12 @@ func TestChallengeEndOfGamePhony(t *testing.T) {
 
 	gameHistory, err := gcgio.ParseGCG(DefaultConfig, "../gcgio/testdata/some_isc_game.gcg")
 	is.NoErr(err)
-	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.VarClassic)
 	is.NoErr(err)
 
 	g, err := game.NewFromHistory(gameHistory, rules, 0)
 	is.NoErr(err)
 	g.SetBackupMode(game.InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 	g.SetChallengeRule(pb.ChallengeRule_FIVE_POINT)
 	err = g.PlayToTurn(21)
 	is.NoErr(err)
@@ -157,7 +154,7 @@ func TestChallengeTripleUnsuccessful(t *testing.T) {
 		{Nickname: "JD", RealName: "Jesse"},
 		{Nickname: "cesar", RealName: "César"},
 	}
-	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.VarClassic)
 	is.NoErr(err)
 	g, _ := game.NewGame(rules, players)
 	alph := g.Alphabet()
@@ -184,13 +181,12 @@ func TestChallengeTripleSuccessful(t *testing.T) {
 		{Nickname: "JD", RealName: "Jesse"},
 		{Nickname: "cesar", RealName: "César"},
 	}
-	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.VarClassic)
 	is.NoErr(err)
 	g, _ := game.NewGame(rules, players)
 	alph := g.Alphabet()
 	g.StartGame()
 	g.SetBackupMode(game.InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 	g.SetPlayerOnTurn(0)
 	g.SetRackFor(0, tilemapping.RackFromString("IFFIEST", alph))
 	g.SetChallengeRule(pb.ChallengeRule_TRIPLE)
@@ -213,7 +209,6 @@ func TestChallengeRestoreRack(t *testing.T) {
 	g, err := cgp.ParseCGP(DefaultConfig, pos)
 	g.SetChallengeRule(pb.ChallengeRule_DOUBLE)
 	g.SetBackupMode(game.InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 	alph := g.Alphabet()
 	is.NoErr(err)
 	m := move.NewScoringMoveSimple(74, "M3", "ISATINE", "", alph)

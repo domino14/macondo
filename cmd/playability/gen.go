@@ -37,7 +37,7 @@ func newConfig(lexicon, ld string) *config.Config {
 func newWorker(cfg *config.Config) (*worker, error) {
 	rules, err := game.NewBasicGameRules(cfg, cfg.GetString(config.ConfigDefaultLexicon),
 		board.CrosswordGameLayout, cfg.GetString(config.ConfigDefaultLetterDistribution),
-		game.CrossScoreAndSet, game.VarClassic)
+		game.VarClassic)
 	if err != nil {
 		return nil, err
 	}

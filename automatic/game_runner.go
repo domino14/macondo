@@ -135,7 +135,7 @@ func errNotOnEngine(idx int) error {
 // Init sets the runner's players: the engine plays every one but a custom
 // bot, started once for the runner.
 func (r *GameRunner) Init(players []AutomaticRunnerPlayer) error {
-	rules, err := game.NewBasicGameRules(r.config, r.lexicon, board.CrosswordGameLayout, r.letterDistribution, game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(r.config, r.lexicon, board.CrosswordGameLayout, r.letterDistribution, game.VarClassic)
 	if err != nil {
 		return err
 	}

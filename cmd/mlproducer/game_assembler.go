@@ -262,7 +262,7 @@ func (ga *GameAssembler) newGameWindow(t Turn) *gameWindow {
 		panic(err)
 	}
 	rules, err := game.NewBasicGameRules(DefaultConfig, lexiconName,
-		board.CrosswordGameLayout, dist, game.CrossScoreAndSet, game.VarClassic)
+		board.CrosswordGameLayout, dist, game.VarClassic)
 	if err != nil {
 		panic(err)
 	}

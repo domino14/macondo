@@ -24,7 +24,6 @@ func (h Heat) FractionOfMax() float64 {
 }
 
 type HeatMap struct {
-	board    *board.GameBoard
 	squares  [][]Heat
 	alphabet *tilemapping.TileMapping
 }
@@ -117,7 +116,7 @@ func (ss *SimStats) CalculateHeatmap(play string, ply int) (*HeatMap, error) {
 	if len(counts) != dim*dim {
 		return nil, fmt.Errorf("the engine's heat map has %d squares, not %d", len(counts), dim*dim)
 	}
-	h := &HeatMap{squares: make([][]Heat, dim), board: ss.board, alphabet: ss.game.Alphabet()}
+	h := &HeatMap{squares: make([][]Heat, dim), alphabet: ss.game.Alphabet()}
 	maxNumHits := 0
 	for ri := range h.squares {
 		h.squares[ri] = make([]Heat, dim)
@@ -194,14 +193,15 @@ func getHeatColor(fraction float64) string {
 	return fmt.Sprintf("\033[48;5;%dm", colorCode) // Background color
 }
 
-// display renders the heatmap to the terminal.
-func (h HeatMap) Display() {
+// Display renders the heatmap to the terminal over board b: the position
+// with the play the heat follows, so its tiles show.
+func (h HeatMap) Display(b *board.GameBoard) {
 	fmt.Println()
 	reset := "\033[0m" // Reset color
 	for ri, row := range h.squares {
 		for ci, heat := range row {
 			color := getHeatColor(heat.fractionOfMax)
-			letter := h.board.SQDisplayStr(ri, ci, h.alphabet, false)
+			letter := b.SQDisplayStr(ri, ci, h.alphabet, false)
 			fmt.Printf("%s%s%s", color, letter, reset) // Colored block
 		}
 		fmt.Println() // Newline after each row

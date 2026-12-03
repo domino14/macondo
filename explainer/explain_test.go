@@ -34,7 +34,6 @@ func testAnalyzer(t *testing.T, cgpStr string) *Analyzer {
 	}
 	g.RecalculateBoard()
 	g.SetBackupMode(game.InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 	tp := &turnplayer.BaseTurnPlayer{Game: g.Game}
 	an := NewAnalyzer()
 	an.SetGame(tp)

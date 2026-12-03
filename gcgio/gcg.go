@@ -222,7 +222,7 @@ func (p *parser) addEventOrPragma(cfg *config.Config, token Token, match []strin
 			// parsing to have to load in an actual lexicon to verify any plays.
 			rules, err := game.NewBasicGameRules(
 				cfg, "",
-				boardLayout, letterDistributionName, game.CrossScoreOnly, variant)
+				boardLayout, letterDistributionName, variant)
 			if err != nil {
 				return err
 			}
@@ -232,7 +232,6 @@ func (p *parser) addEventOrPragma(cfg *config.Config, token Token, match []strin
 			}
 			p.game.StartGame()
 			p.game.SetBackupMode(game.InteractiveGameplayMode)
-			p.game.SetStateStackLength(1)
 			// And set the history to the gcg's history.
 			p.game.SetHistory(p.history)
 			p.history.PlayState = pb.PlayState_PLAYING

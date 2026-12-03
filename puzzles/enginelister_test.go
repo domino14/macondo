@@ -58,7 +58,7 @@ func gcgGame(t *testing.T, gcgfile string) *game.Game {
 		t.Fatal(err)
 	}
 	h.ChallengeRule = pb.ChallengeRule_FIVE_POINT
-	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.VarClassic)
 	if err != nil {
 		t.Fatal(err)
 	}

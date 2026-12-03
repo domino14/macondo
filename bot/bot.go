@@ -91,7 +91,7 @@ func (bot *Bot) Deserialize(data []byte) (*game.Game, *pb.BotRequest, error) {
 	}
 	history := req.GameHistory
 	boardLayout, ldName, variant := game.HistoryToVariant(history)
-	rules, err := game.NewBasicGameRules(bot.config, history.Lexicon, boardLayout, ldName, game.CrossScoreAndSet, variant)
+	rules, err := game.NewBasicGameRules(bot.config, history.Lexicon, boardLayout, ldName, variant)
 	if err != nil {
 		return nil, nil, err
 	}

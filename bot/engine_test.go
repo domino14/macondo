@@ -58,7 +58,7 @@ func engineBot(t *testing.T) (*Bot, *config.Config) {
 // newTestGame starts a seeded game between "human" and "bot".
 func newTestGame(t *testing.T, cfg *config.Config, lexicon, layout, dist string, variant game.Variant, seed string) *game.Game {
 	t.Helper()
-	rules, err := game.NewBasicGameRules(cfg, lexicon, layout, dist, game.CrossScoreAndSet, variant)
+	rules, err := game.NewBasicGameRules(cfg, lexicon, layout, dist, variant)
 	if err != nil {
 		t.Fatal(err)
 	}

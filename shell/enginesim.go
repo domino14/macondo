@@ -458,12 +458,17 @@ func (sc *ShellController) simControlArguments(args []string) (*Response, error)
 		if err != nil {
 			return nil, err
 		}
-		// Display with the tiles of our move.
-		if err := sc.placeMove(sc.game, play); err != nil {
+		// Display with the tiles of our move, placed on a copy of the board.
+		m, err := sc.game.ParseMove(sc.game.PlayerOnTurn(), sc.options.lowercaseMoves,
+			strings.Fields(simstats.Normalize(play)), false)
+		if err != nil {
 			return nil, err
 		}
-		heatmap.Display()
-		sc.unplaceMove(sc.game)
+		b := sc.game.Board().Copy()
+		if m.Action() == move.MoveTypePlay {
+			b.PlaceMoveTiles(m)
+		}
+		heatmap.Display(b)
 	case "playstats":
 		if len(args) < 2 {
 			return nil, errors.New("playstats needs the play in quotes. See `help sim`")

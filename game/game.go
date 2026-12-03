@@ -16,7 +16,6 @@ import (
 
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/cross_set"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/lexicon"
 	"github.com/domino14/macondo/move"
@@ -41,10 +40,9 @@ const (
 // AI players, human players, etc will play a game outside of the scope of
 // this module.
 type Game struct {
-	config      *config.Config
-	crossSetGen cross_set.Generator
-	lexicon     lexicon.Lexicon
-	alph        *tilemapping.TileMapping
+	config  *config.Config
+	lexicon lexicon.Lexicon
+	alph    *tilemapping.TileMapping
 	// board and bag will contain the latest (current) versions of these.
 	board              *board.GameBoard
 	letterDistribution *tilemapping.LetterDistribution
@@ -77,10 +75,8 @@ type Game struct {
 	lastWordsFormed []tilemapping.MachineWord
 	backupMode      BackupMode
 
-	stateStack []*stateBackup
-	stackPtr   int
-	// incrementalUndo: see SetIncrementalUndo.
-	incrementalUndo bool
+	// backup is the state before the last move, in InteractiveGameplayMode.
+	backup *stateBackup
 	// rules contains the original game rules passed in to create this game.
 	rules         *GameRules
 	exchangeLimit int
@@ -106,11 +102,6 @@ func (g *Game) LastWordsFormed() []tilemapping.MachineWord {
 
 func (g *Game) Rules() *GameRules {
 	return g.rules
-}
-
-func (g *Game) SetRules(r *GameRules) {
-	g.rules = r
-	g.lexicon = r.lexicon
 }
 
 func (g *Game) LastEvent() *pb.GameEvent {
@@ -177,7 +168,6 @@ func NewGame(rules *GameRules, playerinfo []*pb.PlayerInfo) (*Game, error) {
 	game.alph = game.letterDistribution.TileMapping()
 	game.backupMode = NoBackup
 	game.board = rules.Board().Copy()
-	game.crossSetGen = rules.CrossSetGen()
 	game.lexicon = rules.Lexicon()
 	game.config = rules.Config()
 	game.exchangeLimit = rules.exchangeLimit
@@ -396,14 +386,6 @@ func (g *Game) SetUidFromSeed(seed [32]byte) {
 	g.history.Uid = "seed:" + base64.RawURLEncoding.EncodeToString(seed[:])
 }
 
-func (g *Game) SetCrossSetGen(gen cross_set.Generator) {
-	g.crossSetGen = gen
-}
-
-func (g *Game) CrossSetGen() cross_set.Generator {
-	return g.crossSetGen
-}
-
 // ValidateMove validates the given move. It is meant to be used to validate
 // user input games (perhaps from live play or GCGs). It does not check the
 // validity of the words formed (unless the challenge rule is VOID),
@@ -524,24 +506,10 @@ func convertToVisible(words []tilemapping.MachineWord,
 	return uvstrs
 }
 
-// PlayMove plays a move on the board. This function is meant to be used
-// by simulators as it implements a subset of possible moves, and by remote
-// gameplay engines as much as possible.
-// If the millis argument is passed in, it adds this value to the history
+// PlayMove plays a move on the board, validating it first when it is added
+// to the history. If the millis argument is passed in, it adds this value to the history
 // as the time remaining for the user (when they played the move).
 func (g *Game) PlayMove(m *move.Move, addToHistory bool, millis int) error {
-	return g.playMove(m, addToHistory, millis, true)
-}
-
-// PlayMoveNoCrossSet is like PlayMove but skips cross-set recalculation.
-// Use this when no move generation will happen from the resulting position
-// (e.g. the last ply of a Monte Carlo simulation), so the cross-set work
-// would be discarded by UnplayLastMove anyway.
-func (g *Game) PlayMoveNoCrossSet(m *move.Move, addToHistory bool, millis int) error {
-	return g.playMove(m, addToHistory, millis, false)
-}
-
-func (g *Game) playMove(m *move.Move, addToHistory bool, millis int, updateCrossSets bool) error {
 
 	// We need to handle challenges separately.
 	if m.Action() == move.MoveTypeChallenge {
@@ -564,10 +532,7 @@ func (g *Game) playMove(m *move.Move, addToHistory bool, millis int, updateCross
 	switch m.Action() {
 	case move.MoveTypePlay:
 		g.board.PlayMove(m)
-		if updateCrossSets {
-			// Calculate cross-sets.
-			g.crossSetGen.UpdateForMove(g.board, m)
-		}
+		g.board.UpdateCrossScoresForMove(m, g.letterDistribution)
 		score := m.Score()
 		// no international rule counts a score of 0 as a scoreless turn
 		// if it's from tiles being played on the board (like a blank next
@@ -592,9 +557,7 @@ func (g *Game) playMove(m *move.Move, addToHistory bool, millis int, updateCross
 		}
 
 		if g.players[g.onturn].rack.NumTiles() == 0 {
-			// make sure not in sim mode. sim mode (montecarlo, endgame, etc) does not
-			// generate end-of-game passes.
-			if g.backupMode != SimulationMode && g.history != nil && g.history.ChallengeRule != pb.ChallengeRule_VOID {
+			if g.history != nil && g.history.ChallengeRule != pb.ChallengeRule_VOID {
 				// Basically, if the challenge rule is not void,
 				// wait for the final pass (or challenge).
 				g.playing = pb.PlayState_WAITING_FOR_FINAL_PASS
@@ -671,12 +634,6 @@ func (g *Game) playMove(m *move.Move, addToHistory bool, millis int, updateCross
 	// log.Debug().Interface("history", g.history).Int("onturn", g.onturn).Int("turnnum", g.turnnum).
 	// 	Msg("newhist")
 	return nil
-}
-
-// StateStackDepth is the number of moves on the backup stack: how many
-// UnplayLastMove calls the game can take. Only meaningful in SimulationMode.
-func (g *Game) StateStackDepth() int {
-	return g.stackPtr
 }
 
 // AddFinalScoresToHistory adds the final scores and winner to the history.
@@ -846,7 +803,6 @@ func (g *Game) PlayToTurn(turnnum int) error {
 	// a backup available while playing through the events.
 	oldbackupMode := g.backupMode
 	g.SetBackupMode(InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 	for t = 0; t < turnnum; t++ {
 		err := g.PlayTurn(t)
 		if err != nil {
@@ -971,7 +927,7 @@ func (g *Game) PlayTurn(t int) error {
 		g.backupState()
 
 		g.board.PlayMove(m)
-		g.crossSetGen.UpdateForMove(g.board, m)
+		g.board.UpdateCrossScoresForMove(m, g.letterDistribution)
 		g.players[g.onturn].points += m.Score()
 		if m.TilesPlayed() == RackTileLimit {
 			g.players[g.onturn].bingos++
@@ -1294,10 +1250,6 @@ func (g *Game) Board() *board.GameBoard {
 	return g.board
 }
 
-func (g *Game) SetBoard(b *board.GameBoard) {
-	g.board = b
-}
-
 func (g *Game) Turn() int {
 	return g.turnnum
 }
@@ -1359,17 +1311,11 @@ func (g *Game) FirstPlayer() *pb.PlayerInfo {
 }
 
 func (g *Game) RecalculateBoard() {
-	// Recalculate cross-sets and anchors for move generator
-	g.crossSetGen.GenerateAll(g.board)
-	g.board.UpdateAllAnchors()
+	g.board.GenAllCrossScores(g.letterDistribution)
 }
 
 func (g *Game) ScorelessTurns() int {
 	return g.scorelessTurns
-}
-
-func (g *Game) LastScorelessTurns() int {
-	return g.lastScorelessTurns
 }
 
 func (g *Game) ExchangeLimit() int {

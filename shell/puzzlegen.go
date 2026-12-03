@@ -333,7 +333,7 @@ func (r *pgRun) processPuzzleHistory(gh *pb.GameHistory) (all, matched int) {
 		gh.ChallengeRule = pb.ChallengeRule_DOUBLE
 	}
 
-	rules, err := game.NewBasicGameRules(sc.config, lexicon, board.CrosswordGameLayout, letterDist, game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(sc.config, lexicon, board.CrosswordGameLayout, letterDist, game.VarClassic)
 	if err != nil {
 		sc.showMessage(fmt.Sprintf("  rules error: %v", err))
 		return

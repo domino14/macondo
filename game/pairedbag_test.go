@@ -16,7 +16,7 @@ func pairedGame(t *testing.T, seed [32]byte) *Game {
 	// These tests only exercise the bag, so there is no need for a lexicon.
 	rules, err := NewBasicGameRules(
 		DefaultConfig, "", board.CrosswordGameLayout, "english",
-		CrossScoreOnly, "")
+		"")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestPairedBagSurvivesSeatSwap(t *testing.T) {
 
 	rules, err := NewBasicGameRules(
 		DefaultConfig, "", board.CrosswordGameLayout, "english",
-		CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	second, err := NewGame(rules, []*pb.PlayerInfo{
 		{Nickname: "p1", RealName: "p1"},

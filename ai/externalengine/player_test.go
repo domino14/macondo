@@ -47,7 +47,7 @@ JSON
 func newPlayer(t *testing.T, binary string) *ExternalEnginePlayer {
 	is := is.New(t)
 	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW19", board.CrosswordGameLayout,
-		"English", game.CrossScoreAndSet, game.VarClassic)
+		"English", game.VarClassic)
 	is.NoErr(err)
 	hist, err := gcgio.ParseGCG(DefaultConfig, "../../gcgio/testdata/vs_frentz.gcg")
 	is.NoErr(err)

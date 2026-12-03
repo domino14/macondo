@@ -18,7 +18,7 @@ func seededRackGame(t *testing.T) *Game {
 	}
 	rules, err := NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		CrossScoreOnly, "")
+		"")
 	if err != nil {
 		t.Fatal(err)
 	}

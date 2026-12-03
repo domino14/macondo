@@ -600,7 +600,6 @@ func (sc *ShellController) variationSwitch(varID int) (*Response, error) {
 	// Use the deepest node's snapshot to get complete history
 	newBot := &turnplayer.BaseTurnPlayer{Game: deepestNode.gameSnapshot.Game.CopyWithHistory()}
 	newBot.SetBackupMode(game.InteractiveGameplayMode)
-	newBot.SetStateStackLength(1)
 
 	// Position at the branching point (first move of variation)
 	newBot.PlayToTurn(targetChild.turnNumber)
@@ -913,7 +912,7 @@ func (sc *ShellController) loadGCG(args []string) error {
 		return fmt.Errorf("could not ensure lexicon %s: %w", lexicon, err)
 	}
 	boardLayout, ldName, variant := game.HistoryToVariant(history)
-	rules, err := game.NewBasicGameRules(sc.config, lexicon, boardLayout, ldName, game.CrossScoreAndSet, variant)
+	rules, err := game.NewBasicGameRules(sc.config, lexicon, boardLayout, ldName, variant)
 	if err != nil {
 		return err
 	}
@@ -923,7 +922,6 @@ func (sc *ShellController) loadGCG(args []string) error {
 	}
 	sc.game = &turnplayer.BaseTurnPlayer{Game: g}
 	sc.game.SetBackupMode(game.InteractiveGameplayMode)
-	sc.game.SetStateStackLength(1)
 
 	// Set challenge rule to double by default. This can be overridden.
 	sc.game.SetChallengeRule(pb.ChallengeRule_DOUBLE)
@@ -1069,7 +1067,6 @@ func (sc *ShellController) loadCGP(cgpstr string) error {
 
 	sc.game = &turnplayer.BaseTurnPlayer{Game: g.Game}
 	sc.game.SetBackupMode(game.InteractiveGameplayMode)
-	sc.game.SetStateStackLength(1)
 
 	// Set challenge rule to double by default. This can be overridden.
 	// XXX: can read from cgp file.

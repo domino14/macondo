@@ -638,7 +638,7 @@ func ExportGCG(cfg *config.Config, filename, letterdist, lexicon, boardlayout, g
 	gameLines = halves[half-1]
 
 	rules, err := game.NewBasicGameRules(cfg, lexicon, boardlayout,
-		letterdist, game.CrossScoreOnly, game.VarClassic)
+		letterdist, game.VarClassic)
 	if err != nil {
 		return err
 	}

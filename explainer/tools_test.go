@@ -91,7 +91,6 @@ func TestGetPlayMetadata(t *testing.T) {
 	g, err := cgp.ParseCGP(cfg, bpos)
 	is.NoErr(err)
 	g.SetBackupMode(game.InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 
 	tp := &turnplayer.BaseTurnPlayer{Game: g.Game}
 	an := NewAnalyzer()
@@ -193,7 +192,6 @@ func newFollowupAnalyzer(t *testing.T) *Analyzer {
 	is.NoErr(err)
 	g.RecalculateBoard() // to calculate cross-scores etc.
 	g.SetBackupMode(game.InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 
 	tp := &turnplayer.BaseTurnPlayer{Game: g.Game}
 	an := NewAnalyzer()

@@ -116,150 +116,12 @@ type GameBoard struct {
 	tilesPlayed int
 	dim         int
 
-	// Store cross-scores with the board to avoid recalculating, but cross-sets
-	// are a movegen detail and do not belong here!
+	// The cross-scores: what the tiles beside a square add to a word
+	// formed across it, kept to score moves without recalculating them.
 	vCrossScores []int
 	hCrossScores []int
-	// The rest of these are definitely movegen details and they
-	// really should not be here. However, let's do this one step at a time.
-	hCrossSets []CrossSet
-	vCrossSets []CrossSet
-	hAnchors   []bool
-	vAnchors   []bool
-
-	// Extension sets for shadow play. These indicate which letters can extend
-	// a word leftward or rightward from a given square, as determined by the
-	// KWG during cross-set generation. Used by the shadow algorithm to compute
-	// upper bounds on scores achievable from each anchor.
-	hLeftExtSets  []uint64
-	hRightExtSets []uint64
-	vLeftExtSets  []uint64
-	vRightExtSets []uint64
-
-	rowMul int
-	colMul int
-
-	// journal records the old value of everything written to the board while
-	// journaling is on, so that a move can be undone by rolling the writes
-	// back instead of restoring a copy of the whole board. See
-	// SetUndoJournal.
-	journal    []undoEntry
-	journaling bool
-
-	// skipExtSets: see SetSkipExtensionSets.
-	skipExtSets bool
-}
-
-// undoKind names the board array an undoEntry belongs to.
-type undoKind uint8
-
-const (
-	undoSquare undoKind = iota
-	undoHAnchor
-	undoVAnchor
-	undoHCrossSet
-	undoVCrossSet
-	undoHCrossScore
-	undoVCrossScore
-	undoHLeftExt
-	undoHRightExt
-	undoVLeftExt
-	undoVRightExt
-)
-
-// undoEntry is one overwritten value: which array, where, and what it held.
-type undoEntry struct {
-	old  uint64
-	pos  uint16
-	kind undoKind
-}
-
-// SetUndoJournal turns the undo journal on or off. While it is on, every
-// write that playing a move makes -- tiles, anchors, cross-sets, cross-scores
-// and extension sets -- records the value it replaces, and UndoTo rolls the
-// board back to an earlier UndoMark. Turning it off stops the recording but
-// keeps what was recorded, so marks taken earlier can still be undone to.
-//
-// Whole-board operations (Clear, CopyFrom, SetAllCrosses and the like) are
-// not recorded; they are not part of playing a move.
-func (g *GameBoard) SetUndoJournal(on bool) {
-	g.journaling = on
-}
-
-// SetSkipExtensionSets makes the board ignore writes to its extension sets,
-// and tells the cross-set generators (see SkipExtensionSets) not to compute
-// them. Only shadow move generation reads extension sets, so a caller that
-// generates every play, like the endgame solver, can save the work. The sets
-// go stale while this is on: turn it on only with the undo journal, and off
-// again once every move played meanwhile has been undone.
-func (g *GameBoard) SetSkipExtensionSets(on bool) {
-	g.skipExtSets = on
-}
-
-// SkipExtensionSets reports whether extension sets are being ignored.
-func (g *GameBoard) SkipExtensionSets() bool {
-	return g.skipExtSets
-}
-
-// UndoMark returns the current position in the undo journal.
-func (g *GameBoard) UndoMark() int {
-	return len(g.journal)
-}
-
-// UndoTo undoes every recorded write made since mark (from UndoMark), newest
-// first, and sets the number of tiles on the board, which the journal does
-// not track.
-func (g *GameBoard) UndoTo(mark int, tilesPlayed int) {
-	for i := len(g.journal) - 1; i >= mark; i-- {
-		e := &g.journal[i]
-		pos := int(e.pos)
-		switch e.kind {
-		case undoSquare:
-			g.squares[pos] = tilemapping.MachineLetter(e.old)
-		case undoHAnchor:
-			g.hAnchors[pos] = e.old != 0
-		case undoVAnchor:
-			g.vAnchors[pos] = e.old != 0
-		case undoHCrossSet:
-			g.hCrossSets[pos] = CrossSet(e.old)
-		case undoVCrossSet:
-			g.vCrossSets[pos] = CrossSet(e.old)
-		case undoHCrossScore:
-			g.hCrossScores[pos] = int(int64(e.old))
-		case undoVCrossScore:
-			g.vCrossScores[pos] = int(int64(e.old))
-		case undoHLeftExt:
-			g.hLeftExtSets[pos] = e.old
-		case undoHRightExt:
-			g.hRightExtSets[pos] = e.old
-		case undoVLeftExt:
-			g.vLeftExtSets[pos] = e.old
-		case undoVRightExt:
-			g.vRightExtSets[pos] = e.old
-		}
-	}
-	g.journal = g.journal[:mark]
-	g.tilesPlayed = tilesPlayed
-}
-
-// DropUndoFrom forgets the writes recorded since mark without undoing them,
-// for a caller that has restored the board some other way.
-func (g *GameBoard) DropUndoFrom(mark int) {
-	if mark < len(g.journal) {
-		g.journal = g.journal[:mark]
-	}
-}
-
-// record notes the value a write is about to replace.
-func (g *GameBoard) record(kind undoKind, pos int, old uint64) {
-	g.journal = append(g.journal, undoEntry{old: old, pos: uint16(pos), kind: kind})
-}
-
-func boolBits(b bool) uint64 {
-	if b {
-		return 1
-	}
-	return 0
+	rowMul       int
+	colMul       int
 }
 
 // MakeBoard creates a board from a description string.
@@ -279,14 +141,6 @@ func MakeBoard(desc []string) *GameBoard {
 	bs := make([]BonusSquare, totalLen)
 	vc := make([]int, totalLen)
 	hc := make([]int, totalLen)
-	hcs := make([]CrossSet, totalLen)
-	vcs := make([]CrossSet, totalLen)
-	hAs := make([]bool, totalLen)
-	vAs := make([]bool, totalLen)
-	hle := make([]uint64, totalLen)
-	hre := make([]uint64, totalLen)
-	vle := make([]uint64, totalLen)
-	vre := make([]uint64, totalLen)
 
 	sqi := 0
 	for _, s := range desc {
@@ -298,21 +152,13 @@ func MakeBoard(desc []string) *GameBoard {
 
 	}
 	g := &GameBoard{
-		squares:       sqs,
-		bonuses:       bs,
-		dim:           len(desc),
-		vCrossScores:  vc,
-		hCrossScores:  hc,
-		hCrossSets:    hcs,
-		vCrossSets:    vcs,
-		hAnchors:      hAs,
-		vAnchors:      vAs,
-		hLeftExtSets:  hle,
-		hRightExtSets: hre,
-		vLeftExtSets:  vle,
-		vRightExtSets: vre,
-		rowMul:        len(desc),
-		colMul:        1,
+		squares:      sqs,
+		bonuses:      bs,
+		dim:          len(desc),
+		vCrossScores: vc,
+		hCrossScores: hc,
+		rowMul:       len(desc),
+		colMul:       1,
 	}
 	// Call Clear to set all crosses.
 	g.Clear()
@@ -337,10 +183,6 @@ func (g *GameBoard) Transpose() {
 	// 		g.squares[rm], g.squares[cm] = g.squares[cm], g.squares[rm]
 	// 		g.hCrossScores[rm], g.hCrossScores[cm] = g.hCrossScores[cm], g.hCrossScores[rm]
 	// 		g.vCrossScores[rm], g.vCrossScores[cm] = g.vCrossScores[cm], g.vCrossScores[rm]
-	// 		g.hCrossSets[rm], g.hCrossSets[cm] = g.hCrossSets[cm], g.hCrossSets[rm]
-	// 		g.vCrossSets[rm], g.vCrossSets[cm] = g.vCrossSets[cm], g.vCrossSets[rm]
-	// 		g.hAnchors[rm], g.hAnchors[cm] = g.hAnchors[cm], g.hAnchors[rm]
-	// 		g.vAnchors[rm], g.vAnchors[cm] = g.vAnchors[cm], g.vAnchors[rm]
 	// 		// ignore bonuses.
 	// 	}
 	// }
@@ -358,10 +200,6 @@ func (g *GameBoard) GetBonus(row int, col int) BonusSquare {
 }
 
 func (g *GameBoard) SetLetter(row int, col int, letter tilemapping.MachineLetter) {
-	if g.journaling {
-		pos := g.GetSqIdx(row, col)
-		g.record(undoSquare, pos, uint64(g.squares[pos]))
-	}
 	g.squares[g.GetSqIdx(row, col)] = letter
 }
 
@@ -391,14 +229,8 @@ func (g *GameBoard) SetCrossScore(row, col, score int, dir BoardDirection) {
 
 	switch dir {
 	case HorizontalDirection:
-		if g.journaling {
-			g.record(undoHCrossScore, pos, uint64(int64(g.hCrossScores[pos])))
-		}
 		g.hCrossScores[pos] = score
 	case VerticalDirection:
-		if g.journaling {
-			g.record(undoVCrossScore, pos, uint64(int64(g.vCrossScores[pos])))
-		}
 		g.vCrossScores[pos] = score
 	default:
 		log.Error().Msgf("Unknown direction: %v\n", dir)
@@ -412,128 +244,6 @@ func (g *GameBoard) ResetCrossScores() {
 	for i := range g.vCrossScores {
 		g.vCrossScores[i] = 0
 	}
-}
-
-func (g *GameBoard) GetCrossSetIdx(pos int, dir BoardDirection) CrossSet {
-	switch dir {
-	case HorizontalDirection:
-		return g.hCrossSets[pos]
-	case VerticalDirection:
-		return g.vCrossSets[pos]
-	default:
-		log.Error().Msgf("Unknown direction: %v\n", dir)
-		return 0
-	}
-}
-
-func (g *GameBoard) GetCrossSet(row int, col int, dir BoardDirection) CrossSet {
-	pos := g.GetSqIdx(row, col)
-	return g.GetCrossSetIdx(pos, dir)
-}
-
-func (g *GameBoard) ClearCrossSet(row int, col int, dir BoardDirection) {
-	pos := g.GetSqIdx(row, col)
-	switch dir {
-	case HorizontalDirection:
-		if g.journaling {
-			g.record(undoHCrossSet, pos, uint64(g.hCrossSets[pos]))
-		}
-		g.hCrossSets[pos] = 0
-	case VerticalDirection:
-		if g.journaling {
-			g.record(undoVCrossSet, pos, uint64(g.vCrossSets[pos]))
-		}
-		g.vCrossSets[pos] = 0
-	default:
-		log.Error().Msgf("Unknown direction: %v\n", dir)
-	}
-}
-
-func (g *GameBoard) SetCrossSetLetter(row int, col int, dir BoardDirection,
-	ml tilemapping.MachineLetter) {
-	pos := g.GetSqIdx(row, col)
-	switch dir {
-	case HorizontalDirection:
-		if g.journaling {
-			g.record(undoHCrossSet, pos, uint64(g.hCrossSets[pos]))
-		}
-		g.hCrossSets[pos].Set(ml)
-	case VerticalDirection:
-		if g.journaling {
-			g.record(undoVCrossSet, pos, uint64(g.vCrossSets[pos]))
-		}
-		g.vCrossSets[pos].Set(ml)
-	default:
-		log.Error().Msgf("Unknown direction: %v\n", dir)
-	}
-}
-
-func (g *GameBoard) SetCrossSet(row int, col int, cs CrossSet,
-	dir BoardDirection) {
-	pos := g.GetSqIdx(row, col)
-	switch dir {
-	case HorizontalDirection:
-		if g.journaling {
-			g.record(undoHCrossSet, pos, uint64(g.hCrossSets[pos]))
-		}
-		g.hCrossSets[pos] = cs
-	case VerticalDirection:
-		if g.journaling {
-			g.record(undoVCrossSet, pos, uint64(g.vCrossSets[pos]))
-		}
-		g.vCrossSets[pos] = cs
-	default:
-		log.Error().Msgf("Unknown direction: %v\n", dir)
-	}
-}
-
-// SetAllCrosses sets the cross sets of every square to every acceptable letter.
-func (g *GameBoard) SetAllCrosses() {
-	for i := range g.hCrossScores {
-		g.hCrossSets[i].SetAll()
-		g.hLeftExtSets[i] = TrivialCrossSet
-		g.hRightExtSets[i] = TrivialCrossSet
-	}
-	for i := range g.vCrossScores {
-		g.vCrossSets[i].SetAll()
-		g.vLeftExtSets[i] = TrivialCrossSet
-		g.vRightExtSets[i] = TrivialCrossSet
-	}
-}
-
-// ClearAllCrosses disallows all letters on all squares (more or less).
-func (g *GameBoard) ClearAllCrosses() {
-	for i := range g.hCrossScores {
-		g.hCrossSets[i].Clear()
-	}
-	for i := range g.vCrossScores {
-		g.vCrossSets[i].Clear()
-	}
-}
-
-// Extension set accessors for shadow play.
-
-func (g *GameBoard) GetLeftExtSet(row, col int, dir BoardDirection) uint64 {
-	pos := g.GetSqIdx(row, col)
-	if dir == HorizontalDirection {
-		return g.hLeftExtSets[pos]
-	}
-	return g.vLeftExtSets[pos]
-}
-
-func (g *GameBoard) GetRightExtSet(row, col int, dir BoardDirection) uint64 {
-	pos := g.GetSqIdx(row, col)
-	if dir == HorizontalDirection {
-		return g.hRightExtSets[pos]
-	}
-	return g.vRightExtSets[pos]
-}
-
-// Slice accessors for the row-cache hot path. Callers select the direction
-// once and then index directly, avoiding per-square direction switches.
-
-func (g *GameBoard) SquaresSlice() []tilemapping.MachineLetter {
-	return g.squares
 }
 
 // bonusMulsTable maps each BonusSquare byte to its (letterMul, wordMul) pair.
@@ -569,42 +279,6 @@ func BonusWordMul(b BonusSquare) int {
 	return int(bonusMulsTable[b].word)
 }
 
-func (g *GameBoard) SetLeftExtSet(row, col int, dir BoardDirection, es uint64) {
-	if g.skipExtSets {
-		return
-	}
-	pos := g.GetSqIdx(row, col)
-	if dir == HorizontalDirection {
-		if g.journaling {
-			g.record(undoHLeftExt, pos, g.hLeftExtSets[pos])
-		}
-		g.hLeftExtSets[pos] = es
-	} else {
-		if g.journaling {
-			g.record(undoVLeftExt, pos, g.vLeftExtSets[pos])
-		}
-		g.vLeftExtSets[pos] = es
-	}
-}
-
-func (g *GameBoard) SetRightExtSet(row, col int, dir BoardDirection, es uint64) {
-	if g.skipExtSets {
-		return
-	}
-	pos := g.GetSqIdx(row, col)
-	if dir == HorizontalDirection {
-		if g.journaling {
-			g.record(undoHRightExt, pos, g.hRightExtSets[pos])
-		}
-		g.hRightExtSets[pos] = es
-	} else {
-		if g.journaling {
-			g.record(undoVRightExt, pos, g.vRightExtSets[pos])
-		}
-		g.vRightExtSets[pos] = es
-	}
-}
-
 func (g *GameBoard) HasLetter(row int, col int) bool {
 	return g.GetLetter(row, col) != 0
 }
@@ -615,135 +289,12 @@ func (g *GameBoard) Clear() {
 		g.squares[i] = 0
 	}
 	g.tilesPlayed = 0
-	// We set all crosses because every letter is technically allowed
-	// on every cross-set at the very beginning.
-	g.SetAllCrosses()
 	g.ResetCrossScores()
-	g.UpdateAllAnchors()
 }
 
 // IsEmpty returns if the board is empty.
 func (g *GameBoard) IsEmpty() bool {
 	return g.tilesPlayed == 0
-}
-
-func (g *GameBoard) updateAnchors(row int, col int, vertical bool) {
-	if vertical {
-		// This helps simplify the updateAnchorsForMove algorithm.
-		row, col = col, row
-	}
-	// Always reset the anchors before applying anything else.
-	pos := g.GetSqIdx(row, col)
-	if g.journaling {
-		g.record(undoHAnchor, pos, boolBits(g.hAnchors[pos]))
-		g.record(undoVAnchor, pos, boolBits(g.vAnchors[pos]))
-	}
-	g.hAnchors[pos] = false
-	g.vAnchors[pos] = false
-	var tileAbove, tileBelow, tileLeft, tileRight, tileHere bool
-	if row > 0 {
-		tileAbove = g.HasLetter(row-1, col)
-	}
-	if col > 0 {
-		tileLeft = g.HasLetter(row, col-1)
-	}
-	if row < g.Dim()-1 {
-		tileBelow = g.HasLetter(row+1, col)
-	}
-	if col < g.Dim()-1 {
-		tileRight = g.HasLetter(row, col+1)
-	}
-	tileHere = g.HasLetter(row, col)
-	if tileHere {
-		// The current square is not empty. It should only be an anchor
-		// if it is the rightmost square of a word (actually, squares to
-		// the left are probably ok, but not the leftmost square. Note
-		// Gordon does not have this requirement, but the algorithm does
-		// not work if we don't do this)
-		if !tileRight {
-			g.hAnchors[pos] = true
-		}
-		// Apply the transverse logic too for the vertical anchor.
-		if !tileBelow {
-			g.vAnchors[pos] = true
-		}
-	} else {
-		// If the square is empty, it should only be an anchor if the
-		// squares to its left and right are empty, and at least one of
-		// the squares in the top and bottom are NOT empty.
-		if !tileLeft && !tileRight && (tileAbove || tileBelow) {
-			g.hAnchors[pos] = true
-		}
-		// (And apply the transverse logic for the vertical anchor)
-		if !tileAbove && !tileBelow && (tileLeft || tileRight) {
-			g.vAnchors[pos] = true
-		}
-	}
-}
-
-func (g *GameBoard) UpdateAllAnchors() {
-	n := g.Dim()
-	if g.tilesPlayed > 0 {
-		for i := range n {
-			for j := range n {
-				g.updateAnchors(i, j, false)
-			}
-		}
-	} else {
-		for i := range n {
-			for j := range n {
-				pos := g.GetSqIdx(i, j)
-				g.hAnchors[pos] = false
-				g.vAnchors[pos] = false
-			}
-		}
-		rc := int(n / 2)
-		// If the board is empty, set just one anchor, in the center square.
-		g.hAnchors[g.GetSqIdx(rc, rc)] = true
-	}
-}
-
-// IsAnchor returns whether the row/col pair is an anchor in the given
-// direction.
-func (g *GameBoard) IsAnchor(row int, col int, dir BoardDirection) bool {
-	pos := g.GetSqIdx(row, col)
-	switch dir {
-	case HorizontalDirection:
-		return g.hAnchors[pos]
-	case VerticalDirection:
-		return g.vAnchors[pos]
-
-	default:
-		log.Error().Msgf("Unknown direction: %v\n", dir)
-	}
-	return false
-}
-
-// RowMasks returns the anchors of the given direction and the tiles of a
-// row, a bit for each column.
-func (g *GameBoard) RowMasks(row int, dir BoardDirection) (anchors, occupied uint32) {
-	return g.laneMasks(g.GetSqIdx(row, 0), g.colMul, dir)
-}
-
-// ColMasks is RowMasks for a column, a bit for each row.
-func (g *GameBoard) ColMasks(col int, dir BoardDirection) (anchors, occupied uint32) {
-	return g.laneMasks(g.GetSqIdx(0, col), g.rowMul, dir)
-}
-
-func (g *GameBoard) laneMasks(base, step int, dir BoardDirection) (anchors, occupied uint32) {
-	as := g.hAnchors
-	if dir == VerticalDirection {
-		as = g.vAnchors
-	}
-	for i, pos := 0, base; i < g.dim; i, pos = i+1, pos+step {
-		if as[pos] {
-			anchors |= 1 << uint(i)
-		}
-		if g.squares[pos] != 0 {
-			occupied |= 1 << uint(i)
-		}
-	}
-	return anchors, occupied
 }
 
 func (g *GameBoard) PosExists(row int, col int) bool {
@@ -786,34 +337,6 @@ func (g *GameBoard) TraverseBackwardsForScore(row int, col int, ld *tilemapping.
 		col--
 	}
 	return score
-}
-
-func (g *GameBoard) updateAnchorsForMove(m *move.Move) {
-	row, col, vertical := m.CoordsAndVertical()
-	if vertical {
-		// Transpose the logic, but NOT the board. The updateAnchors function
-		// assumes the board is not transposed.
-		col, row = row, col
-	}
-
-	// Update anchors all around the play.
-	for i := col; i < len(m.Tiles())+col; i++ {
-		g.updateAnchors(row, i, vertical)
-		if row > 0 {
-			g.updateAnchors(row-1, i, vertical)
-		}
-		if row < g.Dim()-1 {
-			g.updateAnchors(row+1, i, vertical)
-		}
-	}
-
-	if col-1 >= 0 {
-		g.updateAnchors(row, col-1, vertical)
-	}
-	if len(m.Tiles())+col < g.Dim() {
-		g.updateAnchors(row, col+len(m.Tiles()), vertical)
-	}
-
 }
 
 func (g *GameBoard) PlaceMoveTiles(m *move.Move) {
@@ -861,8 +384,6 @@ func (g *GameBoard) PlayMove(m *move.Move) {
 		return
 	}
 	g.PlaceMoveTiles(m)
-	// Calculate anchors.
-	g.updateAnchorsForMove(m)
 	g.tilesPlayed += m.TilesPlayed()
 }
 
@@ -1123,27 +644,11 @@ func (g *GameBoard) Copy() *GameBoard {
 	newg.bonuses = make([]BonusSquare, n)
 	newg.vCrossScores = make([]int, n)
 	newg.hCrossScores = make([]int, n)
-	newg.hCrossSets = make([]CrossSet, n)
-	newg.vCrossSets = make([]CrossSet, n)
-	newg.hAnchors = make([]bool, n)
-	newg.vAnchors = make([]bool, n)
-	newg.hLeftExtSets = make([]uint64, n)
-	newg.hRightExtSets = make([]uint64, n)
-	newg.vLeftExtSets = make([]uint64, n)
-	newg.vRightExtSets = make([]uint64, n)
 
 	copy(newg.squares, g.squares)
 	copy(newg.bonuses, g.bonuses)
 	copy(newg.vCrossScores, g.vCrossScores)
 	copy(newg.hCrossScores, g.hCrossScores)
-	copy(newg.vCrossSets, g.vCrossSets)
-	copy(newg.hCrossSets, g.hCrossSets)
-	copy(newg.vAnchors, g.vAnchors)
-	copy(newg.hAnchors, g.hAnchors)
-	copy(newg.hLeftExtSets, g.hLeftExtSets)
-	copy(newg.hRightExtSets, g.hRightExtSets)
-	copy(newg.vLeftExtSets, g.vLeftExtSets)
-	copy(newg.vRightExtSets, g.vRightExtSets)
 
 	newg.tilesPlayed = g.tilesPlayed
 	newg.dim = g.dim
@@ -1158,14 +663,6 @@ func (g *GameBoard) CopyFrom(b *GameBoard) {
 	copy(g.bonuses, b.bonuses)
 	copy(g.vCrossScores, b.vCrossScores)
 	copy(g.hCrossScores, b.hCrossScores)
-	copy(g.vCrossSets, b.vCrossSets)
-	copy(g.hCrossSets, b.hCrossSets)
-	copy(g.vAnchors, b.vAnchors)
-	copy(g.hAnchors, b.hAnchors)
-	copy(g.hLeftExtSets, b.hLeftExtSets)
-	copy(g.hRightExtSets, b.hRightExtSets)
-	copy(g.vLeftExtSets, b.vLeftExtSets)
-	copy(g.vRightExtSets, b.vRightExtSets)
 	g.tilesPlayed = b.tilesPlayed
 	g.rowMul = b.rowMul
 	g.colMul = b.colMul

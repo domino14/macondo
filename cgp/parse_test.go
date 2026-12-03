@@ -64,7 +64,7 @@ func TestRowToLettersMultichar(t *testing.T) {
 // bingoed.
 func TestLastMoveSurvivesLoading(t *testing.T) {
 	is := is.New(t)
-	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL23", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL23", board.CrosswordGameLayout, "english", game.VarClassic)
 	is.NoErr(err)
 	g, err := game.NewGame(rules, []*pb.PlayerInfo{{Nickname: "a"}, {Nickname: "b"}})
 	is.NoErr(err)

@@ -20,7 +20,7 @@ func TestNewFromHistoryIncomplete1(t *testing.T) {
 	is := is.New(t)
 	rules, err := game.NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		game.CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	gameHistory, err := gcgio.ParseGCG(DefaultConfig, "../gcgio/testdata/incomplete.gcg")
 	is.NoErr(err)
@@ -34,7 +34,7 @@ func TestNewFromHistoryIncomplete2(t *testing.T) {
 	is := is.New(t)
 	rules, err := game.NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		game.CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	gameHistory, err := gcgio.ParseGCG(DefaultConfig, "../gcgio/testdata/incomplete.gcg")
 	is.NoErr(err)
@@ -48,7 +48,7 @@ func TestNewFromHistoryIncomplete3(t *testing.T) {
 	is := is.New(t)
 	rules, err := game.NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		game.CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	gameHistory, err := gcgio.ParseGCG(DefaultConfig, "../gcgio/testdata/incomplete.gcg")
 	is.NoErr(err)
@@ -62,7 +62,7 @@ func TestNewFromHistoryIncomplete4(t *testing.T) {
 	is := is.New(t)
 	rules, err := game.NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		game.CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	gameHistory, err := gcgio.ParseGCG(DefaultConfig, "../gcgio/testdata/incomplete_elise.gcg")
 	is.NoErr(err)
@@ -90,7 +90,7 @@ func TestNewFromHistoryIncomplete5(t *testing.T) {
 	is := is.New(t)
 	rules, err := game.NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		game.CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	gameHistory, err := gcgio.ParseGCG(DefaultConfig, "../gcgio/testdata/incomplete.gcg")
 	is.NoErr(err)
@@ -108,7 +108,7 @@ func TestNewFromHistoryIncomplete6(t *testing.T) {
 	is := is.New(t)
 	rules, err := game.NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		game.CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	gameHistory, err := gcgio.ParseGCG(DefaultConfig, "../gcgio/testdata/incomplete_3.gcg")
 	is.NoErr(err)
@@ -127,7 +127,7 @@ func TestNewFromHistoryIncomplete7(t *testing.T) {
 	is := is.New(t)
 	rules, err := game.NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		game.CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	gameHistory, err := gcgio.ParseGCG(DefaultConfig, "../gcgio/testdata/incomplete4.gcg")
 	is.NoErr(err)
@@ -146,7 +146,7 @@ func TestNewFromHistoryFirstMoveIsPass(t *testing.T) {
 	is := is.New(t)
 	rules, err := game.NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		game.CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 
 	hist := &pb.GameHistory{
@@ -173,7 +173,7 @@ func TestNewFromHistoryPassWithoutRack(t *testing.T) {
 	is := is.New(t)
 	rules, err := game.NewBasicGameRules(
 		DefaultConfig, "", board.CrosswordGameLayout, "english",
-		game.CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	gameHistory, err := gcgio.ParseGCGFromReader(DefaultConfig, strings.NewReader(
 		"#player1 alice Alice\n#player2 bob Bob\n"+

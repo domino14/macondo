@@ -38,11 +38,12 @@ code keeps game records and rules, and the programs around the engine.
 
 ### Core Packages
 
-**Game (`game/`, `board/`, `cross_set/`, `move/`)**
+**Game (`game/`, `board/`, `move/`)**
 - `Game` manages a game's state: drawing tiles, playing moves, scoring,
-  turns, challenges and history; it referees games the engine plays
-- `GameBoard` is the playing surface with premium squares; cross-sets and
-  cross-scores for placing and scoring tiles
+  turns, challenges (taking a move back) and history; it referees games
+  the engine plays
+- `GameBoard` is the playing surface with premium squares, and the
+  cross-scores that score tiles placed beside others
 
 **Lexicon & Word Validation (`lexicon/`, `alphadawg/`)**
 - Word graphs (KWG format from Andy Kurnia's Wolges), lexica (TWL, CSW,

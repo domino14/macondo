@@ -22,7 +22,7 @@ type BaseTurnPlayer struct {
 func NewBaseTurnPlayer(cfg *config.Config, opts *GameOptions, players []*pb.PlayerInfo) (*BaseTurnPlayer, error) {
 	opts.SetDefaults(cfg)
 	rules, err := game.NewBasicGameRules(cfg, opts.Lexicon.Name, opts.BoardLayoutName,
-		opts.Lexicon.Distribution, game.CrossScoreAndSet, opts.Variant)
+		opts.Lexicon.Distribution, opts.Variant)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +38,6 @@ func BaseTurnPlayerFromRules(opts *GameOptions, players []*pb.PlayerInfo, rules 
 
 	g.StartGame()
 	g.SetBackupMode(game.InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 	g.SetChallengeRule(opts.ChallengeRule)
 	ret := &BaseTurnPlayer{g}
 	return ret, nil

@@ -19,7 +19,7 @@ import (
 // opponent field, and its read keeps them in every leave.
 func TestBotCGPKnownTiles(t *testing.T) {
 	b, cfg := engineBot(t)
-	rules, err := game.NewBasicGameRules(cfg, "NWL20", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(cfg, "NWL20", board.CrosswordGameLayout, "english", game.VarClassic)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,6 @@ func TestBotCGPKnownTiles(t *testing.T) {
 	g.SetPlayerOnTurn(0)
 	g.SetChallengeRule(pb.ChallengeRule_DOUBLE)
 	g.SetBackupMode(game.InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 	alph := g.Alphabet()
 	play := func(player int, rack, coords, word string) {
 		t.Helper()
