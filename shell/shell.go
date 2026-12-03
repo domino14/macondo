@@ -1739,7 +1739,7 @@ func (sc *ShellController) standardModeSwitch(line string, sig chan os.Signal) (
 	switch cmd.cmd {
 	case "exit":
 		sig <- syscall.SIGINT
-		return nil, errors.New("sending quit signal")
+		return nil, nil
 	case "help":
 		return sc.help(cmd)
 	case "alias":
