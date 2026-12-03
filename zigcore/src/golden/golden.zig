@@ -375,3 +375,68 @@ fn checkEndgames(file: []const u8) !void {
 test "endgames" {
     try checkEndgames(@embedFile("testdata/endgames.txt"));
 }
+
+/// Checks filters.txt: each filtering bot's chance of taking each move of
+/// a position, through `go gen <options> softmax 1e9 ... trace 1`. A
+/// softmax looks at every move and its trace says each one's chance (all
+/// but those of chance 0); so high a temperature leaves no move's weight
+/// at nothing.
+fn checkFilters(file: []const u8) !void {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    var label: []const u8 = "";
+    var checked: usize = 0;
+    var file_lines = std.mem.splitScalar(u8, file, '\n');
+    while (file_lines.next()) |gl| {
+        if (gl.len == 0 or gl[0] == '#') continue;
+        var f = std.mem.tokenizeScalar(u8, gl, ' ');
+        const kind = try field(&f);
+        var buf: [768]u8 = undefined;
+        if (std.mem.eql(u8, kind, "case")) {
+            continue;
+        } else if (std.mem.eql(u8, kind, "position")) {
+            label = f.rest();
+            const out = try h.run(try std.fmt.bufPrint(&buf, "position cgp {s}", .{label}));
+            if (std.mem.indexOf(u8, out, "data-not-found") != null) return error.SkipZigTest;
+            if (std.mem.indexOf(u8, out, "info string error") != null) {
+                std.debug.print("{s}\n{s}", .{ label, out });
+                return error.BadPosition;
+            }
+        } else if (std.mem.eql(u8, kind, "filter")) {
+            const code = try field(&f);
+            const want_n = try std.fmt.parseInt(usize, try field(&f), 10);
+            const want_hash = try field(&f);
+            const opts = f.rest();
+            const out = try h.run(try std.fmt.bufPrint(&buf, "go gen {s} softmax 1e9 seed 1 trace 1", .{opts}));
+            if (std.mem.indexOf(u8, out, "data-not-found") != null) return error.SkipZigTest;
+            var got: Lines = .init();
+            defer got.deinit();
+            var it = std.mem.splitScalar(u8, out, '\n');
+            while (nextLine(&it)) |l| {
+                // info filter move <m> eq <e> chance <c> roll ...
+                if (!std.mem.startsWith(u8, l, "info filter move ")) continue;
+                var m = std.mem.tokenizeScalar(u8, l, ' ');
+                for (0..3) |_| _ = try field(&m);
+                var mv_buf: [128]u8 = undefined;
+                const mv = try dotted(&mv_buf, try field(&m));
+                for (0..3) |_| _ = try field(&m);
+                const c = try std.fmt.parseFloat(f64, try field(&m));
+                // To 1e-9, as the golden has them.
+                try got.add("{s} {d}", .{ mv, @as(i64, @intFromFloat(@round(c * 1e9))) });
+            }
+            std.mem.sort([]const u8, got.list.items, {}, lessThan);
+            const hash = hashLines(got.list.items);
+            if (got.list.items.len != want_n or !std.mem.eql(u8, &hash, want_hash)) {
+                std.debug.print("{s}\n{s} ({s}): {d} moves {s}, golden {d} {s}\n", .{ label, code, opts, got.list.items.len, hash, want_n, want_hash });
+                return error.FilterChancesDiffer;
+            }
+            checked += 1;
+        } else return error.BadGolden;
+    }
+    if (checked == 0) return error.BadGolden;
+}
+
+test "filtering bots' chances" {
+    try checkFilters(@embedFile("testdata/filters.txt"));
+}
