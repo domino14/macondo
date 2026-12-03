@@ -440,3 +440,54 @@ fn checkFilters(file: []const u8) !void {
 test "filtering bots' chances" {
     try checkFilters(@embedFile("testdata/filters.txt"));
 }
+
+/// Checks mlvec.txt: the value net's features of sampled candidates, the
+/// engine's `mlvec` lines hashed.
+fn checkMLVectors(file: []const u8) !void {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    var label: []const u8 = "";
+    var checked: usize = 0;
+    var file_lines = std.mem.splitScalar(u8, file, '\n');
+    while (file_lines.next()) |gl| {
+        if (gl.len == 0 or gl[0] == '#') continue;
+        var f = std.mem.tokenizeScalar(u8, gl, ' ');
+        const kind = try field(&f);
+        var buf: [768]u8 = undefined;
+        if (std.mem.eql(u8, kind, "case")) {
+            continue;
+        } else if (std.mem.eql(u8, kind, "position")) {
+            label = f.rest();
+            const out = try h.run(try std.fmt.bufPrint(&buf, "position cgp {s}", .{label}));
+            if (std.mem.indexOf(u8, out, "data-not-found") != null) return error.SkipZigTest;
+            if (std.mem.indexOf(u8, out, "info string error") != null) {
+                std.debug.print("{s}\n{s}", .{ label, out });
+                return error.BadPosition;
+            }
+        } else if (std.mem.eql(u8, kind, "mlvec")) {
+            const opp_bingo = try field(&f);
+            const mv = try field(&f);
+            const want = try field(&f);
+            const out = try h.run(try std.fmt.bufPrint(&buf, "mlvec oppbingo {s} {s}", .{ opp_bingo, mv }));
+            var got: Lines = .init();
+            defer got.deinit();
+            var it = std.mem.splitScalar(u8, out, '\n');
+            while (nextLine(&it)) |l| {
+                if (std.mem.startsWith(u8, l, "mlvecok")) break;
+                try got.add("{s}", .{l});
+            }
+            const hash = hashLines(got.list.items);
+            if (!std.mem.eql(u8, &hash, want)) {
+                std.debug.print("{s}\n{s}: features hash {s}, golden {s}\n{s}", .{ label, mv, hash, want, out });
+                return error.FeaturesDiffer;
+            }
+            checked += 1;
+        } else return error.BadGolden;
+    }
+    if (checked == 0) return error.BadGolden;
+}
+
+test "value-net features" {
+    try checkMLVectors(@embedFile("testdata/mlvec.txt"));
+}

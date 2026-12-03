@@ -100,3 +100,18 @@ Go's in the last bit. The moves are all of them, or in WordSmog the best 20
 by equity, the pool the bot chooses from. The test gets the chances from
 the engine's trace of a softmax with a temperature of 10⁹, which looks at
 every move.
+
+## mlvec.txt
+
+The value net's input features for 13 candidates per turn (the
+top-scoring move and 12 random ones, exchanges and passes included) in
+two games each in NWL23 and FILE2017:
+
+```
+case <lexicon> <distribution>
+position <CGP with its last move>
+mlvec <opponent's turns since their last bingo> <move> <hash>
+```
+
+`hash` covers the engine's two lines for the move, `mlvec planes ...` and
+`mlvec scalars ...`, as Go computed them.
