@@ -1,6 +1,6 @@
 everything: all
 
-all: macondo_shell macondo_bot mlproducer
+all: macondo_shell macondo_bot mlproducer macondo_zig
 
 .PHONY: macondo_zig
 
