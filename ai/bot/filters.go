@@ -66,20 +66,53 @@ func IsCommonWordBot(botType pb.BotRequest_BotCode) bool {
 func filter(cfg *config.Config, g *game.Game, rack *tilemapping.Rack, plays []*move.Move, botType pb.BotRequest_BotCode,
 	lexName string) *move.Move {
 	passMove := move.NewPassMove(rack.TilesOn(), g.Alphabet())
-	botConfig, botConfigExists := BotConfigs[botType]
-	if !botConfigExists {
+	if _, exists := BotConfigs[botType]; !exists {
 		if len(plays) > 0 {
 			return plays[0]
 		}
 		return passMove
 	}
+	chance, err := filterChance(cfg, g, botType, lexName)
+	if err != nil {
+		log.Err(err).Str("lexicon", lexName).Msg("bot-filter")
+		return passMove
+	}
+	for _, play := range plays {
+		// A roll for every move looked at, drawn before looking.
+		r := filterRoll()
+		c, err := chance(play)
+		if err != nil {
+			log.Err(err).Msg("bot-type-move-filter-internal-error")
+			break
+		}
+		if r < c {
+			return play
+		}
+	}
+	return passMove
+}
 
-	filterFunction := func([]tilemapping.MachineWord, float64) (bool, error) { return true, nil }
+// FilterChance is a move's chance of being taken by a filtering bot on
+// g's turn: 0 for a play with a word off its common-word list, 1 for a
+// pass or for a play when the bot has no findability rolls.
+func FilterChance(cfg *config.Config, g *game.Game, play *move.Move, botType pb.BotRequest_BotCode) (float64, error) {
+	chance, err := filterChance(cfg, g, botType, g.LexiconName())
+	if err != nil {
+		return 0, err
+	}
+	return chance(play)
+}
+
+// filterChance is the function giving a move's chance of being taken by
+// the bot: it is taken when its roll, uniform in [0, 1), is below it.
+func filterChance(cfg *config.Config, g *game.Game, botType pb.BotRequest_BotCode, lexName string) (func(*move.Move) (float64, error), error) {
+	botConfig := BotConfigs[botType]
+
+	onList := func([]tilemapping.MachineWord) (bool, error) { return true, nil }
 	if botConfig.isCommonWord {
 		pld, err := tilemapping.ProbableLetterDistributionName(lexName)
 		if err != nil {
-			log.Err(err).Str("lexicon", lexName).Msg("could-not-load-probable-letter-distribution-name")
-			return passMove
+			return nil, fmt.Errorf("could not load the probable letter distribution name: %w", err)
 		}
 		var commonWordLexicon string
 		switch pld {
@@ -88,8 +121,7 @@ func filter(cfg *config.Config, g *game.Game, rack *tilemapping.Rack, plays []*m
 		case "german":
 			commonWordLexicon = "CGL"
 		default:
-			log.Error().Str("ld", pld).Msg("no common word lexicon for this letter distribution")
-			return passMove
+			return nil, fmt.Errorf("no common word lexicon for letter distribution %s", pld)
 		}
 
 		// The common-word dictionary is not the game's lexicon, so no game
@@ -104,23 +136,18 @@ func filter(cfg *config.Config, g *game.Game, rack *tilemapping.Rack, plays []*m
 		gd, err := kwg.GetKWG(cfg.WGLConfig(), commonWordLexicon)
 		if err != nil {
 			log.Err(err).Str("commonWordLexicon", commonWordLexicon).Msg("could-not-load-cwl")
-			filterFunction = func([]tilemapping.MachineWord, float64) (bool, error) { return false, err }
+			onList = func([]tilemapping.MachineWord) (bool, error) { return false, err }
 		} else {
 			var lex lexicon.Lexicon = kwg.Lexicon{KWG: *gd}
 			if botConfig.allowFullLexiconTwos {
 				lex, err = withFullLexiconTwos(cfg, lex, lexName)
 				if err != nil {
-					log.Err(err).Str("lexicon", lexName).Msg("could-not-build-hybrid-lexicon")
-					return passMove
+					return nil, fmt.Errorf("could not build the hybrid lexicon: %w", err)
 				}
 			}
-			filterFunction = func(mws []tilemapping.MachineWord, r float64) (bool, error) {
-				err = g.ValidateWords(lex, mws)
-				if err != nil {
-					// validation error means at least one word is phony.
-					return false, nil
-				}
-				return true, nil
+			onList = func(mws []tilemapping.MachineWord) (bool, error) {
+				// A validation error means at least one word is phony.
+				return g.ValidateWords(lex, mws) == nil, nil
 			}
 		}
 	}
@@ -128,58 +155,43 @@ func filter(cfg *config.Config, g *game.Game, rack *tilemapping.Rack, plays []*m
 	// LEVEL4_COMMON_WORD_BOT and COMMON_WORD_PLUS_TWOS_BOT are unfiltered
 	// common-word bots: they take the best move their word list allows, with no
 	// findability roll. Only apply findability if we're not one of those.
-	if botType != pb.BotRequest_LEVEL4_COMMON_WORD_BOT &&
-		botType != pb.BotRequest_COMMON_WORD_PLUS_TWOS_BOT {
-		dist := g.Bag().LetterDistribution()
-		// XXX: This should be cached
-		subChooseCombos := createSubCombos(dist)
-		filterFunctionPrev := filterFunction
-		filterFunction = func(mws []tilemapping.MachineWord, r float64) (bool, error) {
-			allowed, err := filterFunctionPrev(mws, r)
-			if !allowed || err != nil {
-				return allowed, err
-			}
-			ans := botConfig.baseFindability * math.Pow(botConfig.parallelFindability, float64(len(mws)-1))
+	findability := botType != pb.BotRequest_LEVEL4_COMMON_WORD_BOT &&
+		botType != pb.BotRequest_COMMON_WORD_PLUS_TWOS_BOT
+	dist := g.Bag().LetterDistribution()
+	// XXX: This should be cached
+	subChooseCombos := createSubCombos(dist)
 
-			mw := mws[0] // assume len > 0
-			// Check for long words (7 or more letters, whatever the
-			// game's exchange limit)
-			if len(mw) >= game.RackTileLimit {
-				ans *= probableFindability(len(mw), combinations(dist, subChooseCombos, mw, true)) * botConfig.longWordFindability
-			}
-			log.Debug().Float64("ans", ans).Float64("r", r).Msg("checking-answer")
-			return r < ans, nil
+	return func(play *move.Move) (float64, error) {
+		switch play.Action() {
+		case move.MoveTypeExchange:
+			return botConfig.baseFindability, nil
+		case move.MoveTypePlay:
+		default:
+			return 1, nil
 		}
-	}
-
-	var mws []tilemapping.MachineWord
-	for _, play := range plays {
-		var err error
-		allowed := true
-		r := filterRoll()
-
-		if play.Action() == move.MoveTypePlay {
-			mws, err = g.Board().FormedWords(play)
-			if err != nil {
-				log.Err(err).Msg("formed-words-filter-error")
-				break
-			}
-			allowed, err = filterFunction(mws, r)
-			if err != nil {
-				log.Err(err).Msg("bot-type-move-filter-internal-error")
-				break
-			}
-		} else if play.Action() == move.MoveTypeExchange {
-			if r >= botConfig.baseFindability {
-				allowed = false
-			}
+		mws, err := g.Board().FormedWords(play)
+		if err != nil {
+			return 0, fmt.Errorf("formed words: %w", err)
 		}
-		if allowed && err == nil {
-			return play
+		allowed, err := onList(mws)
+		if err != nil {
+			return 0, err
 		}
-	}
-
-	return passMove
+		if !allowed {
+			return 0, nil
+		}
+		if !findability {
+			return 1, nil
+		}
+		ans := botConfig.baseFindability * math.Pow(botConfig.parallelFindability, float64(len(mws)-1))
+		mw := mws[0] // assume len > 0
+		// Check for long words (7 or more letters, whatever the
+		// game's exchange limit)
+		if len(mw) >= game.RackTileLimit {
+			ans *= probableFindability(len(mw), combinations(dist, subChooseCombos, mw, true)) * botConfig.longWordFindability
+		}
+		return ans, nil
+	}, nil
 }
 
 // withFullLexiconTwos wraps a common-word lexicon so that any two-letter word
