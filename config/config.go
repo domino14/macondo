@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -95,6 +96,59 @@ type Config struct {
 	configPath    string
 	wglconfig     *wglconfig.Config
 	wglconfigOnce sync.Once
+	// saved is what the config file holds: what was in it when it was
+	// loaded, less defaults (stale ones too, see dropDefaults), and what
+	// Persist has set since. Write saves this and nothing else, so neither
+	// a default nor the environment ends up in the file, and a release's
+	// new defaults reach everyone who hasn't chosen otherwise.
+	saved map[string]any
+	// defaults are the settings' defaults (Load).
+	defaults map[string]any
+}
+
+// Persist sets key and saves it in the config file at the next Write: a
+// setting the user chose. Set alone changes this run only.
+func (c *Config) Persist(key string, value any) {
+	c.Set(key, value)
+	if c.saved == nil {
+		c.saved = map[string]any{}
+	}
+	c.saved[strings.ToLower(key)] = value
+}
+
+// retiredDefault reports whether value is a default of key that an older
+// Macondo wrote into config files (it saved every setting): a fixed
+// revision of the value nets' repository, and the old CNN's name. Such a
+// value would hold a user to old nets that may no longer be served.
+func retiredDefault(key string, value any) bool {
+	v, ok := value.(string)
+	if !ok {
+		return false
+	}
+	switch key {
+	case ConfigMLModelsURL:
+		return strings.HasPrefix(v, "https://huggingface.co/domino14/macondo-value-nets/resolve/") && v != DefaultMLModelsURL
+	case ConfigTritonModelName:
+		return v == "macondo-nn"
+	}
+	return false
+}
+
+// dropDefaults takes out of the file's settings those it needn't hold: a
+// value equal to today's default, and a retired default, which gives way
+// to today's.
+func (c *Config) dropDefaults() {
+	for k, v := range c.saved {
+		if retiredDefault(k, v) {
+			log.Info().Str("key", k).Interface("old", v).Interface("now", c.defaults[k]).Msg("ignoring an old default saved in the config file")
+			c.Set(k, c.defaults[k])
+			delete(c.saved, k)
+			continue
+		}
+		if d, ok := c.defaults[k]; ok && fmt.Sprint(d) == fmt.Sprint(v) {
+			delete(c.saved, k)
+		}
+	}
 }
 
 func DefaultConfig() *Config {
@@ -193,6 +247,11 @@ func (c *Config) Load() error {
 			}
 		} else {
 			log.Info().Str("config-file", c.ConfigFileUsed()).Msg("loaded config file")
+			file := viper.New()
+			file.SetConfigFile(c.ConfigFileUsed())
+			if err := file.ReadInConfig(); err == nil {
+				c.saved = file.AllSettings()
+			}
 		}
 		// Handle upgrades of macondo by checking to see if data path still exists,
 		// if we are reading from a file.
@@ -201,34 +260,41 @@ func (c *Config) Load() error {
 			if _, err := os.Stat(dp); err != nil {
 				log.Warn().Err(err).Str("old-data-path", dp).Msg("the data path is gone; using ./data")
 				c.Set(ConfigDataPath, "./data")
+				delete(c.saved, ConfigDataPath)
 			}
 		}
 	}
 
 	c.SetDefault(ConfigDataPath, "./data") // will be fixed by toAbsPath below if unspecified.
-	c.SetDefault(ConfigDefaultLexicon, "NWL23")
-	c.SetDefault(ConfigDefaultLetterDistribution, "English")
-	c.SetDefault(ConfigTtableMemFraction, 0.25)
-	c.SetDefault(ConfigDefaultBoardLayout, "CrosswordGame")
-	c.SetDefault(ConfigTritonHTTPURL, "localhost:8000")
-	c.SetDefault(ConfigTritonModelName, "macondo-tf")
-	c.SetDefault(ConfigTritonModelVersion, "")
-	c.SetDefault(ConfigTritonGRPCCompression, "none")
-	c.SetDefault(ConfigMLModelsURL, DefaultMLModelsURL)
-	c.SetDefault(ConfigGenaiProvider, "gemini")
-	c.SetDefault(ConfigGeminiModel, "gemini-2.5-flash")
-	c.SetDefault(ConfigOpenaiModel, "gpt-4.1")
-	c.SetDefault(ConfigDeepseekModel, "deepseek-chat")
-	c.SetDefault(ConfigGeminiApiKey, "")
-	c.SetDefault(ConfigOpenaiApiKey, "")
-	c.SetDefault(ConfigOpenrouterApiKey, "")
-	c.SetDefault(ConfigOpenrouterBaseURL, "https://openrouter.ai/api/v1")
-	c.SetDefault(ConfigDeepseekApiKey, "")
-	c.SetDefault(ConfigLlamaCppApiKey, "")
-	c.SetDefault(ConfigLlamaCppModel, "llamacpp") // llama-server answers with whatever it loaded
-	c.SetDefault(ConfigLlamaCppBaseURL, "http://127.0.0.1:8080/v1")
-	c.SetDefault(ConfigWooglesApiKey, "")
-	c.SetDefault(ConfigWooglesURL, "https://woogles.io")
+	c.defaults = map[string]any{
+		ConfigDefaultLexicon:            "NWL23",
+		ConfigDefaultLetterDistribution: "English",
+		ConfigTtableMemFraction:         0.25,
+		ConfigDefaultBoardLayout:        "CrosswordGame",
+		ConfigTritonHTTPURL:             "localhost:8000",
+		ConfigTritonModelName:           "macondo-tf",
+		ConfigTritonModelVersion:        "",
+		ConfigTritonGRPCCompression:     "none",
+		ConfigMLModelsURL:               DefaultMLModelsURL,
+		ConfigGenaiProvider:             "gemini",
+		ConfigGeminiModel:               "gemini-2.5-flash",
+		ConfigOpenaiModel:               "gpt-4.1",
+		ConfigDeepseekModel:             "deepseek-chat",
+		ConfigGeminiApiKey:              "",
+		ConfigOpenaiApiKey:              "",
+		ConfigOpenrouterApiKey:          "",
+		ConfigOpenrouterBaseURL:         "https://openrouter.ai/api/v1",
+		ConfigDeepseekApiKey:            "",
+		ConfigLlamaCppApiKey:            "",
+		ConfigLlamaCppModel:             "llamacpp",
+		ConfigLlamaCppBaseURL:           "http://127.0.0.1:8080/v1",
+		ConfigWooglesApiKey:             "",
+		ConfigWooglesURL:                "https://woogles.io",
+	}
+	for k, v := range c.defaults {
+		c.SetDefault(k, v)
+	}
+	c.dropDefaults()
 
 	return nil
 }
@@ -290,23 +356,24 @@ func (c *Config) SanitizedSettings() map[string]interface{} {
 	return sanitized
 }
 
+// Write saves the config file: the settings it held and those Persist set
+// (see saved), never defaults or the environment.
 func (c *Config) Write() error {
-	werr := c.WriteConfig()
-	if _, ok := werr.(viper.ConfigFileNotFoundError); ok {
-
-		if _, err := os.Stat(c.configPath); os.IsNotExist(err) {
-			// Directory does not exist, create it
-			err = os.Mkdir(c.configPath, 0700)
-			if err != nil {
-				return err
-			}
-			log.Info().Msgf("Directory created: %s", c.configPath)
-		} else if err != nil {
-			return err
-		}
-		return c.WriteConfigAs(filepath.Join(c.configPath, "config.yaml"))
+	if c.configPath == "" {
+		return errors.New("no config folder")
 	}
-	return werr
+	if err := os.MkdirAll(c.configPath, 0o700); err != nil {
+		return err
+	}
+	path := c.ConfigFileUsed()
+	if path == "" {
+		path = filepath.Join(c.configPath, "config.yaml")
+	}
+	file := viper.New()
+	for k, v := range c.saved {
+		file.Set(k, v)
+	}
+	return file.WriteConfigAs(path)
 }
 
 func FindBasePath(path string) string {

@@ -183,7 +183,7 @@ func (sc *ShellController) setConfig(cmd *shellcmd) (*Response, error) {
 	}
 
 	// Set the configuration value
-	sc.config.Set(key, value)
+	sc.config.Persist(key, value)
 
 	// Save the configuration to file
 	err := sc.config.Write()
@@ -675,7 +675,7 @@ func (sc *ShellController) alias(cmd *shellcmd) (*Response, error) {
 		sc.aliases[name] = command
 
 		// Save to config
-		sc.config.Set(config.ConfigAliases, sc.aliases)
+		sc.config.Persist(config.ConfigAliases, sc.aliases)
 		err := sc.config.Write()
 		if err != nil {
 			return nil, fmt.Errorf("failed to save alias: %w", err)
@@ -697,7 +697,7 @@ func (sc *ShellController) alias(cmd *shellcmd) (*Response, error) {
 		delete(sc.aliases, name)
 
 		// Save to config
-		sc.config.Set(config.ConfigAliases, sc.aliases)
+		sc.config.Persist(config.ConfigAliases, sc.aliases)
 		err := sc.config.Write()
 		if err != nil {
 			return nil, fmt.Errorf("failed to save config: %w", err)

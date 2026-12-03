@@ -370,8 +370,8 @@ func (sc *ShellController) Set(key string, args []string) (string, error) {
 			if err == nil {
 				// Overwrite the config options since other parts of the code
 				// use these to determine the lexicon
-				sc.config.Set(config.ConfigDefaultLexicon, sc.options.Lexicon.Name)
-				sc.config.Set(config.ConfigDefaultLetterDistribution, sc.options.Lexicon.Distribution)
+				sc.config.Persist(config.ConfigDefaultLexicon, sc.options.Lexicon.Name)
+				sc.config.Persist(config.ConfigDefaultLetterDistribution, sc.options.Lexicon.Distribution)
 				err = sc.config.Write()
 				if err != nil {
 					log.Err(err).Msg("error-writing-config")
@@ -396,7 +396,7 @@ func (sc *ShellController) Set(key string, args []string) (string, error) {
 		} else {
 			err = sc.options.SetBoardLayoutName(args[0])
 			if err == nil {
-				sc.config.Set(config.ConfigDefaultBoardLayout, sc.options.BoardLayoutName)
+				sc.config.Persist(config.ConfigDefaultBoardLayout, sc.options.BoardLayoutName)
 				err = sc.config.Write()
 				if err != nil {
 					log.Err(err).Msg("error-writing-config")

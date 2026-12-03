@@ -83,7 +83,7 @@ func (sc *ShellController) setEndgameHash(arg string) (string, error) {
 	if sc.simRunning() || sc.solving() || sc.inferRunning() {
 		return "", errors.New("a search is running; stop it first")
 	}
-	sc.config.Set(config.ConfigEndgameHash, mb)
+	sc.config.Persist(config.ConfigEndgameHash, mb)
 	if err := sc.config.Write(); err != nil {
 		log.Err(err).Msg("error-writing-config")
 	}
