@@ -29,11 +29,13 @@ const Harness = struct {
         self.out.deinit();
     }
 
-    /// Sends a command and returns what the engine wrote for it, provenance,
-    /// word map and progress lines left out.
+    /// Sends a command and returns what the engine wrote for it, a search
+    /// waited for.
     fn run(self: *Harness, line: []const u8) ![]const u8 {
         self.out.clearRetainingCapacity();
         _ = try self.engine.handle(line);
+        // A search that runs in the background (an endgame), to its end.
+        self.engine.waitSearch();
         return self.out.written();
     }
 };
@@ -295,4 +297,81 @@ test "positions: WordSmog, NWL23" {
 }
 test "positions: WordSmog, CSW21" {
     try checkPositions(@embedFile("testdata/wordsmog-csw21.txt"));
+}
+
+/// The options under which the engine's endgame values at a depth are the
+/// Go engine's (its playouts past the depth, no proofs it lacked).
+const go_endgame = "noforcedpass nosureout noprecisepure goplayout";
+
+/// Checks endgames.txt: each endgame's value at a depth, and the values of
+/// the three best moves and one move given.
+fn checkEndgames(file: []const u8) !void {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    var label: []const u8 = "";
+    var checked: usize = 0;
+    var file_lines = std.mem.splitScalar(u8, file, '\n');
+    while (file_lines.next()) |gl| {
+        if (gl.len == 0 or gl[0] == '#') continue;
+        var f = std.mem.tokenizeScalar(u8, gl, ' ');
+        const kind = try field(&f);
+        var buf: [768]u8 = undefined;
+        if (std.mem.eql(u8, kind, "case")) {
+            continue;
+        } else if (std.mem.eql(u8, kind, "position")) {
+            label = f.rest();
+            const out = try h.run(try std.fmt.bufPrint(&buf, "position cgp {s}", .{label}));
+            if (std.mem.indexOf(u8, out, "data-not-found") != null) return error.SkipZigTest;
+            if (std.mem.indexOf(u8, out, "info string error") != null) {
+                std.debug.print("{s}\n{s}", .{ label, out });
+                return error.BadPosition;
+            }
+        } else if (std.mem.eql(u8, kind, "endgame")) {
+            const plies = try field(&f);
+            const want = try field(&f);
+            const out = try h.run(try std.fmt.bufPrint(&buf, "go endgame depth {s} {s}", .{ plies, go_endgame }));
+            // The last `info endgame depth <d> ... spread <v> ...` line.
+            var value: []const u8 = "";
+            var it = std.mem.splitScalar(u8, out, '\n');
+            while (nextLine(&it)) |l| {
+                if (!std.mem.startsWith(u8, l, "info endgame depth ")) continue;
+                var m = std.mem.tokenizeScalar(u8, l, ' ');
+                for (0..7) |_| _ = try field(&m);
+                value = try field(&m);
+            }
+            if (!std.mem.eql(u8, value, want)) {
+                std.debug.print("{s}\n{s} plies: value {s}, golden {s}\n{s}", .{ label, plies, value, want, out });
+                return error.EndgameValueDiffers;
+            }
+            checked += 1;
+        } else if (std.mem.eql(u8, kind, "top")) {
+            const plies = try field(&f);
+            const also = try field(&f);
+            const want = try field(&f);
+            const out = try h.run(try std.fmt.bufPrint(&buf, "go endgame depth {s} top 3 also {s} {s}", .{ plies, also, go_endgame }));
+            // `info endgame rank <r> depth <d> move <m> spread <v> ...`,
+            // one line a move, in order.
+            var got: std.ArrayList(u8) = .empty;
+            defer got.deinit(testing.allocator);
+            var it = std.mem.splitScalar(u8, out, '\n');
+            while (nextLine(&it)) |l| {
+                if (!std.mem.startsWith(u8, l, "info endgame rank ")) continue;
+                var m = std.mem.tokenizeScalar(u8, l, ' ');
+                for (0..9) |_| _ = try field(&m);
+                if (got.items.len > 0) try got.append(testing.allocator, ',');
+                try got.appendSlice(testing.allocator, try field(&m));
+            }
+            if (!std.mem.eql(u8, got.items, want)) {
+                std.debug.print("{s}\ntop 3 also {s} at {s} plies: {s}, golden {s}\n{s}", .{ label, also, plies, got.items, want, out });
+                return error.EndgameValuesDiffer;
+            }
+            checked += 1;
+        } else return error.BadGolden;
+    }
+    if (checked == 0) return error.BadGolden;
+}
+
+test "endgames" {
+    try checkEndgames(@embedFile("testdata/endgames.txt"));
 }
