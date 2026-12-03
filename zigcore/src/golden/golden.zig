@@ -290,3 +290,9 @@ test "positions: NSWL20 (NWL23's leaves)" {
 test "positions: NWL18 with a pre-endgame table" {
     try checkPositions(@embedFile("testdata/positions-nwl18-crosswordgame-peg.txt"));
 }
+test "positions: WordSmog, NWL23" {
+    try checkPositions(@embedFile("testdata/wordsmog-nwl23.txt"));
+}
+test "positions: WordSmog, CSW21" {
+    try checkPositions(@embedFile("testdata/wordsmog-csw21.txt"));
+}

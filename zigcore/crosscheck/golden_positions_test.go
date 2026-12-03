@@ -67,12 +67,12 @@ func TestWritePositionGoldens(t *testing.T) {
 			n := 0
 			for gi := range 2 {
 				for _, p := range goldenGamePositions(t, cfg, bc, uint64(gi)) {
-					writePositionGolden(t, &b, cfg, p.cgp, p.leaves)
+					writePositionGolden(t, &b, cfg, p.cgp, p.leaves, true)
 					n++
 				}
 			}
 			for i := range 20 {
-				writePositionGolden(t, &b, cfg, randomTilesCGP(t, cfg, bc, uint64(i)), nil)
+				writePositionGolden(t, &b, cfg, randomTilesCGP(t, cfg, bc, uint64(i)), nil, true)
 				n++
 			}
 			path := filepath.Join(dir, "positions-"+name+".txt")
@@ -166,10 +166,10 @@ func hashLines(lines []string) string {
 
 // writePositionGolden writes one position's record: every move (sorted
 // lines of move, score and equity's bits, hashed), the generator's raw
-// order of tile plays (hashed), the best move by static equity (its score,
+// order of tile plays (hashed, with raw), the best move by static equity (its score,
 // equity and every move tied with it), every square's cross-sets (sorted,
 // hashed) and the given leaves' values.
-func writePositionGolden(t *testing.T, b *strings.Builder, cfg *config.Config, cgpStr string, leaves []string) {
+func writePositionGolden(t *testing.T, b *strings.Builder, cfg *config.Config, cgpStr string, leaves []string, raw bool) {
 	t.Helper()
 	g := parseCGP(t, cfg, cgpStr)
 	alph := g.Alphabet()
@@ -184,19 +184,21 @@ func writePositionGolden(t *testing.T, b *strings.Builder, cfg *config.Config, c
 	sort.Strings(lines)
 	fmt.Fprintf(b, "moves %d %s\n", len(lines), hashLines(lines))
 
-	gd, err := kwg.GetKWG(cfg.WGLConfig(), g.LexiconName(), kwg.WithDistribution(g.Rules().LetterDistributionName()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gen := movegen.NewGordonGenerator(gd, g.Board(), g.Rules().LetterDistribution())
-	gen.SetSortingParameter(movegen.SortByNone)
-	var raw []string
-	for _, m := range gen.GenAll(g.RackFor(g.PlayerOnTurn()), false) {
-		if m.Action() == move.MoveTypePlay {
-			raw = append(raw, fmt.Sprintf("%s %d", siuengine.MoveToSIU(m, alph), m.Score()))
+	if raw {
+		gd, err := kwg.GetKWG(cfg.WGLConfig(), g.LexiconName(), kwg.WithDistribution(g.Rules().LetterDistributionName()))
+		if err != nil {
+			t.Fatal(err)
 		}
+		gen := movegen.NewGordonGenerator(gd, g.Board(), g.Rules().LetterDistribution())
+		gen.SetSortingParameter(movegen.SortByNone)
+		var lines []string
+		for _, m := range gen.GenAll(g.RackFor(g.PlayerOnTurn()), false) {
+			if m.Action() == move.MoveTypePlay {
+				lines = append(lines, fmt.Sprintf("%s %d", siuengine.MoveToSIU(m, alph), m.Score()))
+			}
+		}
+		fmt.Fprintf(b, "raw %d %s\n", len(lines), hashLines(lines))
 	}
-	fmt.Fprintf(b, "raw %d %s\n", len(raw), hashLines(raw))
 
 	// The best-move search and the full list may value a pass or an
 	// empty-rack position differently: the tied moves are the list's
@@ -245,4 +247,81 @@ func writePositionGolden(t *testing.T, b *strings.Builder, cfg *config.Config, c
 		}
 		fmt.Fprintf(b, "leave %s %08x\n", name, math.Float32bits(float32(calc.LeaveValue(leave))))
 	}
+}
+
+// TestWriteWordSmogGoldens records the Go engine's answers for WordSmog
+// positions (TestWordSmogCrossCheck's games: any arrangement of a word's
+// tiles is a word), as TestWritePositionGoldens does, without the raw
+// order (the engine's WordSmog generator makes its own) or leaves:
+//
+//	go test ./zigcore/crosscheck/ -run TestWriteWordSmogGoldens -crosscheck.positiongoldens $PWD/zigcore/src/golden/testdata
+func TestWriteWordSmogGoldens(t *testing.T) {
+	dir := *positionGoldens
+	if dir == "" {
+		t.Skip("no -crosscheck.positiongoldens directory")
+	}
+	cfg := config.DefaultConfig()
+	for _, lexicon := range []string{"NWL23", "CSW21"} {
+		t.Run(lexicon, func(t *testing.T) {
+			bc := boardCase{lexicon: lexicon, dist: "english", layout: board.CrosswordGameLayout}
+			var b strings.Builder
+			fmt.Fprintf(&b, "case %s %s %s false\n", bc.lexicon, bc.dist, bc.layout)
+			n := 0
+			for gi := range 2 {
+				for _, cgpStr := range wordSmogGamePositions(t, cfg, bc, uint64(gi)) {
+					writePositionGolden(t, &b, cfg, cgpStr, nil, false)
+					n++
+				}
+			}
+			path := filepath.Join(dir, "wordsmog-"+strings.ToLower(lexicon)+".txt")
+			if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("%s: %d positions", path, n)
+		})
+	}
+}
+
+// wordSmogGamePositions plays a WordSmog game as crossCheckWordSmogGame
+// does and returns its positions.
+func wordSmogGamePositions(t *testing.T, cfg *config.Config, bc boardCase, seed uint64) []string {
+	t.Helper()
+	rules, err := game.NewBasicGameRules(cfg, bc.lexicon, bc.layout, bc.dist, game.CrossScoreAndSet, game.VarWordSmog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	players := []*pb.PlayerInfo{{Nickname: "a", RealName: "a"}, {Nickname: "b", RealName: "b"}}
+	g, err := game.NewGame(rules, players)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bagSeed [32]byte
+	copy(bagSeed[:], fmt.Sprintf("golden-wordsmog-%s-%d", bc.lexicon, seed))
+	g.SeedBag(bagSeed)
+	g.StartGame()
+	rng := rand.New(rand.NewPCG(seed, 0x601d))
+	var out []string
+	for g.Playing() == pb.PlayState_PLAYING {
+		out = append(out, g.ToCGP(false))
+		moves := staticPlayer(t, cfg, g).GenerateMoves(100)
+		var tilePlays []*move.Move
+		for _, m := range moves {
+			if m.Action() == move.MoveTypePlay {
+				tilePlays = append(tilePlays, m)
+			}
+		}
+		pick := moves[0]
+		if len(tilePlays) > 0 {
+			pick = tilePlays[0]
+			if rng.IntN(2) == 0 {
+				pick = tilePlays[rng.IntN(len(tilePlays))]
+			}
+		}
+		chosen := new(move.Move)
+		chosen.CopyFrom(pick)
+		if err := g.PlayMove(chosen, false, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
 }

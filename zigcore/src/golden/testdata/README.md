@@ -46,3 +46,10 @@ leave <tiles or -> <value bits>      (game positions only, four each)
 
 The case with a pre-endgame table uses Quackle's
 (`strategy/default/quackle_preendgame.json`).
+
+## wordsmog-*.txt
+
+The same records for WordSmog positions, where any arrangement of a word's
+tiles is a word: two games each in NWL23 and CSW21, played on alpha DAWGs
+(`.kad`). There are no `raw` lines, because the engine's WordSmog generator
+makes moves in its own order, and no leaves.
