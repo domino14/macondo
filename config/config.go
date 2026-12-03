@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -388,9 +389,17 @@ func FloorPowerOfTwo(n int) int {
 	return p
 }
 
+// engineFile is the engine's file name on the system goos.
+func engineFile(goos string) string {
+	if goos == "windows" {
+		return "macondo-zig.exe"
+	}
+	return "macondo-zig"
+}
+
 // ZigEnginePath is the Zig engine's binary: the zig-engine setting
-// (MACONDO_ZIG_ENGINE), or macondo-zig beside the running program. Empty
-// when there is none.
+// (MACONDO_ZIG_ENGINE), or macondo-zig (macondo-zig.exe on Windows) beside
+// the running program. Empty when there is none.
 func (c *Config) ZigEnginePath() string {
 	if p := c.GetString(ConfigZigEngine); p != "" {
 		return p
@@ -399,7 +408,7 @@ func (c *Config) ZigEnginePath() string {
 	if err != nil {
 		return ""
 	}
-	p := filepath.Join(filepath.Dir(exe), "macondo-zig")
+	p := filepath.Join(filepath.Dir(exe), engineFile(runtime.GOOS))
 	if _, err := os.Stat(p); err != nil {
 		return ""
 	}
