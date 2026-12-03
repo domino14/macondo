@@ -54,4 +54,6 @@ pub const preendgame = @import("preendgame/peg.zig");
 
 test {
     @import("std").testing.refAllDecls(@This());
+    // Macondo's own answers, from when its Go engine was the reference.
+    _ = @import("golden/golden.zig");
 }
