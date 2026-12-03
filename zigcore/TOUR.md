@@ -216,9 +216,9 @@ care about:
   reproduced and checked against golden files written by Go.
 - Floats are printed as the shortest decimal that reads back as the same
   64-bit float (`{d}`), so comparisons can be exact.
-- `crosscheck/` (Go) drives the engine over SIU and compares with Go's
-  answers; golden files (pre-endgames) are checked by `zig build test`
-  without Go. Where the Zig engine is faster by searching differently
+- Golden files of the Go engine's answers (`src/golden/testdata`, and the
+  pre-endgames') are checked by `zig build test`; Macondo's Go cross-checks
+  compared with Go's answers over SIU until the Go engine was removed. Where the Zig engine is faster by searching differently
   (MAGPIE's ordering, sure bounds), options turn the differences off so the
   search can be compared node for node.
 

@@ -3,7 +3,7 @@
 # siu/conformance) against the Zig engine: the handshake, isready, stop,
 # busy, refused gos, one bestmove per go, move syntax and provenance, for
 # every mode the engine declares. It checks the protocol, not results; the
-# cross-checks do that.
+# engine's tests and golden files do that.
 #
 # The harness's positions name lexicons by their sources'; one whose word
 # graph isn't under the data path is played with NWL20 instead (the

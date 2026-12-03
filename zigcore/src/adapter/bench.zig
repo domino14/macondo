@@ -1,6 +1,6 @@
 //! Times the best-move search (`go static`) on a file of positions, one CGP
-//! per line, to compare with the Go engine's on the same file (see
-//! crosscheck/bench_test.go). Usage:
+//! per line (as automatic's TestWritePositions writes them), to compare
+//! with MAGPIE's on the same file (bench/magpie_bench.sh). Usage:
 //!
 //!     zig build bench -Doptimize=ReleaseFast -- <positions> [rounds] [data path]
 //!

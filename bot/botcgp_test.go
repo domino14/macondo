@@ -1,4 +1,4 @@
-package crosscheck
+package bot
 
 import (
 	"strings"
@@ -7,26 +7,17 @@ import (
 	"github.com/domino14/word-golib/tilemapping"
 
 	"github.com/domino14/macondo/board"
-	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 )
 
-// TestBotCGPKnownTiles hands the Zig engine the CGP the bot server sends
-// after an opponent's phony and a real play that used some of its tiles:
-// the engine reads the play from lm and the tiles still known from the
+// TestBotCGPKnownTiles hands the engine the CGP the bot server sends after
+// an opponent's phony and a real play that used some of its tiles: the
+// engine reads the play from lm and the tiles still known from the
 // opponent field, and its read keeps them in every leave.
 func TestBotCGPKnownTiles(t *testing.T) {
-	e := startEngine(t)
-	cfg := config.DefaultConfig()
-	dataPath := cfg.GetString(config.ConfigDataPath)
-	if dataPath == "" {
-		t.Skip("no data path; set MACONDO_DATA_PATH")
-	}
-	if err := e.Send("setoption name DataPath value " + dataPath); err != nil {
-		t.Fatal(err)
-	}
+	b, cfg := engineBot(t)
 	rules, err := game.NewBasicGameRules(cfg, "NWL20", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
 	if err != nil {
 		t.Fatal(err)
@@ -71,10 +62,10 @@ func TestBotCGPKnownTiles(t *testing.T) {
 	if !strings.Contains(cgpStr, "/QZ ") || !strings.Contains(cgpStr, "lm H6.TU(N) 3;") {
 		t.Fatalf("bot CGP %q", cgpStr)
 	}
-	if err := e.Send("position cgp " + cgpStr); err != nil {
+	if err := b.engine.start(); err != nil {
 		t.Fatal(err)
 	}
-	lines, err := e.Command("go infer budget 30 top 1000", "bestmove")
+	_, lines, err := b.engine.eng.Search(cgpStr, "infer budget 30 top 1000", staticEngineLimit)
 	if err != nil {
 		t.Fatalf("%s: %v", cgpStr, err)
 	}
