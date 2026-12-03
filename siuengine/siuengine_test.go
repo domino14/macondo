@@ -158,3 +158,50 @@ func TestEngineCommandAndStream(t *testing.T) {
 	_, err = e.SetPosition("15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AEINRST/ 0/0 0 lex NWL23;")
 	is.NoErr(err)
 }
+
+// A call made while a run streams in the background is refused at once
+// (it used to wait for answers the run's reader took), and the session
+// goes on after the run.
+func TestEngineBusy(t *testing.T) {
+	is := is.New(t)
+	path := enginePath(t)
+	dataPath := config.DefaultConfig().GetString(config.ConfigDataPath)
+	if dataPath == "" {
+		t.Skip("no data path; set MACONDO_DATA_PATH")
+	}
+	e, err := Start(path, Options{DataPath: dataPath, Threads: 2})
+	is.NoErr(err)
+	defer e.Close()
+	const opening = "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AEINRST/ 0/0 0 lex NWL23;"
+	_, err = e.SetPosition(opening)
+	is.NoErr(err)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	started := make(chan struct{})
+	done := make(chan error)
+	go func() {
+		once := false
+		done <- e.Stream(ctx, "autoplay games 100000000 seed 3 log", "autoplayok", func(string) {
+			if !once {
+				once = true
+				close(started)
+			}
+		})
+	}()
+	<-started
+	start := time.Now()
+	_, err = e.SetPosition(opening)
+	is.True(errors.Is(err, ErrBusy))
+	_, err = e.Command("setoption name Threads value 1")
+	is.True(errors.Is(err, ErrBusy))
+	_, _, err = e.Search(opening, "gen", time.Second)
+	is.True(errors.Is(err, ErrBusy))
+	err = e.Stream(context.Background(), "autoplay games 1 seed 3 log", "autoplayok", func(string) {})
+	is.True(errors.Is(err, ErrBusy))
+	is.True(time.Since(start) < time.Second)
+
+	cancel()
+	is.NoErr(<-done)
+	_, _, err = e.Search(opening, "gen", time.Second)
+	is.NoErr(err)
+}

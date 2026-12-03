@@ -139,6 +139,10 @@ func (sc *ShellController) warnFailedTurns(result *gameanalysis.GameAnalysisResu
 // engineFailed ends a session that failed other than by refusing a
 // command (the next search starts another), and returns err.
 func (sc *ShellController) engineFailed(err error) error {
+	if errors.Is(err, siuengine.ErrBusy) {
+		// A search is running in the background: the session is fine.
+		return errMacondoSolving
+	}
 	var refused *siuengine.RefusedError
 	if err != nil && !errors.As(err, &refused) && sc.eng != nil {
 		sc.eng.Close()
