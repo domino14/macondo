@@ -3,6 +3,7 @@ package bot
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/domino14/word-golib/tilemapping"
 
@@ -65,7 +66,9 @@ func TestBotCGPKnownTiles(t *testing.T) {
 	if err := b.engine.start(); err != nil {
 		t.Fatal(err)
 	}
-	_, lines, err := b.engine.eng.Search(cgpStr, "infer budget 30 top 1000", staticEngineLimit)
+	// A read, not a static move: on a slow machine it takes far longer than
+	// the bot server's limit for those.
+	_, lines, err := b.engine.eng.Search(cgpStr, "infer budget 30 top 1000", 5*time.Minute)
 	if err != nil {
 		t.Fatalf("%s: %v", cgpStr, err)
 	}
