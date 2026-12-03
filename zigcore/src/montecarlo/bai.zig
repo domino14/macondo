@@ -15,7 +15,6 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const gomath = @import("../gocompat/gomath.zig");
 
 pub const Status = enum {
     none,
@@ -324,7 +323,7 @@ pub fn Runner(comptime Held: type) type {
         }
 
         fn thresholdReached(self: *const Self, cb: anytype) bool {
-            const beta = gomath.log((gomath.log(@floatFromInt(self.total)) + 1) / self.opts.delta);
+            const beta = @log((@log(@as(f64, @floatFromInt(self.total))) + 1) / self.opts.delta);
             const astar = self.astar.?;
             for (0..self.arms.len) |i| {
                 if (i == astar or similar(cb, astar, i)) continue;
@@ -347,7 +346,7 @@ pub fn Runner(comptime Held: type) type {
             for (self.arms, 0..) |*a, i| {
                 if (i == astar_idx or similar(cb, astar_idx, i)) continue;
                 const n: f64 = @floatFromInt(a.num_scheduled);
-                const v = zWithCounts(astar, na, a, n) + gomath.log(n);
+                const v = zWithCounts(astar, na, a, n) + @log(n);
                 if (best == null or v < best_value) {
                     best = i;
                     best_value = v;
@@ -633,7 +632,6 @@ fn similar(cb: anytype, a: usize, b: usize) bool {
 // Tests ----------------------------------------------------------------------
 
 const testing = std.testing;
-const chacha8 = @import("../gocompat/chacha8.zig");
 
 const Bernoulli = struct {
     probs: []const f64,
@@ -645,10 +643,10 @@ const Bernoulli = struct {
         var seed: [32]u8 = @splat(0);
         std.mem.writeInt(u64, seed[0..8], self.seed, .little);
         std.mem.writeInt(u64, seed[8..16], ordinal, .little);
-        var rng = chacha8.Rng.init(seed);
+        var rng: std.Random.ChaCha = .init(seed);
         // Common random numbers: the same uniform for every arm at an
         // ordinal.
-        return if (rng.float64() < self.probs[arm]) 1 else 0;
+        return if (rng.random().float(f64) < self.probs[arm]) 1 else 0;
     }
 };
 

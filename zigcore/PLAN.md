@@ -47,13 +47,9 @@ Rules for the layers:
 - **Allocators are passed in**, never global.
 - **Every search can be stopped** (an atomic flag checked in the hot loops)
   and reports progress through a callback the engine turns into `info` lines.
-- **Determinism:** with one thread and a fixed seed, every search must give
-  the same result as the Go code. This is what the cross-checks rely on.
-  Matching Go bit for bit takes Go's own algorithms where they decide a
-  result: its sort (pdqsort's order of equal elements), math/rand, the
-  ChaCha8 stream of its frand, its amd64 `exp`/`log` and `Lgamma`. These
-  live apart from the engine (see Source layout) and go once Go is no
-  longer the reference (step 18).
+- **Determinism:** with one thread and a fixed seed, every search gives the
+  same result run after run. The bag draws from `std.Random.ChaCha` with
+  u32 indexes, so a seed deals the same tiles on every target.
 
 ### Source layout
 
@@ -71,7 +67,6 @@ Rules for the layers:
 | `src/montecarlo/` | `sim.zig`, `bai.zig`, `classic.zig` |
 | `src/rangefinder/` | `infer.zig` |
 | `src/endgame/` | `endgame.zig`, `ttable.zig`, `zobrist.zig`, `pathlists.zig`, `wordprune.zig` |
-| `src/gocompat/` | Go-exact algorithms and their golden files: `gosort.zig`, `gorand.zig`, `gomath.zig`, `chacha8.zig` (frand's generator, which the bag draws with) |
 | `src/testing/` | `testdata.zig` |
 
 A folder is only grouping: Zig's privacy is per file (a declaration

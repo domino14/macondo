@@ -45,7 +45,6 @@ Zig is a small language. A few features carry most of this code:
  src/siu.zig    the protocol: commands in, lines out, searches in the background
  compute        board/ movegen/ equity/ game/ montecarlo/ rangefinder/ endgame/ preendgame/
  src/data/      word graphs, leave values, word maps, rack tables: parsed from bytes
- src/gocompat/  Go's random numbers, sort and math, reproduced bit for bit
 ```
 
 The rule that shapes it (`CLAUDE.md`): **compute code does no I/O.** Data
@@ -204,16 +203,11 @@ its own. The patterns, and what they protect:
   the command loop keeps reading (`stop`, `isready`), and the search's
   thread writes its lines under the output lock.
 
-## Matching Go exactly
+## Checking the answers
 
-The port is checked against Macondo's Go code: on one thread with the same
-seed, the same numbers. That takes care in places a port would normally not
-care about:
+The port was checked against Macondo's Go code, on one thread with the same
+seed, until Go's searches were removed. What it was checked on stays:
 
-- `src/gocompat/`: Go's ChaCha8 and `math/rand` generators, its `sort.Slice`
-  (not stable: the order of equal elements is part of the result), and
-  `math` functions that Go computes differently from Zig's (`Log`, `Lgamma`),
-  reproduced and checked against golden files written by Go.
 - Floats are printed as the shortest decimal that reads back as the same
   64-bit float (`{d}`), so comparisons can be exact.
 - Golden files of the Go engine's answers (`src/golden/testdata`, and the
@@ -222,9 +216,6 @@ care about:
   Where the Zig engine is faster by searching differently (MAGPIE's
   ordering, sure bounds), options turn the differences off so the search
   can be compared node for node.
-
-Once Go is retired (`PLAN.md` step 18), the Go-exact code goes and the
-engine uses Zig's own generator and sort.
 
 ## Reading order
 

@@ -22,11 +22,9 @@ const Allocator = std.mem.Allocator;
 const tiles = @import("../data/tiles.zig");
 const game_mod = @import("../game/game.zig");
 const movegen = @import("../movegen/movegen.zig");
-const chacha8 = @import("../gocompat/chacha8.zig");
 const carry_mod = @import("../movegen/carry.zig");
 const cross_set = @import("../board/cross_set.zig");
 const bai = @import("bai.zig");
-const gomath = @import("../gocompat/gomath.zig");
 const Move = @import("../board/move.zig").Move;
 const endgame = @import("../endgame/endgame.zig");
 const ttable = @import("../endgame/ttable.zig");
@@ -34,6 +32,7 @@ const zobrist_mod = @import("../endgame/zobrist.zig");
 const summary_mod = @import("summary.zig");
 const rollout_log = @import("rollout_log.zig");
 const Game = game_mod.Game;
+const Rng = game_mod.Rng;
 const MachineLetter = tiles.MachineLetter;
 
 /// Running mean and variance by Welford's algorithm, updated in the same
@@ -328,8 +327,8 @@ pub fn stopDelta(condition: u32) ?f64 {
 pub fn baiReward(win: f64, final_spread: f64, spread_weight: f64) f64 {
     if (spread_weight <= 0) return win;
     const x = final_spread / bai_spread_scale;
-    const sig = if (x >= 0) 1 / (1 + gomath.exp(-x)) else blk: {
-        const e = gomath.exp(x);
+    const sig = if (x >= 0) 1 / (1 + @exp(-x)) else blk: {
+        const e = @exp(x);
         break :blk e / (1 + e);
     };
     return (win + spread_weight * sig) / (1 + spread_weight);
@@ -511,8 +510,8 @@ pub const Sim = struct {
 
         /// The leave a uniform draw from `rng` picks: the first whose
         /// cumulative weight is above it (weightedInferredDrawRacks).
-        fn draw(self: *const Posterior, rng: *chacha8.Rng) []const MachineLetter {
-            const r = rng.float64() * self.cdf[self.cdf.len - 1];
+        fn draw(self: *const Posterior, rng: *Rng) []const MachineLetter {
+            const r = rng.random().float(f64) * self.cdf[self.cdf.len - 1];
             var lo: usize = 0;
             var hi: usize = self.cdf.len;
             while (lo < hi) {
@@ -943,7 +942,7 @@ pub const Sim = struct {
         held.n = @intCast(self.rotations);
         held.log = null;
         for (0..self.rotations) |rotation| {
-            var rng: chacha8.Rng = .init(seed);
+            var rng: Rng = .init(seed);
             // An inferred leave is drawn from the sample's source too.
             const known: []const MachineLetter = if (self.posterior) |*p| p.draw(&rng) else self.knownOpp();
             w.dealSeeded(rng, rotation, known);
@@ -1055,7 +1054,7 @@ pub const Worker = struct {
     work: Game,
     /// The worker's random source. It carries on from rollout to rollout
     /// (the games are reset, it isn't).
-    rng: chacha8.Rng,
+    rng: Rng,
     gen: *movegen.Generator,
     /// The rollout generator's memory of best plays by rack.
     carry: *carry_mod.Carry,
@@ -1240,7 +1239,7 @@ pub const Worker = struct {
     /// (SetRandomRackSeeded with nothing known; with a rotation,
     /// SetRandomRackCycled: the order moved round to the right by that many
     /// racks first).
-    fn dealSeeded(self: *Worker, rng: chacha8.Rng, rotation: usize, known: []const MachineLetter) void {
+    fn dealSeeded(self: *Worker, rng: Rng, rotation: usize, known: []const MachineLetter) void {
         const g = &self.start;
         const opp = 1 - self.sim.initial_player;
         var old: [tiles.max_alphabet_size]MachineLetter = undefined;

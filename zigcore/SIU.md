@@ -503,8 +503,8 @@ sends one command and writes the lines to its logs):
   mean `mean`, rounded; a sampled ply is, with probability `uniform`, any
   move alike, else a softmax over static equity (`temperature` in
   points; the best move below 1e-6) across the best `topn` (0 for 50).
-  The draws are Go's math/rand, seeded from the game's seed as Macondo
-  seeds them, so the openings are Macondo's.
+  The draws are seeded from the game's seed, so a pair's two games sample
+  the same opening.
 - Each game's lines come together, games in the order they finish:
   `logturn <row>` per turn and `loggame <row>` per game, Macondo's autoplay
   log rows (`playerID,gameID,turn,rack,play,score,totalscore,tilesplayed,leave,equity,tilesremaining,oppscore`;
