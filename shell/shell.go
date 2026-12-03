@@ -472,6 +472,16 @@ func (sc *ShellController) Set(key string, args []string) (string, error) {
 }
 
 func (sc *ShellController) initGameDataStructures() error {
+	// The engine values moves with the lexicon's leaves, and never
+	// downloads them: fetch them now if they're missing. A lexicon may
+	// have none published, so that's not an error.
+	leavefile := ""
+	if sc.game.Board().Dim() == 21 {
+		leavefile = "super-leaves.klv2"
+	}
+	if err := dataloaders.EnsureLeaves(sc.config.WGLConfig(), leavefile, sc.game.LexiconName()); err != nil {
+		log.Info().Err(err).Str("lexicon", sc.game.LexiconName()).Msg("no leave values for this lexicon")
+	}
 	// A new game: the play list and the last searches' results go.
 	sc.curPlayList = nil
 	sc.simStats = nil
