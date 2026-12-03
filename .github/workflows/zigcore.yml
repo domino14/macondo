@@ -64,8 +64,11 @@ jobs:
       - name: Lint
         run: zig build lint
 
+      # ReleaseSafe: the searches' tests run several times faster than in
+      # Debug, with the same safety checks (bounds, overflow, unreachable)
+      # and the testing allocator's leak checks.
       - name: Unit tests
-        run: zig build test --summary all -Ddata-path=/opt/data
+        run: zig build test -Doptimize=ReleaseSafe --summary all -Ddata-path=/opt/data
 
       - name: Build
         run: zig build -Doptimize=ReleaseSafe
