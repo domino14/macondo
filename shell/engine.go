@@ -236,7 +236,7 @@ func (sc *ShellController) moveFromEngine(text string) (*move.Move, error) {
 
 // siuMove writes a move in SIU's notation, for the engine.
 func (sc *ShellController) siuMove(m *move.Move) string {
-	return siuengine.MoveToSIU(m, sc.game.Alphabet())
+	return siuengine.MoveToSIU(m, sc.game.Board(), sc.game.Alphabet())
 }
 
 // assignEquity sets m's equity to the engine's static equity of it in the

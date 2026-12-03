@@ -606,7 +606,7 @@ func preMoveCGP(g *game.Game, history []*move.Move) string {
 	last := history[len(history)-1]
 	switch last.Action() {
 	case move.MoveTypePlay:
-		return cgp + fmt.Sprintf(" lm %s %d;", siuengine.MoveToSIU(last, g.Alphabet()), last.Score())
+		return cgp + fmt.Sprintf(" lm %s %d;", siuengine.MoveToSIU(last, g.Board(), g.Alphabet()), last.Score())
 	case move.MoveTypeExchange:
 		return cgp + fmt.Sprintf(" lm ex.%d 0;", len(last.Tiles()))
 	}
@@ -621,7 +621,7 @@ func engineFeatures(e *siuengine.Engine, g *game.Game, cgp string, m *move.Move,
 	if err != nil {
 		return nil, err
 	}
-	lines, err := e.Command(fmt.Sprintf("position cgp %s\nmlvec oppbingo %d %s", cgp, oppBingo, siuengine.MoveToSIU(m, g.Alphabet())))
+	lines, err := e.Command(fmt.Sprintf("position cgp %s\nmlvec oppbingo %d %s", cgp, oppBingo, siuengine.MoveToSIU(m, g.Board(), g.Alphabet())))
 	if err != nil {
 		return nil, fmt.Errorf("%s, %s: %w", cgp, m.ShortDescription(), err)
 	}

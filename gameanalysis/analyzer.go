@@ -838,7 +838,7 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 	// the most rolled out play (`also` keeps it), so that the two numbers
 	// the analysis compares are equally good.
 	args := fmt.Sprintf("sim seed %d depth %d candidates %d stopcondition %s cap 1500 bestcap %d cycle 1 top 100000 also %s",
-		seed, plies, numPlays, stop, a.analysisCfg.SimBestPlayCap, siuengine.MoveToSIU(analysis.PlayedMove, g.Alphabet()))
+		seed, plies, numPlays, stop, a.analysisCfg.SimBestPlayCap, siuengine.MoveToSIU(analysis.PlayedMove, g.Board(), g.Alphabet()))
 	if a.analysisCfg.Threads > 0 {
 		args += fmt.Sprintf(" threads %d", a.analysisCfg.Threads)
 	}
@@ -1007,7 +1007,7 @@ func (a *Analyzer) analyzeWithPEG(ctx context.Context, g *game.Game, analysis *T
 	if err != nil {
 		return err
 	}
-	played := siuengine.MoveToSIU(analysis.PlayedMove, g.Alphabet())
+	played := siuengine.MoveToSIU(analysis.PlayedMove, g.Board(), g.Alphabet())
 	// The played move is never cut off (`avoid`), and the search ends after
 	// 5 minutes with what it has.
 	args := fmt.Sprintf("peg depth %d movetime %d avoid %s", analyzerPEGEndgamePlies, (5 * time.Minute).Milliseconds(), played)
@@ -1154,7 +1154,7 @@ func (a *Analyzer) analyzeWithEndgame(ctx context.Context, g *game.Game, analysi
 		return err
 	}
 	args := fmt.Sprintf("endgame depth %d movetime %d also %s", analyzerEndgamePlies,
-		(3 * time.Minute).Milliseconds(), siuengine.MoveToSIU(analysis.PlayedMove, g.Alphabet()))
+		(3 * time.Minute).Milliseconds(), siuengine.MoveToSIU(analysis.PlayedMove, g.Board(), g.Alphabet()))
 	if a.analysisCfg.Threads > 0 {
 		args += fmt.Sprintf(" threads %d", a.analysisCfg.Threads)
 	}

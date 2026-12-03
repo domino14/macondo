@@ -6,6 +6,7 @@ import (
 
 	"github.com/domino14/word-golib/tilemapping"
 
+	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/move"
 )
@@ -70,15 +71,43 @@ func throughAsDots(word string) string {
 	return b.String()
 }
 
-// MoveToSIU writes m in SIU's notation, as the engine reads it: a tile play
-// with the squares it plays through as dots (`8G.S...TER`), `ex.ABC`, or
-// `pass`.
-func MoveToSIU(m *move.Move, alph *tilemapping.TileMapping) string {
+// MoveToSIU writes m in SIU's notation: a tile play with the tiles it
+// plays through in parentheses, as the letters they are on b
+// (`8G.S(CAT)TER`), `ex.ABC`, or `pass`. b holds the tiles played through,
+// before or after the move.
+func MoveToSIU(m *move.Move, b *board.GameBoard, alph *tilemapping.TileMapping) string {
 	switch m.Action() {
 	case move.MoveTypePlay:
-		return m.BoardCoords() + "." + m.Tiles().UserVisiblePlayedTiles(alph)
 	case move.MoveTypeExchange:
 		return "ex." + m.Tiles().UserVisible(alph)
+	default:
+		return "pass"
 	}
-	return "pass"
+	row, col, vertical := m.CoordsAndVertical()
+	var sb strings.Builder
+	sb.WriteString(m.BoardCoords() + ".")
+	through := false
+	for i, ml := range m.Tiles() {
+		r, c := row, col
+		if vertical {
+			r += i
+		} else {
+			c += i
+		}
+		if ml == 0 {
+			if !through {
+				sb.WriteByte('(')
+				through = true
+			}
+			ml = b.GetLetter(r, c)
+		} else if through {
+			sb.WriteByte(')')
+			through = false
+		}
+		sb.WriteString(tilemapping.MachineWord{ml}.UserVisible(alph))
+	}
+	if through {
+		sb.WriteByte(')')
+	}
+	return sb.String()
 }

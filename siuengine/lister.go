@@ -25,7 +25,7 @@ func (e *Engine) ListMoves(g *game.Game, made *move.Move) ([]*move.Move, error) 
 	}
 	args := "gen top 100000"
 	if made != nil {
-		args += " also " + MoveToSIU(made, g.Alphabet())
+		args += " also " + MoveToSIU(made, g.Board(), g.Alphabet())
 	}
 	_, lines, err := e.Search(cgp, args, ListLimit)
 	var refused *RefusedError
