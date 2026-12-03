@@ -183,11 +183,11 @@ own parameters, by mode:
 | Mode | Parameter | Default | Meaning |
 | --- | --- | --- | --- |
 | gen | `top <n>` | 1 | |
-| gen | `filter <base> <long> <parallel>` | | A filtering bot's findability chances (below) |
+| gen | `softmax <temperature>` | | A filtering bot's temperature (below) |
+| gen | `wordcost <p>`, `longcost <p>`, `findslope <p>` | 0, 0, 0 | A filtering bot's costs in equity points (below) |
 | gen | `commonwords <lexicon>` | | A filtering bot's common-word list (`ECWL`, `CGL`) |
 | gen | `twos 0\|1` | 0 | With `commonwords`, any two-letter word of the game's lexicon passes too |
-| gen | `softmax <temperature>`, `findweight <w>`, `longweight <v>` | , 1, 1 | A filtering bot that chooses by a softmax (below) |
-| gen | `seed <n>`, `trace 0\|1` | 1, 0 | A filtering bot's rolls; each move looked at first |
+| gen | `seed <n>`, `trace 0\|1` | 1, 0 | A filtering bot's roll; each move it could choose first |
 | sim | `candidates <n>`, `depth <n>`, `top <n>` | 15, 2, all | |
 | sim | `also <m> ...` | | Plays simmed and reported whatever they rank, and kept: a best-arm run never merges them with similar plays, and when it stops (but for `stop`) samples each until it has as many samples as the most sampled play, on the same luck as the others' at the same ordinals; one that ends up ahead becomes the pick (Macondo's AvoidPruningMoves) |
 | sim | `cap <n>` | 10000000 | Best-arm runs: stop once n rollouts per candidate are spent (no practical limit unless given; `go auto` and the searching autoplayers use 1000) |
@@ -222,30 +222,26 @@ own parameters, by mode:
 ### Gen
 
 `go gen` answers at once. With `filter` or `commonwords` it is one of
-Macondo's filtering bots (its weaker levels): it goes down the moves by
-static equity (in WordSmog, the pool for one move) and takes the first
-that passes, or passes if none does. A tile play passes when every word it
-forms is on the common-word list, if one is given (in WordSmog, an anagram
-of it), and a roll comes in under its chance: `base`, times `parallel` for
-each word after the first, and for a main word of seven letters or more
-(in every game), times `long` and how
-findable its tiles are (min(log10(draws) / (length - 1), 1), the draws
-counted Zyzzyva's way with up to two blanks). An exchange passes on a roll
-under `base` (1 with no `filter`); a pass always does. One roll per move
-looked at, from `seed`. With `trace 1` each move looked at comes first:
-`info filter move <move> eq <e> chance <c> roll <r> taken 0|1`. Macondo
-keeps its table of bot levels and sends their numbers.
-
-With `softmax <temperature>` the bot doesn't walk down the moves: it
-chooses one with probability proportional to exp(eq / temperature + w ln
-f + v ln g). The move's chance of passing above is f g: g is its long-word
-factor (probable findability times `long` for a long main word, else 1)
-and f the rest (0, and so never chosen, for a word off the common-word
-list); w is `findweight` and v `longweight`. One roll a turn. The
-temperature sets the strength; the findability terms keep a level's
-flavour, plays making several words and bingos found less often. At the
-same strength only `longweight` moves how often a bot bingos. With
-`trace 1` the moves it could choose come first, each with its `prob`.
+Macondo's filtering bots (its weaker levels) value each move (in
+WordSmog, of the pool for one move) at its static equity less what it
+costs the level to find, in points: `wordcost` for each word a tile play
+forms after the first, and for a main word of seven letters or more (in
+every game) `longcost`, and `findslope` for each unit of -ln of its
+probable findability (min(log10(draws) / (length - 1), 1), the draws
+counted Zyzzyva's way with up to two blanks). Exchanges and passes cost
+nothing. With `softmax <temperature>` the bot chooses a move with
+probability proportional to exp(value / temperature), one roll a turn
+from `seed`; without, it takes the move of the highest value (of equals,
+the first by equity). With `commonwords`, a play forming a word off the
+list (in WordSmog, with no anagram on it) is never chosen. The bot passes
+only when it has no other move: no tile play or exchange, or none its
+list allows. The temperature sets the strength; the costs keep a level's
+flavour, plays making several words and bingos found less often, and at
+the same strength the long-word costs move how often it bingos. With
+`trace 1` each move it could choose comes first: `info filter move <move>
+eq <e> cost <c> prob <p>` (without a temperature, prob 1 for the move
+taken and 0 for the others). Macondo keeps its table of bot levels and
+sends their numbers.
 
 ### Sim
 

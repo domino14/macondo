@@ -79,26 +79,30 @@ search is free to improve.
 
 ## filters.txt
 
-The filtering bots (Macondo's weaker levels) take a move with a chance that
-depends on the words it forms. That chance is 0 for a word off the bot's
-common-word list. Otherwise it is lower for a play forming several words
-or a long word that's hard to find. These are every bot's chances on every
-third position of a game in NWL23, CSW24 and RD29, and of a WordSmog game
-in NWL23:
+Go's filtering bots (Macondo's weaker levels) took a move with a chance
+that depends on the words it forms: 0 for a word off the bot's common-word
+list, otherwise a base chance, times a lower one for each word after the
+first and, for a long word, a long-word chance and how findable it is.
+These are every bot's chances on every third position of a game in NWL23,
+CSW24 and RD29, and of a WordSmog game in NWL23:
 
 ```
 case <lexicon> <distribution> <layout> <variant>
 position <CGP>
-filter <bot code> <count> <hash> <the bot's go gen options>
+filter <bot code> <count> <hash> <the bot's options in Go's terms>
 ```
 
-`hash` covers the moves with a chance above 0, as sorted lines `<move>
-<chance × 10⁹, rounded>`. The rounding is there because the engine works
-out the long-word factor with its own logarithm, which can differ from
-Go's in the last bit. The moves are all of them, or in WordSmog the best 20
-by equity, the pool the bot chooses from. The test gets the chances from
-the engine's trace of a softmax with a temperature of 10⁹, which looks at
-every move.
+The options are Go's: the common-word list and `filter <base> <long>
+<parallel>`. `hash` covers the moves with a chance above 0, as sorted lines
+`<move> <chance × 10⁹, rounded>`. The rounding is there because the engine
+works out the long-word factor with its own logarithm, which can differ
+from Go's in the last bit. The moves are all of them, or in WordSmog the
+best 20 by equity, the pool the bot chooses from.
+
+The engine values moves by costs in equity points instead: a chance c is
+a cost of -ln c at temperature 1. The test runs `go gen` with `wordcost
+-ln parallel`, `longcost -ln long` and `findslope 1`, whose trace gives
+every move the bot could choose with its cost, and checks base e^-cost.
 
 ## mlvec.txt
 

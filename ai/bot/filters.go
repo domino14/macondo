@@ -13,43 +13,49 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
-// BotConfigs are the weaker bot levels, which the engine plays by walking
-// down the moves by static equity, taking each with a chance that falls
-// with the words it forms and its length (its findability), or by a
-// softmax over them.
+// BotConfigs are the weaker bot levels. The engine values each move at its
+// equity less what the move costs the level to find, in equity points, and
+// chooses by a softmax over the values at the level's temperature, or takes
+// the best value with none. A bot passes only when it has no other move.
 var BotConfigs = map[pb.BotRequest_BotCode]struct {
-	baseFindability     float64
-	longWordFindability float64
-	parallelFindability float64
-	isCommonWord        bool
+	// temperature is equity points per unit of log weight: the level's
+	// strength. Zero: the move of the best value.
+	temperature float64
+	// wordCost is what a play costs for each word it forms after the
+	// first; longCost what a main word of seven letters or more costs, and
+	// findSlope what such a word costs for each unit of -ln of its probable
+	// findability (how drawable its tiles are). They keep a level's
+	// flavour, plays making several words and bingos found less often; at
+	// the same strength, the long-word costs move how often a level bingos.
+	//
+	// The numbers are those of Go's filter, which walked down the moves
+	// taking each on a roll under its chance (a base chance, times a lower
+	// one for each word after the first, times a long-word chance and the
+	// findability for a long word), restated exactly: each level's
+	// temperature and long-word weight were fitted so that it wins half its
+	// games against that walk and bingos as often (NWL23), and level 0 to
+	// beat level 1 about one game in seven.
+	wordCost, longCost, findSlope float64
+	isCommonWord                  bool
 	// allowFullLexiconTwos widens isCommonWord to admit any two-letter word
 	// from the game's own lexicon. See lexicon.Hybrid for why the twos in
 	// particular are worth letting through.
 	allowFullLexiconTwos bool
-	// softmaxTemperature and softmaxLongWeight: in the Zig engine, the
-	// bot chooses by a softmax over the moves (zigcore/SIU.md) instead of
-	// filter's walk down them, these numbers fitted so that each level
-	// wins half its games against the walk of the same level and bingos
-	// as often as it in them (NWL23). Zero: the walk. Level 0 is level
-	// 1's chances scaled down, walk and softmax each fitted to beat level 1
-	// (as each plays it) about one game in seven.
-	softmaxTemperature float64
-	softmaxLongWeight  float64
 }{
-	pb.BotRequest_LEVEL0_COMMON_WORD_BOT: {baseFindability: 0.1579, longWordFindability: 0.0526, parallelFindability: 0.1579, isCommonWord: true, softmaxTemperature: 5.8233, softmaxLongWeight: 4.0262},
-	pb.BotRequest_LEVEL1_COMMON_WORD_BOT: {baseFindability: 0.3, longWordFindability: 0.1, parallelFindability: 0.3, isCommonWord: true, softmaxTemperature: 4.2776, softmaxLongWeight: 4.0262},
-	pb.BotRequest_LEVEL2_COMMON_WORD_BOT: {baseFindability: 0.7, longWordFindability: 0.4, parallelFindability: 0.5, isCommonWord: true, softmaxTemperature: 2.8247, softmaxLongWeight: 8.9971},
-	pb.BotRequest_LEVEL3_COMMON_WORD_BOT: {baseFindability: 0.8, longWordFindability: 0.5, parallelFindability: 0.75, isCommonWord: true, softmaxTemperature: 2.2371, softmaxLongWeight: 13.0107},
-	pb.BotRequest_LEVEL4_COMMON_WORD_BOT: {baseFindability: 1.0, longWordFindability: 1.0, parallelFindability: 1.0, isCommonWord: true},
+	pb.BotRequest_LEVEL0_COMMON_WORD_BOT: {temperature: 5.8233, wordCost: 10.748608460014022, longCost: 69.04871212321662, findSlope: 23.44577046, isCommonWord: true},
+	pb.BotRequest_LEVEL1_COMMON_WORD_BOT: {temperature: 4.2776, wordCost: 5.1501140677846236, longCost: 39.65620987060265, findSlope: 17.22247312, isCommonWord: true},
+	pb.BotRequest_LEVEL2_COMMON_WORD_BOT: {temperature: 2.8247, wordCost: 1.9579328409276775, longCost: 23.286711958276385, findSlope: 25.414108369999997, isCommonWord: true},
+	pb.BotRequest_LEVEL3_COMMON_WORD_BOT: {temperature: 2.2371, wordCost: 0.6435735642818791, longCost: 20.174906092465143, findSlope: 29.106236969999998, isCommonWord: true},
+	pb.BotRequest_LEVEL4_COMMON_WORD_BOT: {isCommonWord: true},
 
-	pb.BotRequest_COMMON_WORD_PLUS_TWOS_BOT: {baseFindability: 1.0, longWordFindability: 1.0, parallelFindability: 1.0, isCommonWord: true, allowFullLexiconTwos: true},
+	pb.BotRequest_COMMON_WORD_PLUS_TWOS_BOT: {isCommonWord: true, allowFullLexiconTwos: true},
 
-	pb.BotRequest_LEVEL0_PROBABILISTIC: {baseFindability: 0.1021, longWordFindability: 0.0357, parallelFindability: 0.0766, isCommonWord: false, softmaxTemperature: 6.5377, softmaxLongWeight: 3.5318},
-	pb.BotRequest_LEVEL1_PROBABILISTIC: {baseFindability: 0.2, longWordFindability: 0.07, parallelFindability: 0.15, isCommonWord: false, softmaxTemperature: 4.9159, softmaxLongWeight: 3.5318},
-	pb.BotRequest_LEVEL2_PROBABILISTIC: {baseFindability: 0.4, longWordFindability: 0.2, parallelFindability: 0.3, isCommonWord: false, softmaxTemperature: 3.8444, softmaxLongWeight: 5.3713},
-	pb.BotRequest_LEVEL3_PROBABILISTIC: {baseFindability: 0.55, longWordFindability: 0.35, parallelFindability: 0.45, isCommonWord: false, softmaxTemperature: 3.3334, softmaxLongWeight: 7.8717},
-	pb.BotRequest_LEVEL4_PROBABILISTIC: {baseFindability: 0.85, longWordFindability: 0.45, parallelFindability: 0.85, isCommonWord: false, softmaxTemperature: 2.2203, softmaxLongWeight: 12.6035},
-	pb.BotRequest_LEVEL5_PROBABILISTIC: {baseFindability: 0.9, longWordFindability: 0.8, parallelFindability: 0.85, isCommonWord: false, softmaxTemperature: 1.8541, softmaxLongWeight: 33.5983},
+	pb.BotRequest_LEVEL0_PROBABILISTIC: {temperature: 6.5377, wordCost: 16.796385578755626, longCost: 76.94933629778043, findSlope: 23.08984886},
+	pb.BotRequest_LEVEL1_PROBABILISTIC: {temperature: 4.9159, wordCost: 9.326052133700504, longCost: 46.170007928467186, findSlope: 17.36197562},
+	pb.BotRequest_LEVEL2_PROBABILISTIC: {temperature: 3.8444, wordCost: 4.628553048950629, longCost: 33.233968623759814, findSlope: 20.649425719999996},
+	pb.BotRequest_LEVEL3_PROBABILISTIC: {temperature: 3.3334, wordCost: 2.66174555457232, longCost: 27.5468336503753, findSlope: 26.23952478},
+	pb.BotRequest_LEVEL4_PROBABILISTIC: {temperature: 2.2203, wordCost: 0.36084077916390966, longCost: 22.345080880927902, findSlope: 27.98355105},
+	pb.BotRequest_LEVEL5_PROBABILISTIC: {temperature: 1.8541, wordCost: 0.30132634718182455, longCost: 13.900640063540887, findSlope: 62.294608030000006},
 }
 
 // IsCommonWordBot reports whether a bot code restricts the plays it will make
@@ -61,25 +67,9 @@ func IsCommonWordBot(botType pb.BotRequest_BotCode) bool {
 }
 
 // EngineBotOptions are the Zig engine's `go gen` options for a filtering
-// bot as the engine plays it: EngineFilterOptions, and the level's softmax
-// if it has one.
+// bot (zigcore/SIU.md): its common-word list and its costs and temperature,
+// from BotConfigs. ok is false for a bot that doesn't filter.
 func EngineBotOptions(botType pb.BotRequest_BotCode, lexName string) (opts string, ok bool, err error) {
-	opts, ok, err = EngineFilterOptions(botType, lexName)
-	if !ok || err != nil {
-		return opts, ok, err
-	}
-	if bc := BotConfigs[botType]; bc.softmaxTemperature > 0 {
-		f := func(x float64) string { return strconv.FormatFloat(x, 'g', -1, 64) }
-		opts += " softmax " + f(bc.softmaxTemperature) + " longweight " + f(bc.softmaxLongWeight)
-	}
-	return opts, true, nil
-}
-
-// EngineFilterOptions are the Zig engine's `go gen` options for a
-// filtering bot (zigcore/SIU.md): its findability chances and common-word
-// list, from BotConfigs, as filter applies them (the walk down the moves).
-// ok is false for a bot that doesn't filter.
-func EngineFilterOptions(botType pb.BotRequest_BotCode, lexName string) (opts string, ok bool, err error) {
 	bc, exists := BotConfigs[botType]
 	if !exists {
 		return "", false, nil
@@ -102,10 +92,10 @@ func EngineFilterOptions(botType pb.BotRequest_BotCode, lexName string) (opts st
 			parts = append(parts, "twos 1")
 		}
 	}
-	if botType != pb.BotRequest_LEVEL4_COMMON_WORD_BOT &&
-		botType != pb.BotRequest_COMMON_WORD_PLUS_TWOS_BOT {
+	if bc.temperature > 0 {
 		f := func(x float64) string { return strconv.FormatFloat(x, 'g', -1, 64) }
-		parts = append(parts, "filter "+f(bc.baseFindability)+" "+f(bc.longWordFindability)+" "+f(bc.parallelFindability))
+		parts = append(parts, "softmax "+f(bc.temperature), "wordcost "+f(bc.wordCost),
+			"longcost "+f(bc.longCost), "findslope "+f(bc.findSlope))
 	}
 	return strings.Join(parts, " "), true, nil
 }

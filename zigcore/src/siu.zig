@@ -756,8 +756,9 @@ pub const Engine = struct {
         try out.print("autoplayok games {d}\n", .{games});
     }
 
-    /// `autoplayer <1|2> <name> gen [filter <base> <long> <parallel>]
-    /// [commonwords <lexicon>] [twos 0|1]`: the bot `autoplay ... log`
+    /// `autoplayer <1|2> <name> gen [softmax <temperature>] [wordcost <p>]
+    /// [longcost <p>] [findslope <p>] [commonwords <lexicon>] [twos 0|1]`:
+    /// the bot `autoplay ... log`
     /// plays as player 1 or 2 (the name its log gives), with the options
     /// of `go gen`: HastyBot, or a filtering bot. `autoplayer <1|2> <name>
     /// auto [...]`: a searching bot (autoSearcher). Either takes quick
@@ -862,28 +863,34 @@ pub const Engine = struct {
         return .{ .ml = o };
     }
 
+    /// A filtering bot's costs and temperature (game/filter.zig), for `go
+    /// gen` and `autoplayer`: `softmax <temperature>`, `wordcost <p>`,
+    /// `longcost <p>`, `findslope <p>`. Null if `key` isn't one of them,
+    /// false for a bad value.
+    fn filterOption(params: *Params, key: []const u8, filt: *filter_mod.Filter) ?bool {
+        const Key = enum { softmax, wordcost, longcost, findslope };
+        const k = std.meta.stringToEnum(Key, key) orelse return null;
+        const x = params.float(0, 1e9) orelse return false;
+        switch (k) {
+            .softmax => {
+                if (!(x > 0)) return false;
+                filt.temperature = x;
+            },
+            .wordcost => filt.costs.word = x,
+            .longcost => filt.costs.long = x,
+            .findslope => filt.costs.find_slope = x,
+        }
+        return true;
+    }
+
     fn autoFilter(self: *Engine, params: *Params, quick: *PlayerOptions, out: *Writer) Error!?autoplay_mod.Player {
         var filt: filter_mod.Filter = .{};
         var random: ?autoplay_mod.Random = null;
         while (params.it.next()) |key| {
             if (try quick.parse(params, key)) |ok| {
                 if (!ok) return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
-            } else if (std.mem.eql(u8, key, "filter")) {
-                var v: [3]f64 = undefined;
-                for (&v) |*x| x.* = params.float(0, 1) orelse return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
-                filt.findability = .{ .base = v[0], .long = v[1], .parallel = v[2] };
-            } else if (std.mem.eql(u8, key, "softmax") or std.mem.eql(u8, key, "findweight") or std.mem.eql(u8, key, "longweight")) {
-                const x = params.float(0, 1e9) orelse return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
-                var sm = filt.softmax orelse filter_mod.Softmax{ .temperature = 1 };
-                switch (key[0]) {
-                    's' => {
-                        if (!(x > 0)) return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
-                        sm.temperature = x;
-                    },
-                    'f' => sm.findability_weight = x,
-                    else => sm.long_weight = x,
-                }
-                filt.softmax = sm;
+            } else if (filterOption(params, key, &filt)) |ok| {
+                if (!ok) return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
             } else if (std.mem.eql(u8, key, "commonwords")) {
                 const lex_name = params.it.next() orelse return failNull(autoplay_mod.Player, out, "bad-autoplayer", key);
                 const lex = self.store.lexicon(self.options.data_path, lex_name) catch |err| {
@@ -1161,9 +1168,9 @@ pub const Engine = struct {
 
     /// `go gen [top <n>]`: the best moves by static equity (score,
     /// leave value, and the opening, pre-endgame and endgame adjustments).
-    /// With `filter <base> <long> <parallel>` or `commonwords <lexicon>`
-    /// (and `twos 1`), a filtering bot's move (game/filter.zig), rolled
-    /// from `seed`; `trace 1` writes each move looked at first.
+    /// With a filtering bot's options (filterOption, `commonwords
+    /// <lexicon>`, `twos 1`), its move (game/filter.zig), rolled from
+    /// `seed`; `trace 1` writes each move it could choose first.
     fn goGen(self: *Engine, p: *const Position, params: *Params, out: *Writer) Error!void {
         var top: usize = 1;
         var also: std.ArrayList([]const u8) = .empty;
@@ -1173,22 +1180,8 @@ pub const Engine = struct {
         var seed: u64 = 1;
         var trace = false;
         while (params.it.next()) |key| {
-            if (std.mem.eql(u8, key, "filter")) {
-                var v: [3]f64 = undefined;
-                for (&v) |*x| x.* = params.float(0, 1) orelse return fail(out, "bad-go", key);
-                filt.findability = .{ .base = v[0], .long = v[1], .parallel = v[2] };
-            } else if (std.mem.eql(u8, key, "softmax") or std.mem.eql(u8, key, "findweight") or std.mem.eql(u8, key, "longweight")) {
-                const x = params.float(0, 1e9) orelse return fail(out, "bad-go", key);
-                var sm = filt.softmax orelse filter_mod.Softmax{ .temperature = 1 };
-                switch (key[0]) {
-                    's' => {
-                        if (!(x > 0)) return fail(out, "bad-go", key);
-                        sm.temperature = x;
-                    },
-                    'f' => sm.findability_weight = x,
-                    else => sm.long_weight = x,
-                }
-                filt.softmax = sm;
+            if (filterOption(params, key, &filt)) |ok| {
+                if (!ok) return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "commonwords")) {
                 common_name = params.it.next() orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "twos") or std.mem.eql(u8, key, "trace")) {
@@ -1245,8 +1238,8 @@ pub const Engine = struct {
         try out.writeAll("\n");
     }
 
-    /// A filtering bot's move: down the moves by equity (in WordSmog, Go's
-    /// pool for one move), the first the filter takes, else a pass.
+    /// A filtering bot's move, from the moves by equity (in WordSmog, Go's
+    /// pool for one move); a pass if its list rules out every one.
     fn filteredGen(self: *Engine, p: *const Position, filt: *const filter_mod.Filter, seed: u64, trace: bool, out: *Writer) Error!void {
         const ranked = try rankedMoves(self.gpa, p, 1);
         defer self.gpa.free(ranked);
@@ -1268,9 +1261,7 @@ pub const Engine = struct {
             fn write(t: *@This(), l: filter_mod.Look) Writer.Error!void {
                 try t.out.writeAll("info filter move ");
                 try t.ranked[l.index].m.formatOn(&t.p.board, t.p.dist, t.out);
-                try t.out.print(" eq {d} chance {d} roll {d} taken {d}", .{ t.ranked[l.index].eq, l.chance, l.roll, @intFromBool(l.taken) });
-                if (l.prob > 0) try t.out.print(" prob {d}", .{l.prob});
-                try t.out.writeAll("\n");
+                try t.out.print(" eq {d} cost {d} prob {d}\n", .{ t.ranked[l.index].eq, l.cost, l.prob });
             }
         };
         var tr: Trace = .{ .p = p, .ranked = ranked, .out = out };
@@ -4350,7 +4341,7 @@ test "go gen, top and gen with equities" {
     try testing.expectEqualStrings("move 8D.FLARE score 24 equity 24", TestEngine.nextLine(&lines));
 }
 
-test "go gen as a filtering bot: common words, findability rolls, a trace" {
+test "go gen as a filtering bot: common words, costs and a roll, a trace" {
     var t: TestEngine = undefined;
     try t.init();
     defer t.deinit();
@@ -4360,21 +4351,22 @@ test "go gen as a filtering bot: common words, findability rolls, a trace" {
     // move (STROBED there makes CATE, not a common word).
     try t.send("go gen commonwords ECWL twos 1");
     if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
-    // The weakest level: seeded rolls pick a small play.
-    try t.send("go gen filter 0.2 0.07 0.15 seed 3");
-    try t.send("go gen filter 0.2 0.07 0.15 seed 3 trace 1");
-    try t.send("go gen filter 2 0 0");
+    // Level 1: a seeded roll picks a small play.
+    try t.send("go gen softmax 4.9159 wordcost 9.326052133700504 longcost 46.170007928467186 findslope 17.36197562 seed 3");
+    try t.send("go gen softmax 4.9159 wordcost 9.326052133700504 longcost 46.170007928467186 findslope 17.36197562 seed 3 trace 1");
+    try t.send("go gen softmax 0");
     try t.send("go gen commonwords NOWORDS");
     var lines = t.lines();
     try testing.expectEqualStrings("bestmove K2.DEBTORS", TestEngine.nextLine(&lines));
-    try testing.expectEqualStrings("bestmove I8.(A)B", TestEngine.nextLine(&lines));
-    // The same rolls, each move looked at said first.
+    try testing.expectEqualStrings("bestmove I7.B(A)", TestEngine.nextLine(&lines));
+    // The same roll, every move it could choose said first, with its cost
+    // and probability: all of them, with no word list.
     var looked: usize = 0;
     var l = TestEngine.nextLine(&lines);
     while (std.mem.startsWith(u8, l, "info filter move ")) : (l = TestEngine.nextLine(&lines)) looked += 1;
-    try testing.expectEqual(@as(usize, 15), looked);
-    try testing.expectEqualStrings("bestmove I8.(A)B", l);
-    try testing.expectEqualStrings("info string error bad-go filter", TestEngine.nextLine(&lines));
+    try testing.expectEqual(@as(usize, 1096), looked);
+    try testing.expectEqualStrings("bestmove I7.B(A)", l);
+    try testing.expectEqualStrings("info string error bad-go softmax", TestEngine.nextLine(&lines));
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info string error data-not-found"));
 }
 
@@ -4383,17 +4375,22 @@ test "go gen as a filtering bot: a long word is seven letters, in Spanish too" {
     try t.init();
     defer t.deinit();
     // Spanish exchanges down to one tile in the bag; its four-letter plays
-    // are no long words for all that: base 1 and parallel 1, so each
-    // passes for certain, the long-word chance (0.5) never applying.
+    // are no long words for all that: the long-word cost never applies.
     try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 CASA/ 0/0 0 lex FILE2017; ld spanish;");
     if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
-    try t.send("go gen filter 1 0.5 1 seed 1 trace 1");
+    try t.send("go gen longcost 100 seed 1 trace 1");
     var lines = t.lines();
-    const first = TestEngine.nextLine(&lines);
-    try testing.expect(std.mem.startsWith(u8, first, "info filter move "));
-    try testing.expect(std.mem.indexOf(u8, first, " chance 1 ") != null);
-    try testing.expect(std.mem.endsWith(u8, first, " taken 1"));
-    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "bestmove "));
+    var l = TestEngine.nextLine(&lines);
+    try testing.expect(std.mem.startsWith(u8, l, "info filter move "));
+    // The best move by equity, taken.
+    try testing.expect(std.mem.endsWith(u8, l, " cost 0 prob 1"));
+    var looked: usize = 0;
+    while (std.mem.startsWith(u8, l, "info filter move ")) : (l = TestEngine.nextLine(&lines)) {
+        try testing.expect(std.mem.indexOf(u8, l, " cost 0 ") != null);
+        looked += 1;
+    }
+    try testing.expect(looked > 1);
+    try testing.expect(std.mem.startsWith(u8, l, "bestmove "));
 }
 
 test "autoplay log: bots set with autoplayer, games and pairs, Macondo's rows" {
@@ -4405,17 +4402,17 @@ test "autoplay log: bots set with autoplayer, games and pairs, Macondo's rows" {
     if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
     try t.send("autoplayer 3 X gen");
     try t.send("autoplayer 1 HastyBot sim");
-    try t.send("autoplayer 1 HastyBot gen filter 2 0 0");
+    try t.send("autoplayer 1 HastyBot gen softmax 0");
     try t.send("autoplay games 3 pairs log");
     try t.send("autoplayer 1 HastyBot gen");
-    try t.send("autoplayer 2 Level1Probabilistic gen filter 0.2 0.07 0.15");
+    try t.send("autoplayer 2 Level1Probabilistic gen softmax 4.9159 wordcost 9.326052133700504 longcost 46.170007928467186 findslope 17.36197562");
     try t.send("autoplay games 4 seed 7 pairs log");
     try testing.expect(t.engine.search != null);
     t.engine.waitSearch();
     var lines = t.lines();
     try testing.expectEqualStrings("info string error bad-autoplayer player", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-autoplayer sim", TestEngine.nextLine(&lines));
-    try testing.expectEqualStrings("info string error bad-autoplayer filter", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("info string error bad-autoplayer softmax", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-autoplay odd-pairs", TestEngine.nextLine(&lines));
     var turns: usize = 0;
     var games: usize = 0;
@@ -4619,7 +4616,7 @@ test "autoplay log: the random bot, seeded, its softmax while the bag is full" {
     try t.init();
     defer t.deinit();
     try t.send("autoplayer 1 A gen random 1");
-    try t.send("autoplayer 1 A gen random 1 60 filter 0.5 0.5 0.5");
+    try t.send("autoplayer 1 A gen random 1 60 softmax 5");
     var lines = t.lines();
     try testing.expectEqualStrings("info string error bad-autoplayer random", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-autoplayer random", TestEngine.nextLine(&lines));

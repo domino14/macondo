@@ -443,7 +443,7 @@ area, and each `drop` row with it. A release waits for every such row.
       three systems, and a migration from an old layout (done with the
       first two previews; `test/drive/drive.py` drives a clone or a zip
       end to end).
-- [ ] **18. Retire the Go reference.** Once the last port that checks
+- [x] **18. Retire the Go reference.** Once the last port that checks
       against Go has landed, Go's answers on the cross-check positions are
       kept as golden files the engine's tests go on checking. Then Go's
       searches (bot move generation, sims, endgame, pre-endgame,

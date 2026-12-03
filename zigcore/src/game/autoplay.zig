@@ -482,7 +482,7 @@ test "seeded games repeat; a pair of HastyBots never diverges" {
     var store = testdata.store();
     defer store.deinit();
     var p = try testdata.position(&store, "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex NWL23;");
-    const level1: Player = .{ .filter = .{ .findability = .{ .base = 0.2, .long = 0.07, .parallel = 0.15 } } };
+    const level1: Player = .{ .filter = .{ .costs = .{ .word = 9.326052133700504, .long = 46.170007928467186, .find_slope = 17.36197562 }, .temperature = 4.9159 } };
     var runner: Runner = try .init(testing.allocator, &p, .{ .static, level1 });
     defer runner.deinit();
     const seed = game_mod.deriveSeed(7, 0);

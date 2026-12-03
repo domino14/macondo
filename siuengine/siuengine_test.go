@@ -115,7 +115,7 @@ func TestEngineCommandAndStream(t *testing.T) {
 
 	_, err = e.SetPosition("15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex NWL23;")
 	is.NoErr(err)
-	_, err = e.Command("autoplayer 2 Level1 gen filter 0.2 0.07 0.15")
+	_, err = e.Command("autoplayer 2 Level1 gen softmax 4.9159 wordcost 9.326052133700504 longcost 46.170007928467186 findslope 17.36197562")
 	is.NoErr(err)
 	_, err = e.Command("autoplayer 3 Nobody gen")
 	var refused *RefusedError

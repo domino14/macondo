@@ -339,10 +339,13 @@ test "endgames" {
 }
 
 /// Checks filters.txt: each filtering bot's chance of taking each move of
-/// a position, through `go gen <options> softmax 1e9 ... trace 1`. A
-/// softmax looks at every move and its trace says each one's chance (all
-/// but those of chance 0); so high a temperature leaves no move's weight
-/// at nothing.
+/// a position in Go's filter, whose walk took a move on a roll under its
+/// chance: `base` for every tile play and exchange, times `parallel` for
+/// each word after the first, and for a long main word times `long` and
+/// its probable findability. The chances are the engine's costs at
+/// temperature 1: `go gen` with wordcost -ln parallel, longcost -ln long
+/// and findslope 1 traces every move the bot could choose with its cost,
+/// and its chance is base e^-cost.
 fn checkFilters(file: []const u8) !void {
     var h: Harness = undefined;
     try h.init();
@@ -369,20 +372,30 @@ fn checkFilters(file: []const u8) !void {
             const code = try field(&f);
             const want_n = try std.fmt.parseInt(usize, try field(&f), 10);
             const want_hash = try field(&f);
-            const opts = f.rest();
-            const out = try h.run(try std.fmt.bufPrint(&buf, "go gen {s} softmax 1e9 seed 1 trace 1", .{opts}));
+            // Go's options: [commonwords <lex> [twos 1]] [filter <base> <long> <parallel>].
+            var base: f64 = 1;
+            var opts_buf: [256]u8 = undefined;
+            var opts: []const u8 = f.rest();
+            if (std.mem.indexOf(u8, opts, "filter ")) |at| {
+                var nums = std.mem.tokenizeScalar(u8, opts[at + "filter ".len ..], ' ');
+                base = try std.fmt.parseFloat(f64, try field(&nums));
+                const long = try std.fmt.parseFloat(f64, try field(&nums));
+                const parallel = try std.fmt.parseFloat(f64, try field(&nums));
+                opts = try std.fmt.bufPrint(&opts_buf, "{s}wordcost {d} longcost {d} findslope 1", .{ opts[0..at], -@log(parallel), -@log(long) });
+            }
+            const out = try h.run(try std.fmt.bufPrint(&buf, "go gen {s} seed 1 trace 1", .{opts}));
             if (std.mem.indexOf(u8, out, "data-not-found") != null) return error.SkipZigTest;
             var got: Lines = .init();
             defer got.deinit();
             var it = std.mem.splitScalar(u8, out, '\n');
             while (nextLine(&it)) |l| {
-                // info filter move <m> eq <e> chance <c> roll ...
+                // info filter move <m> eq <e> cost <c> prob <p>
                 if (!std.mem.startsWith(u8, l, "info filter move ")) continue;
                 var m = std.mem.tokenizeScalar(u8, l, ' ');
                 for (0..3) |_| _ = try field(&m);
                 const mv = try field(&m);
                 for (0..3) |_| _ = try field(&m);
-                const c = try std.fmt.parseFloat(f64, try field(&m));
+                const c = base * @exp(-try std.fmt.parseFloat(f64, try field(&m)));
                 // To 1e-9, as the golden has them.
                 try got.add("{s} {d}", .{ mv, @as(i64, @intFromFloat(@round(c * 1e9))) });
             }
