@@ -3,18 +3,18 @@ package automatic
 import (
 	"testing"
 
-	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
-// The moves the runner tells the bots are the game's, each its own: a
-// move generator hands back the same move object turn after turn, so
-// keeping its pointer left every earlier move of a bot showing its latest,
-// and the value net's count of the opponent's turns since their last bingo
+// The moves the runner keeps are the game's, each its own: a move
+// generator may hand back the same move object turn after turn, and
+// keeping its pointer left every earlier move showing the latest, so the
+// value net's count of the opponent's turns since their last bingo
 // (game.MLTurnsSinceLastOppBingo) was wrong on half the turns.
 func TestRunnerLastMovesAreTheGames(t *testing.T) {
-	runner := NewGameRunner(nil, DefaultConfig)
+	runner := NewGameRunner(nil, engineConfig(t))
+	defer runner.Close()
 	if err := runner.Init([]AutomaticRunnerPlayer{{BotCode: pb.BotRequest_HASTY_BOT}, {BotCode: pb.BotRequest_HASTY_BOT}}); err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestRunnerLastMovesAreTheGames(t *testing.T) {
 		runner.StartGameWithSeed(gi, [32]byte{byte(gi), 7})
 		for runner.game.Playing() == pb.PlayState_PLAYING {
 			p := runner.game.PlayerOnTurn()
-			told := game.MLTurnsSinceLastOppBingo(runner.aiplayers[p].(*bot.BotTurnPlayer).LastMoves())
+			told := game.MLTurnsSinceLastOppBingo(runner.played)
 			want, known := runner.game.MLTurnsSinceOppBingo()
 			if !known {
 				t.Fatalf("game %d turn %d: the count isn't known from a whole game's record", gi, runner.game.Turn())

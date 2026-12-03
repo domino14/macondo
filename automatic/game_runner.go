@@ -5,41 +5,33 @@ package automatic
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
-	"math"
-	"math/rand"
-	"runtime"
-	"time"
 
-	"github.com/domino14/word-golib/kwg"
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
-	"github.com/samber/lo"
 
-	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/ai/externalengine"
-	aiturnplayer "github.com/domino14/macondo/ai/turnplayer"
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/endgame/negamax"
-	"github.com/domino14/macondo/gaddag"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/movegen"
-	"github.com/domino14/macondo/rangefinder"
 	"github.com/domino14/macondo/siuengine"
 )
 
-var MaxTimePerTurn = 30 * time.Second
-var MaxTimePerEndgame = 15 * time.Second
+// player plays one side of a game the runner referees: the engine
+// (enginePlayer) or a custom bot (externalengine).
+type player interface {
+	BestPlay(context.Context) (*move.Move, error)
+	GetBotType() pb.BotRequest_BotCode
+}
 
-// GameRunner is the master struct here for the automatic game logic.
+// GameRunner referees games between two bots, one turn at a time: puzzle
+// generation's self-play, and a custom bot against a bot the engine plays.
+// Runs between the engine's bots alone the engine plays whole (autoplay).
 type GameRunner struct {
 	game     *game.Game
-	gaddag   gaddag.WordGraph
 	alphabet *tilemapping.TileMapping
 
 	lexicon            string
@@ -47,20 +39,17 @@ type GameRunner struct {
 	config             *config.Config
 	logchan            chan string
 	gamechan           chan string
-	aiplayers          [2]aiturnplayer.AITurnPlayer
-	// engine plays the bots it can (enginePlayer) in a run it doesn't play
-	// whole, a custom bot's opponent say; nil if none.
+	aiplayers          [2]player
+	// engine plays every bot but a custom one (enginePlayer); nil if all
+	// are custom.
 	engine *siuengine.Engine
-	// onEngine has the engine play every bot it can (PlayOnEngine).
-	onEngine bool
 	// seed is the game's, which seeds an engine bot's turns.
 	seed [32]byte
-	// quickEndgame[i]: player i plays close endgames with a quick search
-	// (QuickEndgamePlies > 0), which HastyBot's static shortcut would skip.
-	quickEndgame [2]bool
-	order        [2]int
+	// played is the game's moves so far, each its own copy: the ML bot's
+	// count of the opponent's turns since their last bingo reads them.
+	played []*move.Move
+	order  [2]int
 	// threads is the number of concurrent games in the parent autoplay run.
-	// Used to divide the TT memory fraction and default endgame thread counts.
 	threads int
 
 	// gamePairs makes each seeded game draw tiles from a fixed bag order, so
@@ -71,23 +60,10 @@ type GameRunner struct {
 	// games of a pair can be compared. Only filled in while pairing.
 	movesPlayed []*move.Move
 	recordMoves bool
-
-	// logInference is true when some bot in this run infers, so every row of the
-	// per-turn log carries the inference columns -- empty ones for the bot that
-	// does not infer. Keeping the rows the same width is what makes the file a
-	// table rather than two interleaved shapes.
-	logInference bool
-
-	// Random openings (see OpeningConfig). openingPlies is this game's K, drawn
-	// at StartGameWithSeed; openingRng is seeded from the game seed when there
-	// is one, so a replayed or paired game samples the same opening.
-	opening      OpeningConfig
-	openingPlies int
-	openingRng   *rand.Rand
 }
 
 // OpeningConfig makes each game's first K plies sampled instead of played by
-// the bots, K ~ round(Exp(Mean)) per game. A sampled ply is a softmax over
+// the bots, K ~ round(Exp(Mean)) per game, in the engine's autoplay. A sampled ply is a softmax over
 // static equity (Temperature in points) across the TopN best plays, or with
 // probability UniformProb a uniform draw over every legal play and exchange.
 // Both seats get it, whatever their bot type. The per-turn log carries K on
@@ -108,28 +84,15 @@ type OpeningConfig struct {
 // Enabled reports whether any opening plies are ever sampled.
 func (o OpeningConfig) Enabled() bool { return o.Mean > 0 }
 
-// drawOpeningPlies draws K ~ round(Exp(mean)).
-func drawOpeningPlies(mean float64, rng *rand.Rand) int {
-	if mean <= 0 {
-		return 0
-	}
-	return int(math.Round(rng.ExpFloat64() * mean))
-}
-
-// NewGameRunner just instantiates and initializes a game runner.
+// NewGameRunner makes a runner for games in the config's default lexicon;
+// Init (or CompVsCompStaticBots) sets its players.
 func NewGameRunner(logchan chan string, cfg *config.Config) *GameRunner {
-	r := &GameRunner{
+	return &GameRunner{
 		logchan:            logchan,
 		config:             cfg,
 		lexicon:            cfg.GetString(config.ConfigDefaultLexicon),
 		letterDistribution: cfg.GetString(config.ConfigDefaultLetterDistribution),
 	}
-	r.Init([]AutomaticRunnerPlayer{
-		{BotCode: pb.BotRequest_HASTY_BOT},
-		{BotCode: pb.BotRequest_HASTY_BOT},
-	})
-
-	return r
 }
 
 type AutomaticRunnerPlayer struct {
@@ -147,8 +110,7 @@ type AutomaticRunnerPlayer struct {
 	// the whole game.
 	InferenceTau      float64
 	InferenceSimIters int
-	// InferenceBudget is a read's mini-sims; 0 is
-	// rangefinder.DefaultPairedInferenceBudget.
+	// InferenceBudget is a read's mini-sims; 0 is the engine's default.
 	InferenceBudget int
 	InferenceTauCap float64
 	// QuickEndgamePlies > 0: close endgames (|spread| <= QuickEndgameMargin,
@@ -161,162 +123,80 @@ type AutomaticRunnerPlayer struct {
 	OracleInference    bool
 	ExternalEngine     *externalengine.Config // nil unless BotCode == CUSTOM_BOT
 	// EngineSpec is the player as the Zig engine's autoplayer takes it, the
-	// other fields unread; only the engine plays it.
+	// other fields unread.
 	EngineSpec string
 }
 
-// Init initializes the runner
-func (r *GameRunner) Init(players []AutomaticRunnerPlayer) error {
+// errNotOnEngine: a player with settings the engine's bots don't take.
+func errNotOnEngine(idx int) error {
+	return fmt.Errorf("player%d: the engine has no bot with these settings", idx+1)
+}
 
+// Init sets the runner's players: the engine plays every one but a custom
+// bot, started once for the runner.
+func (r *GameRunner) Init(players []AutomaticRunnerPlayer) error {
 	rules, err := game.NewBasicGameRules(r.config, r.lexicon, board.CrosswordGameLayout, r.letterDistribution, game.CrossScoreAndSet, game.VarClassic)
 	if err != nil {
 		return err
 	}
-
 	pnames := playerNames(players)
-
 	playerInfos := []*pb.PlayerInfo{
 		{Nickname: "p1", RealName: pnames[0]},
 		{Nickname: "p2", RealName: pnames[1]},
 	}
-
 	r.game, err = game.NewGame(rules, playerInfos)
 	if err != nil {
 		return err
 	}
-
-	gd, err := kwg.GetKWG(r.config.WGLConfig(), r.lexicon)
-	if err != nil {
-		return err
-	}
-
-	r.gaddag = gd
-	r.alphabet = r.gaddag.GetAlphabet()
-
-	// Create one transposition table shared by both players in this game.
-	// Players take turns and never solve concurrently, so sharing is safe.
-	// Sized at totalFraction/threads so N concurrent games sum to ~totalFraction.
-	concurrentGames := r.threads
-	if concurrentGames < 1 {
-		concurrentGames = 1
-	}
-	totalFraction := r.config.GetFloat64(config.ConfigTtableMemFraction)
-	perGameFraction := totalFraction / float64(concurrentGames)
-	// Default per-solve thread count: spread CPU across concurrent games.
-	defaultSolveThreads := max(1, runtime.NumCPU()/concurrentGames)
-
-	// One TT per game, shared across both players (allocated lazily by each
-	// bot's first Solve, but we pre-create it here so both players use the
-	// same instance).
-	gameTT := &negamax.TranspositionTable{}
-
-	// Against a custom bot (or with PlayOnEngine), the engine plays the
-	// bots it can, Macondo refereeing: each game's turns go to it one at a
-	// time.
-	enginePath := r.config.ZigEnginePath()
-	if r.onEngine && enginePath == "" {
-		return errors.New("no engine (macondo-zig) to play the bots")
-	}
-	mixed := enginePath != "" && (r.onEngine || lo.SomeBy(players, func(p AutomaticRunnerPlayer) bool {
-		return p.BotCode == pb.BotRequest_CUSTOM_BOT
-	}))
+	r.alphabet = r.game.Alphabet()
 
 	for idx := range players {
+		if players[idx].BotCode == pb.BotRequest_CUSTOM_BOT {
+			if players[idx].ExternalEngine == nil {
+				return fmt.Errorf("player %d: CUSTOM_BOT requires ExternalEngine config", idx)
+			}
+			ep, err := externalengine.NewFromGame(r.game, *players[idx].ExternalEngine)
+			if err != nil {
+				return err
+			}
+			r.aiplayers[idx] = ep
+			continue
+		}
 		spec, ok, err := engineSpecFor(r.config, players[idx], r.lexicon, r.letterDistribution)
 		if err != nil {
 			return err
 		}
-		if mixed && ok && players[idx].BotCode != pb.BotRequest_CUSTOM_BOT {
-			ep, err := r.newEnginePlayer(enginePath, idx, pnames[idx], spec)
-			if err != nil {
-				return err
-			}
-			r.aiplayers[idx] = ep
-			continue
+		if !ok {
+			return errNotOnEngine(idx)
 		}
-		leavefile := players[idx].LeaveFile
-		pegfile := players[idx].PEGFile
-		botcode := players[idx].BotCode
-		log.Info().Msgf("botcode %v", botcode)
-
-		if botcode == pb.BotRequest_CUSTOM_BOT {
-			if players[idx].ExternalEngine == nil {
-				return fmt.Errorf("player %d: CUSTOM_BOT requires ExternalEngine config", idx)
-			}
-			ep, err := externalengine.NewFromGame(r.game, r.config, *players[idx].ExternalEngine)
-			if err != nil {
-				return err
-			}
-			ep.MoveGenerator().(*movegen.GordonGenerator).SetGame(r.game)
-			r.aiplayers[idx] = ep
-			continue
-		}
-
-		// A read bounded by leaves, not the clock, so it replays.
-		budget := players[idx].InferenceBudget
-		if budget == 0 {
-			budget = rangefinder.DefaultPairedInferenceBudget
-		}
-
-		conf := &bot.BotConfig{
-			Config:                *r.config,
-			PEGAdjustmentFile:     pegfile,
-			LeavesFile:            leavefile,
-			MinSimPlies:           players[idx].MinSimPlies,
-			FixedSimPlies:         players[idx].FixedSimPlies,
-			SimPlays:              players[idx].SimPlays,
-			SimStopCap:            players[idx].SimStopCap,
-			SimPlayCap:            players[idx].SimPlayCap,
-			TritonModel:           players[idx].TritonModel,
-			SimThreads:            defaultSolveThreads,
-			InferenceTau:          players[idx].InferenceTau,
-			InferenceSimIters:     players[idx].InferenceSimIters,
-			InferenceBudget:       budget,
-			InferenceTauCap:       players[idx].InferenceTauCap,
-			QuickEndgamePlies:     players[idx].QuickEndgamePlies,
-			QuickEndgameMargin:    players[idx].QuickEndgameMargin,
-			NoSimEndgameLeaves:    players[idx].NoSimEndgameLeaves,
-			OracleInference:       players[idx].OracleInference,
-			EndgameTTable:         gameTT,
-			EndgameTTableFraction: perGameFraction,
-			EndgameThreads:        defaultSolveThreads,
-			PreendgameThreads:     defaultSolveThreads,
-		}
-
-		btp, err := bot.NewBotTurnPlayerFromGame(r.game, conf, botcode)
+		ep, err := r.newEnginePlayer(idx, pnames[idx], spec, players[idx].BotCode)
 		if err != nil {
 			return err
 		}
-		btp.MoveGenerator().(*movegen.GordonGenerator).SetGame(r.game)
-		r.aiplayers[idx] = btp
-		r.quickEndgame[idx] = players[idx].QuickEndgamePlies > 0
-
+		r.aiplayers[idx] = ep
 	}
 	r.order = [2]int{0, 1}
-	for idx := range players {
-		if bot.HasInfer(players[idx].BotCode) {
-			r.logInference = true
-		}
-	}
 	return nil
 }
 
-// PlayOnEngine has the engine play every bot it can, Macondo refereeing
-// the game and keeping its record (the games a caller wants whole, as
-// puzzlegen's self-play does). Close the runner after.
-func (r *GameRunner) PlayOnEngine() {
-	r.onEngine = true
-}
+// PlayOnEngine is a no-op: the engine plays every bot but a custom one.
+//
+// Deprecated: kept for callers written when Macondo played some bots in Go.
+func (r *GameRunner) PlayOnEngine() {}
 
 func (r *GameRunner) StartGame(gidx int) {
 	r.StartGameWithSeed(gidx, [32]byte{})
 }
 
-// newEnginePlayer readies the run's engine (started once) to play player
-// idx's turns as autoplayer idx+1.
-func (r *GameRunner) newEnginePlayer(enginePath string, idx int, name, spec string) (*enginePlayer, error) {
+// newEnginePlayer readies the runner's engine (started once) to play
+// player idx's turns as autoplayer idx+1.
+func (r *GameRunner) newEnginePlayer(idx int, name, spec string, code pb.BotRequest_BotCode) (*enginePlayer, error) {
 	if r.engine == nil {
-		eng, err := siuengine.Start(enginePath, siuengine.Options{
+		path := r.config.ZigEnginePath()
+		if path == "" {
+			return nil, errors.New("no engine (macondo-zig) to play the bots")
+		}
+		eng, err := siuengine.Start(path, siuengine.Options{
 			DataPath:      r.config.GetString(config.ConfigDataPath),
 			KWGPathPrefix: r.config.GetString(config.ConfigKWGPathPrefix),
 			Threads:       1,
@@ -330,13 +210,7 @@ func (r *GameRunner) newEnginePlayer(enginePath string, idx int, name, spec stri
 	if _, err := r.engine.Command(fmt.Sprintf("autoplayer %d %s %s", idx+1, name, spec)); err != nil {
 		return nil, fmt.Errorf("engine player %d: %w", idx+1, err)
 	}
-	// The HastyBot it wraps samples openings and values its moves for the log.
-	hasty, err := bot.NewBotTurnPlayerFromGame(r.game, &bot.BotConfig{Config: *r.config}, pb.BotRequest_HASTY_BOT)
-	if err != nil {
-		return nil, err
-	}
-	hasty.MoveGenerator().(*movegen.GordonGenerator).SetGame(r.game)
-	return &enginePlayer{BotTurnPlayer: hasty, runner: r, slot: idx + 1}, nil
+	return &enginePlayer{runner: r, slot: idx + 1, code: code}, nil
 }
 
 // Close stops the engine the runner started, if any.
@@ -366,7 +240,6 @@ func (r *GameRunner) StartGameWithSeed(gidx int, seed [32]byte) {
 		r.order[0], r.order[1] = r.order[1], r.order[0]
 	}
 	r.seed = seed
-	// Seed before starting if seed is non-zero
 	var zeroSeed [32]byte
 	// Paired draws are only worth anything on top of a seed: the bag order and
 	// the exchange re-inserts both come out of the seeded RNG.
@@ -374,31 +247,11 @@ func (r *GameRunner) StartGameWithSeed(gidx int, seed [32]byte) {
 	if seed != zeroSeed {
 		r.game.SeedBag(seed)
 	}
-	if r.opening.Enabled() {
-		if seed != zeroSeed {
-			// The seed pins the opening too, so a pair's two halves and a
-			// replayed run sample the same opening moves.
-			r.openingRng = rand.New(rand.NewSource(int64(binary.LittleEndian.Uint64(seed[:8]))))
-		} else if r.openingRng == nil {
-			r.openingRng = rand.New(rand.NewSource(rand.Int63()))
-		}
-		r.openingPlies = drawOpeningPlies(r.opening.Mean, r.openingRng)
-	}
 	r.game.StartGame()
-	// Set deterministic game ID if seeded
 	if seed != zeroSeed {
 		r.game.SetUidFromSeed(seed)
 	}
-	r.aiplayers[0].SetLastMoves(nil)
-	r.aiplayers[1].SetLastMoves(nil)
-	if r.aiplayers[0].GetBotType() == pb.BotRequest_FAST_ML_BOT ||
-		r.aiplayers[1].GetBotType() == pb.BotRequest_FAST_ML_BOT {
-
-		// If we are using a ML bot, it needs to have backup mode enabled
-		// as it evaluates board positions by playing and unplaying moves.
-		r.game.SetBackupMode(game.InteractiveGameplayMode)
-		r.game.SetStateStackLength(1)
-	}
+	r.played = nil
 }
 
 func (r *GameRunner) Game() *game.Game {
@@ -411,144 +264,38 @@ func (r *GameRunner) BotTypeFor(playerIdx int) pb.BotRequest_BotCode {
 	return r.aiplayers[playerIdx].GetBotType()
 }
 
-func (r *GameRunner) genBestStaticTurn(playerIdx int) *move.Move {
-	return aiturnplayer.GenBestStaticTurn(r.game, r.aiplayers[playerIdx], playerIdx)
-}
-
-func (r *GameRunner) genStochasticStaticTurn(playerIdx int) *move.Move {
-	return aiturnplayer.GenStochasticStaticTurn(r.game, r.aiplayers[playerIdx], playerIdx)
-}
-
-func (r *GameRunner) genBestMoveForBot(playerIdx int) (*move.Move, error) {
-	if ep, ok := r.aiplayers[playerIdx].(*enginePlayer); ok {
-		return ep.BestPlay(context.Background())
-	}
-	if r.aiplayers[playerIdx].GetBotType() == pb.BotRequest_HASTY_BOT &&
-		!(r.quickEndgame[playerIdx] && r.game.Bag().TilesRemaining() == 0) {
-		// For HastyBot we only need to generate one single best static turn,
-		// except in an endgame it may search (BestPlay's quick endgame).
-		return r.genBestStaticTurn(playerIdx), nil
-	}
-	maxTime := MaxTimePerTurn
-	endgame := r.game.Bag().TilesRemaining() == 0
-	if endgame {
-		log.Debug().Msg("runner-bag-is-empty")
-		maxTime = MaxTimePerEndgame
-	}
-	var ctx context.Context
-	var cancel context.CancelFunc
-	if r.aiplayers[playerIdx].GetBotType() == pb.BotRequest_CUSTOM_BOT {
-		// The external engine process manages its own time.
-		ctx, cancel = context.WithCancel(context.Background())
-	} else if r.game.PairedBagMode() && !endgame {
-		// A wall-clock budget makes the bot's choice depend on how busy the
-		// machine happened to be, which is the sort of noise game pairs exist
-		// to get rid of. A sim stops on its own iteration cutoff, so dropping
-		// the deadline still leaves something to stop it. The endgame solver
-		// searches until it is interrupted, so it keeps its budget -- and stays
-		// the one part of a paired game that does not replay exactly.
-		ctx, cancel = context.WithCancel(context.Background())
-	} else {
-		ctx, cancel = context.WithTimeout(context.Background(), maxTime)
-	}
-	defer cancel()
-	m, err := r.aiplayers[playerIdx].BestPlay(ctx)
-	if bt := r.aiplayers[playerIdx].GetBotType(); err != nil &&
-		bt != pb.BotRequest_CUSTOM_BOT && bt != pb.BotRequest_FAST_ML_BOT {
-		// A built-in bot that fails (a solver error, say) plays its best
-		// static move, so the game still finishes and counts. An external
-		// engine or the ML bot failing is a broken setup (for the ML bot, an
-		// unserved model, which would otherwise quietly play HastyBot's
-		// moves), and stops the run.
-		log.Err(err).Int("playerIdx", playerIdx).Msg("bot-error-playing-static-move")
-		return r.genBestStaticTurn(playerIdx), nil
-	}
-	return m, err
-}
-
-// sampleOpeningMove picks this turn's move under the opening config instead
-// of asking the bot: a uniform draw over every legal play (UniformProb), else
-// a softmax over static equity across the TopN best plays.
-func (r *GameRunner) sampleOpeningMove(playerIdx int) *move.Move {
-	// Any static-capable player can sample: the built-in bots and the
-	// external engine (which keeps a static generator of its own).
-	ai := r.aiplayers[playerIdx].(interface {
-		MoveGenerator() movegen.MoveGenerator
-		GenerateMoves(int) []*move.Move
-	})
-	// HastyBot leaves its generator recording only the top play (with shadow
-	// pruning); sampling needs every play, ranked. HastyBot sets its recorder
-	// again on its next turn, so this need not be undone.
-	ai.MoveGenerator().SetPlayRecorder(movegen.AllPlaysRecorder)
-	if r.opening.UniformProb > 0 && r.openingRng.Float64() < r.opening.UniformProb {
-		all := ai.GenerateMoves(math.MaxInt32)
-		return all[r.openingRng.Intn(len(all))]
-	}
-	topN := r.opening.TopN
-	if topN <= 0 {
-		topN = 50
-	}
-	moves := ai.GenerateMoves(topN) // sorted best first
-	m, err := bot.ChooseMoveWithExplorationRand(moves, r.opening.Temperature, r.openingRng.Float64)
-	if err != nil {
-		log.Err(err).Msg("sampling an opening move; playing the best one")
-		return moves[0]
-	}
-	return m
-}
-
-// PlayBestTurn generates the best move for the player and plays it on the board.
+// PlayBestTurn has the player on turn choose its move and plays it. The
+// move always goes into the game's record, whatever addToHistory says: the
+// engine reads the last move from it, and a custom bot the whole game.
 func (r *GameRunner) PlayBestTurn(playerIdx int, addToHistory bool) error {
-	var bestPlay *move.Move
-	var err error
-	if r.game.Turn() < r.openingPlies {
-		bestPlay = r.sampleOpeningMove(playerIdx)
-	} else {
-		bestPlay, err = r.genBestMoveForBot(playerIdx)
-		if err != nil {
-			return fmt.Errorf("player %d: %w", playerIdx, err)
-		}
+	// A custom bot manages its own time; the engine's bots are bounded by
+	// their budgets.
+	bestPlay, err := r.aiplayers[playerIdx].BestPlay(context.Background())
+	if err != nil {
+		return fmt.Errorf("player %d: %w", playerIdx, err)
 	}
 	log.Debug().Int("playerIdx", playerIdx).
 		Str("bestPlay", bestPlay.ShortDescription()).Msg("play-best-turn")
 
+	// A copy: a move generator may hand back the same object next turn.
+	recorded := &move.Move{}
+	recorded.CopyFrom(bestPlay)
 	if r.recordMoves {
-		// Take a copy, not the pointer. A move generator hands back the same
-		// move object every turn -- it fills in one reusable "winner" and
-		// returns that -- so storing pointers would leave us holding one move
-		// per bot, showing whatever those two objects were last written with,
-		// and comparing the halves of a pair would be meaningless.
-		recorded := &move.Move{}
-		recorded.CopyFrom(bestPlay)
 		r.movesPlayed = append(r.movesPlayed, recorded)
 	}
-
-	// Grade the inference before the move lands. ExtractLastOppLeave reads the
-	// most recent event in the history, which is the opponent's move only until
-	// ours is played.
-	inferFields := r.inferenceFields(playerIdx)
 
 	// save rackLetters for logging.
 	rackLetters := r.game.RackLettersFor(playerIdx)
 	tilesRemaining := r.game.Bag().TilesRemaining()
 	nickOnTurn := r.game.NickOnTurn()
-	err = r.game.PlayMove(bestPlay, addToHistory, 0)
+	err = r.game.PlayMove(bestPlay, true, 0)
 	if err != nil {
 		return err
 	}
-	// Tell both players about the last move: a copy, since the move
-	// generator hands back the same object next turn (see recordMoves).
-	told := &move.Move{}
-	told.CopyFrom(bestPlay)
-	r.aiplayers[0].AddLastMove(told)
-	r.aiplayers[1].AddLastMove(told)
+	r.played = append(r.played, recorded)
 
 	if r.logchan != nil {
-		openingField := ""
-		if r.opening.Enabled() {
-			openingField = fmt.Sprintf(",%d", r.openingPlies)
-		}
-		r.logchan <- fmt.Sprintf("%v,%v,%v,%v,%v,%v,%v,%v,%v,%.3f,%v,%v%v%v\n",
+		r.logchan <- fmt.Sprintf("%v,%v,%v,%v,%v,%v,%v,%v,%v,%.3f,%v,%v\n",
 			nickOnTurn,
 			r.game.Uid(),
 			r.game.Turn(),
@@ -560,57 +307,12 @@ func (r *GameRunner) PlayBestTurn(playerIdx int, addToHistory bool) error {
 			bestPlay.Leave().UserVisible(r.alphabet),
 			bestPlay.Equity(),
 			tilesRemaining,
-			r.game.PointsFor((playerIdx+1)%2),
-			inferFields,
-			openingField)
+			r.game.PointsFor((playerIdx+1)%2))
 	}
 	return nil
 }
 
 // InferenceLogColumns are the per-turn log columns describing one inference.
-// They are present on every row of a run that has an inferring bot, and empty on
-// the rows of a bot that does not infer. See inferenceFields.
+// The engine's autoplay writes them on every row of a run that has an
+// inferring bot, empty on the rows of a bot that does not infer.
 const InferenceLogColumns = ",inferCount,trueLeave,truePost,truePrior,liftBits,trueRank,inferLeaves,trueMeasured"
-
-// emptyInferenceFields fills those columns in for a row that has no inference
-// behind it: eight empty values, so the row is still as wide as the header.
-const emptyInferenceFields = ",,,,,,,,"
-
-// inferenceFields returns those columns for this bot's most recent inference, or
-// "" for a bot that does not infer.
-//
-// Autoplay knows the opponent's real rack, so inference can be graded here
-// rather than only counted: truePost is the probability the posterior placed on
-// the leave the opponent actually held, truePrior is what the tile counts alone
-// would have said, and liftBits is log2 of their ratio -- the information
-// inference added about the truth. Averaging liftBits over a run gives one
-// number to compare tau values or budgets by. See rangefinder.LeaveScore.
-func (r *GameRunner) inferenceFields(playerIdx int) string {
-	if !r.logInference {
-		return "" // no bot here infers, so the log has no such columns
-	}
-	btp, ok := r.aiplayers[playerIdx].(*bot.BotTurnPlayer)
-	if !ok {
-		return emptyInferenceFields
-	}
-	ic := btp.LastInferenceCount()
-	if ic < 0 {
-		return emptyInferenceFields // this bot has no inferencer at all
-	}
-	// Every early exit still has to emit the same number of fields, or the log
-	// stops being a table.
-	unscored := fmt.Sprintf(",%d,,,,,,,", ic)
-	trueLeave, err := game.ExtractLastOppLeave(r.game)
-	if err != nil {
-		return unscored
-	}
-	score, ok := btp.ScoreLastInference(trueLeave)
-	if !ok {
-		return unscored
-	}
-	return fmt.Sprintf(",%d,%s,%.6g,%.6g,%.4f,%d,%d,%v",
-		ic,
-		tilemapping.MachineWord(trueLeave).UserVisible(r.alphabet),
-		score.Posterior, score.Prior, score.LiftBits,
-		score.Rank, score.Leaves, score.Measured)
-}

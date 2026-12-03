@@ -54,7 +54,7 @@ func newPlayer(t *testing.T, binary string) *ExternalEnginePlayer {
 	// Before the first move: cesar to play ?AACDER.
 	g, err := game.NewFromHistory(hist, rules, 0)
 	is.NoErr(err)
-	p, err := NewFromGame(g, DefaultConfig, Config{BinaryPath: binary, ExtraArgs: []string{"--extra"}})
+	p, err := NewFromGame(g, Config{BinaryPath: binary, ExtraArgs: []string{"--extra"}})
 	is.NoErr(err)
 	return p
 }

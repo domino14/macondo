@@ -14,8 +14,8 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
-// The bots the engine plays in its own autoplay, as its `autoplayer` specs,
-// and those it leaves to Macondo.
+// The bots the engine plays, as its `autoplayer` specs, and the settings
+// it has no bot for.
 func TestEngineBotSpec(t *testing.T) {
 	is := is.New(t)
 	cases := []struct {
@@ -92,11 +92,11 @@ func TestPlayerNamesEngineSpec(t *testing.T) {
 		[]string{"Engine", "Engine1"})
 }
 
-// HastyBot against itself on the engine (PlayOnEngine), as puzzle
-// generation plays its games: whole games, recorded by Macondo, the
-// engine started once for all of them.
-func TestCompVsCompStaticOnEngine(t *testing.T) {
-	is := is.New(t)
+// engineConfig is the default config with the Zig engine to test:
+// MACONDO_ZIG_ENGINE, or the one `zig build` makes in zigcore/. The tests
+// that need it skip without one.
+func engineConfig(t testing.TB) *config.Config {
+	t.Helper()
 	path := os.Getenv("MACONDO_ZIG_ENGINE")
 	if path == "" {
 		path, _ = filepath.Abs("../zigcore/zig-out/bin/macondo-zig")
@@ -106,8 +106,16 @@ func TestCompVsCompStaticOnEngine(t *testing.T) {
 	}
 	cfg := config.DefaultConfig()
 	cfg.Set(config.ConfigZigEngine, path)
+	return cfg
+}
+
+// HastyBot against itself on the engine, as puzzle
+// generation plays its games: whole games, recorded by Macondo, the
+// engine started once for all of them.
+func TestCompVsCompStaticOnEngine(t *testing.T) {
+	is := is.New(t)
+	cfg := engineConfig(t)
 	r := NewGameRunner(nil, cfg)
-	r.PlayOnEngine()
 	defer r.Close()
 	for i := range 3 {
 		is.NoErr(r.CompVsCompStatic(true))
@@ -149,9 +157,8 @@ func TestCheckEngineTables(t *testing.T) {
 	is.True(checkEngineTables(cfg, simming, 2, 1024) != nil)
 }
 
-// TestEngineMLSpec: the ML bot is the engine's when its net runs on ONNX
-// Runtime, with the lexicon's model and the match's knobs; Macondo's while
-// it runs on Triton.
+// TestEngineMLSpec: the ML bot's spec, with the lexicon's model and the
+// match's knobs, its net on Triton or ONNX Runtime.
 func TestEngineMLSpec(t *testing.T) {
 	cfg := config.DefaultConfig()
 	ml := AutomaticRunnerPlayer{BotCode: pb.BotRequest_FAST_ML_BOT, QuickEndgamePlies: 2}
@@ -183,7 +190,7 @@ func TestEngineMLSpec(t *testing.T) {
 	if want := "ml model " + model + " candidates 60 decided 0 quick 2"; spec != want {
 		t.Fatalf("spec %q, want %q", spec, want)
 	}
-	// A setting the engine's ML bot doesn't take keeps it Macondo's.
+	// A setting the engine's ML bot doesn't take: no spec.
 	ml.MinSimPlies = 3
 	if _, ok, _ := engineSpecFor(cfg, ml, "NWL23", "english"); ok {
 		t.Fatal("a sim setting on the ML bot went to the engine")

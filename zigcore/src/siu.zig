@@ -967,8 +967,9 @@ pub const Engine = struct {
     /// it (its quick endgames, its own equity values; a searching bot sees
     /// only its own rack and the last move), for a game another program
     /// referees. Its rolls and searches are seeded by `seed` and the turn
-    /// number `turn`. Writes `bestmove <move>` before taking the next
-    /// command.
+    /// number `turn`. Writes `info turn eq <equity>`, the move's equity as
+    /// the bot valued it (the autoplay log's), then `bestmove <move>`,
+    /// before taking the next command.
     fn goTurn(self: *Engine, p: *const Position, params: *Params, out: *Writer) Error!void {
         const which = (try params.int(u2, 1, 2)) orelse return fail(out, "bad-go", "player");
         var seed: u64 = 1;
@@ -1021,7 +1022,7 @@ pub const Engine = struct {
             error.OutOfMemory => return error.OutOfMemory,
             else => return fail(out, "turn-failed", @errorName(err)),
         };
-        try out.writeAll("bestmove ");
+        try out.print("info turn eq {d}\nbestmove ", .{c.equity});
         try c.move.formatOn(&p.board, p.dist, out);
         try out.writeAll("\n");
     }
@@ -4922,9 +4923,13 @@ test "go turn: an autoplayer's move in a game another program referees" {
     try t.send("go turn 3");
     try t.send("go turn 1 seed x");
     var lines = t.lines();
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info turn eq "));
     try testing.expectEqualStrings("bestmove 7G.ADVISEE", TestEngine.nextLine(&lines));
+    const eq = TestEngine.nextLine(&lines);
+    try testing.expect(std.mem.startsWith(u8, eq, "info turn eq "));
     const a = TestEngine.nextLine(&lines);
     try testing.expect(std.mem.startsWith(u8, a, "bestmove "));
+    try testing.expectEqualStrings(eq, TestEngine.nextLine(&lines));
     try testing.expectEqualStrings(a, TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-go player", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info string error bad-go seed", TestEngine.nextLine(&lines));
@@ -4949,7 +4954,9 @@ test "go turn: the opponent's hidden tiles are on their rack, not in the bag" {
     try t.send(pos);
     try t.send("go turn 1");
     var lines = t.lines();
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info turn eq "));
     try testing.expectEqualStrings("bestmove 2E.ETOILE", TestEngine.nextLine(&lines));
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info turn eq "));
     try testing.expectEqualStrings("bestmove 12G.O(Y)", TestEngine.nextLine(&lines));
 }
 

@@ -61,8 +61,7 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 		return "gen" + engineValuesSpec(p) + engineQuickSpec(p), true
 	case p.BotCode == pb.BotRequest_RANDOM_BOT_WITH_TEMPERATURE:
 		// A softmax at temperature 1 over the best 50 while more than 60
-		// tiles are in the bag (BotTurnPlayer.BestPlay); seeded in the
-		// engine, where Macondo's draws can't be replayed.
+		// tiles are in the bag; seeded in the engine.
 		return "gen random 1 60" + engineValuesSpec(p) + engineQuickSpec(p), true
 	case p.BotCode == pb.BotRequest_NO_LEAVE_BOT:
 		// Score and the opening and endgame adjustments alone: no leave
@@ -238,20 +237,6 @@ func engineSearchSpec(p AutomaticRunnerPlayer) string {
 		}
 	}
 	return strings.Join(parts, " ")
-}
-
-// engineAutoplay says whether the engine plays this run itself, and the
-// players' specs: both bots must be ones it plays.
-func engineAutoplay(cfg *config.Config, players []AutomaticRunnerPlayer, lexicon, letterDist string) ([2]string, bool, error) {
-	var specs [2]string
-	for i, p := range players {
-		s, ok, err := engineSpecFor(cfg, p, lexicon, letterDist)
-		if err != nil || !ok {
-			return specs, false, err
-		}
-		specs[i] = s
-	}
-	return specs, true, nil
 }
 
 // startEngineAutoplay plays the run in the Zig engine at enginePath

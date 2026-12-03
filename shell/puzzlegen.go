@@ -268,7 +268,6 @@ func (sc *ShellController) puzzlegen(cmd *shellcmd) (*Response, error) {
 
 		// The engine plays the bots; Macondo keeps the games' records.
 		r := automatic.NewGameRunner(nil, sc.config)
-		r.PlayOnEngine()
 		defer r.Close()
 		for i := 0; i < numGames && !run.full(); i++ {
 			sc.showMessage(fmt.Sprintf("Self-play game %d/%d...", i+1, numGames))

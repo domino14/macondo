@@ -479,8 +479,9 @@ sends one command and writes the lines to its logs):
   last move; with `FullRacks` the opponent's unknown tiles are on their
   rack, not in the bag, as in the refereed game. `oppbingo` is the
   opponent's turns since their last bingo (all of their turns if none),
-  which the ML bot's features read (default 0). It answers `bestmove
-  <move>` before taking the next command.
+  which the ML bot's features read (default 0). It answers `info turn eq
+  <equity>`, the move's equity as the bot valued it (the autoplay log's
+  `equity`), then `bestmove <move>`, before taking the next command.
 - `autoplay games <n> seed <s> log [pairs] [threads <t>] [gamehash <mb>]
   [openings <mean> <temperature> <topn> <uniform>]` plays n games on
   the position's layout and lexicon, in the background on `threads`
