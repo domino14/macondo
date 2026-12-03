@@ -44,6 +44,9 @@ type SimStats struct {
 	board  *board.GameBoard
 	game   *bot.BotTurnPlayer
 	simmer *montecarlo.Simmer
+	// engine, if set, is where the sim's results come from instead of the
+	// simmer's rollout records.
+	engine EngineResults
 
 	oppHist histogram.Histogram
 	ourHist histogram.Histogram
@@ -53,7 +56,70 @@ func NewSimStats(simmer *montecarlo.Simmer, g *bot.BotTurnPlayer) *SimStats {
 	return &SimStats{simmer: simmer, game: g, board: g.Board()}
 }
 
+// EngineResults is a sim's results as the engine keeps them (SIU's
+// `result` queries): what the tables read, already counted. Plays are
+// written as the shell writes them (MoveDescriptionWithPlaythrough); plies
+// count from 0, the opponent's reply.
+type EngineResults interface {
+	// Heatmap counts, row by row, the rollouts after play whose move at
+	// ply put a tile on each square.
+	Heatmap(play string, ply int) ([]int, error)
+	// Followups are the moves made at ply after play, with how often.
+	Followups(play string, ply int) ([]Followup, error)
+	// Scores counts the moves at ply after play by their score.
+	Scores(play string, ply int) (map[int]int, error)
+	// Tiles counts, for each tile, the opponent's sampled racks (at their
+	// reply) holding it and how many of it in all, and the racks sampled.
+	Tiles() (present, count map[tilemapping.MachineLetter]int, racks int, err error)
+	// Leave is what play keeps.
+	Leave(play string) (string, error)
+	// Lanes are the moves at ply after play by the row or column they
+	// were made in (two tiles or more), with the totals.
+	Lanes(play string, ply int) (*EngineLanes, error)
+	// BingoPct is how often the move at ply after play was a bingo, as a
+	// percentage of every rollout (the follow-ups hold a capped number of
+	// moves, and bingos are mostly ones seen once).
+	BingoPct(play string, ply int) (float64, error)
+}
+
+// EngineLanes is the engine's lane breakdown of the moves at a ply.
+type EngineLanes struct {
+	// Total moves; those of two tiles or more, of one, and passes and
+	// exchanges.
+	Total, Placements, SingleTile, Scoreless int
+	Lanes                                    []EngineLane
+}
+
+// EngineLane is a row (or, Vertical, a column) moves were made in.
+type EngineLane struct {
+	Vertical  bool
+	Index     int
+	Count     int
+	MeanScore float64
+	MaxScore  int
+	Bingos    int
+	// Best is the first move with the lane's best score, as the shell
+	// writes moves.
+	Best string
+}
+
+// Followup is a move made in the rollouts and how often.
+type Followup struct {
+	Play  string
+	Count int
+	Score int
+	Bingo bool
+}
+
+// NewEngineSimStats reads a sim's results from the engine.
+func NewEngineSimStats(r EngineResults, g *bot.BotTurnPlayer) *SimStats {
+	return &SimStats{engine: r, game: g, board: g.Board()}
+}
+
 func (ss *SimStats) CalculateHeatmap(play string, ply int) (*HeatMap, error) {
+	if ss.engine != nil {
+		return ss.engineHeatmap(play, ply)
+	}
 	iters, err := ss.simmer.ReadHeatmap()
 	if err != nil {
 		return nil, err
@@ -124,6 +190,34 @@ func (ss *SimStats) CalculateHeatmap(play string, ply int) (*HeatMap, error) {
 		}
 	}
 
+	return h, nil
+}
+
+// engineHeatmap is the heat map from the engine's counts.
+func (ss *SimStats) engineHeatmap(play string, ply int) (*HeatMap, error) {
+	counts, err := ss.engine.Heatmap(play, ply)
+	if err != nil {
+		return nil, err
+	}
+	dim := ss.board.Dim()
+	if len(counts) != dim*dim {
+		return nil, fmt.Errorf("the engine's heat map has %d squares, not %d", len(counts), dim*dim)
+	}
+	h := &HeatMap{squares: make([][]Heat, dim), board: ss.board, alphabet: ss.game.Alphabet()}
+	maxNumHits := 0
+	for ri := range h.squares {
+		h.squares[ri] = make([]Heat, dim)
+		for ci := range h.squares[ri] {
+			n := counts[ri*dim+ci]
+			h.squares[ri][ci].numHits = n
+			maxNumHits = max(maxNumHits, n)
+		}
+	}
+	for ri := range h.squares {
+		for ci := range h.squares[ri] {
+			h.squares[ri][ci].fractionOfMax = float64(h.squares[ri][ci].numHits) / float64(maxNumHits)
+		}
+	}
 	return h, nil
 }
 
@@ -210,10 +304,15 @@ type nextPlay struct {
 }
 
 func addNextPlay(play string, score int, bingo bool, plays map[string]*nextPlay) {
+	addNextPlays(play, score, bingo, 1, plays)
+}
+
+// addNextPlays counts a move made n times.
+func addNextPlays(play string, score int, bingo bool, n int, plays map[string]*nextPlay) {
 	if _, ok := plays[play]; !ok {
 		plays[play] = &nextPlay{play: play, score: score, bingo: bingo}
 	}
-	plays[play].count = plays[play].count + 1
+	plays[play].count += n
 }
 
 // playFamily groups the plays that make the same word in the same spot and
@@ -408,7 +507,8 @@ const (
 	variantPlayCol = "%-15s "
 )
 
-func playStatsStr(st *SimStats, ourPlayLeave string, families []*playFamily, desc string, maxToDisplay int, totalPlayCount int, showBingos bool,
+// bingoPct, if not negative, is the bingo probability the table ends with.
+func playStatsStr(st *SimStats, ourPlayLeave string, families []*playFamily, desc string, maxToDisplay int, totalPlayCount int, bingoPct float64,
 	showNeededDraw bool) string {
 	var ss strings.Builder
 	if len(families) == 0 {
@@ -425,13 +525,7 @@ func playStatsStr(st *SimStats, ourPlayLeave string, families []*playFamily, des
 		fmt.Fprintf(&ss, playCol+scoreCol+countCol+"%-16s\n", "Play", "Score", "Count", "% of time")
 	}
 
-	bingos := 0
 	for i, fam := range families {
-		for _, np := range fam.variants {
-			if np.bingo {
-				bingos += np.count
-			}
-		}
 		if i >= maxToDisplay {
 			continue
 		}
@@ -465,8 +559,8 @@ func playStatsStr(st *SimStats, ourPlayLeave string, families []*playFamily, des
 			}
 		}
 	}
-	if showBingos {
-		fmt.Fprintf(&ss, "Bingo probability: %.2f%%\n", float64(bingos*100)/float64(totalPlayCount))
+	if bingoPct >= 0 {
+		fmt.Fprintf(&ss, "Bingo probability: %.2f%%\n", bingoPct)
 	}
 	return ss.String()
 }
@@ -488,15 +582,24 @@ func (st *SimStats) LastHistogram() (histogram.Histogram, histogram.Histogram) {
 func (st *SimStats) CalculateTileStats() (string, error) {
 	var ss strings.Builder
 
-	iters, err := st.simmer.ReadHeatmap()
-	if err != nil {
-		return "", err
-	}
-
 	oppTileRawCount := map[tilemapping.MachineLetter]int{}
 	oppTileAtLeastCount := map[tilemapping.MachineLetter]int{}
 
 	numRacks := 0
+	var iters []montecarlo.LogIteration
+	if st.engine != nil {
+		var err error
+		oppTileAtLeastCount, oppTileRawCount, numRacks, err = st.engine.Tiles()
+		if err != nil {
+			return "", err
+		}
+	} else {
+		var err error
+		iters, err = st.simmer.ReadHeatmap()
+		if err != nil {
+			return "", err
+		}
+	}
 
 	for i := range iters {
 		for j := range iters[i].Plays {

@@ -6,6 +6,7 @@ package automatic
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"math/rand"
@@ -15,6 +16,7 @@ import (
 	"github.com/domino14/word-golib/kwg"
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
+	"github.com/samber/lo"
 
 	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/ai/externalengine"
@@ -27,6 +29,8 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/movegen"
+	"github.com/domino14/macondo/rangefinder"
+	"github.com/domino14/macondo/siuengine"
 )
 
 var MaxTimePerTurn = 30 * time.Second
@@ -44,6 +48,13 @@ type GameRunner struct {
 	logchan            chan string
 	gamechan           chan string
 	aiplayers          [2]aiturnplayer.AITurnPlayer
+	// engine plays the bots it can (enginePlayer) in a run it doesn't play
+	// whole, a custom bot's opponent say; nil if none.
+	engine *siuengine.Engine
+	// onEngine has the engine play every bot it can (PlayOnEngine).
+	onEngine bool
+	// seed is the game's, which seeds an engine bot's turns.
+	seed [32]byte
 	// quickEndgame[i]: player i plays close endgames with a quick search
 	// (QuickEndgamePlies > 0), which HastyBot's static shortcut would skip.
 	quickEndgame [2]bool
@@ -122,43 +133,36 @@ func NewGameRunner(logchan chan string, cfg *config.Config) *GameRunner {
 }
 
 type AutomaticRunnerPlayer struct {
-	LeaveFile            string
-	PEGFile              string
-	BotCode              pb.BotRequest_BotCode
-	MinSimPlies          int
-	FixedSimPlies        int
-	SimPlays             int
-	SimStopRule          string
-	SimStopCap           int
-	SimPlayCap           int
-	TritonModel          string
-	SimThreads           int
-	StochasticStaticEval bool
+	LeaveFile     string
+	PEGFile       string
+	BotCode       pb.BotRequest_BotCode
+	MinSimPlies   int
+	FixedSimPlies int
+	SimPlays      int
+	SimStopCap    int
+	SimPlayCap    int
+	TritonModel   string
 	// InferenceTau pins the softmax temperature for P(play | leave). Leave it
 	// zero for the engine default (SoftmaxTemperature); a value here applies to
 	// the whole game.
-	InferenceTau                 float64
-	InferenceTimeSecs            int
-	InferenceSimIters            int
-	InferenceMaxEnumeratedLeaves int
-	InferenceBudget              int
-	InferenceTauCap              float64
+	InferenceTau      float64
+	InferenceSimIters int
+	// InferenceBudget is a read's mini-sims; 0 is
+	// rangefinder.DefaultPairedInferenceBudget.
+	InferenceBudget int
+	InferenceTauCap float64
 	// QuickEndgamePlies > 0: close endgames (|spread| <= QuickEndgameMargin,
-	// 0 = always) are played with a quick N-ply search capped at
-	// QuickEndgameCapMs per move. See AutoplayPlayerConfig.
+	// 0 = always) are played with a quick N-ply search. See
+	// AutoplayPlayerConfig.
 	QuickEndgamePlies  int
 	QuickEndgameMargin int
-	QuickEndgameCapMs  int
-	// QuickEndgameNoPrune: no pruned word graph for the quick solves.
-	QuickEndgameNoPrune bool
 	// NoSimEndgameLeaves: the sims play endgames out statically.
 	NoSimEndgameLeaves bool
 	OracleInference    bool
 	ExternalEngine     *externalengine.Config // nil unless BotCode == CUSTOM_BOT
-	// EndgameThreads / PreendgameThreads: threads inside a single solve.
-	// 0 means "default" — the runner resolves it to max(1, NumCPU/concurrentGames).
-	EndgameThreads    int
-	PreendgameThreads int
+	// EngineSpec is the player as the Zig engine's autoplayer takes it, the
+	// other fields unread; only the engine plays it.
+	EngineSpec string
 }
 
 // Init initializes the runner
@@ -206,7 +210,30 @@ func (r *GameRunner) Init(players []AutomaticRunnerPlayer) error {
 	// same instance).
 	gameTT := &negamax.TranspositionTable{}
 
+	// Against a custom bot (or with PlayOnEngine), the engine plays the
+	// bots it can, Macondo refereeing: each game's turns go to it one at a
+	// time.
+	enginePath := r.config.ZigEnginePath()
+	if r.onEngine && enginePath == "" {
+		return errors.New("no engine (macondo-zig) to play the bots")
+	}
+	mixed := enginePath != "" && (r.onEngine || lo.SomeBy(players, func(p AutomaticRunnerPlayer) bool {
+		return p.BotCode == pb.BotRequest_CUSTOM_BOT
+	}))
+
 	for idx := range players {
+		spec, ok, err := engineSpecFor(r.config, players[idx], r.lexicon, r.letterDistribution)
+		if err != nil {
+			return err
+		}
+		if mixed && ok && players[idx].BotCode != pb.BotRequest_CUSTOM_BOT {
+			ep, err := r.newEnginePlayer(enginePath, idx, pnames[idx], spec)
+			if err != nil {
+				return err
+			}
+			r.aiplayers[idx] = ep
+			continue
+		}
 		leavefile := players[idx].LeaveFile
 		pegfile := players[idx].PEGFile
 		botcode := players[idx].BotCode
@@ -225,50 +252,35 @@ func (r *GameRunner) Init(players []AutomaticRunnerPlayer) error {
 			continue
 		}
 
-		// Resolve per-solve thread counts: use explicit value from config if
-		// set, otherwise spread CPU evenly across concurrent games.
-		simThreads := players[idx].SimThreads
-		if simThreads == 0 {
-			simThreads = defaultSolveThreads
-		}
-		egThreads := players[idx].EndgameThreads
-		if egThreads == 0 {
-			egThreads = defaultSolveThreads
-		}
-		pegThreads := players[idx].PreendgameThreads
-		if pegThreads == 0 {
-			pegThreads = defaultSolveThreads
+		// A read bounded by leaves, not the clock, so it replays.
+		budget := players[idx].InferenceBudget
+		if budget == 0 {
+			budget = rangefinder.DefaultPairedInferenceBudget
 		}
 
 		conf := &bot.BotConfig{
-			Config:                       *r.config,
-			PEGAdjustmentFile:            pegfile,
-			LeavesFile:                   leavefile,
-			MinSimPlies:                  players[idx].MinSimPlies,
-			FixedSimPlies:                players[idx].FixedSimPlies,
-			SimPlays:                     players[idx].SimPlays,
-			SimStopRule:                  players[idx].SimStopRule,
-			SimStopCap:                   players[idx].SimStopCap,
-			SimPlayCap:                   players[idx].SimPlayCap,
-			TritonModel:                  players[idx].TritonModel,
-			SimThreads:                   simThreads,
-			StochasticStaticEval:         players[idx].StochasticStaticEval,
-			InferenceTau:                 players[idx].InferenceTau,
-			InferenceTimeSecs:            players[idx].InferenceTimeSecs,
-			InferenceSimIters:            players[idx].InferenceSimIters,
-			InferenceMaxEnumeratedLeaves: players[idx].InferenceMaxEnumeratedLeaves,
-			InferenceBudget:              players[idx].InferenceBudget,
-			InferenceTauCap:              players[idx].InferenceTauCap,
-			QuickEndgamePlies:            players[idx].QuickEndgamePlies,
-			QuickEndgameMargin:           players[idx].QuickEndgameMargin,
-			QuickEndgameCapMs:            players[idx].QuickEndgameCapMs,
-			QuickEndgameNoPrune:          players[idx].QuickEndgameNoPrune,
-			NoSimEndgameLeaves:           players[idx].NoSimEndgameLeaves,
-			OracleInference:              players[idx].OracleInference,
-			EndgameTTable:                gameTT,
-			EndgameTTableFraction:        perGameFraction,
-			EndgameThreads:               egThreads,
-			PreendgameThreads:            pegThreads,
+			Config:                *r.config,
+			PEGAdjustmentFile:     pegfile,
+			LeavesFile:            leavefile,
+			MinSimPlies:           players[idx].MinSimPlies,
+			FixedSimPlies:         players[idx].FixedSimPlies,
+			SimPlays:              players[idx].SimPlays,
+			SimStopCap:            players[idx].SimStopCap,
+			SimPlayCap:            players[idx].SimPlayCap,
+			TritonModel:           players[idx].TritonModel,
+			SimThreads:            defaultSolveThreads,
+			InferenceTau:          players[idx].InferenceTau,
+			InferenceSimIters:     players[idx].InferenceSimIters,
+			InferenceBudget:       budget,
+			InferenceTauCap:       players[idx].InferenceTauCap,
+			QuickEndgamePlies:     players[idx].QuickEndgamePlies,
+			QuickEndgameMargin:    players[idx].QuickEndgameMargin,
+			NoSimEndgameLeaves:    players[idx].NoSimEndgameLeaves,
+			OracleInference:       players[idx].OracleInference,
+			EndgameTTable:         gameTT,
+			EndgameTTableFraction: perGameFraction,
+			EndgameThreads:        defaultSolveThreads,
+			PreendgameThreads:     defaultSolveThreads,
 		}
 
 		btp, err := bot.NewBotTurnPlayerFromGame(r.game, conf, botcode)
@@ -289,8 +301,50 @@ func (r *GameRunner) Init(players []AutomaticRunnerPlayer) error {
 	return nil
 }
 
+// PlayOnEngine has the engine play every bot it can, Macondo refereeing
+// the game and keeping its record (the games a caller wants whole, as
+// puzzlegen's self-play does). Close the runner after.
+func (r *GameRunner) PlayOnEngine() {
+	r.onEngine = true
+}
+
 func (r *GameRunner) StartGame(gidx int) {
 	r.StartGameWithSeed(gidx, [32]byte{})
+}
+
+// newEnginePlayer readies the run's engine (started once) to play player
+// idx's turns as autoplayer idx+1.
+func (r *GameRunner) newEnginePlayer(enginePath string, idx int, name, spec string) (*enginePlayer, error) {
+	if r.engine == nil {
+		eng, err := siuengine.Start(enginePath, siuengine.Options{
+			DataPath:      r.config.GetString(config.ConfigDataPath),
+			KWGPathPrefix: r.config.GetString(config.ConfigKWGPathPrefix),
+			Threads:       1,
+			Other:         game.EngineMLOptions(r.config),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("starting the engine: %w", err)
+		}
+		r.engine = eng
+	}
+	if _, err := r.engine.Command(fmt.Sprintf("autoplayer %d %s %s", idx+1, name, spec)); err != nil {
+		return nil, fmt.Errorf("engine player %d: %w", idx+1, err)
+	}
+	// The HastyBot it wraps samples openings and values its moves for the log.
+	hasty, err := bot.NewBotTurnPlayerFromGame(r.game, &bot.BotConfig{Config: *r.config}, pb.BotRequest_HASTY_BOT)
+	if err != nil {
+		return nil, err
+	}
+	hasty.MoveGenerator().(*movegen.GordonGenerator).SetGame(r.game)
+	return &enginePlayer{BotTurnPlayer: hasty, runner: r, slot: idx + 1}, nil
+}
+
+// Close stops the engine the runner started, if any.
+func (r *GameRunner) Close() {
+	if r.engine != nil {
+		r.engine.Close()
+		r.engine = nil
+	}
 }
 
 func (r *GameRunner) StartGameWithSeed(gidx int, seed [32]byte) {
@@ -311,6 +365,7 @@ func (r *GameRunner) StartGameWithSeed(gidx int, seed [32]byte) {
 		r.aiplayers[0], r.aiplayers[1] = r.aiplayers[1], r.aiplayers[0]
 		r.order[0], r.order[1] = r.order[1], r.order[0]
 	}
+	r.seed = seed
 	// Seed before starting if seed is non-zero
 	var zeroSeed [32]byte
 	// Paired draws are only worth anything on top of a seed: the bag order and
@@ -365,6 +420,9 @@ func (r *GameRunner) genStochasticStaticTurn(playerIdx int) *move.Move {
 }
 
 func (r *GameRunner) genBestMoveForBot(playerIdx int) (*move.Move, error) {
+	if ep, ok := r.aiplayers[playerIdx].(*enginePlayer); ok {
+		return ep.BestPlay(context.Background())
+	}
 	if r.aiplayers[playerIdx].GetBotType() == pb.BotRequest_HASTY_BOT &&
 		!(r.quickEndgame[playerIdx] && r.game.Bag().TilesRemaining() == 0) {
 		// For HastyBot we only need to generate one single best static turn,
@@ -478,9 +536,12 @@ func (r *GameRunner) PlayBestTurn(playerIdx int, addToHistory bool) error {
 	if err != nil {
 		return err
 	}
-	// Tell both players about the last move.
-	r.aiplayers[0].AddLastMove(bestPlay)
-	r.aiplayers[1].AddLastMove(bestPlay)
+	// Tell both players about the last move: a copy, since the move
+	// generator hands back the same object next turn (see recordMoves).
+	told := &move.Move{}
+	told.CopyFrom(bestPlay)
+	r.aiplayers[0].AddLastMove(told)
+	r.aiplayers[1].AddLastMove(told)
 
 	if r.logchan != nil {
 		openingField := ""

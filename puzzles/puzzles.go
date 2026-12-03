@@ -36,9 +36,9 @@ type tagCtx struct {
 	wordsFormedErr   error
 	wordsDone        bool
 
-	bestByScore  *move.Move
-	secondScore  int
-	scoreDone    bool
+	bestByScore *move.Move
+	secondScore int
+	scoreDone   bool
 }
 
 func newTagCtx(g *game.Game, moves []*move.Move, req *pb.PuzzleGenerationRequest) *tagCtx {
@@ -82,7 +82,11 @@ var PuzzleFunctions = []tagFn{
 	PointsPuzzle,
 }
 
-func CreatePuzzlesFromGame(conf *config.Config, eqLossLimit int, g *game.Game, req *pb.PuzzleGenerationRequest) ([]*pb.PuzzleCreationResponse, error) {
+// MoveLister lists the moves of the player on turn in g, best first by
+// static equity, each with its equity, and values made (whatever it ranks).
+type MoveLister func(g *game.Game, made *move.Move) ([]*move.Move, error)
+
+func CreatePuzzlesFromGame(conf *config.Config, eqLossLimit int, g *game.Game, req *pb.PuzzleGenerationRequest, list MoveLister) ([]*pb.PuzzleCreationResponse, error) {
 	evts := g.History().Events
 	puzzles := []*pb.PuzzleCreationResponse{}
 	err := validatePuzzleGenerationRequest(req)
@@ -90,12 +94,6 @@ func CreatePuzzlesFromGame(conf *config.Config, eqLossLimit int, g *game.Game, r
 		return nil, err
 	}
 	totalEquityLoss := 0.0
-	puzzleCalc, err := equity.NewCombinedStaticCalculator(g.LexiconName(), conf, "", "")
-	if err != nil {
-		return nil, err
-	}
-
-	eqCalcs := []equity.EquityCalculator{puzzleCalc}
 	for evtIdx, evt := range evts {
 		if evt.Type != pb.GameEvent_TILE_PLACEMENT_MOVE &&
 			evt.Type != pb.GameEvent_EXCHANGE &&
@@ -111,20 +109,20 @@ func CreatePuzzlesFromGame(conf *config.Config, eqLossLimit int, g *game.Game, r
 			continue
 		}
 
-		player, err := turnplayer.NewAIStaticTurnPlayerFromGame(g, conf, eqCalcs)
-		if err != nil {
-			return nil, err
-		}
-
-		moves := player.GenerateMoves(1000000)
-
-		// Let's keep a running tally of equity loss for this game.
-		topEquity := moves[0].Equity()
 		madeMove, err := game.MoveFromEvent(evt, g.Alphabet(), g.Board())
 		if err != nil {
 			return nil, err
 		}
-		player.AssignEquity([]*move.Move{madeMove}, g.Board(), g.Bag(), nil)
+		moves, err := list(g, madeMove)
+		if err != nil {
+			return nil, err
+		}
+		if len(moves) == 0 {
+			continue
+		}
+
+		// Let's keep a running tally of equity loss for this game.
+		topEquity := moves[0].Equity()
 		totalEquityLoss += (topEquity - madeMove.Equity())
 
 		if totalEquityLoss > float64(eqLossLimit) {

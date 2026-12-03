@@ -62,7 +62,10 @@ func TestSampleOpeningMoveIsLegalAndVaried(t *testing.T) {
 	runner := NewGameRunner(nil, DefaultConfig)
 	runner.opening = OpeningConfig{Mean: 2, Temperature: 3, TopN: 50}
 	runner.openingRng = rand.New(rand.NewSource(3))
-	runner.StartGame(0)
+	// A seeded deal: on some racks the best play is so far ahead that the
+	// sampler rightly never leaves it, and an unseeded one failed now and
+	// then.
+	runner.StartGameWithSeed(0, [32]byte{3})
 	best := runner.genBestStaticTurn(0).ShortDescription()
 	seen := map[string]bool{}
 	for i := 0; i < 40; i++ {

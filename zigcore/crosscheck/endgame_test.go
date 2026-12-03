@@ -101,11 +101,7 @@ func endgamePosition(t *testing.T, cfg *config.Config, bc boardCase, seed uint64
 		gen := movegen.NewGordonGenerator(gd, g.Board(), rules.LetterDistribution())
 		for g.Playing() == pb.PlayState_PLAYING {
 			if g.Bag().TilesRemaining() == 0 {
-				s := g.ToCGP(false)
-				if bc.layout != board.CrosswordGameLayout {
-					s += " bdn " + bc.layout + ";"
-				}
-				return s
+				return g.ToCGP(false) // says the board when not the classic one
 			}
 			var tilePlays []*move.Move
 			for _, m := range gen.GenAll(g.RackFor(g.PlayerOnTurn()), false) {
@@ -250,9 +246,16 @@ func compareEndgame(t *testing.T, e *Engine, cfg *config.Config, cgpStr string, 
 	if len(lines) < 2 {
 		t.Fatalf("%s: Zig said %q", cgpStr, lines)
 	}
-	f2 := strings.Fields(lines[len(lines)-2])
+	// The last depth's line (progress lines may follow it).
+	last := ""
+	for _, l := range lines {
+		if strings.HasPrefix(l, "info endgame depth ") {
+			last = l
+		}
+	}
+	f2 := strings.Fields(last)
 	if len(f2) < 15 || f2[0] != "info" || f2[1] != "endgame" || f2[6] != "spread" || f2[10] != "nodes" {
-		t.Fatalf("%s: bad info line %q", cgpStr, lines[len(lines)-2])
+		t.Fatalf("%s: bad info line %q", cgpStr, last)
 	}
 	got := fmt.Sprintf("value %s nodes %s", f2[7], f2[11])
 	gotBest := strings.TrimPrefix(lines[len(lines)-1], "bestmove ")

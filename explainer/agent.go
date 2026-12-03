@@ -11,10 +11,7 @@ import (
 
 	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
 	"github.com/domino14/macondo/ai/bot"
-	"github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/equity"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
 )
 
@@ -274,20 +271,22 @@ type Analyzer struct {
 	// statement already orders it, and locking it would deadlock against the
 	// EvaluateLeave it calls. The tools are microseconds next to a model
 	// round trip, so serializing them costs nothing worth measuring.
-	mu                        sync.Mutex
-	game                      *bot.BotTurnPlayer
-	facts                     *PositionFacts
-	exhaustiveLeaveCalculator *equity.ExhaustiveLeaveCalculator
-	config                    *config.Config
+	mu    sync.Mutex
+	game  *bot.BotTurnPlayer
+	facts *PositionFacts
+	// leaveValue is a leave's value (the engine's, in the shell).
+	leaveValue func(leave string) (float64, error)
 }
 
 func NewAnalyzer() *Analyzer {
 	return &Analyzer{}
 }
 
-// SetConfig sets the configuration for the analyzer
-func (a *Analyzer) SetConfig(cfg *config.Config) {
-	a.config = cfg
+// SetLeaveValue sets where leave values come from.
+func (a *Analyzer) SetLeaveValue(f func(leave string) (float64, error)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.leaveValue = f
 }
 
 // SetGame sets the position under analysis.
@@ -296,7 +295,6 @@ func (a *Analyzer) SetGame(tp *bot.BotTurnPlayer) {
 	defer a.mu.Unlock()
 	a.game = tp
 	a.facts = nil
-	a.exhaustiveLeaveCalculator = nil
 }
 
 // Facts returns the fact pack built for the current position, if any.
@@ -304,40 +302,18 @@ func (a *Analyzer) Facts() *PositionFacts {
 	return a.facts
 }
 
-// EvaluateLeave evaluates the value of a leave
+// EvaluateLeave is a leave's value, from the leave values the position is
+// played with (SetLeaveValue).
 func (a *Analyzer) EvaluateLeave(leave string) (float64, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	log.Info().Str("leave", leave).Msg("evaluating leave")
-	if a.exhaustiveLeaveCalculator == nil {
-		if a.config == nil {
-			return 0, fmt.Errorf("config not set")
-		}
-		if a.game == nil {
-			return 0, fmt.Errorf("game not set")
-		}
-
-		lexiconName := a.game.LexiconName()
-		leavesFile := ""
-		if a.game.Board().Dim() == 21 {
-			leavesFile = "super-leaves.klv2"
-		}
-
-		elc, err := equity.NewExhaustiveLeaveCalculator(lexiconName, a.config, leavesFile)
-		if err != nil {
-			return 0, fmt.Errorf("failed to create exhaustive leave calculator: %w", err)
-		}
-		a.exhaustiveLeaveCalculator = elc
+	if a.leaveValue == nil {
+		return 0, fmt.Errorf("no leave values")
 	}
-
-	// Convert the leave to machine word
-	dist := a.game.Bag().LetterDistribution()
-	machineLeave, err := tilemapping.ToMachineWord(leave, dist.TileMapping())
+	value, err := a.leaveValue(leave)
 	if err != nil {
-		return 0, fmt.Errorf("failed to convert leave: %w", err)
+		return 0, err
 	}
-
-	value := a.exhaustiveLeaveCalculator.LeaveValue(machineLeave)
 	log.Info().Str("leave", leave).Float64("value", value).Msg("evaluated leave")
 	return value, nil
 }

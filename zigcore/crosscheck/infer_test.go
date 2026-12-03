@@ -196,7 +196,7 @@ func compareInfer(t *testing.T, e *Engine, cfg *config.Config, c inferCase, seed
 	}
 	for i, ir := range want {
 		f := strings.Fields(got[i])
-		if len(f) != 8 || f[2] != "leave" || f[4] != "prob" || f[6] != "weight" {
+		if len(f) < 8 || f[2] != "leave" || f[4] != "prob" || f[6] != "weight" {
 			t.Fatalf("bad infer line %q", got[i])
 		}
 		w, _ := strconv.ParseFloat(f[7], 64)

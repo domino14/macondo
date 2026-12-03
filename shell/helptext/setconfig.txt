@@ -1,7 +1,9 @@
 setconfig <key> <value> - Set a configuration value and save to config file
 
-  This command sets any configuration value and saves it to the macondo config file.
+  This command sets a configuration value and saves it to the macondo config file.
   The config file is typically located at ~/.config/macondo/config.yaml
+  A key that isn't one of Macondo's is refused, with the list of keys (tab
+  completes them). The endgame table's size is `set endgame-hash`.
 
   Examples
       setconfig genai-provider gemini

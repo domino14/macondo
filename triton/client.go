@@ -3,8 +3,10 @@ package triton
 import (
 	stdgzip "compress/gzip"
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -73,13 +75,55 @@ var (
 	repoByURL = map[string]map[string]bool{}
 )
 
+// HTTPBase is Triton's HTTP address as a URL: "host:port" gets http://.
+func HTTPBase(addr string) string {
+	addr = strings.TrimRight(strings.TrimSpace(addr), "/")
+	if strings.Contains(addr, "://") {
+		return addr
+	}
+	return "http://" + addr
+}
+
+// httpRepository lists the models of the server at an http:// URL.
+func httpRepository(base string) (map[string]bool, error) {
+	client := http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Post(base+"/v2/repository/index", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		return nil, fmt.Errorf("listing Triton's models at %s: %w", base, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("listing Triton's models at %s: %s", base, resp.Status)
+	}
+	var models []struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&models); err != nil {
+		return nil, fmt.Errorf("listing Triton's models at %s: %w", base, err)
+	}
+	repo := map[string]bool{}
+	for _, m := range models {
+		repo[m.Name] = true
+	}
+	return repo, nil
+}
+
 // InRepository reports whether the server's model repository has a model
-// of this name, loaded or not. The list is read once per server.
+// of this name, loaded or not: the server at its gRPC address, or at an
+// http:// URL (see HTTPBase). The list is read once per server.
 func InRepository(serverURL, name string) (bool, error) {
 	connMu.Lock()
 	repo, ok := repoByURL[serverURL]
 	connMu.Unlock()
-	if !ok {
+	if !ok && strings.HasPrefix(serverURL, "http://") {
+		var err error
+		if repo, err = httpRepository(serverURL); err != nil {
+			return false, err
+		}
+		connMu.Lock()
+		repoByURL[serverURL] = repo
+		connMu.Unlock()
+	} else if !ok {
 		conn, err := sharedConn(serverURL)
 		if err != nil {
 			return false, err

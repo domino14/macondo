@@ -12,6 +12,8 @@ const equity = @import("../equity/equity.zig");
 const kwg_mod = @import("../data/kwg.zig");
 const wmp = @import("../data/wmp.zig");
 const move_mod = @import("move.zig");
+
+const rack_tile_limit = 7;
 const MachineLetter = tiles.MachineLetter;
 
 pub const Error = data.Error || cgp_mod.Error || error{
@@ -46,8 +48,11 @@ pub const Position = struct {
     /// file's name (the store owns it; empty without leaves).
     leaves: ?*const kwg_mod.Klv,
     leaves_name: []const u8 = "",
-    /// Pre-endgame equity adjustments (see equity.Context.peg).
+    /// Pre-endgame equity adjustments (see equity.Context.peg), and the
+    /// file they came from when not the lexicon's own (empty).
     peg: []const f64,
+    peg_file_buf: [64]u8 = undefined,
+    peg_file_len: usize = 0,
     /// The lexicon's word map, for the best-play search; null on boards
     /// it isn't made for, or when not asked for.
     word_map: ?*const wmp.Wmp = null,
@@ -61,6 +66,11 @@ pub const Position = struct {
     scoreless_turns: u32,
     max_scoreless_turns: u32,
     last_move: ?LastMove = null,
+    /// The opponent's rack is full whatever the CGP knows of it: it holds
+    /// as many tiles as it can (seven, or every unseen tile), the unknown
+    /// ones not in the bag, as in a game. Off, its unknown tiles count as
+    /// in the bag, as the Go engine reads a CGP.
+    full_racks: bool = false,
 
     /// Tiles player `who` can't see: the bag and the other rack.
     pub fn unseenBy(self: *const Position, who: usize) i32 {
@@ -90,9 +100,19 @@ pub const Position = struct {
 
     /// Tiles in the bag: those in neither rack nor on the board. With the
     /// opponent's rack unknown (empty in the CGP), its tiles count as in
-    /// the bag, as in the Go engine.
+    /// the bag, as in the Go engine, unless its rack is full (full_racks).
     pub fn tilesInBag(self: *const Position) i32 {
-        return self.unseenBy(0) - @as(i32, self.racks[1].num_tiles);
+        const unseen = self.unseenBy(0);
+        const known: i32 = self.racks[1].num_tiles;
+        if (self.full_racks) return unseen - @max(known, @min(unseen, rack_tile_limit));
+        return unseen - known;
+    }
+
+    /// The score of the opponent's rack, for the endgame adjustment: with
+    /// full racks and the bag empty, every unseen tile is on it.
+    fn oppRackScore(self: *const Position) i32 {
+        if (self.full_racks and self.tilesInBag() == 0) return self.unseenRack(0).scoreOn(self.dist);
+        return self.racks[1].scoreOn(self.dist);
     }
 
     /// The equity context for the player to move (player 0).
@@ -104,8 +124,13 @@ pub const Position = struct {
             .board_dim = self.board.dim,
             .board_empty = self.board.tiles_played == 0,
             .tiles_in_bag = self.tilesInBag(),
-            .opp_rack_score = self.racks[1].scoreOn(self.dist),
+            .opp_rack_score = self.oppRackScore(),
         };
+    }
+
+    /// The pre-endgame table's file when not the lexicon's own, else "".
+    pub fn pegFile(self: *const Position) []const u8 {
+        return self.peg_file_buf[0..self.peg_file_len];
     }
 
     pub fn lexiconName(self: *const Position) []const u8 {
@@ -128,6 +153,11 @@ pub const Position = struct {
         /// The lexicon and letter distribution of a CGP that names none.
         default_lexicon: ?[]const u8 = null,
         default_distribution: ?[]const u8 = null,
+        /// A leave file and a pre-endgame table by name, from the
+        /// lexicon's strategy folders (data.Store.namedLeaves,
+        /// namedPreEndgame), in place of the lexicon's own.
+        leave_file: ?[]const u8 = null,
+        peg_file: ?[]const u8 = null,
     };
 
     /// fromCgp, with the extras the best-play search can use.
@@ -149,8 +179,8 @@ pub const Position = struct {
         const dist = try store.distribution(data_path, c.letter_distribution);
         const lex = if (wordsmog) try store.alphaLexicon(data_path, c.lexicon) else try store.lexicon(data_path, c.lexicon);
         const super = layout == &board_mod.super_crossword_game;
-        const leaves = try store.leavesFor(data_path, c.lexicon, super);
-        const peg = try store.preEndgameValues(data_path, c.lexicon);
+        const leaves = if (extras.leave_file) |f| try store.namedLeaves(data_path, c.lexicon, f) else try store.leavesFor(data_path, c.lexicon, super);
+        const peg = if (extras.peg_file) |f| try store.namedPreEndgame(data_path, c.lexicon, f) else try store.preEndgameValues(data_path, c.lexicon);
 
         var p: Position = .{
             .board = .init(layout),
@@ -167,6 +197,11 @@ pub const Position = struct {
             .max_scoreless_turns = c.max_scoreless_turns,
         };
         @memcpy(p.lexicon_name[0..c.lexicon.len], c.lexicon);
+        if (extras.peg_file) |f| {
+            if (f.len > p.peg_file_buf.len) return error.InvalidName;
+            @memcpy(p.peg_file_buf[0..f.len], f);
+            p.peg_file_len = f.len;
+        }
 
         if (c.num_rows != p.board.dim) return error.BadRowCount;
         // Count every tile in play against the distribution.
@@ -422,3 +457,27 @@ test "a play made on the board and taken back" {
     try std.testing.expectEqual(7, back.board.tiles_played);
     try std.testing.expect(!back.board.hasLetter(8, 7));
 }
+
+test "full racks: the opponent's unknown tiles are on its rack, not in the bag" {
+    var store = testdata_pos.store();
+    defer store.deinit();
+    // Five tiles unseen (AAEOX) and the opponent's rack unknown.
+    var p = try testdata_pos.position(&store, "1N4LINT1WHIN/1OCTOPI2H2U2/1DO3BEDUINS2/CINQ1R3G1OK2/2I1RE5I3/1JUPEs5R3/1OMEGA9/AG1AIYEE1B5/F1F1L4E5/T1ORDERERS5/2U1S4T5/2N4ZLOTE3/2T6W5/9A5/7VALVED2 ?AAIMSY/ 312/361 0 lex NWL23;");
+    try std.testing.expectEqual(@as(i32, 5), p.unseenBy(0));
+    try std.testing.expectEqual(@as(i32, 5), p.tilesInBag());
+    try std.testing.expectEqual(@as(i32, 0), p.equityContext().opp_rack_score);
+    p.full_racks = true;
+    try std.testing.expectEqual(@as(i32, 0), p.tilesInBag());
+    // A+A+E+O+X: 1+1+1+1+8.
+    try std.testing.expectEqual(@as(i32, 12), p.equityContext().opp_rack_score);
+}
+
+test "full racks: seven tiles on the opponent's rack, known or not" {
+    var store = testdata_pos.store();
+    defer store.deinit();
+    var p = try testdata_pos.position(&store, "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AEINRST/QZ 0/0 0 lex NWL23;");
+    p.full_racks = true;
+    try std.testing.expectEqual(@as(i32, 100 - 7 - 7), p.tilesInBag());
+}
+
+const testdata_pos = @import("../testing/testdata.zig");

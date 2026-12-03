@@ -625,7 +625,14 @@ type InferenceInput struct {
 // that play; the simulation must already have evaluated it, which is what
 // Simmer.AvoidPruningMoves is for. A non-nil inf adds what a read on the
 // opponent's rack changed, if anything.
-func (a *Analyzer) BuildFacts(sim *montecarlo.Simmer, ss *stats.SimStats,
+// SimResult is a finished simulation as the facts read it: its candidates,
+// best first, and its iterations (montecarlo.Simmer, or the engine's sim).
+type SimResult interface {
+	CandidateStats() []montecarlo.CandidateStats
+	Iterations() int
+}
+
+func (a *Analyzer) BuildFacts(sim SimResult, ss *stats.SimStats,
 	req *ComparisonRequest, inf *InferenceInput) (*PositionFacts, error) {
 	if a.game == nil {
 		return nil, fmt.Errorf("no game set")

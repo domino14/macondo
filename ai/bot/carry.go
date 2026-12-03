@@ -2,10 +2,7 @@ package bot
 
 import (
 	"context"
-	"fmt"
-	"math"
 	"os"
-	"slices"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -44,39 +41,7 @@ func (p *BotTurnPlayer) carryRead() (racks []montecarlo.InferredRack, ok bool) {
 	if !ok {
 		return nil, false
 	}
-	racks, ok = p.inferencer.CarryFrom(prev.rf, power)
-	if ok && os.Getenv("MACONDO_CARRY_DEBUG") != "" {
-		p.logCarry(p.inferencer.Inferences().InferredRacks, racks)
-	}
-	return racks, ok
-}
-
-// logCarry prints, for lab runs where the game holds the opponent's true
-// rack, how many bits the carry moved the true leave's posterior share.
-func (p *BotTurnPlayer) logCarry(before, after []montecarlo.InferredRack) {
-	leave, err := game.ExtractLastOppLeave(p.Game)
-	if err != nil {
-		return
-	}
-	sorted := func(l []tilemapping.MachineLetter) string {
-		c := slices.Clone(l)
-		slices.Sort(c)
-		return tilemapping.MachineWord(c).UserVisible(p.Game.Alphabet())
-	}
-	key := sorted(leave)
-	share := func(rs []montecarlo.InferredRack) float64 {
-		tot, hit := 0.0, 0.0
-		for _, r := range rs {
-			tot += r.Weight
-			if sorted(r.Leave) == key {
-				hit += r.Weight
-			}
-		}
-		return hit / tot
-	}
-	b, a := share(before), share(after)
-	fmt.Fprintf(os.Stderr, "carry bag=%d k=%d true=%s before=%.6g after=%.6g bits=%+.3f\n",
-		p.Game.Bag().TilesRemaining(), len(leave), key, b, a, math.Log2(a/b))
+	return p.inferencer.CarryFrom(prev.rf, power)
 }
 
 // A cachedRead is the bot's read of one opponent play, kept for the next
@@ -146,9 +111,6 @@ func (p *BotTurnPlayer) previousRead() (*cachedRead, bool) {
 		return nil, false
 	}
 	carryCacheMisses.Add(1)
-	if os.Getenv("MACONDO_CARRY_DEBUG") != "" {
-		fmt.Fprintf(os.Stderr, "carry-rebuild turn=%d\n", turn)
-	}
 	myRack, err := tilemapping.ToMachineLetters(evts[turn].Rack, p.Game.Alphabet())
 	if err != nil {
 		return nil, false

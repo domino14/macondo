@@ -5,7 +5,6 @@ import (
 
 	"github.com/matryer/is"
 
-	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
 func TestExtractFields(t *testing.T) {
@@ -63,11 +62,16 @@ func TestExtractFields(t *testing.T) {
 	}
 }
 
-func TestApplyPlayerOverrides(t *testing.T) {
+// Command-line arguments reach the command as given: JSON settings and
+// -set values with spaces and quotes in them.
+func TestCommandLine(t *testing.T) {
 	is := is.New(t)
-	p := &pb.AutoplayPlayerConfig{}
-	applyPlayerOverrides(p, CmdOptions{"leavefile1": {"a.klv2"}, "pegfile1": {"a.json"}, "stochastic1": {"true"}}, "1")
-	is.Equal(p.LeaveFile, "a.klv2")
-	is.Equal(p.PegFile, "a.json")
-	is.True(p.StochasticStaticEval)
+	line := CommandLine([]string{"autoplay", `{"numGames": 5, "description": "a b"}`,
+		"-set", "player1.engine=auto sim 1 depth 3", "-set", `description="it's"`})
+	cmd, err := extractFields(line)
+	is.NoErr(err)
+	is.Equal(cmd.cmd, "autoplay")
+	is.Equal(cmd.args, []string{`{"numGames": 5, "description": "a b"}`})
+	is.Equal(cmd.options["set"], []string{"player1.engine=auto sim 1 depth 3", `description="it's"`})
+	is.Equal(CommandLine([]string{"gen", "15"}), "gen 15")
 }

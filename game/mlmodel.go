@@ -44,15 +44,25 @@ var mlModelNames sync.Map // mlModelKey -> string
 // base name: <base>-<suffix> if it exists, else the base for English, else
 // an error.
 func ResolveMLModel(cfg *config.Config, base, lexicon string, ld *tilemapping.LetterDistribution) (string, error) {
+	server := ""
+	if cfg.GetBool(config.ConfigTritonUseTriton) {
+		server = cfg.GetString(config.ConfigTritonURL)
+	}
+	return ResolveMLModelOn(cfg, base, lexicon, ld, server)
+}
+
+// ResolveMLModelOn is ResolveMLModel with the models on a Triton server
+// (its gRPC address or http:// URL), or on disk for "".
+func ResolveMLModelOn(cfg *config.Config, base, lexicon string, ld *tilemapping.LetterDistribution, server string) (string, error) {
 	suffix := MLModelSuffix(lexicon, ld)
 	if suffix == "" || strings.HasSuffix(base, "-"+suffix) {
 		return base, nil
 	}
-	useTriton := cfg.GetBool(config.ConfigTritonUseTriton)
+	useTriton := server != ""
 	ver := mlModelVersion(cfg)
 	key := mlModelKey{base, lexicon, ld.Name, ver, "onnx"}
 	if useTriton {
-		key.server = cfg.GetString(config.ConfigTritonURL)
+		key.server = server
 	}
 	if name, ok := mlModelNames.Load(key); ok {
 		return name.(string), nil

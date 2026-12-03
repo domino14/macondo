@@ -131,13 +131,28 @@ func (g *Game) placementNotation(evt *pb.GameEvent) string {
 	return sb.String()
 }
 
+// RefereeCGP is the position as the referee of a game sees it: both racks as
+// they are, and the opponent's move that led to it (lm), for an engine that
+// plays one side's turn as its own autoplay would.
+func (g *Game) RefereeCGP() string {
+	cgp := g.ToCGP(false)
+	if lm := g.lastMoveCGP(); lm != "" {
+		cgp += " lm " + lm + ";"
+	}
+	return cgp
+}
+
 // lastMoveCGP is the opponent's move that led to the position, in CGP's lm
 // notation with its score (the move's alone, without a challenge bonus), as
 // the player on turn saw it: an exchange by its number of tiles. Empty if the
 // opponent has made no move, or the last event isn't theirs.
 func (g *Game) lastMoveCGP() string {
-	if g.history == nil || g.turnnum == 0 {
+	if g.history == nil {
 		return ""
+	}
+	if g.turnnum == 0 {
+		// A game loaded from a CGP: the move its lm opcode says led there.
+		return cgpOpcode(g.history.StartingCgp, "lm")
 	}
 	opp := uint32(otherPlayer(g.onturn))
 	evts := g.history.Events[:g.turnnum]
@@ -174,6 +189,77 @@ func (g *Game) lastMoveCGP() string {
 		return "ex." + strconv.Itoa(n) + " 0"
 	case pb.GameEvent_PASS, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS:
 		return "pass 0"
+	}
+	return ""
+}
+
+// EarlierReadCGP is the position for a two-turn read's earlier read (SIU's
+// `position ... earlier <cgp>`): the position right after the opponent's
+// play before their last, as ToCGP(true) writes it, that play its last
+// move. That play is their latest tile play or exchange before their last
+// move, their moves between them only passes and phonies taken back (a
+// two-turn read holds a read over those). "" when there is none.
+func (g *Game) EarlierReadCGP() (string, error) {
+	if g.history == nil || g.turnnum == 0 {
+		return "", nil
+	}
+	opp := uint32(otherPlayer(g.onturn))
+	evts := g.history.Events[:g.turnnum]
+	// The opponent's turns in order: where each ends (after its phony's
+	// return and any challenge bonus), and whether it can be read.
+	type turn struct {
+		end      int
+		readable bool
+	}
+	var theirs []turn
+	for i := 0; i < len(evts); i++ {
+		e := evts[i]
+		t := turn{end: i + 1}
+		switch e.Type {
+		case pb.GameEvent_TILE_PLACEMENT_MOVE:
+			t.readable = true
+			if t.end < len(evts) && evts[t.end].Type == pb.GameEvent_PHONY_TILES_RETURNED {
+				t.readable = false
+				t.end++
+			}
+			for t.end < len(evts) && evts[t.end].Type == pb.GameEvent_CHALLENGE_BONUS {
+				t.end++
+			}
+		case pb.GameEvent_EXCHANGE:
+			t.readable = true
+		case pb.GameEvent_PASS, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS:
+		default:
+			continue
+		}
+		if e.PlayerIndex == opp {
+			theirs = append(theirs, t)
+		}
+		i = t.end - 1
+	}
+	for j := len(theirs) - 2; j >= 0; j-- {
+		if !theirs[j].readable {
+			continue
+		}
+		c := g.CopyWithHistory()
+		if err := c.PlayToTurn(theirs[j].end); err != nil {
+			return "", err
+		}
+		return c.ToCGP(true), nil
+	}
+	return "", nil
+}
+
+// cgpOpcode is the value of a CGP's opcode (`lm 8D.QI 22;` -> "8D.QI 22"),
+// "" if it has none.
+func cgpOpcode(cgp, name string) string {
+	fields := strings.SplitN(strings.TrimSpace(cgp), " ", 5)
+	if len(fields) < 5 {
+		return ""
+	}
+	for _, op := range strings.Split(fields[4], ";") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(op), name+" "); ok {
+			return strings.TrimSpace(v)
+		}
 	}
 	return ""
 }

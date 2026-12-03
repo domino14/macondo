@@ -36,6 +36,13 @@ jobs:
         with:
           go-version: ">=1.22"
 
+      # `make` builds the engine too: exactly the version pinned in
+      # zigcore/build.zig.zon.
+      - name: Setup Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
       # Fetched into their own directory so the cache holds exactly the
       # published files and nothing else. On a cache hit the fetch only
       # replaces files that have since been republished, and the key covers
@@ -62,7 +69,7 @@ jobs:
         run: go run ./cmd/make_wmp -kwg /opt/data/lexica/gaddag/CSW21.kwg -lex CSW21 -out /opt/data/lexica/CSW21.wmp
 
       - name: Run tests
-        run: go test -timeout 30m $(go list ./... | grep -v wasm)
+        run: go test -timeout 30m ./...
 
       - name: Discord notification
         env:

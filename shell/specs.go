@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/domino14/macondo/config"
 )
 
 // OptType is the value shape of an Option.
@@ -28,6 +30,94 @@ type Option struct {
 	// Deprecated, if non-empty, marks this option as removed. validateSpecOptions
 	// returns an error containing this string as the suggested replacement.
 	Deprecated string
+	// Engine is the parameter of the engine's `go` line the option
+	// becomes (engineArgs), followed by its value; empty for an option of
+	// the shell's own.
+	Engine string
+	// EngineValue, if set, writes a value as the engine takes it: "" leaves
+	// the parameter out, engineFlag writes it alone.
+	EngineValue func(sc *ShellController, v string) (string, error)
+}
+
+// engineFlag is what an EngineValue returns for a parameter written alone.
+const engineFlag = "\x00flag"
+
+// engineArgs is the part of the engine's `go` line that options give: each
+// option with an Engine parameter, in the spec's order, with its value (an
+// option given several times, each time). The engine checks the values.
+func engineArgs(sc *ShellController, spec *CommandSpec, options CmdOptions) (string, error) {
+	var b strings.Builder
+	for i := range spec.Options {
+		o := &spec.Options[i]
+		vals, ok := options[o.Name]
+		if !ok || o.Engine == "" {
+			continue
+		}
+		for _, v := range vals {
+			if o.EngineValue != nil {
+				var err error
+				if v, err = o.EngineValue(sc, v); err != nil {
+					return "", fmt.Errorf("-%s: %w", o.Name, err)
+				}
+			}
+			switch v {
+			case "":
+			case engineFlag:
+				b.WriteString(" " + o.Engine)
+			default:
+				b.WriteString(" " + o.Engine + " " + v)
+			}
+		}
+	}
+	return b.String(), nil
+}
+
+// The usual value conversions.
+
+// engineBool01 writes true and false as 1 and 0.
+func engineBool01(_ *ShellController, v string) (string, error) {
+	if strings.EqualFold(v, "true") {
+		return "1", nil
+	}
+	return "0", nil
+}
+
+// engineBoolFlag writes the parameter alone when true, nothing when false.
+func engineBoolFlag(_ *ShellController, v string) (string, error) {
+	if strings.EqualFold(v, "true") {
+		return engineFlag, nil
+	}
+	return "", nil
+}
+
+// engineSecondsToMs writes seconds as milliseconds (0: no limit).
+func engineSecondsToMs(_ *ShellController, v string) (string, error) {
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil || f < 0 {
+		return "", fmt.Errorf("bad time %q", v)
+	}
+	if f == 0 {
+		return "", nil
+	}
+	return strconv.FormatInt(int64(f*1000), 10), nil
+}
+
+// engineStop writes a stopping condition as SIU's stopcondition: 999 is
+// 99.9.
+func engineStop(_ *ShellController, v string) (string, error) {
+	if v == "999" {
+		return "99.9", nil
+	}
+	return v, nil
+}
+
+// engineMove writes a move typed in the shell's notation in SIU's.
+func engineMove(sc *ShellController, v string) (string, error) {
+	m, err := sc.game.ParseMove(sc.game.PlayerOnTurn(), sc.options.lowercaseMoves, strings.Fields(v), false)
+	if err != nil {
+		return "", err
+	}
+	return sc.siuMove(m), nil
 }
 
 // CommandSpec declares the shape of one shell command. Registering a spec
@@ -104,95 +194,110 @@ func init() {
 		Name:  "peg",
 		Verbs: []string{"stop", "output"},
 		Options: []Option{
-			{Name: "endgameplies", Type: OptInt, Default: 3,
+			{Name: "endgameplies", Type: OptInt, Default: 3, Engine: "depth",
 				Help: "how many plies to search in each endgame"},
-			{Name: "maxtime", Type: OptInt, Default: 0,
+			{Name: "maxtime", Type: OptInt, Default: 0, Engine: "movetime", EngineValue: engineSecondsToMs,
 				Help: "max solve time in seconds; 0 = unlimited"},
-			{Name: "threads", Type: OptInt, Default: 0,
-				Help: "thread count; 0 = all cores"},
-			{Name: "maxsolutions", Type: OptInt, Default: 3,
-				Help: "max number of solutions to return"},
-			{Name: "max-tiles-left", Type: OptInt, Default: 1,
+			{Name: "threads", Type: OptInt, Default: 0, Engine: "threads",
+				Help: "thread count; default all cores"},
+			{Name: "maxsolutions", Type: OptInt, Default: 30,
+				Help: "max number of plays to show"},
+			{Name: "max-tiles-left", Type: OptInt, Default: 1, Engine: "maxtilesleft",
 				Help: "only analyze plays that leave at most N tiles in the bag (-1 = all)"},
-			{Name: "max-nested-depth", Type: OptInt, Default: 1,
+			{Name: "max-nested-depth", Type: OptInt, Default: 1, Engine: "nested",
 				Help: "cap on nested sub-PEG depth (-1 = unlimited)"},
 			{Name: "opprack", Type: OptString,
 				Help: "known partial opponent rack"},
-			{Name: "only-solve", Type: OptStringArray,
+			{Name: "only-solve", Type: OptStringArray, Engine: "only", EngineValue: engineMove,
 				Help: "only solve these specific plays (repeatable)"},
-			{Name: "avoid-prune", Type: OptStringArray,
-				Help: "never prune these plays under early-cutoff"},
-			{Name: "skip-loss", Type: OptBool, Values: boolValues,
+			{Name: "avoid-prune", Type: OptStringArray, Engine: "avoid", EngineValue: engineMove,
+				Help: "never prune these plays under early-cutoff (repeatable)"},
+			{Name: "skip-loss", Type: OptBool, Values: boolValues, Engine: "skiploss", EngineValue: engineBoolFlag,
 				Help: "skip each play as soon as a losing outcome is found"},
-			{Name: "early-cutoff", Type: OptBool, Values: boolValues,
+			{Name: "early-cutoff", Type: OptBool, Values: boolValues, Engine: "cutoff", EngineValue: engineBoolFlag,
 				Help: "prune plays known to be worse than the best found"},
-			{Name: "skip-tiebreaker", Type: OptBool, Values: boolValues,
+			{Name: "skip-tiebreaker", Type: OptBool, Values: boolValues, Engine: "notiebreak", EngineValue: engineBoolFlag,
 				Help: "skip spread-based tiebreaker among equal-win plays"},
-			{Name: "disable-id", Type: OptBool, Values: boolValues,
+			{Name: "disable-id", Type: OptBool, Values: boolValues, Engine: "noid", EngineValue: engineBoolFlag,
 				Help: "disable iterative deepening"},
-			{Name: "skip-deep-pass", Type: OptBool, Default: false, Values: boolValues,
-				Help: "inside nested sub-PEGs, pass only right after a pass"},
-			{Name: "log", Type: OptBool, Values: boolValues,
-				Help: "write per-thread solve logs"},
-			{Name: "eventuality", Type: OptString,
-				Help: "draw-order tile sequence (e.g. \"GRL\") to restrict the solve to and print a structured verdict explanation; see `help peg`"},
+			{Name: "eventuality", Type: OptString, Engine: "eventuality", EngineValue: func(_ *ShellController, v string) (string, error) { return strings.ToUpper(v), nil },
+				Help: "draw-order tile sequence (e.g. \"GRL\") to explain for the play named with -only-solve; see `help peg`"},
 			{Name: "trace-file", Type: OptString,
-				Help: "trace file path used with -eventuality (default: peg-trace.txt)"},
-			{Name: "skip-non-emptying", Deprecated: "-max-tiles-left 0"},
+				Help: "file the -eventuality explanation is written to (default: peg-trace.txt)"},
 		},
 	})
 
 	registerSpec(&CommandSpec{
 		Name:  "endgame",
-		Verbs: []string{"stop", "metrics", "output"},
+		Verbs: []string{"stop", "output"},
 		Options: []Option{
-			{Name: "plies", Type: OptInt, Default: 4},
-			{Name: "maxtime", Type: OptFloat, Default: 0.0},
-			{Name: "threads", Type: OptInt, Default: 0},
-			{Name: "multiple-vars", Type: OptInt, Default: 1},
-			{Name: "parallel-algo", Type: OptString},
-			{Name: "disable-id", Type: OptBool, Values: boolValues},
-			{Name: "disable-tt", Type: OptBool, Values: boolValues},
-			{Name: "first-win-optim", Type: OptBool, Values: boolValues},
-			{Name: "prevent-slowroll", Type: OptBool, Values: boolValues},
-			{Name: "disable-negascout", Type: OptBool, Values: boolValues},
-			{Name: "null-window", Type: OptBool, Values: boolValues},
-			{Name: "heuristics", Type: OptBool, Default: true, Values: boolValues},
-			{Name: "log", Type: OptBool, Values: boolValues},
-			{Name: "also-solve-var", Type: OptString},
-			{Name: "quick", Type: OptBool, Values: boolValues},
+			{Name: "plies", Type: OptInt, Default: 4, Engine: "depth",
+				Help: "plies to search"},
+			{Name: "maxtime", Type: OptFloat, Default: 0.0, Engine: "movetime", EngineValue: engineSecondsToMs,
+				Help: "max solve time in seconds; 0 = unlimited"},
+			{Name: "threads", Type: OptInt, Default: 0, Engine: "threads",
+				Help: "thread count; default all cores"},
+			{Name: "multiple-vars", Type: OptInt, Default: 1, Engine: "top",
+				Help: "the best n moves, each from a search of its own"},
+			{Name: "parallel-algo", Type: OptString, Values: []string{"auto", "pvsplit", "abdada"}, Engine: "abdada", EngineValue: func(_ *ShellController, v string) (string, error) {
+				switch v {
+				case "", "auto", "pvsplit":
+					return "", nil
+				case "abdada":
+					return engineFlag, nil
+				}
+				return "", fmt.Errorf("unknown algorithm %q: auto, pvsplit or abdada", v)
+			}, Help: "how threads share the search: pvsplit (auto, the default) or abdada"},
+			{Name: "disable-id", Type: OptBool, Values: boolValues, Engine: "noid", EngineValue: engineBoolFlag,
+				Help: "no iterative deepening"},
+			{Name: "first-win-optim", Type: OptBool, Values: boolValues, Engine: "firstwin", EngineValue: engineBoolFlag,
+				Help: "look only for a win, not the best spread"},
+			{Name: "heuristics", Type: OptBool, Default: true, Values: boolValues, Engine: "noheur", EngineValue: func(_ *ShellController, v string) (string, error) {
+				if strings.EqualFold(v, "false") {
+					return engineFlag, nil
+				}
+				return "", nil
+			}, Help: "estimate past the search's depth with a greedy playout (default true)"},
+			{Name: "also-solve-var", Type: OptString, Engine: "also", EngineValue: engineMove,
+				Help: "also value this move, from a search of it alone"},
+			{Name: "quick", Type: OptBool, Values: boolValues,
+				Help: "the bots' quick endgame: 2 plies, no iterative deepening, a win sought"},
 		},
 	})
 
 	registerSpec(&CommandSpec{
 		Name:  "sim",
-		Verbs: []string{"stop", "continue", "show", "details", "log", "trim", "heatmap", "playstats", "tilestats"},
+		Verbs: []string{"stop", "show", "details", "winner", "output", "log", "trim", "heatmap", "playstats", "tilestats"},
 		Options: []Option{
-			{Name: "plies", Type: OptInt},
-			{Name: "threads", Type: OptInt},
-			{Name: "stop", Type: OptInt, Values: stopValues},
-			{Name: "opprack", Type: OptString},
-			{Name: "useinferences", Type: OptString,
-				Values: []string{"weightedrandomtiles", "weightedrandomracks"}},
-			{Name: "collect-heatmap", Type: OptBool, Values: boolValues},
-			{Name: "endgame-leaves", Type: OptBool, Values: boolValues},
-			{Name: "stoprule", Type: OptString, Values: []string{"classic", "bai", "paired"},
-				Help: "with -stop, how the sim chooses what to roll out and when to stop"},
-			{Name: "maxtime", Type: OptFloat,
+			{Name: "plies", Type: OptInt, Engine: "depth",
+				Help: "plies each rollout plays after the candidate (default 2)"},
+			{Name: "threads", Type: OptInt, Engine: "threads",
+				Help: "threads (default all cores)"},
+			{Name: "stop", Type: OptInt, Values: stopValues, Engine: "stopcondition", EngineValue: engineStop,
+				Help: "stop once the best play is told apart at this confidence: 90, 95, 98, 99 or 999 (99.9%); without it the sim runs until `sim stop`"},
+			{Name: "opprack", Type: OptString,
+				Help: "tiles known to be on the opponent's rack"},
+			{Name: "useinferences", Type: OptString, Values: []string{"weightedrandomracks"},
+				Engine: "useinference", EngineValue: func(*ShellController, string) (string, error) { return engineFlag, nil },
+				Help: "read the opponent's leave from their last play first, and deal their racks from the read"},
+			{Name: "endgame-leaves", Type: OptBool, Values: boolValues, Engine: "leaves", EngineValue: engineBool01,
+				Help: "with two tiles or fewer in the bag, search the endgames rollouts reach (default true)"},
+			{Name: "stoprule", Type: OptString, Values: []string{"bai"},
+				Help: "with -stop, how the sim stops: bai, best-arm identification (the only rule)"},
+			{Name: "maxtime", Type: OptFloat, Engine: "movetime", EngineValue: engineSecondsToMs,
 				Help: "stop the sim after this many seconds (0, the default, is no limit)"},
-			{Name: "stopcap", Type: OptInt,
-				Help: "with -stoprule bai or paired, the most rollouts to make, as an average per play (default 1500)"},
-			{Name: "playcap", Type: OptInt,
-				Help: "with -stoprule bai, stop once the leading play has this many rollouts (default 0, no such stop)"},
-			{Name: "bagcycle", Type: OptBool, Values: boolValues,
-				Help: "with -stoprule bai, deal the opponent every unseen tile in turn within a sample (default true)"},
-			{Name: "fixedsimiters", Type: OptInt},
-			{Name: "fixedsimplies", Type: OptInt},
-			{Name: "fixedsimcount", Type: OptInt},
-			{Name: "autostopcheckinterval", Type: OptInt},
-			{Name: "stop-ppscaling", Type: OptInt},
-			{Name: "stop-itercutoff", Type: OptInt},
-			{Name: "avoid-prune", Type: OptStringArray},
+			{Name: "stopcap", Type: OptInt, Engine: "cap",
+				Help: "with -stop, the most rollouts to make, as an average per play (default 1500)"},
+			{Name: "playcap", Type: OptInt, Engine: "bestcap",
+				Help: "with -stop, stop once the leading play has this many rollouts (default 0, no such stop)"},
+			{Name: "bagcycle", Type: OptBool, Values: boolValues, Engine: "cycle", EngineValue: engineBool01,
+				Help: "with -stop, deal the opponent every unseen tile in turn within a sample (default true)"},
+			{Name: "avoid-prune", Type: OptStringArray, Engine: "also", EngineValue: engineMove,
+				Help: "a play to report whatever its rank (repeatable)"},
+			{Name: "carry", Type: OptFloat, Engine: "carry",
+				Help: "a two-turn read: weigh the read by the read of the opponent's play before, its likelihood to this power (1: at its word; default 0, none); after their pass or withdrawn phony, that read held over"},
+			{Name: "carrybag", Type: OptInt, Engine: "carrybag",
+				Help: "with -carry, only with at least this many tiles in the bag (default 0)"},
 		},
 	})
 
@@ -200,16 +305,22 @@ func init() {
 		Name:  "infer",
 		Verbs: []string{"log", "details", "output", "leave", "ranks"},
 		Options: []Option{
-			{Name: "threads", Type: OptInt},
-			{Name: "time", Type: OptInt},
-			{Name: "tau", Type: OptFloat,
-				Help: "pin the inference softmax temperature for the whole game (default 0.05)"},
-
-			{Name: "inferenceiters", Type: OptInt},
-			{Name: "maxleaves", Type: OptInt},
-			{Name: "budget", Type: OptInt,
-				Help: "leaves to measure, instead of a time limit; matches autoplay's -inferencebudget"},
-			{Name: "rounds", Type: OptInt},
+			{Name: "threads", Type: OptInt, Engine: "threads",
+				Help: "threads (default all cores)"},
+			{Name: "time", Type: OptInt, Engine: "movetime", EngineValue: engineSecondsToMs,
+				Help: "stop the read after this many seconds, with what it measured"},
+			{Name: "tau", Type: OptFloat, Engine: "tau",
+				Help: "pin the softmax temperature (default: by the tiles in the bag)"},
+			{Name: "inferenceiters", Type: OptInt, Engine: "iterations",
+				Help: "iterations of each mini-sim (default 200)"},
+			{Name: "budget", Type: OptInt, Engine: "budget",
+				Help: "mini-sims to run (default 1000, as the elite bot's read)"},
+			{Name: "rounds", Type: OptInt, Engine: "rounds",
+				Help: "refinement rounds drawn from the posterior (default 6)"},
+			{Name: "carry", Type: OptFloat, Engine: "carry",
+				Help: "a two-turn read: weigh the read by the read of the opponent's play before, its likelihood to this power (1: at its word; default 0, none); after their pass or withdrawn phony, that read held over"},
+			{Name: "carrybag", Type: OptInt, Engine: "carrybag",
+				Help: "with -carry, only with at least this many tiles in the bag (default 0)"},
 		},
 	})
 
@@ -295,85 +406,10 @@ func init() {
 	registerSpec(&CommandSpec{
 		Name: "autoplay",
 		Options: []Option{
-			{Name: "botcode1", Type: OptString, Values: botCodes},
-			{Name: "botcode2", Type: OptString, Values: botCodes},
-			{Name: "threads", Type: OptInt},
-			{Name: "logfile", Type: OptString},
-			{Name: "lexicon", Type: OptString},
-			{Name: "letterdistribution", Type: OptString},
-			{Name: "leavefile1", Type: OptString},
-			{Name: "leavefile2", Type: OptString},
-			{Name: "pegfile1", Type: OptString},
-			{Name: "pegfile2", Type: OptString},
-			{Name: "minsimplies1", Type: OptInt},
-			{Name: "minsimplies2", Type: OptInt},
-			{Name: "fixedsimplies1", Type: OptInt, Help: "player 1: every sim exactly this many plies, late game included"},
-			{Name: "fixedsimplies2", Type: OptInt, Help: "player 2: every sim exactly this many plies, late game included"},
-			{Name: "simplays1", Type: OptInt, Help: "player 1: sim the top N plays by static equity (default 100)"},
-			{Name: "simplays2", Type: OptInt, Help: "player 2: sim the top N plays by static equity (default 100)"},
-			{Name: "simrule1", Type: OptString, Values: []string{"classic", "bai", "paired"}, Help: "player 1: the sims' stopping rule (default bai)"},
-			{Name: "simrule2", Type: OptString, Values: []string{"classic", "bai", "paired"}, Help: "player 2: the sims' stopping rule (default bai)"},
-			{Name: "simcap1", Type: OptInt, Help: "player 1: a bai or paired sim's budget, in rollouts per play (default 1000)"},
-			{Name: "simcap2", Type: OptInt, Help: "player 2: a bai or paired sim's budget, in rollouts per play (default 1000)"},
-			{Name: "simplaycap1", Type: OptInt, Help: "player 1: stop a bai sim once its leading play has this many rollouts (default 10000; negative for no such stop)"},
-			{Name: "simplaycap2", Type: OptInt, Help: "player 2: stop a bai sim once its leading play has this many rollouts (default 10000; negative for no such stop)"},
-			{Name: "tritonmodel1", Type: OptString, Help: "player 1's ML bot queries this Triton model (version 1)"},
-			{Name: "tritonmodel2", Type: OptString, Help: "player 2's ML bot queries this Triton model (version 1)"},
-			{Name: "numgames", Type: OptInt},
-			{Name: "stochastic1", Type: OptBool, Values: boolValues},
-			{Name: "stochastic2", Type: OptBool, Values: boolValues},
-			{Name: "block", Type: OptBool, Values: boolValues},
-			{Name: "genseeds", Type: OptBool, Values: boolValues},
-			{Name: "deterministic", Type: OptBool, Values: boolValues},
-			{Name: "seedfile", Type: OptString},
-			{Name: "gamepairs", Type: OptBool, Values: boolValues,
-				Help: "play each seed twice with the bots swapping seats; numgames counts pairs"},
-			{Name: "seed", Type: OptInt, Help: "master seed for the run; replays the same games"},
-			{Name: "experimentid", Type: OptString, Help: "ID used for the output file names"},
-			{Name: "outputdir", Type: OptString, Help: "directory for the output files"},
-			{Name: "simthreads1", Type: OptInt, Help: "threads for player 1's sim; must be 1 for game pairs"},
-			{Name: "simthreads2", Type: OptInt, Help: "threads for player 2's sim; must be 1 for game pairs"},
-			{Name: "tau1", Type: OptFloat,
-				Help: "player 1: pin the inference softmax temperature for the whole game (default: by phase, rising as the bag empties)"},
-			{Name: "tau2", Type: OptFloat,
-				Help: "player 2: pin the inference softmax temperature for the whole game (default: by phase, rising as the bag empties)"},
-			{Name: "quickendgame", Type: OptInt,
-				Help: "both players: play close endgames with a quick N-ply result-only search, (-1,1) window (0 = off); applies to every bot without an endgame solver, the _NO_EG sim bots included"},
-			{Name: "quickendgamemargin", Type: OptInt,
-				Help: "with -quickendgame: only when |spread| <= this (0 = always); default 60"},
-			{Name: "quickendgamecap", Type: OptInt,
-				Help: "with -quickendgame: per-move cap in ms; default 250"},
-			{Name: "quickendgamenoprune", Type: OptBool, Values: boolValues,
-				Help: "with -quickendgame: no pruned word graph per solve (faster for 2-ply solves; pruning helps deeper ones)"},
-			{Name: "openingplies", Type: OptFloat,
-				Help: "both players: sample each game's first K plies, K ~ round(Exp(this mean)), instead of playing them (0 = off); the turn log gains an openingplies column"},
-			{Name: "openingtemp", Type: OptFloat,
-				Help: "with -openingplies: softmax temperature over static equity, in points; default 3"},
-			{Name: "openingtopn", Type: OptInt,
-				Help: "with -openingplies: plays the softmax draws from; default 50"},
-			{Name: "openinguniform", Type: OptFloat,
-				Help: "with -openingplies: probability a sampled ply is uniform over every legal play and exchange; default 0"},
-			{Name: "inferencetime1", Type: OptInt},
-			{Name: "inferencetime2", Type: OptInt},
-			{Name: "inferenceiters1", Type: OptInt},
-			{Name: "inferenceiters2", Type: OptInt},
-			{Name: "maxleaves1", Type: OptInt},
-			{Name: "maxleaves2", Type: OptInt},
-			{Name: "inferencebudget1", Type: OptInt,
-				Help: "leaves measured per inference; replaces the time cap (0 = use time)"},
-			{Name: "inferencebudget2", Type: OptInt,
-				Help: "leaves measured per inference; replaces the time cap (0 = use time)"},
-			{Name: "oracle1", Type: OptBool, Values: boolValues},
-			{Name: "oracle2", Type: OptBool, Values: boolValues},
-			{Name: "extbinary1", Type: OptString},
-			{Name: "extbinary2", Type: OptString},
-			{Name: "extargs1", Type: OptString},
-			{Name: "extargs2", Type: OptString},
-			{Name: "egthreads1", Type: OptInt},
-			{Name: "egthreads2", Type: OptInt},
-			{Name: "pegthreads1", Type: OptInt},
-			{Name: "pegthreads2", Type: OptInt},
+			{Name: "set", Type: OptString,
+				Help: "override one key of the JSON settings: -set <path>=<value>, e.g. -set player1.botCode=HASTY_BOT; may be given more than once"},
 		},
+		Verbs: []string{"stop"},
 	})
 
 	registerSpec(&CommandSpec{
@@ -400,16 +436,8 @@ func init() {
 		Verbs: []string{"open", "next", "prev", "goto", "keep", "unkeep", "kept", "answer", "info", "list"},
 	})
 
-	// speedtest accepts sim-style options.
-	registerSpec(&CommandSpec{
-		Name: "speedtest",
-		Options: []Option{
-			{Name: "plies", Type: OptInt},
-			{Name: "threads", Type: OptInt},
-			{Name: "stop", Type: OptInt, Values: stopValues},
-			{Name: "opprack", Type: OptString},
-		},
-	})
+	// speedtest: a fixed sim, no options.
+	registerSpec(&CommandSpec{Name: "speedtest"})
 
 	// explain accepts sim-style options (plies/stop passed through to simmer).
 	registerSpec(&CommandSpec{
@@ -442,16 +470,13 @@ func init() {
 		Name: "set",
 		ArgsFunc: func(_ *ShellController) []string {
 			return []string{"lexicon", "challenge", "board", "variant", "lower",
-				"ttable-mem-fraction"}
+				"endgame-hash"}
 		},
 	})
 	registerSpec(&CommandSpec{
 		Name: "setconfig",
 		ArgsFunc: func(_ *ShellController) []string {
-			return []string{
-				"data-path", "default-lexicon", "default-letter-distribution",
-				"triton-use-triton", "triton-url", "triton-model-name", "triton-model-version",
-			}
+			return config.Keys
 		},
 	})
 	registerSpec(&CommandSpec{
@@ -463,7 +488,7 @@ func init() {
 	registerSpec(&CommandSpec{
 		Name: "mode",
 		ArgsFunc: func(_ *ShellController) []string {
-			return []string{"standard", "endgamedebug"}
+			return []string{"standard"}
 		},
 	})
 	varIDsFunc := func(sc *ShellController) []string {
@@ -487,15 +512,37 @@ func init() {
 		}
 		return ids
 	}
+	// One command under three names.
+	for _, name := range []string{"var", "variation", "variations"} {
+		registerSpec(&CommandSpec{
+			Name:     name,
+			Verbs:    []string{"list", "main", "info", "delete", "promote"},
+			ArgsFunc: varIDsFunc,
+		})
+	}
+
 	registerSpec(&CommandSpec{
-		Name:     "var",
-		Verbs:    []string{"list", "main", "info", "delete", "promote"},
-		ArgsFunc: varIDsFunc,
+		Name: "analyze-turn",
+		Options: []Option{
+			{Name: "turn", Type: OptInt,
+				Help: "the turn to analyze, as `turn` numbers them (default the current one)"},
+		},
 	})
 	registerSpec(&CommandSpec{
-		Name:     "variation",
-		Verbs:    []string{"list", "main", "info", "delete", "promote"},
-		ArgsFunc: varIDsFunc,
+		Name:  "volunteer",
+		Verbs: []string{"stop"},
+		Options: []Option{
+			{Name: "threads", Type: OptInt,
+				Help: "threads each analysis searches on (default all cores)"},
+		},
+	})
+
+	registerSpec(&CommandSpec{
+		Name: "mleval",
+		Options: []Option{
+			{Name: "oppbingo", Type: OptInt,
+				Help: "the opponent's turns since their last bingo, when the game's record doesn't show it"},
+		},
 	})
 
 	// Leaf commands — no options, no special args. Registered for
@@ -504,8 +551,8 @@ func init() {
 		"exit", "help", "new", "load", "unload", "last", "n", "p", "s",
 		"name", "note", "turn", "rack", "add", "challenge", "aiplay",
 		"hastyplay", "selftest", "list", "export", "script",
-		"analyze-turn", "volunteer", "gid", "leave", "cgp", "check",
-		"update", "gamestate", "mleval", "winpct", "build-wmp",
+		"gid", "leave", "cgp", "check",
+		"update", "gamestate", "winpct",
 	} {
 		registerSpec(&CommandSpec{Name: name})
 	}

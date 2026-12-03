@@ -62,8 +62,15 @@ pub const Table = struct {
     /// `bytes` (at least 2^24), and clears it.
     pub fn reset(self: *Table, gpa: std.mem.Allocator, bytes: u64) std.mem.Allocator.Error!void {
         const want = @max(bytes / @sizeOf(Slot), 1);
-        const power = @max(std.math.log2_int(u64, want), min_size_power);
-        const n = @as(usize, 1) << @intCast(power);
+        return self.resetPower(gpa, @max(std.math.log2_int(u64, want), min_size_power));
+    }
+
+    /// Sizes the table to 2^`power` entries, and clears it. Below 2^24
+    /// (short searches, where clearing 2^24 entries would cost more than
+    /// the search) the hash bits between the index's and the stored ones
+    /// go unchecked: a collision in 2^40.
+    pub fn resetPower(self: *Table, gpa: std.mem.Allocator, power: u6) std.mem.Allocator.Error!void {
+        const n = @as(usize, 1) << power;
         if (self.slots.len != n) {
             gpa.free(self.slots);
             self.slots = &.{};
@@ -91,10 +98,12 @@ pub const Table = struct {
         return zval & ~(@as(u64, pure_bit) << 24) & ~@as(u64, bucket_size - 1);
     }
 
-    inline fn fullHash(e: Entry, base: u64) u64 {
+    /// The position's hash as the entry stores it, its low three bytes
+    /// (the bucket's, in a table of 2^24 entries or more) from `zval`.
+    inline fn fullHash(e: Entry, zval: u64) u64 {
         const top4 = e.word1 >> 32;
         const fifth = @as(u8, @truncate(e.word1 >> 8)) & ~pure_bit;
-        return (top4 << 32) + (@as(u64, fifth) << 24) + (base & bottom3_byte_mask);
+        return (top4 << 32) + (@as(u64, fifth) << 24) + (zval & bottom3_byte_mask & ~@as(u64, bucket_size - 1));
     }
 
     pub fn prefetch(self: *const Table, zval: u64) void {
@@ -109,7 +118,7 @@ pub const Table = struct {
         for (0..bucket_size) |i| {
             const e = self.load(base + i) orelse continue;
             if (!e.valid()) continue;
-            if (fullHash(e, base) == want) {
+            if (fullHash(e, zval) == want) {
                 return e;
             }
         }
@@ -130,7 +139,7 @@ pub const Table = struct {
             var rank: usize = 0;
             if (self.load(base + i)) |e| {
                 if (e.valid()) {
-                    if (fullHash(e, base) == want) {
+                    if (fullHash(e, zval) == want) {
                         victim = base + i;
                         break;
                     }
@@ -174,4 +183,20 @@ test "store, look up and replace" {
     for (1..5) |i| t.store(key + (@as(u64, i) << 40), 0, (exact << 6) | @as(u8, @intCast(i + 3)), 0, false);
     try std.testing.expect(!t.lookup(key).valid());
     try std.testing.expect(t.lookup(key + (2 << 40)).valid());
+}
+
+test "a table smaller than 2^24 entries" {
+    const gpa = std.testing.allocator;
+    var t: Table = .{};
+    defer t.deinit(gpa);
+    try t.resetPower(gpa, 12);
+    try std.testing.expectEqual(@as(usize, 1) << 12, t.slots.len);
+    const key: u64 = 0x1234_5678_9abc_def0;
+    t.store(key, 7, (exact << 6) | 2, 9, false);
+    try std.testing.expectEqual(7, t.lookup(key).score());
+    // Positions told apart by the index or by the stored bytes.
+    try std.testing.expect(!t.lookup(key ^ (1 << 8)).valid());
+    try std.testing.expect(!t.lookup(key ^ (1 << 40)).valid());
+    // The bits between go unchecked.
+    try std.testing.expectEqual(7, t.lookup(key ^ (1 << 20)).score());
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -30,6 +31,11 @@ func (sc *ShellController) volunteer(cmd *shellcmd) (*Response, error) {
 		return sc.stopVolunteer()
 	}
 
+	threads, err := cmd.options.IntDefault("threads", 0)
+	if err != nil || threads < 0 {
+		return nil, errors.New("-threads takes a number of threads")
+	}
+	sc.volunteerThreads = threads
 	// Start volunteer mode
 	return sc.startVolunteer()
 }
@@ -37,7 +43,7 @@ func (sc *ShellController) volunteer(cmd *shellcmd) (*Response, error) {
 // startVolunteer initiates volunteer mode
 func (sc *ShellController) startVolunteer() (*Response, error) {
 	// Check if already in volunteer mode
-	if sc.volunteerMode {
+	if sc.volunteerMode.Load() {
 		return msg("Already in volunteer mode. Use 'volunteer stop' to exit."), nil
 	}
 
@@ -53,8 +59,8 @@ func (sc *ShellController) startVolunteer() (*Response, error) {
 	}
 
 	// Set volunteer mode flags
-	sc.volunteerMode = true
-	sc.volunteerStop = false
+	sc.volunteerMode.Store(true)
+	sc.volunteerStop.Store(false)
 
 	// Create context for volunteer mode
 	sc.volunteerCtx, sc.volunteerCancel = context.WithCancel(context.Background())
@@ -67,12 +73,12 @@ func (sc *ShellController) startVolunteer() (*Response, error) {
 
 // stopVolunteer stops volunteer mode, immediately if idle or after current job if busy
 func (sc *ShellController) stopVolunteer() (*Response, error) {
-	if !sc.volunteerMode {
+	if !sc.volunteerMode.Load() {
 		return msg("Not in volunteer mode."), nil
 	}
 
-	if sc.volunteerBusy {
-		sc.volunteerStop = true
+	if sc.volunteerBusy.Load() {
+		sc.volunteerStop.Store(true)
 		return msg("Volunteer mode will stop after current job completes."), nil
 	}
 
@@ -94,7 +100,7 @@ func (sc *ShellController) volunteerLoop() {
 
 	poll := func() bool {
 		// Check if we should stop
-		if sc.volunteerStop {
+		if sc.volunteerStop.Load() {
 			log.Info().Msg("volunteer stop requested")
 			sc.cleanupVolunteerMode()
 			return false
@@ -120,7 +126,7 @@ func (sc *ShellController) volunteerLoop() {
 			Msg("claimed job")
 		writeln(fmt.Sprintf("Claimed job %s for game %s", job.JobID, job.GameID), sc.l.Stdout())
 
-		sc.volunteerBusy = true
+		sc.volunteerBusy.Store(true)
 		if err := sc.processVolunteerJob(client, job); err != nil {
 			log.Error().
 				Err(err).
@@ -133,9 +139,9 @@ func (sc *ShellController) volunteerLoop() {
 				Msg("job completed successfully")
 			writeln(fmt.Sprintf("Job %s completed successfully", job.JobID), sc.l.Stdout())
 		}
-		sc.volunteerBusy = false
+		sc.volunteerBusy.Store(false)
 
-		if sc.volunteerStop {
+		if sc.volunteerStop.Load() {
 			log.Info().Msg("volunteer stop requested after job completion")
 			sc.cleanupVolunteerMode()
 			return false
@@ -174,6 +180,10 @@ func (sc *ShellController) processVolunteerJob(client *worker.WooglesClient, job
 	done := make(chan struct{})
 	defer close(done)
 
+	// The analysis's progress: the turn under way (1-indexed) and the
+	// turns in all, set by the analyzer and read by the heartbeats.
+	var current, total atomic.Int64
+
 	// Start heartbeat goroutine
 	go func() {
 		for {
@@ -184,7 +194,9 @@ func (sc *ShellController) processVolunteerJob(client *worker.WooglesClient, job
 				return
 			case <-heartbeatTicker.C:
 				progress := &worker.HeartbeatProgress{
-					Status: "analyzing",
+					CurrentTurn: int(current.Load()),
+					TotalTurns:  int(total.Load()),
+					Status:      "analyzing",
 				}
 				if err := client.SendHeartbeat(ctx, job.JobID, progress); err != nil {
 					log.Warn().
@@ -279,12 +291,23 @@ func (sc *ShellController) processVolunteerJob(client *worker.WooglesClient, job
 			analysisConfig.SimStopEarlyPreEndgame = job.Config.SimStopEarlyPreendgame
 		}
 		analysisConfig.PEGEarlyCutoff = job.Config.PEGEarlyCutoff
-		if job.Config.Threads > 0 {
-			analysisConfig.Threads = job.Config.Threads
-		}
 	}
+	// The threads are this volunteer's to give (-threads), whatever the
+	// job asks.
+	analysisConfig.Threads = sc.volunteerThreads
 
 	analyzer := gameanalysis.New(sc.config, analysisConfig, sc.macondoVersion)
+	eng, err := sc.engine()
+	if err != nil {
+		return err
+	}
+	analyzer.SetEngine(eng)
+	// A turn that fails is tried once more on a fresh engine.
+	analyzer.SetRestart(sc.restartEngine)
+	analyzer.SetProgress(func(done, n, _ int) {
+		current.Store(int64(min(done+1, n)))
+		total.Store(int64(n))
+	})
 
 	log.Info().
 		Str("job-id", job.JobID).
@@ -295,6 +318,16 @@ func (sc *ShellController) processVolunteerJob(client *worker.WooglesClient, job
 	result, err := analyzer.AnalyzeGame(ctx, history)
 	if err != nil {
 		return fmt.Errorf("failed to analyze game: %w", err)
+	}
+	// A turn that failed twice would fail again: the job is reported, with
+	// the turn's position to reproduce it, not handed back.
+	if len(result.Failed) > 0 {
+		f := result.Failed[0]
+		reason := fmt.Sprintf("analysis failed on %d turn(s); the first, %v", len(result.Failed), f)
+		if ferr := client.FailJob(context.Background(), job.JobID, reason); ferr != nil {
+			log.Warn().Err(ferr).Str("job-id", job.JobID).Msg("failed to report the failed analysis")
+		}
+		return errors.New(reason)
 	}
 
 	log.Info().
@@ -326,8 +359,8 @@ func (sc *ShellController) processVolunteerJob(client *worker.WooglesClient, job
 
 // cleanupVolunteerMode resets volunteer mode state
 func (sc *ShellController) cleanupVolunteerMode() {
-	sc.volunteerMode = false
-	sc.volunteerStop = false
+	sc.volunteerMode.Store(false)
+	sc.volunteerStop.Store(false)
 	if sc.volunteerCancel != nil {
 		sc.volunteerCancel()
 		sc.volunteerCancel = nil

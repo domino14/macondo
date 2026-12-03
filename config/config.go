@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
+	"github.com/pbnjay/memory"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/viper"
 
@@ -24,19 +26,21 @@ const (
 	ConfigTtableMemFraction                = "ttable-mem-fraction"
 	ConfigLambdaFunctionName               = "lambda-function-name"
 	ConfigNatsURL                          = "nats-url"
-	ConfigWolgesAwsmUrl                    = "wolges-awsm-url"
 	ConfigCPUProfile                       = "cpu-profile"
 	ConfigMEMProfile                       = "mem-profile"
 	ConfigTritonUseTriton                  = "triton-use-triton"
 	ConfigTritonURL                        = "triton-url"
-	ConfigTritonModelName                  = "triton-model-name"
-	ConfigTritonModelVersion               = "triton-model-version"
-	// ConfigTritonGRPCCompression: "none" (default) or "gzip" (for a Triton across a network).
+	// ConfigTritonHTTPURL: Triton's HTTP address, where the Zig engine
+	// reaches it (triton-url is its gRPC address, for Macondo's own nets).
+	ConfigTritonHTTPURL      = "triton-http-url"
+	ConfigTritonModelName    = "triton-model-name"
+	ConfigTritonModelVersion = "triton-model-version"
+	// ConfigTritonGRPCCompression: "none" (default) or "gzip" (for a Triton
+	// across a network), for Macondo's gRPC requests and the engine's HTTP ones.
 	ConfigTritonGRPCCompression = "triton-grpc-compression"
 	ConfigOnnxRuntimeLib        = "onnxruntime-lib"
 	ConfigOnnxThreads           = "onnx-threads"
 	ConfigMLModelsURL           = "ml-models-url"
-	ConfigMagpieDataPath        = "magpie-data-path"
 	ConfigGenaiProvider         = "genai-provider"
 	ConfigGeminiModel           = "gemini-model"
 	ConfigOpenaiModel           = "openai-model"
@@ -54,7 +58,29 @@ const (
 	ConfigWooglesApiKey         = "woogles-api-key"
 	ConfigWooglesURL            = "woogles-url"
 	ConfigAliases               = "aliases"
+
+	// ConfigZigEngine is the Zig engine's binary; by default macondo-zig
+	// beside the running program.
+	ConfigZigEngine = "zig-engine"
+	// ConfigEndgameHash is the endgame searches' table in MB, a power of
+	// two (EndgameHashMB); unset, a quarter of the machine's memory.
+	ConfigEndgameHash = "endgame-hash"
 )
+
+// Keys are the config keys `setconfig` sets.
+var Keys = []string{
+	ConfigDebug, ConfigKWGPathPrefix, ConfigDataPath, ConfigDefaultLexicon,
+	ConfigDefaultLetterDistribution, ConfigDefaultBoardLayout, ConfigEndgameHash,
+	ConfigLambdaFunctionName, ConfigNatsURL,
+	ConfigCPUProfile, ConfigMEMProfile, ConfigTritonUseTriton, ConfigTritonURL, ConfigTritonHTTPURL,
+	ConfigTritonModelName, ConfigTritonModelVersion, ConfigTritonGRPCCompression,
+	ConfigOnnxRuntimeLib, ConfigOnnxThreads, ConfigMLModelsURL,
+	ConfigGenaiProvider, ConfigGeminiModel, ConfigOpenaiModel, ConfigDeepseekModel,
+	ConfigGeminiApiKey, ConfigOpenaiApiKey, ConfigOpenaiBaseURL,
+	ConfigOpenrouterApiKey, ConfigOpenrouterModel, ConfigOpenrouterBaseURL,
+	ConfigDeepseekApiKey, ConfigLlamaCppApiKey, ConfigLlamaCppModel,
+	ConfigLlamaCppBaseURL, ConfigWooglesApiKey, ConfigWooglesURL, ConfigZigEngine,
+}
 
 // DefaultMLModelsURL is where the CPU path downloads a value net it does not
 // have: <url>/<name>/<version>/model.onnx. It names a fixed revision of the
@@ -88,18 +114,20 @@ func DefaultConfig() *Config {
 	c.SetDefault(ConfigDefaultBoardLayout, "CrosswordGame")
 	c.SetDefault(ConfigTritonUseTriton, false)
 	c.SetDefault(ConfigTritonURL, "localhost:8001")
+	c.SetDefault(ConfigTritonHTTPURL, "localhost:8000")
 	c.SetDefault(ConfigTritonModelName, "macondo-tf")
 	c.SetDefault(ConfigTritonModelVersion, "")
 	c.SetDefault(ConfigTritonGRPCCompression, "none")
 	c.SetDefault(ConfigMLModelsURL, DefaultMLModelsURL)
 	// Read from an env var MACONDO_DATA_PATH. This might not be a good way to do it:
 	c.SetDefault(ConfigDataPath, c.GetString(ConfigDataPath))
-	c.SetDefault(ConfigMagpieDataPath, c.GetString(ConfigMagpieDataPath))
 
 	return c
 }
 
-func (c *Config) Load(args []string) error {
+// Load reads the config file (config.yaml in Macondo's config folder) and
+// the MACONDO_ environment variables.
+func (c *Config) Load() error {
 	c.Viper = *viper.New()
 	c.SetConfigName("config")
 	c.SetConfigType("yaml")
@@ -116,21 +144,22 @@ func (c *Config) Load(args []string) error {
 	c.BindEnv(ConfigTtableMemFraction)
 	c.BindEnv(ConfigLambdaFunctionName)
 	c.BindEnv(ConfigNatsURL)
-	c.BindEnv(ConfigWolgesAwsmUrl)
 	c.BindEnv(ConfigDebug)
 	c.BindEnv(ConfigKWGPathPrefix)
+	c.BindEnv(ConfigZigEngine)
+	c.BindEnv(ConfigEndgameHash)
 	c.BindEnv(ConfigCPUProfile)
 	c.BindEnv(ConfigMEMProfile)
 	c.BindEnv(ConfigDefaultBoardLayout)
 	c.BindEnv(ConfigTritonUseTriton)
 	c.BindEnv(ConfigTritonURL)
+	c.BindEnv(ConfigTritonHTTPURL)
 	c.BindEnv(ConfigTritonModelName)
 	c.BindEnv(ConfigTritonModelVersion)
 	c.BindEnv(ConfigTritonGRPCCompression)
 	c.BindEnv(ConfigOnnxRuntimeLib)
 	c.BindEnv(ConfigOnnxThreads)
 	c.BindEnv(ConfigMLModelsURL)
-	c.BindEnv(ConfigMagpieDataPath)
 	c.BindEnv(ConfigGenaiProvider)
 	c.BindEnv(ConfigGeminiModel)
 	c.BindEnv(ConfigOpenaiModel)
@@ -158,9 +187,10 @@ func (c *Config) Load(args []string) error {
 		c.configPath = cfgdir
 		err = c.ReadInConfig()
 		if err != nil {
-			if verr, ok := err.(viper.ConfigFileNotFoundError); ok {
-				// it's ok if config file is not found. fall back to environment.
-				log.Err(verr).Msg("no config file found; falling back to environment variables")
+			if _, ok := err.(viper.ConfigFileNotFoundError); ok {
+				// No config file yet (a new user): the environment and the
+				// defaults.
+				log.Info().Str("config-dir", cfgdir).Msg("no config file; using the environment and defaults")
 			} else {
 				panic(fmt.Errorf("fatal error config file: %w", err))
 			}
@@ -169,19 +199,12 @@ func (c *Config) Load(args []string) error {
 		}
 		// Handle upgrades of macondo by checking to see if data path still exists,
 		// if we are reading from a file.
-		recreateDataPath := false
-		dp := c.GetString(ConfigDataPath)
-		_, err := os.Stat(dp)
-		if err != nil {
-			log.Err(err).Msg("error-checking-for-datapath")
-			recreateDataPath = true
-		}
-		if os.IsNotExist(err) {
-			recreateDataPath = true
-		}
-		if recreateDataPath {
-			log.Info().Str("old-data-path", dp).Msg("Did not find old data path. Recreating.")
-			c.Set(ConfigDataPath, "./data")
+		// An unset one is no news; a set one that's gone is said.
+		if dp := c.GetString(ConfigDataPath); dp != "" {
+			if _, err := os.Stat(dp); err != nil {
+				log.Warn().Err(err).Str("old-data-path", dp).Msg("the data path is gone; using ./data")
+				c.Set(ConfigDataPath, "./data")
+			}
 		}
 	}
 
@@ -191,11 +214,11 @@ func (c *Config) Load(args []string) error {
 	c.SetDefault(ConfigTtableMemFraction, 0.25)
 	c.SetDefault(ConfigDefaultBoardLayout, "CrosswordGame")
 	c.SetDefault(ConfigTritonURL, "localhost:8001")
+	c.SetDefault(ConfigTritonHTTPURL, "localhost:8000")
 	c.SetDefault(ConfigTritonModelName, "macondo-tf")
 	c.SetDefault(ConfigTritonModelVersion, "")
 	c.SetDefault(ConfigTritonGRPCCompression, "none")
 	c.SetDefault(ConfigMLModelsURL, DefaultMLModelsURL)
-	c.SetDefault(ConfigMagpieDataPath, "../magpie/data")
 	c.SetDefault(ConfigGenaiProvider, "gemini")
 	c.SetDefault(ConfigGeminiModel, "gemini-2.5-flash")
 	c.SetDefault(ConfigOpenaiModel, "gpt-4.1")
@@ -318,4 +341,70 @@ func toAbsPath(basepath string, path string, logname string) string {
 		log.Info().Str(logname, path).Msgf("adjusted relative path")
 	}
 	return path
+}
+
+// The engine's largest table, in MB (its EndgameHash option's maximum).
+const maxEndgameHashMB = 65536
+
+// EndgameHashMB is the table endgames, pre-endgames and sims' endgame
+// leaves search with, in MB, a power of two: endgame-hash, else an old
+// ttable-mem-fraction in the config file as that share of the machine's
+// memory, else a quarter of it. A size over half the machine's memory (a
+// config from a bigger machine) is cut to a quarter, note saying so; the
+// config is left as it is.
+func (c *Config) EndgameHashMB() (mb int, note string) {
+	total := int(memory.TotalMemory() >> 20)
+	quarter := 256
+	if total > 0 {
+		quarter = total / 4
+	}
+	switch {
+	case c.GetInt(ConfigEndgameHash) > 0:
+		mb = c.GetInt(ConfigEndgameHash)
+		if total > 0 && mb > total/2 {
+			cut := FloorPowerOfTwo(quarter)
+			note = fmt.Sprintf("endgame-hash %d MB is more than half this machine's memory (%d MB): %d MB, a quarter of it, for this session", mb, total, cut)
+			mb = quarter
+		}
+	case c.InConfig(ConfigTtableMemFraction) && total > 0:
+		mb = int(c.GetFloat64(ConfigTtableMemFraction) * float64(total))
+	default:
+		mb = quarter
+	}
+	return min(FloorPowerOfTwo(mb), maxEndgameHashMB), note
+}
+
+// FloorPowerOfTwo is the largest power of two no more than n (1 for n < 2).
+func FloorPowerOfTwo(n int) int {
+	p := 1
+	for p*2 <= n {
+		p *= 2
+	}
+	return p
+}
+
+// engineFile is the engine's file name on the system goos.
+func engineFile(goos string) string {
+	if goos == "windows" {
+		return "macondo-zig.exe"
+	}
+	return "macondo-zig"
+}
+
+// ZigEnginePath is the Zig engine's binary: the zig-engine setting
+// (MACONDO_ZIG_ENGINE), or macondo-zig (macondo-zig.exe on Windows) beside
+// the running program. Empty when there is none.
+func (c *Config) ZigEnginePath() string {
+	if p := c.GetString(ConfigZigEngine); p != "" {
+		return p
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	p := filepath.Join(filepath.Dir(exe), engineFile(runtime.GOOS))
+	if _, err := os.Stat(p); err != nil {
+		return ""
+	}
+	return p
 }

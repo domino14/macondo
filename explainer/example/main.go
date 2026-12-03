@@ -40,7 +40,7 @@ func main() {
 	ctx := context.Background()
 
 	macondoConfig := config.DefaultConfig()
-	if err := macondoConfig.Load(nil); err != nil {
+	if err := macondoConfig.Load(); err != nil {
 		stdlog.Fatalf("Failed to load config: %v", err)
 	}
 

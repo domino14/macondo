@@ -113,13 +113,11 @@ if [ ! -f "$CONFIG" ]; then
   "player1": {
     "botCode": "SIMMING_INFER_BOT_NO_EG",
     "minSimPlies": 5,
-    "simThreads": 1,
     "inferenceBudget": 200
   },
   "player2": {
     "botCode": "SIMMING_BOT_NO_EG",
-    "minSimPlies": 5,
-    "simThreads": 1
+    "minSimPlies": 5
   }
 }
 JSON
@@ -186,7 +184,7 @@ fi
 # down. Overrides go on the command line so the config file stays as written.
 LOG="$MACONDO_DIR/$EXPID.log"
 say "Starting (log: $LOG)"
-nohup sh -c "printf 'autoplay $CONFIG -threads $THREADS -numgames $NUMGAMES -experimentid $EXPID\nexit\n' | ./bin/shell" \
+nohup sh -c "printf 'autoplay $CONFIG -set threads=$THREADS -set numGames=$NUMGAMES -set experimentId=$EXPID\nexit\n' | ./bin/shell" \
   > "$LOG" 2>&1 &
 PID=$!
 sleep 5

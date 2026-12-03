@@ -166,6 +166,11 @@ message BotRequest {
     // Produces boards a casual player can read while still hooking and
     // overlapping naturally. Used to generate puzzle positions.
     COMMON_WORD_PLUS_TWOS_BOT = 21;
+    // Weaker than level 1: each beats the level 1 bot of its kind about one
+    // game in seven (the common-word one for English and German lexicons,
+    // the probabilistic one for the others).
+    LEVEL0_COMMON_WORD_BOT = 22;
+    LEVEL0_PROBABILISTIC = 23;
     // This should have probably been number 0.
     UNKNOWN = 100;
   }
@@ -460,14 +465,17 @@ message AutoplayPlayerConfig {
   string leave_file = 2;
   string peg_file = 3;
   int32 min_sim_plies = 4;
-  int32 sim_threads = 5;
-  bool stochastic_static_eval = 6;
+  // Gone: a sim's threads (one per game; threads sets the games at once),
+  // the stochastic static evaluation, a read's time budget (inference_budget
+  // bounds it), its enumeration threshold, the endgame's and pre-endgame's
+  // threads, and the sim's stop rule (best-arm only).
+  reserved 5, 6, 8, 11, 22, 23, 27;
+  reserved "sim_threads", "stochastic_static_eval", "inference_time_secs",
+    "inference_max_enumerated_leaves", "endgame_threads", "preendgame_threads",
+    "sim_stop_rule";
   // inference_tau is the softmax temperature for P(play|leave) in inference.
   // If 0, the default SoftmaxTemperature constant is used.
   double inference_tau = 7;
-  // inference_time_secs is the wall-clock budget for inference per turn.
-  // If 0, defaults to 20 seconds.
-  int32 inference_time_secs = 8;
   // inference_sim_iters is the max mini-sim iterations per rack candidate.
   // If 0, defaults to 200. Lower values trade weight accuracy for more
   // rack coverage in the same time budget.
@@ -476,32 +484,19 @@ message AutoplayPlayerConfig {
   // the opponent's true leave (from the game history) directly to the simmer.
   // This establishes an upper bound on how much perfect inference could help.
   bool oracle_inference = 10;
-  // inference_max_enumerated_leaves is the threshold below which exhaustive
-  // enumeration is used instead of Monte Carlo sampling. When the number of
-  // distinct leaves drawable from the bag is at or below this value, every
-  // leave is evaluated exactly once with full Bayesian weighting
-  // (prior × likelihood). If 0, the rangefinder default (750) is used.
-  int32 inference_max_enumerated_leaves = 11;
   // inference_budget is how many leaves inference may evaluate, one mini-sim
-  // each. It replaces the wall-clock budget: a deadline makes the answer depend
-  // on how busy the machine was, which is exactly the noise a game-pair run
-  // exists to remove. When set, inference_time_secs is ignored and the work is
-  // bounded by this count instead, so the same position always produces the
-  // same posterior. If 0, inference is bounded by time as before.
+  // each, so the same position always produces the same posterior. If 0, 200.
   int32 inference_budget = 12;
   // quick_endgame_plies > 0 makes any non-solving bot play close endgames
   // (bag empty, |spread| <= quick_endgame_margin, 0 = no gate) with a
-  // quick N-ply endgame search, greedy playout at the leaves, capped at
-  // quick_endgame_cap_ms per move (0 = 250) with the static move as the
-  // fallback. Makes game results accurate where greedy play gets them
-  // wrong, at a few solves per close game.
+  // quick N-ply endgame search, greedy playout at the leaves, bounded by its
+  // depth (no time cap, no pruned word graph). Makes game results accurate
+  // where greedy play gets them wrong, at a few solves per close game.
   int32 quick_endgame_plies = 13;
   int32 quick_endgame_margin = 14;
-  int32 quick_endgame_cap_ms = 15;
-  // quick_endgame_no_prune skips the pruned word graph the endgame solver
-  // builds per solve. Pruning pays off in deep endgames; for a 2-ply quick
-  // solve building it costs more than it saves (net-vs-net generation).
-  bool quick_endgame_no_prune = 19;
+  // A quick endgame's time cap and its pruned word graph went.
+  reserved 15, 19;
+  reserved "quick_endgame_cap_ms", "quick_endgame_no_prune";
   // fixed_sim_plies, when positive, makes every sim exactly this many plies
   // deep whenever tiles are left in the bag. Without it a simming bot sims
   // min_sim_plies in the midgame but `unseen` plies (9..14) once the bag is
@@ -522,22 +517,12 @@ message AutoplayPlayerConfig {
   // external_engine_args are optional extra arguments prepended before the
   // standard --gcg/--lexicon/--rack flags.
   repeated string external_engine_args = 21;
-  // endgame_threads sets the number of threads used inside a single endgame
-  // solve. If 0, defaults to max(1, NumCPU / autoplay_threads).
-  int32 endgame_threads = 22;
-  // preendgame_threads sets the number of threads used inside a single
-  // pre-endgame solve. If 0, defaults to max(1, NumCPU / autoplay_threads).
-  int32 preendgame_threads = 23;
   // sim_plays, when positive, is how many of the top plays by static equity
   // a simming bot starts its sim from (default 100). Lets a sim bot consider
   // as many plays as FastMlBot ranks.
   int32 sim_plays = 24;
-  // sim_stop_rule is how a simming bot's sims choose what to roll out and
-  // when to stop: bai (the default), classic or paired (see
-  // montecarlo.StopRule). sim_stop_cap, when positive, is the most rollouts
-  // a bai or paired sim makes, as an average per candidate play (default
-  // 1,000).
-  string sim_stop_rule = 27;
+  // sim_stop_cap, when positive, is the most rollouts a sim makes, as an
+  // average per candidate play (default 1,000).
   int32 sim_stop_cap = 28;
   // sim_play_cap stops a bai sim once its leading play has been rolled out
   // this many times, told apart from the rest or not. 0 = the bot's default
@@ -553,6 +538,10 @@ message AutoplayPlayerConfig {
   // bag searches each endgame its rollouts reach (a quick 2-ply result-only
   // search, cached per sim) instead.
   bool no_sim_endgame_leaves = 26;
+  // engine is the player as the Zig engine's `autoplayer` takes it ("gen
+  // random 1 60", "auto sim 1 depth 3 cap 500"), passed on as written for the
+  // engine to check; bot_code and the other fields are then not read.
+  string engine = 30;
 }
 
 // AutoplayConfig defines a complete autoplay experiment.
@@ -573,20 +562,17 @@ message AutoplayConfig {
   AutoplayPlayerConfig player2 = 9;
   // If true, block until all games complete before returning.
   bool block = 10;
-  // Path to a seed file for deterministic autoplay.
-  string seed_file = 11;
-  // If true, generate seeds (numGames worth) and save to seed_file, then exit.
-  bool generate_seeds = 12;
-  // If true, load seeds from seed_file and use them for deterministic games.
-  bool deterministic = 13;
+  // Seed files gave way to the master seed.
+  reserved 11, 12, 13;
+  reserved "seed_file", "generate_seeds", "deterministic";
   // If true, play every game twice: same seed, same tile order, with the two
   // bots swapping who moves first. num_games counts pairs, so the run plays
   // 2 * num_games games. Pairing cancels out draw luck, which is what lets a
   // small strategy improvement show up without being buried in variance.
   bool game_pairs = 14;
   // Master seed for the run. Each game (or pair) derives its own seed from
-  // this, so the same value replays the same experiment. If 0 and the run
-  // needs seeds, one is generated and logged.
+  // this, so the same value replays the same experiment. If 0, one is picked
+  // and logged.
   uint64 seed = 15;
   // Random openings (both seats, any bot type). Each game's first K plies
   // are sampled instead of played by the bots, with K drawn per game from a
@@ -601,4 +587,8 @@ message AutoplayConfig {
   double opening_temperature = 17;
   int32 opening_top_n = 18;
   double opening_uniform_prob = 19;
+  // Each game's endgame table, in MB, when the engine plays the run (its
+  // searching bots' endgames, pre-endgames and sims' endgame leaves). 0 is
+  // the engine's default, 256 MB, the least it makes.
+  int32 endgame_hash_mb = 20;
 }

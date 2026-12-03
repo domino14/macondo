@@ -37,7 +37,7 @@ func main() {
 	exPath := filepath.Dir(ex)
 
 	cfg := &config.Config{}
-	cfg.Load(os.Args[1:])
+	cfg.Load()
 	log.Info().Msgf("Loaded config: %v, exPath: %v", cfg.SanitizedSettings(), exPath)
 	cfg.AdjustRelativePaths(exPath)
 	log.Info().Msg("adjusted paths")

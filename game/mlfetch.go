@@ -33,6 +33,20 @@ func mlModelFile(name, version string) string {
 	return fmt.Sprintf("models/%s/%s/model.onnx", name, version)
 }
 
+// EnsureMLModel makes the model's ONNX file (the configured version)
+// available in the strategy directory, downloading it if it is missing or
+// out of date: for the engine, which reads model files but never fetches
+// one.
+func EnsureMLModel(cfg *config.Config, name, lexicon string) error {
+	return ensureMLModel(cfg, name, mlModelVersion(cfg), lexicon)
+}
+
+// MLModelVersion is the configured model version (triton-model-version,
+// default 1).
+func MLModelVersion(cfg *config.Config) string {
+	return mlModelVersion(cfg)
+}
+
 // ensureMLModel makes the model's ONNX file available in the strategy
 // directory, downloading it if it is missing or out of date.
 func ensureMLModel(cfg *config.Config, name, version, lexicon string) error {

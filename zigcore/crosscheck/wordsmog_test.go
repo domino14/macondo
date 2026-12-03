@@ -87,7 +87,7 @@ func crossCheckWordSmogGame(t *testing.T, e *Engine, cfg *config.Config, bc boar
 
 	positions := 0
 	for g.Playing() == pb.PlayState_PLAYING {
-		cgpStr := g.ToCGP(false) + " var wordsmog;"
+		cgpStr := g.ToCGP(false) // says var wordsmog
 		comparePosition(t, e, cfg, cgpStr)
 		compareMoves(t, e, cfg, cgpStr)
 		compareBest(t, e, cfg, cgpStr)

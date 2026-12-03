@@ -405,3 +405,251 @@ test "lgamma matches Go" {
     // math.Lgamma from Go, bit for bit.
     for (@import("golgamma_golden.zig").cases) |c| try std.testing.expectEqual(c[1], lgamma(c[0]));
 }
+
+const tanh_p = [_]f64{ -9.64399179425052238628e-1, -9.92877231001918586564e1, -1.61468768441708447952e3 };
+const tanh_q = [_]f64{ 1.12811678491632931402e2, 2.23548839060100448583e3, 4.84406305325125486048e3 };
+
+/// Go's math.Tanh (tanh.go, with its Exp): the net's input features scale
+/// scores with it.
+pub fn tanh(x: f64) f64 {
+    const maxlog = 8.8029691931113054295988e+01; // log(2**127)
+    var z = @abs(x);
+    if (z > 0.5 * maxlog) {
+        return if (x < 0) -1 else 1;
+    } else if (z >= 0.625) {
+        const s = exp(2 * z);
+        z = 1 - 2 / (s + 1);
+        if (x < 0) z = -z;
+    } else {
+        if (x == 0) return x;
+        const s = x * x;
+        z = x + x * s * ((tanh_p[0] * s + tanh_p[1]) * s + tanh_p[2]) / (((s + tanh_q[0]) * s + tanh_q[1]) * s + tanh_q[2]);
+    }
+    return z;
+}
+
+/// (x, Go's math.Tanh(x)) as bits: a spread of arguments, and the ones the
+/// net's features take (f32 quotients).
+const tanh_cases = [_][2]u64{
+    .{ 0x0000000000000000, 0x0000000000000000 },
+    .{ 0x3e112e0be826d695, 0x3e112e0be826d695 },
+    .{ 0xbfd3333333333333, 0xbfd2a4dda7d914fa },
+    .{ 0x3fb999999999999a, 0x3fb983d7795f413a },
+    .{ 0x3fe0000000000000, 0x3fdd9353d7568af3 },
+    .{ 0x3fe3ff2e48e8a71e, 0x3fe1beb6b2b3786c },
+    .{ 0x3fe4000000000000, 0x3fe1bf47eabb8f96 },
+    .{ 0xbfe4000000000000, 0xbfe1bf47eabb8f96 },
+    .{ 0x3feccccccccccccd, 0x3fe6ebe982d6605d },
+    .{ 0x3ffb333333333333, 0x3fedeedf00d3e7f5 },
+    .{ 0xc002666666666666, 0xbfef5cf31e1c8103 },
+    .{ 0x400921f9f01b866e, 0x3fefe175ef8f055d },
+    .{ 0x401e000000000000, 0x3feffffeb78a3c73 },
+    .{ 0xc028000000000000, 0xbfeffffffff59f7c },
+    .{ 0x4034000000000000, 0x3ff0000000000000 },
+    .{ 0x40460ccccccccccd, 0x3ff0000000000000 },
+    .{ 0xc046800000000000, 0xbff0000000000000 },
+    .{ 0x404e000000000000, 0x3ff0000000000000 },
+    .{ 0xc002000000000000, 0xbfef4bfd6c2dfd1e },
+    .{ 0xc006000000000000, 0xbfefbd509ae7ae3e },
+    .{ 0xbfd6276280000000, 0xbfd54f383aa6fd8e },
+    .{ 0xbff2000000000000, 0xbfe9e5cb5ba44d69 },
+    .{ 0xbfe0000000000000, 0xbfdd9353d7568af3 },
+    .{ 0x0000000000000000, 0x0000000000000000 },
+    .{ 0xbff0ccccc0000000, 0xbfe9048eba439aea },
+    .{ 0xbfd6666660000000, 0xbfd5872d44d94d5c },
+    .{ 0x3f97a17a20000000, 0x3f97a06745bb5e9b },
+    .{ 0xbfe0ccccc0000000, 0xbfded1b62b2dcd44 },
+    .{ 0x3fe6666660000000, 0x3fe356fb139f397c },
+    .{ 0x3fc7a17a20000000, 0x3fc75dac69a03e79 },
+    .{ 0x3fe99999a0000000, 0x3fe53fca0e087efc },
+    .{ 0x400accccc0000000, 0x3fefebdb8707ce88 },
+    .{ 0x3fe2f42f40000000, 0x3fe1027c0bcf86ee },
+    .{ 0x4001000000000000, 0x3fef1994df724fc8 },
+    .{ 0x4018000000000000, 0x3fefffe63abe253c },
+    .{ 0x3ff0000000000000, 0x3fe85efab514f394 },
+    .{ 0xc01d800000000000, 0xbfeffffe5a3fc05b },
+    .{ 0xc02a000000000000, 0xbfeffffffffe987b },
+    .{ 0xbffec4ec40000000, 0xbfeea9544b109756 },
+    .{ 0x402bc00000000000, 0x3fefffffffffc186 },
+    .{ 0x403d800000000000, 0x3ff0000000000000 },
+    .{ 0x4012762760000000, 0x3feffe65176501be },
+};
+
+test "tanh is Go's" {
+    if (!use_fma) return error.SkipZigTest;
+    for (tanh_cases) |c| {
+        testing.expectEqual(c[1], @as(u64, @bitCast(tanh(bits(c[0]))))) catch |err| {
+            std.debug.print("tanh({e})\n", .{bits(c[0])});
+            return err;
+        };
+    }
+}
+
+/// Go's math.Log1p (log1p.go): log(1 + x).
+pub fn log1p(x: f64) f64 {
+    const sqrt2m1 = 4.142135623730950488017e-01;
+    const sqrt2halfm1 = -2.928932188134524755992e-01;
+    const small = 1.0 / @as(f64, 1 << 29);
+    const tiny = 1.0 / @as(f64, 1 << 54);
+    const two53 = 1 << 53;
+    const l1p_ln2hi = 6.93147180369123816490e-01;
+    const l1p_ln2lo = 1.90821492927058770002e-10;
+    const l1p_1 = 6.666666666666735130e-01;
+    const l1p_2 = 3.999999999940941908e-01;
+    const l1p_3 = 2.857142874366239149e-01;
+    const l1p_4 = 2.222219843214978396e-01;
+    const l1p_5 = 1.818357216161805012e-01;
+    const l1p_6 = 1.531383769920937332e-01;
+    const l1p_7 = 1.479819860511658591e-01;
+
+    if (x < -1 or std.math.isNan(x)) return std.math.nan(f64);
+    if (x == -1) return -std.math.inf(f64);
+    if (std.math.isPositiveInf(x)) return std.math.inf(f64);
+
+    const absx = @abs(x);
+    var f: f64 = 0;
+    var iu: u64 = 0;
+    var k: i64 = 1;
+    if (absx < sqrt2m1) {
+        if (absx < small) {
+            if (absx < tiny) return x;
+            return x - x * x * 0.5;
+        }
+        if (x > sqrt2halfm1) {
+            k = 0;
+            f = x;
+            iu = 1;
+        }
+    }
+    var c: f64 = 0;
+    if (k != 0) {
+        var u: f64 = undefined;
+        if (absx < two53) {
+            u = 1.0 + x;
+            iu = @bitCast(u);
+            k = @as(i64, @intCast(iu >> 52)) - 1023;
+            if (k > 0) {
+                c = 1.0 - (u - x);
+            } else {
+                c = x - (u - 1.0);
+            }
+            c /= u;
+        } else {
+            u = x;
+            iu = @bitCast(u);
+            k = @as(i64, @intCast(iu >> 52)) - 1023;
+            c = 0;
+        }
+        iu &= 0x000fffffffffffff;
+        if (iu < 0x0006a09e667f3bcd) {
+            u = @bitCast(iu | 0x3ff0000000000000);
+        } else {
+            k += 1;
+            u = @bitCast(iu | 0x3fe0000000000000);
+            iu = (0x0010000000000000 - iu) >> 2;
+        }
+        f = u - 1.0;
+    }
+    const hfsq = 0.5 * f * f;
+    const kf: f64 = @floatFromInt(k);
+    if (iu == 0) {
+        if (f == 0) {
+            if (k == 0) return 0;
+            c += kf * l1p_ln2lo;
+            return kf * l1p_ln2hi + c;
+        }
+        const r = hfsq * (1.0 - 0.66666666666666666 * f);
+        if (k == 0) return f - r;
+        return kf * l1p_ln2hi - ((r - (kf * l1p_ln2lo + c)) - f);
+    }
+    const s = f / (2.0 + f);
+    const z = s * s;
+    const r = z * (l1p_1 + z * (l1p_2 + z * (l1p_3 + z * (l1p_4 + z * (l1p_5 + z * (l1p_6 + z * l1p_7))))));
+    if (k == 0) return f - (hfsq - s * (hfsq + r));
+    return kf * l1p_ln2hi - ((hfsq - (s * (hfsq + r) + (kf * l1p_ln2lo + c))) - f);
+}
+
+/// Go's math.Atanh (atanh.go): the ML bot's expected final spread.
+pub fn atanh(x_in: f64) f64 {
+    const near_zero = 1.0 / @as(f64, 1 << 28);
+    var x = x_in;
+    if (x < -1 or x > 1 or std.math.isNan(x)) return std.math.nan(f64);
+    if (x == 1) return std.math.inf(f64);
+    if (x == -1) return -std.math.inf(f64);
+    var sign = false;
+    if (x < 0) {
+        x = -x;
+        sign = true;
+    }
+    var temp: f64 = undefined;
+    if (x < near_zero) {
+        temp = x;
+    } else if (x < 0.5) {
+        temp = x + x;
+        temp = 0.5 * log1p(temp + temp * x / (1 - x));
+    } else {
+        temp = 0.5 * log1p((x + x) / (1 - x));
+    }
+    if (sign) temp = -temp;
+    return temp;
+}
+
+/// (x, Go's math.Atanh(x)) and (x, Go's math.Log1p(x)) as bits.
+const atanh_cases = [_][2]u64{
+    .{ 0x0000000000000000, 0x0000000000000000 },
+    .{ 0x3ddb7cdfd9d7bdbb, 0x3ddb7cdfd9d7bdbb },
+    .{ 0xbe112e0be826d695, 0xbe112e0be826d695 },
+    .{ 0x3e29c511dc3a41df, 0x3e29c511dc3a41df },
+    .{ 0x3fb999999999999a, 0x3fb9af93cd234412 },
+    .{ 0xbfc999999999999a, 0xbfc9f323ecbf984c },
+    .{ 0x3fd3333333333333, 0x3fd3cf2b50617c96 },
+    .{ 0x3fdfffd60e94ee39, 0x3fe193ce8471d94e },
+    .{ 0x3fe0000000000000, 0x3fe193ea7aad030a },
+    .{ 0xbfe0000000000000, 0xbfe193ea7aad030a },
+    .{ 0x3fe8000000000000, 0x3fef2272ae325a57 },
+    .{ 0x3feccccccccccccd, 0x3ff78e360604b32d },
+    .{ 0xbfef0a3d70a3d70a, 0xc000bd0589d8e2fd },
+    .{ 0x3feff7ced916872b, 0x400e66cfde9c7c2d },
+    .{ 0x3feffffde7210be9, 0x401d046eb8b86c1c },
+    .{ 0xbfeffffde7210be9, 0xc01d046eb8b86c1c },
+    .{ 0x3fda8240b780346e, 0x3fdc33f1b71e362a },
+    .{ 0xbfd28f5c28f5c28f, 0xbfd31bb5ac870012 },
+    .{ 0xbfefae1480000000, 0xc0052c5859ea246e },
+    .{ 0xbfe0000000000000, 0xbfe193ea7aad030a },
+    .{ 0xbfbf7ceda0000000, 0xbfbfa5f3d8ef00fa },
+    .{ 0x3f1a36e2e0000000, 0x3f1a36e2e1774cc9 },
+    .{ 0x3fa47ae140000000, 0x3fa47dadc40c7f6f },
+    .{ 0x3fd51eb860000000, 0x3fd5f0e5fb03f25d },
+    .{ 0x3fe3d70a40000000, 0x3fe7333de2d33c31 },
+    .{ 0x3fef958100000000, 0x40041e2328e90e85 },
+};
+const log1p_cases = [_][2]u64{
+    .{ 0xbfeccccccccccccd, 0xc0026bb1bbb55516 },
+    .{ 0xbfd28f5c28f5c28f, 0xbfd5eb5c7907e4c8 },
+    .{ 0xb9b4484bfeebc2a0, 0xb9b4484bfeebc2a0 },
+    .{ 0x3bc79ca10c924223, 0x3bc79ca10c924223 },
+    .{ 0x3e112e0be826d695, 0x3e112e0be801f1d9 },
+    .{ 0x3fc999999999999a, 0x3fc7565011e49676 },
+    .{ 0x3fda3d70a3d70a3d, 0x3fd5fd5fabe64085 },
+    .{ 0x3fe0000000000000, 0x3fd9f323ecbf984c },
+    .{ 0x3ff0000000000000, 0x3fe62e42fefa39ef },
+    .{ 0x4004000000000000, 0x3ff40b512eb53d60 },
+    .{ 0x403e000000000000, 0x400b78ce48912b5a },
+    .{ 0x4202a05f20000000, 0x4037069e2aa3184e },
+    .{ 0x4376345785d8a000, 0x4043926cd770aa67 },
+};
+
+test "atanh and log1p are Go's" {
+    for (atanh_cases) |c| {
+        testing.expectEqual(c[1], @as(u64, @bitCast(atanh(bits(c[0]))))) catch |err| {
+            std.debug.print("atanh({e})\n", .{bits(c[0])});
+            return err;
+        };
+    }
+    for (log1p_cases) |c| {
+        testing.expectEqual(c[1], @as(u64, @bitCast(log1p(bits(c[0]))))) catch |err| {
+            std.debug.print("log1p({e})\n", .{bits(c[0])});
+            return err;
+        };
+    }
+}

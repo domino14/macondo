@@ -2,6 +2,7 @@ package main
 
 import (
 	_ "embed"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/domino14/macondo/automatic"
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/installer"
 	"github.com/domino14/macondo/shell"
 )
 
@@ -41,16 +43,42 @@ func main() {
 		panic(err)
 	}
 	exPath := filepath.Dir(ex)
+	if len(os.Args) > 1 && os.Args[1] == "install" {
+		os.Exit(install(exPath, os.Args[2:]))
+	}
+	if len(os.Args) == 2 && os.Args[1] == "version" {
+		fmt.Println(GitVersion)
+		return
+	}
 	fmt.Printf("%s%d\n", macondobanner, time.Now().Year())
 	fmt.Println(GitVersion)
+	// Questions only for someone at a terminal with the interactive shell.
+	var ask func(string) string
+	if len(os.Args) == 1 {
+		ask = terminalAsk()
+	}
+	if layout, err := installer.DefaultLayout(); err == nil {
+		installer.CleanOld(layout)
+		// A release run from where it was unpacked (a double-click in the
+		// download folder): install it, or start the installed copy.
+		if shell := offerInstall(exPath, GitVersion, layout, layout.InstalledVersion, ask, os.Stdout); shell != "" {
+			if err := installer.Restart(shell); err != nil {
+				fmt.Fprintf(os.Stderr, "Could not start %s: %v\n", shell, err)
+			}
+		}
+	}
 
 	log.Info().Msgf("executable path: %v", exPath)
 
 	cfg := &config.Config{}
 	args := os.Args[1:]
-	cfg.Load(args)
+	cfg.Load()
 	log.Info().Msgf("Loaded config: %v", cfg.SanitizedSettings())
-	cfg.AdjustRelativePaths(exPath)
+	if layout, err := installer.DefaultLayout(); err == nil {
+		setDataPath(cfg, exPath, layout, ask, cfg.Write, os.Stdout)
+	} else {
+		cfg.AdjustRelativePaths(exPath)
+	}
 
 	output := zerolog.ConsoleWriter{Out: os.Stderr, TimeFormat: time.RFC3339}
 	output.FormatLevel = func(i interface{}) string {
@@ -97,18 +125,21 @@ func main() {
 		close(idleConnsClosed)
 	}()
 
-	serveAddr := os.Getenv("MACONDO_SERVE")
-	if serveAddr == "" {
-		serveAddr = ":8180"
+	// The autoplay logs' summaries over HTTP, only when MACONDO_SERVE names
+	// an address (e.g. :8180), and only the logs under this directory.
+	if serveAddr := os.Getenv("MACONDO_SERVE"); serveAddr != "" {
+		go func() {
+			wd, err := os.Getwd()
+			if err == nil {
+				err = automatic.StartServer(serveAddr, wd)
+			}
+			if err != nil {
+				log.Error().Err(err).Msg("analyze server failed")
+			}
+		}()
 	}
-	go func() {
-		if err := automatic.StartServer(serveAddr); err != nil {
-			log.Error().Err(err).Msg("analyze server failed")
-		}
-	}()
 
-	argsLine := strings.Join(args, " ")
-	argsLineTrimmed := strings.TrimSpace(argsLine)
+	argsLineTrimmed := shell.CommandLine(args)
 
 	sc := shell.NewShellController(cfg, exPath, GitVersion)
 	var cmdErr error
@@ -147,4 +178,32 @@ func main() {
 		// not look like success.
 		os.Exit(1)
 	}
+}
+
+// install is `macondo install [--replace]`: this release (the folder the
+// shell runs from) installed for the user.
+func install(src string, args []string) int {
+	replace := false
+	for _, a := range args {
+		switch a {
+		case "--replace", "-replace":
+			replace = true
+		default:
+			fmt.Fprintf(os.Stderr, "usage: macondo install [--replace]\n")
+			return 2
+		}
+	}
+	layout, err := installer.DefaultLayout()
+	if err == nil {
+		err = installer.Install(src, layout, replace, os.Stdout)
+	}
+	if errors.Is(err, installer.ErrInstalled) {
+		fmt.Fprintf(os.Stderr, "Macondo is already installed in %s: update it from the shell (`update install`), or run `macondo install --replace`.\n", layout.App)
+		return 1
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "install failed: %v\n", err)
+		return 1
+	}
+	return 0
 }

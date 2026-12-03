@@ -46,8 +46,8 @@ func TestPegSpecValidation(t *testing.T) {
 	}{
 		{"peg -threads 4", false, ""},
 		{"peg -max-tiles-left 0", false, ""},
-		{"peg -skip-deep-pass true", false, ""},
-		{"peg -skip-deep-pass false", false, ""},
+		// Dropped options are unknown.
+		{"peg -skip-deep-pass true", true, "unknown option"},
 		{"peg -only-solve X -only-solve Y", false, ""},
 		{"peg -endgameplies abc", true, "invalid int"},
 		// A boolean flag does not take a non-boolean value: -skip-loss is set
@@ -55,7 +55,7 @@ func TestPegSpecValidation(t *testing.T) {
 		// unknown subcommand. This is what lets `-flag /some/path` work.
 		{"peg -skip-loss maybe", false, ""},
 		{"peg -skip-non-emptyers true", true, "unknown option"},
-		{"peg -skip-non-emptying true", true, "-max-tiles-left 0"}, // deprecated → helpful message
+		{"peg -skip-non-emptying true", true, "unknown option"},
 		{"peg stop", false, ""},
 	}
 	for _, tt := range tests {

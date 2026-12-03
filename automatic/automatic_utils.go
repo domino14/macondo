@@ -24,7 +24,6 @@ import (
 	"github.com/domino14/macondo/config"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/rangefinder"
 )
 
 var (
@@ -39,10 +38,7 @@ func init() {
 
 // DeterministicConfig holds configuration for deterministic autoplay runs
 type DeterministicConfig struct {
-	Seeds    [][32]byte // Pre-generated seeds (nil = generate new)
-	SeedFile string     // File to read/write seeds
-	NumGames int        // Number of games (used when generating seeds)
-	// MasterSeed derives a seed per unit of work when there is no seed file.
+	// MasterSeed derives a seed per unit of work.
 	MasterSeed uint64
 	// GamePairs plays each seed twice with the bots swapping seats.
 	GamePairs bool
@@ -174,21 +170,28 @@ func prettyName(b pb.BotRequest_BotCode) string {
 }
 
 func playerNames(players []AutomaticRunnerPlayer) []string {
+	// An engine spec's player is "Engine".
+	name := func(p AutomaticRunnerPlayer) string {
+		if p.EngineSpec != "" {
+			return "Engine"
+		}
+		return prettyName(p.BotCode)
+	}
 	botct := map[string]int{}
 	botctorig := map[string]int{}
 	for _, p := range players {
-		s := p.BotCode.String()
+		s := name(p)
 		botct[s]++
 		botctorig[s]++
 	}
 	names := []string{}
 	for _, p := range players {
-		s := p.BotCode.String()
+		s := name(p)
 
 		if botct[s] == botctorig[s] {
-			names = append(names, prettyName(p.BotCode))
+			names = append(names, s)
 		} else {
-			names = append(names, prettyName(p.BotCode)+strconv.Itoa(botctorig[s]-botct[s]))
+			names = append(names, s+strconv.Itoa(botctorig[s]-botct[s]))
 		}
 		botct[s]--
 	}
@@ -202,13 +205,10 @@ type Job struct {
 	seed [32]byte
 }
 
-// seedForUnit picks the seed for one unit of work. A seed file wins if there is
-// one; otherwise the run's master seed derives it. A zero seed means the game
-// runs off the global RNG, which is the old non-reproducible behavior.
-func seedForUnit(detConfig *DeterministicConfig, seeds [][32]byte, unitIdx int) [32]byte {
-	if unitIdx < len(seeds) {
-		return seeds[unitIdx]
-	}
+// seedForUnit picks the seed for one unit of work, derived from the run's
+// master seed. A zero seed (no master seed) means the game runs off the
+// global RNG.
+func seedForUnit(detConfig *DeterministicConfig, unitIdx int) [32]byte {
 	if detConfig != nil && detConfig.MasterSeed != 0 {
 		return DeriveSeed(detConfig.MasterSeed, unitIdx)
 	}
@@ -285,54 +285,17 @@ func StartAutoplayFromConfig(ctx context.Context, appCfg *config.Config, expCfg 
 		log.Info().Str("experiment", experimentID).Str("description", expCfg.Description).Msg("starting-autoplay")
 	}
 
-	// Handle seeding.
-	var detConfig *DeterministicConfig
-	if expCfg.GenerateSeeds || expCfg.Deterministic || expCfg.SeedFile != "" ||
-		expCfg.GamePairs || expCfg.Seed != 0 {
-
-		detConfig = &DeterministicConfig{
-			SeedFile:   expCfg.SeedFile,
-			NumGames:   numGames,
-			MasterSeed: expCfg.Seed,
-			GamePairs:  expCfg.GamePairs,
+	// Every run is seeded: each game (or pair) derives its seed from the
+	// master seed, picked and logged if none was given, so any run replays.
+	detConfig := &DeterministicConfig{MasterSeed: expCfg.Seed, GamePairs: expCfg.GamePairs}
+	if detConfig.MasterSeed == 0 {
+		masterSeed, err := RandomMasterSeed()
+		if err != nil {
+			return experimentID, err
 		}
-		if expCfg.GenerateSeeds {
-			if expCfg.SeedFile == "" {
-				return experimentID, fmt.Errorf("generate_seeds requires seed_file to be set")
-			}
-			seeds, err := GenerateSeeds(numGames)
-			if err != nil {
-				return experimentID, fmt.Errorf("generating seeds: %w", err)
-			}
-			if err := SaveSeeds(seeds, expCfg.SeedFile); err != nil {
-				return experimentID, fmt.Errorf("saving seeds: %w", err)
-			}
-			log.Info().Int("n", numGames).Str("file", expCfg.SeedFile).Msg("generated-seeds")
-			return experimentID, nil
-		}
-		if expCfg.Deterministic {
-			if expCfg.SeedFile == "" {
-				return experimentID, fmt.Errorf("deterministic requires seed_file to be set")
-			}
-			seeds, err := LoadSeeds(expCfg.SeedFile)
-			if err != nil {
-				return experimentID, fmt.Errorf("loading seeds: %w", err)
-			}
-			detConfig.Seeds = seeds
-			log.Info().Int("n", len(seeds)).Str("file", expCfg.SeedFile).Msg("loaded-seeds")
-		}
-		// Whatever asked for determinism needs a seed to work from. If the run
-		// has no seed file to take them from and named no master seed, pick one
-		// and say so, so the run can still be replayed later.
-		if detConfig.MasterSeed == 0 && len(detConfig.Seeds) == 0 {
-			masterSeed, err := RandomMasterSeed()
-			if err != nil {
-				return experimentID, err
-			}
-			detConfig.MasterSeed = masterSeed
-			log.Info().Uint64("seed", masterSeed).
-				Msg("no seed given; generated one -- pass it back with -seed to replay this run")
-		}
+		detConfig.MasterSeed = masterSeed
+		log.Info().Uint64("seed", masterSeed).
+			Msg("no seed given; picked one -- pass it back with -set seed=<seed> to replay this run")
 	}
 
 	opening := OpeningConfig{
@@ -340,6 +303,32 @@ func StartAutoplayFromConfig(ctx context.Context, appCfg *config.Config, expCfg 
 		Temperature: expCfg.OpeningTemperature,
 		TopN:        int(expCfg.OpeningTopN),
 		UniformProb: expCfg.OpeningUniformProb,
+	}
+	// The Zig engine plays the run itself when it plays both bots.
+	enginePath := appCfg.ZigEnginePath()
+	if enginePath != "" {
+		specs, ok, err := engineAutoplay(appCfg, players, lexicon, letterDist)
+		if err != nil {
+			return experimentID, err
+		}
+		if ok {
+			if err := checkEngineTables(appCfg, players, threads, int(expCfg.EndgameHashMb)); err != nil {
+				return experimentID, err
+			}
+			return experimentID, startEngineAutoplay(ctx, appCfg, enginePath, numGames, expCfg.Block, threads,
+				logfile, lexicon, letterDist, players, specs, detConfig, opening, int(expCfg.EndgameHashMb))
+		}
+	}
+	// Against a custom bot Macondo referees and the engine plays the other
+	// side; an engine spec needs the engine.
+	custom := lo.SomeBy(players, func(p AutomaticRunnerPlayer) bool { return p.BotCode == pb.BotRequest_CUSTOM_BOT })
+	for i, p := range players {
+		if p.EngineSpec != "" && (enginePath == "" || !custom) {
+			return experimentID, fmt.Errorf("player%d: an engine spec is played by the engine, with another player it plays or a custom bot", i+1)
+		}
+	}
+	if enginePath != "" {
+		log.Info().Msg("autoplay: the engine doesn't play these bots in its autoplay yet; Macondo plays them")
 	}
 	err = StartCompVCompStaticGames(ctx, appCfg, numGames, expCfg.Block, threads,
 		logfile, lexicon, letterDist, players, detConfig, opening)
@@ -360,54 +349,6 @@ func StartCompVCompStaticGames(ctx context.Context, cfg *config.Config,
 	}
 
 	gamePairs := detConfig != nil && detConfig.GamePairs
-	if gamePairs {
-		// A pair is only worth playing if both halves make the same decisions
-		// in the same position. A sim spread over several threads finishes its
-		// iterations in whatever order the scheduler picks, so it does not, and
-		// the pairing buys nothing.
-		for idx, p := range players {
-			if bot.HasSimming(p.BotCode) && p.SimThreads != 1 {
-				return fmt.Errorf(
-					"player %d sims and would need simthreads=1 for game pairs to be reproducible (got %d)",
-					idx+1, p.SimThreads)
-			}
-			if bot.HasInfer(p.BotCode) && players[idx].InferenceBudget == 0 {
-				// Inference bounded by the clock measures however many leaves the
-				// machine had time for, so the same position infers differently
-				// on every run and the two halves of a pair drift apart. Bound it
-				// by leaves instead. See rangefinder.DefaultPairedInferenceBudget
-				// for where the number comes from.
-				players[idx].InferenceBudget = rangefinder.DefaultPairedInferenceBudget
-				log.Info().Int("player", idx+1).
-					Int("budget", players[idx].InferenceBudget).
-					Msg("game-pairs-using-inference-budget")
-			}
-		}
-	}
-
-	// Handle deterministic mode
-	var seeds [][32]byte
-	if detConfig != nil {
-		if len(detConfig.Seeds) > 0 {
-			// Use provided seeds
-			seeds = detConfig.Seeds
-			if len(seeds) < numGames {
-				return fmt.Errorf("not enough seeds: have %d, need %d", len(seeds), numGames)
-			}
-		} else if detConfig.SeedFile != "" {
-			// Generate new seeds and save
-			var err error
-			seeds, err = GenerateSeeds(numGames)
-			if err != nil {
-				return fmt.Errorf("failed to generate seeds: %w", err)
-			}
-			err = SaveSeeds(seeds, detConfig.SeedFile)
-			if err != nil {
-				return fmt.Errorf("failed to save seeds: %w", err)
-			}
-			log.Info().Msgf("Generated and saved %d seeds to %s", numGames, detConfig.SeedFile)
-		}
-	}
 
 	if threads > 1 && lo.SomeBy(players, func(p AutomaticRunnerPlayer) bool {
 		return bot.HasEndgame(p.BotCode) || bot.HasPreendgame(p.BotCode)
@@ -461,6 +402,7 @@ func StartCompVCompStaticGames(ctx context.Context, cfg *config.Config,
 				config: cfg, lexicon: lexicon, letterDistribution: letterDistribution,
 				gamePairs: gamePairs, opening: opening,
 				threads: threads}
+			defer r.Close()
 			err := r.Init(players)
 			if err != nil {
 				log.Err(err).Msg("error initializing runner")
@@ -496,7 +438,7 @@ func StartCompVCompStaticGames(ctx context.Context, cfg *config.Config,
 	gameLoop:
 		for queuingJobs {
 			select {
-			case jobs <- Job{gidx: i, seed: seedForUnit(detConfig, seeds, i)}:
+			case jobs <- Job{gidx: i, seed: seedForUnit(detConfig, i)}:
 				if i%1000 == 0 {
 					log.Info().Msgf("Queued %v jobs", i)
 				}

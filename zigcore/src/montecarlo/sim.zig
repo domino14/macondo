@@ -32,6 +32,7 @@ const endgame = @import("../endgame/endgame.zig");
 const ttable = @import("../endgame/ttable.zig");
 const zobrist_mod = @import("../endgame/zobrist.zig");
 const summary_mod = @import("summary.zig");
+const rollout_log = @import("rollout_log.zig");
 const Game = game_mod.Game;
 const MachineLetter = tiles.MachineLetter;
 
@@ -284,6 +285,8 @@ pub const max_cycle = 32;
 pub const Sample = struct {
     n: u8 = 0,
     rollouts: [max_cycle]Rollout = undefined,
+    /// With a rollout log: the sample's record, in Sim.log_held.
+    log: ?u32 = null,
 };
 
 pub const RunOptions = struct {
@@ -330,6 +333,11 @@ pub fn baiReward(win: f64, final_spread: f64, spread_weight: f64) f64 {
         break :blk e / (1 + e);
     };
     return (win + spread_weight * sig) / (1 + spread_weight);
+}
+
+/// Whether `m` plays all seven tiles (BingoPlayed).
+fn isBingo(m: *const Move) bool {
+    return m.kind == .play and m.tiles_played == game_mod.rack_tile_limit;
 }
 
 /// Whether two plays count as the same to the stopping rules: from the
@@ -435,6 +443,15 @@ pub const Sim = struct {
     bai_summary: ?summary_mod.Summary = null,
     /// A summary ran out of memory: it stopped being added to.
     summary_failed: bool = false,
+    /// Set (setLog) when the rollouts are logged: Macondo's rollout log.
+    log: ?*rollout_log.Log = null,
+    /// Best-arm runs: the records of samples drawn but not yet folded,
+    /// written as they fold (as Go writes its held samples' records), and
+    /// the lock that guards the list.
+    log_held: std.ArrayList(?[]u8) = .empty,
+    log_held_mutex: std.Io.Mutex = .init,
+    /// The best-arm run in progress's `io`, for the locks above.
+    bai_io: ?std.Io = null,
 
     /// A sim of `moves` from `g` (whose seed is `seed` at turn `turn`),
     /// rolling each out `plies` plies (at most max_plies), on `threads`
@@ -473,6 +490,7 @@ pub const Sim = struct {
         errdefer for (workers[0..made]) |*w| w.deinit();
         for (workers, 0..) |*w, i| {
             try w.init(sim, g, threadSeed(seed, turn, i));
+            w.index = i;
             made += 1;
             if (i == 0) {
                 // Every copy draws the bag as it lies, after one shuffle
@@ -583,10 +601,18 @@ pub const Sim = struct {
         return s;
     }
 
+    /// Logs every rollout from now on to `log` (Macondo's rollout log),
+    /// which must outlive the runs; null stops logging.
+    pub fn setLog(self: *Sim, log: ?*rollout_log.Log) void {
+        self.log = log;
+    }
+
     pub fn destroy(self: *Sim) void {
         const gpa = self.gpa;
         self.clearPosterior();
         if (self.bai_summary) |*b| b.deinit();
+        for (self.log_held.items) |r| if (r) |b| gpa.free(b);
+        self.log_held.deinit(gpa);
         for (self.workers) |*w| w.deinit();
         gpa.free(self.workers);
         gpa.free(self.stat_buf);
@@ -604,7 +630,7 @@ pub const Sim = struct {
 
     /// One iteration on worker 0, on the calling thread (a plain run).
     pub fn iterate(self: *Sim) Allocator.Error!void {
-        try self.workers[0].iterate(null);
+        try self.workers[0].iterate(null, self.iterations);
         self.iterations += 1;
         self.collect(null);
     }
@@ -734,6 +760,8 @@ pub const Sim = struct {
             self.stats_mutex.unlock(io);
         }
         self.bai_stop = opts.stop;
+        self.bai_io = io;
+        defer self.bai_io = null;
         self.rotations = 1;
         if (opts.bag_cycle and self.posterior == null and self.known_opp_len == 0) {
             const g = &self.workers[0].start;
@@ -767,7 +795,139 @@ pub const Sim = struct {
         self.winner = res.best;
         self.stats_mutex.unlock(io);
         self.iterations = res.samples * rot / @max(n, 1);
+        if (res.status != .canceled) {
+            const best = try self.topUp(io, &runner, res.best, opts.stop);
+            self.stats_mutex.lockUncancelable(io);
+            self.winner = best;
+            self.stats_mutex.unlock(io);
+        }
         return res;
+    }
+
+    /// Gives every play the caller asked to keep (`unignorable`) as many
+    /// samples as the most sampled play has, once the run has stopped, so
+    /// that its numbers are as good as the leaders' (Go's baiTopUp, after
+    /// MAGPIE's sim_unpruned_to_winner). The samples are the play's next
+    /// ones, on the same luck as the others' at the same ordinals, drawn
+    /// ordinal by ordinal across the kept plays (a top-up cut short by
+    /// `stop` leaves each a whole prefix) and committed in that order,
+    /// whatever thread drew them. They go into the plays' statistics only.
+    /// A kept play its top-up puts ahead of the winner, by the reward the
+    /// run ran on, is the winner; returns the winner.
+    fn topUp(self: *Sim, io: std.Io, runner: *const bai.Runner(Sample), best_in: usize, stop: ?*const std.atomic.Value(bool)) !usize {
+        const gpa = self.gpa;
+        const n = self.plays.len;
+        var target: u64 = 0;
+        for (0..n) |i| target = @max(target, runner.count(i));
+        const Job = struct { arm: usize, ordinal: u64 };
+        var jobs: std.ArrayList(Job) = .empty;
+        defer jobs.deinit(gpa);
+        const next = try gpa.alloc(u64, n);
+        defer gpa.free(next);
+        var open: usize = 0;
+        for (self.plays, 0..) |*p, i| {
+            next[i] = runner.count(i);
+            if (p.unignorable and next[i] < target) open += 1 else next[i] = target;
+        }
+        while (open > 0) {
+            for (0..n) |i| {
+                if (next[i] >= target) continue;
+                try jobs.append(gpa, .{ .arm = i, .ordinal = next[i] });
+                next[i] += 1;
+                if (next[i] == target) open -= 1;
+            }
+        }
+        // The top-up's rewards by play, for the winner.
+        const sums = try gpa.alloc(f64, n);
+        defer gpa.free(sums);
+        @memset(sums, 0);
+        const counts = try gpa.alloc(u64, n);
+        defer gpa.free(counts);
+        @memset(counts, 0);
+
+        // In chunks, so that the held samples stay few.
+        const chunk_len = @max(self.workers.len * 4, 1);
+        const held = try gpa.alloc(Sample, chunk_len);
+        defer gpa.free(held);
+        const rewards = try gpa.alloc(f64, chunk_len);
+        defer gpa.free(rewards);
+        const done = try gpa.alloc(bool, chunk_len);
+        defer gpa.free(done);
+        var start: usize = 0;
+        top: while (start < jobs.items.len) : (start += chunk_len) {
+            const chunk = jobs.items[start..@min(start + chunk_len, jobs.items.len)];
+            @memset(done, false);
+            var claimed: std.atomic.Value(usize) = .init(0);
+            var failed: ?anyerror = null;
+            const Ctx = struct {
+                sim: *Sim,
+                chunk: []const Job,
+                held: []Sample,
+                rewards: []f64,
+                done: []bool,
+                claimed: *std.atomic.Value(usize),
+                stop: ?*const std.atomic.Value(bool),
+                failed: *?anyerror,
+
+                fn run(c: *const @This(), worker: usize) void {
+                    while (true) {
+                        if (c.stop) |st| if (st.load(.monotonic)) return;
+                        const j = c.claimed.fetchAdd(1, .monotonic);
+                        if (j >= c.chunk.len) return;
+                        c.rewards[j] = c.sim.baiSample(worker, c.chunk[j].arm, c.chunk[j].ordinal, &c.held[j]) catch |err| {
+                            c.failed.* = err;
+                            return;
+                        };
+                        c.done[j] = true;
+                    }
+                }
+            };
+            const ctx: Ctx = .{ .sim = self, .chunk = chunk, .held = held, .rewards = rewards, .done = done, .claimed = &claimed, .stop = stop, .failed = &failed };
+            if (self.workers.len == 1) {
+                ctx.run(0);
+            } else {
+                var group: std.Io.Group = .init;
+                for (1..self.workers.len) |w| group.concurrent(io, Ctx.run, .{ &ctx, w }) catch break;
+                ctx.run(0);
+                group.await(io) catch {};
+            }
+            // In the jobs' order, up to the first not drawn.
+            for (chunk, 0..) |job, j| {
+                if (!done[j]) {
+                    // Drawn ahead of one cut short: its record is not
+                    // written.
+                    for (j..chunk.len) |k| if (done[k]) self.dropHeld(&held[k]);
+                    break :top;
+                }
+                self.baiCommit(&held[j]);
+                sums[job.arm] += rewards[j];
+                counts[job.arm] += 1;
+            }
+            if (failed) |err| return err;
+        }
+
+        var best = best_in;
+        var best_mean = runner.mean(best_in);
+        for (self.plays, 0..) |*p, i| {
+            if (!p.unignorable or counts[i] == 0) continue;
+            const c: f64 = @floatFromInt(runner.count(i));
+            const mean = (runner.mean(i) * c + sums[i]) / (c + @as(f64, @floatFromInt(counts[i])));
+            if (mean > best_mean) {
+                best = i;
+                best_mean = mean;
+            }
+        }
+        return best;
+    }
+
+    /// Frees a held sample's record that won't be written.
+    fn dropHeld(self: *Sim, held: *const Sample) void {
+        const id = held.log orelse return;
+        const io = self.bai_io;
+        if (io) |x| self.log_held_mutex.lockUncancelable(x);
+        defer if (io) |x| self.log_held_mutex.unlock(x);
+        if (self.log_held.items[id]) |b| self.gpa.free(b);
+        self.log_held.items[id] = null;
     }
 
     fn baiSample(self: *Sim, worker: usize, arm: usize, ordinal: u64, held: *Sample) anyerror!f64 {
@@ -781,19 +941,52 @@ pub const Sim = struct {
         // rack for each rollout. The sample is the rollouts' mean.
         var sum: f64 = 0;
         held.n = @intCast(self.rotations);
+        held.log = null;
         for (0..self.rotations) |rotation| {
             var rng: chacha8.Rng = .init(seed);
             // An inferred leave is drawn from the sample's source too.
             const known: []const MachineLetter = if (self.posterior) |*p| p.draw(&rng) else self.knownOpp();
             w.dealSeeded(rng, rotation, known);
+            w.log_plays.clearRetainingCapacity();
             const r = try w.rollout(arm);
             held.rollouts[rotation] = r;
+            // A cycle's first rollout is its record (and says nothing of
+            // the opponent's rack, which a cycle deals at random).
+            if (self.log != null and rotation == 0) held.log = try self.holdRecord(w, ordinal, if (self.rotations == 1) known else &.{});
             sum += baiReward(r.win, r.equity + @as(f64, @floatFromInt(self.initial_spread)), default_bai_spread_weight);
         }
         return if (self.rotations == 1) sum else sum / @as(f64, @floatFromInt(self.rotations));
     }
 
+    /// A best-arm sample's record, held until the sample folds; its index
+    /// in log_held.
+    fn holdRecord(self: *Sim, w: *Worker, ordinal: u64, inferred: []const MachineLetter) Allocator.Error!u32 {
+        const log = self.log.?;
+        var aw: std.Io.Writer.Allocating = .init(self.gpa);
+        defer aw.deinit();
+        rollout_log.writeStart(&aw.writer, ordinal, true) catch return error.OutOfMemory;
+        aw.writer.writeAll(w.log_plays.items) catch return error.OutOfMemory;
+        rollout_log.writeEnd(&aw.writer, log.ld, w.index, inferred) catch return error.OutOfMemory;
+        const bytes = try aw.toOwnedSlice();
+        errdefer self.gpa.free(bytes);
+        if (self.bai_io) |io| self.log_held_mutex.lockUncancelable(io);
+        defer if (self.bai_io) |io| self.log_held_mutex.unlock(io);
+        try self.log_held.append(self.gpa, bytes);
+        return @intCast(self.log_held.items.len - 1);
+    }
+
     fn baiCommit(self: *Sim, held: *const Sample) void {
+        if (held.log) |id| {
+            const io = self.bai_io;
+            if (io) |x| self.log_held_mutex.lockUncancelable(x);
+            const bytes = self.log_held.items[id];
+            self.log_held.items[id] = null;
+            if (io) |x| self.log_held_mutex.unlock(x);
+            if (bytes) |b| {
+                self.log.?.write(io, b);
+                self.gpa.free(b);
+            }
+        }
         for (held.rollouts[0..held.n]) |*r| {
             self.plays[r.play].stats.add(r);
             if (self.summarize and !self.summary_failed) {
@@ -806,6 +999,8 @@ pub const Sim = struct {
     }
 
     fn baiSimilar(self: *Sim, a: usize, b: usize) bool {
+        // A play the caller asked to keep has to be beaten on its own.
+        if (self.plays[a].unignorable or self.plays[b].unignorable) return false;
         return similarPlays(&self.plays[a].move, &self.plays[b].move);
     }
 
@@ -882,6 +1077,17 @@ pub const Worker = struct {
     leaf_workspace: ?endgame.Workspace = null,
     /// Plain runs, with summaries: this worker's (under `mutex`).
     summary: ?summary_mod.Summary = null,
+    /// With a rollout log: this worker's index (Go's thread), the record
+    /// being written, the plays rolled out so far in it, the opponent's
+    /// tiles dealt from what was known or inferred, and the rollout's
+    /// moves.
+    index: usize = 0,
+    log_record: std.ArrayList(u8) = .empty,
+    log_plays: std.ArrayList(u8) = .empty,
+    log_known: [game_mod.rack_tile_limit]MachineLetter = undefined,
+    log_known_len: usize = 0,
+    log_first: rollout_log.Ply = undefined,
+    log_plies: [max_plies]rollout_log.Ply = undefined,
 
     fn init(self: *Worker, sim: *Sim, g: *const Game, seed: [32]u8) Allocator.Error!void {
         const gpa = sim.gpa;
@@ -926,6 +1132,8 @@ pub const Worker = struct {
         self.leaf_results.deinit(gpa);
         if (self.leaf_workspace) |*w| w.deinit();
         if (self.summary) |*sm| sm.deinit();
+        self.log_record.deinit(gpa);
+        self.log_plays.deinit(gpa);
         self.cross_cache.deinit(gpa);
         gpa.destroy(self.cross_cache);
         self.carry.deinit();
@@ -945,7 +1153,7 @@ pub const Worker = struct {
             if (failed.load(.monotonic)) return;
             const n = sim.claimed.fetchAdd(1, .monotonic);
             if (opts.iterations > 0 and n >= opts.iterations) return;
-            self.iterate(io) catch {
+            self.iterate(io, n) catch {
                 // (Memory is the only way it fails.)
                 failed.store(true, .monotonic);
                 return;
@@ -954,10 +1162,15 @@ pub const Worker = struct {
         }
     }
 
-    /// One iteration into this worker's statistics (locked as each
-    /// rollout's result goes in, when there is `io`).
-    pub fn iterate(self: *Worker, io: ?std.Io) Allocator.Error!void {
+    /// One iteration (number `iteration`, counting from 0) into this
+    /// worker's statistics (locked as each rollout's result goes in, when
+    /// there is `io`), and with a rollout log its record.
+    pub fn iterate(self: *Worker, io: ?std.Io, iteration: u64) Allocator.Error!void {
         self.dealOpponent();
+        self.log_plays.clearRetainingCapacity();
+        defer if (self.sim.log) |log| self.writeRecord(io, log, iteration) catch {
+            log.failed = true;
+        };
         for (self.sim.plays, self.stats, 0..) |*p, *ws, i| {
             if (p.ignored) continue;
             const r = try self.rollout(i);
@@ -971,6 +1184,28 @@ pub const Worker = struct {
         }
     }
 
+    /// A plain run's record of an iteration: every play's rollout.
+    fn writeRecord(self: *Worker, io: ?std.Io, log: *rollout_log.Log, iteration: u64) Allocator.Error!void {
+        const gpa = self.sim.gpa;
+        self.log_record.clearRetainingCapacity();
+        var aw: std.Io.Writer.Allocating = .fromArrayList(gpa, &self.log_record);
+        defer self.log_record = aw.toArrayList();
+        const w = &aw.writer;
+        rollout_log.writeStart(w, iteration, self.log_plays.items.len > 0) catch return error.OutOfMemory;
+        w.writeAll(self.log_plays.items) catch return error.OutOfMemory;
+        rollout_log.writeEnd(w, log.ld, self.index, self.log_known[0..self.log_known_len]) catch return error.OutOfMemory;
+        log.write(io, aw.written());
+    }
+
+    /// The last rollout's play, as the log has it, after the others in
+    /// log_plays.
+    fn logPlay(self: *Worker, n_plies: usize, win: f64) Allocator.Error!void {
+        const log = self.sim.log.?;
+        var aw: std.Io.Writer.Allocating = .fromArrayList(self.sim.gpa, &self.log_plays);
+        defer self.log_plays = aw.toArrayList();
+        rollout_log.writePlay(&aw.writer, log.ld, &self.log_first, self.log_plies[0..n_plies], win) catch return error.OutOfMemory;
+    }
+
     /// Throws the opponent's rack in and deals a new one (SetRandomRack
     /// with nothing known: Bag.Redraw).
     fn dealOpponent(self: *Worker) void {
@@ -982,11 +1217,14 @@ pub const Worker = struct {
             // known tiles).
             g.rng = self.rng;
             const known = if (self.sim.posterior) |*p| p.draw(&g.rng) else self.sim.knownOpp();
+            @memcpy(self.log_known[0..known.len], known);
+            self.log_known_len = known.len;
             var extra: [game_mod.rack_tile_limit]MachineLetter = undefined;
             _ = g.setRandomRack(opp, known, &extra) catch unreachable;
             self.rng = g.rng;
             return;
         }
+        self.log_known_len = 0;
         var old: [tiles.max_alphabet_size]MachineLetter = undefined;
         const n = g.pos.racks[opp].tiles(&old);
         g.rng = self.rng;
@@ -1050,6 +1288,12 @@ pub const Worker = struct {
         self.gen.board = &g.pos.board;
 
         var r: Rollout = .{ .play = @intCast(index) };
+        const logging = sim.log != null;
+        if (logging) {
+            const m = &sim.plays[index].move;
+            const rack = g.pos.racks[g.on_turn];
+            self.log_first = .{ .played = .of(m, &g.pos.board), .score = m.score, .rack = rack, .leave = m.leave(&rack), .bingo = isBingo(m) };
+        }
         g.play(&sim.plays[index].move);
         _ = self.nodes.fetchAdd(1, .monotonic);
         var leaf_win: ?f64 = null;
@@ -1071,6 +1315,7 @@ pub const Worker = struct {
                 r.played[ply] = .of(&best.move, &g.pos.board);
                 if (ply == 0) r.opp_rack = rack;
             }
+            if (logging) self.log_plies[ply] = .{ .played = .of(&best.move, &g.pos.board), .score = best.move.score, .rack = rack, .leave = best.move.leave(&rack), .bingo = isBingo(&best.move) };
             if (ply + 1 == sim.plies) g.playLast(&best.move) else g.play(&best.move);
             _ = self.nodes.fetchAdd(1, .monotonic);
             if (ply + 2 >= sim.plies) {
@@ -1079,6 +1324,7 @@ pub const Worker = struct {
                 var buf: [tiles.max_alphabet_size]MachineLetter = undefined;
                 const v = if (g.pos.leaves) |klv| klv.leaveValue(buf[0..leave.tiles(&buf)]) else 0;
                 if (on_turn == sim.initial_player) r.leftover += v else r.leftover -= v;
+                if (logging) self.log_plies[ply].leftover = v;
             }
             r.scores[ply] = best.move.score;
             if (best.move.kind == .play and best.move.tiles_played == game_mod.rack_tile_limit) r.bingos |= @as(u32, 1) << @intCast(ply);
@@ -1092,11 +1338,13 @@ pub const Worker = struct {
             r.leftover = 0;
             r.equity = @floatFromInt(spread - sim.initial_spread);
             r.win = w;
+            if (logging) try self.logPlay(r.plies, r.win);
             return r;
         }
         r.equity = @as(f64, @floatFromInt(spread - sim.initial_spread)) + r.leftover;
         const unseen = g.tilesInBag() + g.pos.racks[1 - ip].num_tiles;
         r.win = sim.win_table.rolloutWin(spread, r.leftover, !g.playing, unseen, sim.plies % 2 == 0);
+        if (logging) try self.logPlay(r.plies, r.win);
         return r;
     }
 

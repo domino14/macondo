@@ -1,4 +1,5 @@
 import csv
+import json
 import argparse
 import subprocess
 from shutil import copyfile
@@ -288,14 +289,23 @@ def main():
     output = args.output
 
     for x in range(iterations):
-        autoplay_logfile = output + "_autoplay_{}.csv".format(x + 1)
+        # Autoplay writes its turn log to <outputDir>/<experimentId>.txt.
+        experiment_id = os.path.basename(output) + "_autoplay_{}".format(x + 1)
+        output_dir = os.path.dirname(output) or "."
+        autoplay_logfile = os.path.join(output_dir, experiment_id + ".txt")
         leaves_csv_file = output + "_leaves_{}.csv".format(x + 1)
 
         # Autoplay
-        autoplay_cmd = "../../bin/shell autoplay -numgames {} -lexicon {} -logfile {} -block true".format(
-            games, lexicon, autoplay_logfile
+        settings = {
+            "numGames": games,
+            "lexicon": lexicon,
+            "block": True,
+            "experimentId": experiment_id,
+            "outputDir": output_dir,
+        }
+        return_code = subprocess.call(
+            ["../../bin/shell", "autoplay", json.dumps(settings)]
         )
-        return_code = subprocess.call(autoplay_cmd, shell=True)
         if return_code != 0:
             print("Autoplay exited with return code {}".format(return_code))
 

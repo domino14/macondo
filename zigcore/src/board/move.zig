@@ -219,8 +219,10 @@ pub fn parse(text_in: []const u8, ld: *const tiles.LetterDistribution, dim: usiz
         var buf: [board.max_dim]MachineLetter = undefined;
         const n = try lettersOf(text, ld, &buf);
         if (n == 0 or n > rack_size) return error.BadMove;
+        // The blank thrown in is `?` (as formatLastMove writes it); a
+        // designated blank can't be.
         for (buf[0..n]) |ml| {
-            if (ml == 0 or tiles.isBlanked(ml)) return error.BadMove;
+            if (tiles.isBlanked(ml)) return error.BadMove;
         }
         @memcpy(res.move.tiles[0..n], buf[0..n]);
         res.move.len = @intCast(n);
@@ -358,9 +360,18 @@ test "parse moves in CGP and SIU notation" {
     try std.testing.expectEqual(2, e.move.len);
     const e3 = try parse("ex.3", ld, 15);
     try std.testing.expect(e3.tiles_unknown and e3.move.len == 3);
+    // The blank thrown in, written back as it was read.
+    const eb = try parse("ex.?EI", ld, 15);
+    try std.testing.expect(!eb.tiles_unknown and eb.move.len == 3 and eb.move.tiles[0] == 0);
+    var out: [16]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&out);
+    var empty: board.Board = undefined;
+    empty.dim = 15;
+    try formatLastMove(&eb.move, &empty, ld, false, &w);
+    try std.testing.expectEqualStrings("ex.?EI", w.buffered());
     try std.testing.expectEqual(Kind.pass, (try parse("pass", ld, 15)).move.kind);
     try std.testing.expect((try parse("phony.8D.QUIZ", ld, 15)).phony);
-    for ([_][]const u8{ "8P.A", "16A.A", "8G.(CAT)", "8G.S(CAT", "8G.", "X.A", "ex.8", "8G.S)A(" }) |bad| {
+    for ([_][]const u8{ "8P.A", "16A.A", "8G.(CAT)", "8G.S(CAT", "8G.", "X.A", "ex.8", "ex.eE", "8G.S)A(" }) |bad| {
         if (parse(bad, ld, 15)) |_| {
             std.debug.print("parsed {s}\n", .{bad});
             return error.TestUnexpectedResult;

@@ -53,7 +53,7 @@ Rules for the layers:
   result: its sort (pdqsort's order of equal elements), math/rand, the
   ChaCha8 stream of its frand, its amd64 `exp`/`log` and `Lgamma`. These
   live apart from the engine (see Source layout) and go once Go is no
-  longer the reference (step 14).
+  longer the reference (step 18).
 
 ### Source layout
 
@@ -102,14 +102,14 @@ Go. New subsystems (pre-endgame, WordSmog, ML) get a folder of their own.
 | Autoplay | the game loop of `automatic` (`game_runner.go`) | For fast self-play and data generation. The engine plays whole games (a turn through the protocol costs more than a static turn's search); Go's `autoplay` sends one command and writes the log. Log analysis, corpora and divergence tools stay in Go. |
 | Filtering bots | `ai/bot/filters.go` (common words, findability) | Engine options with numbers (findability chances, a common-word word graph), so autoplay, the bot server and the browser share them; the table of bot levels stays in Go. |
 | ML features | `game/mlbytes.go`, `game/mlhelper.go` (vector building), `game/mllayout.go` | Feature extraction runs per move inside searches, so it belongs in the core. |
-| Local ML inference | `game/mlort.go` (ONNX Runtime through cgo) | Later phase. Zig calls the ONNX Runtime C API directly (declare the needed functions by hand or use the `translate-c` package; `@cImport` was removed in Zig 0.17). Not available in the WASM build at first. |
+| Local ML inference | Go's ONNX Runtime through cgo (removed) | Zig calls the ONNX Runtime C API directly, loading the library at run time (`src/adapter/ort.zig`); Macondo itself runs nets on Triton only. Not available in the WASM build at first. |
 
 ### Stays in Go
 
 - `shell`, `cmd/*` (the many lab and tooling commands), `config` (viper)
 - `gcgio`, game history and display, `cgp` parsing for the shell side
   (the core gets its own CGP parser)
-- `bot` (NATS, Woogles), `worker`, `cmd/lambda`, `analyzer`
+- `bot` (NATS, Woogles), `worker` (the Woogles client `volunteer` uses), `cmd/lambda`
 - `gameanalysis`, `puzzles`: orchestration in Go, the heavy calls go to the core
 - `explainer` (LLM)
 - `triton` client, `pytorch`, `notebooks`, model downloading (`game/mlfetch.go`,
@@ -119,8 +119,8 @@ Go. New subsystems (pre-endgame, WordSmog, ML) get a folder of their own.
 - `ai/externalengine`: becomes the SIU client (it already runs an external
   engine binary per turn; generalize it to a persistent SIU session).
 - `playability`, `stats`: research tools; can call the core later.
-- `wasm/` (Go WASM build): replaced by the Zig WASM build once it covers the
-  analyzer.
+
+The browser build is the engine's own (step 20); Go has none.
 
 ### Neural network evaluation
 
@@ -131,15 +131,15 @@ Runtime (cgo) or Triton (gRPC). Plan:
    keeps using the Go engine.
 2. **Feature extraction moves to Zig** with byte-for-byte tests against the
    Go vectors (`game/mlalphabet_test.go`, `mllayout_test.go` give fixtures).
-3. **The core gets an `Evaluator` interface** with these backends:
-   - `ort`: ONNX Runtime C API linked from Zig (replaces cgo in Go for the
-     core's own use).
-   - `remote`: the core sends a batch of feature vectors to the interface
-     over SIU (`evalreq` / `evalresp`), and the Go side answers with Triton.
-     Fine for one batched call per turn (ranking the top plays); too slow
-     inside sims.
-   - Later, optionally: Triton's HTTP (KServe v2) protocol straight from Zig,
-     and `onnxruntime-web` through JS imports for WASM.
+3. **The core gets an `Evaluator` interface** with these backends, both
+   in the adapters (the core does no I/O):
+   - `ort`: ONNX Runtime's C API, loaded at run time (the engine starts
+     without it; a net needs it), running the model file in the engine's
+     process. Replaces cgo in Go. Not in the WASM build at first.
+   - `triton`: Triton's HTTP protocol (KServe v2) straight from the
+     engine, the board planes as binary uint8: the GPU runs, where a turn
+     is about a megabyte of planes, too much to pass through Go over SIU.
+   - Later, optionally: `onnxruntime-web` through JS imports for WASM.
 
 ## Port order
 
@@ -170,7 +170,7 @@ as they land.
 - [x] **4. Game rules and autoplay.** Bag, racks, turn logic, paired bags;
       `autoplay` command. Check: identical games from the same seed (port
       `frand`'s ChaCha generator exactly). Challenge rules are left for
-      step 13: autoplay and sims play with VOID.
+      step 15: autoplay and sims play with VOID.
 - [x] **5. Montecarlo sim + BAI.** Sim, BAI, stopping conditions, endgame
       leaves; `go sim`, streaming `info`. Check: identical results with one
       thread and a fixed seed; statistical agreement with many threads.
@@ -289,8 +289,12 @@ as they land.
       games in Go, every turn the same cross-sets, the same pool of best
       moves with their equities and order, the same best move, and every
       few turns the same sims, plain and best-arm.
-- [ ] **13. Go side switch-over.** The Go engine is retired, so this step
-      makes the Zig engine the one the Go side uses, with no long-lived
+The steps from here close the rows of `SURFACE.md` (what ships, option by
+option): each `wire`, `port` and `fix` row lands in the step that names its
+area, and each `drop` row with it. A release waits for every such row.
+
+- [x] **13. Autoplay and the bots in the engine.** The Go engine is
+      retired, so the Go side plays through the Zig engine, with no
       fallback:
       - **Autoplay in the engine.** `autoplay` grows a player spec per side:
         static, no-leave, filtering bots, and searching players given as
@@ -299,18 +303,88 @@ as they land.
         as Go's autoplay, with one line per turn in the columns of Go's
         autoplay log. Go's `autoplay` command starts the engine, sends the
         command and writes the lines to the log, so `pairs-stats` and the
-        log tools keep working. ML bots wait for step 15; until then, per
-        turn, the engine's best candidates go to Triton from Go.
+        log tools keep working. A searching player plays the elite bot's
+        turn (`go auto`'s choice of search) with its game's own endgame
+        table, every search of a game on its worker's thread and seeded by
+        the game and the turn, bounded by budgets rather than time: a run
+        replays exactly on any number of workers. Bots that don't solve
+        endgames may play close ones with a quick search; random openings
+        are sampled as Go's autoplay samples them, with Go's random
+        numbers. ML bots come with step 16. A custom bot's games Go
+        referees, the engine playing the other side's turns (`go turn`).
       - **Filtering bots.** `go gen` options for Macondo's filter: plays in
         order of equity, the first to pass taken (a pass if none does);
         a common-word word graph (ECWL, CGL; optionally any two-letter word
         of the game's lexicon), and findability chances (base, per extra
         word formed, long words weighted by how likely their tiles are;
         exchanges a base-chance roll), rolled from the engine's seed. Go
-        maps each bot code to those numbers.
-      - **Shell.** The shell's searches and bot turns go to a persistent
-        engine session (`siuengine`); Lua scripts keep working through the
-        shell's commands.
+        maps each bot code to those numbers. The engine's bots choose by a
+        softmax instead (`softmax`, `longweight`): one roll a turn, the
+        findability chances as log weights, each level's temperature and
+        long-word weight fitted so that it wins half its games against the
+        walk of the same level and bingos as often.
+      - **Autoplay's other options** (`SURFACE.md`, Autoplay): the
+        no-leave bot and the softmax bot of every turn; oracle reads (the
+        engine knows the true leave in its own games); a leave file and a
+        pre-endgame table per player (`peg <file>`); the read's `tau`,
+        `taucap` and `iterations` passed on; each read's grade in the turn
+        log; a custom bot against an engine bot, Go refereeing. Every run
+        is seeded (a run given no seed picks one and logs it), each run's
+        endgame table per game is a setting of the run, and the callers
+        name their sim caps. Quick endgames never prune and have no time
+        cap.
+      - **Settings as JSON only**: `autoplay` takes a file or the JSON
+        itself, with `-set <path>=<value>` overriding a key; the per-key
+        flags go (the scripts that used them move to JSON or `-set`). A
+        player is a bot code, through Go's table of bot levels, or an
+        engine spec passed through for the engine to validate; an unknown
+        bot code is an error.
+      Check: autoplay games identical to the engine's own static games
+      from the same seeds; filter bots choose as Go's filter given the
+      same rolls; the new options' games identical to Go's, where Go's
+      are seeded.
+- [x] **14. Engine ports for the shell.** What the shell asks of the
+      engine that it can't do yet:
+      - **Two-turn reads**: a read reweighted by the read of the
+        opponent's play before (power, least bag), as Macondo's
+        `rangefinder.CarryFrom`, also across a withdrawn phony or a pass
+        (the opponent holds the same rack; the phony's known tiles are in
+        it): `carry <power>` and `carrybag <n>` on `go infer`, `go sim`
+        and `go auto`, the earlier position given with `position ...
+        earlier <cgp>`.
+      - **The sim's rollout log**: Go's YAML records written to a file, so
+        `montecarlo/stats` and the notebooks read it.
+      - **Word map files**: an engine command that writes `.wmp` files
+        (replacing `make_wmp`, `make_all_wmps` and `build-wmp`).
+      - **Sim caps**: `cap` unset is 10,000,000; `bestcap` settable
+        everywhere.
+      - **A read's leaves after it**: `bits` on the summary (Macondo's
+        `InfoBits`); each leave's rank, prior, likelihood and whether it
+        was measured or imputed; `result leave`, `leaves` and
+        `leavetiles` to look up any leave, browse the leaves holding some
+        tiles, and each tile's chance of being kept, after `go infer` or a
+        sim's read.
+      Check: two-turn reads identical to Go's where Go reads them; rollout
+      records identical to Go's on one thread; `.wmp` files identical to
+      Go's byte for byte.
+- [x] **15. The shell, the bots and analysis on the engine.** Every
+      `wire` row: the shell's searches (`gen`, `sim`, `infer`, `endgame`,
+      `peg`, `explain`, `aiplay`, `speedtest`), `leave` and `winpct`,
+      `puzzlegen`, game analysis and `volunteer`, through one persistent
+      session (`siuengine`); Lua scripts keep working through the shell's
+      commands. Each search option in `shell/specs.go` names the engine
+      parameter it becomes, and one function builds the `go` line from
+      them; the engine validates the values, the help comes from the same
+      table, and only options needing Go's work (known tiles in the
+      position, files Go writes, table sizes) have code of their own.
+      - **Busy state**: one search at a time, derived from the session's
+        search in flight (a `go` or `autoplay` until its `bestmove`,
+        `autoplayok` or error); the engine refuses a second search as
+        well, and Go's autoplay check-then-start becomes one atomic step.
+      - **Table size**: `set endgame-hash`, a size in MB (or a share of
+        RAM, turned into a size), a power of two; an old
+        `ttable-mem-fraction` counts while it is unset; a size too big for
+        the machine is cut for the session.
       - **The NATS bot server** (`bot/`, `cmd/bot`; the macondo-bot
         deployment of liwords). It plays the static bots: HastyBot and
         the filtering levels, classic and WordSmog. Each request's move
@@ -329,18 +403,66 @@ as they land.
         bots given the same rolls).
       - **Challenge rules** (single, double, void, five-point): Go keeps
         refereeing the game; the engine is told what changes its values.
-      Check: autoplay games identical to the engine's own static games
-      from the same seeds; filter bots choose as Go's filter given the
-      same rolls; games played through the shell and autoplay end to end.
-- [ ] **14. Drop the Go-exact code.** Once the Go engine is no longer the
-      reference: the engine uses Zig's own sort, `std.Random` (ChaCha) and
-      `std.math` instead of `src/gocompat/`, which goes with its golden
-      files and `tools/gogolden`. Seeded results change, so the tests that
-      pin them are re-baselined in the same step against the engine's own
-      results, and the Go cross-checks are retired.
-- [ ] **15. ML.** Feature extraction, `Evaluator` interface, `ort` and
-      `remote` backends.
-- [ ] **16. WASM build.** `wasm32` with shared memory and a Web Worker pool
+        Bot codes the engine doesn't play are refused with an error.
+      - **The bot Lambda**: the engine's `go gen` when a search fails; no
+        Go elite bot.
+      - **`volunteer`**: a game that fails its analysis is reported, after
+        one retry on a restarted engine, with the failing turn's position;
+        heartbeats carry the turn; the volunteer's own thread count.
+      - **Everything else**: the `fix` rows of the shell, the bots and the
+        config; the `drop` rows removed from the code, the help and the
+        specs (with `bin/analyzer-worker` and the lab binaries); the HTTP
+        server off unless `MACONDO_SERVE` names an address, reading only
+        autoplay logs; every command's help matching its spec.
+      Check: the shell's and the bot server's tests pass on the engine;
+      the bot server's moves match Go's for the same requests (HastyBot
+      exactly; filter bots given the same rolls); games played through
+      the shell and autoplay end to end.
+- [x] **16. ML.** Feature extraction, `Evaluator` interface, `ort` and
+      `triton` backends; the ML bots in autoplay, `mleval`, and
+      `mlproducer`'s feature vectors from the engine (its labels are the
+      games' own results).
+- [ ] **17. Install and update.** `SURFACE.md`, Shipping and Install and
+      update: the release zips carry `macondo-zig`, cross-compiled for
+      Linux, macOS (Intel and Apple Silicon) and Windows, with SHA-256
+      checksums; the bot image carries it too. `macondo install` puts the
+      binaries in one per-user place and the data in a per-user data
+      directory (`data-path` overrides it), and moves an old installation's
+      data there on request. `update` downloads the release, checks it,
+      runs the new version's `install --replace`, and restarts on request;
+      binaries are replaced by renaming, never written over. One Go
+      library does this for the shell and, later, the GUI. ONNX Runtime
+      isn't shipped: the first time a net runs without Triton, Macondo
+      downloads Microsoft's release of it for the system (the wheel on
+      PyPI, where Intel Macs are no longer covered), checks it against a
+      SHA-256 pinned in Macondo, and keeps its library in the data
+      directory (`onnxruntime-lib` overrides it), as it does the models;
+      the Linux engine is linked against glibc so it can load it.
+      Check: install, update and restart from the previous release on all
+      three systems, and a migration from an old layout.
+- [ ] **18. Retire the Go reference.** Once the last port that checks
+      against Go has landed, Go's answers on the cross-check positions are
+      kept as golden files the engine's tests go on checking. Then Go's
+      searches (bot move generation, sims, endgame, pre-endgame,
+      inference, Go's word maps), `zigcore/crosscheck` and the lab
+      binaries are deleted; later changes are checked against an older
+      Macondo or MAGPIE. The Go side keeps game records and rules (`game`,
+      `board`, `cross_set`, GCG, CGP, lexica), freed of what only the
+      searches needed. The engine uses Zig's own sort, `std.Random`
+      (ChaCha) and `std.math` instead of `src/gocompat/`, which goes with
+      its golden files and `tools/gogolden`. Seeded results change, so the
+      tests that pin them are re-baselined in the same step against the
+      engine's own results. The filter's walk goes with Go's filter: the
+      softmax bots' options are restated in their own terms (equity points
+      a level gives up per extra word formed and per long word, and the
+      findability slope), converted exactly from the walk's chances and the
+      fitted weights, so the bots play the same.
+- [ ] **19. GUI.** A desktop app on the same Go library as the shell (game
+      records, rules, data and updates), its searches over SIU: Wails
+      around a web frontend, starting from the jade prototype. The 3D
+      board becomes one package used by the GUI, liwords and `macondo
+      render`.
+- [ ] **20. WASM build.** `wasm32` with shared memory and a Web Worker pool
       (or the `wasm32-emscripten` target with pthreads; decide at this step),
       postMessage adapter, a demo page. Needs COOP/COEP headers on Woogles.
 
@@ -416,7 +538,7 @@ Woogles needs its source available.
   (worker groups, mutexes, events), so the WASM build supplies one: Zig's
   `Io.Threaded` on wasm32 with atomics and shared memory, or an `Io` of our
   own over a Web Worker pool. Which, and on which target, is decided at
-  step 16.
+  step 20.
 - Results too big for `info` lines (heat maps, follow-ups, a pre-endgame's
   orderings) come from SIU's `result` queries after a search, from
   summaries of fixed size kept by the engine, not from files: an interface

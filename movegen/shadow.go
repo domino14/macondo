@@ -1475,6 +1475,16 @@ func (gen *GordonGenerator) GenAllWithShadow(rack *tilemapping.Rack, addExchange
 			gen.klv = csc.KLV()
 			gen.pegValues = csc.PEGValues()
 		}
+	} else {
+		// Separate calculators: the shadow's bound still needs the
+		// pre-endgame adjustments, which can be positive, or the plays they
+		// lift are pruned. With no leave map (gen.klv nil) nothing else
+		// reads them.
+		for _, c := range gen.equityCalculators {
+			if pac, ok := c.(*equity.PreEndgameAdjustmentCalculator); ok {
+				gen.pegValues = pac.Values()
+			}
+		}
 	}
 	if gen.game != nil {
 		gen.tilesInBag = gen.game.Bag().TilesRemaining()

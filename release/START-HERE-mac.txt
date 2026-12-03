@@ -1,0 +1,28 @@
+Macondo for macOS
+=================
+
+1. Double-click "macondo" in this folder.
+
+   The first time, macOS says that "macondo" was not opened because Apple
+   could not check it for malicious software. This is because Macondo is
+   not signed with an Apple developer account. Click "Done", then:
+
+   - open System Settings, then Privacy & Security;
+   - scroll down to the message that "macondo" was blocked, and click
+     "Open Anyway";
+   - confirm with your password or Touch ID, and click "Open Anyway" again.
+
+2. A Terminal window opens and asks:
+
+       Install Macondo ... for your user ...? [Y/n]
+
+   Press Return. Macondo installs itself in your home folder (no admin
+   password needed) and starts.
+
+3. Type "help" for Macondo's commands, and "exit" to quit.
+
+Next time, double-click "macondo" in this folder again: it starts the
+installed copy. The installed copy is in your home folder, under
+Library/Application Support/Macondo/app.
+
+To update Macondo later, type "update" in it.

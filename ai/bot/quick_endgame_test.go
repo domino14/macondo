@@ -67,7 +67,7 @@ func TestQuickEndgameMove(t *testing.T) {
 }
 
 // A simming bot sims the top 100 plays unless BotConfig.SimPlays says
-// otherwise (autoplay -simplays1/2: as many plays as FastMlBot ranks).
+// otherwise (autoplay simPlays: as many plays as FastMlBot ranks).
 func TestSimPlays(t *testing.T) {
 	is := is.New(t)
 	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW19", board.CrosswordGameLayout, "English", game.CrossScoreAndSet, game.VarClassic)

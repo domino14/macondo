@@ -12,13 +12,21 @@ set challenge <rule> - Set the current challenge rule
 
   See `help challengerule` for more detail.
 
-set ttable-mem-fraction <fraction> - Set transposition table memory fraction
+set endgame-hash <size> - Set the size of the endgame searches' table
 
-  Sets the fraction of system memory to use for the transposition table
-  in the endgame solver. Must be between 0 and 1. Default is 0.25 (25%).
+  The table endgames, pre-endgames and sims' endgame leaves remember
+  positions in. A size in MB, or a share of this machine's memory; it is
+  kept as MB, rounded down to a power of two (the sizes the table comes
+  in), and takes effect at once. Unset, a quarter of memory (or, from an
+  old config, its ttable-mem-fraction share).
 
   Example:
-      set ttable-mem-fraction 0.5    # Use 50% of memory
-      set ttable-mem-fraction 0.1    # Use 10% of memory
+      set endgame-hash 4096    # 4 GB
+      set endgame-hash 25%     # a quarter of memory
 
-  Note: Changes take effect the next time the endgame solver is run.
+  A size more than half this machine's memory (a config copied from a
+  bigger machine) is cut to a quarter for the session, and the shell says
+  so; the config keeps its value. MACONDO_ENDGAME_HASH sets it too.
+
+  Autoplay runs with searching bots give each game at once its own table
+  (endgameHashMb, 256 MB by default): together they must fit in this size.

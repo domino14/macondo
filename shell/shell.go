@@ -15,13 +15,12 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/chzyer/readline"
-	"github.com/domino14/word-golib/cache"
 	wglconfig "github.com/domino14/word-golib/config"
-	"github.com/domino14/word-golib/kwg"
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/kballard/go-shellquote"
 	"github.com/rs/zerolog/log"
@@ -40,14 +39,11 @@ import (
 	"github.com/domino14/macondo/gameanalysis"
 	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
-	"github.com/domino14/macondo/montecarlo"
 	"github.com/domino14/macondo/montecarlo/stats"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/movegen"
 	"github.com/domino14/macondo/preendgame"
-	"github.com/domino14/macondo/rangefinder"
+	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/macondo/turnplayer"
-	wmppkg "github.com/domino14/macondo/wmp"
 )
 
 const (
@@ -103,9 +99,19 @@ func (opts *ShellOptions) Show(key string) (bool, string) {
 // ShowConfig shows a config value from the shell controller
 func (sc *ShellController) ShowConfig(key string) (bool, string) {
 	switch key {
-	case "ttable-mem-fraction":
-		val := sc.config.GetFloat64(config.ConfigTtableMemFraction)
-		return true, fmt.Sprintf("%.2f (%.0f%% of memory)", val, val*100)
+	case "endgame-hash":
+		mb, note := sc.config.EndgameHashMB()
+		how := "set"
+		switch {
+		case note != "":
+			how = note
+		case sc.config.GetInt(config.ConfigEndgameHash) > 0:
+		case sc.config.InConfig(config.ConfigTtableMemFraction):
+			how = "from ttable-mem-fraction"
+		default:
+			how = "a quarter of memory"
+		}
+		return true, fmt.Sprintf("%d MB (%s)", mb, how)
 	default:
 		return false, "No such config option: " + key
 	}
@@ -129,7 +135,7 @@ func (sc *ShellController) ToDisplayTextWithConfig() string {
 	out.WriteString(sc.options.ToDisplayText())
 
 	// Add config settings
-	configKeys := []string{"ttable-mem-fraction"}
+	configKeys := []string{"endgame-hash"}
 	for _, key := range configKeys {
 		_, val := sc.ShowConfig(key)
 		out.WriteString("  " + key + ": ")
@@ -159,46 +165,37 @@ type ShellController struct {
 
 	game *bot.BotTurnPlayer
 
-	simmer        *montecarlo.Simmer
-	simCtx        context.Context
-	simCancel     context.CancelFunc
-	simTicker     *time.Ticker
-	simTickerDone chan bool
-	simLogFile    *os.File
-
-	rangefinder     *rangefinder.RangeFinder
-	rangefinderFile *os.File
+	// eng is the engine session the searches run in (engine.go).
+	eng *siuengine.Engine
+	// esim is the engine's last sim for the shell (enginesim.go), and
+	// simLogNext has the next one write its rollout log.
+	esim       *engineSim
+	simLogNext bool
+	// simExtra is added to the next sim's go line (explain's read time).
+	simExtra string
+	// eread is the engine's last read for the shell (engineinfer.go), and
+	// inferLogNext has the next one written to InferLog.
+	eread        *inferRead
+	inferLogNext bool
+	// esearch is the engine's last endgame or pre-endgame for the shell
+	// (engineendgame.go).
+	esearch *engineSearch
 
 	gameRunnerCtx     context.Context
 	gameRunnerCancel  context.CancelFunc
 	gameRunnerRunning bool
 	gameRunnerTicker  *time.Ticker
 
-	curTurnNum       int
-	gen              movegen.MoveGenerator
-	backupgen        movegen.MoveGenerator // used for endgame engine
-	curMode          Mode
-	endgameSolver    *negamax.Solver
-	preendgameSolver *preendgame.Solver
+	curTurnNum int
+	curMode    Mode
 
-	endgameCtx     context.Context
-	endgameCancel  context.CancelFunc
-	endgameLogFile *os.File
-	pegCtx         context.Context
-	pegCancel      context.CancelFunc
-	pegLogFile     *os.File
-	pegTraceFile   *os.File
-
-	curPlayList  []*move.Move
-	elitebot     *bot.BotTurnPlayer
-	botCtx       context.Context
-	botCtxCancel context.CancelFunc
-	botBusy      bool
+	curPlayList []*move.Move
+	// botBusy: the engine is playing aiplay's turn.
+	botBusy bool
 
 	exhaustiveLeaveCalculator *equity.ExhaustiveLeaveCalculator
 
 	simStats *stats.SimStats
-	winpcts  [][]float32 // win percentages for each spread, indexed by int(equity.MaxRepresentedWinSpread - spread)
 
 	// Variation tree for exploring different lines of play
 	variationRoot    *VariationNode // Root of the variation tree (initial game position)
@@ -209,11 +206,16 @@ type ShellController struct {
 	aiexplainer    *explainer.Service
 
 	// Volunteer mode state
-	volunteerMode   bool
-	volunteerStop   bool // Signal to stop after current job
-	volunteerBusy   bool // True while processing a job
-	volunteerCtx    context.Context
-	volunteerCancel context.CancelFunc
+	// The volunteer loop's state, read and written from its goroutine and
+	// the shell's.
+	volunteerMode atomic.Bool
+	volunteerStop atomic.Bool // stop after the current job
+	volunteerBusy atomic.Bool // a job being analyzed (the engine busy)
+	// volunteerThreads is `volunteer -threads`: the analysis's threads
+	// (0: the engine's, all cores).
+	volunteerThreads int
+	volunteerCtx     context.Context
+	volunteerCancel  context.CancelFunc
 
 	// Local analysis persistence
 	gameSource    string                      // source identifier for the currently loaded game
@@ -234,7 +236,6 @@ type Mode int
 
 const (
 	StandardMode Mode = iota
-	EndgameDebugMode
 	InvalidMode
 )
 
@@ -294,20 +295,8 @@ func (sc *ShellController) showError(err error) {
 }
 
 func NewShellController(cfg *config.Config, execPath, gitVersion string) *ShellController {
-	execPath = config.FindBasePath(execPath)
 	opts := NewShellOptions()
 	opts.SetDefaults(cfg)
-
-	// fix hardcoding later
-	winpct, err := cache.Load(cfg.WGLConfig(), "winpctfile:NWL20:winpct.csv", equity.WinPCTLoadFunc)
-	if err != nil {
-		panic(err)
-	}
-	var ok bool
-	winPcts, ok := winpct.([][]float32)
-	if !ok {
-		panic("win percentages not correct type")
-	}
 
 	// Load aliases from config
 	aliases := make(map[string]string)
@@ -322,7 +311,6 @@ func NewShellController(cfg *config.Config, execPath, gitVersion string) *ShellC
 		options:        opts,
 		aliases:        aliases,
 		macondoVersion: gitVersion,
-		winpcts:        winPcts,
 	}
 
 	// Create the autocompleter with reference to the controller
@@ -355,9 +343,7 @@ func NewShellController(cfg *config.Config, execPath, gitVersion string) *ShellC
 }
 
 func (sc *ShellController) Cleanup() {
-	if sc.simmer != nil {
-		sc.simmer.CleanupTempFile()
-	}
+	sc.closeEngine()
 }
 
 func (sc *ShellController) setExhaustiveLeaveCalculator() error {
@@ -425,12 +411,6 @@ func (sc *ShellController) Set(key string, args []string) (string, error) {
 					"leave values for "+lexName)
 				fetchLeaves(sc.config.WGLConfig(), "super-"+lexName,
 					"SuperCrosswordGame leave values for "+lexName)
-				// Build WMP if not already on disk (build-on-miss is intentional
-				// here since the user is doing an interactive lexicon switch).
-				if _, wmpErr := wmppkg.EnsureWMP(sc.config.WGLConfig(), sc.options.Lexicon.Name); wmpErr != nil {
-					log.Info().Err(wmpErr).Str("lexicon", sc.options.Lexicon.Name).
-						Msg("WMP not available for this lexicon; sim will use the KWG algorithm")
-				}
 			}
 			_, ret = sc.options.Show("lexicon")
 		}
@@ -478,21 +458,10 @@ func (sc *ShellController) Set(key string, args []string) (string, error) {
 		} else {
 			err = errors.New("Valid options: 'true', 'false'")
 		}
+	case "endgame-hash":
+		ret, err = sc.setEndgameHash(args[0])
 	case "ttable-mem-fraction":
-		val, err := strconv.ParseFloat(args[0], 64)
-		if err != nil {
-			err = errors.New("ttable-mem-fraction must be a number between 0 and 1")
-		} else if val <= 0 || val > 1 {
-			err = errors.New("ttable-mem-fraction must be between 0 and 1 (e.g., 0.25 for 25% of memory)")
-		} else {
-			sc.config.Set(config.ConfigTtableMemFraction, val)
-			err = sc.config.Write()
-			if err != nil {
-				log.Err(err).Msg("error-writing-config")
-			} else {
-				ret = fmt.Sprintf("%.2f (%.0f%% of memory)", val, val*100)
-			}
-		}
+		err = errors.New("ttable-mem-fraction is now endgame-hash, a size in MB or a share of memory: `set endgame-hash 25%`")
 	default:
 		err = errors.New("No such option: " + key)
 	}
@@ -504,61 +473,14 @@ func (sc *ShellController) Set(key string, args []string) (string, error) {
 }
 
 func (sc *ShellController) initGameDataStructures() error {
-	if sc.simmer != nil {
-		sc.simmer.CleanupTempFile()
-	}
+	// A new game: the play list and the last searches' results go.
 	sc.curPlayList = nil
-	sc.simmer = &montecarlo.Simmer{}
-	sc.simStats = stats.NewSimStats(sc.simmer, sc.game)
-
-	c, err := equity.NewCombinedStaticCalculator(
-		sc.game.LexiconName(),
-		sc.config, "", equity.PEGAdjustmentFilename)
-	if err != nil {
-		return err
-	}
-	sc.simmer.Init(sc.game.Game, []equity.EquityCalculator{c}, c, sc.config)
-	// WMP is wired into the simmer only. The interactive `gen` /
-	// `best` / endgame paths use sc.gen (and sc.backupgen below),
-	// which deliberately do NOT get a WMP — those code paths need
-	// the full enumeration that AllPlaysRecorder / endgame solvers
-	// rely on, and WMP's win is only in the shadow + best-first
-	// rollout loop that Monte Carlo sim drives. The TopN equivalence
-	// test (montecarlo/wmp_equivalence_test.go) covers the sim path
-	// only; mirror this constraint if WMP is ever extended elsewhere.
-	sc.simmer.TryLoadWMP(sc.config.WGLConfig(), sc.game.LexiconName())
-	sc.gen = sc.game.MoveGenerator()
-
-	gd, err := kwg.GetKWG(sc.config.WGLConfig(), sc.game.LexiconName(), kwg.WithDistribution(sc.game.Rules().LetterDistributionName()))
-	if err != nil {
-		return err
-	}
-
-	sc.backupgen = movegen.NewGordonGenerator(gd, sc.game.Board(), sc.game.Bag().LetterDistribution())
-
-	sc.rangefinder = &rangefinder.RangeFinder{}
-	sc.rangefinder.Init(sc.game.Game, []equity.EquityCalculator{c}, sc.config)
-
-	// initialize the elite bot
-
-	leavesFile := ""
-	if sc.game.Board().Dim() == 21 { // ghetto
-		leavesFile = "super-leaves.klv2"
-	}
-
-	conf := &bot.BotConfig{Config: *sc.config, MinSimPlies: 5, LeavesFile: leavesFile,
-		UseOppRacksInAnalysis: false}
-	tp, err := bot.NewBotTurnPlayerFromGame(sc.game.Game, conf, pb.BotRequest_BotCode(pb.BotRequest_SIMMING_BOT))
-	if err != nil {
-		return err
-	}
-	tp.SetBackupMode(game.InteractiveGameplayMode)
-	tp.SetStateStackLength(1)
-	sc.elitebot = tp
-
+	sc.simStats = nil
+	sc.esim = nil
+	sc.eread = nil
+	sc.esearch = nil
 	// Initialize variation tree with root node (main line)
 	sc.initializeVariationTree()
-
 	return nil
 }
 
@@ -716,25 +638,12 @@ func (sc *ShellController) variationSwitch(varID int) (*Response, error) {
 	sc.curTurnNum = targetChild.turnNumber
 	sc.curPlayList = nil
 
-	// Reinitialize game data structures (but NOT the variation tree)
-	if sc.simmer != nil {
-		sc.simmer.CleanupTempFile()
-	}
-	sc.simmer = &montecarlo.Simmer{}
-	sc.simStats = stats.NewSimStats(sc.simmer, sc.game)
-
-	c, err := equity.NewCombinedStaticCalculator(
-		sc.game.LexiconName(),
-		sc.config, "", equity.PEGAdjustmentFilename)
-	if err != nil {
-		return nil, err
-	}
-	sc.simmer.Init(sc.game.Game, []equity.EquityCalculator{c}, c, sc.config)
-	sc.simmer.TryLoadWMP(sc.config.WGLConfig(), sc.game.LexiconName())
-	sc.gen = sc.game.MoveGenerator()
-
-	sc.rangefinder = &rangefinder.RangeFinder{}
-	sc.rangefinder.Init(sc.game.Game, []equity.EquityCalculator{c}, sc.config)
+	// The last searches' results are of another position (the variation
+	// tree stays).
+	sc.simStats = nil
+	sc.esim = nil
+	sc.eread = nil
+	sc.esearch = nil
 
 	// Restore variation tree (don't reinitialize it!)
 	sc.variationRoot = oldVariationRoot
@@ -1028,10 +937,6 @@ func (sc *ShellController) loadGCG(args []string) error {
 	if err := turnplayer.EnsureKWG(lexicon, sc.config.WGLConfig()); err != nil {
 		return fmt.Errorf("could not ensure lexicon %s: %w", lexicon, err)
 	}
-	if _, wmpErr := wmppkg.EnsureWMP(sc.config.WGLConfig(), lexicon); wmpErr != nil {
-		log.Info().Err(wmpErr).Str("lexicon", lexicon).
-			Msg("WMP not available for this lexicon; sim will use the KWG algorithm")
-	}
 	boardLayout, ldName, variant := game.HistoryToVariant(history)
 	rules, err := game.NewBasicGameRules(sc.config, lexicon, boardLayout, ldName, game.CrossScoreAndSet, variant)
 	if err != nil {
@@ -1185,10 +1090,6 @@ func (sc *ShellController) loadCGP(cgpstr string) error {
 	if err := turnplayer.EnsureKWG(lex, sc.config.WGLConfig()); err != nil {
 		return fmt.Errorf("could not ensure lexicon %s: %w", lex, err)
 	}
-	if _, wmpErr := wmppkg.EnsureWMP(sc.config.WGLConfig(), lex); wmpErr != nil {
-		log.Info().Err(wmpErr).Str("lexicon", lex).
-			Msg("WMP not available for this lexicon; sim will use the KWG algorithm")
-	}
 	g, err := cgp.ParseCGP(sc.config, cgpstr)
 	if err != nil {
 		return err
@@ -1232,8 +1133,6 @@ func (sc *ShellController) setToTurn(turnnum int) error {
 	}
 	log.Debug().Msgf("Set to turn %v", turnnum)
 	sc.curPlayList = nil
-	sc.simmer.Reset()
-	sc.rangefinder.Reset()
 	sc.curTurnNum = sc.game.Turn()
 	if sc.curTurnNum != turnnum {
 		return errors.New("unexpected turn number")
@@ -1319,9 +1218,11 @@ func (sc *ShellController) endgameSequenceString(moves []*move.Move, numSearched
 	return sb.String()
 }
 
-func (sc *ShellController) genMovesAndDescription(numPlays int) string {
-	sc.genMoves(numPlays)
-	return sc.displayMoveList(0)
+func (sc *ShellController) genMovesAndDescription(numPlays int) (string, error) {
+	if err := sc.genMoves(numPlays); err != nil {
+		return "", err
+	}
+	return sc.displayMoveList(0), nil
 }
 
 // moveListPreview is how many plays the shell shows of a list it was not
@@ -1352,8 +1253,15 @@ func (sc *ShellController) displayMoveList(limit int, also ...*move.Move) string
 	return s.String()
 }
 
-func (sc *ShellController) genMoves(numPlays int) {
-	sc.curPlayList = sc.game.GenerateMoves(numPlays)
+// genMoves makes the play list the engine's best numPlays by static
+// equity.
+func (sc *ShellController) genMoves(numPlays int) error {
+	moves, err := sc.engineGen(numPlays)
+	if err != nil {
+		return err
+	}
+	sc.curPlayList = moves
+	return nil
 }
 
 func modeFromStr(mode string) (Mode, error) {
@@ -1361,8 +1269,6 @@ func modeFromStr(mode string) (Mode, error) {
 	switch mode {
 	case "standard":
 		return StandardMode, nil
-	case "endgamedebug":
-		return EndgameDebugMode, nil
 	}
 	return InvalidMode, errors.New("mode " + mode + " is not a valid choice")
 }
@@ -1371,8 +1277,6 @@ func modeToStr(mode Mode) string {
 	switch mode {
 	case StandardMode:
 		return "standard"
-	case EndgameDebugMode:
-		return "endgamedebug"
 	default:
 		return "invalid"
 	}
@@ -1387,9 +1291,9 @@ func (sc *ShellController) addRack(rack string) error {
 }
 
 func (sc *ShellController) addMoveToList(playerid int, m *move.Move) error {
-	opp := (playerid + 1) % sc.game.NumPlayers()
-	oppRack := sc.game.RackFor(opp)
-	sc.game.AssignEquity([]*move.Move{m}, sc.game.Board(), sc.game.Bag(), oppRack)
+	if err := sc.assignEquity(m); err != nil {
+		return err
+	}
 	sc.curPlayList = append(sc.curPlayList, m)
 	sort.Slice(sc.curPlayList, func(i, j int) bool {
 		return sc.curPlayList[j].Equity() < sc.curPlayList[i].Equity()
@@ -1481,7 +1385,6 @@ func (sc *ShellController) commitMove(m *move.Move) error {
 	}
 
 	sc.curPlayList = nil
-	sc.simmer.Reset()
 	sc.showMessage(sc.game.ToDisplayText())
 	return nil
 }
@@ -1595,7 +1498,12 @@ func (sc *ShellController) commitHastyMove() error {
 	if sc.solving() {
 		return errMacondoSolving
 	}
-	sc.genMoves(15)
+	if err := sc.genMoves(1); err != nil {
+		return err
+	}
+	if len(sc.curPlayList) == 0 {
+		return errors.New("the engine found no move")
+	}
 	m := sc.curPlayList[0]
 	return sc.commitMove(m)
 }
@@ -1608,21 +1516,24 @@ func (sc *ShellController) commitAIMove() error {
 		return errMacondoSolving
 	}
 
+	if _, err := sc.engine(); err != nil {
+		return err
+	}
+	sc.botBusy = true
 	go func() {
-		log.Info().Msgf("Please wait, thinking for up to %v...", eliteBotShellTimeout)
-		sc.botCtx, sc.botCtxCancel = context.WithTimeout(context.Background(),
-			eliteBotShellTimeout)
-		sc.botBusy = true
 		defer func() {
 			sc.botBusy = false
 		}()
-		m, err := sc.elitebot.BestPlay(sc.botCtx)
+		log.Info().Msgf("Please wait, thinking for up to %v...", eliteBotShellTimeout)
+		m, err := sc.engineAuto(eliteBotShellTimeout)
 		if err != nil {
-			log.Err(err).Msg("error with eliteplay")
+			sc.showError(err)
+			return
 		}
-		sc.commitMove(m)
+		if err := sc.commitMove(m); err != nil {
+			sc.showError(err)
+		}
 	}()
-
 	return nil
 }
 
@@ -1638,7 +1549,7 @@ func (sc *ShellController) handleAutoplay(args []string, options CmdOptions) err
 	}
 
 	if len(args) > 1 {
-		return errors.New("usage: autoplay [config-file.json] [overrides...]  or  autoplay stop")
+		return errors.New("usage: autoplay [<settings.json> | '<json>'] [-set <path>=<value> ...]  or  autoplay stop")
 	}
 
 	if sc.gameRunnerRunning {
@@ -1648,95 +1559,13 @@ func (sc *ShellController) handleAutoplay(args []string, options CmdOptions) err
 		return errMacondoSolving
 	}
 
-	var expCfg *pb.AutoplayConfig
+	source := ""
 	if len(args) == 1 {
-		var err error
-		expCfg, err = automatic.LoadAutoplayConfig(args[0])
-		if err != nil {
-			return err
-		}
-	} else {
-		// No config file — start from defaults, apply flags only.
-		expCfg = &pb.AutoplayConfig{}
+		source = args[0]
 	}
-
-	// Apply flag overrides on top of the loaded config.
-	if v := options.String("experimentid"); v != "" {
-		expCfg.ExperimentId = v
-	}
-	if v := options.String("outputdir"); v != "" {
-		expCfg.OutputDir = v
-	}
-	if v := options.String("lexicon"); v != "" {
-		expCfg.Lexicon = v
-	}
-	if v := options.String("letterdistribution"); v != "" {
-		expCfg.LetterDistribution = v
-	}
-	if v, err2 := options.IntDefault("numgames", 0); err2 != nil {
-		return err2
-	} else if v != 0 {
-		expCfg.NumGames = int32(v)
-	}
-	if v, err2 := options.IntDefault("threads", 0); err2 != nil {
-		return err2
-	} else if v != 0 {
-		expCfg.Threads = int32(v)
-	}
-	if options.Bool("block") {
-		expCfg.Block = true
-	}
-
-	// Seeding overrides
-	if v := options.String("seedfile"); v != "" {
-		expCfg.SeedFile = v
-	}
-	if options.Bool("genseeds") {
-		expCfg.GenerateSeeds = true
-	}
-	if options.Bool("deterministic") {
-		expCfg.Deterministic = true
-	}
-	if options.Bool("gamepairs") {
-		expCfg.GamePairs = true
-	}
-	if v, err2 := options.IntDefault("seed", 0); err2 != nil {
-		return err2
-	} else if v != 0 {
-		expCfg.Seed = uint64(v)
-	}
-
-	// Per-player overrides. Apply only if the flag was explicitly set.
-	if expCfg.Player1 == nil {
-		expCfg.Player1 = &pb.AutoplayPlayerConfig{}
-	}
-	if expCfg.Player2 == nil {
-		expCfg.Player2 = &pb.AutoplayPlayerConfig{}
-	}
-	applyPlayerOverrides(expCfg.Player1, options, "1")
-	applyPlayerOverrides(expCfg.Player2, options, "2")
-	if v, err := options.IntDefault("quickendgame", 0); err == nil && v > 0 {
-		margin, _ := options.IntDefault("quickendgamemargin", 60)
-		capMs, _ := options.IntDefault("quickendgamecap", 250)
-		noPrune := options.Bool("quickendgamenoprune")
-		for _, p := range []*pb.AutoplayPlayerConfig{expCfg.Player1, expCfg.Player2} {
-			p.QuickEndgamePlies = int32(v)
-			p.QuickEndgameMargin = int32(margin)
-			p.QuickEndgameCapMs = int32(capMs)
-			p.QuickEndgameNoPrune = noPrune
-		}
-	}
-	if v, err := options.Float("openingplies"); err == nil && v > 0 {
-		expCfg.OpeningPliesMean = v
-		expCfg.OpeningTemperature = 3
-		if t, err := options.Float("openingtemp"); err == nil && t > 0 {
-			expCfg.OpeningTemperature = t
-		}
-		topN, _ := options.IntDefault("openingtopn", 50)
-		expCfg.OpeningTopN = int32(topN)
-		if u, err := options.Float("openinguniform"); err == nil && u > 0 {
-			expCfg.OpeningUniformProb = u
-		}
+	expCfg, err := automatic.ParseAutoplayConfig(source, options["set"])
+	if err != nil {
+		return err
 	}
 
 	sc.gameRunnerCtx, sc.gameRunnerCancel = context.WithCancel(context.Background())
@@ -1754,77 +1583,11 @@ func (sc *ShellController) handleAutoplay(args []string, options CmdOptions) err
 	return nil
 }
 
-// applyPlayerOverrides applies per-player CLI flag overrides (suffix "1" or "2")
-// to a player config. Only flags that were explicitly set are applied.
-func applyPlayerOverrides(p *pb.AutoplayPlayerConfig, options CmdOptions, suffix string) {
-	if v := options.String("botcode" + suffix); v != "" {
-		if code, exists := pb.BotRequest_BotCode_value[v]; exists {
-			p.BotCode = pb.BotRequest_BotCode(code)
-		}
-	}
-	if v := options.String("leavefile" + suffix); v != "" {
-		p.LeaveFile = v
-	}
-	if v := options.String("pegfile" + suffix); v != "" {
-		p.PegFile = v
-	}
-	if v, err := options.IntDefault("minsimplies"+suffix, -1); err == nil && v >= 0 {
-		p.MinSimPlies = int32(v)
-	}
-	if v, err := options.IntDefault("fixedsimplies"+suffix, -1); err == nil && v >= 0 {
-		p.FixedSimPlies = int32(v)
-	}
-	if v, err := options.IntDefault("simplays"+suffix, -1); err == nil && v > 0 {
-		p.SimPlays = int32(v)
-	}
-	if v := options.String("simrule" + suffix); v != "" {
-		p.SimStopRule = v
-	}
-	if v, err := options.IntDefault("simcap"+suffix, -1); err == nil && v > 0 {
-		p.SimStopCap = int32(v)
-	}
-	if v, err := options.IntDefault("simplaycap"+suffix, 0); err == nil && v != 0 {
-		p.SimPlayCap = int32(v)
-	}
-	if v := options.String("tritonmodel" + suffix); v != "" {
-		p.TritonModel = v
-	}
-	if v, err := options.IntDefault("simthreads"+suffix, -1); err == nil && v >= 0 {
-		p.SimThreads = int32(v)
-	}
-	if v, err := options.Float("tau" + suffix); err == nil && v > 0 {
-		p.InferenceTau = v
-	}
-	if v, err := options.IntDefault("inferencetime"+suffix, -1); err == nil && v >= 0 {
-		p.InferenceTimeSecs = int32(v)
-	}
-	if v, err := options.IntDefault("inferenceiters"+suffix, -1); err == nil && v >= 0 {
-		p.InferenceSimIters = int32(v)
-	}
-	if v, err := options.IntDefault("maxleaves"+suffix, -1); err == nil && v >= 0 {
-		p.InferenceMaxEnumeratedLeaves = int32(v)
-	}
-	if v, err := options.IntDefault("inferencebudget"+suffix, -1); err == nil && v >= 0 {
-		p.InferenceBudget = int32(v)
-	}
-	if options.Bool("stochastic" + suffix) {
-		p.StochasticStaticEval = true
-	}
-	if options.Bool("oracle" + suffix) {
-		p.OracleInference = true
-	}
-	if v := options.String("extbinary" + suffix); v != "" {
-		p.ExternalEngineBinary = v
-	}
-	if v := options.String("extargs" + suffix); v != "" {
-		p.ExternalEngineArgs = strings.Fields(v)
-	}
-	if v, err := options.IntDefault("egthreads"+suffix, -1); err == nil && v >= 0 {
-		p.EndgameThreads = int32(v)
-	}
-	if v, err := options.IntDefault("pegthreads"+suffix, -1); err == nil && v >= 0 {
-		p.PreendgameThreads = int32(v)
-	}
+// CommandLine is the shell command that command-line arguments make, each
+// argument quoted as needed, so one holding spaces or quotes (JSON
+// settings, a -set value) reads back as it was given.
+func CommandLine(args []string) string {
+	return strings.TrimSpace(shellquote.Join(args...))
 }
 
 type shellcmd struct {
@@ -1976,7 +1739,7 @@ func (sc *ShellController) standardModeSwitch(line string, sig chan os.Signal) (
 	switch cmd.cmd {
 	case "exit":
 		sig <- syscall.SIGINT
-		return nil, errors.New("sending quit signal")
+		return nil, nil
 	case "help":
 		return sc.help(cmd)
 	case "alias":
@@ -2081,8 +1844,6 @@ func (sc *ShellController) standardModeSwitch(line string, sig chan os.Signal) (
 		return sc.winpct(cmd)
 	case "explain":
 		return sc.explain(cmd)
-	case "build-wmp":
-		return sc.buildWMP(cmd)
 	default:
 		msg := fmt.Sprintf("command %v not found", strconv.Quote(cmd.cmd))
 		log.Info().Msg(msg)
@@ -2119,11 +1880,6 @@ func (sc *ShellController) Loop(sig chan os.Signal) {
 			} else if resp != nil {
 				sc.showMessage(resp.message)
 			}
-		} else if sc.curMode == EndgameDebugMode {
-			err := sc.endgameDebugModeSwitch(line, sig)
-			if err != nil {
-				sc.showError(err)
-			}
 		}
 
 	}
@@ -2141,12 +1897,6 @@ func (sc *ShellController) Execute(sig chan os.Signal, line string) error {
 			return err
 		} else if resp != nil {
 			sc.showMessage(resp.message)
-		}
-	} else if sc.curMode == EndgameDebugMode {
-		err := sc.endgameDebugModeSwitch(line, sig)
-		if err != nil {
-			sc.showError(err)
-			return err
 		}
 	}
 	return nil

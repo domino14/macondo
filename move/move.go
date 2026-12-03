@@ -80,7 +80,9 @@ func (m *Move) Equals(o *Move, alsoCheckTransposition, ignoreLeave bool) bool {
 	if m.tilesPlayed != o.tilesPlayed {
 		return false
 	}
-	if !m.equalPositions(o, alsoCheckTransposition) {
+	// Only a tile play has a place on the board: an exchange or a pass
+	// keeps whatever coordinates its move was last given.
+	if m.action == MoveTypePlay && !m.equalPositions(o, alsoCheckTransposition) {
 		return false
 	}
 	if len(m.tiles) != len(o.tiles) {

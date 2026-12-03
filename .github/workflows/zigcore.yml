@@ -60,11 +60,21 @@ jobs:
       - name: Check formatting
         run: zig fmt --check .
 
+      # Aggregates that read what they have already written (built in place).
+      - name: Lint
+        run: zig build lint
+
       - name: Unit tests
         run: zig build test --summary all -Ddata-path=/opt/data
 
       - name: Build
         run: zig build -Doptimize=ReleaseSafe
+
+      - name: Cross-build (Windows, macOS, static Linux)
+        run: |
+          zig build -Dtarget=x86_64-windows -Doptimize=ReleaseFast --prefix /tmp/xwin
+          zig build -Dtarget=aarch64-macos -Doptimize=ReleaseFast --prefix /tmp/xmac
+          zig build -Dtarget=x86_64-linux -Dcpu=x86_64_v3 -Doptimize=ReleaseFast --prefix /tmp/xstatic
 
       - name: Cross-check against the Go engine
         env:
@@ -80,3 +90,8 @@ jobs:
           -crosscheck.endgames 2 -crosscheck.endgameplies 2
           -crosscheck.infers 1 -crosscheck.inferbudget 10
           -crosscheck.sims 1 -crosscheck.simiters 20
+
+      - name: The training producer's features from the engine
+        env:
+          MACONDO_ZIG_ENGINE: ${{ github.workspace }}/zigcore/zig-out/bin/macondo-zig
+        run: go test -count=1 -v -run 'TestEngineVectorsMatchGo$' ../cmd/mlproducer/

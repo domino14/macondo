@@ -513,6 +513,11 @@ const (
 	// Produces boards a casual player can read while still hooking and
 	// overlapping naturally. Used to generate puzzle positions.
 	BotRequest_COMMON_WORD_PLUS_TWOS_BOT BotRequest_BotCode = 21
+	// Weaker than level 1: each beats the level 1 bot of its kind about one
+	// game in seven (the common-word one for English and German lexicons,
+	// the probabilistic one for the others).
+	BotRequest_LEVEL0_COMMON_WORD_BOT BotRequest_BotCode = 22
+	BotRequest_LEVEL0_PROBABILISTIC   BotRequest_BotCode = 23
 	// This should have probably been number 0.
 	BotRequest_UNKNOWN BotRequest_BotCode = 100
 )
@@ -541,6 +546,8 @@ var (
 		18:  "SIMMING_INFER_BOT_NO_EG",
 		20:  "CUSTOM_BOT",
 		21:  "COMMON_WORD_PLUS_TWOS_BOT",
+		22:  "LEVEL0_COMMON_WORD_BOT",
+		23:  "LEVEL0_PROBABILISTIC",
 		100: "UNKNOWN",
 	}
 	BotRequest_BotCode_value = map[string]int32{
@@ -565,6 +572,8 @@ var (
 		"SIMMING_INFER_BOT_NO_EG":     18,
 		"CUSTOM_BOT":                  20,
 		"COMMON_WORD_PLUS_TWOS_BOT":   21,
+		"LEVEL0_COMMON_WORD_BOT":      22,
+		"LEVEL0_PROBABILISTIC":        23,
 		"UNKNOWN":                     100,
 	}
 )
@@ -2841,19 +2850,14 @@ func (x *PlayerSummary) GetMissedBingos() int32 {
 
 // AutoplayPlayerConfig configures one player in an autoplay experiment.
 type AutoplayPlayerConfig struct {
-	state                protoimpl.MessageState `protogen:"open.v1"`
-	BotCode              BotRequest_BotCode     `protobuf:"varint,1,opt,name=bot_code,json=botCode,proto3,enum=macondo.BotRequest_BotCode" json:"bot_code,omitempty"`
-	LeaveFile            string                 `protobuf:"bytes,2,opt,name=leave_file,json=leaveFile,proto3" json:"leave_file,omitempty"`
-	PegFile              string                 `protobuf:"bytes,3,opt,name=peg_file,json=pegFile,proto3" json:"peg_file,omitempty"`
-	MinSimPlies          int32                  `protobuf:"varint,4,opt,name=min_sim_plies,json=minSimPlies,proto3" json:"min_sim_plies,omitempty"`
-	SimThreads           int32                  `protobuf:"varint,5,opt,name=sim_threads,json=simThreads,proto3" json:"sim_threads,omitempty"`
-	StochasticStaticEval bool                   `protobuf:"varint,6,opt,name=stochastic_static_eval,json=stochasticStaticEval,proto3" json:"stochastic_static_eval,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	BotCode     BotRequest_BotCode     `protobuf:"varint,1,opt,name=bot_code,json=botCode,proto3,enum=macondo.BotRequest_BotCode" json:"bot_code,omitempty"`
+	LeaveFile   string                 `protobuf:"bytes,2,opt,name=leave_file,json=leaveFile,proto3" json:"leave_file,omitempty"`
+	PegFile     string                 `protobuf:"bytes,3,opt,name=peg_file,json=pegFile,proto3" json:"peg_file,omitempty"`
+	MinSimPlies int32                  `protobuf:"varint,4,opt,name=min_sim_plies,json=minSimPlies,proto3" json:"min_sim_plies,omitempty"`
 	// inference_tau is the softmax temperature for P(play|leave) in inference.
 	// If 0, the default SoftmaxTemperature constant is used.
 	InferenceTau float64 `protobuf:"fixed64,7,opt,name=inference_tau,json=inferenceTau,proto3" json:"inference_tau,omitempty"`
-	// inference_time_secs is the wall-clock budget for inference per turn.
-	// If 0, defaults to 20 seconds.
-	InferenceTimeSecs int32 `protobuf:"varint,8,opt,name=inference_time_secs,json=inferenceTimeSecs,proto3" json:"inference_time_secs,omitempty"`
 	// inference_sim_iters is the max mini-sim iterations per rack candidate.
 	// If 0, defaults to 200. Lower values trade weight accuracy for more
 	// rack coverage in the same time budget.
@@ -2862,32 +2866,16 @@ type AutoplayPlayerConfig struct {
 	// the opponent's true leave (from the game history) directly to the simmer.
 	// This establishes an upper bound on how much perfect inference could help.
 	OracleInference bool `protobuf:"varint,10,opt,name=oracle_inference,json=oracleInference,proto3" json:"oracle_inference,omitempty"`
-	// inference_max_enumerated_leaves is the threshold below which exhaustive
-	// enumeration is used instead of Monte Carlo sampling. When the number of
-	// distinct leaves drawable from the bag is at or below this value, every
-	// leave is evaluated exactly once with full Bayesian weighting
-	// (prior × likelihood). If 0, the rangefinder default (750) is used.
-	InferenceMaxEnumeratedLeaves int32 `protobuf:"varint,11,opt,name=inference_max_enumerated_leaves,json=inferenceMaxEnumeratedLeaves,proto3" json:"inference_max_enumerated_leaves,omitempty"`
 	// inference_budget is how many leaves inference may evaluate, one mini-sim
-	// each. It replaces the wall-clock budget: a deadline makes the answer depend
-	// on how busy the machine was, which is exactly the noise a game-pair run
-	// exists to remove. When set, inference_time_secs is ignored and the work is
-	// bounded by this count instead, so the same position always produces the
-	// same posterior. If 0, inference is bounded by time as before.
+	// each, so the same position always produces the same posterior. If 0, 200.
 	InferenceBudget int32 `protobuf:"varint,12,opt,name=inference_budget,json=inferenceBudget,proto3" json:"inference_budget,omitempty"`
 	// quick_endgame_plies > 0 makes any non-solving bot play close endgames
 	// (bag empty, |spread| <= quick_endgame_margin, 0 = no gate) with a
-	// quick N-ply endgame search, greedy playout at the leaves, capped at
-	// quick_endgame_cap_ms per move (0 = 250) with the static move as the
-	// fallback. Makes game results accurate where greedy play gets them
-	// wrong, at a few solves per close game.
+	// quick N-ply endgame search, greedy playout at the leaves, bounded by its
+	// depth (no time cap, no pruned word graph). Makes game results accurate
+	// where greedy play gets them wrong, at a few solves per close game.
 	QuickEndgamePlies  int32 `protobuf:"varint,13,opt,name=quick_endgame_plies,json=quickEndgamePlies,proto3" json:"quick_endgame_plies,omitempty"`
 	QuickEndgameMargin int32 `protobuf:"varint,14,opt,name=quick_endgame_margin,json=quickEndgameMargin,proto3" json:"quick_endgame_margin,omitempty"`
-	QuickEndgameCapMs  int32 `protobuf:"varint,15,opt,name=quick_endgame_cap_ms,json=quickEndgameCapMs,proto3" json:"quick_endgame_cap_ms,omitempty"`
-	// quick_endgame_no_prune skips the pruned word graph the endgame solver
-	// builds per solve. Pruning pays off in deep endgames; for a 2-ply quick
-	// solve building it costs more than it saves (net-vs-net generation).
-	QuickEndgameNoPrune bool `protobuf:"varint,19,opt,name=quick_endgame_no_prune,json=quickEndgameNoPrune,proto3" json:"quick_endgame_no_prune,omitempty"`
 	// fixed_sim_plies, when positive, makes every sim exactly this many plies
 	// deep whenever tiles are left in the bag. Without it a simming bot sims
 	// min_sim_plies in the midgame but `unseen` plies (9..14) once the bag is
@@ -2904,23 +2892,13 @@ type AutoplayPlayerConfig struct {
 	// external_engine_args are optional extra arguments prepended before the
 	// standard --gcg/--lexicon/--rack flags.
 	ExternalEngineArgs []string `protobuf:"bytes,21,rep,name=external_engine_args,json=externalEngineArgs,proto3" json:"external_engine_args,omitempty"`
-	// endgame_threads sets the number of threads used inside a single endgame
-	// solve. If 0, defaults to max(1, NumCPU / autoplay_threads).
-	EndgameThreads int32 `protobuf:"varint,22,opt,name=endgame_threads,json=endgameThreads,proto3" json:"endgame_threads,omitempty"`
-	// preendgame_threads sets the number of threads used inside a single
-	// pre-endgame solve. If 0, defaults to max(1, NumCPU / autoplay_threads).
-	PreendgameThreads int32 `protobuf:"varint,23,opt,name=preendgame_threads,json=preendgameThreads,proto3" json:"preendgame_threads,omitempty"`
 	// sim_plays, when positive, is how many of the top plays by static equity
 	// a simming bot starts its sim from (default 100). Lets a sim bot consider
 	// as many plays as FastMlBot ranks.
 	SimPlays int32 `protobuf:"varint,24,opt,name=sim_plays,json=simPlays,proto3" json:"sim_plays,omitempty"`
-	// sim_stop_rule is how a simming bot's sims choose what to roll out and
-	// when to stop: bai (the default), classic or paired (see
-	// montecarlo.StopRule). sim_stop_cap, when positive, is the most rollouts
-	// a bai or paired sim makes, as an average per candidate play (default
-	// 1,000).
-	SimStopRule string `protobuf:"bytes,27,opt,name=sim_stop_rule,json=simStopRule,proto3" json:"sim_stop_rule,omitempty"`
-	SimStopCap  int32  `protobuf:"varint,28,opt,name=sim_stop_cap,json=simStopCap,proto3" json:"sim_stop_cap,omitempty"`
+	// sim_stop_cap, when positive, is the most rollouts a sim makes, as an
+	// average per candidate play (default 1,000).
+	SimStopCap int32 `protobuf:"varint,28,opt,name=sim_stop_cap,json=simStopCap,proto3" json:"sim_stop_cap,omitempty"`
 	// sim_play_cap stops a bai sim once its leading play has been rolled out
 	// this many times, told apart from the rest or not. 0 = the bot's default
 	// (10,000), negative = no such stop.
@@ -2935,8 +2913,12 @@ type AutoplayPlayerConfig struct {
 	// bag searches each endgame its rollouts reach (a quick 2-ply result-only
 	// search, cached per sim) instead.
 	NoSimEndgameLeaves bool `protobuf:"varint,26,opt,name=no_sim_endgame_leaves,json=noSimEndgameLeaves,proto3" json:"no_sim_endgame_leaves,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// engine is the player as the Zig engine's `autoplayer` takes it ("gen
+	// random 1 60", "auto sim 1 depth 3 cap 500"), passed on as written for the
+	// engine to check; bot_code and the other fields are then not read.
+	Engine        string `protobuf:"bytes,30,opt,name=engine,proto3" json:"engine,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AutoplayPlayerConfig) Reset() {
@@ -2997,30 +2979,9 @@ func (x *AutoplayPlayerConfig) GetMinSimPlies() int32 {
 	return 0
 }
 
-func (x *AutoplayPlayerConfig) GetSimThreads() int32 {
-	if x != nil {
-		return x.SimThreads
-	}
-	return 0
-}
-
-func (x *AutoplayPlayerConfig) GetStochasticStaticEval() bool {
-	if x != nil {
-		return x.StochasticStaticEval
-	}
-	return false
-}
-
 func (x *AutoplayPlayerConfig) GetInferenceTau() float64 {
 	if x != nil {
 		return x.InferenceTau
-	}
-	return 0
-}
-
-func (x *AutoplayPlayerConfig) GetInferenceTimeSecs() int32 {
-	if x != nil {
-		return x.InferenceTimeSecs
 	}
 	return 0
 }
@@ -3037,13 +2998,6 @@ func (x *AutoplayPlayerConfig) GetOracleInference() bool {
 		return x.OracleInference
 	}
 	return false
-}
-
-func (x *AutoplayPlayerConfig) GetInferenceMaxEnumeratedLeaves() int32 {
-	if x != nil {
-		return x.InferenceMaxEnumeratedLeaves
-	}
-	return 0
 }
 
 func (x *AutoplayPlayerConfig) GetInferenceBudget() int32 {
@@ -3065,20 +3019,6 @@ func (x *AutoplayPlayerConfig) GetQuickEndgameMargin() int32 {
 		return x.QuickEndgameMargin
 	}
 	return 0
-}
-
-func (x *AutoplayPlayerConfig) GetQuickEndgameCapMs() int32 {
-	if x != nil {
-		return x.QuickEndgameCapMs
-	}
-	return 0
-}
-
-func (x *AutoplayPlayerConfig) GetQuickEndgameNoPrune() bool {
-	if x != nil {
-		return x.QuickEndgameNoPrune
-	}
-	return false
 }
 
 func (x *AutoplayPlayerConfig) GetFixedSimPlies() int32 {
@@ -3109,32 +3049,11 @@ func (x *AutoplayPlayerConfig) GetExternalEngineArgs() []string {
 	return nil
 }
 
-func (x *AutoplayPlayerConfig) GetEndgameThreads() int32 {
-	if x != nil {
-		return x.EndgameThreads
-	}
-	return 0
-}
-
-func (x *AutoplayPlayerConfig) GetPreendgameThreads() int32 {
-	if x != nil {
-		return x.PreendgameThreads
-	}
-	return 0
-}
-
 func (x *AutoplayPlayerConfig) GetSimPlays() int32 {
 	if x != nil {
 		return x.SimPlays
 	}
 	return 0
-}
-
-func (x *AutoplayPlayerConfig) GetSimStopRule() string {
-	if x != nil {
-		return x.SimStopRule
-	}
-	return ""
 }
 
 func (x *AutoplayPlayerConfig) GetSimStopCap() int32 {
@@ -3165,6 +3084,13 @@ func (x *AutoplayPlayerConfig) GetNoSimEndgameLeaves() bool {
 	return false
 }
 
+func (x *AutoplayPlayerConfig) GetEngine() string {
+	if x != nil {
+		return x.Engine
+	}
+	return ""
+}
+
 // AutoplayConfig defines a complete autoplay experiment.
 type AutoplayConfig struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -3184,20 +3110,14 @@ type AutoplayConfig struct {
 	Player2   *AutoplayPlayerConfig `protobuf:"bytes,9,opt,name=player2,proto3" json:"player2,omitempty"`
 	// If true, block until all games complete before returning.
 	Block bool `protobuf:"varint,10,opt,name=block,proto3" json:"block,omitempty"`
-	// Path to a seed file for deterministic autoplay.
-	SeedFile string `protobuf:"bytes,11,opt,name=seed_file,json=seedFile,proto3" json:"seed_file,omitempty"`
-	// If true, generate seeds (numGames worth) and save to seed_file, then exit.
-	GenerateSeeds bool `protobuf:"varint,12,opt,name=generate_seeds,json=generateSeeds,proto3" json:"generate_seeds,omitempty"`
-	// If true, load seeds from seed_file and use them for deterministic games.
-	Deterministic bool `protobuf:"varint,13,opt,name=deterministic,proto3" json:"deterministic,omitempty"`
 	// If true, play every game twice: same seed, same tile order, with the two
 	// bots swapping who moves first. num_games counts pairs, so the run plays
 	// 2 * num_games games. Pairing cancels out draw luck, which is what lets a
 	// small strategy improvement show up without being buried in variance.
 	GamePairs bool `protobuf:"varint,14,opt,name=game_pairs,json=gamePairs,proto3" json:"game_pairs,omitempty"`
 	// Master seed for the run. Each game (or pair) derives its own seed from
-	// this, so the same value replays the same experiment. If 0 and the run
-	// needs seeds, one is generated and logged.
+	// this, so the same value replays the same experiment. If 0, one is picked
+	// and logged.
 	Seed uint64 `protobuf:"varint,15,opt,name=seed,proto3" json:"seed,omitempty"`
 	// Random openings (both seats, any bot type). Each game's first K plies
 	// are sampled instead of played by the bots, with K drawn per game from a
@@ -3212,8 +3132,12 @@ type AutoplayConfig struct {
 	OpeningTemperature float64 `protobuf:"fixed64,17,opt,name=opening_temperature,json=openingTemperature,proto3" json:"opening_temperature,omitempty"`
 	OpeningTopN        int32   `protobuf:"varint,18,opt,name=opening_top_n,json=openingTopN,proto3" json:"opening_top_n,omitempty"`
 	OpeningUniformProb float64 `protobuf:"fixed64,19,opt,name=opening_uniform_prob,json=openingUniformProb,proto3" json:"opening_uniform_prob,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Each game's endgame table, in MB, when the engine plays the run (its
+	// searching bots' endgames, pre-endgames and sims' endgame leaves). 0 is
+	// the engine's default, 256 MB, the least it makes.
+	EndgameHashMb int32 `protobuf:"varint,20,opt,name=endgame_hash_mb,json=endgameHashMb,proto3" json:"endgame_hash_mb,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AutoplayConfig) Reset() {
@@ -3316,27 +3240,6 @@ func (x *AutoplayConfig) GetBlock() bool {
 	return false
 }
 
-func (x *AutoplayConfig) GetSeedFile() string {
-	if x != nil {
-		return x.SeedFile
-	}
-	return ""
-}
-
-func (x *AutoplayConfig) GetGenerateSeeds() bool {
-	if x != nil {
-		return x.GenerateSeeds
-	}
-	return false
-}
-
-func (x *AutoplayConfig) GetDeterministic() bool {
-	if x != nil {
-		return x.Deterministic
-	}
-	return false
-}
-
 func (x *AutoplayConfig) GetGamePairs() bool {
 	if x != nil {
 		return x.GamePairs
@@ -3375,6 +3278,13 @@ func (x *AutoplayConfig) GetOpeningTopN() int32 {
 func (x *AutoplayConfig) GetOpeningUniformProb() float64 {
 	if x != nil {
 		return x.OpeningUniformProb
+	}
+	return 0
+}
+
+func (x *AutoplayConfig) GetEndgameHashMb() int32 {
+	if x != nil {
+		return x.EndgameHashMb
 	}
 	return 0
 }
@@ -3450,7 +3360,7 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"PlayerInfo\x12\x1a\n" +
 	"\bnickname\x18\x01 \x01(\tR\bnickname\x12\x1b\n" +
 	"\treal_name\x18\x02 \x01(\tR\brealName\x12\x17\n" +
-	"\auser_id\x18\x03 \x01(\tR\x06userId\"\xb5\x06\n" +
+	"\auser_id\x18\x03 \x01(\tR\x06userId\"\xeb\x06\n" +
 	"\n" +
 	"BotRequest\x127\n" +
 	"\fgame_history\x18\x01 \x01(\v2\x14.macondo.GameHistoryR\vgameHistory\x12I\n" +
@@ -3458,7 +3368,7 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\bbot_type\x18\x03 \x01(\x0e2\x1b.macondo.BotRequest.BotCodeR\abotType\x12)\n" +
 	"\x10millis_remaining\x18\x04 \x01(\x05R\x0fmillisRemaining\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x05 \x01(\tR\trequestId\"\xa0\x04\n" +
+	"request_id\x18\x05 \x01(\tR\trequestId\"\xd6\x04\n" +
 	"\aBotCode\x12\r\n" +
 	"\tHASTY_BOT\x10\x00\x12\x1a\n" +
 	"\x16LEVEL1_COMMON_WORD_BOT\x10\x01\x12\x1a\n" +
@@ -3482,7 +3392,9 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\x17SIMMING_INFER_BOT_NO_EG\x10\x12\x12\x0e\n" +
 	"\n" +
 	"CUSTOM_BOT\x10\x14\x12\x1d\n" +
-	"\x19COMMON_WORD_PLUS_TWOS_BOT\x10\x15\x12\v\n" +
+	"\x19COMMON_WORD_PLUS_TWOS_BOT\x10\x15\x12\x1a\n" +
+	"\x16LEVEL0_COMMON_WORD_BOT\x10\x16\x12\x18\n" +
+	"\x14LEVEL0_PROBABILISTIC\x10\x17\x12\v\n" +
 	"\aUNKNOWN\x10d\"'\n" +
 	"\x11EvaluationRequest\x12\x12\n" +
 	"\x04user\x18\x01 \x01(\tR\x04user\"D\n" +
@@ -3658,41 +3570,32 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\restimated_elo\x18\n" +
 	" \x01(\x01R\festimatedElo\x12)\n" +
 	"\x10available_bingos\x18\v \x01(\x05R\x0favailableBingos\x12#\n" +
-	"\rmissed_bingos\x18\f \x01(\x05R\fmissedBingos\"\xf0\t\n" +
+	"\rmissed_bingos\x18\f \x01(\x05R\fmissedBingos\"\xcb\b\n" +
 	"\x14AutoplayPlayerConfig\x126\n" +
 	"\bbot_code\x18\x01 \x01(\x0e2\x1b.macondo.BotRequest.BotCodeR\abotCode\x12\x1d\n" +
 	"\n" +
 	"leave_file\x18\x02 \x01(\tR\tleaveFile\x12\x19\n" +
 	"\bpeg_file\x18\x03 \x01(\tR\apegFile\x12\"\n" +
-	"\rmin_sim_plies\x18\x04 \x01(\x05R\vminSimPlies\x12\x1f\n" +
-	"\vsim_threads\x18\x05 \x01(\x05R\n" +
-	"simThreads\x124\n" +
-	"\x16stochastic_static_eval\x18\x06 \x01(\bR\x14stochasticStaticEval\x12#\n" +
+	"\rmin_sim_plies\x18\x04 \x01(\x05R\vminSimPlies\x12#\n" +
 	"\rinference_tau\x18\a \x01(\x01R\finferenceTau\x12.\n" +
-	"\x13inference_time_secs\x18\b \x01(\x05R\x11inferenceTimeSecs\x12.\n" +
 	"\x13inference_sim_iters\x18\t \x01(\x05R\x11inferenceSimIters\x12)\n" +
 	"\x10oracle_inference\x18\n" +
-	" \x01(\bR\x0foracleInference\x12E\n" +
-	"\x1finference_max_enumerated_leaves\x18\v \x01(\x05R\x1cinferenceMaxEnumeratedLeaves\x12)\n" +
+	" \x01(\bR\x0foracleInference\x12)\n" +
 	"\x10inference_budget\x18\f \x01(\x05R\x0finferenceBudget\x12.\n" +
 	"\x13quick_endgame_plies\x18\r \x01(\x05R\x11quickEndgamePlies\x120\n" +
-	"\x14quick_endgame_margin\x18\x0e \x01(\x05R\x12quickEndgameMargin\x12/\n" +
-	"\x14quick_endgame_cap_ms\x18\x0f \x01(\x05R\x11quickEndgameCapMs\x123\n" +
-	"\x16quick_endgame_no_prune\x18\x13 \x01(\bR\x13quickEndgameNoPrune\x12&\n" +
+	"\x14quick_endgame_margin\x18\x0e \x01(\x05R\x12quickEndgameMargin\x12&\n" +
 	"\x0ffixed_sim_plies\x18\x10 \x01(\x05R\rfixedSimPlies\x12!\n" +
 	"\ftriton_model\x18\x11 \x01(\tR\vtritonModel\x124\n" +
 	"\x16external_engine_binary\x18\x14 \x01(\tR\x14externalEngineBinary\x120\n" +
-	"\x14external_engine_args\x18\x15 \x03(\tR\x12externalEngineArgs\x12'\n" +
-	"\x0fendgame_threads\x18\x16 \x01(\x05R\x0eendgameThreads\x12-\n" +
-	"\x12preendgame_threads\x18\x17 \x01(\x05R\x11preendgameThreads\x12\x1b\n" +
-	"\tsim_plays\x18\x18 \x01(\x05R\bsimPlays\x12\"\n" +
-	"\rsim_stop_rule\x18\x1b \x01(\tR\vsimStopRule\x12 \n" +
+	"\x14external_engine_args\x18\x15 \x03(\tR\x12externalEngineArgs\x12\x1b\n" +
+	"\tsim_plays\x18\x18 \x01(\x05R\bsimPlays\x12 \n" +
 	"\fsim_stop_cap\x18\x1c \x01(\x05R\n" +
 	"simStopCap\x12 \n" +
 	"\fsim_play_cap\x18\x1d \x01(\x05R\n" +
 	"simPlayCap\x12*\n" +
 	"\x11inference_tau_cap\x18\x19 \x01(\x01R\x0finferenceTauCap\x121\n" +
-	"\x15no_sim_endgame_leaves\x18\x1a \x01(\bR\x12noSimEndgameLeavesJ\x04\b\x12\x10\x13R\fsim_leaf_win\"\xd2\x05\n" +
+	"\x15no_sim_endgame_leaves\x18\x1a \x01(\bR\x12noSimEndgameLeaves\x12\x16\n" +
+	"\x06engine\x18\x1e \x01(\tR\x06engineJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\b\x10\tJ\x04\b\v\x10\fJ\x04\b\x16\x10\x17J\x04\b\x17\x10\x18J\x04\b\x1b\x10\x1cJ\x04\b\x0f\x10\x10J\x04\b\x13\x10\x14J\x04\b\x12\x10\x13R\vsim_threadsR\x16stochastic_static_evalR\x13inference_time_secsR\x1finference_max_enumerated_leavesR\x0fendgame_threadsR\x12preendgame_threadsR\rsim_stop_ruleR\x14quick_endgame_cap_msR\x16quick_endgame_no_pruneR\fsim_leaf_win\"\xcc\x05\n" +
 	"\x0eAutoplayConfig\x12 \n" +
 	"\vdescription\x18\x01 \x01(\tR\vdescription\x12#\n" +
 	"\rexperiment_id\x18\x02 \x01(\tR\fexperimentId\x12\x18\n" +
@@ -3705,17 +3608,15 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\aplayer1\x18\b \x01(\v2\x1d.macondo.AutoplayPlayerConfigR\aplayer1\x127\n" +
 	"\aplayer2\x18\t \x01(\v2\x1d.macondo.AutoplayPlayerConfigR\aplayer2\x12\x14\n" +
 	"\x05block\x18\n" +
-	" \x01(\bR\x05block\x12\x1b\n" +
-	"\tseed_file\x18\v \x01(\tR\bseedFile\x12%\n" +
-	"\x0egenerate_seeds\x18\f \x01(\bR\rgenerateSeeds\x12$\n" +
-	"\rdeterministic\x18\r \x01(\bR\rdeterministic\x12\x1d\n" +
+	" \x01(\bR\x05block\x12\x1d\n" +
 	"\n" +
 	"game_pairs\x18\x0e \x01(\bR\tgamePairs\x12\x12\n" +
 	"\x04seed\x18\x0f \x01(\x04R\x04seed\x12,\n" +
 	"\x12opening_plies_mean\x18\x10 \x01(\x01R\x10openingPliesMean\x12/\n" +
 	"\x13opening_temperature\x18\x11 \x01(\x01R\x12openingTemperature\x12\"\n" +
 	"\ropening_top_n\x18\x12 \x01(\x05R\vopeningTopN\x120\n" +
-	"\x14opening_uniform_prob\x18\x13 \x01(\x01R\x12openingUniformProb*C\n" +
+	"\x14opening_uniform_prob\x18\x13 \x01(\x01R\x12openingUniformProb\x12&\n" +
+	"\x0fendgame_hash_mb\x18\x14 \x01(\x05R\rendgameHashMbJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eR\tseed_fileR\x0egenerate_seedsR\rdeterministic*C\n" +
 	"\tPlayState\x12\v\n" +
 	"\aPLAYING\x10\x00\x12\x1a\n" +
 	"\x16WAITING_FOR_FINAL_PASS\x10\x01\x12\r\n" +

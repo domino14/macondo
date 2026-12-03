@@ -1,6 +1,10 @@
 package gameanalysis
 
-import "github.com/domino14/macondo/move"
+import (
+	"fmt"
+
+	"github.com/domino14/macondo/move"
+)
 
 // SimPlayResult holds per-play statistics from Monte Carlo simulation.
 type SimPlayResult struct {
@@ -179,4 +183,19 @@ type GameAnalysisResult struct {
 	PlayerSummaries [2]*PlayerSummary
 	AnalysisVersion int
 	AnalyzerVersion string
+	// Failed is the turns whose analysis failed, after a retry on a
+	// restarted engine (SetRestart): they are missing from Turns.
+	Failed []*TurnFailure
+}
+
+// TurnFailure is a turn the analysis failed on: its event index, the
+// position as the player on turn saw it (a CGP, to reproduce it), and why.
+type TurnFailure struct {
+	Turn int
+	CGP  string
+	Err  error
+}
+
+func (f *TurnFailure) Error() string {
+	return fmt.Sprintf("turn %d (%s): %v", f.Turn, f.CGP, f.Err)
 }

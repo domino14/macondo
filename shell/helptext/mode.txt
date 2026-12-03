@@ -1,12 +1,9 @@
-mode - change the mode of Macondo. Macondo can be in various different
-modes. Some of these are used for debugging or seeing more information.
+mode - show or change the mode of Macondo.
 
 Example usage:
 
+    mode
     mode standard
-    mode endgamedebug
 
 List of modes:
-    standard - the default mode of Macondo.
-    endgamedebug - If in this mode, you can explore the endgame tree and
-        see info about the various nodes in it.
+    standard - the default (and only) mode of Macondo.

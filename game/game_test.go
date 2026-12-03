@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/matryer/is"
 	"github.com/rs/zerolog/log"
@@ -189,6 +191,30 @@ func TestToCGP(t *testing.T) {
 	is.Equal(g.ToCGP(false), "15/15/15/15/15/15/7DORMINE1/5IBEX6/15/15/15/15/15/15/15 EEHKNOQ/?DEMOOW 26/75 0 lex CSW19;")
 }
 
+// The variant and the board go in the CGP when they aren't the classic
+// game's: without them the bot Lambda read a WordSmog game's CGP as a
+// classic game's.
+func TestToCGPVariantAndBoard(t *testing.T) {
+	is := is.New(t)
+	for _, c := range []struct {
+		lexicon, layout, dist string
+		variant               Variant
+		want                  string
+	}{
+		{"NWL23", board.CrosswordGameLayout, "english", VarClassic, "lex NWL23; ld english;"},
+		{"NWL23", board.CrosswordGameLayout, "english", VarWordSmog, "lex NWL23; ld english; var wordsmog;"},
+		{"CSW24", board.SuperCrosswordGameLayout, "english_super", VarClassicSuper, "lex CSW24; ld english_super; var classic_super; bdn SuperCrosswordGame;"},
+	} {
+		rules, err := NewBasicGameRules(DefaultConfig, c.lexicon, c.layout, c.dist, CrossScoreOnly, c.variant)
+		is.NoErr(err)
+		g, err := NewGame(rules, []*pb.PlayerInfo{{Nickname: "a"}, {Nickname: "b"}})
+		is.NoErr(err)
+		g.StartGame()
+		_, opcodes, _ := strings.Cut(g.ToCGP(false), " lex ")
+		is.Equal("lex "+opcodes, c.want)
+	}
+}
+
 func TestToCGPWithOppRack(t *testing.T) {
 	is := is.New(t)
 
@@ -335,4 +361,48 @@ func TestToCGPForBotAfterChallengeBonus(t *testing.T) {
 	is.Equal(g.history.Events[len(g.history.Events)-1].Type, pb.GameEvent_CHALLENGE_BONUS)
 	f := strings.SplitN(g.ToCGP(true), " ", 2)
 	is.Equal(f[1], g.RackFor(1).String()+"/ 0/71 0 lex NWL20; ld english; lm 8D.STAINER 66;")
+}
+
+// The earlier read's position: right after the opponent's play before
+// their last, passing over their phonies taken back.
+func TestEarlierReadCGP(t *testing.T) {
+	is := is.New(t)
+	rules, err := NewBasicGameRules(DefaultConfig, "NWL20", board.CrosswordGameLayout, "english", CrossScoreOnly, "")
+	is.NoErr(err)
+	bytes, err := os.ReadFile("../gcgio/testdata/doug_v_emely.json")
+	is.NoErr(err)
+	h := &pb.GameHistory{}
+	is.NoErr(json.Unmarshal(bytes, h))
+	// TIL.. came off the board on a challenge.
+	h.ChallengeRule = pb.ChallengeRule_DOUBLE
+	at := func(turn int) *Game {
+		g, err := NewFromHistory(proto.Clone(h).(*pb.GameHistory), rules, turn)
+		is.NoErr(err)
+		return g
+	}
+	// Events: 0 WINDY, 1 GALE, 2 JAVELIN, 3 VOX, 4 DONATES, 5 TIL.. and
+	// 6 its tiles returned, 7 EAU, 8 Z...
+	cases := []struct{ turn, earlier int }{
+		{2, -1}, // after GALE, emely's first play: none
+		{4, 2},  // after VOX: GALE's
+		{7, 4},  // after the phony: VOX's (the read is held over)
+		{9, 4},  // after Z..: VOX's, past the phony
+	}
+	for _, c := range cases {
+		got, err := at(c.turn).EarlierReadCGP()
+		is.NoErr(err)
+		if c.earlier < 0 {
+			is.Equal(got, "")
+			continue
+		}
+		is.Equal(got, at(c.earlier).ToCGP(true))
+	}
+	is.True(strings.Contains(must(at(9).EarlierReadCGP()), " lm F2.VOX 39;"))
+}
+
+func must(s string, err error) string {
+	if err != nil {
+		panic(err)
+	}
+	return s
 }

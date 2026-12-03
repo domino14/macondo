@@ -4,6 +4,7 @@
 # itself so the TensorRT version always matches the server.
 #
 #   pytorch/build-engines.sh              # build missing or stale engines
+#                                         # (built from another model.onnx)
 #   FORCE=1 pytorch/build-engines.sh      # rebuild them all
 #   pytorch/build-engines.sh macondo-tf   # just these models
 #
@@ -31,7 +32,17 @@ for cfg in "$MODELS"/*/config.pbtxt; do
     for onnx in "$dir"/*/model.onnx; do
         [ -f "$onnx" ] || continue
         plan=$(dirname "$onnx")/model.plan
-        if [ -n "${FORCE:-}" ] || [ ! -f "$plan" ] || [ "$onnx" -nt "$plan" ]; then
+        # An engine records the model.onnx it was built from (its SHA-256 in
+        # model.plan.onnx-sha256): one built from another file is stale,
+        # whatever the files' dates. Older engines go by date.
+        stamp=$plan.onnx-sha256
+        stale=
+        if [ -f "$stamp" ]; then
+            [ "$(cat "$stamp")" = "$(sha256sum "$onnx" | cut -d' ' -f1)" ] || stale=1
+        elif [ "$onnx" -nt "$plan" ]; then
+            stale=1
+        fi
+        if [ -n "${FORCE:-}" ] || [ ! -f "$plan" ] || [ -n "$stale" ]; then
             todo+=("${onnx#"$MODELS"/}")
         fi
     done
@@ -54,12 +65,18 @@ for rel in "$@"; do
     dir=/models/$(dirname "$rel")
     echo "== $rel"
     python3 -W ignore /opt/onnx_fp16.py "/models/$rel" /tmp/fp16.onnx
-    shapes() { echo "board:$1x85x15x15,scalars:$1x72"; }
+    # The input sizes depend on the alphabet (85 planes and 72 scalars in
+    # English, 91 and 76 in Spanish): read them from the model'"'"'s config.
+    dim() { sed -n "/name: *\"$1\"/,/dims/p" "$dir/../config.pbtxt" | sed -n "s/.*dims: *\[ *-1, *\([0-9]*\).*/\1/p"; }
+    planes=$(dim board); scalars=$(dim scalars)
+    [ -n "$planes" ] && [ -n "$scalars" ] || { echo "no board/scalars dims in $dir/../config.pbtxt"; exit 1; }
+    shapes() { echo "board:$1x${planes}x15x15,scalars:$1x${scalars}"; }
     trtexec --onnx=/tmp/fp16.onnx --saveEngine="$dir/model.plan.tmp" --skipInference \
         --minShapes="$(shapes 1)" --optShapes="$(shapes $((max / 2)))" --maxShapes="$(shapes $max)" \
         --memPoolSize=workspace:1024M > /tmp/trtexec.log 2>&1 \
         || { tail -20 /tmp/trtexec.log; exit 1; }
     mv "$dir/model.plan.tmp" "$dir/model.plan"
+    sha256sum "/models/$rel" | cut -d" " -f1 > "$dir/model.plan.onnx-sha256"
     echo "   wrote $(dirname "$rel")/model.plan"
 done
 ' _ "${todo[@]}"

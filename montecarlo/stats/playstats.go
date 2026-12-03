@@ -105,6 +105,9 @@ type accumulator struct {
 // accumulate walks the simulation log and tallies every sampled continuation
 // of the given root play.
 func (st *SimStats) accumulate(play string) (*accumulator, error) {
+	if st.engine != nil {
+		return st.engineAccumulate(play)
+	}
 	iters, err := st.simmer.ReadHeatmap()
 	if err != nil {
 		return nil, err
@@ -134,6 +137,47 @@ func (st *SimStats) accumulate(play string) (*accumulator, error) {
 				a.ourScores = append(a.ourScores, float64(nextPlay.Pts))
 				a.totalOur++
 			}
+		}
+	}
+	return a, nil
+}
+
+// engineAccumulate tallies the engine's follow-ups of play: the opponent's
+// replies and our next plays, and their scores.
+func (st *SimStats) engineAccumulate(play string) (*accumulator, error) {
+	leave, err := st.engine.Leave(play)
+	if err != nil {
+		return nil, err
+	}
+	a := &accumulator{
+		leave:        leave,
+		oppResponses: map[string]*nextPlay{},
+		ourNextPlays: map[string]*nextPlay{},
+	}
+	for ply, into := range []map[string]*nextPlay{a.oppResponses, a.ourNextPlays} {
+		fus, err := st.engine.Followups(play, ply)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range fus {
+			addNextPlays(f.Play, f.Score, f.Bingo, f.Count, into)
+		}
+		scores, err := st.engine.Scores(play, ply)
+		if err != nil {
+			return nil, err
+		}
+		total := 0
+		var list []float64
+		for score, n := range scores {
+			total += n
+			for range n {
+				list = append(list, float64(score))
+			}
+		}
+		if ply == 0 {
+			a.totalOpp, a.oppScores = total, list
+		} else {
+			a.totalOur, a.ourScores = total, list
 		}
 	}
 	return a, nil
@@ -174,6 +218,15 @@ func (st *SimStats) CalculatePlayStatsData(play string) (*PlayStats, error) {
 	ps.OurFollowups = exportFamilies(ourDisplayed, a.totalOur)
 	ps.OppBingoPct = bingoPct(ps.oppByFreq, a.totalOpp)
 	ps.OurBingoPct = bingoPct(ps.ourByFreq, a.totalOur)
+	if st.engine != nil {
+		// Every rollout counted, not only the moves the follow-ups hold.
+		if ps.OppBingoPct, err = st.engine.BingoPct(play, 0); err != nil {
+			return nil, err
+		}
+		if ps.OurBingoPct, err = st.engine.BingoPct(play, 1); err != nil {
+			return nil, err
+		}
+	}
 
 	st.oppHist = histogram.Hist(15, a.oppScores)
 	st.ourHist = histogram.Hist(15, a.ourScores)
@@ -216,14 +269,14 @@ func (ps *PlayStats) RenderWith(o RenderOptions) string {
 	var ss strings.Builder
 	if o.OppTopScoring {
 		ss.WriteString(playStatsStr(ps.st, ps.Leave, ps.oppByScore, "### Opponent's highest scoring plays",
-			oppTopScoringToDisplay, ps.TotalOppReplies, false, false))
+			oppTopScoringToDisplay, ps.TotalOppReplies, -1, false))
 		ss.WriteString("\n\n")
 	}
 	ss.WriteString(playStatsStr(ps.st, ps.Leave, ps.oppByFreq, "### Opponent's next play",
-		rows(o.OppReplies, followupsToDisplay), ps.TotalOppReplies, true, false))
+		rows(o.OppReplies, followupsToDisplay), ps.TotalOppReplies, ps.OppBingoPct, false))
 	ss.WriteString("\n")
 	ss.WriteString(playStatsStr(ps.st, ps.Leave, ps.ourByFreq, "### Our follow-up play",
-		rows(o.Followups, followupsToDisplay), ps.TotalOurFollowups, true, true))
+		rows(o.Followups, followupsToDisplay), ps.TotalOurFollowups, ps.OurBingoPct, true))
 	ss.WriteString("\n")
 	return ss.String()
 }

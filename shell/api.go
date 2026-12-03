@@ -2,7 +2,6 @@ package shell
 
 import (
 	"bytes"
-	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -13,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,19 +27,12 @@ import (
 	"github.com/domino14/macondo/automatic"
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/endgame/negamax"
-	"github.com/domino14/macondo/equity"
 	"github.com/domino14/macondo/explainer"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
-	"github.com/domino14/macondo/montecarlo"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/movegen"
-	"github.com/domino14/macondo/preendgame"
-	"github.com/domino14/macondo/rangefinder"
 	"github.com/domino14/macondo/triton"
-	wmppkg "github.com/domino14/macondo/wmp"
 )
 
 // defaultEndgamePlies is the default depth for `endgame`. This is a single
@@ -168,6 +161,18 @@ func (sc *ShellController) set(cmd *shellcmd) (*Response, error) {
 	return msg("set " + opt + " to " + ret), nil
 }
 
+// checkConfigKey refuses a key setconfig doesn't set (it would be written
+// to the config file and never read).
+func checkConfigKey(key string) error {
+	switch {
+	case key == config.ConfigTtableMemFraction:
+		return errors.New("ttable-mem-fraction is now endgame-hash: `set endgame-hash 25%`, or a size in MB")
+	case !slices.Contains(config.Keys, key):
+		return fmt.Errorf("%q is not a config key; the keys are: %s", key, strings.Join(config.Keys, ", "))
+	}
+	return nil
+}
+
 func (sc *ShellController) setConfig(cmd *shellcmd) (*Response, error) {
 	if cmd.args == nil || len(cmd.args) < 2 {
 		return nil, errors.New("usage: setconfig <key> <value>")
@@ -175,6 +180,9 @@ func (sc *ShellController) setConfig(cmd *shellcmd) (*Response, error) {
 
 	key := cmd.args[0]
 	value := cmd.args[1]
+	if err := checkConfigKey(key); err != nil {
+		return nil, err
+	}
 
 	// Set the configuration value
 	sc.config.Set(key, value)
@@ -235,11 +243,11 @@ func (sc *ShellController) newGame(cmd *shellcmd) (*Response, error) {
 }
 
 func (sc *ShellController) solving() bool {
-	return (sc.endgameSolver != nil && sc.endgameSolver.IsSolving()) ||
-		(sc.preendgameSolver != nil && sc.preendgameSolver.IsSolving()) ||
-		(sc.simmer != nil && sc.simmer.IsSimming()) ||
-		(sc.rangefinder != nil && sc.rangefinder.IsBusy()) ||
-		sc.botBusy
+	return sc.simRunning() ||
+		sc.inferRunning() ||
+		sc.searchRunning() ||
+		sc.botBusy ||
+		sc.volunteerBusy.Load()
 }
 
 func (sc *ShellController) load(cmd *shellcmd) (*Response, error) {
@@ -509,7 +517,9 @@ func (sc *ShellController) generate(cmd *shellcmd) (*Response, error) {
 			return nil, err
 		}
 	}
-	sc.genMoves(numPlays)
+	if err := sc.genMoves(numPlays); err != nil {
+		return nil, err
+	}
 	return msg(sc.displayMoveList(preview)), nil
 }
 
@@ -581,8 +591,11 @@ func (sc *ShellController) selftest(cmd *shellcmd) (*Response, error) {
 		return nil, err
 	}
 	for sc.IsPlaying() {
-		err := sc.commitAIMove()
+		m, err := sc.engineAuto(eliteBotShellTimeout)
 		if err != nil {
+			return nil, err
+		}
+		if err := sc.commitMove(m); err != nil {
 			return nil, err
 		}
 	}
@@ -616,820 +629,6 @@ func (sc *ShellController) challenge(cmd *shellcmd) (*Response, error) {
 	}
 	sc.curTurnNum = sc.game.Turn()
 	return msg(sc.game.ToDisplayText()), nil
-}
-
-// endgameParams holds parsed parameters for endgame solving
-type endgameParams struct {
-	plies      int
-	maxtime    float64 // seconds; 0 is no limit
-	maxthreads int
-	enableFW   bool // first-win optimization
-}
-
-// The quick endgame (`endgame -quick`) is the search the bots use for
-// endgames they do not solve (bot.QuickEndgameSearch).
-const (
-	quickEndgamePlies   = 2
-	quickEndgameMaxTime = 0.25 // seconds, when -maxtime is not given
-)
-
-// endgameMaxTime reads -maxtime, in seconds; fractions are allowed.
-func endgameMaxTime(cmd *shellcmd, def float64) (float64, error) {
-	if len(cmd.options["maxtime"]) == 0 {
-		return def, nil
-	}
-	t, err := cmd.options.Float("maxtime")
-	if err != nil {
-		return 0, err
-	}
-	if t < 0 {
-		return 0, errors.New("maxtime cannot be negative")
-	}
-	return t, nil
-}
-
-// endgameQuick runs the bots' quick endgame search on the position and
-// reports what it found.
-func (sc *ShellController) endgameQuick(cmd *shellcmd) (*Response, error) {
-	if sc.game == nil {
-		return nil, errors.New("please load a game first with the `load` command")
-	}
-	if sc.solving() {
-		return nil, errMacondoSolving
-	}
-	plies, err := cmd.options.IntDefault("plies", quickEndgamePlies)
-	if err != nil {
-		return nil, err
-	}
-	maxtime, err := endgameMaxTime(cmd, quickEndgameMaxTime)
-	if err != nil {
-		return nil, err
-	}
-	if maxtime == 0 {
-		maxtime = quickEndgameMaxTime
-	}
-	sc.showMessage(fmt.Sprintf("quick endgame: plies %v, maxtime %v", plies, maxtime))
-	start := time.Now()
-	val, seq, err := bot.QuickEndgameSearch(context.Background(), sc.game.Game, plies,
-		time.Duration(maxtime*float64(time.Second)), false)
-	elapsed := time.Since(start)
-	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, fmt.Errorf("the quick endgame did not finish in %v seconds; "+
-				"a bot would play its static move here", maxtime)
-		}
-		return nil, err
-	}
-	if len(seq) == 0 {
-		return nil, errors.New("the quick endgame found no move")
-	}
-	var result strings.Builder
-	fmt.Fprintf(&result, "Quick endgame, as the bots play it: %d plies, then greedy play "+
-		"to the end; it looks only for the result. (%.1f ms)\n",
-		plies, float64(elapsed.Microseconds())/1000)
-	final := int(val) + sc.game.CurrentSpread()
-	switch {
-	case final > 0:
-		result.WriteString("It sees a win.\n")
-	case final < 0:
-		result.WriteString("It sees no win.\n")
-	default:
-		result.WriteString("It sees a tie.\n")
-	}
-	fmt.Fprintf(&result, "Best move: %s\n", seq[0].ShortDescription())
-	result.WriteString("Sequence it found (moves past the search depth are greedy):\n")
-	for i, m := range seq {
-		fmt.Fprintf(&result, "%d) %s (%d)\n", i+1, m.ShortDescription(), m.Score())
-	}
-	return msg(result.String()), nil
-}
-
-// endgamePrepare parses options and initializes the endgame solver.
-// Returns the params needed for running.
-func (sc *ShellController) endgamePrepare(cmd *shellcmd) (*endgameParams, error) {
-	if sc.game == nil {
-		return nil, errors.New("please load a game first with the `load` command")
-	}
-	if sc.solving() {
-		return nil, errMacondoSolving
-	}
-
-	var err error
-	params := &endgameParams{
-		maxthreads: runtime.NumCPU(),
-	}
-
-	if params.plies, err = cmd.options.IntDefault("plies", defaultEndgamePlies); err != nil {
-		return nil, err
-	}
-	if params.maxtime, err = endgameMaxTime(cmd, 0); err != nil {
-		return nil, err
-	}
-	if params.maxthreads, err = cmd.options.IntDefault("threads", params.maxthreads); err != nil {
-		return nil, err
-	}
-	multipleVars, err := cmd.options.IntDefault("multiple-vars", 1)
-	if err != nil {
-		return nil, err
-	}
-	parallelAlgo := cmd.options.String("parallel-algo")
-	if parallelAlgo == "" {
-		parallelAlgo = negamax.ParallelAlgoAuto
-	}
-	disableID := cmd.options.Bool("disable-id")
-	disableTT := cmd.options.Bool("disable-tt")
-	params.enableFW = cmd.options.Bool("first-win-optim")
-	preventSR := cmd.options.Bool("prevent-slowroll")
-	disableNegascout := cmd.options.Bool("disable-negascout")
-	nullWindow := cmd.options.Bool("null-window")
-	useHeuristics, err := cmd.options.BoolDefault("heuristics", true)
-	if err != nil {
-		return nil, err
-	}
-	// clear out the last value of this endgame node; gc should delete the tree.
-	sc.endgameSolver = new(negamax.Solver)
-
-	if cmd.options.Bool("log") {
-		sc.endgameLogFile, err = os.Create(EndgameLog)
-		if err != nil {
-			return nil, err
-		}
-		sc.endgameSolver.SetLogStream(sc.endgameLogFile)
-		sc.showMessage("endgame will log to " + EndgameLog)
-	}
-
-	sc.showMessage(fmt.Sprintf(
-		"plies %v, maxtime %v, threads %v",
-		params.plies, params.maxtime, params.maxthreads))
-
-	sc.game.SetBackupMode(game.SimulationMode)
-
-	sc.endgameCtx, sc.endgameCancel = context.WithCancel(context.Background())
-	if params.maxtime > 0 {
-		sc.endgameCtx, sc.endgameCancel = context.WithTimeout(sc.endgameCtx, time.Duration(params.maxtime*float64(time.Second)))
-	}
-
-	gd, err := kwg.GetKWG(sc.game.Config().WGLConfig(), sc.game.LexiconName(), kwg.WithDistribution(sc.game.Rules().LetterDistributionName()))
-	if err != nil {
-		return nil, err
-	}
-
-	mg := movegen.NewGordonGenerator(gd, sc.game.Board(), sc.game.Bag().LetterDistribution())
-
-	err = sc.endgameSolver.Init(mg, sc.game.Game)
-	if err != nil {
-		return nil, err
-	}
-
-	sc.endgameSolver.SetIterativeDeepening(!disableID)
-	sc.endgameSolver.SetTranspositionTableOptim(!disableTT)
-	sc.endgameSolver.SetThreads(params.maxthreads)
-	if err = sc.endgameSolver.SetParallelAlgorithm(parallelAlgo); err != nil {
-		return nil, err
-	}
-	sc.endgameSolver.SetFirstWinOptim(params.enableFW)
-	sc.endgameSolver.SetNullWindowOptim(nullWindow)
-	sc.endgameSolver.SetSolveMultipleVariations(multipleVars)
-	sc.endgameSolver.SetPreventSlowroll(preventSR)
-	sc.endgameSolver.SetNegascoutOptim(!disableNegascout)
-	sc.endgameSolver.SetUseHeuristics(useHeuristics)
-
-	alsoSolveVarStr := cmd.options.String("also-solve-var")
-	if alsoSolveVarStr != "" {
-		m, err := sc.game.ParseMove(sc.game.PlayerOnTurn(), sc.options.lowercaseMoves,
-			strings.Fields(alsoSolveVarStr), false)
-		if err != nil {
-			return nil, err
-		}
-		sc.endgameSolver.SetAlsoSolveMove(m)
-	}
-
-	return params, nil
-}
-
-// endgameRunSync runs the endgame solver synchronously and returns the result.
-func (sc *ShellController) endgameRunSync(params *endgameParams) (string, error) {
-	defer func() {
-		sc.game.SetBackupMode(game.InteractiveGameplayMode)
-		sc.game.SetStateStackLength(1)
-	}()
-
-	val, seq, err := sc.endgameSolver.Solve(sc.endgameCtx, params.plies)
-	if err != nil {
-		return "", err
-	}
-	if len(seq) == 0 {
-		// A short -maxtime can run out before the first iteration is done
-		// (setting up the table alone takes part of a second).
-		return "", errors.New("the endgame search stopped before it found any move; " +
-			"give it more time")
-	}
-
-	var result strings.Builder
-	if !params.enableFW {
-		result.WriteString(fmt.Sprintf("Best sequence has a spread difference (value) of %+d\n", val))
-	} else {
-		if val+int16(sc.game.CurrentSpread()) > 0 {
-			result.WriteString("Win found!\n")
-		} else {
-			result.WriteString("Win was not found.\n")
-		}
-		result.WriteString(fmt.Sprintf("Spread diff: %+d. Note: this sequence may not be correct. Turn off first-win-optim to search more accurately.\n", val))
-	}
-	result.WriteString(fmt.Sprintf("Final spread after seq: %+d\n", val+int16(sc.game.CurrentSpread())))
-	result.WriteString(sc.endgameSequenceString(seq, sc.endgameSolver.NumSearchedMoves()))
-
-	variations := sc.endgameSolver.Variations()
-	if len(variations) > 1 {
-		result.WriteString("Other variations:\n")
-		for i := range variations[1:] {
-			result.WriteString(fmt.Sprintf("%d) %s\n", i+2, variations[i+1].NLBString()))
-		}
-	}
-
-	return result.String(), nil
-}
-
-// endgameSync runs endgame synchronously and returns the result.
-// This is the preferred method for scripts.
-func (sc *ShellController) endgameSync(cmd *shellcmd) (*Response, error) {
-	if cmd.options.Bool("quick") {
-		return sc.endgameQuick(cmd)
-	}
-	params, err := sc.endgamePrepare(cmd)
-	if err != nil {
-		return nil, err
-	}
-
-	sc.showMessage(sc.game.ToDisplayText())
-
-	result, err := sc.endgameRunSync(params)
-	if err != nil {
-		return nil, err
-	}
-
-	return msg(result), nil
-}
-
-// endgame runs endgame asynchronously (for interactive shell use).
-func (sc *ShellController) endgame(cmd *shellcmd) (*Response, error) {
-	// Handle subcommands first
-	if len(cmd.args) > 0 && cmd.args[0] == "stop" {
-		if sc.endgameSolver != nil && sc.endgameSolver.IsSolving() {
-			sc.endgameCancel()
-		} else {
-			return nil, errors.New("no endgame to cancel")
-		}
-		return msg(""), nil
-	}
-
-	if len(cmd.args) > 0 && cmd.args[0] == "metrics" {
-		if sc.endgameSolver == nil {
-			return nil, errors.New("no endgame has been run yet")
-		}
-		return msg(sc.endgameSolver.GetMetrics()), nil
-	}
-
-	if len(cmd.args) > 0 && cmd.args[0] == "output" {
-		if sc.endgameSolver == nil {
-			return nil, errors.New("no endgame has been run yet")
-		}
-		return msg(sc.endgameSolver.ShortDetails()), nil
-	}
-
-	if cmd.options.Bool("quick") {
-		return sc.endgameQuick(cmd)
-	}
-
-	params, err := sc.endgamePrepare(cmd)
-	if err != nil {
-		return nil, err
-	}
-
-	sc.showMessage(sc.game.ToDisplayText())
-
-	go func() {
-		result, err := sc.endgameRunSync(params)
-		if err != nil {
-			sc.showError(err)
-			return
-		}
-		sc.showMessage(result)
-	}()
-
-	return msg(""), nil
-}
-
-// pegParams holds parsed parameters for pre-endgame solving
-type pegParams struct {
-	maxsolutions int
-	explainMode  bool
-}
-
-// pegPrepare parses options and initializes the pre-endgame solver.
-func (sc *ShellController) pegPrepare(cmd *shellcmd) (*pegParams, error) {
-	if sc.game == nil {
-		return nil, errors.New("please load a game first with the `load` command")
-	}
-	if sc.solving() {
-		return nil, errMacondoSolving
-	}
-
-	var maxtime int
-	var maxthreads = 0
-	var err error
-	endgamePlies := 4
-
-	params := &pegParams{
-		maxsolutions: 30,
-	}
-
-	knownOppRack := cmd.options.String("opprack")
-
-	if endgamePlies, err = cmd.options.IntDefault("endgameplies", defaultPEGEndgamePlies); err != nil {
-		return nil, err
-	}
-	if maxtime, err = cmd.options.IntDefault("maxtime", 0); err != nil {
-		return nil, err
-	}
-	if maxthreads, err = cmd.options.IntDefault("threads", 0); err != nil {
-		return nil, err
-	}
-	if params.maxsolutions, err = cmd.options.IntDefault("maxsolutions", params.maxsolutions); err != nil {
-		return nil, err
-	}
-	maxTilesLeft, err := cmd.options.IntDefault("max-tiles-left", 1)
-	if err != nil {
-		return nil, err
-	}
-	skipLoss := cmd.options.Bool("skip-loss")
-	earlyCutoff := cmd.options.Bool("early-cutoff")
-	skipTiebreaker := cmd.options.Bool("skip-tiebreaker")
-	disableIterativeDeepening := cmd.options.Bool("disable-id")
-	idExplicitlySet := len(cmd.options["disable-id"]) > 0
-	nestedDepthLimit, err := cmd.options.IntDefault("max-nested-depth", 1)
-	if err != nil {
-		return nil, err
-	}
-	skipDeepPass, err := cmd.options.BoolDefault("skip-deep-pass", false)
-	if err != nil {
-		return nil, err
-	}
-	movesToSolveStrs := cmd.options.StringArray("only-solve")
-
-	movesToSolve := []*move.Move{}
-
-	for _, ms := range movesToSolveStrs {
-		m, err := sc.game.ParseMove(
-			sc.game.PlayerOnTurn(),
-			sc.options.lowercaseMoves,
-			strings.Fields(ms),
-			false)
-		if err != nil {
-			return nil, err
-		}
-		movesToSolve = append(movesToSolve, m)
-	}
-
-	idNote := ""
-	if len(movesToSolve) > 0 && !idExplicitlySet {
-		disableIterativeDeepening = true
-		idNote = " (auto-disabled: -only-solve set)"
-	}
-	idStr := "on"
-	if disableIterativeDeepening {
-		idStr = "off"
-	}
-	sc.showMessage(fmt.Sprintf(
-		"endgameplies %v, maxtime %v, threads %v, iterative-deepening %v%v, nested-depth-limit %v",
-		endgamePlies, maxtime, maxthreads, idStr, idNote, nestedDepthLimit))
-
-	gd, err := kwg.GetKWG(sc.game.Config().WGLConfig(), sc.game.LexiconName(), kwg.WithDistribution(sc.game.Rules().LetterDistributionName()))
-	if err != nil {
-		return nil, err
-	}
-
-	sc.preendgameSolver = new(preendgame.Solver)
-	sc.preendgameSolver.Init(sc.game.Game, gd)
-
-	if maxthreads != 0 {
-		sc.preendgameSolver.SetThreads(maxthreads)
-	}
-
-	if cmd.options.Bool("log") {
-		sc.pegLogFile, err = os.Create(PEGLog)
-		if err != nil {
-			return nil, err
-		}
-		sc.preendgameSolver.SetLogStream(sc.pegLogFile)
-		sc.showMessage("peg will log to " + PEGLog)
-	}
-
-	if knownOppRack != "" {
-		knownOppRack = strings.ToUpper(knownOppRack)
-		r, err := tilemapping.ToMachineLetters(knownOppRack, sc.game.Alphabet())
-		if err != nil {
-			return nil, err
-		}
-		sc.preendgameSolver.SetKnownOppRack(r)
-	}
-	sc.preendgameSolver.SetEndgamePlies(endgamePlies)
-	sc.preendgameSolver.SetEarlyCutoffOptim(earlyCutoff)
-	sc.preendgameSolver.SetMaxTilesLeft(maxTilesLeft)
-	sc.preendgameSolver.SetSkipTiebreaker(skipTiebreaker)
-	sc.preendgameSolver.SetSkipLossOptim(skipLoss)
-	sc.preendgameSolver.SetIterativeDeepening(!disableIterativeDeepening)
-	sc.preendgameSolver.SetNestedDepthLimit(nestedDepthLimit)
-	sc.preendgameSolver.SetSkipDeepPass(skipDeepPass)
-	sc.preendgameSolver.SetSolveOnly(movesToSolve)
-
-	avoidPruneStrs := cmd.options.StringArray("avoid-prune")
-	avoidPruneMoves := []*move.Move{}
-	for _, ms := range avoidPruneStrs {
-		m, err := sc.game.ParseMove(
-			sc.game.PlayerOnTurn(),
-			sc.options.lowercaseMoves,
-			strings.Fields(ms),
-			false)
-		if err != nil {
-			return nil, err
-		}
-		avoidPruneMoves = append(avoidPruneMoves, m)
-	}
-	sc.preendgameSolver.SetAvoidPrune(avoidPruneMoves)
-
-	if eventuality := strings.ToUpper(cmd.options.String("eventuality")); eventuality != "" {
-		mls, err := tilemapping.ToMachineLetters(eventuality, sc.game.Alphabet())
-		if err != nil {
-			return nil, fmt.Errorf("eventuality: %w", err)
-		}
-		if nib := sc.game.Bag().TilesRemaining(); len(mls) != nib {
-			return nil, fmt.Errorf("eventuality %q has %d tile(s) but the bag has %d — they must match exactly",
-				eventuality, len(mls), nib)
-		}
-		tracePath := cmd.options.String("trace-file")
-		if tracePath == "" {
-			tracePath = "peg-trace.txt"
-		}
-		sc.pegTraceFile, err = os.Create(tracePath)
-		if err != nil {
-			return nil, err
-		}
-		sc.preendgameSolver.SetTraceTargetBagTail(mls)
-		sc.preendgameSolver.SetTraceOnce(true)
-		sc.preendgameSolver.SetTraceWriter(sc.pegTraceFile)
-		sc.preendgameSolver.SetExplainMode(true)
-		// Auto-force single-threaded, no iterative deepening, no tiebreaker
-		// unless the user has explicitly overridden those flags.
-		if maxthreads == 0 {
-			sc.preendgameSolver.SetThreads(1)
-		}
-		if !idExplicitlySet {
-			sc.preendgameSolver.SetIterativeDeepening(false)
-		}
-		if len(cmd.options["skip-tiebreaker"]) == 0 {
-			sc.preendgameSolver.SetSkipTiebreaker(true)
-		}
-		params.explainMode = true
-		sc.showMessage(fmt.Sprintf("eventuality mode: explaining perm %s → %s", eventuality, tracePath))
-	}
-
-	sc.pegCtx, sc.pegCancel = context.WithCancel(context.Background())
-	if maxtime > 0 {
-		sc.pegCtx, sc.pegCancel = context.WithTimeout(sc.pegCtx, time.Duration(maxtime)*time.Second)
-	}
-
-	return params, nil
-}
-
-// pegRunSync runs the pre-endgame solver synchronously and returns the result.
-func (sc *ShellController) pegRunSync(params *pegParams) (string, error) {
-	moves, err := sc.preendgameSolver.Solve(sc.pegCtx)
-	if err != nil {
-		return "", err
-	}
-
-	maxsolutions := params.maxsolutions
-	if len(moves) < maxsolutions {
-		maxsolutions = len(moves)
-	}
-
-	if sc.pegLogFile != nil {
-		err := sc.pegLogFile.Close()
-		if err != nil {
-			log.Err(err).Msg("closing-log-file")
-		}
-	}
-
-	var prefix string
-	if sc.pegTraceFile != nil {
-		if err := sc.pegTraceFile.Close(); err != nil {
-			log.Err(err).Msg("closing-trace-file")
-		}
-		sc.pegTraceFile = nil
-		prefix = sc.preendgameSolver.FormatExplanation()
-	}
-
-	return prefix + "Winner: " + moves[0].Play.ShortDescription() + "\n" + sc.preendgameSolver.SolutionStats(maxsolutions), nil
-}
-
-// preendgameSync runs pre-endgame synchronously and returns the result.
-// This is the preferred method for scripts.
-func (sc *ShellController) preendgameSync(cmd *shellcmd) (*Response, error) {
-	if len(cmd.args) > 0 {
-		return nil, fmt.Errorf("unknown peg subcommand %q (try `help peg`)", cmd.args[0])
-	}
-
-	params, err := sc.pegPrepare(cmd)
-	if err != nil {
-		return nil, err
-	}
-
-	sc.showMessage(sc.game.ToDisplayText())
-
-	result, err := sc.pegRunSync(params)
-	if err != nil {
-		return nil, err
-	}
-
-	return msg(result), nil
-}
-
-// preendgame runs pre-endgame asynchronously (for interactive shell use).
-func (sc *ShellController) preendgame(cmd *shellcmd) (*Response, error) {
-	// Handle subcommands first
-	if len(cmd.args) > 0 && cmd.args[0] == "stop" {
-		if sc.preendgameSolver != nil && sc.preendgameSolver.IsSolving() {
-			sc.pegCancel()
-		} else {
-			return nil, errors.New("no pre-endgame to cancel")
-		}
-		return msg(""), nil
-	}
-
-	if len(cmd.args) > 0 && cmd.args[0] == "output" {
-		if sc.preendgameSolver == nil {
-			return nil, errors.New("no pre-endgame has been run yet")
-		}
-		return msg(sc.preendgameSolver.ShortDetails()), nil
-	}
-
-	if len(cmd.args) > 0 {
-		return nil, fmt.Errorf("unknown peg subcommand %q (try `help peg`)", cmd.args[0])
-	}
-
-	params, err := sc.pegPrepare(cmd)
-	if err != nil {
-		return nil, err
-	}
-
-	sc.showMessage(sc.game.ToDisplayText())
-
-	go func() {
-		result, err := sc.pegRunSync(params)
-		if err != nil {
-			sc.showError(err)
-			return
-		}
-		sc.showMessage(result)
-	}()
-
-	return msg(""), nil
-}
-
-// inferParams holds parsed parameters for inference
-type inferParams struct {
-	timesec int
-	ctx     context.Context
-}
-
-// inferPrepare parses options and prepares the rangefinder for inference.
-func (sc *ShellController) inferPrepare(cmd *shellcmd) (*inferParams, error) {
-	if sc.game == nil {
-		return nil, errors.New("please load a game first with the `load` command")
-	}
-	if sc.solving() {
-		return nil, errMacondoSolving
-	}
-
-	var err error
-	var threads, timesec, simIters, maxLeaves, budget int
-	tau := 0.0
-	rounds := rangefinder.DefaultMaxRefineRounds
-
-	for opt := range cmd.options {
-		switch opt {
-		case "threads":
-			threads, err = cmd.options.Int(opt)
-			if err != nil {
-				return nil, err
-			}
-
-		case "time":
-			timesec, err = cmd.options.Int(opt)
-			if err != nil {
-				return nil, err
-			}
-
-		case "tau":
-			tau, err = cmd.options.Float(opt)
-			if err != nil {
-				return nil, err
-			}
-
-		case "inferenceiters":
-			simIters, err = cmd.options.Int(opt)
-			if err != nil {
-				return nil, err
-			}
-
-		case "budget":
-			budget, err = cmd.options.Int(opt)
-			if err != nil {
-				return nil, err
-			}
-		case "maxleaves":
-			maxLeaves, err = cmd.options.Int(opt)
-			if err != nil {
-				return nil, err
-			}
-
-		case "rounds":
-			rounds, err = cmd.options.Int(opt)
-			if err != nil {
-				return nil, err
-			}
-
-		default:
-			return nil, errors.New("option " + opt + " not recognized")
-		}
-	}
-
-	if threads != 0 {
-		sc.rangefinder.SetThreads(threads)
-	}
-	// Always set tau so a previous call's value doesn't persist.
-	// 0 means "use default" (SoftmaxTemperature) inside Tau().
-	sc.rangefinder.SetTau(tau)
-	if simIters > 0 {
-		sc.rangefinder.SetSimIters(simIters)
-	}
-	// A leaf budget replaces the clock, the same way it does in a game-pair
-	// autoplay run, so a position from one of those can be reproduced here.
-	// Always set it, so a previous call's value does not persist.
-	sc.rangefinder.SetBudget(budget)
-	// Always set maxLeaves so a previous call's value doesn't persist.
-	// 0 means "use default" inside Infer (DefaultMaxEnumeratedLeaves).
-	sc.rangefinder.SetMaxEnumeratedLeaves(maxLeaves)
-	// Always set rounds so a previous call's value doesn't persist. 0 turns
-	// the refine loop off, leaving single-stage inference.
-	sc.rangefinder.SetMaxRounds(rounds)
-	if budget > 0 && timesec == 0 {
-		// Bounded by leaves measured, so the deadline only needs to be generous
-		// enough not to be what stops it.
-		timesec = 3600
-	}
-	if timesec == 0 {
-		timesec = 60
-	}
-
-	err = sc.rangefinder.PrepareFinder(sc.game.RackFor(sc.game.PlayerOnTurn()).TilesOn())
-	if err != nil {
-		return nil, err
-	}
-
-	ctx, _ := context.WithTimeout(
-		context.Background(), time.Duration(timesec*int(time.Second)))
-
-	return &inferParams{
-		timesec: timesec,
-		ctx:     ctx,
-	}, nil
-}
-
-// inferRunSync runs inference synchronously and returns the result.
-func (sc *ShellController) inferRunSync(params *inferParams) (string, error) {
-	err := sc.rangefinder.Infer(params.ctx)
-	if err != nil {
-		return "", err
-	}
-	return sc.rangefinder.AnalyzeInferences(false), nil
-}
-
-// inferSync runs inference synchronously and returns the result.
-// This is the preferred method for scripts.
-func (sc *ShellController) inferSync(cmd *shellcmd) (*Response, error) {
-	if resp, handled, err := sc.inferVerb(cmd); handled {
-		return resp, err
-	}
-
-	params, err := sc.inferPrepare(cmd)
-	if err != nil {
-		return nil, err
-	}
-
-	sc.showMessage("Rangefinding started. Please wait until it is done.")
-
-	result, err := sc.inferRunSync(params)
-	if err != nil {
-		return nil, err
-	}
-
-	return msg(result), nil
-}
-
-// inferVerb reads back the inference that has already run -- its details, its
-// ranked racks, one named leave -- rather than starting a new one. handled is
-// false only when there is no subcommand, meaning the arguments describe a
-// fresh inference. Both the interactive and the scripted path go through here,
-// so a script can ask for ranks instead of silently re-running the read with
-// default settings.
-func (sc *ShellController) inferVerb(cmd *shellcmd) (*Response, bool, error) {
-	if len(cmd.args) == 0 {
-		return nil, false, nil
-	}
-	switch cmd.args[0] {
-	case "log":
-		f, err := os.Create(InferLog)
-		if err != nil {
-			return nil, true, err
-		}
-		sc.rangefinderFile = f
-		sc.rangefinder.SetLogStream(f)
-		sc.showMessage("inference engine will log to " + InferLog)
-		return nil, true, nil
-
-	case "details":
-		return msg(sc.rangefinder.AnalyzeInferences(true)), true, nil
-
-	case "output":
-		return msg(sc.rangefinder.AnalyzeInferences(false)), true, nil
-
-	case "ranks":
-		// infer ranks [n] [measured|imputed], in either order.
-		filter, n := "", 0
-		for _, a := range cmd.args[1:] {
-			switch a {
-			case "measured", "imputed", "all":
-				filter = a
-			default:
-				parsed, err := strconv.Atoi(a)
-				if err != nil || parsed <= 0 {
-					return nil, true, errors.New("usage: infer ranks [n] [measured|imputed], e.g. `infer ranks 50 imputed`")
-				}
-				n = parsed
-			}
-		}
-		out, err := sc.rangefinder.RankedRacks(filter, n)
-		if err != nil {
-			return nil, true, err
-		}
-		return msg(out), true, nil
-
-	case "leave":
-		if len(cmd.args) < 2 {
-			return nil, true, errors.New("usage: infer leave <LEAVE> [<LEAVE> ...], e.g. `infer leave ITZ`")
-		}
-		var sb strings.Builder
-		for _, leaveStr := range cmd.args[1:] {
-			analysis, err := sc.rangefinder.AnalyzeLeave(leaveStr)
-			if err != nil {
-				return nil, true, err
-			}
-			sb.WriteString(analysis)
-		}
-		return msg(sb.String()), true, nil
-
-	default:
-		return nil, true, errors.New("don't recognize " + cmd.args[0])
-	}
-}
-
-// infer runs inference asynchronously (for interactive shell use).
-func (sc *ShellController) infer(cmd *shellcmd) (*Response, error) {
-	if resp, handled, err := sc.inferVerb(cmd); handled {
-		return resp, err
-	}
-
-	params, err := sc.inferPrepare(cmd)
-	if err != nil {
-		return nil, err
-	}
-
-	sc.showMessage("Rangefinding started. Please wait until it is done.")
-	sc.showMessage("Note that the default infer timeout has been increased to 60 seconds for more accuracy. See `help infer` for more information.")
-
-	go func() {
-		result, err := sc.inferRunSync(params)
-		if err != nil {
-			sc.showError(err)
-			return
-		}
-		sc.showMessage(result)
-		log.Debug().Msg("inference thread exiting...")
-	}()
-
-	return nil, nil
 }
 
 func (sc *ShellController) help(cmd *shellcmd) (*Response, error) {
@@ -1598,7 +797,7 @@ func (sc *ShellController) render3D(cmd *shellcmd) (*Response, error) {
 	var heatmapMove *move.Move
 	if heatmapPlay != "" {
 		if sc.simStats == nil {
-			return nil, errors.New("no simulation stats available - run sim with -collect-heatmap true first")
+			return nil, errors.New("no simulation stats available - run a sim first")
 		}
 
 		// Parse and validate the move
@@ -1863,12 +1062,10 @@ func (sc *ShellController) autoAnalyze(cmd *shellcmd) (*Response, error) {
 		safeGameID = strings.ReplaceAll(safeGameID, "/", "_")
 		safeGameID = strings.ReplaceAll(safeGameID, "+", "-")
 
-		half, err := options.Int("half")
-		if err != nil {
-			return nil, err
-		}
-		if half == 0 {
-			half = 1
+		// The first seating of a pair unless -half says which.
+		half, err := options.IntDefault("half", 1)
+		if err != nil || half < 1 || half > 2 {
+			return nil, errors.New("-half takes 1 or 2")
 		}
 		if half > 1 {
 			// The halves of a pair share an ID, so they would share a filename too.
@@ -1941,23 +1138,45 @@ func (sc *ShellController) leave(cmd *shellcmd) (*Response, error) {
 	if len(cmd.args) != 1 {
 		return nil, errors.New("please provide a leave")
 	}
-	if sc.exhaustiveLeaveCalculator == nil {
-		err := sc.setExhaustiveLeaveCalculator()
-		if err != nil {
-			return nil, err
+	// The engine's leave values: those of the default lexicon, on an empty
+	// board of the default layout.
+	e, err := sc.engine()
+	if err != nil {
+		return nil, err
+	}
+	cgp, err := emptyBoardCGP(sc.config.GetString(config.ConfigDefaultLexicon),
+		sc.config.GetString(config.ConfigDefaultLetterDistribution),
+		sc.config.GetString(config.ConfigDefaultBoardLayout))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := e.SetPosition(cgp); err != nil {
+		return nil, sc.engineFailed(err)
+	}
+	v, err := sc.engineLeaveValue(cmd.args[0])
+	if err != nil {
+		return nil, err
+	}
+	return msg(strconv.FormatFloat(v, 'f', 3, 64)), nil
+}
+
+// engineLeaveValue is the value of the leave `tiles` by the leave values of
+// the engine's position.
+func (sc *ShellController) engineLeaveValue(tiles string) (float64, error) {
+	e, err := sc.engine()
+	if err != nil {
+		return 0, err
+	}
+	lines, err := e.Command("leave " + tiles)
+	if err != nil {
+		return 0, sc.engineFailed(err)
+	}
+	for _, l := range lines {
+		if v, ok := strings.CutPrefix(l, "leave "); ok {
+			return strconv.ParseFloat(v, 64)
 		}
 	}
-	ldName := sc.config.GetString(config.ConfigDefaultLetterDistribution)
-	dist, err := tilemapping.GetDistribution(sc.config.WGLConfig(), ldName)
-	if err != nil {
-		return nil, err
-	}
-	leave, err := tilemapping.ToMachineWord(cmd.args[0], dist.TileMapping())
-	if err != nil {
-		return nil, err
-	}
-	res := sc.exhaustiveLeaveCalculator.LeaveValue(leave)
-	return msg(strconv.FormatFloat(res, 'f', 3, 64)), nil
+	return 0, errors.New("the engine gave no leave value")
 }
 
 func (sc *ShellController) cgp(cmd *shellcmd) (*Response, error) {
@@ -2010,7 +1229,6 @@ func (sc *ShellController) winpct(cmd *shellcmd) (*Response, error) {
 	if len(cmd.args) != 2 {
 		return nil, errors.New("please provide a spread and tiles remaining to check win percentage")
 	}
-
 	spread, err := strconv.Atoi(cmd.args[0])
 	if err != nil {
 		return nil, fmt.Errorf("invalid spread: %v", err)
@@ -2022,67 +1240,138 @@ func (sc *ShellController) winpct(cmd *shellcmd) (*Response, error) {
 	if tilesRemaining < 0 || tilesRemaining > 93 {
 		return nil, fmt.Errorf("tiles remaining must be between 0 and 93, got %d", tilesRemaining)
 	}
-
-	if spread > equity.MaxRepresentedWinSpread {
-		spread = equity.MaxRepresentedWinSpread
-	} else if spread < -equity.MaxRepresentedWinSpread {
-		spread = -equity.MaxRepresentedWinSpread
+	// The engine's win table.
+	e, err := sc.engine()
+	if err != nil {
+		return nil, err
 	}
-	wpct := sc.winpcts[int(equity.MaxRepresentedWinSpread-spread)][tilesRemaining]
-
-	return msg(fmt.Sprintf("Win percentage: %.2f%%", wpct*100)), nil
-
+	lines, err := e.Command(fmt.Sprintf("winpct %d %d", spread, tilesRemaining))
+	if err != nil {
+		return nil, sc.engineFailed(err)
+	}
+	for _, l := range lines {
+		if v, ok := strings.CutPrefix(l, "winpct "); ok {
+			wpct, err := strconv.ParseFloat(v, 64)
+			if err != nil {
+				return nil, err
+			}
+			return msg(fmt.Sprintf("Win percentage: %.2f%%", wpct*100)), nil
+		}
+	}
+	return nil, errors.New("the engine gave no win percentage")
 }
 
 func (sc *ShellController) mleval(cmd *shellcmd) (*Response, error) {
-	playerid := sc.game.PlayerOnTurn()
-
-	if sc.exhaustiveLeaveCalculator == nil {
-		err := sc.setExhaustiveLeaveCalculator()
-		if err != nil {
-			return nil, err
+	oppBingo, known := sc.game.MLTurnsSinceOppBingo()
+	if _, given := cmd.options["oppbingo"]; given {
+		n, err := cmd.options.Int("oppbingo")
+		if err != nil || n < 0 {
+			return nil, errors.New("-oppbingo takes the opponent's turns since their last bingo (0 or more)")
 		}
+		oppBingo = n
+	} else if !known {
+		sc.showMessage(fmt.Sprintf("The game's record doesn't go back to the opponent's last bingo: "+
+			"the net is told it was %d turns ago. Give -oppbingo <turns> to say when it was.", oppBingo))
 	}
-	// If no arguments are provided, evaluate all move
-
-	if len(cmd.args) == 0 {
-		// evaluate all moves
-		evals, err := sc.game.MLEvaluateMoves(sc.curPlayList, sc.exhaustiveLeaveCalculator, nil)
+	if len(cmd.args) > 0 {
+		m, err := sc.game.ParseMove(sc.game.PlayerOnTurn(), sc.options.lowercaseMoves, cmd.args, false)
 		if err != nil {
 			return nil, err
 		}
-
-		type moveEval struct {
-			move *move.Move
-			eval float32
-			idx  int
-		}
-
-		pairs := make([]moveEval, len(sc.curPlayList))
-		for i, m := range sc.curPlayList {
-			pairs[i] = moveEval{move: m, eval: evals.Value[i], idx: i}
-		}
-		sort.SliceStable(pairs, func(i, j int) bool {
-			return pairs[i].eval > pairs[j].eval
-		})
-		for i, p := range pairs {
-			sc.showMessage(fmt.Sprintf("%d) %s: %s (was #%d)",
-				i+1, p.move.ShortDescription(), sc.mlevalDescription(p.move, evals, p.idx), p.idx+1))
-		}
-
-		return msg("MLEval for all moves completed."), nil
-	} else {
-		m, err := sc.game.ParseMove(playerid, sc.options.lowercaseMoves, cmd.args, false)
-		if err != nil {
-			return nil, err
-		}
-		eval, err := sc.game.MLEvaluateMove(m, sc.exhaustiveLeaveCalculator, nil)
+		evals, err := sc.engineMLEval([]*move.Move{m}, oppBingo)
 		if err != nil {
 			return nil, err
 		}
 		return msg(fmt.Sprintf("MLEval for %s: %s",
-			m.ShortDescription(), sc.mlevalDescription(m, eval, 0))), nil
+			m.ShortDescription(), sc.mlevalDescription(m, evals, 0))), nil
 	}
+	// Every move of the list, best value first.
+	if len(sc.curPlayList) == 0 {
+		return nil, errors.New("no moves to evaluate: generate them first (gen), or give a move")
+	}
+	evals, err := sc.engineMLEval(sc.curPlayList, oppBingo)
+	if err != nil {
+		return nil, err
+	}
+	order := make([]int, len(sc.curPlayList))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		return evals.Value[order[a]] > evals.Value[order[b]]
+	})
+	for rank, i := range order {
+		m := sc.curPlayList[i]
+		sc.showMessage(fmt.Sprintf("%d) %s: %s (was #%d)",
+			rank+1, m.ShortDescription(), sc.mlevalDescription(m, evals, i), i+1))
+	}
+	return msg("MLEval for all moves completed."), nil
+}
+
+// engineMLEval is the value net's answers for moves in the position, from
+// the engine, as one batch: the configured net (triton-model-name) for the
+// game's lexicon, on Triton or ONNX Runtime as configured, told the
+// opponent's last move (the position's) and their turns since their last
+// bingo.
+func (sc *ShellController) engineMLEval(moves []*move.Move, oppBingo int) (*triton.ModelOutputs, error) {
+	e, err := sc.engine()
+	if err != nil {
+		return nil, err
+	}
+	model, err := game.EngineMLModel(sc.config, sc.config.GetString(config.ConfigTritonModelName),
+		sc.game.LexiconName(), sc.game.Rules().LetterDistribution())
+	if err != nil {
+		return nil, err
+	}
+	// The settings each time: the configuration may have changed.
+	for _, o := range append(game.EngineMLOptions(sc.config), [2]string{"Model", model}) {
+		if _, err := e.Command("setoption name " + o[0] + " value " + o[1]); err != nil {
+			return nil, sc.engineFailed(err)
+		}
+	}
+	if _, err := e.SetPosition(sc.positionCGP()); err != nil {
+		return nil, sc.engineFailed(err)
+	}
+	line := fmt.Sprintf("mleval oppbingo %d", oppBingo)
+	for _, m := range moves {
+		line += " " + sc.siuMove(m)
+	}
+	lines, err := e.Command(line)
+	if err != nil {
+		return nil, sc.engineFailed(err)
+	}
+	return parseMLEval(lines, len(moves))
+}
+
+// parseMLEval reads the engine's `mleval` lines, n in the order asked:
+// `mleval <move> value <hex> spread <hex> [oppbingoprob <hex>] [oppscore
+// <hex>]`, each output's float bits.
+func parseMLEval(lines []string, n int) (*triton.ModelOutputs, error) {
+	out := &triton.ModelOutputs{}
+	heads := map[string]*[]float32{
+		"value": &out.Value, "spread": &out.Spread,
+		"oppbingoprob": &out.BingoProb, "oppscore": &out.OppScore,
+	}
+	got := 0
+	for _, l := range lines {
+		f := strings.Fields(l)
+		if len(f) < 4 || f[0] != "mleval" {
+			continue
+		}
+		for k := 2; k+1 < len(f); k += 2 {
+			dst, ok := heads[f[k]]
+			bits, err := strconv.ParseUint(f[k+1], 16, 32)
+			if !ok || err != nil {
+				return nil, fmt.Errorf("unreadable engine line %q", l)
+			}
+			*dst = append(*dst, math.Float32frombits(uint32(bits)))
+		}
+		got++
+	}
+	if got != n || len(out.Value) != n {
+		return nil, fmt.Errorf("the engine evaluated %d moves of %d", got, n)
+	}
+	return out, nil
 }
 
 // mlevalDescription formats the net's outputs for candidate i: the value
@@ -2112,160 +1401,6 @@ func (sc *ShellController) mlevalDescription(m *move.Move, out *triton.ModelOutp
 // opponent's rack. Long enough to be worth having, short enough that it isn't
 // the reason the command feels slow - the two simulations after it cost more.
 const defaultExplainInferSeconds = 20
-
-func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
-	// Reading back the last prompt has to work even once the position has
-	// moved on - that's the whole point of it - so it comes before every
-	// other check.
-	if cmd.options.Bool("show-previous-prompt") {
-		if sc.aiexplainer == nil || sc.aiexplainer.LastExchange() == nil {
-			return nil, errors.New("no explanation has been generated yet in this session")
-		}
-		return msg("\n" + sc.aiexplainer.LastExchange().String()), nil
-	}
-
-	// explain with genai
-	if sc.game == nil {
-		return nil, errors.New("please load or create a game first")
-	}
-
-	// Check if we're in endgame (too few tiles)
-	unseenTiles := sc.game.Bag().TilesRemaining() + int(sc.game.RackFor(sc.game.NextPlayer()).NumTiles())
-	if unseenTiles <= 8 {
-		return nil, errors.New("GenAI explainability is currently only available for 2 or more tiles in the bag")
-	}
-
-	// Initialize explainer if needed
-	if sc.aiexplainer == nil {
-		sc.aiexplainer = explainer.NewService(sc.config)
-	}
-
-	// First generate moves if we haven't already
-	if len(sc.curPlayList) == 0 {
-		// Generate 40 moves like the Lua script does
-		_ = sc.genMovesAndDescription(40)
-	}
-
-	// Parse optional sim parameters
-
-	simOptions := cmd.options
-
-	// Set default simulation parameters matching the Lua script
-	if _, exists := simOptions["plies"]; !exists {
-		simOptions["plies"] = []string{"5"}
-	}
-	if _, exists := simOptions["stop"]; !exists {
-		simOptions["stop"] = []string{"99"}
-	}
-	simOptions["collect-heatmap"] = []string{"true"}
-
-	// Work out what to contrast the best play with before simming, so the
-	// simulation can be told to evaluate it however low it would otherwise
-	// rank.
-	compare, err := sc.comparisonPlay(simOptions.String("vs"))
-	if err != nil {
-		return nil, err
-	}
-	if compare != nil && compare.FromHistory {
-		sc.showMessage(fmt.Sprintf("Comparing against the play you made: %s (use -vs off to skip)",
-			strings.TrimSpace(sc.game.Board().MoveDescriptionWithPlaythrough(compare.Move))))
-	}
-
-	params, err := sc.explainSimParams(simOptions, compare)
-	if err != nil {
-		return nil, err
-	}
-
-	// Take the read before simming: the simulation has to know about it
-	// before it starts drawing racks for the opponent.
-	var inferInput *explainer.InferenceInput
-	if cmd.options.Bool("infer") || cmd.options.String("infer-time") != "" {
-		summary, err := sc.inferForExplain(cmd.options)
-		switch {
-		case err != nil:
-			// There may be nothing to read - an opening position has no last
-			// play - and that is a perfectly ordinary thing to ask about.
-			// Explain it without the read rather than refusing to explain it.
-			log.Err(err).Msg("inference failed; explaining without a read")
-			sc.showMessage("Could not read the opponent's rack (" + err.Error() +
-				"); explaining without one.")
-		case summary == nil:
-			sc.showMessage("The inference concluded nothing about the opponent's rack; " +
-				"explaining without a read.")
-		default:
-			inferInput = &explainer.InferenceInput{Summary: summary}
-			params.inferMode = montecarlo.InferenceWeightedRandomRacks
-			// A complete posterior covers every feasible leave, so the simmer
-			// can sample it directly instead of mixing in random draws.
-			if inf := sc.rangefinder.Inferences(); inf != nil && inf.Complete {
-				params.inferMode = montecarlo.InferenceCompletePosterior
-			}
-		}
-	}
-
-	// Run the simulation
-	sc.showMessage("Running simulation for AI explanation... (sim options " + fmt.Sprint(simOptions) + ")")
-	if err := sc.runSimulationForExplain(params); err != nil {
-		return nil, fmt.Errorf("failed to run simulation: %w", err)
-	}
-
-	// Wait for simulation to complete
-	for sc.simmer.IsSimming() {
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	// The read is only reportable next to a run without it: "what it
-	// concluded" is half the story and "what it changed" is the half worth
-	// telling.
-	if inferInput != nil {
-		sc.showMessage("Re-running the simulation without the read, to see what it changed...")
-		baseline, err := sc.runBaselineSim(params)
-		if err != nil {
-			log.Err(err).Msg("baseline sim failed; explaining without the read")
-			sc.showMessage("Could not run the comparison simulation; explaining without the read.")
-			inferInput = nil
-		} else {
-			inferInput.Baseline = baseline
-		}
-	}
-
-	// Deliberately no TrimBottom here: it slices off the lowest-ranked plays
-	// without regard for unignorable ones, which would throw away the play we
-	// are being asked to compare against. The explainer caps how many
-	// candidates it shows anyway.
-
-	// The explainer builds its own view of the position from the game and the
-	// simulation - it doesn't want pre-rendered tables.
-	ctx := context.Background()
-	result, err := sc.aiexplainer.Explain(ctx, &explainer.ExplainInput{
-		Game:      sc.game,
-		Simmer:    sc.simmer,
-		SimStats:  sc.simStats,
-		Compare:   compare,
-		Inference: inferInput,
-		Model:     cmd.options.String("model"),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to generate explanation: %w", err)
-	}
-
-	// Which model answered, and what it cost. Both matter now that the model
-	// can change between one explanation and the next, and the token counts are
-	// the only way to tell a cheap explanation from an expensive one.
-	if result.Model != "" {
-		sc.showMessage(fmt.Sprintf("Answered by %s (%s)", result.Model, result.Provider))
-	}
-	if result.InputTokens > 0 {
-		sc.showMessage(fmt.Sprintf("Input tokens: %d", result.InputTokens))
-		sc.showMessage(fmt.Sprintf("Output tokens: %d", result.OutputTokens))
-	}
-
-	out := ""
-	if cmd.options.Bool("show-prompt") {
-		out += "\n" + result.Prompt.Notes("") + result.Prompt.String() + "\n"
-	}
-	return msg(out + "\n**Explanation**:\n\n" + result.Explanation), nil
-}
 
 // comparisonPlay works out which play the explanation should be contrasted
 // with. By default that is the move the player actually made, when the game
@@ -2329,151 +1464,6 @@ func (sc *ShellController) playedThisTurn() *move.Move {
 // contention are too close for more rollouts to matter.
 const explainSimPlayCap = 10000
 
-// explainSimParams reads the sim options `explain` accepts. Both the main run
-// and the no-inference baseline are configured from one of these, so the only
-// thing that differs between them is the read.
-func (sc *ShellController) explainSimParams(options CmdOptions,
-	compare *explainer.ComparisonRequest) (simParams, error) {
-
-	var plies, threads int
-	var err error
-	if plies, err = options.IntDefault("plies", 5); err != nil {
-		return simParams{}, err
-	}
-	if threads, err = options.IntDefault("threads", 0); err != nil {
-		return simParams{}, err
-	}
-
-	stoppingCondition := montecarlo.StopNone
-	if stopVal, err := options.IntDefault("stop", 99); err == nil {
-		switch stopVal {
-		case 90:
-			stoppingCondition = montecarlo.Stop90
-		case 95:
-			stoppingCondition = montecarlo.Stop95
-		case 98:
-			stoppingCondition = montecarlo.Stop98
-		case 99:
-			stoppingCondition = montecarlo.Stop99
-		case 999:
-			stoppingCondition = montecarlo.Stop999
-		}
-	}
-
-	// Handle known opponent rack if specified
-	var kr []tilemapping.MachineLetter
-	if knownOppRack := options.String("opprack"); knownOppRack != "" {
-		knownOppRack = strings.ToUpper(knownOppRack)
-		kr, err = tilemapping.ToMachineLetters(knownOppRack, sc.game.Alphabet())
-		if err != nil {
-			return simParams{}, err
-		}
-	}
-
-	// The play we're comparing against has to be simmed however low it ranks,
-	// and AvoidPruningMoves adds it to the sim when move generation didn't
-	// produce it at all.
-	params := simParams{
-		threads:           threads,
-		plies:             plies,
-		stoppingCondition: stoppingCondition,
-		knownOppRack:      kr,
-		// The same rule `sim` and the analyzer use. The play being compared
-		// is protected from pruning, so it ends with as many rollouts as the
-		// most-sampled play.
-		stopRule: defaultSimStopRule,
-		bagCycle: true,
-		playCap:  explainSimPlayCap,
-	}
-	if compare != nil && compare.Move != nil {
-		params.avoidTrimMoves = []*move.Move{compare.Move}
-	}
-	return params, nil
-}
-
-// runSimulationForExplain runs the simulation the explanation is built on. It
-// collects a heat map, which is where the follow-up tables and the lane
-// breakdown come from.
-func (sc *ShellController) runSimulationForExplain(params simParams) error {
-	if sc.simmer == nil {
-		return errors.New("simmer not initialized")
-	}
-	if sc.simmer.IsSimming() {
-		// Stop any existing simulation
-		sc.simCancel()
-		for sc.simmer.IsSimming() {
-			time.Sleep(10 * time.Millisecond)
-		}
-	}
-
-	if err := sc.setSimmerParams(sc.simmer, params); err != nil {
-		return err
-	}
-	if err := sc.simmer.SetCollectHeatmap(true); err != nil {
-		return err
-	}
-	return sc.simmer.Simulate(context.Background())
-}
-
-// runBaselineSim sims the same plays with the read switched off, so the
-// explanation can say what the read changed rather than only what it
-// concluded.
-//
-// It runs on a simmer of its own. Re-running sc.simmer would take the heat map
-// with it - SetCollectHeatmap opens a new temp file each time, orphaning the
-// log the follow-up tables are built from - and the baseline has no use for
-// one anyway. All it has to do is rank the plays.
-func (sc *ShellController) runBaselineSim(params simParams) ([]montecarlo.CandidateStats, error) {
-	calc, err := equity.NewCombinedStaticCalculator(
-		sc.game.LexiconName(), sc.config, "", equity.PEGAdjustmentFilename)
-	if err != nil {
-		return nil, err
-	}
-	baseline := &montecarlo.Simmer{}
-	baseline.Init(sc.game.Game, []equity.EquityCalculator{calc}, calc, sc.config)
-	baseline.TryLoadWMP(sc.config.WGLConfig(), sc.game.LexiconName())
-
-	params.inferMode = montecarlo.InferenceOff
-	if err := sc.setSimmerParams(baseline, params); err != nil {
-		return nil, err
-	}
-	if err := baseline.Simulate(context.Background()); err != nil {
-		return nil, err
-	}
-	return baseline.CandidateStats(), nil
-}
-
-// inferForExplain takes a read on the opponent's rack. It returns nil, with no
-// error, when the inference concluded nothing usable - a position where the
-// last play was uninformative is a normal thing to explain, just without a
-// read.
-func (sc *ShellController) inferForExplain(options CmdOptions) (*rangefinder.InferenceSummary, error) {
-	if sc.rangefinder == nil {
-		return nil, errors.New("rangefinder not initialized")
-	}
-	timesec, err := options.IntDefault("infer-time", defaultExplainInferSeconds)
-	if err != nil {
-		return nil, err
-	}
-	if timesec <= 0 {
-		return nil, errors.New("-infer-time must be a positive number of seconds")
-	}
-
-	// Go through the same preparation `infer` does, so the two agree about
-	// every default except the time limit.
-	params, err := sc.inferPrepare(&shellcmd{
-		options: CmdOptions{"time": []string{strconv.Itoa(timesec)}},
-	})
-	if err != nil {
-		return nil, err
-	}
-	sc.showMessage(fmt.Sprintf("Inferring the opponent's rack from their last play (%ds)...", timesec))
-	if _, err := sc.inferRunSync(params); err != nil {
-		return nil, err
-	}
-	return sc.rangefinder.InferenceSummary(explainer.InferredRacksShown), nil
-}
-
 // speedtest runs a brief simulation to measure computer performance
 func (sc *ShellController) speedtest(cmd *shellcmd) (*Response, error) {
 	// Save current game state
@@ -2496,52 +1486,29 @@ func (sc *ShellController) speedtest(cmd *shellcmd) (*Response, error) {
 	}
 
 	// Generate moves (top 40 for testing)
-	sc.genMoves(40)
+	if err := sc.genMoves(40); err != nil {
+		return nil, err
+	}
 
 	if len(sc.curPlayList) == 0 {
 		return nil, errors.New("no moves generated for test position")
 	}
 
-	// Set up simmer with 5 plies and autostop at 99%
-	params := simParams{
-		threads:           runtime.NumCPU(),
-		plies:             5,
-		stoppingCondition: montecarlo.Stop99,
-	}
-
-	err = sc.setSimmerParams(sc.simmer, params)
-	if err != nil {
-		return nil, fmt.Errorf("failed to prepare simulation: %w", err)
-	}
-
-	// Record start time and node count
-	startTime := time.Now()
-	startNodes := sc.simmer.NodeCount()
-
-	// Create a context with 10-second timeout
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	// Run simulation
-	err = sc.simmer.Simulate(ctx)
-	if err != nil && err != context.DeadlineExceeded && err != context.Canceled {
+	// A 5-ply sim for 5 seconds on every core.
+	if err := sc.runEngineSimWait(CmdOptions{"plies": {"5"}, "maxtime": {"5"}}, ""); err != nil {
 		return nil, fmt.Errorf("simulation failed: %w", err)
 	}
-
-	// Calculate elapsed time and nodes processed
-	elapsed := time.Since(startTime)
-	endNodes := sc.simmer.NodeCount()
-	nodesProcessed := endNodes - startNodes
-
-	// Calculate nodes per second
-	nps := float64(nodesProcessed) / elapsed.Seconds()
-
-	// Clean up
-	sc.simmer.Reset()
+	sc.esim.mu.Lock()
+	nodes, ms := sc.esim.nodes, sc.esim.ms
+	sc.esim.mu.Unlock()
+	if ms <= 0 {
+		return nil, errors.New("the sim ended before its first progress report")
+	}
+	nps := float64(nodes) * 1000 / float64(ms)
 
 	// Report results
-	if nps < 7500 {
-		return msg(fmt.Sprintf("Your computer achieved %.0f nodes/sec. This is below the recommended 7500 nps.\n"+
+	if nps < 75000 {
+		return msg(fmt.Sprintf("Your computer achieved %.0f nodes/sec. This is below the recommended 75000 nps.\n"+
 			"Your computer may be too slow for volunteering, or you may want to close other applications.", nps)), nil
 	}
 
@@ -2570,17 +1537,4 @@ func parseSimOptions(fields []string) CmdOptions {
 	}
 
 	return options
-}
-
-func (sc *ShellController) buildWMP(cmd *shellcmd) (*Response, error) {
-	if cmd.args == nil {
-		return nil, errors.New("usage: build-wmp <lexicon>")
-	}
-	lexicon := cmd.args[0]
-
-	_, err := wmppkg.EnsureWMP(sc.config.WGLConfig(), lexicon)
-	if err != nil {
-		return nil, err
-	}
-	return msg(fmt.Sprintf("WMP for %s built successfully.", lexicon)), nil
 }

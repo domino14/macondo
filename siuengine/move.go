@@ -69,3 +69,16 @@ func throughAsDots(word string) string {
 	}
 	return b.String()
 }
+
+// MoveToSIU writes m in SIU's notation, as the engine reads it: a tile play
+// with the squares it plays through as dots (`8G.S...TER`), `ex.ABC`, or
+// `pass`.
+func MoveToSIU(m *move.Move, alph *tilemapping.TileMapping) string {
+	switch m.Action() {
+	case move.MoveTypePlay:
+		return m.BoardCoords() + "." + m.Tiles().UserVisiblePlayedTiles(alph)
+	case move.MoveTypeExchange:
+		return "ex." + m.Tiles().UserVisible(alph)
+	}
+	return "pass"
+}

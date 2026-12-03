@@ -3,24 +3,21 @@ package gameanalysis
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/domino14/word-golib/kwg"
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
 
-	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/endgame/negamax"
-	"github.com/domino14/macondo/equity"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
-	"github.com/domino14/macondo/montecarlo"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/preendgame"
+	"github.com/domino14/macondo/siuengine"
 )
 
 // CurrentAnalysisVersion is incremented when the analysis output format gains new fields.
@@ -112,6 +109,36 @@ type Analyzer struct {
 	cfg         *config.Config
 	analysisCfg *AnalysisConfig
 	version     string
+	// engine runs the analysis's searches (SetEngine).
+	engine *siuengine.Engine
+	// restart gives a fresh engine after a turn failed (SetRestart).
+	restart func() (*siuengine.Engine, error)
+	// progress is told of each turn done (SetProgress).
+	progress func(done, total, turn int)
+}
+
+// SetRestart has a turn whose analysis fails tried once more on the engine
+// restart gives (the caller closes the old one); a second failure is
+// recorded in the result's Failed. Without it a failed turn is recorded at
+// once.
+func (a *Analyzer) SetRestart(restart func() (*siuengine.Engine, error)) {
+	a.restart = restart
+}
+
+// SetProgress has AnalyzeGame call progress after each turn it analyzes
+// or fails on: the turns done, the turns to analyze in all, and that
+// turn's event index.
+func (a *Analyzer) SetProgress(progress func(done, total, turn int)) {
+	a.progress = progress
+}
+
+// errNoEngine is an analysis's error when it has no engine to search with.
+var errNoEngine = errors.New("game analysis needs the engine (macondo-zig)")
+
+// SetEngine gives the analyzer the engine session its searches run in. The
+// caller owns the session, and runs nothing else on it while analyzing.
+func (a *Analyzer) SetEngine(e *siuengine.Engine) {
+	a.engine = e
 }
 
 // New creates a new Analyzer
@@ -331,7 +358,7 @@ func (a *Analyzer) AnalyzeGame(ctx context.Context, history *pb.GameHistory) (*G
 	// Count total analyzable turns for progress reporting
 	totalTurns := 0
 	for _, evt := range history.Events {
-		if a.isAnalyzableEvent(evt) {
+		if a.isAnalyzableEvent(evt) && shouldAnalyzePlayer(int(evt.PlayerIndex)) {
 			totalTurns++
 		}
 	}
@@ -353,12 +380,36 @@ func (a *Analyzer) AnalyzeGame(ctx context.Context, history *pb.GameHistory) (*G
 
 		// Analyze this turn using the shared helper function
 		analysis, err := a.AnalyzeSingleTurn(ctx, history, rules, turnNum)
+		if err != nil && ctx.Err() == nil && a.restart != nil {
+			// Once more, on a fresh engine.
+			log.Warn().Err(err).Int("turn", turnNum).Msg("turn failed; restarting the engine to try it again")
+			var eng *siuengine.Engine
+			if eng, err = a.restart(); err == nil {
+				a.engine = eng
+				analysis, err = a.AnalyzeSingleTurn(ctx, history, rules, turnNum)
+			}
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if err != nil {
 			log.Warn().Err(err).Int("turn", turnNum).Msg("failed to analyze turn")
+			f := &TurnFailure{Turn: turnNum, Err: err}
+			if g, gerr := game.NewFromHistory(history, rules, turnNum); gerr == nil {
+				f.CGP = g.ToCGP(true)
+			}
+			result.Failed = append(result.Failed, f)
+			analyzedCount++
+			if a.progress != nil {
+				a.progress(analyzedCount, totalTurns, turnNum)
+			}
 			continue
 		}
 
 		result.Turns = append(result.Turns, analysis)
+		if a.progress != nil {
+			a.progress(analyzedCount+1, totalTurns, turnNum)
+		}
 
 		// Log progress
 		analyzedCount++
@@ -755,7 +806,9 @@ func (a *Analyzer) determinePhase(tilesInBag int) GamePhase {
 // analyzeWithSim analyzes a turn using Monte Carlo simulation
 func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *TurnAnalysis,
 	numPlays, plies, stopCondition int, knownOppRack []tilemapping.MachineLetter) error {
-
+	if a.engine == nil {
+		return errNoEngine
+	}
 	// The sim draws its racks and tiles from a seed made of the position, so
 	// that analyzing a game again gives the same report. The seed does not
 	// depend on anything the sim finds, so it is as good a sample as a
@@ -763,95 +816,45 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 	// Only what is known goes into it: the opponent's rack in g may be a
 	// random deal.
 	onTurn := g.PlayerOnTurn()
-	g.SeedBag(sha256.Sum256([]byte(fmt.Sprintf("macondo-analysis %s %s %s %d %d %d %d",
+	sum := sha256.Sum256([]byte(fmt.Sprintf("macondo-analysis %s %s %s %d %d %d %d",
 		g.LexiconName(), g.Board().ToFEN(g.Alphabet()), g.RackFor(onTurn).String(),
-		g.PointsFor(onTurn), g.PointsFor(1-onTurn), g.Turn(), plies))))
+		g.PointsFor(onTurn), g.PointsFor(1-onTurn), g.Turn(), plies)))
+	seed := binary.BigEndian.Uint64(sum[:8]) >> 2
 
-	// Create bot turn player for move generation
-	botConfig := &bot.BotConfig{Config: *a.cfg}
-	botPlayer, err := bot.NewBotTurnPlayerFromGame(g, botConfig, pb.BotRequest_HASTY_BOT)
+	cgp, err := a.positionCGP(g, analysis, knownOppRack)
 	if err != nil {
-		return fmt.Errorf("failed to create bot player: %w", err)
+		return err
 	}
-
-	// Generate top moves
-	plays := botPlayer.GenerateMoves(numPlays)
-	if len(plays) == 0 {
-		return errors.New("no moves generated")
+	stop := strconv.Itoa(stopCondition)
+	switch stopCondition {
+	case 90, 95, 98, 99:
+	case 999:
+		stop = "99.9"
+	default:
+		stop = "99"
 	}
-
-	// Create simmer
-	equityCalc, err := equity.NewCombinedStaticCalculator(
-		g.LexiconName(), a.cfg, "", equity.PEGAdjustmentFilename)
-	if err != nil {
-		return fmt.Errorf("failed to create equity calculator: %w", err)
-	}
-
-	simmer := &montecarlo.Simmer{}
-	simmer.Init(botPlayer.Game, []equity.EquityCalculator{equityCalc}, equityCalc, a.cfg)
-	simmer.TryLoadWMP(a.cfg.WGLConfig(), g.LexiconName())
-
-	if a.analysisCfg.Threads > 0 {
-		simmer.SetThreads(a.analysisCfg.Threads)
-	}
-
 	// Best-arm identification: the sim spends its rollouts on the plays in
 	// contention, and when it stops rolls the played move out as often as
-	// the most rolled out play (it is kept by AvoidPruningMoves below), so
-	// that the two numbers the analysis compares are equally good.
-	simmer.SetStopRule(montecarlo.StopRuleBAI)
-	simmer.SetBAIBagCycle(true)
-	simmer.SetBAIBestPlayCap(a.analysisCfg.SimBestPlayCap)
-
-	// Prepare simulation
-	err = simmer.PrepareSim(plies, plays)
-	if err != nil {
-		return fmt.Errorf("failed to prepare simulation: %w", err)
+	// the most rolled out play (`also` keeps it), so that the two numbers
+	// the analysis compares are equally good.
+	args := fmt.Sprintf("sim seed %d depth %d candidates %d stopcondition %s cap 1500 bestcap %d cycle 1 top 100000 also %s",
+		seed, plies, numPlays, stop, a.analysisCfg.SimBestPlayCap, siuengine.MoveToSIU(analysis.PlayedMove, g.Alphabet()))
+	if a.analysisCfg.Threads > 0 {
+		args += fmt.Sprintf(" threads %d", a.analysisCfg.Threads)
 	}
-
-	// Set known opponent rack if available (MUST be after PrepareSim which clears it)
-	if len(knownOppRack) > 0 {
-		simmer.SetKnownOppRack(knownOppRack)
-		analysis.KnownOppRack = tilemapping.MachineWord(knownOppRack).UserVisible(g.Alphabet())
-		log.Info().
-			Str("knownOppRack", analysis.KnownOppRack).
-			Msg("analyzing with known opponent rack from challenged phony")
-	}
-
-	// Ensure the played move is simmed (avoid pruning it)
-	simmer.AvoidPruningMoves([]*move.Move{analysis.PlayedMove})
-
-	// Set stopping condition
-	var stop montecarlo.StoppingCondition
-	switch stopCondition {
-	case 90:
-		stop = montecarlo.Stop90
-	case 95:
-		stop = montecarlo.Stop95
-	case 98:
-		stop = montecarlo.Stop98
-	case 99:
-		stop = montecarlo.Stop99
-	case 999:
-		stop = montecarlo.Stop999
-	default:
-		stop = montecarlo.Stop99
-	}
-	simmer.SetStoppingCondition(stop)
-	// Run simulation
-	err = simmer.Simulate(ctx)
+	lines, err := a.search(ctx, cgp, args)
 	if err != nil {
 		return fmt.Errorf("simulation failed: %w", err)
 	}
-
-	// Get results sorted by win probability
-	results := simmer.PlaysByWinProb()
-	if results == nil {
+	plays := siuengine.FinalSimPlays(lines)
+	if len(plays) == 0 {
 		return errors.New("simulation produced no results")
 	}
-	simmedPlays := results.PlaysNoLock()
-	if len(simmedPlays) == 0 {
-		return errors.New("simulation produced no results")
+	moves := make([]*move.Move, len(plays))
+	for i, p := range plays {
+		if moves[i], err = siuengine.MoveFromSIU(g, p.Move); err != nil {
+			return err
+		}
 	}
 
 	// On an empty board, the move generator only produces horizontal plays;
@@ -860,24 +863,20 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 	// equivalent in the sim results.
 	checkTrans := g.Board().IsEmpty()
 
-	// Find optimal move (highest win prob)
-	analysis.OptimalMove = simmedPlays[0].Move()
-	analysis.OptimalWinProb = simmedPlays[0].WinProb()
+	analysis.OptimalMove = moves[0]
+	analysis.OptimalWinProb = plays[0].WinPct / 100
 
-	// Find played move in results
 	playedFound := false
 	var playedEquity float64
-	for _, result := range simmedPlays {
-		if result.Move().Equals(analysis.PlayedMove, checkTrans, true) {
-			analysis.PlayedWinProb = result.WinProb()
-			playedEquity = result.EquityMean()
+	for i, m := range moves {
+		if m.Equals(analysis.PlayedMove, checkTrans, true) {
+			analysis.PlayedWinProb = plays[i].WinPct / 100
+			playedEquity = plays[i].Equity
 			playedFound = true
 			break
 		}
 	}
-
 	if !playedFound {
-		// This shouldn't happen if AvoidPruningMoves worked
 		log.Warn().Msg("played move not found in sim results")
 		analysis.PlayedWinProb = 0
 	}
@@ -890,22 +889,47 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 	// tiebreaker instead, mirroring how PEG handles tied win probabilities.
 	if !analysis.WasOptimal && playedFound &&
 		tiebreakByEquity(analysis.OptimalWinProb, analysis.PlayedWinProb) {
-		optimalEquity := simmedPlays[0].EquityMean()
-		equityDiff := optimalEquity - playedEquity
+		equityDiff := plays[0].Equity - playedEquity
 		if equityDiff > 0.5 {
 			analysis.SpreadLoss = int16(equityDiff + 0.5)
 		}
 	}
 
-	// Set bingo flags
 	analysis.OptimalIsBingo = isBingo(analysis.OptimalMove)
 	analysis.PlayedIsBingo = isBingo(analysis.PlayedMove)
 	analysis.MissedBingo = analysis.OptimalIsBingo && !analysis.PlayedIsBingo
 
-	// Extract enriched data: top 5 plays + played move (ignored plays included with flag)
-	analysis.TopSimPlays = extractTopSimPlays(simmedPlays, analysis.PlayedMove, checkTrans, 5)
-
+	// Enriched data: top 5 plays + played move (pruned plays included with a
+	// flag).
+	analysis.TopSimPlays = extractTopSimPlays(plays, moves, analysis.PlayedMove, checkTrans, 5)
 	return nil
+}
+
+// positionCGP is the turn's position as the engine is given it: what the
+// player on turn knows, the opponent's rack known only as far as
+// knownOppRack says (recorded in the analysis).
+func (a *Analyzer) positionCGP(g *game.Game, analysis *TurnAnalysis, knownOppRack []tilemapping.MachineLetter) (string, error) {
+	opp := ""
+	if len(knownOppRack) > 0 {
+		opp = tilemapping.MachineWord(knownOppRack).UserVisible(g.Alphabet())
+		analysis.KnownOppRack = opp
+		log.Info().Str("knownOppRack", opp).Msg("analyzing with known opponent rack from challenged phony")
+	}
+	return siuengine.SetRackField(g.ToCGP(false), opp)
+}
+
+// search runs `go <args>` on the position in the engine, until it answers
+// or ctx is done (when it is stopped), and returns its lines.
+func (a *Analyzer) search(ctx context.Context, cgp, args string) ([]string, error) {
+	if _, err := a.engine.SetPosition(cgp); err != nil {
+		return nil, err
+	}
+	var lines []string
+	err := a.engine.Stream(ctx, "go "+args, "bestmove", func(l string) { lines = append(lines, l) })
+	if err == nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	return lines, err
 }
 
 // tiebreakByEquity reports whether the win probabilities of the optimal and
@@ -928,14 +952,14 @@ func tiebreakByEquity(optimalWinProb, playedWinProb float64) bool {
 }
 
 // extractTopSimPlays returns at most maxTop plays plus ensuring the played move is included.
-// Ignored plays are included with IsIgnored=true so the frontend can mark them as pruned.
-func extractTopSimPlays(simmedPlays []*montecarlo.SimmedPlay, playedMove *move.Move, checkTrans bool, maxTop int) []*SimPlayResult {
+// Pruned plays are included with IsIgnored=true so the frontend can mark them.
+func extractTopSimPlays(plays []siuengine.SimPlay, moves []*move.Move, playedMove *move.Move, checkTrans bool, maxTop int) []*SimPlayResult {
 	results := make([]*SimPlayResult, 0, maxTop+1)
 	playedIncluded := false
-	for _, sp := range simmedPlays {
-		isPlayed := sp.Move().Equals(playedMove, checkTrans, true)
+	for i := range plays {
+		isPlayed := moves[i].Equals(playedMove, checkTrans, true)
 		if len(results) < maxTop || (isPlayed && !playedIncluded) {
-			results = append(results, simPlayToResult(sp, isPlayed))
+			results = append(results, simPlayToResult(&plays[i], moves[i], isPlayed))
 		}
 		if isPlayed {
 			playedIncluded = true
@@ -947,120 +971,95 @@ func extractTopSimPlays(simmedPlays []*montecarlo.SimmedPlay, playedMove *move.M
 	return results
 }
 
-func simPlayToResult(sp *montecarlo.SimmedPlay, isPlayed bool) *SimPlayResult {
-	scoreStats := sp.ScoreStatsNoLock()
-	bingoStats := sp.BingoStatsNoLock()
-	plyCount := len(scoreStats)
-	plyResults := make([]*PlyStatResult, plyCount)
-	for i := 0; i < plyCount; i++ {
-		bingoPct := 0.0
-		if i < len(bingoStats) {
-			bingoPct = bingoStats[i].Mean()
-		}
+func simPlayToResult(p *siuengine.SimPlay, m *move.Move, isPlayed bool) *SimPlayResult {
+	plyResults := make([]*PlyStatResult, len(p.Plies))
+	for i, pl := range p.Plies {
 		plyResults[i] = &PlyStatResult{
 			Ply:        i + 1,
-			ScoreMean:  scoreStats[i].Mean(),
-			ScoreStdev: scoreStats[i].Stdev(),
-			BingoPct:   bingoPct,
+			ScoreMean:  pl.Score,
+			ScoreStdev: pl.Stdev,
+			BingoPct:   pl.BingoPct / 100,
 		}
 	}
 	return &SimPlayResult{
-		MoveDescription: strings.TrimSpace(sp.Move().ShortDescription()),
-		Score:           sp.Move().Score(),
-		Leave:           sp.Move().LeaveString(),
-		IsBingo:         sp.Move().BingoPlayed(),
-		WinProb:         sp.WinProb(),
-		WinProbStdErr:   sp.WinProbStdErr(),
-		Equity:          sp.EquityMean(),
-		EquityStdErr:    sp.EquityStdErr(),
-		Iterations:      sp.WinProbIterations(),
+		MoveDescription: strings.TrimSpace(m.ShortDescription()),
+		Score:           m.Score(),
+		Leave:           m.LeaveString(),
+		IsBingo:         m.BingoPlayed(),
+		WinProb:         p.WinPct / 100,
+		WinProbStdErr:   p.WinPctSE / 100,
+		Equity:          p.Equity,
+		EquityStdErr:    p.EquitySE,
+		Iterations:      p.Iters,
 		PlyStats:        plyResults,
 		IsPlayedMove:    isPlayed,
-		IsIgnored:       sp.IsIgnored(),
+		IsIgnored:       p.Pruned,
 	}
 }
 
-// analyzeWithPEG analyzes a turn using the PEG solver (1 tile in bag)
+// analyzeWithPEG analyzes a turn using the pre-endgame search (1 tile in bag)
 func (a *Analyzer) analyzeWithPEG(ctx context.Context, g *game.Game, analysis *TurnAnalysis,
 	knownOppRack []tilemapping.MachineLetter) error {
-	// Get the KWG for the lexicon
-	gd, err := kwg.GetKWG(a.cfg.WGLConfig(), g.LexiconName())
+	if a.engine == nil {
+		return errNoEngine
+	}
+	cgp, err := a.positionCGP(g, analysis, knownOppRack)
 	if err != nil {
-		return fmt.Errorf("failed to get KWG: %w", err)
+		return err
 	}
-
-	// Create PEG solver
-	pegSolver := &preendgame.Solver{}
-	pegSolver.Init(g, gd)
-
-	// Set options
-	pegSolver.SetEndgamePlies(analyzerPEGEndgamePlies)
-	pegSolver.SetEarlyCutoffOptim(a.analysisCfg.PEGEarlyCutoff)
-	pegSolver.SetAvoidPrune([]*move.Move{analysis.PlayedMove})
-
-	// Set known opponent rack if available
-	if len(knownOppRack) > 0 {
-		pegSolver.SetKnownOppRack(knownOppRack)
-		analysis.KnownOppRack = tilemapping.MachineWord(knownOppRack).UserVisible(g.Alphabet())
-		log.Info().
-			Str("knownOppRack", analysis.KnownOppRack).
-			Msg("analyzing with known opponent rack from challenged phony")
+	played := siuengine.MoveToSIU(analysis.PlayedMove, g.Alphabet())
+	// The played move is never cut off (`avoid`), and the search ends after
+	// 5 minutes with what it has.
+	args := fmt.Sprintf("peg depth %d movetime %d avoid %s", analyzerPEGEndgamePlies, (5 * time.Minute).Milliseconds(), played)
+	if a.analysisCfg.PEGEarlyCutoff {
+		args += " cutoff"
 	}
-
 	if a.analysisCfg.Threads > 0 {
-		pegSolver.SetThreads(a.analysisCfg.Threads)
+		args += fmt.Sprintf(" threads %d", a.analysisCfg.Threads)
 	}
-
-	// Create timeout context for PEG solving (5 minutes)
-	pegCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
-
-	// Solve
-	plays, err := pegSolver.Solve(pegCtx)
+	lines, err := a.search(ctx, cgp, args)
 	if err != nil {
 		return fmt.Errorf("PEG solve failed: %w", err)
 	}
-
-	// Get results
+	plays := siuengine.PegPlays(lines)
 	if len(plays) == 0 {
 		return errors.New("PEG solver produced no results")
 	}
-
-	// Find optimal move (first in sorted list)
-	optimalPlay := plays[0]
-	analysis.OptimalMove = optimalPlay.Play
-
-	// Determine total number of possible outcomes
-	// Use TotalOutcomes() from the optimal play for accurate denominator
-	noutcomes := float32(optimalPlay.TotalOutcomes())
-	if noutcomes == 0 {
-		// Fallback to bag tiles if no outcomes recorded (shouldn't happen)
-		noutcomes = float32(g.Bag().TilesRemaining())
-	}
-
-	analysis.OptimalWinProb = float64(optimalPlay.Points / noutcomes)
-
-	// Find played move
-	var playedPlay *preendgame.PreEndgamePlay
-	for _, play := range plays {
-		if play.Play.Equals(analysis.PlayedMove, false, true) {
-			playedPlay = play
-			break
+	moves := make([]*move.Move, len(plays))
+	for i, p := range plays {
+		if moves[i], err = siuengine.MoveFromSIU(g, p.Move); err != nil {
+			return err
 		}
 	}
 
-	if playedPlay == nil {
+	optimal := plays[0]
+	analysis.OptimalMove = moves[0]
+	// Every play is valued over the same orderings.
+	noutcomes := float64(optimal.Orderings())
+	if noutcomes == 0 {
+		noutcomes = float64(g.Bag().TilesRemaining())
+	}
+	analysis.OptimalWinProb = optimal.Points / noutcomes
+
+	played_ := -1
+	for i, m := range moves {
+		if m.Equals(analysis.PlayedMove, false, true) {
+			played_ = i
+			break
+		}
+	}
+	if played_ < 0 {
 		return errors.New("played move not found in PEG results")
 	}
-
-	analysis.PlayedWinProb = float64(playedPlay.Points / noutcomes)
+	playedPlay := plays[played_]
+	analysis.PlayedWinProb = playedPlay.Points / noutcomes
 	analysis.WinProbLoss = analysis.OptimalWinProb - analysis.PlayedWinProb
 	analysis.WasOptimal = analysis.OptimalMove.Equals(analysis.PlayedMove, false, true)
 
 	log.Info().
-		Str("optimalMove", optimalPlay.Play.ShortDescription()).
+		Str("optimalMove", moves[0].ShortDescription()).
 		Float64("optimalWinProb", analysis.OptimalWinProb).
-		Str("playedMove", playedPlay.Play.ShortDescription()).
+		Str("playedMove", moves[played_].ShortDescription()).
 		Float64("playedWinProb", analysis.PlayedWinProb).
 		Float64("winProbLoss", analysis.WinProbLoss).
 		Bool("wasOptimal", analysis.WasOptimal).
@@ -1069,211 +1068,143 @@ func (a *Analyzer) analyzeWithPEG(ctx context.Context, g *game.Game, analysis *T
 	// When win probabilities are tied (within epsilon), use spread data for comparison
 	const epsilon = 1e-6
 	if !analysis.WasOptimal && analysis.WinProbLoss < epsilon && analysis.WinProbLoss > -epsilon {
-		// Win probabilities are essentially tied - check spread data
-		if optimalPlay.HasSpread() && playedPlay.HasSpread() {
-			// Calculate average spreads
-			optimalAvgSpread := float64(optimalPlay.GetSpread()) / float64(optimalPlay.TotalOutcomes())
-			playedAvgSpread := float64(playedPlay.GetSpread()) / float64(playedPlay.TotalOutcomes())
-
-			spreadDiff := optimalAvgSpread - playedAvgSpread
-
-			log.Info().
-				Str("optimalMove", optimalPlay.Play.ShortDescription()).
-				Int("optimalTotalSpread", optimalPlay.GetSpread()).
-				Int("optimalTotalOutcomes", optimalPlay.TotalOutcomes()).
-				Float64("optimalAvgSpread", optimalAvgSpread).
-				Str("playedMove", playedPlay.Play.ShortDescription()).
-				Int("playedTotalSpread", playedPlay.GetSpread()).
-				Int("playedTotalOutcomes", playedPlay.TotalOutcomes()).
-				Float64("playedAvgSpread", playedAvgSpread).
-				Float64("spreadDiff", spreadDiff).
-				Msg("peg-spread-tiebreak-analysis")
-
-			if spreadDiff > epsilon {
-				// Optimal has better average spread
-				analysis.SpreadLoss = int16(spreadDiff + 0.5) // Round to nearest int
-				// Keep WinProbLoss at ~0 since win% are tied
+		if optimal.HasSpread && playedPlay.HasSpread {
+			optimalAvgSpread := float64(optimal.Spread) / float64(optimal.Orderings())
+			playedAvgSpread := float64(playedPlay.Spread) / float64(playedPlay.Orderings())
+			if spreadDiff := optimalAvgSpread - playedAvgSpread; spreadDiff > epsilon {
+				analysis.SpreadLoss = int16(spreadDiff + 0.5)
 			}
-		} else {
-			log.Info().
-				Bool("optimalHasSpread", optimalPlay.HasSpread()).
-				Bool("playedHasSpread", playedPlay.HasSpread()).
-				Msg("peg-spread-data-missing")
 		}
 	}
 
-	// Set bingo flags
 	analysis.OptimalIsBingo = isBingo(analysis.OptimalMove)
 	analysis.PlayedIsBingo = isBingo(analysis.PlayedMove)
 	analysis.MissedBingo = analysis.OptimalIsBingo && !analysis.PlayedIsBingo
 
-	// Extract enriched PEG data: top 5 plays + played move
-	analysis.TopPEGPlays = extractTopPEGPlays(plays, analysis.PlayedMove, noutcomes, g.Alphabet(), 5)
-
-	return nil
-}
-
-// extractTopPEGPlays returns at most maxTop plays plus ensuring the played move is included.
-// Ignored plays are included with IsIgnored=true so the frontend can mark them as pruned.
-func extractTopPEGPlays(plays []*preendgame.PreEndgamePlay, playedMove *move.Move, noutcomes float32, alph *tilemapping.TileMapping, maxTop int) []*PEGPlayResult {
-	results := make([]*PEGPlayResult, 0, maxTop+1)
+	// Enriched data: top 5 plays + played move, each with its orderings.
+	results := make([]*PEGPlayResult, 0, 6)
 	playedIncluded := false
-	for _, play := range plays {
-		isPlayed := play.Play.Equals(playedMove, false, true)
-		if len(results) < maxTop || (isPlayed && !playedIncluded) {
-			results = append(results, pegPlayToResult(play, noutcomes, alph, isPlayed))
+	for i := range plays {
+		isPlayed := i == played_
+		if len(results) < 5 || (isPlayed && !playedIncluded) {
+			r, err := a.pegPlayToResult(&plays[i], moves[i], noutcomes, isPlayed)
+			if err != nil {
+				return err
+			}
+			results = append(results, r)
 		}
 		if isPlayed {
 			playedIncluded = true
 		}
-		if len(results) >= maxTop && playedIncluded {
+		if len(results) >= 5 && playedIncluded {
 			break
 		}
 	}
-	return results
+	analysis.TopPEGPlays = results
+	return nil
 }
 
-func pegPlayToResult(play *preendgame.PreEndgamePlay, noutcomes float32, alph *tilemapping.TileMapping, isPlayed bool) *PEGPlayResult {
+// pegPlayToResult is a pre-endgame play's result, its orderings read from
+// the engine (`result outcomes`).
+func (a *Analyzer) pegPlayToResult(p *siuengine.PegPlay, m *move.Move, noutcomes float64, isPlayed bool) (*PEGPlayResult, error) {
 	winProb := 0.0
 	if noutcomes > 0 {
-		winProb = float64(play.Points / noutcomes)
+		winProb = p.Points / noutcomes
 	}
-	outcomes := play.OutcomesArray()
-	outcomeResults := make([]*PEGOutcomeResult, len(outcomes))
-	for i, o := range outcomes {
-		tilesStr := tilemapping.MachineWord(o.Tiles()).UserVisible(alph)
-		var outcomeStr string
-		switch o.OutcomeResult() {
-		case preendgame.PEGWin:
-			outcomeStr = "win"
-		case preendgame.PEGDraw:
-			outcomeStr = "draw"
-		case preendgame.PEGLoss:
-			outcomeStr = "loss"
-		default:
-			outcomeStr = "unknown"
+	var outcomes []*PEGOutcomeResult
+	if !p.Cut {
+		lines, err := a.engine.Command("result outcomes " + p.Move)
+		if err != nil {
+			return nil, err
 		}
-		outcomeResults[i] = &PEGOutcomeResult{
-			Tiles:   tilesStr,
-			Outcome: outcomeStr,
-			Count:   o.Count(),
+		for _, o := range siuengine.PegOutcomes(lines) {
+			outcomes = append(outcomes, &PEGOutcomeResult{Tiles: o.Bag, Outcome: o.Outcome, Count: o.Count})
 		}
 	}
 	avgSpread := 0.0
-	if play.HasSpread() && play.TotalOutcomes() > 0 {
-		avgSpread = float64(play.GetSpread()) / float64(play.TotalOutcomes())
+	if p.HasSpread && p.Orderings() > 0 {
+		avgSpread = float64(p.Spread) / float64(p.Orderings())
 	}
 	return &PEGPlayResult{
-		MoveDescription: strings.TrimSpace(play.Play.ShortDescription()),
-		Score:           play.Play.Score(),
-		Leave:           play.Play.LeaveString(),
-		IsBingo:         play.Play.BingoPlayed(),
+		MoveDescription: strings.TrimSpace(m.ShortDescription()),
+		Score:           m.Score(),
+		Leave:           m.LeaveString(),
+		IsBingo:         m.BingoPlayed(),
 		WinProb:         winProb,
-		Outcomes:        outcomeResults,
-		HasSpread:       play.HasSpread(),
+		Outcomes:        outcomes,
+		HasSpread:       p.HasSpread,
 		AvgSpread:       avgSpread,
 		IsPlayedMove:    isPlayed,
-		IsIgnored:       play.Ignore,
-	}
+		IsIgnored:       p.Cut,
+	}, nil
 }
 
-// analyzeWithEndgame analyzes a turn using the endgame solver (0 tiles in bag)
+// analyzeWithEndgame analyzes a turn using the endgame search (0 tiles in bag)
 func (a *Analyzer) analyzeWithEndgame(ctx context.Context, g *game.Game, analysis *TurnAnalysis) error {
-	// Create bot turn player for move generation
-	botConfig := &bot.BotConfig{Config: *a.cfg}
-	botPlayer, err := bot.NewBotTurnPlayerFromGame(g, botConfig, pb.BotRequest_HASTY_BOT)
-	if err != nil {
-		return fmt.Errorf("failed to create bot player: %w", err)
+	if a.engine == nil {
+		return errNoEngine
 	}
-
-	// Set backup mode like the shell does
-	g.SetBackupMode(game.SimulationMode)
-	g.SetStateStackLength(1)
-	defer func() {
-		g.SetBackupMode(game.InteractiveGameplayMode)
-	}()
-
 	// Capture current spread before the move for blown endgame detection
-	playerOnTurn := g.PlayerOnTurn()
-	analysis.CurrentSpread = g.SpreadFor(playerOnTurn)
+	analysis.CurrentSpread = g.SpreadFor(g.PlayerOnTurn())
 
-	// Create endgame solver
-	endgameSolver := &negamax.Solver{}
-	err = endgameSolver.Init(botPlayer.MoveGenerator(), botPlayer.Game)
+	// The opponent holds what is unseen; the played move is solved too
+	// (`also`), and the search ends after 3 minutes with what it has.
+	cgp, err := siuengine.SetRackField(g.ToCGP(false), "")
 	if err != nil {
-		return fmt.Errorf("failed to init endgame solver: %w", err)
+		return err
 	}
-
-	// Set option to also solve the played move
-	endgameSolver.SetAlsoSolveMove(analysis.PlayedMove)
-
-	// Create timeout context for endgame solving (3 minutes)
-	endgameCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
-	defer cancel()
-
-	// Solve
-	bestSpread, principalVariation, err := endgameSolver.Solve(endgameCtx, analyzerEndgamePlies)
+	args := fmt.Sprintf("endgame depth %d movetime %d also %s", analyzerEndgamePlies,
+		(3 * time.Minute).Milliseconds(), siuengine.MoveToSIU(analysis.PlayedMove, g.Alphabet()))
+	if a.analysisCfg.Threads > 0 {
+		args += fmt.Sprintf(" threads %d", a.analysisCfg.Threads)
+	}
+	lines, err := a.search(ctx, cgp, args)
 	if err != nil {
 		return fmt.Errorf("endgame solve failed: %w", err)
 	}
-
-	// Get optimal move (first move in principal variation)
-	if len(principalVariation) == 0 {
+	best, ranked := siuengine.EndgameResult(lines)
+	if best == nil || len(best.Line) == 0 {
 		return errors.New("no principal variation found")
 	}
-	analysis.OptimalMove = principalVariation[0]
-	analysis.OptimalFinalSpread = bestSpread
-
-	// Check if the played move is optimal
+	pv, err := siuengine.ReplayLine(g, best.Line)
+	if err != nil {
+		return err
+	}
+	analysis.OptimalMove = pv[0]
+	analysis.OptimalFinalSpread = int16(best.Spread)
 	analysis.WasOptimal = analysis.PlayedMove.Equals(analysis.OptimalMove, false, true)
 
-	if analysis.WasOptimal {
-		analysis.SpreadLoss = 0
-	} else {
-		// Find the played move in the variations
-		// SetAlsoSolveMove ensures it was solved
-		variations := endgameSolver.Variations()
-		playedFound := false
-		for _, variation := range variations {
-			if variation.NumMoves() > 0 && analysis.PlayedMove.Equals(variation.Moves[0], false, true) {
-				// SpreadLoss is how much worse this move is
-				analysis.SpreadLoss = bestSpread - variation.Score()
-				playedFound = true
-				break
-			}
+	// The lines found: the best, and the played move's.
+	var variations []*EndgameVariationResult
+	playedFound := analysis.WasOptimal
+	for _, r := range ranked {
+		moves, err := siuengine.ReplayLine(g, r.Line)
+		if err != nil {
+			return err
 		}
-		if !playedFound {
-			log.Warn().Str("move", analysis.PlayedMove.ShortDescription()).
-				Msg("played move not found in endgame variations")
-			// This shouldn't happen if SetAlsoSolveMove worked correctly
-			return fmt.Errorf("played move not found in variations")
+		if len(moves) == 0 {
+			continue
 		}
+		if !analysis.WasOptimal && analysis.PlayedMove.Equals(moves[0], false, true) {
+			analysis.SpreadLoss = int16(best.Spread - r.Spread)
+			playedFound = true
+		}
+		variations = append(variations, pvLineToResult(moves, int16(r.Spread), r.Searched))
+	}
+	if !playedFound {
+		log.Warn().Str("move", analysis.PlayedMove.ShortDescription()).
+			Msg("played move not found in endgame variations")
+		return fmt.Errorf("played move not found in variations")
 	}
 
-	// Set bingo flags
 	analysis.OptimalIsBingo = isBingo(analysis.OptimalMove)
 	analysis.PlayedIsBingo = isBingo(analysis.PlayedMove)
 	analysis.MissedBingo = analysis.OptimalIsBingo && !analysis.PlayedIsBingo
 
-	// Extract enriched endgame data: principal variation and other variations.
-	// Everything past the searched prefix is the greedy playout's continuation,
-	// so mark it rather than presenting it as solved.
-	analysis.PrincipalVariation = pvLineToResult(principalVariation, bestSpread,
-		endgameSolver.NumSearchedMoves())
-	variations := endgameSolver.Variations()
-	otherVars := make([]*EndgameVariationResult, 0, len(variations))
-	for _, v := range variations {
-		if v.NumMoves() == 0 {
-			continue
-		}
-		moves := make([]*move.Move, v.NumMoves())
-		for i := 0; i < v.NumMoves(); i++ {
-			moves[i] = v.Moves[i]
-		}
-		otherVars = append(otherVars, pvLineToResult(moves, v.Score(), v.NumSearchedMoves()))
-	}
-	analysis.OtherVariations = otherVars
-
+	// Everything past the searched prefix is the greedy playout's
+	// continuation, so it is marked rather than presented as solved.
+	analysis.PrincipalVariation = pvLineToResult(pv, int16(best.Spread), best.Searched)
+	analysis.OtherVariations = variations
 	return nil
 }
 

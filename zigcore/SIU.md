@@ -19,12 +19,47 @@ debug commands the cross-checks use.
 < option name KWGPathPrefix type string default <empty>
 < option name Lexicon type string default NWL23
 < option name LetterDistribution type string default english
+< option name Leaves type string default <empty>
+< option name PreEndgameTable type string default <empty>
 < option name WordMaps type combo default true var true var read var false
 < option name WordMapMaxMB type spin default 0 min 0 max 65536
 < option name WordMapBudgetMB type spin default 0 min 0 max 1048576
 < option name RackTables type combo default auto var auto var true var false
+< option name FullRacks type check default true
+< option name Model type string default <empty>
+< option name ModelVersion type string default 1
+< option name OnnxRuntimeLib type string default <empty>
+< option name OnnxThreads type spin default 0 min 0 max 512
+< option name TritonUrl type string default <empty>
+< option name TritonCompression type combo default none var none var gzip
 ```
 
+- String options that may be empty (`KWGPathPrefix`, `Lexicon`,
+  `LetterDistribution`, `Leaves`, `PreEndgameTable`, `Model`,
+  `ModelVersion`, `OnnxRuntimeLib`, `TritonUrl`) are cleared with `value
+  <empty>`, UCI's way, or no value at all. An empty `ModelVersion` is 1
+  for a model file and the latest on a Triton server.
+- `Lexicon`, `LetterDistribution`, `Leaves`, `PreEndgameTable`, `WordMaps`,
+  `RackTables` and `FullRacks` are read when a position is set: a change
+  applies from the next `position` on.
+- `Leaves`: the leave values every search and bot values moves with, a
+  file by name, in place of the lexicon's own: `leaves.klv2` (or
+  `super-leaves.klv2`) names the lexicon's own, any other name a file in
+  the lexicon's strategy folders (`strategy/<lexicon>/`, then that of the
+  lexicon it derives from, or `strategy/` itself for one that derives from
+  none, then `strategy/default/`), as Macondo finds a `leaveFile`. A file that isn't there refuses the position
+  (`data-not-found`). The provenance's `leaves=` names the file. A rack
+  info table (`RackTables`) is one leave file's: one is made or read for
+  the file chosen.
+- `PreEndgameTable` (the engine's own): the pre-endgame table every search
+  and bot values moves with, a JSON array of adjustments indexed by tiles
+  in the bag less tiles played plus 7, by name from the lexicon's strategy
+  folders as `Leaves`, in place of the lexicon's `preendgame.json` (most
+  have none: an empty table); for experiments with fitted values
+  (`quackle_preendgame.json` is Quackle's). It applies to plays with tiles
+  in the bag. The provenance line adds `preendgame=<file>`.
+- An autoplay player takes its own of either (`autoplayer ... leavefile
+  <file>`, `pegfile <file>`, `noleave`: Autoplay).
 - `KWGPathPrefix` (the engine's own): the folder under `lexica/gaddag/`
   holding the word graphs and leaves, as Macondo's kwg path prefix lays
   out a data volume (the bot Lambda's: `2024`).
@@ -33,10 +68,16 @@ debug commands the cross-checks use.
 - `WordMaps` (the engine's own): the best-play search uses the lexicon's
   word map (MAGPIE's format) on 15x15 boards: `lexica/<lexicon>.wmp.zst`
   (zstd, about a sixth of the size), else `lexica/<lexicon>.wmp`. With
-  `true` one is made from the word graph in memory (a second or two) when
-  there is no file; `read` never makes one (it takes several times the
+  `true` one is made from the word graph (a second or two) when there is
+  no file, and written to `lexica/<lexicon>.wmp` for the next session
+  where the data folder can be written to; `read` never makes one (it takes several times the
   map's size in memory); `false` uses none. A word map makes sims about
-  three times faster.
+  three times faster. Making one uses at most seven eighths of the memory
+  the machine has free (on Linux, MemAvailable, or less where a cgroup
+  caps the engine); one that needs more isn't made (`info string wordmap
+  <lexicon> not made: ...`) and the lexicon is played on its word graph.
+  NWL23's, 122 MB, takes about 720 MB to make. `wordmap make` keeps to the
+  same limit.
 - `WordMapMaxMB`: a lexicon whose word map is larger is played on its word
   graph alone (0: any size; a plain file's size is checked before it is
   read, a compressed one's from its header).
@@ -49,7 +90,36 @@ debug commands the cross-checks use.
   values). `auto` uses one if it is there and matches the word graph and
   leaves; `true` also makes and saves one (about 20 s on every core and
   2.3 GB for English); `false` never. Faster, never different.
-- Not offered: `Leaves`, `WinPctTable`, `ChallengeRule`, `Variant`, `Model`.
+- `FullRacks` (the engine's own): the opponent's rack is full whatever
+  the CGP knows of it, as in a game: it holds seven tiles (every unseen
+  tile when seven or fewer are left), the unknown ones not in the bag, so
+  the static equity sees the bag as it is and, with it empty, the
+  opponent's rack as every unseen tile. `false` counts the opponent's
+  unknown tiles as in the bag, as Macondo reads a CGP (the cross-checks
+  against it).
+- `Model`, `ModelVersion` (the engine's own): the value net, by name and
+  version: `strategy/<lexicon>/models/<name>/<version>/model.onnx` under
+  `DataPath`, else the same under `strategy/default/` (Macondo's layout,
+  which Triton serves). The engine reads model files but never downloads
+  one; choosing a lexicon's variant of a net is up to the interface. A
+  model whose board takes uint8 gets its planes as bytes, else as floats.
+  `info string error model-failed <name> <why>` if it can't be run: no
+  file, a model of another alphabet, or no ONNX Runtime. With `TritonUrl`
+  set the net runs on that server instead, by the same name and version
+  (an empty version: the server's latest).
+- `OnnxRuntimeLib`, `OnnxThreads` (the engine's own): ONNX Runtime's
+  shared library, loaded the first time a net is run (its path, or empty
+  for `libonnxruntime.so`, `.dylib` or `onnxruntime.dll` on the system's
+  search path; 1.16 or later), and the threads each model runs on (0: ONNX
+  Runtime's default). A build without the system's C library (the static
+  Linux builds) can't load it.
+- `TritonUrl`, `TritonCompression` (the engine's own): a Triton server's
+  HTTP address (`host:port` or `http://host:port`; plain HTTP only, so a
+  remote server is reached through a tunnel) to run the value net on,
+  over Triton's HTTP protocol (KServe v2) with binary tensors; empty runs
+  it on ONNX Runtime in the engine. `gzip` compresses the requests, for a
+  server across a slow link; on the same machine it only costs time.
+- Not offered: `WinPctTable`, `ChallengeRule`, `Variant`.
 
 ## Positions and data
 
@@ -58,18 +128,39 @@ debug commands the cross-checks use.
   (`super-<lexicon>.klv2` on the SuperCrosswordGame board),
   `strategy/<lexicon>/preendgame.json`. A lexicon without leaves of its own
   uses those of the lexicon it derives from (CSW19: CSW24's), else plays by
-  score.
+  score. `Leaves` and `PreEndgameTable` choose other files.
+- Each search says what produced it first: `info string provenance
+  engine=MacondoZig/<version> leaves=<leave file's name> winpct=default
+  lexicon=<lexicon>`, and `preendgame=<file>` with a `PreEndgameTable`.
 - A CGP's `-lm` is checked against the board: the new tiles there, the word
   whole, the play touching what was on the board before it, the score right
   when given; otherwise `bad-position bad-last-move`.
-- In `moves`, an exchange leaves the mover's rack unknown; a pass or a
-  phony leaves it as it was.
+- In `moves`, what is known of the mover's rack (the CGP's racks to
+  start with) follows the moves: a play takes its tiles off it, a phony
+  shows tiles on it (each letter at least as many times as the phony
+  has it), a pass leaves it as it was, and an exchange leaves it unknown.
 - The opponent's known tiles (the CGP's opponent field) are dealt to them in
   sims, as Macondo's known opponent rack is; with the bag empty the
   opponent holds whatever is unseen. A read of their last move takes them
   to be tiles they kept (a phony's tiles, less those played since): see
   Infer.
 - Moves are read in any of SIU's forms, and in Macondo's `exch.ABC`.
+- `position cgp <CGP> [moves ...] earlier <CGP>` gives, for two-turn reads
+  (`carry`, see Infer), the position right after the opponent's play
+  before their last, that play its `lm` (else `bad-position
+  earlier-without-last-move`). The client picks it: the opponent's latest
+  tile play or exchange before their last move, their moves between them
+  only passes and phonies taken back. The position itself is as without
+  it.
+- `wordmap make <lexicon>... [dist <name>]` makes each lexicon's word map
+  from `lexica/gaddag/<lexicon>.kwg` and writes it to
+  `lexica/<lexicon>.wmp` under `DataPath` (byte for byte Macondo's
+  make_wmp's), for the distribution given (the `Distribution` option's,
+  else `english`): `info string wordmap <lexicon> made from the word
+  graph, <n> MB, in <ms> ms, written to <path>` for each, a lexicon whose
+  alphabet can't have one (over 32 letters) said and skipped, then
+  `wordmapok made <n>`. English takes about a second. An engine that can't
+  write files answers `cannot-save`.
 - **WordSmog** (CGP `var wordsmog` or `wordsmog_super`): any arrangement of
   a word's tiles is a word. The engine plays it out of the lexicon's alpha
   DAWG, `lexica/gaddag/<lexicon>.kad`. Every arrangement being a separate
@@ -88,18 +179,28 @@ own parameters, by mode:
 | Mode | Parameter | Default | Meaning |
 | --- | --- | --- | --- |
 | gen | `top <n>` | 1 | |
+| gen | `filter <base> <long> <parallel>` | | A filtering bot's findability chances (below) |
+| gen | `commonwords <lexicon>` | | A filtering bot's common-word list (`ECWL`, `CGL`) |
+| gen | `twos 0\|1` | 0 | With `commonwords`, any two-letter word of the game's lexicon passes too |
+| gen | `softmax <temperature>`, `findweight <w>`, `longweight <v>` | , 1, 1 | A filtering bot that chooses by a softmax (below) |
+| gen | `seed <n>`, `trace 0\|1` | 1, 0 | A filtering bot's rolls; each move looked at first |
 | sim | `candidates <n>`, `depth <n>`, `top <n>` | 15, 2, all | |
-| sim | `cap <n>` | 1000 | Best-arm runs: stop once n rollouts per candidate are spent |
+| sim | `also <m> ...` | | Plays simmed and reported whatever they rank, and kept: a best-arm run never merges them with similar plays, and when it stops (but for `stop`) samples each until it has as many samples as the most sampled play, on the same luck as the others' at the same ordinals; one that ends up ahead becomes the pick (Macondo's AvoidPruningMoves) |
+| sim | `cap <n>` | 10000000 | Best-arm runs: stop once n rollouts per candidate are spent (no practical limit unless given; `go auto` and the searching autoplayers use 1000) |
 | sim | `bestcap <n>` | 10000 | Best-arm runs: stop once the leader has n rollouts (0: no limit) |
+| sim | `log <path>` | | Writes Macondo's rollout log to the file at `path` (emptied first) as the sim goes: its YAML records (montecarlo.LogIteration), a record per iteration with every play, or per best-arm sample with its play (a bag cycle's first rollout), the same bytes as Macondo's on one thread. Closed before `bestmove`. `cannot-log` if the engine can't write files, `log-failed <path>` if it couldn't write |
 | sim | `cycle 0\|1` | 0 | Best-arm runs: each sample a bag cycle (every unseen tile on the opponent's rack once), the elite bot's setting |
 | sim | `leaves 0\|1` | 1 | With two tiles or fewer in the bag, search the endgames rollouts reach |
-| sim | `inferbudget <n>` | | Read the opponent's leave first, with n mini-sims (`useinference`: 200) |
-| sim | `infertime <ms>` | | Stop the read this long after the start, the sim going on from what it measured |
+| sim | `inferbudget <n>` | | Read the opponent's leave first, with n mini-sims (`useinference`: 200; 0: no read) |
+| sim | `infertime <ms>` | | With `inferbudget`, stop the read this long after the start, the sim going on from what it measured; without it, read first for that long (as many mini-sims as fit: see Infer) |
+| sim | `infertau <x>`, `infertaucap <x>`, `inferiterations <n>` | by bag, 0.1, 200 | The read's temperature pinned, its cap (0: none), a mini-sim's iterations (`go infer`'s `tau`, `taucap`, `iterations`) |
 | sim | `summaries 0\|1` | 1 | Keep the summaries `result` queries read |
-| infer | `budget <n>`, `top <n>` | 200, 100 | Mini-sims in all; leaves listed |
+| sim | `carry <power>`, `carrybag <n>` | 0, 0 | A two-turn read (see Infer), with at least n tiles in the bag; the sim deals from it |
+| infer | `budget <n>`, `top <n>` | 200, 100 | Mini-sims in all (with `movetime` and no `budget`: as many as fit in the time; see Infer); leaves listed |
 | infer | `tau <x>`, `taucap <x>` | by bag, 0.1 | The softmax temperature, and its cap |
 | infer | `iterations <n>`, `plays <n>`, `plies <n>`, `rounds <n>` | 200, 10, 2, 6 | A mini-sim's iterations, plays and plies; refinement rounds |
 | infer | `trace 0\|1` | 0 | Each mini-sim's leave and likelihood first |
+| infer | `carry <power>`, `carrybag <n>` | 0, 0 | A two-turn read (below), with at least n tiles in the bag (0 power: none) |
 | endgame | `depth <n>`, `top <n>` | 25, 1 | |
 | endgame | `winout` | | Before searching, play the move that goes out and wins by the most, if any |
 | endgame | `stable <n>` | | Stop once the best move has been the same for n depths in a row |
@@ -113,6 +214,34 @@ own parameters, by mode:
 | peg | `avoid <m> ...` | | Plays the cutoffs never stop (Macondo's avoid-prune) |
 | peg | `outcomes` | | Each play's orderings with its line |
 | peg | `eventuality <tiles>` | | Solve one ordering and explain it |
+
+### Gen
+
+`go gen` answers at once. With `filter` or `commonwords` it is one of
+Macondo's filtering bots (its weaker levels): it goes down the moves by
+static equity (in WordSmog, the pool for one move) and takes the first
+that passes, or passes if none does. A tile play passes when every word it
+forms is on the common-word list, if one is given (in WordSmog, an anagram
+of it), and a roll comes in under its chance: `base`, times `parallel` for
+each word after the first, and for a main word of seven letters or more
+(in every game), times `long` and how
+findable its tiles are (min(log10(draws) / (length - 1), 1), the draws
+counted Zyzzyva's way with up to two blanks). An exchange passes on a roll
+under `base` (1 with no `filter`); a pass always does. One roll per move
+looked at, from `seed`. With `trace 1` each move looked at comes first:
+`info filter move <move> eq <e> chance <c> roll <r> taken 0|1`. Macondo
+keeps its table of bot levels and sends their numbers.
+
+With `softmax <temperature>` the bot doesn't walk down the moves: it
+chooses one with probability proportional to exp(eq / temperature + w ln
+f + v ln g). The move's chance of passing above is f g: g is its long-word
+factor (probable findability times `long` for a long main word, else 1)
+and f the rest (0, and so never chosen, for a word off the common-word
+list); w is `findweight` and v `longweight`. One roll a turn. The
+temperature sets the strength; the findability terms keep a level's
+flavour, plays making several words and bingos found less often. At the
+same strength only `longweight` moves how often a bot bingos. With
+`trace 1` the moves it could choose come first, each with its `prob`.
 
 ### Sim
 
@@ -152,6 +281,61 @@ tiles, after a one-tile play, is read value first). An exchange is read
 from leave values alone, with no mini-sims. `stop` or `movetime` ends a read
 between batches with the posterior from what was measured.
 
+**A read given a time and no budget** (`go infer movetime <ms>`, `go sim
+infertime <ms>`) takes about that long: its first batch of mini-sims (twice
+the threads, at least 8) is timed, its budget set to the mini-sims the rest
+of the time holds, a tenth spared, and the read then goes as a read of that
+budget, its exploration and refinement rounds included; the time stops it
+if it runs over. The timed batch's measurements are not kept. Its reads
+differ from run to run as the machine's speed does; a budget is what
+replays.
+
+The summary line ends with `bits`, how far the read moved from the tile
+counts alone: the posterior's KL divergence from the prior, in bits, as
+Macondo's `InfoBits` (none for an exchange). Each leave line gives its
+probability, its weight relative to the likeliest leave, its rank, its
+prior (the chance of drawing it from the pool) and its likelihood (of the
+play made, holding it), the weight being their product, and where the
+likelihood came from: `measured <n>` (that many mini-sims), `imputed`
+(from how its sub-leaves lifted the measured likelihoods), `valued` (an
+exchange's, from leave values) or `known`:
+
+```
+info infer leave NORS prob 0.0134 weight 1 rank 1 prior 0.00033 likelihood 0.53 measured 1
+```
+
+`result leave`, `result leaves` and `result leavetiles` look up any leave
+after the read (Results).
+
+**Two-turn reads** (`carry <power>`, given an `earlier` position): the
+opponent's rack this turn was the leave they kept on their play before
+and the tiles they drew to it, so the read of that play informs this one.
+The engine reads the earlier position too (same parameters and seed; a
+read given a time and no budget gives each read half of it, and a cap
+from `movetime` or `infertime` covers both), and weighs each leave of
+this turn's read by the mean, over the ways that leave and the tiles
+played could hold a leave of the earlier read's size, of the earlier
+read's likelihood ratio (its posterior over its prior), raised to
+`power`: 1 takes the earlier read at its word, less tempers it (Macondo's
+rangefinder.CarryFrom and MACONDO_CARRY_POWER; autoplay's `carry`). When
+their last move was a pass or a phony taken back, there is nothing new to
+read: they hold the rack they had after the earlier play, so the earlier
+read is held over to it, each of its leaves weighed by its chance from
+the tiles unseen now and holding a phony's tiles (a read that would be
+refused with `cannot-infer move-not-supported` is made). Nothing is
+carried with fewer than `carrybag` tiles in the bag, when either read
+fails, or when either is an exchange's.
+
+After the read's own summary (none when held over) come `info infer
+earlier ...`, the earlier read's summary, and `info infer carry power <p>
+held <0|1> leaves <n>`; the leave lines are the carried posterior's. A
+carried read's lines keep this turn's prior, likelihood and source, with
+the carried weight; a read held over has the earlier read's leaves, each
+line ending `held` after its rank. `result` queries answer from the
+carried posterior (a leave a held-over read doesn't list is `unlisted
+held`). In a sim the carry's lines follow the read's, `info infer skipped
+NothingToCarry` when there was none to hold over.
+
 Tiles known on the opponent's rack are in their leave for certain: they
 come out of the pool, and the read is over the rest of the leave alone,
 drawn from the tiles left as the tiles played are; every leave holds them
@@ -161,6 +345,9 @@ tiles known than were kept (`known-not-kept`) can't be.
 
 ### Endgame
 
+- **Progress**: once a second, `info time <ms> nodes <n> nps <n>`, with
+  the best move of the last depth finished (`depth <d> spread <n> best
+  <m>`) once there is one; and after each depth, its line.
 - **Exactness.** A value is exact when no line behind it stopped short of
   the game's end; the search then stops, reporting the value at the depth
   asked for. A playout whose first move goes out, and the moves searched
@@ -177,6 +364,11 @@ tiles known than were kept (`known-not-kept`) can't be.
 - Two scoreless turns end the game, as in Macondo's endgame mode.
 
 ### Pre-endgame
+
+- **Progress**: once a second, `info time <ms> nodes <n> nps <n> endgames
+  <n>` (the endgames' positions, and the endgames solved), with the best
+  play of the last depth finished (`depth <d> points <p> best <m>`) once
+  there is one; and after each depth but the last, its line.
 
 Macondo's pessimistic model: each play valued over every ordering of the
 unseen tiles, the opponent knowing the bag and trying every reply; at our
@@ -205,18 +397,138 @@ Lambda's limit); the read stops at `infertime` (default: a fifth of the
 turn, at most 20000) with the posterior from what it measured, and the
 sim has the rest. `inferbudget <n>` (0: no read), `depth`, `top`, `only`,
 `also`, `threads`, `firstwin` (endgame), and the sim's `seed`,
-`candidates`, `iterations`, `stopcondition`, `cap`, `bestcap`, `leaves`
-and `summaries` are passed on; any other parameter refuses the `go`.
+`candidates`, `iterations`, `stopcondition`, `cap`, `bestcap`, `leaves`,
+`summaries`, `infertau`, `infertaucap`, `inferiterations`, `carry` and
+`carrybag` are passed on; any other parameter refuses the `go`.
+
+## Autoplay
+
+Games between two bots, the game loop in the engine (Macondo's `autoplay`
+sends one command and writes the lines to its logs):
+
+- `autoplayer <1|2> <name> gen [<gen options>]` sets player 1 or 2: the
+  name the log gives it, and `go gen`'s options: none for HastyBot, or a
+  filtering bot's (`filter`, `commonwords`, `twos`). Kept until changed.
+  `random <temperature> <bag>` is Macondo's RANDOM_BOT_WITH_TEMPERATURE:
+  while more than `bag` tiles are in the bag, a softmax over static
+  equity (`temperature` in points) across the best 50 moves, drawn from
+  the game's seed as a filtering bot's rolls are; then the best move.
+- `autoplayer <1|2> <name> auto [<options>]` sets a searching bot, which
+  plays the elite bot's turn as `go auto` chooses its search (the
+  endgame with seven tiles or fewer unseen, the pre-endgame with eight,
+  else a best-arm sim of the best moves by static equity), seeing only
+  its own rack and the opponent's last move. `sim 0`, `endgame 0`, `peg 0`
+  go without that search, the best move by static equity in its place.
+  The sim: `depth <n>` every sim that deep (without it, as deep as the
+  tiles left in the late game, else `minplies <n>`, default 2),
+  `candidates <n>` (100), `stopcondition <c>` (99), `cap <n>` (1000),
+  `bestcap <n>` (10000), `cycle 0|1` (1), `leaves 0|1` (1), and
+  `inferbudget <n>`, an inference read of that many mini-sims first
+  (default none), with `infertau`, `infertaucap` and `inferiterations`
+  as `go sim` takes them. `oracle` deals the opponent the leave they
+  really kept, in place of the read (Macondo's oracleInference: the most
+  a read could give); a read is still made, and graded. `carry <power>`
+  makes two-turn reads (Macondo's MACONDO_CARRY_POWER; 0, the default,
+  none), from `carrybag <n>` tiles in the bag up (MACONDO_CARRY_MINBAG;
+  default 0): the bot keeps its last read in the game, and the read of
+  the opponent's next play is reweighted by it (rangefinder/carry.zig:
+  each leave by the mean of the earlier read's likelihood ratio, to the
+  power, over the ways the earlier leave fits in this turn's rack, the
+  leave and the tiles played); after a pass of theirs or a phony taken
+  back, which leave nothing to read, the earlier read is carried over to
+  the rack they still hold (a phony's tiles in it). The read graded in
+  the log is the read itself. Each game's
+  searches run on its worker's thread, with the game's own endgame table
+  (`gamehash`), seeded by the game's seed and the turn: a run plays the
+  same games on any number of workers. No time
+  limits: the budgets bound the searches.
+- `autoplayer <1|2> <name> ml [model <name>] [candidates <n>] [decided
+  <x>]` sets the ML bot (Macondo's FAST_ML_BOT): the best `candidates`
+  moves by static equity (50), each valued by the value net (`model`, else
+  the option `Model`) in the position right after it, the best value
+  played; equal values (within 10^-6) go to the play using more tiles.
+  Once the best value is `decided` (0.97; 0: never) or beyond either way,
+  the moves within 0.01 of it go by expected final spread: the spread
+  after the move plus the net's predicted change to the end. With the bag
+  empty it plays the best move by static equity. The net is opened when a
+  run or turn starts (`model-failed`); every game of a run shares it.
+- Every kind of bot takes its own equity values, in place of the
+  lexicon's: `leavefile <file>` and `pegfile <file>`, a leave file and a
+  pre-endgame table from the lexicon's strategy folders as Macondo finds
+  a player's `leaveFile` and `pegFile` (`leaves.klv2` is the lexicon's
+  own leaves), or `noleave`, neither (Macondo's NO_LEAVE_BOT: score and
+  the opening and endgame adjustments alone). They value the bot's moves,
+  its searches' moves for both sides, and its reads. The files are read
+  when `autoplay` starts (`data-not-found`, `bad-name`).
+- Every kind of bot takes quick endgames, Macondo's for bots that don't
+  solve endgames: `quick <plies>` searches its turns once the bag is
+  empty, that many plies deep (no iterative deepening), the leaves valued
+  by greedy playouts, looking only for the result (the window (-1, 1));
+  `quickmargin <points>` only when the spread is at most that either way
+  (default 0, every endgame). It generates over the lexicon's word graph
+  (one pruned to the endgame's tiles costs more to make than a search this
+  shallow saves), has no time limit (its depth bounds it), and each solve
+  starts from an empty table of 2^18 entries. A searching bot with the
+  endgame solves it instead.
+- `go turn <1|2> [seed <s>] [turn <n>] [oppbingo <n>]` plays one turn of autoplayer 1
+  or 2 on the position, for a game another program referees (Macondo,
+  against a custom bot): its move as its turn in `autoplay` would be
+  chosen (its quick endgames and equity values; a searching bot sees its
+  own rack and the last move), its rolls and searches seeded by `seed`
+  and the turn number `turn`. The position gives the mover's rack and the
+  last move; with `FullRacks` the opponent's unknown tiles are on their
+  rack, not in the bag, as in the refereed game. `oppbingo` is the
+  opponent's turns since their last bingo (all of their turns if none),
+  which the ML bot's features read (default 0). It answers `bestmove
+  <move>` before taking the next command.
+- `autoplay games <n> seed <s> log [pairs] [threads <t>] [gamehash <mb>]
+  [openings <mean> <temperature> <topn> <uniform>]` plays n games on
+  the position's layout and lexicon, in the background on `threads`
+  workers (the `Threads` option's by default), each game's endgame table
+  `gamehash` MB (256 by default; at least 2^24 entries, 256 MB); `stop` ends it once the
+  games under way are done. Game i is dealt from automatic.DeriveSeed(s,
+  i) and player 1 moves first in even games; with `pairs` (n even), pair
+  i is one seed played twice from a paired bag, the players swapping
+  seats. A filtering bot's rolls come from its game's seed. With
+  `openings`, each game's first K plies are sampled rather than played
+  by the bots (Macondo's random openings): K is an exponential draw of
+  mean `mean`, rounded; a sampled ply is, with probability `uniform`, any
+  move alike, else a softmax over static equity (`temperature` in
+  points; the best move below 1e-6) across the best `topn` (0 for 50).
+  The draws are Go's math/rand, seeded from the game's seed as Macondo
+  seeds them, so the openings are Macondo's.
+- Each game's lines come together, games in the order they finish:
+  `logturn <row>` per turn and `loggame <row>` per game, Macondo's autoplay
+  log rows (`playerID,gameID,turn,rack,play,score,totalscore,tilesplayed,leave,equity,tilesremaining,oppscore`;
+  `gameID,<p1>_score,<p2>_score,<p1>_bingos,<p2>_bingos,<p1>_turns,<p2>_turns,first`,
+  and with `pairs` the pair and whether its games diverged; when a bot
+  reads, every turn's row has Macondo's read columns,
+  `inferCount,trueLeave,truePost,truePrior,liftBits,trueRank,inferLeaves,trueMeasured`
+  (the read's leaves, and its grade on the leave the opponent kept:
+  infer.Grade), empty on a turn without a read; when a bot carries its
+  reads (`carry`), then `carryBits`, how far the carry moved the share of
+  the leave the opponent kept (log2 of carried over raw), empty on a turn
+  not carried; with `openings`, each
+  turn's row ends with the game's K), player IDs
+  `p1` and `p2`, game IDs `seed:` and the seed in URL-safe base64. Then
+  `autoplayok games <n>`, the games played.
 
 ## Results
 
 `heatmap`, `scores`, `lanes`, `followups` (plies 1 and 2) and `tiles` after
-a sim; `outcomes` and `pegtiles` after a pre-endgame. Kept until the next
-`position`, `go` or `siunewgame`.
+a sim; `outcomes` and `pegtiles` after a pre-endgame; `leave`, `leaves`
+and `leavetiles` after `go infer`, or after a sim that read first. Kept
+until the next `position`, `go` or `siunewgame`.
+
+| Query | Answer |
+| --- | --- |
+| `result leave <tiles> ...` | Each leave's line as `go infer` writes it, whatever its rank. One left out of the posterior says why: `ruled-out` (measured, likelihood 0) or `negligible` (a weight under 10^-15 of the likeliest), with its prior and what was measured (`likelihood <y> measured <n>`) or `imputed`; one they can't have kept (the wrong length, without the known tiles, tiles not unseen) is `impossible` |
+| `result leaves [contains <tiles>] [top <n>]` | The likeliest leaves holding those tiles (default 100), then `info infer leaves matched <n> prob <p>`: how many leaves hold them and their chance in all |
+| `result leavetiles` | `info infer leavetile <t> prob <p> expected <x>` for each tile they may have kept: the chance they kept one at least, and how many on average |
 
 ## Not yet implemented
 
-The `Model` option and remote evaluation.
+Triton as a backend for the value net.
 
 ## Debug and test commands
 
@@ -228,11 +540,14 @@ Used by the cross-check harness.
 | `gen raw` | The tile plays in the order the generator makes them |
 | `crosssets` | `cs <row> <col> <h\|v> set <hex> score <n> anchor <0\|1> lext <hex> rext <hex>` per square and direction, then `crosssetsok` |
 | `leave <tiles>` | The leave value as stored (a 32-bit float) |
-| `autoplay games <n> seed <s> [pairs] [moves]` | Games between static players, seeded as Macondo's autoplay; `game <i> score <a> <b> turns <t>`, then `autoplayok` |
+| `winpct <spread> <unseen>` | The win table's chance of winning `spread` ahead with `unseen` tiles unseen (the bag and the opponent's rack), the spread clamped to ±300: `winpct <p>` |
+| `autoplay games <n> seed <s> [pairs] [moves]` (no `log`) | Games between static players, seeded as Macondo's autoplay, played at once; `game <i> score <a> <b> turns <t>`, then `autoplayok` |
 | `minisim plies <n> plays <n> iterations <n> seed <s>` | The inference's mini-sim, reported as a sim |
 | `play <m> [rack <tiles>]` | Plays a tile play as a game does, cross-sets brought up to date incrementally; `playok score <n>` |
 | `takeback [rack <tiles>]` | Takes the last move back, as inference does; `takebackok` |
 | `cgp` | The position's first four CGP fields |
+| `mlvec [oppbingo <n>] <move>` | The value net's features of a move in the position, the opponent's turns since their last bingo given (0 if not): `mlvec planes` and the indexes of the board planes' ones, `mlvec scalars` and the scalars as hex f32 bits, then `mlvecok` |
+| `mleval [oppbingo <n>] <move> ...` | The value net's answers (`Model`) for moves in the position, as one batch (`oppbingo`: the opponent's turns since their last bingo): `mleval <move> value <v> spread <s> [oppbingoprob <b>] [oppscore <o>]` each (f32 bits in hex; spread 0 if the model has none; the chance the opponent bingos next and their predicted score where it has them), then `mlevalok` |
 | `load lex <name> [dist <name>]` | Loads data ahead of time |
 
 `setoption name ZobristFile value <path>` takes the endgame's position keys
@@ -241,7 +556,8 @@ from Macondo's Zobrist.Dump, so that searches compare node for node.
 ## Error codes besides the spec's
 
 `unsupported-variant`, `unknown-option`, `bad-value`, `rack-too-big`, `bad-load`, `bad-name`,
-`bad-tiles`, `no-last-move`, `bad-result`, `data-not-found <path>`,
+`bad-tiles`, `no-last-move`, `bad-result`, `bad-wordmap`, `bad-winpct`, `cannot-save`,
+`save-failed <path>`, `cannot-log`, `log-failed <path>`, `data-not-found <path>`,
 `data-read-failed <path>`, `data-invalid <path>`, `line-too-long`, and
 `sim-failed`, `endgame-failed`, `peg-failed`, `infer-failed` when a search
 breaks.

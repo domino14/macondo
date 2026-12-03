@@ -266,19 +266,22 @@ func (sc *ShellController) puzzlegen(cmd *shellcmd) (*Response, error) {
 			}
 		}
 
+		// The engine plays the bots; Macondo keeps the games' records.
+		r := automatic.NewGameRunner(nil, sc.config)
+		r.PlayOnEngine()
+		defer r.Close()
 		for i := 0; i < numGames && !run.full(); i++ {
 			sc.showMessage(fmt.Sprintf("Self-play game %d/%d...", i+1, numGames))
 			var seed [32]byte
 			if run.seed != "" {
 				seed = pgDeriveSeed(baseSeed, i)
 			}
-			r := automatic.NewGameRunner(nil, sc.config)
 			if err := r.CompVsCompStaticBots(true, players, i, seed); err != nil {
 				sc.showMessage(fmt.Sprintf("  [game %d] error: %v", i+1, err))
 				continue
 			}
 			g := r.Game()
-			pzls, err := puzzles.CreatePuzzlesFromGame(sc.config, run.eqLoss, g, req)
+			pzls, err := puzzles.CreatePuzzlesFromGame(sc.config, run.eqLoss, g, req, sc.engineMoveLister)
 			if err != nil {
 				sc.showMessage(fmt.Sprintf("  [game %d] puzzle error: %v", i+1, err))
 				continue
@@ -341,7 +344,7 @@ func (r *pgRun) processPuzzleHistory(gh *pb.GameHistory) (all, matched int) {
 		sc.showMessage(fmt.Sprintf("  history error: %v", err))
 		return
 	}
-	pzls, err := puzzles.CreatePuzzlesFromGame(sc.config, r.eqLoss, g, r.req)
+	pzls, err := puzzles.CreatePuzzlesFromGame(sc.config, r.eqLoss, g, r.req, sc.engineMoveLister)
 	if err != nil {
 		sc.showMessage(fmt.Sprintf("  puzzle error: %v", err))
 		return

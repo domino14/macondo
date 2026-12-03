@@ -160,6 +160,17 @@ pub const Game = struct {
         return g;
     }
 
+    /// Fills seat `p`'s rack from the bag (to seven tiles, or every tile
+    /// left): the rack of an opponent whose tiles a position doesn't show,
+    /// so that the bag holds what a game's would.
+    pub fn fillRack(self: *Game, p: u1) void {
+        const rack = &self.pos.racks[p];
+        const n = @min(rack_tile_limit - rack.num_tiles, self.bag.len);
+        var drawn: [rack_tile_limit]MachineLetter = undefined;
+        self.drawFor(p, drawn[0..n]);
+        for (drawn[0..n]) |ml| rack.add(ml);
+    }
+
     /// The end of the bag seat `p` draws from in paired mode: seat 0 moves
     /// first and takes from the back, seat 1 from the front.
     fn drawsFromFront(p: u1) bool {

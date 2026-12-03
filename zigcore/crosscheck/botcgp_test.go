@@ -93,7 +93,7 @@ func TestBotCGPKnownTiles(t *testing.T) {
 			leaves++
 		}
 	}
-	if !strings.Contains(summary, " kept 5 ") || !strings.HasSuffix(summary, " known 2") || leaves == 0 {
+	if !strings.Contains(summary, " kept 5 ") || !strings.Contains(summary+" ", " known 2 ") || leaves == 0 {
 		t.Fatalf("%s: %q", cgpStr, lines)
 	}
 	t.Logf("%s: %d leaves, all with Q and Z (%s)", cgpStr, leaves, summary)

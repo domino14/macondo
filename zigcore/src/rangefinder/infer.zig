@@ -32,7 +32,7 @@ const classic = @import("../montecarlo/classic.zig");
 const gomath = @import("../gocompat/gomath.zig");
 const gosort = @import("../gocompat/gosort.zig");
 const gorand = @import("../gocompat/gorand.zig");
-const siu = @import("../siu.zig");
+const ranked_mod = @import("../game/ranked.zig");
 const Allocator = std.mem.Allocator;
 const MachineLetter = tiles.MachineLetter;
 const Move = move_mod.Move;
@@ -61,8 +61,15 @@ pub const Error = error{
 } || Allocator.Error;
 
 pub const Options = struct {
-    /// Mini-sims in all (the elite bot's paired budget).
+    /// Mini-sims in all (the elite bot's paired budget); 0, with `time_ms`,
+    /// for as many as fit in that time (budgetFromTime).
     budget: u32 = 200,
+    /// With no budget: the time the read is to take, in ms. The first batch
+    /// of mini-sims is timed, and the budget set to what the rest of the
+    /// time holds (a tenth spared). It needs `io` (its clock); without it,
+    /// the default budget. Stopping the read at the time is the caller's
+    /// (`stop`).
+    time_ms: u64 = 0,
     /// A mini-sim's iteration cap, plays and plies.
     sim_iters: u64 = 200,
     mini_plays: usize = 10,
@@ -102,10 +109,77 @@ pub const Draw = struct {
     likelihood: f64,
 };
 
+/// Where a leave's weight came from.
+pub const Source = enum {
+    /// Its mini-sims' likelihood.
+    measured,
+    /// The likelihood the sub-leave model imputes.
+    imputed,
+    /// An exchange's: from leave values, no mini-sims.
+    valued,
+    /// The whole leave is known.
+    known,
+};
+
+/// How a leave's weight was made: its prior (the chance of the leave
+/// drawn from the pool) times its likelihood, relative to the heaviest.
+pub const LeaveInfo = struct {
+    prior: f64,
+    /// P(their play | this leave): measured or imputed; for an exchange,
+    /// the factor its value gives it.
+    likelihood: f64,
+    /// Mini-sims of it (0 unless measured).
+    count: u32 = 0,
+    source: Source,
+};
+
+/// A leave mini-sims measured, and the mean likelihood they gave it.
+pub const Measurement = struct {
+    leave: Leave,
+    likelihood: f64,
+    count: u32,
+};
+
+/// How a read did on the leave the opponent really kept (Macondo's
+/// rangefinder.LeaveScore), for autoplay's log.
+pub const Grade = struct {
+    /// The leave's share of the posterior; 0 when the read left it out.
+    posterior: f64 = 0,
+    /// Its chance from the tile counts alone.
+    prior: f64 = 0,
+    /// log2(posterior / prior): what the read added about it; NaN when
+    /// either is 0.
+    lift_bits: f64 = std.math.nan(f64),
+    /// 1 + the leaves weighed more than it (ties share a rank); 0 when the
+    /// read left it out.
+    rank: usize = 0,
+    /// Whether a mini-sim measured it.
+    measured: bool = false,
+};
+
+/// What a read says of one leave (Result.lookup).
+pub const Lookup = union(enum) {
+    /// In the posterior: its index in Result.leaves.
+    listed: usize,
+    /// Measured, and left out of the posterior: a likelihood of 0 (ruled
+    /// out), or a weight too small to keep.
+    dropped: Measurement,
+    /// Possible but left out of the posterior, its weight too small to
+    /// keep (or the read stopped before it had one): its prior.
+    negligible: f64,
+    /// Not a leave they could have kept: the wrong length, without the
+    /// tiles known to be on their rack, or tiles not in the pool.
+    impossible,
+};
+
 pub const Result = struct {
     /// Every leave the opponent could have kept, with its weight, in
     /// Macondo's order (by first tile, then the rest).
     leaves: []Leave,
+    /// How each of `leaves` was weighed.
+    info: []LeaveInfo,
+    /// Every leave measured, in Go's string order of its tiles.
+    measurements: []Measurement,
     /// The measurements (the rangefinder's trace).
     draws: []Draw,
     /// Tiles kept.
@@ -123,11 +197,96 @@ pub const Result = struct {
     stopped: bool = false,
     /// Tiles known to be in the leave.
     known: usize = 0,
+    /// The known tiles, sorted.
+    known_tiles: [rack_size]MachineLetter = undefined,
+    /// The pool the rest of the leave is drawn from, by tile.
+    pool: [max_alpha]u8 = @splat(0),
+    alpha: usize = 0,
+    /// How far the read moved from the tile counts alone: the KL
+    /// divergence of the posterior from the prior, in bits (InfoBits).
+    /// Null for an exchange, read from values alone, and for no leaves.
+    bits: ?f64 = null,
+    /// An exchange's read (from leave values), else a tile play's.
+    exchange: bool = false,
+    /// The tiles the play used, sorted, blanks as 0 (none for an
+    /// exchange): with a leave, the rack it was played from.
+    played: [rack_size]MachineLetter = undefined,
+    n_played: u8 = 0,
+
+    pub fn playedTiles(self: *const Result) []const MachineLetter {
+        return self.played[0..self.n_played];
+    }
 
     pub fn deinit(self: *Result, gpa: Allocator) void {
         gpa.free(self.leaves);
+        gpa.free(self.info);
+        gpa.free(self.measurements);
         gpa.free(self.draws);
         self.* = undefined;
+    }
+
+    /// The chance of `leave` (sorted, blanks as 0) drawn as the read's
+    /// prior draws it: the known tiles, the rest from the pool. Null if it
+    /// can't be their leave.
+    pub fn prior(self: *const Result, leave: []const MachineLetter) ?f64 {
+        if (leave.len != self.rack_length) return null;
+        var counts: [max_alpha]u8 = @splat(0);
+        for (leave) |t| {
+            if (t >= self.alpha) return null;
+            counts[t] += 1;
+        }
+        for (self.known_tiles[0..self.known]) |t| {
+            if (counts[t] == 0) return null;
+            counts[t] -= 1;
+        }
+        var rest: [rack_size]MachineLetter = undefined;
+        var n: usize = 0;
+        for (counts[0..self.alpha], 0..) |c, t| {
+            if (c > self.pool[t]) return null;
+            for (0..c) |_| {
+                rest[n] = @intCast(t);
+                n += 1;
+            }
+        }
+        if (n == 0) return 1;
+        return combinatorialPrior(rest[0..n], self.pool[0..self.alpha]);
+    }
+
+    /// The read's grade on `leave` (sorted, blanks as 0), the leave the
+    /// opponent really kept.
+    pub fn grade(self: *const Result, leave: []const MachineLetter) Grade {
+        var g: Grade = .{ .prior = self.prior(leave) orelse 0 };
+        for (self.measurements) |m| {
+            if (std.mem.eql(MachineLetter, m.leave.slice(), leave)) g.measured = true;
+        }
+        var total: f64 = 0;
+        var weight: ?f64 = null;
+        for (self.leaves) |*l| {
+            total += l.weight;
+            if (weight == null and std.mem.eql(MachineLetter, l.slice(), leave)) weight = l.weight;
+        }
+        const w = weight orelse return g;
+        if (!(total > 0)) return g;
+        g.posterior = w / total;
+        g.rank = 1;
+        for (self.leaves) |l| {
+            if (l.weight > w) g.rank += 1;
+        }
+        if (g.posterior > 0 and g.prior > 0) g.lift_bits = @log2(g.posterior / g.prior);
+        return g;
+    }
+
+    /// What the read says of `leave` (sorted, blanks as 0).
+    pub fn lookup(self: *const Result, leave: []const MachineLetter) Lookup {
+        for (self.leaves, 0..) |*l, i| {
+            if (std.mem.eql(MachineLetter, l.slice(), leave)) return .{ .listed = i };
+        }
+        for (self.measurements) |m| {
+            if (std.mem.eql(MachineLetter, m.leave.slice(), leave)) return .{ .dropped = m };
+        }
+        const p = self.prior(leave) orelse return .impossible;
+        if (p == 0) return .impossible;
+        return .{ .negligible = p };
     }
 };
 
@@ -584,6 +743,7 @@ const ValueMode = enum { off, first };
 
 const Imputed = struct {
     leaves: []Leave = &.{},
+    info: []LeaveInfo = &.{},
     model: ?Model = null,
     log_calib: f64 = 0,
     max_log_w: f64 = -std.math.inf(f64),
@@ -591,6 +751,7 @@ const Imputed = struct {
 
     fn deinit(self: *Imputed, gpa: Allocator) void {
         gpa.free(self.leaves);
+        gpa.free(self.info);
         if (self.model) |*m| m.deinit(gpa);
         self.* = .{};
     }
@@ -641,6 +802,7 @@ const Finder = struct {
     measured: MeasuredMap = .empty,
     imputed: Imputed = .{},
     leaves: []Leave = &.{},
+    leave_info: []LeaveInfo = &.{},
     complete: bool = false,
     enumerated: bool = false,
     stopped: bool = false,
@@ -731,24 +893,50 @@ const Finder = struct {
         self.measured.deinit(gpa);
         self.imputed.deinit(gpa);
         gpa.free(self.leaves);
+        gpa.free(self.leave_info);
         self.draws.deinit(gpa);
     }
 
     fn result(self: *Finder) Allocator.Error!Result {
-        const draws = try self.draws.toOwnedSlice(self.gpa);
+        const gpa = self.gpa;
+        const keys = try sortedKeys(gpa, &self.measured);
+        defer gpa.free(keys);
+        const measurements = try gpa.alloc(Measurement, keys.len);
+        errdefer gpa.free(measurements);
+        for (keys, measurements) |*key, *m| {
+            const ml = self.measured.getPtr(key.*).?;
+            var l: Leave = .{ .len = key.n };
+            @memcpy(l.tiles[0..key.n], key.bytes());
+            m.* = .{ .leave = l, .likelihood = ml.mean(), .count = ml.count };
+        }
+        const draws = try self.draws.toOwnedSlice(gpa);
         const leaves = self.leaves;
+        const info = self.leave_info;
         self.leaves = &.{};
-        return .{
+        self.leave_info = &.{};
+        var res: Result = .{
             .leaves = leaves,
+            .info = info,
+            .measurements = measurements,
             .draws = draws,
             .rack_length = self.k,
             .known = self.n_known,
+            .known_tiles = self.known,
+            .pool = self.bag_map,
+            .alpha = self.alpha,
             .tau = self.tau,
             .sims = self.sims,
             .measured = self.imputed.measured_leaves,
             .enumerated = self.enumerated,
             .stopped = self.stopped,
+            .exchange = self.is_exchange,
         };
+        if (!self.is_exchange) {
+            res.bits = infoBits(leaves, info);
+            @memcpy(res.played[0..self.n_played], self.played[0..self.n_played]);
+            res.n_played = @intCast(self.n_played);
+        }
+        return res;
     }
 
     fn run(self: *Finder) Error!void {
@@ -757,14 +945,20 @@ const Finder = struct {
         if (self.free_k == 0) {
             // The whole leave is known.
             const out = try self.gpa.alloc(Leave, 1);
+            errdefer self.gpa.free(out);
+            const info = try self.gpa.alloc(LeaveInfo, 1);
             out[0] = self.withKnown(&.{});
             out[0].weight = 1;
+            info[0] = .{ .prior = 1, .likelihood = 1, .source = .known };
             self.gpa.free(self.leaves);
+            self.gpa.free(self.leave_info);
             self.leaves = out;
+            self.leave_info = info;
             self.complete = true;
             self.enumerated = true;
             return;
         }
+        if (self.budget == 0 and self.opts.time_ms > 0) try self.budgetFromTime();
         const limit: u64 = if (self.opts.max_enumerated > 0) self.opts.max_enumerated else if (self.budget > 0) self.budget else default_max_enumerated;
         if (countMultisets(&self.bag_map, self.alpha, self.free_k) <= limit) return self.inferEnumerated();
         try self.initImputation();
@@ -774,22 +968,46 @@ const Finder = struct {
         var left = self.stage0Budget();
         while (left > 0) {
             const batch = jobs[0..@min(left, batch_size)];
-            for (batch) |*j| {
-                // The tiles played and those known, the rest of the rack
-                // drawn.
-                var dealt: [rack_size]MachineLetter = undefined;
-                @memcpy(dealt[0..self.n_played], self.played[0..self.n_played]);
-                @memcpy(dealt[self.n_played..][0..self.n_known], self.known[0..self.n_known]);
-                var extra: [rack_size]MachineLetter = undefined;
-                const n = self.dealer.setRandomRack(0, dealt[0 .. self.n_played + self.n_known], &extra) catch unreachable;
-                j.* = .{ .game = self.dealer, .leave = self.withKnown(extra[0..n]) };
-            }
+            for (batch) |*j| self.drawPrior(j);
             try self.measureAll(batch);
             for (batch) |*j| try self.recordSample(j.leave.slice(), j.likelihood, 1);
             left -= @intCast(batch.len);
         }
         try self.finalize();
         try self.refineRounds();
+    }
+
+    /// A job of a leave drawn from the prior: the tiles played and those
+    /// known, the rest of the rack drawn.
+    fn drawPrior(self: *Finder, j: *Job) void {
+        var dealt: [rack_size]MachineLetter = undefined;
+        @memcpy(dealt[0..self.n_played], self.played[0..self.n_played]);
+        @memcpy(dealt[self.n_played..][0..self.n_known], self.known[0..self.n_known]);
+        var extra: [rack_size]MachineLetter = undefined;
+        const n = self.dealer.setRandomRack(0, dealt[0 .. self.n_played + self.n_known], &extra) catch unreachable;
+        j.* = .{ .game = self.dealer, .leave = self.withKnown(extra[0..n]) };
+    }
+
+    /// A read with a time and no budget: a batch of mini-sims of leaves
+    /// drawn from the prior, timed, sets the budget to the mini-sims the
+    /// rest of the time holds, a tenth spared. The batch's measurements
+    /// aren't kept (the read's schedule starts after it).
+    fn budgetFromTime(self: *Finder) Error!void {
+        const io = self.io orelse {
+            self.budget = (Options{}).budget;
+            return;
+        };
+        const n = @min(batch_size, @max(2 * self.opts.threads, 8));
+        const jobs = try self.gpa.alloc(Job, n);
+        defer self.gpa.free(jobs);
+        const start = std.Io.Clock.Timestamp.now(io, .awake);
+        for (jobs) |*j| self.drawPrior(j);
+        try self.measureAll(jobs);
+        self.sims -= n;
+        const spent: u64 = @intCast(@max(start.durationTo(std.Io.Clock.Timestamp.now(io, .awake)).raw.toMilliseconds(), 1));
+        const left: f64 = @floatFromInt(self.opts.time_ms -| spent);
+        const per_sim = @as(f64, @floatFromInt(spent)) / @as(f64, @floatFromInt(n));
+        self.budget = @intFromFloat(std.math.clamp(0.9 * left / per_sim, 1, 1_000_000));
     }
 
     /// The leave of the known tiles and `rest`, sorted.
@@ -820,7 +1038,7 @@ const Finder = struct {
     /// over the log-odds of winning (GenAndSim, softmaxLikelihood).
     fn measure(self: *const Finder, g: *const Game) Allocator.Error!f64 {
         const gpa = self.gpa;
-        const ranked = try siu.rankedMoves(gpa, &g.pos, self.opts.mini_plays);
+        const ranked = try ranked_mod.rankedMoves(gpa, &g.pos, self.opts.mini_plays);
         defer gpa.free(ranked);
         const n_top = @min(self.opts.mini_plays, ranked.len);
         var moves = try gpa.alloc(Move, n_top + 1);
@@ -972,7 +1190,10 @@ const Finder = struct {
         }
         self.imputed.deinit(self.gpa);
         self.gpa.free(self.leaves);
+        self.gpa.free(self.leave_info);
+        self.leave_info = &.{};
         self.leaves = try self.gpa.dupe(Leave, imp.leaves);
+        self.leave_info = try self.gpa.dupe(LeaveInfo, imp.info);
         self.imputed = imp;
         self.complete = true;
     }
@@ -1073,7 +1294,7 @@ const Finder = struct {
         if (self.free_k == 0 or n_total < self.free_k) return res;
         const log_choose_nk = logBinomial(n_total, self.free_k);
 
-        const Scored = struct { leave: Leave, log_w: f64, measured: bool };
+        const Scored = struct { leave: Leave, log_w: f64, log_prior: f64, count: u32 };
         var scored: std.ArrayList(Scored) = .empty;
         defer scored.deinit(gpa);
         const Visitor = struct {
@@ -1089,9 +1310,9 @@ const Finder = struct {
                 const full = v.f.withKnown(rest);
                 const buf = full.slice();
                 var log_w: f64 = undefined;
-                var is_measured = false;
+                var count: u32 = 0;
                 if (v.f.measured.getPtr(Key.of(buf))) |ml| {
-                    is_measured = true;
+                    count = ml.count;
                     const w = ml.mean();
                     if (w <= 0) return;
                     log_w = log_prior + gomath.log(w);
@@ -1101,7 +1322,7 @@ const Finder = struct {
                 }
                 var l: Leave = .{ .len = @intCast(buf.len) };
                 @memcpy(l.tiles[0..buf.len], buf);
-                try v.out.append(v.f.gpa, .{ .leave = l, .log_w = log_w, .measured = is_measured });
+                try v.out.append(v.f.gpa, .{ .leave = l, .log_w = log_w, .log_prior = log_prior, .count = count });
             }
         };
         const vis: Visitor = .{ .f = self, .mod = &res.model.?, .log_calib = log_calib, .log_choose_nk = log_choose_nk, .out = &scored };
@@ -1116,6 +1337,8 @@ const Finder = struct {
         if (scored.items.len == 0 or std.math.isInf(max_log_w)) return res;
         var out: std.ArrayList(Leave) = .empty;
         errdefer out.deinit(gpa);
+        var info: std.ArrayList(LeaveInfo) = .empty;
+        errdefer info.deinit(gpa);
         const log_threshold = gomath.log(negligible_weight_fraction);
         for (scored.items) |s| {
             const rel = s.log_w - max_log_w;
@@ -1123,9 +1346,16 @@ const Finder = struct {
             var l = s.leave;
             l.weight = gomath.exp(rel);
             try out.append(gpa, l);
-            if (s.measured) res.measured_leaves += 1;
+            try info.append(gpa, .{
+                .prior = gomath.exp(s.log_prior),
+                .likelihood = gomath.exp(s.log_w - s.log_prior),
+                .count = s.count,
+                .source = if (s.count > 0) .measured else .imputed,
+            });
+            if (s.count > 0) res.measured_leaves += 1;
         }
         res.leaves = try out.toOwnedSlice(gpa);
+        res.info = try info.toOwnedSlice(gpa);
         return res;
     }
 
@@ -1342,16 +1572,37 @@ const Finder = struct {
             vmax = @max(vmax, v.*);
         }
         const out = try gpa.alloc(Leave, list.items.len);
-        for (list.items, values, out) |*l, v, *o| {
+        errdefer gpa.free(out);
+        const info = try gpa.alloc(LeaveInfo, list.items.len);
+        for (list.items, values, out, info) |*l, v, *o, *in| {
+            const factor = gomath.exp(exchange_value_beta * (v - vmax));
             o.* = l.leave;
-            o.weight = l.prior * gomath.exp(exchange_value_beta * (v - vmax));
+            o.weight = l.prior * factor;
+            in.* = .{ .prior = l.prior, .likelihood = factor, .source = .valued };
         }
         gpa.free(self.leaves);
+        gpa.free(self.leave_info);
         self.leaves = out;
+        self.leave_info = info;
         self.complete = true;
         self.enumerated = true;
     }
 };
+
+/// The KL divergence of the posterior from the prior, in bits (Go's
+/// RangeFinder.InfoBits). Null with no weight.
+pub fn infoBits(leaves: []const Leave, info: []const LeaveInfo) ?f64 {
+    var total: f64 = 0;
+    for (leaves) |l| total += l.weight;
+    if (!(total > 0)) return null;
+    var kl: f64 = 0;
+    for (leaves, info) |l, in| {
+        const w = l.weight / total;
+        if (w <= 0 or in.prior <= 0) continue;
+        kl += w * @log2(w / in.prior);
+    }
+    return kl;
+}
 
 fn truncateWeights(cands: []Finder.Candidate) void {
     if (cands.len == 0) return;
@@ -1408,7 +1659,7 @@ fn logBinomial(n: usize, k: usize) f64 {
 
 /// P(leave) when drawing its size from the bag: the multivariate
 /// hypergeometric (combinatorialPrior).
-fn combinatorialPrior(leave: []const MachineLetter, bag_map: []const u8) f64 {
+pub fn combinatorialPrior(leave: []const MachineLetter, bag_map: []const u8) f64 {
     if (leave.len == 0) return 0;
     var counts: [256]usize = @splat(0);
     for (leave) |t| counts[t] += 1;
@@ -1664,4 +1915,90 @@ test "known tiles: a leave known whole, an exchange, and what can't be read" {
     // The whole rack known, or more tiles known than were kept.
     try std.testing.expectError(error.RackKnown, check(&try knownTilesPosition(&store, "ACEEGOQ", "12B.JIVE 36")));
     try std.testing.expectError(error.KnownNotKept, check(&try knownTilesPosition(&store, "EERR", "12B.JIVE 36")));
+}
+
+test "each leave's prior, likelihood and source, lookups, and bits" {
+    const testdata = @import("../testing/testdata.zig");
+    const gpa = std.testing.allocator;
+    var store = testdata.store();
+    defer store.deinit();
+    const wt = try store.winTable(testdata.data_path);
+    const seed = game_mod.deriveSeed(1, 0);
+
+    // Too many leaves to measure them all: a sample, the rest imputed.
+    {
+        const p = try knownTilesPosition(&store, "", "12B.JIVE 36");
+        var res = try infer(gpa, null, &p, seed, 1, wt, .{ .budget = 20, .max_rounds = 0, .sim_iters = 20 });
+        defer res.deinit(gpa);
+        try std.testing.expect(!res.enumerated);
+        try std.testing.expectEqual(res.leaves.len, res.info.len);
+        // A weight is the prior times the likelihood, relative to the
+        // heaviest; the prior is the leave's drawn from the pool.
+        var scale: ?f64 = null;
+        var measured: usize = 0;
+        var imputed: usize = 0;
+        for (res.leaves, res.info) |*l, in| {
+            try std.testing.expectApproxEqRel(res.prior(l.slice()).?, in.prior, 1e-9);
+            const ratio = l.weight / (in.prior * in.likelihood);
+            if (scale) |sc| try std.testing.expectApproxEqRel(sc, ratio, 1e-6) else scale = ratio;
+            switch (in.source) {
+                .measured => {
+                    try std.testing.expect(in.count > 0);
+                    measured += 1;
+                },
+                .imputed => {
+                    try std.testing.expectEqual(0, in.count);
+                    imputed += 1;
+                },
+                else => return error.TestUnexpectedResult,
+            }
+        }
+        try std.testing.expectEqual(res.measured, measured);
+        try std.testing.expect(imputed > 0);
+        // Every leave measured is listed with what was measured, or left
+        // out: ruled out, or too unlikely to keep.
+        var mini_sims: u64 = 0;
+        for (res.measurements) |m| {
+            mini_sims += m.count;
+            switch (res.lookup(m.leave.slice())) {
+                .listed => |i| {
+                    try std.testing.expectEqual(Source.measured, res.info[i].source);
+                    try std.testing.expectEqual(m.count, res.info[i].count);
+                    try std.testing.expectApproxEqRel(m.likelihood, res.info[i].likelihood, 1e-9);
+                },
+                .dropped => |d| try std.testing.expectEqual(m.count, d.count),
+                else => return error.TestUnexpectedResult,
+            }
+        }
+        try std.testing.expectEqual(res.sims, mini_sims);
+        // Leaves they can't have kept.
+        const z = letterOf(&p, "Z");
+        try std.testing.expectEqual(Lookup.impossible, res.lookup(&.{ z, z, z }));
+        try std.testing.expectEqual(Lookup.impossible, res.lookup(&.{z}));
+        // The bits: the posterior's KL divergence from the prior.
+        var total: f64 = 0;
+        for (res.leaves) |l| total += l.weight;
+        var kl: f64 = 0;
+        for (res.leaves, res.info) |l, in| kl += l.weight / total * @log2(l.weight / total / in.prior);
+        try std.testing.expectApproxEqRel(kl, res.bits.?, 1e-9);
+        try std.testing.expect(res.bits.? > 0);
+    }
+    // The whole leave known: no information to gain.
+    {
+        const p = try knownTilesPosition(&store, "EER", "12B.JIVE 36");
+        var res = try infer(gpa, null, &p, seed, 1, wt, .{ .budget = 50 });
+        defer res.deinit(gpa);
+        try std.testing.expectEqual(Source.known, res.info[0].source);
+        try std.testing.expectEqual(0, res.bits.?);
+        try std.testing.expectEqual(Lookup{ .listed = 0 }, res.lookup(res.leaves[0].slice()));
+    }
+    // An exchange, read from values: no bits, as in Macondo.
+    {
+        const p = try knownTilesPosition(&store, "", "ex.3");
+        var res = try infer(gpa, null, &p, seed, 1, wt, .{});
+        defer res.deinit(gpa);
+        try std.testing.expectEqual(null, res.bits);
+        for (res.info) |in| try std.testing.expectEqual(Source.valued, in.source);
+        try std.testing.expectEqual(0, res.measurements.len);
+    }
 }

@@ -35,13 +35,19 @@ pub fn build(b: *std.Build) void {
         },
     });
 
-    // The native stdio adapter.
+    // The native stdio adapter. It links the system's C library where
+    // there is one to load ONNX Runtime with (the value net); static musl
+    // builds (the Lambda's, the bot image's) run without the net.
+    const t = target.result;
+    const default_libc = t.os.tag == .macos or (t.os.tag == .linux and !t.abi.isMusl());
+    const exe_libc = b.option(bool, "libc", "Link the engine against the system's C library, to load ONNX Runtime (default: on Linux with glibc and on macOS)") orelse default_libc;
     const exe = b.addExecutable(.{
         .name = "macondo-zig",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/adapter/main.zig"),
             .target = target,
             .optimize = optimize,
+            .link_libc = exe_libc,
             .imports = &.{
                 .{ .name = "macondo", .module = core },
             },
@@ -89,4 +95,20 @@ pub fn build(b: *std.Build) void {
     run_exe_tests.setCwd(b.path("."));
     test_step.dependOn(&run_core_tests.step);
     test_step.dependOn(&run_exe_tests.step);
+
+    // Assignments whose aggregate reads what it has already written
+    // (tools/aliaslint.zig), and the checker's own tests.
+    const lint_mod = b.createModule(.{
+        .root_source_file = b.path("tools/aliaslint.zig"),
+        .target = b.graph.host,
+    });
+    const lint = b.addExecutable(.{ .name = "aliaslint", .root_module = lint_mod });
+    const run_lint = b.addRunArtifact(lint);
+    run_lint.setCwd(b.path("."));
+    run_lint.addArgs(&.{ "src", "tools" });
+    const lint_step = b.step("lint", "Find aggregates that read what they overwrite");
+    lint_step.dependOn(&run_lint.step);
+    const lint_tests = b.addRunArtifact(b.addTest(.{ .root_module = lint_mod, .filters = test_filters }));
+    lint_step.dependOn(&lint_tests.step);
+    test_step.dependOn(&lint_tests.step);
 }

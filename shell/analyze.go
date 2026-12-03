@@ -50,6 +50,12 @@ func (sc *ShellController) analyze(cmd *shellcmd) (*Response, error) {
 
 	// Create analyzer
 	analyzer := gameanalysis.New(sc.config, cfg, sc.macondoVersion)
+	eng, err := sc.engine()
+	if err != nil {
+		return nil, err
+	}
+	analyzer.SetEngine(eng)
+	analyzer.SetRestart(sc.restartEngine)
 
 	// Show progress message
 	sc.showMessage(fmt.Sprintf("Analyzing game: %s vs %s (%d turns)",
@@ -63,6 +69,7 @@ func (sc *ShellController) analyze(cmd *shellcmd) (*Response, error) {
 	if err != nil {
 		return nil, fmt.Errorf("analysis failed: %w", err)
 	}
+	sc.warnFailedTurns(result)
 
 	// Serialize to protojson (used for both JSON export and DB save)
 	resultProto := result.ToProto()
@@ -291,13 +298,26 @@ func (sc *ShellController) analyzeTurn(cmd *shellcmd) (*Response, error) {
 
 	// Get current turn number
 	turnNumOpt := sc.game.Turn()
+	// -turn n: the turn `turn n` goes to, without going there.
+	if _, ok := cmd.options["turn"]; ok {
+		n, err := cmd.options.Int("turn")
+		if err != nil || n < 0 {
+			return nil, errors.New("-turn takes a turn number")
+		}
+		turnNumOpt = n
+	}
 	if turnNumOpt >= len(history.Events) {
-		return nil, fmt.Errorf("current turn %d is out of range (game has %d events)", turnNumOpt, len(history.Events))
+		return nil, fmt.Errorf("turn %d is out of range (game has %d events)", turnNumOpt, len(history.Events))
 	}
 
 	// Create analyzer
 	cfg := gameanalysis.DefaultAnalysisConfig()
 	analyzer := gameanalysis.New(sc.config, cfg, sc.macondoVersion)
+	eng, err := sc.engine()
+	if err != nil {
+		return nil, err
+	}
+	analyzer.SetEngine(eng)
 
 	// Analyze just this turn
 	ctx := context.Background()

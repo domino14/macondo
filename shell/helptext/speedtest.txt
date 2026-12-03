@@ -3,9 +3,9 @@ speedtest - Check if your computer is fast enough to volunteer
 Usage:
     speedtest
 
-This command runs a brief simulation to measure your computer's performance
-in nodes per second (nps). A minimum of 7500 nps is recommended for
-volunteering.
+This command runs a 5-second simulation in the engine to measure your
+computer's performance in nodes per second (nps). A minimum of 75000 nps is
+recommended for volunteering.
 
 If your computer is too slow, try:
     - Closing other applications

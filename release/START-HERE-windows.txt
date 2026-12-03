@@ -1,0 +1,27 @@
+Macondo for Windows
+===================
+
+1. If you are looking at this inside the zip, extract it first:
+   right-click the zip file, choose "Extract All...", then open the
+   extracted folder.
+
+2. Double-click "macondo" (macondo.exe) in the extracted folder.
+
+   The first time, Windows may say "Windows protected your PC". This is
+   because Macondo is not signed with a code-signing certificate. Click
+   "More info", then "Run anyway".
+
+3. A window opens and asks:
+
+       Install Macondo ... for your user ...? [Y/n]
+
+   Press Enter. Macondo installs itself for your user (no administrator
+   rights needed) and starts.
+
+4. Type "help" for Macondo's commands, and "exit" to quit.
+
+Next time, double-click "macondo" in this folder again: it starts the
+installed copy. The installed copy is in
+%LOCALAPPDATA%\Programs\Macondo.
+
+To update Macondo later, type "update" in it.

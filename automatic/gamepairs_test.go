@@ -47,18 +47,12 @@ func TestDeriveSeed(t *testing.T) {
 func TestSeedForUnit(t *testing.T) {
 	is := is.New(t)
 
-	// No deterministic config at all: games run off the global RNG as before.
-	is.Equal(seedForUnit(nil, nil, 3), [32]byte{})
+	// No deterministic config at all: games run off the global RNG.
+	is.Equal(seedForUnit(nil, 3), [32]byte{})
 
-	// A seed file wins over the master seed.
-	fileSeeds := [][32]byte{DeriveSeed(1, 1), DeriveSeed(1, 2)}
+	// Each unit's seed derives from the master seed.
 	detConfig := &DeterministicConfig{MasterSeed: 99}
-	is.Equal(seedForUnit(detConfig, fileSeeds, 1), fileSeeds[1])
-
-	// Past the end of the seed file, the master seed takes over rather than
-	// silently handing out a zero seed.
-	is.Equal(seedForUnit(detConfig, fileSeeds, 5), DeriveSeed(99, 5))
-	is.Equal(seedForUnit(detConfig, nil, 5), DeriveSeed(99, 5))
+	is.Equal(seedForUnit(detConfig, 5), DeriveSeed(99, 5))
 }
 
 func TestRandomMasterSeedIsNeverZero(t *testing.T) {

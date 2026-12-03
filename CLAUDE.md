@@ -9,18 +9,18 @@ Macondo is a crossword board game solver written in Go, designed to be "the best
 ## Build and Development Commands
 
 ### Core Build Commands
-- `make` - Builds all main binaries (shell, bot, bot_shell, analyze, mlproducer)
+- `make` - Builds all main binaries (shell, bot, mlproducer) and the Zig engine (bin/macondo-zig; needs the pinned Zig)
+- `make macondo_zig` - The Zig engine alone
 - `make clean` - Remove all binaries from bin/ directory
 - `go generate` - Generate protobuf files (requires protoc-gen-go)
 
 ### Individual Binary Builds
 - `make macondo_shell` - Interactive shell interface (bin/shell)
 - `make macondo_bot` - Bot client (bin/bot)
-- `make bot_shell` - Bot shell interface (bin/bot_shell)
 - `make mlproducer` - Machine learning data producer (bin/mlproducer)
 
 ### Testing
-- `go test $(go list ./... | grep -v wasm)` - Run all tests except WASM
+- `go test ./...` - Run all tests
 - `go test ./path/to/package` - Run tests for specific package
 
 ### Protobuf Generation
@@ -59,7 +59,7 @@ Requires: `go install google.golang.org/protobuf/cmd/protoc-gen-go@latest`
 **Equity Calculation (`equity/`)**
 - Multiple equity calculators for different game phases
 - Leave value calculations, opening/endgame/preendgame evaluators
-- Supports neural network models via ONNX and Triton
+- Supports neural network models (run by the engine, or Triton)
 
 **Move Representation (`move/`, `tinymove/`)**
 - `move/` - Full move representation with metadata
@@ -67,11 +67,14 @@ Requires: `go install google.golang.org/protobuf/cmd/protoc-gen-go@latest`
 
 ### Neural Network Integration
 
-The system supports neural network inference through:
-- **ONNX Go** (default): `github.com/owulveryck/onnx-go`
-- **Triton Server** (recommended): NVIDIA's inference server for better performance
+The value nets run in the Zig engine (`mleval`, the ML bot in autoplay):
+- **ONNX Runtime** (default): the engine loads the library at run time
+  (`onnxruntime-lib`) and runs the model's `model.onnx` on the CPU
+- **Triton Server** (recommended): NVIDIA's inference server, which the
+  engine reaches over HTTP (`triton-http-url`)
   - Set `MACONDO_TRITON_USE_TRITON=true` environment variable
   - Models stored in `data/strategy/default/models/`
+- Macondo's own Go code runs a net only on Triton, over gRPC (`triton-url`)
 
 ### Command Line Interfaces
 
@@ -119,7 +122,8 @@ checklist) and `zigcore/SIU.md` (the engine's protocol, SIU; the spec is
 
 Commands (from `zigcore/`): `zig build` (engine binary at
 `zig-out/bin/macondo-zig`), `zig build test` (unit tests),
-`zig fmt --check .`, and from the repo root `go test ./zigcore/crosscheck/`
+`zig fmt --check .`, `zig build lint` (assignments whose aggregate reads
+what it has already written, e.g. a swap `x = .{ x[1], x[0] }`), and from the repo root `go test ./zigcore/crosscheck/`
 (cross-checks; they skip if the binary isn't built, and use
 `MACONDO_ZIG_ENGINE` if set). Speed: write positions with
 `go test ./zigcore/crosscheck/ -run TestWritePositions -crosscheck.positions

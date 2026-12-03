@@ -127,6 +127,9 @@ func LaneLabel(vertical bool, index int) string {
 // CalculateLaneStats buckets every sampled continuation of the given root play
 // by the row or column it was played in.
 func (ss *SimStats) CalculateLaneStats(play string, ply int) (*LaneStats, error) {
+	if ss.engine != nil {
+		return ss.engineLaneStats(play, ply)
+	}
 	iters, err := ss.simmer.ReadHeatmap()
 	if err != nil {
 		return nil, err
@@ -222,6 +225,55 @@ func (ss *SimStats) CalculateLaneStats(play string, ply int) (*LaneStats, error)
 		return ls.Lanes[i].Label < ls.Lanes[j].Label
 	})
 
+	return ls, nil
+}
+
+// engineLaneStats is CalculateLaneStats from the engine's lanes, and its
+// score counts for the big replies.
+func (ss *SimStats) engineLaneStats(play string, ply int) (*LaneStats, error) {
+	el, err := ss.engine.Lanes(play, ply)
+	if err != nil {
+		return nil, err
+	}
+	scores, err := ss.engine.Scores(play, ply)
+	if err != nil {
+		return nil, err
+	}
+	ls := &LaneStats{Play: play, Ply: ply, Total: el.Total, Placements: el.Placements,
+		SingleTile: el.SingleTile, Scoreless: el.Scoreless}
+	if p, err := ss.parsePlacement(Normalize(play)); err != nil {
+		return nil, err
+	} else if p != nil {
+		ls.Footprint = &Footprint{Vertical: p.vertical, Index: p.index, Start: p.start, End: p.end}
+	}
+	for score, n := range scores {
+		if score >= BigReplyScore {
+			ls.BigReplies += n
+		}
+	}
+	if ls.Total > 0 {
+		ls.BigPct = float64(ls.BigReplies*100) / float64(ls.Total)
+	}
+	for _, e := range el.Lanes {
+		l := &LaneStat{
+			Label: LaneLabel(e.Vertical, e.Index), Vertical: e.Vertical, Index: e.Index,
+			Count: e.Count, MeanScore: e.MeanScore, MaxScore: e.MaxScore,
+			BestPlay: strings.TrimSpace(e.Best), BingoCount: e.Bingos,
+		}
+		if ls.Total > 0 {
+			l.Pct = float64(l.Count*100) / float64(ls.Total)
+		}
+		ls.Lanes = append(ls.Lanes, l)
+	}
+	sort.Slice(ls.Lanes, func(i, j int) bool {
+		if ls.Lanes[i].Count != ls.Lanes[j].Count {
+			return ls.Lanes[i].Count > ls.Lanes[j].Count
+		}
+		if ls.Lanes[i].MaxScore != ls.Lanes[j].MaxScore {
+			return ls.Lanes[i].MaxScore > ls.Lanes[j].MaxScore
+		}
+		return ls.Lanes[i].Label < ls.Lanes[j].Label
+	})
 	return ls, nil
 }
 

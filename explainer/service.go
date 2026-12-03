@@ -17,7 +17,6 @@ import (
 	"github.com/Ingenimax/agent-sdk-go/pkg/logging"
 	"github.com/domino14/macondo/ai/bot"
 	macondo "github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/montecarlo"
 	"github.com/domino14/macondo/montecarlo/stats"
 	oai "github.com/openai/openai-go/v2"
 	"github.com/rs/zerolog/log"
@@ -93,7 +92,6 @@ func (e *Exchange) String() string {
 // NewService creates a new explainer service
 func NewService(macondoConfig *macondo.Config) *Service {
 	analyzer := NewAnalyzer()
-	analyzer.SetConfig(macondoConfig)
 
 	return &Service{
 		macondoConfig: macondoConfig,
@@ -112,7 +110,7 @@ func NewService(macondoConfig *macondo.Config) *Service {
 // nobody has to parse them back.
 type ExplainInput struct {
 	Game     *bot.BotTurnPlayer
-	Simmer   *montecarlo.Simmer
+	Simmer   SimResult
 	SimStats *stats.SimStats
 	// Compare asks for a head-to-head against a particular play, usually the
 	// one the player actually made. The simulation must already have
@@ -125,6 +123,10 @@ type ExplainInput struct {
 	// several can be tried on the same position without editing any config.
 	// Empty means whatever the provider is configured to use.
 	Model string
+	// LeaveValue is a leave's value in the game's lexicon (the engine's
+	// leave values), for the prompt's leave comparisons and the model's
+	// evaluate_leave tool.
+	LeaveValue func(leave string) (float64, error)
 }
 
 // ExplainResult contains the explanation from the AI
@@ -149,6 +151,7 @@ func (s *Service) Explain(ctx context.Context, in *ExplainInput) (*ExplainResult
 		return nil, fmt.Errorf("explain needs a game, a simmer and sim stats")
 	}
 	s.analyzer.SetGame(in.Game)
+	s.analyzer.SetLeaveValue(in.LeaveValue)
 	s.refreshConfig(in.Model)
 
 	facts, err := s.analyzer.BuildFacts(in.Simmer, in.SimStats, in.Compare, in.Inference)

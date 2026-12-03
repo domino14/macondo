@@ -27,7 +27,7 @@ Options:
                    Options: jade, teal, blue, purple, green, darkgreen, brown
     -heatmap       Render heatmap overlay for a specific play (requires simulation data)
                    Example: -heatmap "H8 HELLO"
-                   Must run 'sim -collect-heatmap true' first to generate heatmap data
+                   Reads the last sim's results (run `sim` first)
                    Shows blue (low) to red (high) gradient for tile placement frequency
                    The move will be temporarily placed on the board in the visualization
                    Board colors are automatically dimmed when heatmap is active

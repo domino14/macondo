@@ -17,9 +17,9 @@ on:
   workflow_dispatch:
 
 jobs:
-  # Each platform builds on its own runner: the binaries need cgo (CPU
-  # inference with ONNX Runtime), and Go cannot cross-compile cgo without a
-  # C cross-compiler.
+  # Each platform builds on its own runner (macOS joins its two
+  # architectures with lipo); Go and the engine cross-compile, so the
+  # runners could be one.
   build:
     strategy:
       fail-fast: false
@@ -52,6 +52,12 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # Exactly the version pinned in zigcore/build.zig.zon.
+      - name: Setup Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
       - name: Install invoke
         run: |
           python -m pip install --upgrade pip
@@ -81,10 +87,17 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Checksums
+        run: cd dist && sha256sum macondo-*.zip > SHA256SUMS && cat SHA256SUMS
+
+      # A tag with a suffix (v0.15.0-rc.1) is a preview: a pre-release,
+      # which GitHub's latest release (what `update` offers) skips.
       - name: Release
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             dist/macondo-*.zip
+            dist/SHA256SUMS

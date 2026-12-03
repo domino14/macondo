@@ -22,6 +22,35 @@ See the manual and information here:
 
 https://domino14.github.io/macondo
 
+## Installing and updating
+
+Download the zip for your system from the
+[releases](https://github.com/domino14/macondo/releases) (each release
+lists the zips' SHA-256 in `SHA256SUMS`), unpack it, and double-click
+`macondo` (or run `./macondo` in a terminal): it offers to install itself
+and starts. `START-HERE.txt` in the zip has the steps for each system,
+including getting past macOS's and Windows's warnings about programs that
+aren't signed. `macondo install` installs without starting. Macondo is
+installed for your user only, no admin rights needed:
+
+| | Program | Data (lexica, nets, your files) |
+| --- | --- | --- |
+| Linux | `~/.local/share/macondo/app` (linked from `~/.local/bin/macondo`) | `~/.local/share/macondo/data` |
+| macOS | `~/Library/Application Support/Macondo/app` | `~/Library/Application Support/Macondo/data` |
+| Windows | `%LOCALAPPDATA%\Programs\Macondo` | `%LOCALAPPDATA%\Macondo\data` |
+
+Starting the downloaded `macondo` again starts the installed copy (a newer
+download offers to replace it). `data-path` in the config (or
+`MACONDO_DATA_PATH`) puts the data elsewhere. A data folder from an older release, unpacked with the
+program, is offered to be moved there the first time. In the shell,
+`update` says whether a newer release is out, `update install` installs
+it (checked against its SHA-256), and `update restart` starts it.
+Previews (tags like `v0.15.0-rc.1`) are pre-releases: `update` offers
+them only to someone already running a preview, along with the release
+that follows.
+
+A checkout of this repository keeps using its own `data/` folder.
+
 # protoc
 
 To generate pb files, run this in the macondo directory:
@@ -36,7 +65,7 @@ Make sure you have done
 
 (Notes mostly for myself)
 
-Tag the release; i.e. `git tag vX.Y.Z`, then `git push --tags`. This will kick off a github action that builds and uploads the latest binaries. Then you should generate some release notes manually.
+Tag the release; i.e. `git tag vX.Y.Z` (or `vX.Y.Z-rc.1` for a preview, published as a pre-release), then `git push --tags`. This will kick off a github action that builds and uploads the latest binaries. Then you should generate some release notes manually.
 
 # Using Triton
 
@@ -73,8 +102,12 @@ You need Docker and the NVIDIA Container Toolkit (for GPU access from Docker).
    ```
 
 4. **Point macondo at it:** set the `MACONDO_TRITON_USE_TRITON` environment
-   variable to `true` (and `MACONDO_TRITON_URL` if Triton's gRPC port is not
-   `localhost:8001`).
+   variable to `true` (and `MACONDO_TRITON_HTTP_URL` if Triton's HTTP port
+   is not `localhost:8000`, `MACONDO_TRITON_URL` if its gRPC port is not
+   `localhost:8001`). The engine's ML bot (`FAST_ML_BOT` in `autoplay`)
+   reaches Triton over HTTP; Macondo's other uses of the nets over gRPC.
+   For a Triton across a network, `MACONDO_TRITON_GRPC_COMPRESSION=gzip`
+   compresses the requests of both.
 
 The model is chosen with `triton-model-name` and `triton-model-version` in
 the config (or `MACONDO_TRITON_MODEL_NAME` / `MACONDO_TRITON_MODEL_VERSION`).
@@ -106,9 +139,9 @@ head. Training runs and matches are logged in `pytorch/RUNS.md` and
 (any alphabet: see `pytorch/features.py`), follow `pytorch/TRAINING.md`.
 
 To pick one for a whole session, set `triton-model-name` (e.g.
-`MACONDO_TRITON_MODEL_NAME=macondo-tf-selfplay`). In `autoplay`,
-`-tritonmodel1` / `-tritonmodel2` give each player its own model, so the two
-can play each other.
+`MACONDO_TRITON_MODEL_NAME=macondo-tf-selfplay`). In `autoplay`, a
+player's `tritonModel` gives it its own model, so the two can play each
+other.
 
 Each lexicon family can have its own net. The model name is a base: a game
 plays with `<base>-csw` in the Collins lexica, and `<base>-<distribution>`
@@ -159,29 +192,74 @@ Each model folder holds:
 
 # Running the neural network without a GPU
 
-Without Triton (`triton-use-triton` false), macondo runs the same model's
-`model.onnx` on the CPU with [ONNX Runtime](https://github.com/microsoft/onnxruntime).
-Slower than a GPU, but enough for `mleval` and the occasional game.
+Without Triton (`triton-use-triton` false), the engine (`macondo-zig`)
+runs the same model's `model.onnx` on the CPU with
+[ONNX Runtime](https://github.com/microsoft/onnxruntime). Slower than a
+GPU (a turn's 50 candidates take about a second on four cores), but
+enough for `mleval` and the occasional game.
 
-1. Download ONNX Runtime 1.29 for your platform from its
-   [releases page](https://github.com/microsoft/onnxruntime/releases/tag/v1.29.0)
-   (e.g. `onnxruntime-linux-x64-1.29.0.tgz`) and unpack it anywhere. On
-   macOS, `brew install onnxruntime` also works if it is 1.29.
+Nothing to set up on Linux (x86-64 and ARM), Apple Silicon Macs (macOS 14
+or later) and Windows: the first time a net runs, macondo downloads ONNX
+Runtime (Microsoft's release on PyPI, checked against a pinned SHA-256)
+into `data/onnxruntime/`, and the model as below. Elsewhere (an Intel Mac),
+or to use another copy:
+
+1. Get ONNX Runtime 1.16 or later: `pip install onnxruntime` (the library
+   is `onnxruntime/capi/libonnxruntime.*` in the package) or, on macOS,
+   `brew install onnxruntime`.
 2. Point macondo at the library, in the config or the environment:
-   `onnxruntime-lib: /path/to/onnxruntime-linux-x64-1.29.0/lib/libonnxruntime.so`
-   (`MACONDO_ONNXRUNTIME_LIB`). Optional: `onnx-threads` (`MACONDO_ONNX_THREADS`),
-   threads per evaluation; ONNX Runtime picks one per core by default.
-3. Pick the model as above (`triton-model-name`); macondo loads
-   `data/strategy/default/models/<name>/<version, default 1>/model.onnx`,
-   downloading it the first time (see [Getting the models](#getting-the-models)).
+   `onnxruntime-lib: /path/to/libonnxruntime.so`
+   (`MACONDO_ONNXRUNTIME_LIB`); without it the engine looks on the
+   system's library search path, which leaves out Homebrew's
+   `/opt/homebrew/lib`.
 
-This needs a cgo build (the default when building from source on the
-target machine).
+Optional: `onnx-threads` (`MACONDO_ONNX_THREADS`), threads per
+evaluation; ONNX Runtime picks one per core by default. The model is
+picked as above (`triton-model-name`); macondo makes
+`data/strategy/default/models/<name>/<version, default 1>/model.onnx`
+available, downloading it the first time (see
+[Getting the models](#getting-the-models)), and the engine loads it.
 
-### Attributions
+The engine needs a build linked against the system's C library to load
+ONNX Runtime: native builds on Linux are, the static Linux builds are not.
 
-Wolges-awsm is Copyright (C) 2020-2022 Andy Kurnia and released under the MIT license. It can be found at https://github.com/andy-k/wolges-awsm/. Macondo interfaces with it as a server.
+# Acknowledgments
 
-KLV and KWG are Andy Kurnia's leave and word graph formats. They are small and fast! See more info at https://github.com/andy-k/wolges
+> If I have seen further, it is by standing on the shoulders of giants.
+> — Isaac Newton
 
-Some of the code for the endgame solver was influenced by the MIT-licensed Chess solver Blunder. See code at https://github.com/algerbrex/blunder
+Macondo is built on the work of many people:
+
+- **Maven** — Brian Sheppard. The first truly great crossword game AI. Its
+  endgame algorithm may still have the best balance of speed and accuracy of
+  any.
+- **[Quackle](https://github.com/quackle/quackle)** — John O'Laughlin and
+  Jason Katz-Brown. They generously open-sourced their engine, and it spread
+  far and wide. Quackle introduced superleaves: a value for every possible
+  leave.
+- **[Wolges](https://github.com/andy-k/wolges)** — Andy Kurnia. His shadow
+  move generation and his KWG word graphs (and WordSmog's) were a step change
+  over our old GADDAG algorithms, and his leave values are the best we have.
+  Macondo's KWG and KLV files are his formats.
+- **Heuri** — Alejandro González Romero et al.
+  ([paper](https://upcommons.upc.edu/server/api/core/bitstreams/0b2684a7-a1da-4e17-a795-43da2f8e5f47/content)).
+  They created the word map algorithm, the basis of our word maps (WMP), the
+  fastest method we know for best-first move generation.
+- **Ortograf** — Gilles Blanchette and Francis Desjardins. Their exhaustive
+  endgame and pre-endgame solvers are astonishing. They showed that truly
+  fast endgames are possible with chess techniques such as NegaScout and
+  parallel minimax, and they worked these out without reading the papers.
+  Their endgame is likely still faster than ours.
+- **[MAGPIE](https://github.com/jvc56/MAGPIE)** — Josh Castellano and John
+  O'Laughlin. They heavily optimized many of Macondo's algorithms and invented
+  new ones of their own. Macondo's Zig core is built largely on MAGPIE's
+  optimizations.
+- **Morris Greenberg** — a statistics PhD candidate who drew on his deep
+  knowledge of Bayesian statistics to devise a better algorithm for range
+  finding (inference).
+- **David Shin** — whose ideas greatly improved our neural network.
+- **All of you, and the Woogles community** — for patiently testing every one
+  of our improvements.
+
+Some of the code for the endgame solver was influenced by the MIT-licensed
+chess engine Blunder: https://github.com/algerbrex/blunder
