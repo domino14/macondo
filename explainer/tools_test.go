@@ -9,15 +9,13 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/cgp"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/montecarlo"
 	"github.com/domino14/macondo/montecarlo/stats"
+	"github.com/domino14/macondo/turnplayer"
 	"github.com/matryer/is"
-
-	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
 // way builds one route to a follow-up play, as montecarlo/stats would export
@@ -96,13 +94,9 @@ func TestGetPlayMetadata(t *testing.T) {
 	g.SetBackupMode(game.InteractiveGameplayMode)
 	g.SetStateStackLength(1)
 
-	leavesFile := ""
-	conf := &bot.BotConfig{Config: *cfg, LeavesFile: leavesFile}
-
-	tp, err := bot.NewBotTurnPlayerFromGame(g.Game, conf, pb.BotRequest_HASTY_BOT)
-	is.NoErr(err)
+	tp := &turnplayer.BaseTurnPlayer{Game: g.Game}
 	an := NewAnalyzer()
-	an.SetGame(&tp.BaseTurnPlayer)
+	an.SetGame(tp)
 	an.SetLeaveValue(testLeaveValue(t, cfg, tp))
 
 	// Test exchange move with parentheses format (as reported in issue #425)
@@ -202,13 +196,9 @@ func newFollowupAnalyzer(t *testing.T) *Analyzer {
 	g.SetBackupMode(game.InteractiveGameplayMode)
 	g.SetStateStackLength(1)
 
-	leavesFile := ""
-	conf := &bot.BotConfig{Config: *cfg, LeavesFile: leavesFile}
-
-	tp, err := bot.NewBotTurnPlayerFromGame(g.Game, conf, pb.BotRequest_HASTY_BOT)
-	is.NoErr(err)
+	tp := &turnplayer.BaseTurnPlayer{Game: g.Game}
 	an := NewAnalyzer()
-	an.SetGame(&tp.BaseTurnPlayer)
+	an.SetGame(tp)
 	an.SetLeaveValue(testLeaveValue(t, cfg, tp))
 	return an
 }
