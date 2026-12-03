@@ -5,7 +5,7 @@ The narrative and the numbers' provenance are in `experiments.md`; this is
 the map. Every match is 100,000 game pairs vs HastyBot, NWL23 unless noted,
 FastMlBot ranking HastyBot's top 50 plays by the net; "± " is the 95%
 interval half-width of the per-pair win share (1.96 standard errors; the
-SE of a 100k-pair match is 0.09, of the difference of two matches 0.13). Spread is FastMlBot's average final spread per game. Matches before 11/7 had static endgames on both sides; see "Endgames" below.
+SE of a 100k-pair match is 0.09, of the difference of two matches 0.13). Spread is FastMlBot's average final spread per game. Matches before 11/7 had static endgames on both sides; see "Endgames" below. Every match before 12/2 ran with two autoplay input bugs; see "Autoplay input fixes" below.
 
 ## Data sets (turn logs in `~/data`, gzipped)
 
@@ -130,8 +130,37 @@ score, bingos, turns and first-player win rate are unchanged.
 
 With the 12 x 256 net, searched-endgame games give a net level with the
 shipped static-data nets when both sides search (nwl23qel12, nwl23qe54,
-csw24qe54 above), and ~0.2 worse when neither does. Nothing here beats the
-shipped nets.
+csw24qe54 above), and ~0.2 worse when neither does. Nothing here beat the
+shipped nets under the autoplay bugs; with them fixed, nwl23qe54 does when
+both sides search (see "Autoplay input fixes").
+
+## Autoplay input fixes
+
+Every ML-vs-HastyBot match above ran on Go's autoplay with two bugs, fixed
+12/2 (training data was not affected):
+
+- The net's turns-since-the-opponent's-bingo feature was wrong on ~51% of
+  turns: autoplay told the bots a move the move generator went on to reuse
+  (1ee3ec77).
+- Ranking moves for the net shuffled a paired game's fixed-order bag, so
+  the two games of a pair drew different tiles (a93fb8e5): the pairs were
+  only partly paired, which widens the spread of the results but doesn't
+  bias them.
+
+The nets' standings against each other were measured under the same bugs;
+only the level moves. Matches since then run in the Zig engine:
+
+| match | endgames | pairs | paired win rate | spread | notes |
+|---|---|---|---|---|---|
+| nwl23l12 vs HastyBot | static, both sides | 100k | 58.61 ± 0.18 | | 58.42 under the bugs |
+| nwl23qe54 vs HastyBot | quick 2-ply (margin 60), both sides | 150k | **58.46 ± 0.14** | +10.0 | seed 20261203 |
+| nwl23l12 vs HastyBot | quick 2-ply (margin 60), both sides | 150k | 58.15 ± 0.14 | +10.1 | the same seed: the same 150k deals |
+
+Pair by pair over the shared deals, nwl23qe54 is ahead of nwl23l12 by
+**+0.32 ± 0.16** (3.9 SE); 67% of deals give both nets the same pair
+result. With correct inputs, the searched-endgame net beats the shipped one
+when both sides search, where under the bugs it was level (nwl23qe54 58.47
+vs nwl23l12 58.43 above).
 
 ## Pre-endgame
 
