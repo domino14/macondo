@@ -23,7 +23,11 @@ type Layout struct {
 }
 
 // The program's files in a release, besides the data.
-var programDirs = []string{"scripts", "explainer"}
+var programDirs = []string{"scripts"}
+
+// Folders older releases installed beside the program that are no longer
+// shipped: removed on installing.
+var retiredDirs = []string{"explainer"}
 
 // Exe is a program's file name on this system.
 func Exe(name string) string {

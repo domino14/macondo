@@ -80,7 +80,6 @@ func release(v string) map[string]string {
 		Exe("macondo"):                     "shell " + v,
 		Exe("macondo-zig"):                 "engine " + v,
 		"scripts/lua/script.lua":           "lua " + v,
-		"explainer/prompt.md":              "prompt " + v,
 		"data/letterdistributions/english": "english " + v,
 	}
 }
@@ -137,8 +136,13 @@ func TestInstall(t *testing.T) {
 	if err := Install(v2, l, false, &out); !errors.Is(err, ErrInstalled) {
 		t.Fatalf("installing over an installation: %v", err)
 	}
+	// An older release's explainer/, no longer shipped, goes.
+	writeFiles(t, l.App, map[string]string{"explainer/prompt.md": "old"})
 	if err := Install(v2, l, true, &out); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(l.App, "explainer")); err == nil {
+		t.Error("the retired explainer/ was kept")
 	}
 	if got := readFile(t, filepath.Join(l.App, Exe("macondo-zig"))); got != "engine 2" {
 		t.Errorf("engine %q after the update", got)

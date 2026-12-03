@@ -4,7 +4,8 @@ import os
 
 from invoke import task
 
-EXTRAS = "./data ./scripts/lua ./explainer"
+# The explainer's prompts are compiled into the shell.
+EXTRAS = "./data ./scripts/lua"
 
 
 def _go_build(c, out, pkg, gitflags, goos, goarch):
@@ -54,7 +55,7 @@ def build(c, target):
         _go_build(c, "macondo.exe", "./cmd/shell", gitflags, "windows", "amd64")
         _zig_build(c, "macondo-zig.exe", "x86_64-windows", "x86_64_v2")
         # No zip on Windows runners; 7-Zip is preinstalled.
-        c.run(f"7z a -tzip macondo-{tag}-win64.zip macondo.exe macondo-zig.exe data scripts\\lua explainer")
+        c.run(f"7z a -tzip macondo-{tag}-win64.zip macondo.exe macondo-zig.exe data scripts\\lua")
         for f in ("macondo.exe", "macondo-zig.exe"):
             os.remove(f)
     else:

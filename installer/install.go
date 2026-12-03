@@ -14,8 +14,8 @@ import (
 // install with replace.
 var ErrInstalled = errors.New("macondo is already installed")
 
-// Install copies a release, unpacked in src (the binaries, scripts/,
-// explainer/ and data/), into the layout: the program into l.App, the
+// Install copies a release, unpacked in src (the binaries, scripts/ and
+// data/), into the layout: the program into l.App, the
 // shipped data files into l.Data (the downloads and the user's own files
 // there are left alone), and on Linux a link to the shell in ~/.local/bin.
 // Without replace an existing installation is an error (ErrInstalled).
@@ -43,6 +43,9 @@ func Install(src string, l Layout, replace bool, out io.Writer) error {
 		if err := syncDir(filepath.Join(src, d), filepath.Join(l.App, d)); err != nil {
 			return fmt.Errorf("installing %s: %w", d, err)
 		}
+	}
+	for _, d := range retiredDirs {
+		os.RemoveAll(filepath.Join(l.App, d))
 	}
 	fmt.Fprintf(out, "Installed the program in %s\n", l.App)
 	if err := syncDir(filepath.Join(src, "data"), l.Data); err != nil {
