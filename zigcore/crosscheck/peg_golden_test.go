@@ -17,6 +17,7 @@ import (
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/preendgame"
+	"github.com/domino14/macondo/siuengine"
 )
 
 var pegGoldens = flag.String("crosscheck.peggoldens", "",
@@ -117,11 +118,14 @@ func solvePEGCase(t *testing.T, cfg *config.Config, pc pegCase) string {
 	s.SetNestedDepthLimit(pc.nested)
 	s.SetSkipTiebreaker(!pc.tiebreak)
 	s.SetEarlyCutoffOptim(pc.cutoff)
+	// The moves the case solves, in SIU's notation for the file.
+	var onlySIU []string
 	if len(pc.only) > 0 {
 		var only []*move.Move
 		for _, m := range staticPlayer(t, cfg, g).GenerateMoves(1 << 30) {
 			if slices.Contains(pc.only, ucgiMove(m, alph)) {
 				only = append(only, m)
+				onlySIU = append(onlySIU, siuengine.MoveToSIU(m, g.Board(), alph))
 			}
 		}
 		if len(only) != len(pc.only) {
@@ -157,7 +161,7 @@ func solvePEGCase(t *testing.T, cfg *config.Config, pc pegCase) string {
 	fmt.Fprintf(&b, "options plies %d id %d maxtilesleft %d nested %d tiebreak %d cutoff %d\n",
 		pc.plies, b2i(pc.id), pc.maxTilesLeft, pc.nested, b2i(pc.tiebreak), b2i(pc.cutoff))
 	if len(pc.only) > 0 {
-		fmt.Fprintf(&b, "only %s\n", strings.Join(pc.only, " "))
+		fmt.Fprintf(&b, "only %s\n", strings.Join(onlySIU, " "))
 	}
 	if pc.oppRack != "" {
 		fmt.Fprintf(&b, "opprack %s\n", pc.oppRack)
@@ -166,7 +170,7 @@ func solvePEGCase(t *testing.T, cfg *config.Config, pc pegCase) string {
 		fmt.Fprintf(&b, "eventuality %s\n", pc.eventuality)
 	}
 	for _, p := range plays {
-		mv := ucgiMove(p.Play, alph)
+		mv := siuengine.MoveToSIU(p.Play, g.Board(), alph)
 		if p.Ignore {
 			fmt.Fprintf(&b, "play %s cut\n", mv)
 			continue
@@ -182,7 +186,7 @@ func solvePEGCase(t *testing.T, cfg *config.Config, pc pegCase) string {
 			fmt.Fprintf(&b, "outcome %s %s %d\n", tilemapping.MachineWord(drawn).UserVisible(alph), o.OutcomeResult(), o.Count())
 		}
 	}
-	fmt.Fprintf(&b, "best %s\n", ucgiMove(plays[0].Play, alph))
+	fmt.Fprintf(&b, "best %s\n", siuengine.MoveToSIU(plays[0].Play, g.Board(), alph))
 	return b.String()
 }
 

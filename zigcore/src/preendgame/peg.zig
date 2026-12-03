@@ -1746,7 +1746,7 @@ fn checkGoldenOn(text: []const u8, sample_in: ?usize, threads: usize) !void {
         var i: usize = 0;
         while (i < golden.items.len) : (i += k) {
             var w: std.Io.Writer = .fixed(try gpa.alloc(u8, 64));
-            try golden.items[i].move.format(p.dist, &w);
+            try golden.items[i].move.formatOn(&p.board, p.dist, &w);
             try only_texts.append(gpa, w.buffered());
         }
     }
@@ -1777,7 +1777,7 @@ fn checkGoldenOn(text: []const u8, sample_in: ?usize, threads: usize) !void {
         };
         if (g.cut or r.cut) continue;
         var w: std.Io.Writer = .fixed(&buf);
-        try r.move.format(p.dist, &w);
+        try r.move.formatOn(&p.board, p.dist, &w);
         const name = w.buffered();
         if (g.points2 != r.points2) {
             std.debug.print("{s}: points {d} in Go, {d} in Zig\n", .{ name, @as(f64, @floatFromInt(g.points2)) / 2, @as(f64, @floatFromInt(r.points2)) / 2 });

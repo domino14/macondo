@@ -126,7 +126,7 @@ func writeMLVectorGame(t *testing.T, b *strings.Builder, cfg *config.Config, lex
 			for _, v := range scalars[i*lay.NumScalars : (i+1)*lay.NumScalars] {
 				fmt.Fprintf(&want, " %08x", math.Float32bits(v))
 			}
-			fmt.Fprintf(b, "mlvec %d %s %s\n", oppBingo, siuengine.MoveToSIU(m, alph), hashLines([]string{want.String()}))
+			fmt.Fprintf(b, "mlvec %d %s %s\n", oppBingo, siuengine.MoveToSIU(m, g.Board(), alph), hashLines([]string{want.String()}))
 			n++
 		}
 		pick := sample[0]

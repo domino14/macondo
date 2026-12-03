@@ -17,7 +17,7 @@ outcome B loss 1
 outcome N loss 1
 outcome I win 1
 outcome ? win 1
-play I2.E.. points 2
+play I2.E(AU) points 2
 outcome A loss 1
 outcome E loss 2
 outcome I loss 1
@@ -145,7 +145,7 @@ outcome N loss 1
 outcome A loss 1
 outcome B loss 1
 outcome ? win 1
-play I1.ET.. points 1
+play I1.ET(AU) points 1
 outcome E loss 2
 outcome U loss 1
 outcome B loss 1
@@ -433,7 +433,7 @@ outcome B loss 1
 outcome N loss 1
 outcome I loss 1
 outcome ? draw 1
-play 13H......S points 0
+play 13H.(BETEL)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -441,7 +441,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play K10......S points 0
+play K10.(MiXER)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -449,7 +449,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 14K.....S points 0
+play 14K.(RYAL)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -457,7 +457,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play M13.S.I points 0
+play M13.S(A)I points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -465,7 +465,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 8M.S.. points 0
+play 8M.S(ET) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -473,7 +473,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play M13.S.R points 0
+play M13.S(A)R points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -481,7 +481,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 9G....A points 0
+play 9G.(DUR)A points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -497,7 +497,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play K10......A points 0
+play K10.(MiXER)A points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -529,7 +529,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play O4......S points 0
+play O4.(HUART)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -537,7 +537,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 12D..A. points 0
+play 12D.(P)A(P) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -545,7 +545,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 3I..N. points 0
+play 3I.(A)N(E) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -553,7 +553,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 4F.EN...... points 0
+play 4F.EN(QUETEE) points 0
 outcome E loss 2
 outcome A loss 1
 outcome I loss 1
@@ -561,7 +561,7 @@ outcome U loss 1
 outcome ? loss 1
 outcome N loss 1
 outcome B loss 1
-play 10I..I. points 0
+play 10I.(N)I(M) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -577,7 +577,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 2N..N points 0
+play 2N.(O)N points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -585,7 +585,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N6....N points 0
+play N6.(RIE)N points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -593,7 +593,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N5.I...N points 0
+play N5.I(RIE)N points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -617,7 +617,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 4F.RE...... points 0
+play 4F.RE(QUETEE) points 0
 outcome U loss 1
 outcome E loss 2
 outcome I loss 1
@@ -625,7 +625,7 @@ outcome N loss 1
 outcome ? loss 1
 outcome A loss 1
 outcome B loss 1
-play H4..I points 0
+play H4.(Q)I points 0
 outcome ? loss 1
 outcome A loss 1
 outcome E loss 2
@@ -657,7 +657,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 3I..R. points 0
+play 3I.(A)R(E) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -665,7 +665,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 14G.R.. points 0
+play 14G.R(AS) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -673,7 +673,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play M14..N points 0
+play M14.(A)N points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -681,7 +681,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 4F.TI...... points 0
+play 4F.TI(QUETEE) points 0
 outcome A loss 1
 outcome E loss 2
 outcome I loss 1
@@ -705,7 +705,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play J6..A.E points 0
+play J6.(C)A(K)E points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -713,7 +713,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 3I..S. points 0
+play 3I.(A)S(E) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -721,7 +721,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 14G.S.. points 0
+play 14G.S(AS) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -769,7 +769,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N6....NT points 0
+play N6.(RIE)NT points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -777,7 +777,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 2N..S points 0
+play 2N.(O)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -785,7 +785,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N6....S points 0
+play N6.(RIE)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -881,7 +881,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play I2.T.. points 0
+play I2.T(AU) points 0
 outcome A loss 1
 outcome I loss 1
 outcome N loss 1
@@ -937,7 +937,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play M14..S points 0
+play M14.(A)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -953,7 +953,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N5.I...NS points 0
+play N5.I(RIE)NS points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -961,7 +961,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N6....NS points 0
+play N6.(RIE)NS points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -1001,7 +1001,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 10D.RE. points 0
+play 10D.RE(G) points 0
 outcome E loss 2
 outcome A loss 1
 outcome ? loss 1
@@ -1025,7 +1025,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 14G.A.. points 0
+play 14G.A(AS) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -1097,7 +1097,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N13.I. points 0
+play N13.I(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -1105,7 +1105,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play M14..I points 0
+play M14.(A)I points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -1113,7 +1113,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N14..I points 0
+play N14.(L)I points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -1121,7 +1121,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 10D.TA. points 0
+play 10D.TA(G) points 0
 outcome E loss 2
 outcome U loss 1
 outcome B loss 1
@@ -1305,7 +1305,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play M14..A points 0
+play M14.(A)A points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -1313,7 +1313,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N14..A points 0
+play N14.(L)A points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -1385,7 +1385,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 4E.ETI...... points 0
+play 4E.ETI(QUETEE) points 0
 outcome E loss 2
 outcome I loss 1
 outcome U loss 1
@@ -1433,7 +1433,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N14..E points 0
+play N14.(L)E points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -1609,7 +1609,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 10D.RA.E points 0
+play 10D.RA(G)E points 0
 outcome E loss 2
 outcome A loss 1
 outcome ? loss 1
@@ -1689,7 +1689,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 10D.NA.E points 0
+play 10D.NA(G)E points 0
 outcome E loss 2
 outcome A loss 1
 outcome ? loss 1
@@ -1745,7 +1745,7 @@ outcome N loss 1
 outcome I loss 1
 outcome ? loss 1
 outcome B loss 1
-play N12.SI. points 0
+play N12.SI(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -1753,7 +1753,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N13.I.S points 0
+play N13.I(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -1873,7 +1873,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 10E.A.E points 0
+play 10E.A(G)E points 0
 outcome E loss 2
 outcome U loss 1
 outcome I loss 1
@@ -1953,7 +1953,7 @@ outcome U loss 1
 outcome N loss 1
 outcome B loss 1
 outcome ? loss 1
-play N12.SA. points 0
+play N12.SA(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -1993,7 +1993,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N12.TE. points 0
+play N12.TE(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2049,7 +2049,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play I1.SE.. points 0
+play I1.SE(AU) points 0
 outcome ? loss 1
 outcome A loss 1
 outcome E loss 2
@@ -2081,7 +2081,7 @@ outcome I loss 1
 outcome E loss 2
 outcome N loss 1
 outcome B loss 1
-play 10C.ARE. points 0
+play 10C.ARE(G) points 0
 outcome E loss 2
 outcome A loss 1
 outcome ? loss 1
@@ -2121,7 +2121,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 10B.TRIA.E points 0
+play 10B.TRIA(G)E points 0
 outcome E loss 2
 outcome A loss 1
 outcome ? loss 1
@@ -2129,7 +2129,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 10B.TIRA.E points 0
+play 10B.TIRA(G)E points 0
 outcome A loss 1
 outcome I loss 1
 outcome U loss 1
@@ -2161,7 +2161,7 @@ outcome ? loss 1
 outcome I loss 1
 outcome N loss 1
 outcome B loss 1
-play N12.SE. points 0
+play N12.SE(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2185,7 +2185,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 10D.SE.A points 0
+play 10D.SE(G)A points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2193,7 +2193,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 10D.SA.E points 0
+play 10D.SA(G)E points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2201,7 +2201,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N11.ANI. points 0
+play N11.ANI(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2369,7 +2369,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N12.AI. points 0
+play N12.AI(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2377,7 +2377,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N11.RIE. points 0
+play N11.RIE(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2385,7 +2385,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play 10C.STA.E points 0
+play 10C.STA(G)E points 0
 outcome A loss 1
 outcome E loss 2
 outcome N loss 1
@@ -2401,7 +2401,7 @@ outcome I loss 1
 outcome U loss 1
 outcome E loss 2
 outcome B loss 1
-play N13.I.E points 0
+play N13.I(L)E points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2409,7 +2409,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N10.NATE. points 0
+play N10.NATE(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2417,7 +2417,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N11.RIA. points 0
+play N11.RIA(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2425,7 +2425,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N11.RAI. points 0
+play N11.RAI(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2457,7 +2457,7 @@ outcome I loss 1
 outcome U loss 1
 outcome N loss 1
 outcome B loss 1
-play N12.SI.T points 0
+play N12.SI(L)T points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2465,7 +2465,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N10.TRAI. points 0
+play N10.TRAI(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2473,7 +2473,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N10.TRIA. points 0
+play N10.TRIA(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2481,7 +2481,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N10.RITA. points 0
+play N10.RITA(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2489,7 +2489,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N10.RATE. points 0
+play N10.RATE(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2497,7 +2497,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N10.ARTE. points 0
+play N10.ARTE(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2513,7 +2513,7 @@ outcome N loss 1
 outcome U loss 1
 outcome B loss 1
 outcome ? loss 1
-play N10.RENA. points 0
+play N10.RENA(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2521,7 +2521,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N12.SI.A points 0
+play N12.SI(L)A points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2529,7 +2529,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N11.SIA. points 0
+play N11.SIA(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2537,7 +2537,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N12.AI.S points 0
+play N12.AI(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2545,7 +2545,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N12.SA.I points 0
+play N12.SA(L)I points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2569,7 +2569,7 @@ outcome A loss 1
 outcome B loss 1
 outcome ? loss 1
 outcome N loss 1
-play N12.RA.E points 0
+play N12.RA(L)E points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2577,7 +2577,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N11.REA. points 0
+play N11.REA(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2601,7 +2601,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N11.ANE. points 0
+play N11.ANE(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2617,7 +2617,7 @@ outcome ? loss 1
 outcome A loss 1
 outcome N loss 1
 outcome B loss 1
-play N12.TE.S points 0
+play N12.TE(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2625,7 +2625,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N11.ANI.S points 0
+play N11.ANI(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2633,7 +2633,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N12.SI.E points 0
+play N12.SI(L)E points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2673,7 +2673,7 @@ outcome U loss 1
 outcome ? loss 1
 outcome N loss 1
 outcome B loss 1
-play N11.ETA. points 0
+play N11.ETA(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2681,7 +2681,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N12.TA.E points 0
+play N12.TA(L)E points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2689,7 +2689,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N11.TAE. points 0
+play N11.TAE(L) points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2705,7 +2705,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N13.A.E points 0
+play N13.A(L)E points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2745,7 +2745,7 @@ outcome I loss 1
 outcome U loss 1
 outcome N loss 1
 outcome B loss 1
-play N11.RIE.S points 0
+play N11.RIE(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2785,7 +2785,7 @@ outcome U loss 1
 outcome E loss 2
 outcome N loss 1
 outcome B loss 1
-play N11.RIA.S points 0
+play N11.RIA(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2793,7 +2793,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N11.RAI.S points 0
+play N11.RAI(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2865,7 +2865,7 @@ outcome U loss 1
 outcome B loss 1
 outcome N loss 1
 outcome ? loss 1
-play N10.RITA.E points 0
+play N10.RITA(L)E points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2905,7 +2905,7 @@ outcome A loss 1
 outcome B loss 1
 outcome ? loss 1
 outcome N loss 1
-play N10.NATE.S points 0
+play N10.NATE(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2929,7 +2929,7 @@ outcome U loss 1
 outcome B loss 1
 outcome N loss 1
 outcome ? loss 1
-play N10.TRIA.S points 0
+play N10.TRIA(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2937,7 +2937,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N10.TRAI.S points 0
+play N10.TRAI(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2945,7 +2945,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N10.RITA.S points 0
+play N10.RITA(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2953,7 +2953,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N11.ANE.S points 0
+play N11.ANE(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2961,7 +2961,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N12.SA.E points 0
+play N12.SA(L)E points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -2977,7 +2977,7 @@ outcome I loss 1
 outcome N loss 1
 outcome ? loss 1
 outcome B loss 1
-play N11.REA.S points 0
+play N11.REA(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -3001,7 +3001,7 @@ outcome N loss 1
 outcome A loss 1
 outcome ? loss 1
 outcome B loss 1
-play N10.RATE.S points 0
+play N10.RATE(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -3009,7 +3009,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N10.ARTE.S points 0
+play N10.ARTE(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -3017,7 +3017,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N10.ENSI.A points 0
+play N10.ENSI(L)A points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -3073,7 +3073,7 @@ outcome N loss 1
 outcome U loss 1
 outcome ? loss 1
 outcome B loss 1
-play N11.ETA.S points 0
+play N11.ETA(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -3081,7 +3081,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N11.TES.A points 0
+play N11.TES(L)A points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -3089,7 +3089,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N11.TAE.S points 0
+play N11.TAE(L)S points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -3097,7 +3097,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N10.RESA.I points 0
+play N10.RESA(L)I points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -3105,7 +3105,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N12.AI.E points 0
+play N12.AI(L)E points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1
@@ -3113,7 +3113,7 @@ outcome I loss 1
 outcome N loss 1
 outcome U loss 1
 outcome B loss 1
-play N11.ASI.E points 0
+play N11.ASI(L)E points 0
 outcome E loss 2
 outcome ? loss 1
 outcome A loss 1

@@ -179,7 +179,7 @@ func writePositionGolden(t *testing.T, b *strings.Builder, cfg *config.Config, c
 	plays := p.GenerateMoves(1 << 30)
 	var lines []string
 	for _, m := range plays {
-		lines = append(lines, fmt.Sprintf("%s %d %016x", siuengine.MoveToSIU(m, alph), m.Score(), math.Float64bits(m.Equity())))
+		lines = append(lines, fmt.Sprintf("%s %d %016x", siuengine.MoveToSIU(m, g.Board(), alph), m.Score(), math.Float64bits(m.Equity())))
 	}
 	sort.Strings(lines)
 	fmt.Fprintf(b, "moves %d %s\n", len(lines), hashLines(lines))
@@ -194,7 +194,7 @@ func writePositionGolden(t *testing.T, b *strings.Builder, cfg *config.Config, c
 		var lines []string
 		for _, m := range gen.GenAll(g.RackFor(g.PlayerOnTurn()), false) {
 			if m.Action() == move.MoveTypePlay {
-				lines = append(lines, fmt.Sprintf("%s %d", siuengine.MoveToSIU(m, alph), m.Score()))
+				lines = append(lines, fmt.Sprintf("%s %d", siuengine.MoveToSIU(m, g.Board(), alph), m.Score()))
 			}
 		}
 		fmt.Fprintf(b, "raw %d %s\n", len(lines), hashLines(lines))
@@ -204,10 +204,10 @@ func writePositionGolden(t *testing.T, b *strings.Builder, cfg *config.Config, c
 	// empty-rack position differently: the tied moves are the list's
 	// moves of the best move's own equity, and the best move itself.
 	m := turnplayer.GenBestStaticTurn(g, staticPlayer(t, cfg, g), g.PlayerOnTurn())
-	tied := []string{siuengine.MoveToSIU(m, alph)}
+	tied := []string{siuengine.MoveToSIU(m, g.Board(), alph)}
 	for _, pm := range plays {
-		if pm.Equity() == m.Equity() && !slices.Contains(tied, siuengine.MoveToSIU(pm, alph)) {
-			tied = append(tied, siuengine.MoveToSIU(pm, alph))
+		if pm.Equity() == m.Equity() && !slices.Contains(tied, siuengine.MoveToSIU(pm, g.Board(), alph)) {
+			tied = append(tied, siuengine.MoveToSIU(pm, g.Board(), alph))
 		}
 	}
 	sort.Strings(tied)

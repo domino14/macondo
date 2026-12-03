@@ -107,5 +107,5 @@ func multiPVGolden(t *testing.T, cfg *config.Config, cgpStr string, plies int) (
 	for _, v := range s.Variations() {
 		values = append(values, fmt.Sprint(v.Score()))
 	}
-	return fmt.Sprintf("top %d %s %s", plies, siuengine.MoveToSIU(also, g.Alphabet()), strings.Join(values, ",")), true
+	return fmt.Sprintf("top %d %s %s", plies, siuengine.MoveToSIU(also, g.Board(), g.Alphabet()), strings.Join(values, ",")), true
 }

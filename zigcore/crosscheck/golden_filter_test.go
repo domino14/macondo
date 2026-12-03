@@ -92,7 +92,7 @@ func TestWriteFilterGoldens(t *testing.T) {
 						if c > 0 {
 							// To 1e-9: the engine's long-word chances may
 							// differ from Go's in the last bit (another log).
-							lines = append(lines, fmt.Sprintf("%s %d", siuengine.MoveToSIU(m, alph), int64(math.Round(c*1e9))))
+							lines = append(lines, fmt.Sprintf("%s %d", siuengine.MoveToSIU(m, g.Board(), alph), int64(math.Round(c*1e9))))
 						}
 					}
 					sort.Strings(lines)

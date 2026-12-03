@@ -88,41 +88,6 @@ const Lines = struct {
     }
 };
 
-/// A move in the goldens' notation: SIU's, but each tile played through
-/// written as a dot (`8G.S(CAT)TER` is `8G.S...TER`, a bracketed tile one
-/// dot), as Macondo's Go engine wrote it. The engine reads both.
-fn dotted(buf: []u8, mv: []const u8) ![]const u8 {
-    var w: Writer = .fixed(buf);
-    var depth: usize = 0;
-    var bracket = false;
-    for (mv) |c| {
-        switch (c) {
-            '(' => depth += 1,
-            ')' => depth -= 1,
-            else => if (depth == 0) {
-                try w.writeByte(c);
-            } else if (c == '[') {
-                bracket = true;
-            } else if (c == ']') {
-                bracket = false;
-                try w.writeByte('.');
-            } else if (!bracket and (c & 0xc0) != 0x80) {
-                // One dot a letter: a UTF-8 letter's continuation bytes
-                // add none.
-                try w.writeByte('.');
-            },
-        }
-    }
-    return w.buffered();
-}
-
-test dotted {
-    var buf: [64]u8 = undefined;
-    try testing.expectEqualStrings("8G.S...TER", try dotted(&buf, "8G.S(CAT)TER"));
-    try testing.expectEqualStrings("H1...A..", try dotted(&buf, "H1.([CH]A)A(Ñ[LL])"));
-    try testing.expectEqualStrings("ex.AB", try dotted(&buf, "ex.AB"));
-}
-
 fn field(fields: *std.mem.TokenIterator(u8, .scalar)) ![]const u8 {
     return fields.next() orelse error.BadGolden;
 }
@@ -171,8 +136,7 @@ fn checkPositions(file: []const u8) !void {
                 var m = std.mem.tokenizeScalar(u8, l, ' ');
                 const first = try field(&m);
                 if (std.mem.eql(u8, first, "genok")) break;
-                var mv_buf: [128]u8 = undefined;
-                const mv = try dotted(&mv_buf, try field(&m));
+                const mv = try field(&m);
                 _ = try field(&m);
                 const score = try field(&m);
                 _ = try field(&m);
@@ -194,8 +158,7 @@ fn checkPositions(file: []const u8) !void {
             while (nextLine(&it)) |l| {
                 var m = std.mem.tokenizeScalar(u8, l, ' ');
                 if (std.mem.eql(u8, try field(&m), "genok")) break;
-                var mv_buf: [128]u8 = undefined;
-                const mv = try dotted(&mv_buf, try field(&m));
+                const mv = try field(&m);
                 _ = try field(&m);
                 try got.add("{s} {s}", .{ mv, try field(&m) });
             }
@@ -213,8 +176,7 @@ fn checkPositions(file: []const u8) !void {
             // info gen move <m> score <s> eq <e> leave <l>
             var m = std.mem.tokenizeScalar(u8, info, ' ');
             for (0..3) |_| _ = try field(&m);
-            var mv_buf: [128]u8 = undefined;
-            const mv = try dotted(&mv_buf, try field(&m));
+            const mv = try field(&m);
             _ = try field(&m);
             const score = try field(&m);
             _ = try field(&m);
@@ -418,8 +380,7 @@ fn checkFilters(file: []const u8) !void {
                 if (!std.mem.startsWith(u8, l, "info filter move ")) continue;
                 var m = std.mem.tokenizeScalar(u8, l, ' ');
                 for (0..3) |_| _ = try field(&m);
-                var mv_buf: [128]u8 = undefined;
-                const mv = try dotted(&mv_buf, try field(&m));
+                const mv = try field(&m);
                 for (0..3) |_| _ = try field(&m);
                 const c = try std.fmt.parseFloat(f64, try field(&m));
                 // To 1e-9, as the golden has them.

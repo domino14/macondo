@@ -105,7 +105,7 @@ outcome Y loss 1
 outcome E win 1
 outcome U loss 1
 outcome C draw 1
-play 14F.ST.Y points 2
+play 14F.ST(E)Y points 2
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -113,7 +113,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C win 1
 outcome U loss 1
-play 14F.ST.NO points 2
+play 14F.ST(E)NO points 2
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -121,7 +121,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C win 1
-play J10....NY points 2
+play J10.(BEN)NY points 2
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -129,7 +129,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C win 1
-play 13A...EN points 2
+play 13A.(WE)EN points 2
 outcome A loss 2
 outcome C loss 1
 outcome E loss 1
@@ -153,7 +153,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U win 1
 outcome C win 1
-play 2K.X. points 2
+play 2K.X(U) points 2
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -161,7 +161,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C win 1
 outcome U loss 1
-play 14F.SE. points 2
+play 14F.SE(E) points 2
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -217,7 +217,7 @@ outcome Y loss 1
 outcome E win 1
 outcome U loss 1
 outcome C win 1
-play 14G.Y. points 2
+play 14G.Y(E) points 2
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -257,7 +257,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play J10....NE points 2
+play J10.(BEN)NE points 2
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -281,7 +281,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play M9.E.O points 2
+play M9.E(G)O points 2
 outcome A win 2
 outcome I loss 1
 outcome S loss 1
@@ -289,7 +289,7 @@ outcome Y loss 1
 outcome C loss 1
 outcome E loss 1
 outcome U loss 1
-play 6F...T points 1.5
+play 6F.(PO)T points 1.5
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -329,7 +329,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C win 1
-play 6J.Y.. points 1
+play 6J.Y(IN) points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -361,7 +361,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C win 1
 outcome U loss 1
-play 14A...ONES points 1
+play 14A.(AT)ONES points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -377,7 +377,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C win 1
 outcome U loss 1
-play 14F.SE.N points 1
+play 14F.SE(E)N points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -385,7 +385,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C win 1
 outcome U loss 1
-play K12..XY points 1
+play K12.(O)XY points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -393,7 +393,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C win 1
-play 6I.TY.. points 1
+play 6I.TY(IN) points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -401,7 +401,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C win 1
 outcome U loss 1
-play F6.........S points 1
+play F6.(PEpTIZER)S points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -433,7 +433,7 @@ outcome Y loss 1
 outcome U loss 1
 outcome E loss 1
 outcome C win 1
-play 13A...E points 1
+play 13A.(WE)E points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -457,7 +457,7 @@ outcome Y loss 1
 outcome E win 1
 outcome U loss 1
 outcome C loss 1
-play D11...Y points 1
+play D11.(MA)Y points 1
 outcome A loss 2
 outcome C loss 1
 outcome E loss 1
@@ -481,7 +481,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..ETOX points 1
+play 15H.(D)ETOX points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -497,7 +497,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play I7.T.Y points 1
+play I7.T(R)Y points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -505,7 +505,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C win 1
 outcome U loss 1
-play 6F...NY points 1
+play 6F.(PO)NY points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -513,7 +513,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C win 1
-play I6.TO.Y points 1
+play I6.TO(R)Y points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -521,7 +521,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U win 1
-play I6.TY.O points 1
+play I6.TY(R)O points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -537,7 +537,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play H3...Y points 1
+play H3.(AN)Y points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -569,7 +569,7 @@ outcome Y loss 1
 outcome C loss 1
 outcome E win 1
 outcome U loss 1
-play 14G.S.XY points 1
+play 14G.S(E)XY points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -577,7 +577,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C win 1
-play K12..Y points 1
+play K12.(O)Y points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -593,7 +593,7 @@ outcome Y loss 1
 outcome U loss 1
 outcome C loss 1
 outcome E win 1
-play B1.SYN. points 1
+play B1.SYN(C) points 1
 outcome A loss 2
 outcome E loss 1
 outcome I loss 1
@@ -609,7 +609,7 @@ outcome Y loss 1
 outcome S loss 1
 outcome E loss 1
 outcome U win 1
-play 14G.Y.N points 1
+play 14G.Y(E)N points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -625,7 +625,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 6J.T.. points 1
+play 6J.T(IN) points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -633,7 +633,7 @@ outcome Y loss 1
 outcome C win 1
 outcome U loss 1
 outcome E loss 1
-play K12..X points 1
+play K12.(O)X points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -657,7 +657,7 @@ outcome Y loss 1
 outcome E win 1
 outcome U loss 1
 outcome C loss 1
-play M2.N.E points 1
+play M2.N(E)E points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -673,7 +673,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 6J.Y..S points 1
+play 6J.Y(IN)S points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -697,7 +697,7 @@ outcome S win 1
 outcome Y loss 1
 outcome C loss 1
 outcome U loss 1
-play 7A..N. points 1
+play 7A.(E)N(D) points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -761,7 +761,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome U loss 1
 outcome C win 1
-play 5K...YS points 1
+play 5K.(JO)YS points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -785,7 +785,7 @@ outcome Y loss 1
 outcome U loss 1
 outcome E loss 1
 outcome C loss 1
-play L12..EX points 1
+play L12.(H)EX points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -809,7 +809,7 @@ outcome S win 1
 outcome Y loss 1
 outcome U loss 1
 outcome C loss 1
-play 14G.N.XT points 1
+play 14G.N(E)XT points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -833,7 +833,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C win 1
 outcome U loss 1
-play 5K...TS points 1
+play 5K.(JO)TS points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -841,7 +841,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..ON points 1
+play L12.(H)ON points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -857,7 +857,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..OT points 1
+play L12.(H)OT points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -865,7 +865,7 @@ outcome U win 1
 outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
-play 10J.....S points 1
+play 10J.(BRIG)S points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -873,7 +873,7 @@ outcome Y loss 1
 outcome C win 1
 outcome E loss 1
 outcome U loss 1
-play H7.S.Y points 1
+play H7.S(T)Y points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -921,7 +921,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15F.XE. points 1
+play 15F.XE(D) points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -937,7 +937,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C win 1
 outcome U loss 1
-play 6F...O points 1
+play 6F.(PO)O points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -953,7 +953,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C win 1
 outcome U loss 1
-play 6J.N..E points 1
+play 6J.N(IN)E points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -961,7 +961,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..EN points 1
+play L12.(H)EN points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -969,7 +969,7 @@ outcome U loss 1
 outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
-play D11...NE points 1
+play D11.(MA)NE points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -985,7 +985,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6F...NE points 1
+play 6F.(PO)NE points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -993,7 +993,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play I7.O.T points 1
+play I7.O(R)T points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1033,7 +1033,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14H..N points 1
+play 14H.(E)N points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1041,7 +1041,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C win 1
-play J10....TS points 1
+play J10.(BEN)TS points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1049,7 +1049,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play H3...TS points 1
+play H3.(AN)TS points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1057,7 +1057,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play G1.ON.. points 1
+play G1.ON(TO) points 1
 outcome A loss 2
 outcome C loss 1
 outcome E loss 1
@@ -1065,7 +1065,7 @@ outcome I loss 1
 outcome U loss 1
 outcome S win 1
 outcome Y loss 1
-play D11...YST points 1
+play D11.(MA)YST points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1081,7 +1081,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I7.E.N points 1
+play I7.E(R)N points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1089,7 +1089,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..OT points 1
+play 15H.(D)OT points 1
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1105,7 +1105,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 2L..TS points 1
+play 2L.(U)TS points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1113,7 +1113,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..EN points 1
+play 15H.(D)EN points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1121,7 +1121,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15F.EN. points 1
+play 15F.EN(D) points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1137,7 +1137,7 @@ outcome S win 1
 outcome Y loss 1
 outcome U loss 1
 outcome C loss 1
-play 14G.N.E points 1
+play 14G.N(E)E points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1145,7 +1145,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play K12..NE points 1
+play K12.(O)NE points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1153,7 +1153,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15F.NO.E points 1
+play 15F.NO(D)E points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1161,7 +1161,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..ONE points 1
+play 15H.(D)ONE points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1169,7 +1169,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14A...ONE points 1
+play 14A.(AT)ONE points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1177,7 +1177,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play D11...TS points 1
+play D11.(MA)TS points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1185,7 +1185,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6F...TS points 1
+play 6F.(PO)TS points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1193,7 +1193,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play D11...ST points 1
+play D11.(MA)ST points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1201,7 +1201,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6J.T..S points 1
+play 6J.T(IN)S points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1209,7 +1209,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6F...ST points 1
+play 6F.(PO)ST points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1225,7 +1225,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14H..ST points 1
+play 14H.(E)ST points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1233,7 +1233,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.S.T points 1
+play 14G.S(E)T points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1241,7 +1241,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.T.S points 1
+play 14G.T(E)S points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1249,7 +1249,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15D.NOSE. points 1
+play 15D.NOSE(D) points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1257,7 +1257,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15F.NO.ES points 1
+play 15F.NO(D)ES points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1265,7 +1265,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15E.SON.E points 1
+play 15E.SON(D)E points 1
 outcome A loss 2
 outcome I loss 1
 outcome S win 1
@@ -1273,7 +1273,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 13A...ET points 0.5
+play 13A.(WE)ET points 0.5
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1289,7 +1289,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C draw 1
 outcome U loss 1
-play C12..ETS points 0.5
+play C12.(R)ETS points 0.5
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1297,7 +1297,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C draw 1
-play 13A...ES points 0.5
+play 13A.(WE)ES points 0.5
 outcome A loss 2
 outcome I loss 1
 outcome S draw 1
@@ -1313,7 +1313,7 @@ outcome Y draw 1
 outcome C loss 1
 outcome E loss 1
 outcome U loss 1
-play 6J.T..Y points 0.5
+play 6J.T(IN)Y points 0.5
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1345,7 +1345,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15H..OYEN points 0.5
+play 15H.(D)OYEN points 0.5
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1353,7 +1353,7 @@ outcome Y draw 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 8C..N points 0.5
+play 8C.(I)N points 0.5
 outcome A loss 2
 outcome I loss 1
 outcome S draw 1
@@ -1361,7 +1361,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..ONE points 0.5
+play L12.(H)ONE points 0.5
 outcome A loss 2
 outcome I draw 1
 outcome S loss 1
@@ -1369,7 +1369,7 @@ outcome Y loss 1
 outcome U loss 1
 outcome E loss 1
 outcome C loss 1
-play 6F...XY points 0
+play 6F.(PO)XY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1377,7 +1377,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play C12..ET points 0
+play C12.(R)ET points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1401,7 +1401,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 5K...Y points 0
+play 5K.(JO)Y points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1409,7 +1409,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 6J.T..NY points 0
+play 6J.T(IN)NY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1417,7 +1417,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..OXY points 0
+play 15H.(D)OXY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1441,7 +1441,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14E.ESN. points 0
+play 14E.ESN(E) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1449,7 +1449,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play H1.YE.. points 0
+play H1.YE(AN) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1481,7 +1481,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 5I.EN..Y points 0
+play 5I.EN(JO)Y points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1497,7 +1497,7 @@ outcome C loss 1
 outcome S loss 1
 outcome U loss 1
 outcome Y loss 1
-play 7A..N.S points 0
+play 7A.(E)N(D)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1513,7 +1513,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..EOXY points 0
+play 15H.(D)EOXY points 0
 outcome A loss 2
 outcome C loss 1
 outcome I loss 1
@@ -1521,7 +1521,7 @@ outcome U loss 1
 outcome S loss 1
 outcome Y loss 1
 outcome E loss 1
-play 5K...T points 0
+play 5K.(JO)T points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1545,7 +1545,7 @@ outcome U loss 1
 outcome S loss 1
 outcome Y loss 1
 outcome C loss 1
-play K12..NYX points 0
+play K12.(O)NYX points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1569,7 +1569,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play H1.YE..S points 0
+play H1.YE(AN)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1577,7 +1577,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play D11...NY points 0
+play D11.(MA)NY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1617,7 +1617,7 @@ outcome Y loss 1
 outcome U loss 1
 outcome E loss 1
 outcome C loss 1
-play 13H..ET points 0
+play 13H.(V)ET points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1625,7 +1625,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15H..EXY points 0
+play 15H.(D)EXY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1641,7 +1641,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome U loss 1
 outcome C loss 1
-play D11...X points 0
+play D11.(MA)X points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1649,7 +1649,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6F...X points 0
+play 6F.(PO)X points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1673,7 +1673,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play D11...YO points 0
+play D11.(MA)YO points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1681,7 +1681,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..OY points 0
+play L12.(H)OY points 0
 outcome A loss 2
 outcome E loss 1
 outcome I loss 1
@@ -1689,7 +1689,7 @@ outcome U loss 1
 outcome S loss 1
 outcome Y loss 1
 outcome C loss 1
-play 13H..OTE points 0
+play 13H.(V)OTE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1721,7 +1721,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play D11...TEY points 0
+play D11.(MA)TEY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1753,7 +1753,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play J10....T points 0
+play J10.(BEN)T points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1761,7 +1761,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15H..ESOXY points 0
+play 15H.(D)ESOXY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1769,7 +1769,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15E.YON. points 0
+play 15E.YON(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1777,7 +1777,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14A...ONY points 0
+play 14A.(AT)ONY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1793,7 +1793,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 5K...EY points 0
+play 5K.(JO)EY points 0
 outcome A loss 2
 outcome I loss 1
 outcome E loss 1
@@ -1809,7 +1809,7 @@ outcome Y loss 1
 outcome C loss 1
 outcome E loss 1
 outcome U loss 1
-play 2K.T.NE points 0
+play 2K.T(U)NE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1817,7 +1817,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6J.N..ETY points 0
+play 6J.N(IN)ETY points 0
 outcome A loss 2
 outcome I loss 1
 outcome Y loss 1
@@ -1841,7 +1841,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome U loss 1
 outcome C loss 1
-play D11...T points 0
+play D11.(MA)T points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1849,7 +1849,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14H..XON points 0
+play 14H.(E)XON points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1889,7 +1889,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 2L..NTO points 0
+play 2L.(U)NTO points 0
 outcome A loss 2
 outcome E loss 1
 outcome I loss 1
@@ -1897,7 +1897,7 @@ outcome U loss 1
 outcome S loss 1
 outcome Y loss 1
 outcome C loss 1
-play I1.YO.. points 0
+play I1.YO(US) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1905,7 +1905,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15F.YO. points 0
+play 15F.YO(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1913,7 +1913,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 5K...E points 0
+play 5K.(JO)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1921,7 +1921,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play B2.TE. points 0
+play B2.TE(C) points 0
 outcome A loss 2
 outcome E loss 1
 outcome I loss 1
@@ -1937,7 +1937,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play M2.T.E points 0
+play M2.T(E)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1953,7 +1953,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I6.TY.E points 0
+play I6.TY(R)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -1985,7 +1985,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14H..X points 0
+play 14H.(E)X points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2017,7 +2017,7 @@ outcome S loss 1
 outcome U loss 1
 outcome Y loss 1
 outcome C loss 1
-play 2L..T points 0
+play 2L.(U)T points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2025,7 +2025,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play J10....TO points 0
+play J10.(BEN)TO points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2057,7 +2057,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 5I.EN..YS points 0
+play 5I.EN(JO)YS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2073,7 +2073,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome U loss 1
 outcome C loss 1
-play 15H..OTY points 0
+play 15H.(D)OTY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2081,7 +2081,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15F.TO.Y points 0
+play 15F.TO(D)Y points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2089,7 +2089,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 13H..ETS points 0
+play 13H.(V)ETS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2097,7 +2097,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 2K.T.N points 0
+play 2K.T(U)N points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2105,7 +2105,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.Y.T points 0
+play 14G.Y(E)T points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2113,7 +2113,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play J10....NET points 0
+play J10.(BEN)NET points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2121,7 +2121,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play L12..YTE points 0
+play L12.(H)YTE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2129,7 +2129,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play K12..XO points 0
+play K12.(O)XO points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2137,7 +2137,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 8A..O.N points 0
+play 8A.(F)O(I)N points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2161,7 +2161,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 8C..T points 0
+play 8C.(I)T points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2169,7 +2169,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play H2.T.. points 0
+play H2.T(AN) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2177,7 +2177,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14A...T points 0
+play 14A.(AT)T points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2185,7 +2185,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play H3...T points 0
+play H3.(AN)T points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2249,7 +2249,7 @@ outcome Y loss 1
 outcome U loss 1
 outcome C loss 1
 outcome E loss 1
-play 13H..OE points 0
+play 13H.(V)OE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2273,7 +2273,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play H1.ST..E points 0
+play H1.ST(AN)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2297,7 +2297,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome C loss 1
 outcome U loss 1
-play D11...N points 0
+play D11.(MA)N points 0
 outcome A loss 2
 outcome C loss 1
 outcome E loss 1
@@ -2305,7 +2305,7 @@ outcome I loss 1
 outcome S loss 1
 outcome U loss 1
 outcome Y loss 1
-play L8..N.S. points 0
+play L8.(K)N(I)S(H) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2313,7 +2313,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 2L..TE points 0
+play 2L.(U)TE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2329,7 +2329,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.T.ENY points 0
+play 14G.T(E)ENY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2337,7 +2337,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14G.Y.NTE points 0
+play 14G.Y(E)NTE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2345,7 +2345,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15D.TYNE. points 0
+play 15D.TYNE(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2401,7 +2401,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.T. points 0
+play 14G.T(E) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2409,7 +2409,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14H..T points 0
+play 14H.(E)T points 0
 outcome A loss 2
 outcome C loss 1
 outcome E loss 1
@@ -2457,7 +2457,7 @@ outcome I loss 1
 outcome S loss 1
 outcome Y loss 1
 outcome U loss 1
-play 2K.O.T points 0
+play 2K.O(U)T points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2465,7 +2465,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14H..YNE points 0
+play 14H.(E)YNE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2473,7 +2473,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14H..YEN points 0
+play 14H.(E)YEN points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2513,7 +2513,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 2L..N points 0
+play 2L.(U)N points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2545,7 +2545,7 @@ outcome Y loss 1
 outcome U loss 1
 outcome E loss 1
 outcome C loss 1
-play 13F..E. points 0
+play 13F.(R)E(V) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2553,7 +2553,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..ENT points 0
+play L12.(H)ENT points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2561,7 +2561,7 @@ outcome Y loss 1
 outcome U loss 1
 outcome E loss 1
 outcome C loss 1
-play M8.SE. points 0
+play M8.SE(G) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2593,7 +2593,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..ONSY points 0
+play 15H.(D)ONSY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2617,7 +2617,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6F...ON points 0
+play 6F.(PO)ON points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2625,7 +2625,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play D11...NO points 0
+play D11.(MA)NO points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2681,7 +2681,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 2K.T.NES points 0
+play 2K.T(U)NES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2689,7 +2689,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6K...TO points 0
+play 6K.(IN)TO points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2697,7 +2697,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 8H......S points 0
+play 8H.(TRAIK)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2729,7 +2729,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..ENY points 0
+play 15H.(D)ENY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2737,7 +2737,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..YNE points 0
+play 15H.(D)YNE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2777,7 +2777,7 @@ outcome U loss 1
 outcome S loss 1
 outcome Y loss 1
 outcome C loss 1
-play 15H..EX points 0
+play 15H.(D)EX points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2785,7 +2785,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..EY points 0
+play L12.(H)EY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2801,7 +2801,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 6K...N points 0
+play 6K.(IN)N points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2809,7 +2809,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play H2.N.. points 0
+play H2.N(AN) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2817,7 +2817,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I2.N.. points 0
+play I2.N(US) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2825,7 +2825,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play I6.TO.N points 0
+play I6.TO(R)N points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2833,7 +2833,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 2K.T.NS points 0
+play 2K.T(U)NS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2841,7 +2841,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play J10....E points 0
+play J10.(BEN)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2849,7 +2849,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 6I.TE.. points 0
+play 6I.TE(IN) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2857,7 +2857,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6F...ET points 0
+play 6F.(PO)ET points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2865,7 +2865,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6J.T..E points 0
+play 6J.T(IN)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2873,7 +2873,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play D11...TE points 0
+play D11.(MA)TE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2881,7 +2881,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..ET points 0
+play L12.(H)ET points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2889,7 +2889,7 @@ outcome U loss 1
 outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
-play L12..O points 0
+play L12.(H)O points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2913,7 +2913,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play M1.ON. points 0
+play M1.ON(E) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2921,7 +2921,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14H..ON points 0
+play 14H.(E)ON points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2929,7 +2929,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play J1.NO. points 0
+play J1.NO(R) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2945,7 +2945,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play J1.TO. points 0
+play J1.TO(R) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2961,7 +2961,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play K12..XEN points 0
+play K12.(O)XEN points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2969,7 +2969,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 2K.O.TS points 0
+play 2K.O(U)TS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2985,7 +2985,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15D.TOYE. points 0
+play 15D.TOYE(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -2993,7 +2993,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14H..YE points 0
+play 14H.(E)YE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3001,7 +3001,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play J1.YE. points 0
+play J1.YE(R) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3009,7 +3009,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play K12..N points 0
+play K12.(O)N points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3017,7 +3017,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14G.N. points 0
+play 14G.N(E) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3025,7 +3025,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.N.T points 0
+play 14G.N(E)T points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3033,7 +3033,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.T.N points 0
+play 14G.T(E)N points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3041,7 +3041,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play D11...E points 0
+play D11.(MA)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3049,7 +3049,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..E points 0
+play L12.(H)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3057,7 +3057,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play I6.TE.N points 0
+play I6.TE(R)N points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3065,7 +3065,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.T.EN points 0
+play 14G.T(E)EN points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3097,7 +3097,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 5K...EYS points 0
+play 5K.(JO)EYS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3105,7 +3105,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play J2.O. points 0
+play J2.O(R) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3113,7 +3113,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play H2.N..O points 0
+play H2.N(AN)O points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3121,7 +3121,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..ON points 0
+play 15H.(D)ON points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3129,7 +3129,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15F.NO. points 0
+play 15F.NO(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3137,7 +3137,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I6.NO. points 0
+play I6.NO(R) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3145,7 +3145,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I1.ON.. points 0
+play I1.ON(US) points 0
 outcome A loss 2
 outcome C loss 1
 outcome E loss 1
@@ -3153,7 +3153,7 @@ outcome I loss 1
 outcome U loss 1
 outcome S loss 1
 outcome Y loss 1
-play I1.NO.. points 0
+play I1.NO(US) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3169,7 +3169,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play M8.SE.O points 0
+play M8.SE(G)O points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3177,7 +3177,7 @@ outcome Y loss 1
 outcome C loss 1
 outcome E loss 1
 outcome U loss 1
-play 13H..OES points 0
+play 13H.(V)OES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3185,7 +3185,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 13F..O.ES points 0
+play 13F.(R)O(V)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3193,7 +3193,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play D11...YOS points 0
+play D11.(MA)YOS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3201,7 +3201,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..OYS points 0
+play L12.(H)OYS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3209,7 +3209,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play I6.TO. points 0
+play I6.TO(R) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3217,7 +3217,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play G1.OT.. points 0
+play G1.OT(TO) points 0
 outcome A loss 2
 outcome E loss 1
 outcome Y loss 1
@@ -3225,7 +3225,7 @@ outcome C loss 1
 outcome I loss 1
 outcome U loss 1
 outcome S loss 1
-play 15F.TO. points 0
+play 15F.TO(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3233,7 +3233,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I2.O..T points 0
+play I2.O(US)T points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3249,7 +3249,7 @@ outcome Y loss 1
 outcome C loss 1
 outcome E loss 1
 outcome U loss 1
-play 3G........S points 0
+play 3G.(TAURINE)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3257,7 +3257,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 13F..O.E points 0
+play 13F.(R)O(V)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3281,7 +3281,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I6.YE. points 0
+play I6.YE(R) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3289,7 +3289,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..YE points 0
+play 15H.(D)YE points 0
 outcome A loss 2
 outcome E loss 1
 outcome I loss 1
@@ -3297,7 +3297,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..EY points 0
+play 15H.(D)EY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3321,7 +3321,7 @@ outcome Y loss 1
 outcome C loss 1
 outcome E loss 1
 outcome U loss 1
-play K12..NTO points 0
+play K12.(O)NTO points 0
 outcome A loss 2
 outcome E loss 1
 outcome I loss 1
@@ -3329,7 +3329,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome U loss 1
 outcome C loss 1
-play J2.E. points 0
+play J2.E(R) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3337,7 +3337,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15H..ENT points 0
+play 15H.(D)ENT points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3345,7 +3345,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15E.TEN. points 0
+play 15E.TEN(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3353,7 +3353,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15D.NOTE. points 0
+play 15D.NOTE(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3361,7 +3361,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15D.TONE. points 0
+play 15D.TONE(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3377,7 +3377,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15F.TE. points 0
+play 15F.TE(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3385,7 +3385,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..O points 0
+play 15H.(D)O points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3393,7 +3393,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play M10..O points 0
+play M10.(G)O points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3401,7 +3401,7 @@ outcome Y loss 1
 outcome C loss 1
 outcome E loss 1
 outcome U loss 1
-play I7.O. points 0
+play I7.O(R) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3409,7 +3409,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15G.O. points 0
+play 15G.O(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3417,7 +3417,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15D.SYNO. points 0
+play 15D.SYNO(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3441,7 +3441,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome C loss 1
 outcome U loss 1
-play K12..NO points 0
+play K12.(O)NO points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3449,7 +3449,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 5K...NES points 0
+play 5K.(JO)NES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3473,7 +3473,7 @@ outcome U loss 1
 outcome S loss 1
 outcome Y loss 1
 outcome C loss 1
-play K12..OT points 0
+play K12.(O)OT points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3481,7 +3481,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play D11...YS points 0
+play D11.(MA)YS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3489,7 +3489,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6F...SY points 0
+play 6F.(PO)SY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3505,7 +3505,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play H2.S..TO points 0
+play H2.S(AN)TO points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3513,7 +3513,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play J10....TOS points 0
+play J10.(BEN)TOS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3545,7 +3545,7 @@ outcome Y loss 1
 outcome U loss 1
 outcome E loss 1
 outcome C loss 1
-play 2L..TES points 0
+play 2L.(U)TES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3553,7 +3553,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play H3...E points 0
+play H3.(AN)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3561,7 +3561,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I8..E points 0
+play I8.(R)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3569,7 +3569,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14A...E points 0
+play 14A.(AT)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3577,7 +3577,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I7.E. points 0
+play I7.E(R) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3585,7 +3585,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..E points 0
+play 15H.(D)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3593,7 +3593,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15G.E. points 0
+play 15G.E(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3601,7 +3601,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I3...E points 0
+play I3.(US)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3609,7 +3609,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 5K...ES points 0
+play 5K.(JO)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3617,7 +3617,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.T.E points 0
+play 14G.T(E)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3625,7 +3625,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.O. points 0
+play 14G.O(E) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3633,7 +3633,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 9C..O points 0
+play 9C.(L)O points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3641,7 +3641,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play H8..O points 0
+play H8.(T)O points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3649,7 +3649,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play H2.N..OS points 0
+play H2.N(AN)OS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3657,7 +3657,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I6.YO.E points 0
+play I6.YO(R)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3697,7 +3697,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.Y.NS points 0
+play 14G.Y(E)NS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3705,7 +3705,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6J.S..NET points 0
+play 6J.S(IN)NET points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3713,7 +3713,7 @@ outcome Y loss 1
 outcome C loss 1
 outcome U loss 1
 outcome E loss 1
-play J10....S points 0
+play J10.(BEN)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3729,7 +3729,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play B2.SO. points 0
+play B2.SO(C) points 0
 outcome A loss 2
 outcome E loss 1
 outcome I loss 1
@@ -3745,7 +3745,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome C loss 1
 outcome U loss 1
-play 6J.T..ES points 0
+play 6J.T(IN)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3753,7 +3753,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 2L..NS points 0
+play 2L.(U)NS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3761,7 +3761,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I6.TO.E points 0
+play I6.TO(R)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3769,7 +3769,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.S.XTON points 0
+play 14G.S(E)XTON points 0
 outcome A loss 2
 outcome E loss 1
 outcome I loss 1
@@ -3777,7 +3777,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome U loss 1
 outcome C loss 1
-play K12..E points 0
+play K12.(O)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3785,7 +3785,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play H8..E points 0
+play H8.(T)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3793,7 +3793,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play B2.SE. points 0
+play B2.SE(C) points 0
 outcome A loss 2
 outcome E loss 1
 outcome I loss 1
@@ -3801,7 +3801,7 @@ outcome S loss 1
 outcome U loss 1
 outcome C loss 1
 outcome Y loss 1
-play M2.S.E points 0
+play M2.S(E)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3809,7 +3809,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.S.XTO points 0
+play 14G.S(E)XTO points 0
 outcome A loss 2
 outcome E loss 1
 outcome I loss 1
@@ -3817,7 +3817,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome U loss 1
 outcome C loss 1
-play 8E.O. points 0
+play 8E.O(p) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3825,7 +3825,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I1.YO..E points 0
+play I1.YO(US)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3833,7 +3833,7 @@ outcome Y loss 1
 outcome C loss 1
 outcome E loss 1
 outcome U loss 1
-play J10....NES points 0
+play J10.(BEN)NES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3841,7 +3841,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14G.T.ENSY points 0
+play 14G.T(E)ENSY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3849,7 +3849,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.Y.NTES points 0
+play 14G.Y(E)NTES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3857,7 +3857,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15F.YO.S points 0
+play 15F.YO(D)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3865,7 +3865,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14H..XONS points 0
+play 14H.(E)XONS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3873,7 +3873,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play D11...XES points 0
+play D11.(MA)XES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3881,7 +3881,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6J.S.. points 0
+play 6J.S(IN) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3889,7 +3889,7 @@ outcome Y loss 1
 outcome C loss 1
 outcome U loss 1
 outcome E loss 1
-play D11...S points 0
+play D11.(MA)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3897,7 +3897,7 @@ outcome Y loss 1
 outcome C loss 1
 outcome E loss 1
 outcome U loss 1
-play 6F...S points 0
+play 6F.(PO)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3905,7 +3905,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..OE points 0
+play L12.(H)OE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3913,7 +3913,7 @@ outcome U loss 1
 outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
-play L12..OTS points 0
+play L12.(H)OTS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3921,7 +3921,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..OST points 0
+play L12.(H)OST points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3945,7 +3945,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play L12..EST points 0
+play L12.(H)EST points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3953,7 +3953,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play L12..ETS points 0
+play L12.(H)ETS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3961,7 +3961,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play D11...TES points 0
+play D11.(MA)TES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3969,7 +3969,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 2K.S.N points 0
+play 2K.S(U)N points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3977,7 +3977,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15E.TOE. points 0
+play 15E.TOE(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3985,7 +3985,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..OTE points 0
+play 15H.(D)OTE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -3993,7 +3993,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I1.TO..E points 0
+play I1.TO(US)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4001,7 +4001,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play H3...ES points 0
+play H3.(AN)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4017,7 +4017,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 13F..E.S points 0
+play 13F.(R)E(V)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4025,7 +4025,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play J10....ES points 0
+play J10.(BEN)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4033,7 +4033,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play D11...SON points 0
+play D11.(MA)SON points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4041,7 +4041,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..ONS points 0
+play L12.(H)ONS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4049,7 +4049,7 @@ outcome Y loss 1
 outcome U loss 1
 outcome E loss 1
 outcome C loss 1
-play D11...NOS points 0
+play D11.(MA)NOS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4057,7 +4057,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6J.N..ES points 0
+play 6J.N(IN)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4065,7 +4065,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15D.STYE. points 0
+play 15D.STYE(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4073,7 +4073,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15E.SYN.ET points 0
+play 15E.SYN(D)ET points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4081,7 +4081,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..OYENS points 0
+play 15H.(D)OYENS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4089,7 +4089,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.Y.S points 0
+play 14G.Y(E)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4105,7 +4105,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I7.O.E points 0
+play I7.O(R)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4121,7 +4121,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.S.TON points 0
+play 14G.S(E)TON points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4129,7 +4129,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15H..YNES points 0
+play 15H.(D)YNES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4137,7 +4137,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14H..ENSY points 0
+play 14H.(E)ENSY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4145,7 +4145,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.E.NSY points 0
+play 14G.E(E)NSY points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4153,7 +4153,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 6K...SET points 0
+play 6K.(IN)SET points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4161,7 +4161,7 @@ outcome Y loss 1
 outcome C loss 1
 outcome U loss 1
 outcome E loss 1
-play 6I.TE..S points 0
+play 6I.TE(IN)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4169,7 +4169,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play D11...NS points 0
+play D11.(MA)NS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4177,7 +4177,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6F...NS points 0
+play 6F.(PO)NS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4185,7 +4185,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 6K...NS points 0
+play 6K.(IN)NS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4193,7 +4193,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play H2.T..S points 0
+play H2.T(AN)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4201,7 +4201,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.S.NT points 0
+play 14G.S(E)NT points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4209,7 +4209,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14G.T.NS points 0
+play 14G.T(E)NS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4217,7 +4217,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.N.ST points 0
+play 14G.N(E)ST points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4225,7 +4225,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14G.N.TS points 0
+play 14G.N(E)TS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4233,7 +4233,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.S.XT points 0
+play 14G.S(E)XT points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4241,7 +4241,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play D11...NES points 0
+play D11.(MA)NES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4249,7 +4249,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..ENS points 0
+play L12.(H)ENS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4257,7 +4257,7 @@ outcome Y loss 1
 outcome U loss 1
 outcome E loss 1
 outcome C loss 1
-play D11...NSE points 0
+play D11.(MA)NSE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4281,7 +4281,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14G.T.NSE points 0
+play 14G.T(E)NSE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4289,7 +4289,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14G.S.NTE points 0
+play 14G.S(E)NTE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4297,7 +4297,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14G.T.ENS points 0
+play 14G.T(E)ENS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4305,7 +4305,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15H..ENTS points 0
+play 15H.(D)ENTS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4313,7 +4313,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14H..XES points 0
+play 14H.(E)XES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4321,7 +4321,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play I2.S.. points 0
+play I2.S(US) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4329,7 +4329,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play H2.S.. points 0
+play H2.S(AN) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4337,7 +4337,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 8C..S points 0
+play 8C.(I)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4345,7 +4345,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6K...S points 0
+play 6K.(IN)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4353,7 +4353,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15C.STONE. points 0
+play 15C.STONE(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4361,7 +4361,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15G.O.E points 0
+play 15G.O(D)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4369,7 +4369,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..OE points 0
+play 15H.(D)OE points 0
 outcome A loss 2
 outcome E loss 1
 outcome I loss 1
@@ -4377,7 +4377,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome C loss 1
 outcome U loss 1
-play I6.TO.S points 0
+play I6.TO(R)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4385,7 +4385,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I6.SO.T points 0
+play I6.SO(R)T points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4401,7 +4401,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.N.XTS points 0
+play 14G.N(E)XTS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4409,7 +4409,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14G.T.ES points 0
+play 14G.T(E)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4417,7 +4417,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14H..NS points 0
+play 14H.(E)NS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4425,7 +4425,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14H..YES points 0
+play 14H.(E)YES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4433,7 +4433,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14G.S.X points 0
+play 14G.S(E)X points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4449,7 +4449,7 @@ outcome U loss 1
 outcome S loss 1
 outcome Y loss 1
 outcome C loss 1
-play I6.SO.N points 0
+play I6.SO(R)N points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4457,7 +4457,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14H..ONS points 0
+play 14H.(E)ONS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4465,7 +4465,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15E.TEN.S points 0
+play 15E.TEN(D)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4473,7 +4473,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14H..S points 0
+play 14H.(E)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4481,7 +4481,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play K12..S points 0
+play K12.(O)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4489,7 +4489,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15H..OST points 0
+play 15H.(D)OST points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4497,7 +4497,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I2.O..TS points 0
+play I2.O(US)TS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4505,7 +4505,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15H..OTS points 0
+play 15H.(D)OTS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4513,7 +4513,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15F.TO.S points 0
+play 15F.TO(D)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4529,7 +4529,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6F...OS points 0
+play 6F.(PO)OS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4537,7 +4537,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15F.TE.S points 0
+play 15F.TE(D)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4545,7 +4545,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play H2.N..S points 0
+play H2.N(AN)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4553,7 +4553,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..ES points 0
+play L12.(H)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4561,7 +4561,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play D11...ES points 0
+play D11.(MA)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4569,7 +4569,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6J.S..E points 0
+play 6J.S(IN)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4577,7 +4577,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 6F...SE points 0
+play 6F.(PO)SE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4585,7 +4585,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..EYS points 0
+play 15H.(D)EYS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4593,7 +4593,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..YES points 0
+play 15H.(D)YES points 0
 outcome A loss 2
 outcome E loss 1
 outcome I loss 1
@@ -4601,7 +4601,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome C loss 1
 outcome U loss 1
-play 15F.NO.S points 0
+play 15F.NO(D)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4609,7 +4609,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..ONS points 0
+play 15H.(D)ONS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4617,7 +4617,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14G.S.EN points 0
+play 14G.S(E)EN points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4625,7 +4625,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14G.S.NE points 0
+play 14G.S(E)NE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4633,7 +4633,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14H..SNE points 0
+play 14H.(E)SNE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4641,7 +4641,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15H..OTES points 0
+play 15H.(D)OTES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4649,7 +4649,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15H..OEST points 0
+play 15H.(D)OEST points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4657,7 +4657,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play K12..XES points 0
+play K12.(O)XES points 0
 outcome A loss 2
 outcome I loss 1
 outcome U loss 1
@@ -4665,7 +4665,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
-play K12..OTS points 0
+play K12.(O)OTS points 0
 outcome A loss 2
 outcome I loss 1
 outcome U loss 1
@@ -4673,7 +4673,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
-play I7.O.S points 0
+play I7.O(R)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4681,7 +4681,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play M1.OS. points 0
+play M1.OS(E) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4697,7 +4697,7 @@ outcome Y loss 1
 outcome C loss 1
 outcome E loss 1
 outcome U loss 1
-play 14G.S.N points 0
+play 14G.S(E)N points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4705,7 +4705,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play K12..NS points 0
+play K12.(O)NS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4713,7 +4713,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play I7.E.S points 0
+play I7.E(R)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4729,7 +4729,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play J1.SE. points 0
+play J1.SE(R) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4737,7 +4737,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play K12..YES points 0
+play K12.(O)YES points 0
 outcome A loss 2
 outcome I loss 1
 outcome U loss 1
@@ -4745,7 +4745,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
-play K12..NOS points 0
+play K12.(O)NOS points 0
 outcome A loss 2
 outcome I loss 1
 outcome U loss 1
@@ -4753,7 +4753,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
-play 15H..ENS points 0
+play 15H.(D)ENS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4761,7 +4761,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15E.SNE. points 0
+play 15E.SNE(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4769,7 +4769,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15F.EN.S points 0
+play 15F.EN(D)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4777,7 +4777,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15E.SEN. points 0
+play 15E.SEN(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4785,7 +4785,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I1.TO..ES points 0
+play I1.TO(US)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4793,7 +4793,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play L12..OES points 0
+play L12.(H)OES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4801,7 +4801,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play L12..OSE points 0
+play L12.(H)OSE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4809,7 +4809,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15G.O.S points 0
+play 15G.O(D)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4817,7 +4817,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15F.SO. points 0
+play 15F.SO(D) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4825,7 +4825,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I1.SO.. points 0
+play I1.SO(US) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4833,7 +4833,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15H..OS points 0
+play 15H.(D)OS points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4841,7 +4841,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I1.NO..ES points 0
+play I1.NO(US)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4849,7 +4849,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I1.ON..ES points 0
+play I1.ON(US)ES points 0
 outcome A loss 2
 outcome C loss 1
 outcome E loss 1
@@ -4857,7 +4857,7 @@ outcome I loss 1
 outcome S loss 1
 outcome U loss 1
 outcome Y loss 1
-play H2.S..E points 0
+play H2.S(AN)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4865,7 +4865,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I3...ES points 0
+play I3.(US)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4873,7 +4873,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 14A...ES points 0
+play 14A.(AT)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4881,7 +4881,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15G.E.S points 0
+play 15G.E(D)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4889,7 +4889,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I6.SE. points 0
+play I6.SE(R) points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4897,7 +4897,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play K12..NES points 0
+play K12.(O)NES points 0
 outcome A loss 2
 outcome I loss 1
 outcome U loss 1
@@ -4905,7 +4905,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
-play 14G.O.S points 0
+play 14G.O(E)S points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4913,7 +4913,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play K12..ES points 0
+play K12.(O)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4921,7 +4921,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play K12..SE points 0
+play K12.(O)SE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4929,7 +4929,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 14G.S.E points 0
+play 14G.S(E)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4945,7 +4945,7 @@ outcome S loss 1
 outcome Y loss 1
 outcome U loss 1
 outcome C loss 1
-play I6.SO.E points 0
+play I6.SO(R)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4961,7 +4961,7 @@ outcome U loss 1
 outcome S loss 1
 outcome Y loss 1
 outcome C loss 1
-play 15H..OSE points 0
+play 15H.(D)OSE points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4969,7 +4969,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play 15G.O.ES points 0
+play 15G.O(D)ES points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4977,7 +4977,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome C loss 1
 outcome U loss 1
-play I1.SO..E points 0
+play I1.SO(US)E points 0
 outcome A loss 2
 outcome I loss 1
 outcome S loss 1
@@ -4985,7 +4985,7 @@ outcome Y loss 1
 outcome E loss 1
 outcome U loss 1
 outcome C loss 1
-play 15H..OES points 0
+play 15H.(D)OES points 0
 outcome A loss 2
 outcome E loss 1
 outcome I loss 1

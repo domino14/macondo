@@ -156,7 +156,7 @@ func mlVectorGame(t *testing.T, e *Engine, cfg *config.Config, lexicon, dist str
 			for _, v := range scalars[i*lay.NumScalars : (i+1)*lay.NumScalars] {
 				fmt.Fprintf(&want, " %08x", math.Float32bits(v))
 			}
-			got, err := e.Command(fmt.Sprintf("mlvec oppbingo %d %s", oppBingo, siuengine.MoveToSIU(m, alph)), "mlvecok")
+			got, err := e.Command(fmt.Sprintf("mlvec oppbingo %d %s", oppBingo, siuengine.MoveToSIU(m, g.Board(), alph)), "mlvecok")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -407,7 +407,7 @@ func mlEvalCrossCheck(t *testing.T, cfg *config.Config, options []string) {
 		}
 		line := fmt.Sprintf("mleval oppbingo %d", turnsSinceOppBingo(played))
 		for _, m := range sample {
-			line += " " + siuengine.MoveToSIU(m, alph)
+			line += " " + siuengine.MoveToSIU(m, g.Board(), alph)
 		}
 		got, err := e.Command(line, "mlevalok")
 		if err != nil {

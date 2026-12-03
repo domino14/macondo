@@ -9,9 +9,8 @@ These are the deterministic answers: move lists, scores, equities,
 cross-sets and leave values. Seeded results (sims, inference, autoplay) are
 pinned by the engine's own tests instead.
 
-Moves are written in SIU's notation, except that each tile played through
-is a dot (`8G.S...TER` for `8G.S(CAT)TER`), as the Go engine wrote them.
-The test rewrites the engine's moves the same way before comparing.
+Moves are written in SIU's notation, as the engine writes them: tiles
+played through in parentheses (`8G.S(CAT)TER`), `ex.ABC`, `pass`.
 
 ## positions-*.txt
 
