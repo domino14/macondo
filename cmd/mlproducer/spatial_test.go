@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/domino14/macondo/montecarlo/stats"
 	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/simstats"
 )
 
 // squaresOf is an independent oracle for the placement planes: the squares
@@ -15,7 +15,7 @@ import (
 func squaresOf(t *testing.T, row string, transpose bool) map[int]bool {
 	t.Helper()
 	fields := strings.Split(row, ",")
-	play := stats.Normalize(fields[4])
+	play := simstats.Normalize(fields[4])
 	out := map[int]bool{}
 	if play == "pass" || strings.HasPrefix(play, "exchange") {
 		return out
@@ -68,7 +68,7 @@ func TestSpatialTargets(t *testing.T) {
 	gid := strings.Split(sampleGameTurns[0], ",")[1]
 	transpose := shouldTranspose(gid)
 	for _, turn := range []int{1, 2, 3, 5, 12, 20, 22} {
-		ga := NewGameAssembler(NPlies)
+		ga := NewGameAssembler(NPlies, testEngine(t))
 		ga.valueFromResult = true
 		ga.pickMax = 30
 		ga.fixedPick = turn
@@ -125,7 +125,7 @@ func TestSpatialTargetsAtGameEnd(t *testing.T) {
 	gid := strings.Split(sampleGameTurns[0], ",")[1]
 	transpose := shouldTranspose(gid)
 	last := len(sampleGameTurns) // 24: turn 23's reply is the final move
-	ga := NewGameAssembler(NPlies)
+	ga := NewGameAssembler(NPlies, testEngine(t))
 	ga.valueFromResult = true
 	var got []outputVector
 	for _, v := range feedGame(t, ga) {

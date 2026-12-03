@@ -31,16 +31,13 @@ import (
 	"github.com/domino14/macondo/cgp"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/dataloaders"
-	"github.com/domino14/macondo/endgame/negamax"
-	"github.com/domino14/macondo/equity"
 	"github.com/domino14/macondo/explainer"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gameanalysis"
 	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
-	"github.com/domino14/macondo/montecarlo/stats"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/preendgame"
+	"github.com/domino14/macondo/simstats"
 	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/macondo/turnplayer"
 )
@@ -192,9 +189,7 @@ type ShellController struct {
 	// botBusy: the engine is playing aiplay's turn.
 	botBusy bool
 
-	exhaustiveLeaveCalculator *equity.ExhaustiveLeaveCalculator
-
-	simStats *stats.SimStats
+	simStats *simstats.SimStats
 
 	// Variation tree for exploring different lines of play
 	variationRoot    *VariationNode // Root of the variation tree (initial game position)
@@ -345,21 +340,6 @@ func (sc *ShellController) Cleanup() {
 	sc.closeEngine()
 }
 
-func (sc *ShellController) setExhaustiveLeaveCalculator() error {
-	ldName := sc.config.GetString(config.ConfigDefaultLetterDistribution)
-	leaves := ""
-	if strings.HasSuffix(ldName, "_super") {
-		leaves = "super-leaves.klv2"
-	}
-	els, err := equity.NewExhaustiveLeaveCalculator(sc.config.GetString(config.ConfigDefaultLexicon),
-		sc.config, leaves)
-	if err != nil {
-		return err
-	}
-	sc.exhaustiveLeaveCalculator = els
-	return nil
-}
-
 // fetchLeaves downloads a leave-values file unless it is already on disk.
 // Nothing here is required: an older lexicon may have no leaves published at
 // all, and only a handful have a SuperCrosswordGame set, so a file that isn't
@@ -395,10 +375,6 @@ func (sc *ShellController) Set(key string, args []string) (string, error) {
 				err = sc.config.Write()
 				if err != nil {
 					log.Err(err).Msg("error-writing-config")
-				}
-				err = sc.setExhaustiveLeaveCalculator()
-				if err != nil {
-					log.Err(err).Msg("error-setting-exhaustive-leave-calculator")
 				}
 				// Fetch this lexicon's leave values if they aren't on disk,
 				// both the normal and the SuperCrosswordGame set. Like the WMP
@@ -1187,14 +1163,14 @@ func (sc *ShellController) endgameSequenceString(moves []*move.Move, numSearched
 	for idx, m := range moves {
 		marker := ""
 		if idx >= numSearched {
-			marker = negamax.EstimatedMoveMarker
+			marker = estimatedMoveMarker
 		}
 		fmt.Fprintf(&sb, "%d) %s%v (%d)\n", idx+1, marker, bd.MoveDescriptionWithPlaythrough(m), m.Score())
 		bd.PlaceMoveTiles(m)
 	}
 	if numSearched < len(moves) {
 		fmt.Fprintf(&sb, "(%s = estimated by greedy playout past the search depth)\n",
-			negamax.EstimatedMoveMarker)
+			estimatedMoveMarker)
 	}
 	return sb.String()
 }
@@ -1452,7 +1428,7 @@ func (sc *ShellController) applyTileOrder(tileorder string, playerid int) error 
 	// the end of the bag without shuffling (otherwise it could steal tileorder tiles).
 	sc.game.ThrowRacksInFor(opp)
 	slices.Reverse(mls)
-	preendgame.MoveTilesToBeginning(mls, sc.game.Bag())
+	moveTilesToBeginning(mls, sc.game.Bag())
 	sc.game.Bag().SetFixedOrder(true)
 	if _, err := sc.game.SetRandomRack(opp, nil); err != nil {
 		return err
@@ -1881,4 +1857,25 @@ func (sc *ShellController) Execute(sig chan os.Signal, line string) error {
 		}
 	}
 	return nil
+}
+
+// estimatedMoveMarker prefixes the moves of an endgame's line that came
+// from a greedy playout rather than from the search.
+const estimatedMoveMarker = "~"
+
+// moveTilesToBeginning moves the tiles of order to the beginning of the
+// bag, order[0] first.
+func moveTilesToBeginning(order []tilemapping.MachineLetter, bag *tilemapping.Bag) {
+	bagContents := bag.Tiles()
+	lastPlacedIdx := 0
+	for oidx := lastPlacedIdx; oidx < len(order); oidx++ {
+		// The tile at order[oidx] goes to spot oidx.
+		for idx := lastPlacedIdx; idx < len(bagContents); idx++ {
+			if bagContents[idx] == order[oidx] {
+				bag.SwapTile(idx, lastPlacedIdx)
+				lastPlacedIdx++
+				break
+			}
+		}
+	}
 }

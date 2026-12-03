@@ -11,8 +11,7 @@ import (
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/equity"
 	"github.com/domino14/macondo/game"
-	"github.com/domino14/macondo/montecarlo"
-	"github.com/domino14/macondo/montecarlo/stats"
+	"github.com/domino14/macondo/simstats"
 	"github.com/domino14/macondo/turnplayer"
 )
 
@@ -62,16 +61,18 @@ func testLeaveValue(t *testing.T, cfg *config.Config, tp *turnplayer.BaseTurnPla
 
 // cannedSim is a sim's results without a sim: its candidates, best first,
 // and nothing seen in the rollouts.
-type cannedSim struct{ candidates []montecarlo.CandidateStats }
+type cannedSim struct{ candidates []simstats.CandidateStats }
 
-func (s cannedSim) CandidateStats() []montecarlo.CandidateStats { return s.candidates }
-func (s cannedSim) Iterations() int                             { return 120 }
+func (s cannedSim) CandidateStats() []simstats.CandidateStats { return s.candidates }
+func (s cannedSim) Iterations() int                           { return 120 }
 
-func (s cannedSim) Heatmap(string, int) ([]int, error)              { return make([]int, 225), nil }
-func (s cannedSim) Followups(string, int) ([]stats.Followup, error) { return nil, nil }
-func (s cannedSim) Scores(string, int) (map[int]int, error)         { return map[int]int{}, nil }
-func (s cannedSim) Lanes(string, int) (*stats.EngineLanes, error)   { return &stats.EngineLanes{}, nil }
-func (s cannedSim) BingoPct(string, int) (float64, error)           { return 0, nil }
+func (s cannedSim) Heatmap(string, int) ([]int, error)                 { return make([]int, 225), nil }
+func (s cannedSim) Followups(string, int) ([]simstats.Followup, error) { return nil, nil }
+func (s cannedSim) Scores(string, int) (map[int]int, error)            { return map[int]int{}, nil }
+func (s cannedSim) Lanes(string, int) (*simstats.EngineLanes, error) {
+	return &simstats.EngineLanes{}, nil
+}
+func (s cannedSim) BingoPct(string, int) (float64, error) { return 0, nil }
 func (s cannedSim) Tiles() (map[tilemapping.MachineLetter]int, map[tilemapping.MachineLetter]int, int, error) {
 	return map[tilemapping.MachineLetter]int{}, map[tilemapping.MachineLetter]int{}, 0, nil
 }
@@ -87,7 +88,7 @@ func (s cannedSim) Leave(play string) (string, error) {
 
 // cannedExample is the example position with plays (as the shell writes
 // them), ranked in that order.
-func cannedExample(t *testing.T, plays ...string) (*Analyzer, cannedSim, *stats.SimStats) {
+func cannedExample(t *testing.T, plays ...string) (*Analyzer, cannedSim, *simstats.SimStats) {
 	t.Helper()
 	is := is.New(t)
 	an := testAnalyzer(t, examplePosition)
@@ -96,12 +97,12 @@ func cannedExample(t *testing.T, plays ...string) (*Analyzer, cannedSim, *stats.
 	for i, p := range plays {
 		m, err := g.ParseMove(g.PlayerOnTurn(), false, strings.Fields(DottedPlay(p)), false)
 		is.NoErr(err)
-		sim.candidates = append(sim.candidates, montecarlo.CandidateStats{
+		sim.candidates = append(sim.candidates, simstats.CandidateStats{
 			Move: m, Play: p, Leave: m.LeaveString(), Score: m.Score(),
 			TilesPlayed: m.TilesPlayed(), IsBingo: m.BingoPlayed(),
 			WinPct: 40 - float64(i), WinPctCI: 2, Equity: float64(m.Score()), EquityCI: 3,
 			Rollouts: 120,
 		})
 	}
-	return an, sim, stats.NewEngineSimStats(sim, g.Game)
+	return an, sim, simstats.NewEngineSimStats(sim, g.Game)
 }

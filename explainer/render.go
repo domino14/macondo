@@ -5,9 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/domino14/macondo/montecarlo"
-	"github.com/domino14/macondo/montecarlo/stats"
-	"github.com/domino14/macondo/rangefinder"
+	"github.com/domino14/macondo/inference"
+	"github.com/domino14/macondo/simstats"
 )
 
 // Rendering the fact pack for the model. Everything here is derived from
@@ -22,7 +21,7 @@ import (
 // treat a one-in-five-hundred bingo as a threat. Their frequent replies are
 // cut to the handful that actually recur. Our own follow-ups stay long,
 // because that is where the plays worth building a turn around live.
-var promptTables = stats.RenderOptions{
+var promptTables = simstats.RenderOptions{
 	OppTopScoring: false,
 	OppReplies:    5,
 	Followups:     0, // everything computed
@@ -150,7 +149,7 @@ func (f *PositionFacts) renderInference() string {
 
 // shapeWord names which way the read went. Vowels decide it: the blank barely
 // moves, so consonants are just vowels read backwards.
-func shapeWord(sh *rangefinder.RackShape) string {
+func shapeWord(sh *inference.RackShape) string {
 	if sh.Vowels.Diff() < 0 {
 		return "consonant-heavy"
 	}
@@ -229,7 +228,7 @@ func establishedPhrase(inf *InferenceFacts) string {
 	}
 }
 
-func findCandidate(candidates []montecarlo.CandidateStats, play string) *montecarlo.CandidateStats {
+func findCandidate(candidates []simstats.CandidateStats, play string) *simstats.CandidateStats {
 	for i := range candidates {
 		if candidates[i].Play == play {
 			return &candidates[i]
@@ -488,7 +487,7 @@ func (f *PositionFacts) renderPlies() string {
 		// stdev barely moves between plays that differ a lot in it.
 		big := ""
 		if ply == 1 {
-			big = fmt.Sprintf("%d+%%", stats.BigReplyScore)
+			big = fmt.Sprintf("%d+%%", simstats.BigReplyScore)
 		}
 		writeRow(&ss, fmt.Sprintf("%-20s %-9s %-9s %-9s %s", "Play", "Mean", "Stdev", "Bingo%", big))
 		for i := range f.Candidates {
@@ -516,7 +515,7 @@ func (f *PositionFacts) renderFollowupVerdicts() string {
 		" (already checked against the board)", f.Best, f.ChanceBaseline, f.Chances)
 }
 
-func renderChances(heading string, play *montecarlo.CandidateStats,
+func renderChances(heading string, play *simstats.CandidateStats,
 	baseline float64, chances []*FollowupCluster) string {
 
 	worth := []*FollowupCluster{}
@@ -608,7 +607,7 @@ func boardFindingText(bestPlay string, fi *BoardFinding) string {
 		fmt.Fprintf(&ss, "%s %s %s: their next turn averages %.1f against %.1f, and is "+
 			"worth %d or more %.1f%% of the time against %.1f%%.\n",
 			bestPlay, holds, fi.Rival, fi.Best.MeanScore, fi.RivalReply.MeanScore,
-			stats.BigReplyScore, fi.Best.BigPct, fi.RivalReply.BigPct)
+			simstats.BigReplyScore, fi.Best.BigPct, fi.RivalReply.BigPct)
 	} else {
 		gives := "gives the opponent fewer big turns than"
 		if !fi.Tighter {
@@ -617,7 +616,7 @@ func boardFindingText(bestPlay string, fi *BoardFinding) string {
 		fmt.Fprintf(&ss, "%s %s %s: a reply worth %d or more comes %.1f%% of the time "+
 			"against %.1f%%, though their mean next turn is much the same either way "+
 			"(%.1f against %.1f).\n",
-			bestPlay, gives, fi.Rival, stats.BigReplyScore, fi.Best.BigPct,
+			bestPlay, gives, fi.Rival, simstats.BigReplyScore, fi.Best.BigPct,
 			fi.RivalReply.BigPct, fi.Best.MeanScore, fi.RivalReply.MeanScore)
 	}
 	if fi.Lane == "" {
@@ -678,7 +677,7 @@ func bigReplyCell(lanes []*LaneComparison, play string, ply int) string {
 	return "-"
 }
 
-func footprintOf(lc *LaneComparison) *stats.Footprint {
+func footprintOf(lc *LaneComparison) *simstats.Footprint {
 	if lc == nil || lc.Stats == nil {
 		return nil
 	}
@@ -692,14 +691,14 @@ func abs(f float64) float64 {
 	return f
 }
 
-func lanePct(l *stats.LaneStat) float64 {
+func lanePct(l *simstats.LaneStat) float64 {
 	if l == nil {
 		return 0
 	}
 	return l.Pct
 }
 
-func laneMean(l *stats.LaneStat) float64 {
+func laneMean(l *simstats.LaneStat) float64 {
 	if l == nil {
 		return 0
 	}

@@ -2,7 +2,6 @@ package equity
 
 import (
 	"encoding/csv"
-	"encoding/json"
 	"io"
 	"strconv"
 
@@ -13,10 +12,7 @@ import (
 	"github.com/domino14/macondo/dataloaders"
 )
 
-const (
-	PEGAdjustmentFilename = "preendgame.json"
-	LeavesFilename        = "leaves.klv2"
-)
+const LeavesFilename = "leaves.klv2"
 
 func loadKLV(cfg *wglconfig.Config, leavefile, lexiconName string) (*KLV, error) {
 	file, err := dataloaders.LeavesFileForLexicon(cfg, leavefile, lexiconName)
@@ -33,28 +29,6 @@ func loadKLV(cfg *wglconfig.Config, leavefile, lexiconName string) (*KLV, error)
 		Int("leaves-size", len(leaves.leaveValues)).
 		Msg("loaded-klv")
 	return leaves, nil
-}
-
-func loadPEGParams(strategyPath, filepath, lexiconName string) ([]float64, error) {
-	pegfile, err := dataloaders.StratFileForLexicon(strategyPath, filepath, lexiconName)
-	if err != nil {
-		return nil, err
-	}
-	defer pegfile.Close()
-
-	bts, err := io.ReadAll(pegfile)
-	if err != nil {
-		return nil, err
-	}
-
-	var adjustmentVals []float64
-
-	err = json.Unmarshal(bts, &adjustmentVals)
-	if err != nil {
-		return nil, err
-	}
-	log.Debug().Msgf("Size of pre-endgame adjustment array: %v", len(adjustmentVals))
-	return adjustmentVals, nil
 }
 
 const MaxRepresentedWinSpread = 300

@@ -12,7 +12,6 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/tinymove"
 )
 
 var (
@@ -116,7 +115,6 @@ type GameBoard struct {
 	bonuses     []BonusSquare
 	tilesPlayed int
 	dim         int
-	lastCopy    *GameBoard
 
 	// Store cross-scores with the board to avoid recalculating, but cross-sets
 	// are a movegen detail and do not belong here!
@@ -359,32 +357,6 @@ func (g *GameBoard) GetBonus(row int, col int) BonusSquare {
 	return g.bonuses[g.GetSqIdx(row, col)]
 }
 
-func (g *GameBoard) GetLetterMultiplier(sqIdx int) int {
-	switch g.bonuses[sqIdx] {
-	case Bonus2LS:
-		return 2
-	case Bonus3LS:
-		return 3
-	case Bonus4LS:
-		return 4
-	default:
-		return 1
-	}
-}
-
-func (g *GameBoard) GetWordMultiplier(sqIdx int) int {
-	switch g.bonuses[sqIdx] {
-	case Bonus2WS:
-		return 2
-	case Bonus3WS:
-		return 3
-	case Bonus4WS:
-		return 4
-	default:
-		return 1
-	}
-}
-
 func (g *GameBoard) SetLetter(row int, col int, letter tilemapping.MachineLetter) {
 	if g.journaling {
 		pos := g.GetSqIdx(row, col)
@@ -557,50 +529,11 @@ func (g *GameBoard) GetRightExtSet(row, col int, dir BoardDirection) uint64 {
 	return g.vRightExtSets[pos]
 }
 
-func (g *GameBoard) GetLeftExtSetIdx(pos int, dir BoardDirection) uint64 {
-	if dir == HorizontalDirection {
-		return g.hLeftExtSets[pos]
-	}
-	return g.vLeftExtSets[pos]
-}
-
-func (g *GameBoard) GetRightExtSetIdx(pos int, dir BoardDirection) uint64 {
-	if dir == HorizontalDirection {
-		return g.hRightExtSets[pos]
-	}
-	return g.vRightExtSets[pos]
-}
-
 // Slice accessors for the row-cache hot path. Callers select the direction
 // once and then index directly, avoiding per-square direction switches.
 
-func (g *GameBoard) CrossSetsForDir(dir BoardDirection) []CrossSet {
-	if dir == HorizontalDirection {
-		return g.hCrossSets
-	}
-	return g.vCrossSets
-}
-
-func (g *GameBoard) LeftExtSetsForDir(dir BoardDirection) []uint64 {
-	if dir == HorizontalDirection {
-		return g.hLeftExtSets
-	}
-	return g.vLeftExtSets
-}
-
-func (g *GameBoard) CrossScoresForDir(dir BoardDirection) []int {
-	if dir == HorizontalDirection {
-		return g.hCrossScores
-	}
-	return g.vCrossScores
-}
-
 func (g *GameBoard) SquaresSlice() []tilemapping.MachineLetter {
 	return g.squares
-}
-
-func (g *GameBoard) BonusesSlice() []BonusSquare {
-	return g.bonuses
 }
 
 // bonusMulsTable maps each BonusSquare byte to its (letterMul, wordMul) pair.
@@ -933,91 +866,6 @@ func (g *GameBoard) PlayMove(m *move.Move) {
 	g.tilesPlayed += m.TilesPlayed()
 }
 
-// PlaySmallMove plays a SmallMove on a board. We unroll the PlaceMoveTiles and
-// updateAnchorsForMove here with some modifications.
-func (g *GameBoard) PlaySmallMove(m *tinymove.SmallMove, moveTiles *[MaxBoardDim]tilemapping.MachineLetter, rack *tilemapping.Rack) {
-
-	rowStart, colStart, vertical := m.CoordsAndVertical()
-	ri, ci := 0, 1
-	if vertical {
-		ri, ci = 1, 0
-	}
-	tm := m.TinyMove()
-	blankMask := int(tm & tinymove.BlanksBitMask)
-	tidx := 0
-	tileShift := 20
-	outOfBounds := false
-	r, c := rowStart, colStart
-	lidx := 0
-	for !outOfBounds {
-		onBoard := g.GetLetter(r, c)
-		if onBoard != 0 {
-			// There's already a tile on the board at this location,
-			// so place a play-through character in the moveTiles array.
-			moveTiles[lidx] = 0
-		}
-		sqIdx := g.GetSqIdx(r, c)
-		r += ri
-		c += ci
-		if r >= g.dim || c >= g.dim {
-			outOfBounds = true
-		}
-		if onBoard != 0 {
-			lidx++
-			continue
-		}
-
-		shifted := uint64(tm) & tinymove.TBitMasks[tidx]
-
-		tile := tilemapping.MachineLetter(shifted >> tilemapping.MachineLetter(tileShift))
-		if tile == 0 {
-			break
-		}
-		if blankMask&(1<<(tidx+12)) > 0 {
-			tile = tile.Blank()
-		}
-		tidx++
-		tileShift += 6
-		if g.journaling {
-			g.record(undoSquare, sqIdx, uint64(g.squares[sqIdx]))
-		}
-		g.squares[sqIdx] = tile
-		moveTiles[lidx] = tile
-		rack.Take(tile.IntrinsicTileIdx())
-		lidx++
-		if tidx > 6 {
-			break
-		}
-	}
-
-	// calculate anchors
-	if vertical {
-		// Transpose the logic, but NOT the board. The updateAnchors function
-		// assumes the board is not transposed.
-		colStart, rowStart = rowStart, colStart
-	}
-	playLength := m.PlayLength()
-	// Update anchors all around the play.
-	for i := colStart; i < playLength+colStart; i++ {
-		g.updateAnchors(rowStart, i, vertical)
-		if rowStart > 0 {
-			g.updateAnchors(rowStart-1, i, vertical)
-		}
-		if rowStart < g.Dim()-1 {
-			g.updateAnchors(rowStart+1, i, vertical)
-		}
-	}
-
-	if colStart-1 >= 0 {
-		g.updateAnchors(rowStart, colStart-1, vertical)
-	}
-	if playLength+colStart < g.Dim() {
-		g.updateAnchors(rowStart, colStart+playLength, vertical)
-	}
-
-	g.tilesPlayed += m.TilesPlayed()
-}
-
 // ErrorIfIllegalPlay returns an error if the play is illegal, or nil otherwise.
 // We are not checking the actual validity of the word, but whether it is a
 // legal Crossword Game move.
@@ -1302,11 +1150,6 @@ func (g *GameBoard) Copy() *GameBoard {
 	newg.rowMul = g.rowMul
 	newg.colMul = g.colMul
 	return newg
-}
-
-func (g *GameBoard) RestoreFromCopy() {
-	g.CopyFrom(g.lastCopy)
-	g.lastCopy = nil
 }
 
 // CopyFrom copies the squares and other info from b back into g.

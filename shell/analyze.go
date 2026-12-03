@@ -9,7 +9,6 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"github.com/domino14/macondo/endgame/negamax"
 	"github.com/domino14/macondo/gameanalysis"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
@@ -332,7 +331,7 @@ func (sc *ShellController) analyzeTurn(cmd *shellcmd) (*Response, error) {
 }
 
 // formatEndgameVariation renders one endgame line, prefixing moves the search
-// did not actually prove with negamax.EstimatedMoveMarker.
+// did not actually prove with estimatedMoveMarker.
 func formatEndgameVariation(title string, v *gameanalysis.EndgameVariationResult) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "%s (final spread %+d):\n", title, v.FinalSpread)
@@ -340,14 +339,14 @@ func formatEndgameVariation(title string, v *gameanalysis.EndgameVariationResult
 	for _, m := range v.Moves {
 		marker := ""
 		if m.IsEstimated {
-			marker = negamax.EstimatedMoveMarker
+			marker = estimatedMoveMarker
 			anyEstimated = true
 		}
 		fmt.Fprintf(&sb, "  %d) %s%s (%d)\n", m.MoveNumber, marker, m.MoveDescription, m.Score)
 	}
 	if anyEstimated {
 		fmt.Fprintf(&sb, "  (%s = estimated by greedy playout past the search depth)\n",
-			negamax.EstimatedMoveMarker)
+			estimatedMoveMarker)
 	}
 	return sb.String()
 }

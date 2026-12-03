@@ -6,12 +6,12 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/domino14/macondo/game"
-	"github.com/domino14/macondo/montecarlo/stats"
+	"github.com/domino14/macondo/simstats"
 	"github.com/domino14/macondo/turnplayer"
 )
 
 func (sc *ShellController) placeMove(g *turnplayer.BaseTurnPlayer, play string) error {
-	normalizedPlay := stats.Normalize(play)
+	normalizedPlay := simstats.Normalize(play)
 	m, err := g.ParseMove(
 		g.PlayerOnTurn(), sc.options.lowercaseMoves, strings.Fields(normalizedPlay), false)
 

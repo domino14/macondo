@@ -20,8 +20,6 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/lexicon"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/tinymove"
-	"github.com/domino14/macondo/triton"
 )
 
 const (
@@ -81,27 +79,13 @@ type Game struct {
 
 	stateStack []*stateBackup
 	stackPtr   int
-	// smallMoveHook, when set, sees each small move before it is played.
-	smallMoveHook func(m *tinymove.SmallMove)
 	// incrementalUndo: see SetIncrementalUndo.
 	incrementalUndo bool
 	// rules contains the original game rules passed in to create this game.
 	rules         *GameRules
 	exchangeLimit int
-	// sturnsBackup - a variable used to hold value of scorelessTurns prior to
-	// putting game in endgame mode.
-	sturnsBackup int
-	stripBackup  [board.MaxBoardDim]tilemapping.MachineLetter
 
-	tritonClient *triton.TritonClient
-	// Feature buffers reused by MLEvaluateMoves from one request to the next
-	// (about 3.9 MB for 50 candidates). Copy() does not carry them over, so
-	// every copy of a game, e.g. one per sim thread, grows its own.
-	mlPlanesBuf, mlScalarsBuf []float32
-	// The uint8 counterparts, for models that take the board as uint8.
-	mlBoardBytesBuf []byte
-	mlBytes         *mlByteBoard
-	mlLayoutCache   *MLLayout // see mlLayout
+	mlLayoutCache *MLLayout // see mlLayout
 }
 
 func (g *Game) Config() *config.Config {
@@ -210,33 +194,6 @@ func NewGame(rules *GameRules, playerinfo []*pb.PlayerInfo) (*Game, error) {
 		return nil, errors.New("all player nicknames must be unique")
 	}
 	log.Debug().Int("exch-limit", rules.exchangeLimit).Msg("setting-exchange-limit")
-
-	if game.config.GetBool(config.ConfigTritonUseTriton) {
-		tritonURL := game.config.GetString(config.ConfigTritonURL)
-		modelVersion := game.config.GetString(config.ConfigTritonModelVersion)
-		// The model for this game's lexicon. A lexicon without one (another
-		// alphabet) is not an error until the net is asked for.
-		modelName, err := game.MLModelName()
-		if err != nil {
-			log.Debug().Err(err).Msg("no ml model for this game")
-			return game, nil
-		}
-		if err := triton.SetCompression(game.config.GetString(config.ConfigTritonGRPCCompression)); err != nil {
-			return nil, err
-		}
-		game.tritonClient, err = triton.NewTritonClient(tritonURL, modelName, modelVersion)
-		if err != nil {
-			return nil, fmt.Errorf("failed to create triton client: %w", err)
-		}
-		// Request the spread head too when the served model has one; the
-		// ML bot ranks decided games on it. Not fatal: the value-only
-		// default still plays.
-		if err := game.tritonClient.DetectOutputs(); err != nil {
-			log.Warn().Err(err).Str("model", modelName).Msg("could not read the model's outputs; requesting value only")
-		} else {
-			log.Info().Str("model", modelName).Strs("outputs", game.tritonClient.Outputs()).Msg("triton outputs requested")
-		}
-	}
 
 	return game, nil
 }
@@ -556,26 +513,6 @@ func (g *Game) SetScorelessTurns(n int) {
 	g.scorelessTurns = n
 }
 
-func (g *Game) SetEndgameMode(m bool) {
-	if m {
-		g.sturnsBackup = g.scorelessTurns
-		// Set max scoreless turns to 2 in the endgame so we don't generate
-		// unnecessary sequences of passes.
-		// We must edit the current value of scoreless turns "relative" to max
-		// so that the endgame solver doesn't think the game is over next turn
-		// if there have been any scoreless turns.
-		if g.scorelessTurns+1 >= g.maxScorelessTurns {
-			g.scorelessTurns = 1
-		} else {
-			g.scorelessTurns = 0
-		}
-		g.maxScorelessTurns = 2
-	} else {
-		g.maxScorelessTurns = DefaultMaxScorelessTurns
-		g.scorelessTurns = g.sturnsBackup
-	}
-}
-
 // Convert the slice of MachineWord to user-visible, using the game's lexicon.
 func convertToVisible(words []tilemapping.MachineWord,
 	alph *tilemapping.TileMapping) []string {
@@ -736,150 +673,10 @@ func (g *Game) playMove(m *move.Move, addToHistory bool, millis int, updateCross
 	return nil
 }
 
-// PlaySmallMove plays a SmallMove in the game. SmallMove can only be a pass
-// or a tile move play right now. It is meant to be used for pre-endgames and
-// endgames. It is meant for "simulation" mode as opposed to real play mode.
-// A lot of this function is copied from PlayMove. We should try to unite
-// those somehow.
-func (g *Game) PlaySmallMove(m *tinymove.SmallMove) (
-	*[board.MaxBoardDim]tilemapping.MachineLetter, error) {
-	return g.playSmallMove(m, true)
-}
-
-// PlaySmallMoveNoCrossSet is like PlaySmallMove but skips cross-set
-// recalculation. Use this when the resulting position will be immediately
-// unplayed without generating any moves from it (e.g. at negamax leaf depth),
-// so the cross-set work would be discarded by UnplayLastMove anyway.
-func (g *Game) PlaySmallMoveNoCrossSet(m *tinymove.SmallMove) (
-	*[board.MaxBoardDim]tilemapping.MachineLetter, error) {
-	return g.playSmallMove(m, false)
-}
-
-// SetSmallMoveHook sets a function that PlaySmallMove and
-// PlaySmallMoveNoCrossSet call with each move just before playing it (nil
-// removes it). The endgame solver uses it to keep its incremental move lists
-// in step with the game. Copies of the game do not inherit it.
-func (g *Game) SetSmallMoveHook(f func(m *tinymove.SmallMove)) {
-	g.smallMoveHook = f
-}
-
 // StateStackDepth is the number of moves on the backup stack: how many
 // UnplayLastMove calls the game can take. Only meaningful in SimulationMode.
 func (g *Game) StateStackDepth() int {
 	return g.stackPtr
-}
-
-func (g *Game) playSmallMove(m *tinymove.SmallMove, updateCrossSets bool) (
-	*[board.MaxBoardDim]tilemapping.MachineLetter, error) {
-
-	if g.smallMoveHook != nil {
-		g.smallMoveHook(m)
-	}
-	if g.backupMode != NoBackup {
-		g.backupState()
-	}
-	if m.IsPass() {
-		if g.playing == pb.PlayState_GAME_OVER {
-			log.Warn().Msg("adding a pass when game is already over")
-		}
-		g.lastScorelessTurns = g.scorelessTurns
-		g.scorelessTurns++
-		g.players[g.onturn].turns += 1
-	} else {
-		// It's a tile-play move.
-		g.board.PlaySmallMove(m, &g.stripBackup, g.players[g.onturn].rack)
-		if updateCrossSets {
-			// Calculate cross-sets.
-			g.crossSetGen.UpdateForSmallMove(g.board, m, &g.stripBackup)
-		}
-		score := int(m.Score())
-
-		g.lastScorelessTurns = g.scorelessTurns
-		g.scorelessTurns = 0
-		g.players[g.onturn].points += score
-		g.players[g.onturn].turns += 1
-		if m.TilesPlayed() == RackTileLimit {
-			g.players[g.onturn].bingos++
-		}
-		// XXX: assume we are only using this for endgames! Drawing doesn't work
-		// right now.
-		if g.players[g.onturn].rack.NumTiles() == 0 {
-			g.playing = pb.PlayState_GAME_OVER
-			g.endOfGameCalcs(g.onturn, false)
-		}
-
-	}
-
-	gameEnded, err := g.handleConsecutiveScorelessTurns(false)
-	if err != nil {
-		return nil, err
-	}
-	if !gameEnded {
-		g.onturn = (g.onturn + 1) % len(g.players)
-	}
-
-	g.turnnum++
-
-	// log.Debug().Interface("history", g.history).Int("onturn", g.onturn).Int("turnnum", g.turnnum).
-	// 	Msg("newhist")
-	return &g.stripBackup, nil
-
-}
-
-// PlaySmallMoveWithDraw plays a SmallMove and draws replacement tiles from the
-// bag into the rack. After board.PlaySmallMove the rack already holds the leave
-// (played tiles were removed via rack.Take); we draw up to TilesPlayed() new
-// tiles and add them with rack.Add — zero heap allocations.
-func (g *Game) PlaySmallMoveWithDraw(m *tinymove.SmallMove) (
-	*[board.MaxBoardDim]tilemapping.MachineLetter, error) {
-
-	if g.backupMode != NoBackup {
-		g.backupState()
-	}
-	if m.IsPass() {
-		if g.playing == pb.PlayState_GAME_OVER {
-			log.Warn().Msg("adding a pass when game is already over")
-		}
-		g.lastScorelessTurns = g.scorelessTurns
-		g.scorelessTurns++
-		g.players[g.onturn].turns += 1
-	} else {
-		g.board.PlaySmallMove(m, &g.stripBackup, g.players[g.onturn].rack)
-		g.crossSetGen.UpdateForSmallMove(g.board, m, &g.stripBackup)
-		score := int(m.Score())
-
-		g.lastScorelessTurns = g.scorelessTurns
-		g.scorelessTurns = 0
-		g.players[g.onturn].points += score
-		g.players[g.onturn].turns += 1
-		if m.TilesPlayed() == RackTileLimit {
-			g.players[g.onturn].bingos++
-		}
-
-		// Draw replacement tiles from the bag directly into the rack.
-		// placeholderRack is a pre-allocated scratch buffer; Add is zero-alloc.
-		drew := g.drawAtMostFor(g.onturn, int(m.TilesPlayed()), g.players[g.onturn].placeholderRack)
-		for i := 0; i < drew; i++ {
-			g.players[g.onturn].rack.Add(g.players[g.onturn].placeholderRack[i])
-		}
-
-		if g.players[g.onturn].rack.NumTiles() == 0 {
-			g.playing = pb.PlayState_GAME_OVER
-			g.endOfGameCalcs(g.onturn, false)
-		}
-	}
-
-	gameEnded, err := g.handleConsecutiveScorelessTurns(false)
-	if err != nil {
-		return nil, err
-	}
-	if !gameEnded {
-		g.onturn = (g.onturn + 1) % len(g.players)
-	}
-
-	g.turnnum++
-
-	return &g.stripBackup, nil
 }
 
 // AddFinalScoresToHistory adds the final scores and winner to the history.

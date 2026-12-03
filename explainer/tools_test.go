@@ -12,26 +12,25 @@ import (
 	"github.com/domino14/macondo/cgp"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
-	"github.com/domino14/macondo/montecarlo"
-	"github.com/domino14/macondo/montecarlo/stats"
+	"github.com/domino14/macondo/simstats"
 	"github.com/domino14/macondo/turnplayer"
 	"github.com/matryer/is"
 )
 
-// way builds one route to a follow-up play, as montecarlo/stats would export
-// it from the simulation log.
-func way(play, draw string, score int, pct float64, bingo bool) *stats.FollowupWay {
-	return &stats.FollowupWay{Play: play, NeededDraw: draw, Score: score, Pct: pct, Bingo: bingo}
+// way builds one route to a follow-up play, as simstats would export it
+// from the sim.
+func way(play, draw string, score int, pct float64, bingo bool) *simstats.FollowupWay {
+	return &simstats.FollowupWay{Play: play, NeededDraw: draw, Score: score, Pct: pct, Bingo: bingo}
 }
 
 // fam builds a follow-up family. With no ways given it's a play with a single
 // route, the way the exporter builds one.
-func fam(play string, pct float64, minScore, maxScore int, ways ...*stats.FollowupWay) *stats.FollowupFamily {
-	f := &stats.FollowupFamily{
+func fam(play string, pct float64, minScore, maxScore int, ways ...*simstats.FollowupWay) *simstats.FollowupFamily {
+	f := &simstats.FollowupFamily{
 		Play: play, Pct: pct, MinScore: minScore, MaxScore: maxScore, TilePlay: true,
 	}
 	if len(ways) == 0 {
-		ways = []*stats.FollowupWay{way(play, "", maxScore, pct, false)}
+		ways = []*simstats.FollowupWay{way(play, "", maxScore, pct, false)}
 	}
 	f.Ways = ways
 	f.Bingo = ways[0].Bingo
@@ -49,7 +48,7 @@ func fam(play string, pct float64, minScore, maxScore int, ways ...*stats.Follow
 // our rack. Note the lowercase letters: those plays use the blank. ZWIEBACK
 // and SAWLIKE can each be made in more than one way, so they are grouped.
 func blankyFollowups() []*FollowupFact {
-	fams := []*stats.FollowupFamily{
+	fams := []*simstats.FollowupFamily{
 		fam("7F W(E)AK", 11.11, 23, 23),
 		fam("1H (Z)WIEBACK", 6.72, 116, 134,
 			way("1H (Z)WIEBAcK", "B", 134, 2.85, false),
@@ -77,7 +76,7 @@ func blankyFollowups() []*FollowupFact {
 // factsWith wraps follow-ups in the minimum fact pack the tools need.
 func factsWith(bestPlay string, followups []*FollowupFact) *PositionFacts {
 	return &PositionFacts{
-		Best:      &montecarlo.CandidateStats{Play: bestPlay},
+		Best:      &simstats.CandidateStats{Play: bestPlay},
 		Followups: followups,
 		Flags:     Flags{},
 	}
@@ -210,7 +209,7 @@ func TestFollowupRequirements(t *testing.T) {
 	is := is.New(t)
 	an := newFollowupAnalyzer(t)
 
-	ps := &stats.PlayStats{OurFollowups: []*stats.FollowupFamily{
+	ps := &simstats.PlayStats{OurFollowups: []*simstats.FollowupFamily{
 		fam("L9 L(E)AFERY", 13.24, 38, 38, way("L9 L(E)AFERY", "E", 38, 13.24, false)),
 		fam("L9 L(E)AFY", 10.94, 26, 26),
 		fam("I12 LYRA", 3.54, 33, 33),
@@ -266,7 +265,7 @@ func TestSetupThresholds(t *testing.T) {
 	is := is.New(t)
 	an := newFollowupAnalyzer(t)
 
-	ps := &stats.PlayStats{OurFollowups: []*stats.FollowupFamily{
+	ps := &simstats.PlayStats{OurFollowups: []*simstats.FollowupFamily{
 		// enabled by our play, but a 0.78% chance of 77 points
 		fam("14G FLAYERS", 0.78, 77, 77, way("14G FLAYERS", "ES", 77, 0.78, true)),
 		// enabled by our play, likely and big
@@ -285,7 +284,7 @@ func TestSetupThresholds(t *testing.T) {
 
 	f := factsWith("G12 OO", facts)
 	f.Flags = computeFlags(&PositionFacts{
-		Best: &montecarlo.CandidateStats{Play: "G12 OO", Leave: "AFLRY"}, Followups: facts,
+		Best: &simstats.CandidateStats{Play: "G12 OO", Leave: "AFLRY"}, Followups: facts,
 	})
 	is.True(f.Flags["has_setup"])
 	is.True(f.Flags["has_needed_draw"])
@@ -299,7 +298,7 @@ func TestSetupThresholds(t *testing.T) {
 func TestBigChanceWeighsSizeAgainstFrequency(t *testing.T) {
 	is := is.New(t)
 
-	fact := func(f *stats.FollowupFamily) *FollowupFact { return &FollowupFact{FollowupFamily: f} }
+	fact := func(f *simstats.FollowupFamily) *FollowupFact { return &FollowupFact{FollowupFamily: f} }
 	// An ordinary next turn after E4 (X)U is worth about 44 points.
 	const typical = 44.4
 

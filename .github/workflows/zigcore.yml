@@ -48,15 +48,6 @@ jobs:
           mkdir -p /opt/data/lexica/gaddag
           cp lexica-cache/lexica/gaddag/* /opt/data/lexica/gaddag/
 
-      # Word maps are made locally, not published. Go's maker makes the ones
-      # the Zig tests read (and check the Zig maker against).
-      - name: Make word maps
-        working-directory: .
-        run: |
-          for lex in NWL20 NWL23 CSW21 CSW24; do
-            go run ./cmd/make_wmp -kwg /opt/data/lexica/gaddag/$lex.kwg -out /opt/data/lexica/$lex.wmp -lex $lex
-          done
-
       - name: Check formatting
         run: zig fmt --check .
 
@@ -64,14 +55,19 @@ jobs:
       - name: Lint
         run: zig build lint
 
+      - name: Build
+        run: zig build -Doptimize=ReleaseSafe
+
+      # Word maps are made locally, not published: the engine makes the ones
+      # the tests read (its maker is checked against a golden hash).
+      - name: Make word maps
+        run: printf 'setoption name DataPath value /opt/data\nwordmap make NWL20 NWL23 CSW21 CSW24\nquit\n' | zig-out/bin/macondo-zig
+
       # ReleaseSafe: the searches' tests run several times faster than in
       # Debug, with the same safety checks (bounds, overflow, unreachable)
       # and the testing allocator's leak checks.
       - name: Unit tests
         run: zig build test -Doptimize=ReleaseSafe --summary all -Ddata-path=/opt/data
-
-      - name: Build
-        run: zig build -Doptimize=ReleaseSafe
 
       - name: Cross-build (Windows, macOS, static Linux)
         run: |
@@ -90,13 +86,9 @@ jobs:
         run: bench/siu_conformance.sh ${{ github.workspace }}/open-protocols zig-out/bin/macondo-zig /opt/data
 
       # Macondo's packages that drive the engine: the SIU client, the bot
-      # server, autoplay's referee and the shell.
+      # server, autoplay's referee, the shell, puzzles and the training
+      # producer.
       - name: Macondo on the engine
         env:
           MACONDO_ZIG_ENGINE: ${{ github.workspace }}/zigcore/zig-out/bin/macondo-zig
-        run: go test -count=1 ../siuengine/ ../bot/ ../automatic/ ../shell/
-
-      - name: The training producer's features from the engine
-        env:
-          MACONDO_ZIG_ENGINE: ${{ github.workspace }}/zigcore/zig-out/bin/macondo-zig
-        run: go test -count=1 -v -run 'TestEngineVectorsMatchGo$' ../cmd/mlproducer/
+        run: go test -count=1 ../siuengine/ ../bot/ ../automatic/ ../shell/ ../puzzles/ ../cmd/mlproducer/

@@ -14,8 +14,8 @@ import (
 	"github.com/domino14/word-golib/tilemapping"
 	"lukechampine.com/frand"
 
-	"github.com/domino14/macondo/montecarlo/stats"
 	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/simstats"
 	"github.com/domino14/macondo/siuengine"
 )
 
@@ -168,7 +168,7 @@ func (sc *ShellController) startEngineSim(options CmdOptions) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	sc.esim = s
-	sc.simStats = stats.NewEngineSimStats(&engineResults{sc: sc}, sc.game.Game)
+	sc.simStats = simstats.NewEngineSimStats(&engineResults{sc: sc}, sc.game.Game)
 	go func() {
 		defer close(s.done)
 		err := e.Stream(ctx, line, "bestmove", func(l string) { s.read(sc, l) })
@@ -589,7 +589,7 @@ func (r *engineResults) query(args string) ([]string, error) {
 // siuPlay writes a play typed as the shell writes it (`8D QAT`, `(Pass)`,
 // `(exch ABC)`) in SIU's notation.
 func (r *engineResults) siuPlay(play string) (string, error) {
-	norm := stats.Normalize(play)
+	norm := simstats.Normalize(play)
 	if norm == "pass" {
 		return "pass", nil
 	}
@@ -645,7 +645,7 @@ func (r *engineResults) Heatmap(play string, ply int) ([]int, error) {
 	return nil, errors.New("the engine gave no heat map")
 }
 
-func (r *engineResults) Followups(play string, ply int) ([]stats.Followup, error) {
+func (r *engineResults) Followups(play string, ply int) ([]simstats.Followup, error) {
 	p, err := r.siuPlay(play)
 	if err != nil {
 		return nil, err
@@ -654,7 +654,7 @@ func (r *engineResults) Followups(play string, ply int) ([]stats.Followup, error
 	if err != nil {
 		return nil, err
 	}
-	var out []stats.Followup
+	var out []simstats.Followup
 	for _, l := range lines {
 		f := strings.Fields(l)
 		if len(f) < 2 || f[1] != "followup" {
@@ -662,7 +662,7 @@ func (r *engineResults) Followups(play string, ply int) ([]stats.Followup, error
 		}
 		count, _ := strconv.Atoi(field(f, "count"))
 		score, _ := strconv.Atoi(field(f, "score"))
-		out = append(out, stats.Followup{
+		out = append(out, simstats.Followup{
 			Play:  goDescription(field(f, "reply")),
 			Count: count,
 			Score: score,

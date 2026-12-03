@@ -7,7 +7,6 @@ import (
 	"github.com/domino14/macondo/alphadawg"
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/tinymove"
 )
 
 // ----------------------------------------------------------------------
@@ -34,10 +33,6 @@ func (g *WordSmogCrossSetGenerator) GenerateAll(b *Board) {
 
 func (g *WordSmogCrossSetGenerator) UpdateForMove(b *Board, m *move.Move) {
 	updateForMove(g, b, m)
-}
-
-func (g *WordSmogCrossSetGenerator) UpdateForSmallMove(b *Board, m *tinymove.SmallMove, moveTiles *[board.MaxBoardDim]tilemapping.MachineLetter) {
-	updateForSmallMove(g, b, m, moveTiles)
 }
 
 // GenAllAlphaCrossSets is a convenience wrapper mirroring GenAllCrossSets.

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/domino14/macondo/montecarlo"
+	"github.com/domino14/macondo/simstats"
 	"github.com/matryer/is"
 )
 
@@ -56,11 +56,11 @@ func TestWordFormed(t *testing.T) {
 func TestRenderedPlaysCarryTheirWord(t *testing.T) {
 	is := is.New(t)
 
-	rival := &montecarlo.CandidateStats{Play: "L5 (BEL)FRIED", Score: 29}
-	best := &montecarlo.CandidateStats{Play: "2J TOQUE", Score: 36}
+	rival := &simstats.CandidateStats{Play: "L5 (BEL)FRIED", Score: 29}
+	best := &simstats.CandidateStats{Play: "2J TOQUE", Score: 36}
 	f := &PositionFacts{
 		Best:       best,
-		Candidates: []montecarlo.CandidateStats{*best, *rival},
+		Candidates: []simstats.CandidateStats{*best, *rival},
 		Flags:      Flags{},
 		Comparison: &Comparison{Play: rival.Play, Rival: rival, FromHistory: true},
 	}
@@ -80,9 +80,9 @@ func TestRenderedPlaysCarryTheirWord(t *testing.T) {
 func TestTrimCandidatesKeepsTheComparison(t *testing.T) {
 	is := is.New(t)
 
-	candidates := make([]montecarlo.CandidateStats, 20)
+	candidates := make([]simstats.CandidateStats, 20)
 	for i := range candidates {
-		candidates[i] = montecarlo.CandidateStats{Play: "play" + string(rune('A'+i))}
+		candidates[i] = simstats.CandidateStats{Play: "play" + string(rune('A'+i))}
 	}
 
 	kept, idx := trimCandidates(candidates, 17)

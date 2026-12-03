@@ -13,7 +13,7 @@ import (
 
 	"github.com/domino14/word-golib/tilemapping"
 
-	"github.com/domino14/macondo/rangefinder"
+	"github.com/domino14/macondo/inference"
 )
 
 // The shell's `infer`: the engine reads what the opponent kept from their
@@ -52,7 +52,7 @@ type inferRead struct {
 	earlier map[string]string
 	carry   map[string]string
 	top     []inferLeave
-	tiles   []rangefinder.TileDeviation
+	tiles   []inference.TileDeviation
 	lines   []string
 }
 
@@ -267,33 +267,16 @@ func (r *inferRead) parse(sc *ShellController, pool map[tilemapping.MachineLette
 		t := ml.UserVisible(alph, false)
 		n := pool[ml]
 		random := float64(kept) * float64(n) / float64(unseen)
-		r.tiles = append(r.tiles, rangefinder.TileDeviation{
+		r.tiles = append(r.tiles, inference.TileDeviation{
 			Tile:           t,
 			HoldsPct:       100 * holds[t],
-			ChanceHoldsPct: 100 * chanceOfHolding(unseen, n, kept),
+			ChanceHoldsPct: 100 * inference.ChanceOfHolding(unseen, n, kept),
 			FoundPct:       100 * expected[t] / float64(kept),
 			ExpectedPct:    100 * float64(n) / float64(unseen),
 			Unseen:         n,
 			Tiles:          expected[t] - random,
 		})
 	}
-}
-
-// chanceOfHolding is the chance a rack of k tiles drawn from unseen holds
-// at least one of a tile there are n of.
-func chanceOfHolding(unseen, n, k int) float64 {
-	if n == 0 {
-		return 0
-	}
-	if k > unseen-n {
-		return 1
-	}
-	// 1 - C(unseen-n, k) / C(unseen, k)
-	none := 1.0
-	for i := 0; i < k; i++ {
-		none *= float64(unseen-n-i) / float64(unseen-i)
-	}
-	return 1 - none
 }
 
 // inferSummary is the read: what it was, then (detailed) its likeliest
@@ -349,7 +332,7 @@ func (sc *ShellController) inferSummary(detailed bool) string {
 	}
 	ss.WriteString("\n\n")
 	if !detailed {
-		ss.WriteString(rangefinder.MovementGraph(r.tiles))
+		ss.WriteString(inference.MovementGraph(r.tiles))
 		return ss.String()
 	}
 	ss.WriteString("Top inferred leaves:\n")

@@ -208,8 +208,7 @@ func main() {
 		workersWg.Add(1)
 		go func(jobChan <-chan Turn, eng *siuengine.Engine) {
 			defer workersWg.Done()
-			assembler := NewGameAssembler(NPlies)
-			assembler.engine = eng
+			assembler := NewGameAssembler(NPlies, eng)
 			assembler.valueFromResult = labeler == "result"
 			if perGame {
 				assembler.pickMax = pickMax

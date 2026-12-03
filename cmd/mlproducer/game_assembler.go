@@ -22,8 +22,8 @@ import (
 	"github.com/domino14/macondo/equity"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
-	"github.com/domino14/macondo/montecarlo/stats"
 	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/simstats"
 	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/macondo/turnplayer"
 )
@@ -36,9 +36,8 @@ var DefaultConfig = config.DefaultConfig()
 
 // GameAssembler emits training vectors once it has look-ahead data for a ply.
 type GameAssembler struct {
-	horizon        int                               // #plies to look ahead
-	games          map[string]*gameWindow            // live games by GameID
-	eqCalc         *equity.ExhaustiveLeaveCalculator // equity calculator for leave values
+	horizon        int                    // #plies to look ahead
+	games          map[string]*gameWindow // live games by GameID
 	winpcts        [][]float32
 	gamesProcessed int64
 
@@ -55,8 +54,7 @@ type GameAssembler struct {
 	// (0 or 1 = one). Each is emitted like the single pick; the game's
 	// outcome labels are shared, the positions are not.
 	picks int
-	// engine builds the feature vectors (`mlvec`); nil in tests that build
-	// them with Macondo's own game.BuildMLVector, the engine's reference.
+	// engine builds the feature vectors (`mlvec`).
 	engine *siuengine.Engine
 }
 
@@ -94,12 +92,9 @@ type gameWindow struct {
 // ──────────────────────────────────────────────────────────────────────────────
 
 // NewGameAssembler builds an assembler whose value label is the table
-// lookup after `horizon` plies (unless valueFromResult is set).
-func NewGameAssembler(horizon int) *GameAssembler {
-	els, err := equity.NewExhaustiveLeaveCalculator(lexiconName, DefaultConfig, "")
-	if err != nil {
-		log.Fatal().Msgf("Failed to create exhaustive leave calculator: %v", err)
-	}
+// lookup after `horizon` plies (unless valueFromResult is set), its
+// feature vectors from engine.
+func NewGameAssembler(horizon int, engine *siuengine.Engine) *GameAssembler {
 	// some hardcoded stuff here:
 	winpct, err := cache.Load(DefaultConfig.WGLConfig(), "winpctfile:NWL20:winpct.csv", equity.WinPCTLoadFunc)
 	if err != nil {
@@ -113,8 +108,8 @@ func NewGameAssembler(horizon int) *GameAssembler {
 	ga := &GameAssembler{
 		horizon: horizon,
 		games:   make(map[string]*gameWindow),
-		eqCalc:  els,
 		winpcts: winPcts,
+		engine:  engine,
 	}
 	return ga
 }
@@ -421,7 +416,7 @@ func (gw *gameWindow) moveHistory() []*move.Move {
 func (ga *GameAssembler) updateBoardAndExtractFeatures(gw *gameWindow, t Turn) ply {
 	transpose := shouldTranspose(t.GameID)
 
-	tp := stats.Normalize(t.Play) // normalize play string
+	tp := simstats.Normalize(t.Play) // normalize play string
 	gw.game.ThrowRacksIn()
 	err := gw.game.SetRackFor(gw.game.PlayerOnTurn(), tilemapping.RackFromString(t.Rack, gw.game.Alphabet()))
 	if err != nil {
@@ -444,7 +439,7 @@ func (ga *GameAssembler) updateBoardAndExtractFeatures(gw *gameWindow, t Turn) p
 	wanted := gw.pick == 0 || (gw.wants(t.TurnNumber) && t.TilesRemaining > 0)
 	// The engine plays the move itself on the position before it.
 	var before string
-	if wanted && ga.engine != nil {
+	if wanted {
 		before = preMoveCGP(gw.game.Game, gw.history)
 	}
 	// PlayMove plays the move, updates board, cross-checks, player on turn, scores, etc.
@@ -488,12 +483,7 @@ func (ga *GameAssembler) updateBoardAndExtractFeatures(gw *gameWindow, t Turn) p
 		bag:    gw.game.Bag().TilesRemaining(),
 	}
 	if wanted {
-		if ga.engine != nil {
-			p.state, err = engineFeatures(ga.engine, gw.game.Game, before, m, game.MLTurnsSinceLastOppBingo(gw.history))
-		} else {
-			leaveVal := ga.eqCalc.LeaveValue(rack.TilesOn())
-			p.state, err = gw.game.BuildMLVector(m, leaveVal, gw.moveHistory())
-		}
+		p.state, err = engineFeatures(ga.engine, gw.game.Game, before, m, game.MLTurnsSinceLastOppBingo(gw.history))
 		if err != nil {
 			log.Fatal().Msgf("Failed to build ML vector: %v", err)
 		}

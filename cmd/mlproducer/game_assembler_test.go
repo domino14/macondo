@@ -53,7 +53,7 @@ func feedGame(t *testing.T, ga *GameAssembler) []outputVector {
 // the mover's real result and its spread target the spread change to the
 // end of the game; the features are the table-mode features for that turn.
 func TestResultLabelerOnePositionPerGame(t *testing.T) {
-	table := NewGameAssembler(NPlies)
+	table := NewGameAssembler(NPlies, testEngine(t))
 	want := feedGame(t, table)
 	byTurn := map[int]outputVector{}
 	for _, v := range want {
@@ -65,7 +65,7 @@ func TestResultLabelerOnePositionPerGame(t *testing.T) {
 
 	seen := 0
 	for trial := 0; trial < 40; trial++ {
-		ga := NewGameAssembler(NPlies)
+		ga := NewGameAssembler(NPlies, testEngine(t))
 		ga.valueFromResult = true
 		ga.pickMax = 30
 		got := feedGame(t, ga)
@@ -118,7 +118,7 @@ func TestPerGameSkipsEndgamePositions(t *testing.T) {
 	// Every turn of the sample game with the bag already empty must be skipped,
 	// and every other turn emitted, when drawn.
 	for turn := 20; turn <= 24; turn++ {
-		ga := NewGameAssembler(NPlies)
+		ga := NewGameAssembler(NPlies, testEngine(t))
 		ga.valueFromResult = true
 		ga.pickMax = 30
 		ga.fixedPick = turn // draw exactly `turn`

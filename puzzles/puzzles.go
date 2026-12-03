@@ -9,10 +9,8 @@ import (
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
 
-	"github.com/domino14/macondo/ai/turnplayer"
 	"github.com/domino14/macondo/cgp"
 	"github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/equity"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/lexicon"
@@ -447,17 +445,11 @@ func convertToVisible(words []tilemapping.MachineWord, alph *tilemapping.TileMap
 var lexre = regexp.MustCompile(`(.* lex )([A-Za-z\d]+)(;.*)`)
 
 // IsEquityPuzzleStillValid returns a boolean indicating whether an equity puzzle is stll
-// valid given a new lexicon. The old answer must still be the clear winner.
+// valid given a new lexicon. The old answer must still be the clear winner,
+// by the moves list gives in the new lexicon.
 func IsEquityPuzzleStillValid(conf *config.Config, g *game.Game, turnNumber int,
-	answer *pb.GameEvent, updatedLexiconName string) (bool, error) {
-	// Recalculate equity using the updated lexicon
-	puzzleCalc, err := equity.NewCombinedStaticCalculator(updatedLexiconName, conf, "", "")
-	if err != nil {
-		return false, err
-	}
-	// add the rack to the game event. It is saved without a rack.
-
-	err = g.PlayToTurn(turnNumber)
+	answer *pb.GameEvent, updatedLexiconName string, list MoveLister) (bool, error) {
+	err := g.PlayToTurn(turnNumber)
 	if err != nil {
 		return false, err
 	}
@@ -468,15 +460,14 @@ func IsEquityPuzzleStillValid(conf *config.Config, g *game.Game, turnNumber int,
 	if err != nil {
 		return false, err
 	}
-
-	player, err := turnplayer.NewAIStaticTurnPlayerFromGame(newGame.Game, conf, []equity.EquityCalculator{puzzleCalc})
+	newGame.RecalculateBoard()
+	moves, err := list(newGame.Game, nil)
 	if err != nil {
 		return false, err
 	}
-	// Calculate anchors and cross-sets:
-	player.RecalculateBoard()
-
-	moves := player.GenerateMoves(1000000)
+	if len(moves) == 0 {
+		return false, nil
+	}
 	ctx := newTagCtx(newGame.Game, moves, &pb.PuzzleGenerationRequest{})
 	ok, _ := EquityPuzzle(ctx)
 

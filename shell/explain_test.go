@@ -11,7 +11,7 @@ import (
 
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/explainer"
-	"github.com/domino14/macondo/montecarlo"
+	"github.com/domino14/macondo/simstats"
 )
 
 // The position from docs/manual/ai-explainability.md: 40 points down with
@@ -169,7 +169,7 @@ func TestComparisonEndToEnd(t *testing.T) {
 	is.Equal(c.Rival.Play, worst.Play)
 
 	// It survived the cut even though it finished last.
-	is.True(slices.ContainsFunc(f.Candidates, func(cs montecarlo.CandidateStats) bool {
+	is.True(slices.ContainsFunc(f.Candidates, func(cs simstats.CandidateStats) bool {
 		return cs.Play == worst.Play
 	}))
 

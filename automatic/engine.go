@@ -19,7 +19,6 @@ import (
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
-	"github.com/domino14/macondo/rangefinder"
 	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/word-golib/tilemapping"
 )
@@ -214,11 +213,9 @@ func engineSearchSpec(p AutomaticRunnerPlayer) string {
 		parts = append(parts, "oracle")
 	}
 	if bot.HasInfer(bc) {
-		// What a pair's reads are bounded by in Macondo's autoplay when no
-		// budget is given (rangefinder.DefaultPairedInferenceBudget).
 		budget := p.InferenceBudget
 		if budget <= 0 {
-			budget = rangefinder.DefaultPairedInferenceBudget
+			budget = defaultPairedInferenceBudget
 		}
 		parts = append(parts, fmt.Sprintf("inferbudget %d", budget))
 		// The read's temperature pinned, its cap (0 the default 0.1,
@@ -388,3 +385,13 @@ func checkEngineTables(cfg *config.Config, players []AutomaticRunnerPlayer, thre
 		"play fewer at once (-set threads=%d) or raise endgame-hash (`set endgame-hash` in the shell, or MACONDO_ENDGAME_HASH)",
 		threads, perGameMB, threads*perGameMB, budget, max(1, budget/perGameMB))
 }
+
+// defaultPairedInferenceBudget is how many leaves a read measures in
+// autoplay when nothing else is asked for.
+//
+// It is a count rather than a stretch of time because a deadline makes the
+// answer depend on how busy the machine was, which is the noise game pairs
+// exist to remove. At the default 200 mini-sim iterations, the median
+// position with a small enough leaf space has 197 leaves, so 200 measures
+// half of those positions exactly, with nothing imputed.
+const defaultPairedInferenceBudget = 200

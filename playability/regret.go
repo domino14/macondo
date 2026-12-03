@@ -22,7 +22,6 @@ import (
 
 	"github.com/domino14/word-golib/tilemapping"
 
-	"github.com/domino14/macondo/ai/turnplayer"
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/move"
 )
@@ -158,9 +157,12 @@ func (ev *Evaluator) Regrets(b *board.GameBoard, plays []*move.Move) ([]WordRegr
 	return wrs, ars
 }
 
+// passEquity is what a pass is worth here, as HastyBot values it.
+const passEquity = -50.0
+
 // firstAvoiding returns the equity of the best move none of whose formed words
 // is in the excluded set, and false (with a pass's equity) if there is none in
-// the list. A pass counts as StaticPassPenalty, as on the Go engine.
+// the list. A pass counts as passEquity.
 func (ev *Evaluator) firstAvoiding(b *board.GameBoard, plays []*move.Move, excluded func(Key) bool) (float64, bool) {
 	for i := 1; i < len(plays); i++ {
 		ok := true
@@ -172,13 +174,13 @@ func (ev *Evaluator) firstAvoiding(b *board.GameBoard, plays []*move.Move, exclu
 		}
 		if ok {
 			if plays[i].Action() == move.MoveTypePass {
-				// A pass is worth StaticPassPenalty here whatever the engine
-				// says: MAGPIE gives it a huge negative sentinel once the bag
-				// is empty, which would turn into a regret of ~2 million.
-				return turnplayer.StaticPassPenalty, true
+				// A pass is worth passEquity here whatever the engine says:
+				// an engine may give it a huge negative sentinel once the
+				// bag is empty, which would turn into a regret of ~2 million.
+				return passEquity, true
 			}
 			return plays[i].Equity(), true
 		}
 	}
-	return turnplayer.StaticPassPenalty, false
+	return passEquity, false
 }

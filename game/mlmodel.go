@@ -11,7 +11,6 @@ import (
 	"github.com/domino14/word-golib/tilemapping"
 
 	"github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/triton"
 )
 
 // Each lexicon family can have its own net. triton-model-name (or a bot's
@@ -46,13 +45,13 @@ var mlModelNames sync.Map // mlModelKey -> string
 func ResolveMLModel(cfg *config.Config, base, lexicon string, ld *tilemapping.LetterDistribution) (string, error) {
 	server := ""
 	if cfg.GetBool(config.ConfigTritonUseTriton) {
-		server = cfg.GetString(config.ConfigTritonURL)
+		server = tritonHTTPBase(cfg.GetString(config.ConfigTritonHTTPURL))
 	}
 	return ResolveMLModelOn(cfg, base, lexicon, ld, server)
 }
 
 // ResolveMLModelOn is ResolveMLModel with the models on a Triton server
-// (its gRPC address or http:// URL), or on disk for "".
+// (its http:// URL), or on disk for "".
 func ResolveMLModelOn(cfg *config.Config, base, lexicon string, ld *tilemapping.LetterDistribution, server string) (string, error) {
 	suffix := MLModelSuffix(lexicon, ld)
 	if suffix == "" || strings.HasSuffix(base, "-"+suffix) {
@@ -71,7 +70,7 @@ func ResolveMLModelOn(cfg *config.Config, base, lexicon string, ld *tilemapping.
 	var found bool
 	if useTriton {
 		var err error
-		found, err = triton.InRepository(key.server, want)
+		found, err = tritonHasModel(key.server, want)
 		if err != nil {
 			log.Warn().Err(err).Str("model", want).Msg("could not list Triton's models")
 		}
@@ -99,17 +98,6 @@ func mlModelVersion(cfg *config.Config) string {
 		return v
 	}
 	return "1"
-}
-
-// ResolveMLModel is the model this game plays with, given a base name.
-func (g *Game) ResolveMLModel(base string) (string, error) {
-	return ResolveMLModel(g.config, base, g.LexiconName(), g.letterDistribution)
-}
-
-// MLModelName is the configured model (triton-model-name) for this game's
-// lexicon.
-func (g *Game) MLModelName() (string, error) {
-	return g.ResolveMLModel(g.config.GetString(config.ConfigTritonModelName))
 }
 
 // checkMLModelShape errors when a model's inputs (0 if unknown) do not fit

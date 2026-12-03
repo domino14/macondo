@@ -4,24 +4,24 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/domino14/macondo/montecarlo/stats"
+	"github.com/domino14/macondo/simstats"
 	"github.com/matryer/is"
 )
 
 // laneComparison builds one candidate's board dynamics: the lanes its replies
 // landed in, and how good those replies were overall.
-func laneComparison(play string, best bool, reply ReplyProfile, fp *stats.Footprint,
-	lanes ...*stats.LaneStat) *LaneComparison {
+func laneComparison(play string, best bool, reply ReplyProfile, fp *simstats.Footprint,
+	lanes ...*simstats.LaneStat) *LaneComparison {
 	return &LaneComparison{
 		Play: play, Best: best, Reply: reply,
-		Stats: &stats.LaneStats{
+		Stats: &simstats.LaneStats{
 			Play: play, Total: 1000, Placements: 900, Footprint: fp, Lanes: lanes,
 		},
 	}
 }
 
-func lane(label string, vertical bool, index int, pct, mean float64) *stats.LaneStat {
-	return &stats.LaneStat{
+func lane(label string, vertical bool, index int, pct, mean float64) *simstats.LaneStat {
+	return &simstats.LaneStat{
 		Label: label, Vertical: vertical, Index: index, Count: int(pct * 10),
 		Pct: pct, MeanScore: mean, MaxScore: int(mean) + 20, BestPlay: "x",
 	}
@@ -56,11 +56,11 @@ func TestLaneBackedByTheWholeBoardIsAFinding(t *testing.T) {
 		// 2J TOQUE is played in row 2 itself: horizontal, row index 1.
 		laneComparison("2J TOQUE", true,
 			ReplyProfile{MeanScore: 40.4, BigPct: 21.5, BingoPct: 11.2, Known: true},
-			&stats.Footprint{Vertical: false, Index: 1, Start: 9, End: 13},
+			&simstats.Footprint{Vertical: false, Index: 1, Start: 9, End: 13},
 			lane("row 2", false, 1, 0.3, 20.0)),
 		laneComparison("L5 (OPA)QUED", false,
 			ReplyProfile{MeanScore: 43.7, BigPct: 33.5, BingoPct: 9.5, Known: true},
-			&stats.Footprint{Vertical: true, Index: 11, Start: 7, End: 10},
+			&simstats.Footprint{Vertical: true, Index: 11, Start: 7, End: 10},
 			lane("row 2", false, 1, 40.8, 47.0)),
 	}, "L5 (OPA)QUED")
 	is.Equal(len(fs), 1)
@@ -89,11 +89,11 @@ func TestBusyLaneOffThePlaysOwnTilesIsCalledOpening(t *testing.T) {
 		laneComparison("2J TOQUE", true,
 			ReplyProfile{MeanScore: 45.0, BigPct: 33.0, Known: true},
 			// Horizontal in row 2, its tiles crossing columns J through N.
-			&stats.Footprint{Vertical: false, Index: 1, Start: 9, End: 13},
+			&simstats.Footprint{Vertical: false, Index: 1, Start: 9, End: 13},
 			lane("column K", true, 10, 24.0, 41.0)),
 		laneComparison("L5 (OPA)QUED", false,
 			ReplyProfile{MeanScore: 40.0, BigPct: 21.0, Known: true},
-			&stats.Footprint{Vertical: true, Index: 11, Start: 7, End: 10},
+			&simstats.Footprint{Vertical: true, Index: 11, Start: 7, End: 10},
 			lane("column K", true, 10, 1.0, 20.0)),
 	}, "L5 (OPA)QUED")
 	is.Equal(len(fs), 1)
@@ -140,7 +140,7 @@ func TestFindingLedByWhicheverMeasureMoved(t *testing.T) {
 	fs := buildBoardFindings([]*LaneComparison{
 		laneComparison("12K QU(ID)", true,
 			ReplyProfile{MeanScore: 33.6, BigPct: 24.2, Known: true},
-			&stats.Footprint{Vertical: false, Index: 11, Start: 10, End: 12},
+			&simstats.Footprint{Vertical: false, Index: 11, Start: 10, End: 12},
 			lane("row 12", false, 11, 2.2, 20.0)),
 		laneComparison("11J DAC(HA)", false,
 			ReplyProfile{MeanScore: 34.4, BigPct: 33.0, Known: true}, nil,
@@ -176,11 +176,11 @@ func TestFootprintTouches(t *testing.T) {
 	is := is.New(t)
 
 	// 8B OPAQUED: horizontal, row 8, columns B through K.
-	fp := &stats.Footprint{Vertical: false, Index: 7, Start: 1, End: 10}
+	fp := &simstats.Footprint{Vertical: false, Index: 7, Start: 1, End: 10}
 	is.True(fp.Touches(false, 7))  // its own row
 	is.True(!fp.Touches(false, 8)) // the row below is not touched
 	is.True(fp.Touches(true, 10))  // column K, its last tile
 	is.True(!fp.Touches(true, 11)) // column L is past the end
 	is.True(!fp.Touches(true, 0))  // column A is before the start
-	is.True(!(*stats.Footprint)(nil).Touches(true, 10))
+	is.True(!(*simstats.Footprint)(nil).Touches(true, 10))
 }

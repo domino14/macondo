@@ -6,7 +6,6 @@ import (
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/gaddag"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/tinymove"
 	"github.com/domino14/word-golib/tilemapping"
 )
 
@@ -235,9 +234,4 @@ func (g *CachedGenerator) GenerateAll(b *Board) {
 
 func (g *CachedGenerator) UpdateForMove(b *Board, m *move.Move) {
 	updateForMove(g, b, m)
-}
-
-func (g *CachedGenerator) UpdateForSmallMove(b *Board, m *tinymove.SmallMove,
-	moveTiles *[board.MaxBoardDim]tilemapping.MachineLetter) {
-	updateForSmallMove(g, b, m, moveTiles)
 }

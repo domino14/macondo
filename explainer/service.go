@@ -16,7 +16,7 @@ import (
 	"github.com/Ingenimax/agent-sdk-go/pkg/llm/openai"
 	"github.com/Ingenimax/agent-sdk-go/pkg/logging"
 	macondo "github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/montecarlo/stats"
+	"github.com/domino14/macondo/simstats"
 	"github.com/domino14/macondo/turnplayer"
 	oai "github.com/openai/openai-go/v2"
 	"github.com/rs/zerolog/log"
@@ -111,7 +111,7 @@ func NewService(macondoConfig *macondo.Config) *Service {
 type ExplainInput struct {
 	Game     *turnplayer.BaseTurnPlayer
 	Simmer   SimResult
-	SimStats *stats.SimStats
+	SimStats *simstats.SimStats
 	// Compare asks for a head-to-head against a particular play, usually the
 	// one the player actually made. The simulation must already have
 	// evaluated it - see Simmer.AvoidPruningMoves.

@@ -30,7 +30,6 @@ import (
 	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/triton"
 	"github.com/domino14/macondo/turnplayer"
 )
 
@@ -1300,12 +1299,21 @@ func (sc *ShellController) mleval(cmd *shellcmd) (*Response, error) {
 	return msg("MLEval for all moves completed."), nil
 }
 
+// mlOutputs are the value net's outputs for a list of moves, in its
+// order.
+type mlOutputs struct {
+	Value     []float32 // win prediction value
+	Spread    []float32 // predicted spread change, tanh-scaled (see game.NormalizeSpreadForML)
+	BingoProb []float32 // P(opponent bingos on the next turn)
+	OppScore  []float32 // opponent's predicted next-turn score, points
+}
+
 // engineMLEval is the value net's answers for moves in the position, from
 // the engine, as one batch: the configured net (triton-model-name) for the
 // game's lexicon, on Triton or ONNX Runtime as configured, told the
 // opponent's last move (the position's) and their turns since their last
 // bingo.
-func (sc *ShellController) engineMLEval(moves []*move.Move, oppBingo int) (*triton.ModelOutputs, error) {
+func (sc *ShellController) engineMLEval(moves []*move.Move, oppBingo int) (*mlOutputs, error) {
 	e, err := sc.engine()
 	if err != nil {
 		return nil, err
@@ -1338,8 +1346,8 @@ func (sc *ShellController) engineMLEval(moves []*move.Move, oppBingo int) (*trit
 // parseMLEval reads the engine's `mleval` lines, n in the order asked:
 // `mleval <move> value <hex> spread <hex> [oppbingoprob <hex>] [oppscore
 // <hex>]`, each output's float bits.
-func parseMLEval(lines []string, n int) (*triton.ModelOutputs, error) {
-	out := &triton.ModelOutputs{}
+func parseMLEval(lines []string, n int) (*mlOutputs, error) {
+	out := &mlOutputs{}
 	heads := map[string]*[]float32{
 		"value": &out.Value, "spread": &out.Spread,
 		"oppbingoprob": &out.BingoProb, "oppscore": &out.OppScore,
@@ -1371,7 +1379,7 @@ func parseMLEval(lines []string, n int) (*triton.ModelOutputs, error) {
 // model exports them, the mover's expected final spread (spread now, plus
 // the play's score, plus the predicted change to the end), the chance the
 // opponent bingos next turn and the opponent's predicted next score.
-func (sc *ShellController) mlevalDescription(m *move.Move, out *triton.ModelOutputs, i int) string {
+func (sc *ShellController) mlevalDescription(m *move.Move, out *mlOutputs, i int) string {
 	v := out.Value[i]
 	desc := fmt.Sprintf("value %+.4f, win %.1f%%", v, 50*(1+v))
 	if i < len(out.Spread) {
