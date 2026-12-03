@@ -218,9 +218,10 @@ care about:
   64-bit float (`{d}`), so comparisons can be exact.
 - Golden files of the Go engine's answers (`src/golden/testdata`, and the
   pre-endgames') are checked by `zig build test`; Macondo's Go cross-checks
-  compared with Go's answers over SIU until the Go engine was removed. Where the Zig engine is faster by searching differently
-  (MAGPIE's ordering, sure bounds), options turn the differences off so the
-  search can be compared node for node.
+  compared with Go's answers over SIU until the Go engine was removed.
+  Where the Zig engine is faster by searching differently (MAGPIE's
+  ordering, sure bounds), options turn the differences off so the search
+  can be compared node for node.
 
 Once Go is retired (`PLAN.md` step 18), the Go-exact code goes and the
 engine uses Zig's own generator and sort.

@@ -478,47 +478,41 @@ area, and each `drop` row with it. A release waits for every such row.
 
 - **Port the Go tests** for each module, including their fixtures in
   `testdata`.
-- **Cross-check harness** (Go, in `zigcore/crosscheck`): generates random
-  positions with the Go engine, sends them to the Zig binary over SIU and
-  compares results. CI runs a quick pass (a case or two per lexicon, in
-  `-short` mode, a few minutes); the full cross-checks run locally when a
-  step is checked off. The harness is scaffolding for the port: the Go
-  engine is to be retired.
-- **Golden files:** once a module's port matches Go, its Go results on a
-  fixed set of inputs can be written once into golden files (a generator
-  in the harness, the files committed with a README) that `zig build test`
-  checks without Go. Modules ported from here on (the pre-endgame first)
-  start that way, and the live cross-checks move to golden files over
-  time, so that retiring the Go engine leaves the tests in place.
+- **Cross-checks:** while Go was the reference, a Go harness
+  (`zigcore/crosscheck`, in git history) made random positions with the Go
+  engine, sent them to the Zig binary over SIU and compared the results,
+  and the boards the engine reaches without loading them (moves played on,
+  taken back) with Go's loaded from scratch.
+- **Golden files:** Go's results on fixed sets of inputs, written once
+  (the pre-endgame's first, then every cross-check's before Go was
+  removed), committed with a README, and checked by `zig build test`.
+  Later changes are checked against them, against an older Macondo, or
+  against MAGPIE.
 - **Every way to reach a board:** a board the engine reaches without
   loading it (moves played on with incremental cross-set updates, a move
   played and taken back, a position loaded with its last move and taken
-  back, as inference does) must give the same squares, moves, scores and
-  best move as Go's board loaded from scratch (`TestBoardPathsCrossCheck`,
-  `-crosscheck.pathgames`, `-crosscheck.takebacks`, using the debug
-  commands `play`, `takeback` and `cgp`). Any new way of changing a board
-  joins this test.
+  back, as inference does) must give the same squares, moves and scores as
+  the board loaded from scratch. Any new way of changing a board gets a
+  test of it.
 - **Memory:** unit tests allocate through `std.testing.allocator`, which
   fails a test that leaks or frees twice. Debug and ReleaseSafe builds of
-  the engine report leaks at exit, and the cross-check harness fails a test
-  whose engine reports one (CI runs it on a ReleaseSafe build). Long
-  searches (sims, endgames) also get a soak test that watches the
-  process's memory over many runs (`TestSoak`, `-crosscheck.soak <n>`:
-  resident anonymous memory must stop growing after warm-up; mapped files
-  don't count).
+  the engine report leaks at exit, and Macondo's engine tests fail a test
+  whose engine reports one. Long searches (sims, endgames) also get a soak
+  test that watches the process's memory over many runs (`TestSoak` in
+  `siuengine`, `-siuengine.soak=<n>`: resident anonymous memory must stop
+  growing after warm-up; mapped files don't count).
 - **Determinism first:** compare single-threaded, fixed-seed results exactly.
   Multithreaded results are compared statistically.
 - **Benchmarks:** keep a `zig build bench` with movegen-per-second,
   sim-iterations-per-second and endgame nodes-per-second, and record numbers
-  next to Go and MAGPIE on the same machine. For the best-move search, the
-  positions come from `TestWritePositions` in the cross-check package, Go
-  times them with `BenchmarkStatic` and MAGPIE with
-  `bench/magpie_bench.sh`; `zig build bench` can also break the search into
+  next to MAGPIE's on the same machine. For the best-move search, the
+  positions come from `TestWritePositions` in `automatic`, and MAGPIE
+  times them with `bench/magpie_bench.sh`; `zig build bench` can also break the search into
   phases (`BENCH_MODE=phases`) and sample a profile
   (`BENCH_PROFILE=<file>`, read with `llvm-symbolizer --inlining`). Sims
   are timed on the same kind of file (midgame positions): `BENCH_MODE=sim`
   (the second argument is the iterations; BENCH_PLIES, BENCH_THREADS,
-  BENCH_BAI, BENCH_RIT), Go's `BenchmarkSim` and `bench/magpie_sim.sh`
+  BENCH_BAI, BENCH_RIT), and `bench/magpie_sim.sh`
   (a driver timing MAGPIE's own commands by wall clock: the sim time
   MAGPIE's CLI prints leaves part of the work out). Pre-endgames:
   `BENCH_MODE=peg` (the second argument is the endgame plies;

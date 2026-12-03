@@ -158,8 +158,8 @@ debug commands the cross-checks use.
   it.
 - `wordmap make <lexicon>... [dist <name>]` makes each lexicon's word map
   from `lexica/gaddag/<lexicon>.kwg` and writes it to
-  `lexica/<lexicon>.wmp` under `DataPath` (byte for byte Macondo's
-  make_wmp's), for the distribution given (the `Distribution` option's,
+  `lexica/<lexicon>.wmp` under `DataPath` (byte for byte the word maps
+  Macondo's Go maker made), for the distribution given (the `Distribution` option's,
   else `english`): `info string wordmap <lexicon> made from the word
   graph, <n> MB, in <ms> ms, written to <path>` for each, a lexicon whose
   alphabet can't have one (over 32 letters) said and skipped, then
@@ -192,7 +192,7 @@ own parameters, by mode:
 | sim | `also <m> ...` | | Plays simmed and reported whatever they rank, and kept: a best-arm run never merges them with similar plays, and when it stops (but for `stop`) samples each until it has as many samples as the most sampled play, on the same luck as the others' at the same ordinals; one that ends up ahead becomes the pick (Macondo's AvoidPruningMoves) |
 | sim | `cap <n>` | 10000000 | Best-arm runs: stop once n rollouts per candidate are spent (no practical limit unless given; `go auto` and the searching autoplayers use 1000) |
 | sim | `bestcap <n>` | 10000 | Best-arm runs: stop once the leader has n rollouts (0: no limit) |
-| sim | `log <path>` | | Writes Macondo's rollout log to the file at `path` (emptied first) as the sim goes: its YAML records (montecarlo.LogIteration), a record per iteration with every play, or per best-arm sample with its play (a bag cycle's first rollout), the same bytes as Macondo's on one thread. Closed before `bestmove`. `cannot-log` if the engine can't write files, `log-failed <path>` if it couldn't write |
+| sim | `log <path>` | | Writes Macondo's rollout log to the file at `path` (emptied first) as the sim goes: its YAML records (as Macondo's Go sims wrote them), a record per iteration with every play, or per best-arm sample with its play (a bag cycle's first rollout), the same bytes as Macondo's Go sims on one thread. Closed before `bestmove`. `cannot-log` if the engine can't write files, `log-failed <path>` if it couldn't write |
 | sim | `cycle 0\|1` | 0 | Best-arm runs: each sample a bag cycle (every unseen tile on the opponent's rack once), the elite bot's setting |
 | sim | `leaves 0\|1` | 1 | With two tiles or fewer in the bag, search the endgames rollouts reach |
 | sim | `inferbudget <n>` | | Read the opponent's leave first, with n mini-sims (`useinference`: 200; 0: no read) |
@@ -269,12 +269,12 @@ same strength only `longweight` moves how often a bot bingos. With
   was over).
 - **Summaries** for `result` queries cost about 1.5% of a sim's time.
   Follow-ups are tabled for plies 1 and 2, at most 2048 moves each. Every
-  rollout is counted; on one thread the answers are what Macondo's
-  `montecarlo/stats` reads from its rollout log.
+  rollout is counted; on one thread the answers are what Macondo's Go sim
+  stats read from its rollout log.
 
 ### Infer
 
-Macondo's rangefinder in budget mode, so a seed gives the same read on one
+Macondo's Go inference (rangefinder) in budget mode, so a seed gives the same read on one
 thread: mini-sims of the position before the move (the opponent's ten best
 plays and the one made, 2 plies, up to 200 iterations, the classic Stop99
 rule) give each leave's likelihood. Every leave is measured if there are no
@@ -324,8 +324,8 @@ from `movetime` or `infertime` covers both), and weighs each leave of
 this turn's read by the mean, over the ways that leave and the tiles
 played could hold a leave of the earlier read's size, of the earlier
 read's likelihood ratio (its posterior over its prior), raised to
-`power`: 1 takes the earlier read at its word, less tempers it (Macondo's
-rangefinder.CarryFrom and MACONDO_CARRY_POWER; autoplay's `carry`). When
+`power`: 1 takes the earlier read at its word, less tempers it (autoplay's
+`carry`). When
 their last move was a pass or a phony taken back, there is nothing new to
 read: they hold the rack they had after the earlier play, so the earlier
 read is held over to it, each of its leaves weighed by its chance from
@@ -436,9 +436,8 @@ sends one command and writes the lines to its logs):
   as `go sim` takes them. `oracle` deals the opponent the leave they
   really kept, in place of the read (Macondo's oracleInference: the most
   a read could give); a read is still made, and graded. `carry <power>`
-  makes two-turn reads (Macondo's MACONDO_CARRY_POWER; 0, the default,
-  none), from `carrybag <n>` tiles in the bag up (MACONDO_CARRY_MINBAG;
-  default 0): the bot keeps its last read in the game, and the read of
+  makes two-turn reads (0, the default, none), from `carrybag <n>` tiles
+  in the bag up (default 0): the bot keeps its last read in the game, and the read of
   the opponent's next play is reweighted by it (rangefinder/carry.zig:
   each leave by the mean of the earlier read's likelihood ratio, to the
   power, over the ways the earlier leave fits in this turn's rack, the
