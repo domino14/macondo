@@ -180,11 +180,8 @@ func parseInferLeave(f []string) (inferLeave, bool) {
 		return inferLeave{}, false
 	}
 	l := inferLeave{leave: f[3]}
-	for i := 4; i < len(f); i++ {
-		v := ""
-		if i+1 < len(f) {
-			v = f[i+1]
-		}
+	for i := 4; i+1 < len(f); i += 2 {
+		v := f[i+1]
 		x, _ := strconv.ParseFloat(v, 64)
 		switch f[i] {
 		case "prob":
@@ -202,8 +199,10 @@ func parseInferLeave(f []string) (inferLeave, bool) {
 			l.measured = int(x)
 		case "imputed", "known", "valued", "held":
 			l.source = f[i]
-		case "ruled-out", "negligible", "impossible":
-			l.dropped = f[i]
+		case "excluded":
+			if v != "unlisted" {
+				l.dropped = v
+			}
 		}
 	}
 	return l, true
@@ -219,19 +218,19 @@ func (r *inferRead) parse(sc *ShellController, pool map[tilemapping.MachineLette
 	for _, l := range r.lines {
 		f := strings.Fields(l)
 		switch {
-		case len(f) > 3 && f[1] == "infer" && f[2] == "summary":
-			for i := 3; i+1 < len(f); i += 2 {
+		case len(f) > 3 && f[1] == "infer" && f[2] == "leaves":
+			for i := 2; i+1 < len(f); i += 2 {
 				r.summary[f[i]] = f[i+1]
 			}
-		case len(f) > 3 && f[1] == "infer" && (f[2] == "earlier" || f[2] == "carry"):
-			m := map[string]string{}
-			for i := 3; i+1 < len(f); i += 2 {
-				m[f[i]] = f[i+1]
+		case len(f) > 4 && f[1] == "infer" && f[2] == "read" && f[3] == "earlier":
+			r.earlier = map[string]string{}
+			for i := 4; i+1 < len(f); i += 2 {
+				r.earlier[f[i]] = f[i+1]
 			}
-			if f[2] == "earlier" {
-				r.earlier = m
-			} else {
-				r.carry = m
+		case len(f) > 2 && f[1] == "infer-carry":
+			r.carry = map[string]string{}
+			for i := 2; i+1 < len(f); i += 2 {
+				r.carry[f[i]] = f[i+1]
 			}
 		case len(f) > 3 && f[1] == "infer" && f[2] == "leave":
 			if il, ok := parseInferLeave(f); ok {

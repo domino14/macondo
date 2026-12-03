@@ -266,7 +266,7 @@ fn benchPeg(io: Io, gpa: std.mem.Allocator, positions: []macondo.position.Positi
         total_ns += ns;
         endgames += res.endgames;
         try w.print("{d} best ", .{i});
-        try res.plays[0].move.format(p.dist, w);
+        try res.plays[0].move.formatOn(&p.board, p.dist, w);
         try w.print(" points {d} plays {d} endgames {d} time {d:.3}\n", .{ @as(f64, @floatFromInt(res.plays[0].points2)) / 2, res.plays.len, res.endgames, @as(f64, @floatFromInt(ns)) / 1e9 });
         try w.flush();
     }

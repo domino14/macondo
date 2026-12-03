@@ -12,7 +12,8 @@ debug commands the cross-checks use.
 ```
 < id name MacondoZig <version>
 < id protocol siu 0.3
-< capability gen sim infer endgame peg auto stream stop seed
+< capability gen sim infer endgame peg auto stream stop seed top
+< results heatmap scores lanes followups tiles outcomes pegtiles leave leaves leavetiles
 < option name Threads type spin default 1 min 1 max 512
 < option name EndgameHash type spin default 256 min 1 max 65536
 < option name DataPath type string default ./data
@@ -144,7 +145,10 @@ debug commands the cross-checks use.
   opponent holds whatever is unseen. A read of their last move takes them
   to be tiles they kept (a phony's tiles, less those played since): see
   Infer.
-- Moves are read in any of SIU's forms, and in Macondo's `exch.ABC`.
+- Moves are read only in SIU's notation, the one the engine writes:
+  through tiles in parentheses as the letters they are (`8G.S(CAT)TER`),
+  `ex.ABC`, `pass`. Through tiles unmarked or as dots, and Macondo's
+  `exch.`, are `bad-move`.
 - `position cgp <CGP> [moves ...] earlier <CGP>` gives, for two-turn reads
   (`carry`, see Infer), the position right after the opponent's play
   before their last, that play its `lm` (else `bad-position
@@ -296,9 +300,13 @@ Macondo's `InfoBits` (none for an exchange). Each leave line gives its
 probability, its weight relative to the likeliest leave, its rank, its
 prior (the chance of drawing it from the pool) and its likelihood (of the
 play made, holding it), the weight being their product, and where the
-likelihood came from: `measured <n>` (that many mini-sims), `imputed`
-(from how its sub-leaves lifted the measured likelihoods), `valued` (an
-exchange's, from leave values) or `known`:
+likelihood came from: `measured <n>` (that many mini-sims), `imputed 1`
+(from how its sub-leaves lifted the measured likelihoods), `valued 1` (an
+exchange's, from leave values) or `known 1`. The summary comes first:
+
+```
+info infer leaves 9139 kept 4 tau 0.05 sims 200 measured 200 enumerated 0 known 0 bits 1.2
+```
 
 ```
 info infer leave NORS prob 0.0134 weight 1 rank 1 prior 0.00033 likelihood 0.53 measured 1
@@ -326,14 +334,14 @@ refused with `cannot-infer move-not-supported` is made). Nothing is
 carried with fewer than `carrybag` tiles in the bag, when either read
 fails, or when either is an exchange's.
 
-After the read's own summary (none when held over) come `info infer
-earlier ...`, the earlier read's summary, and `info infer carry power <p>
-held <0|1> leaves <n>`; the leave lines are the carried posterior's. A
-carried read's lines keep this turn's prior, likelihood and source, with
-the carried weight; a read held over has the earlier read's leaves, each
-line ending `held` after its rank. `result` queries answer from the
-carried posterior (a leave a held-over read doesn't list is `unlisted
-held`). In a sim the carry's lines follow the read's, `info infer skipped
+After the read's own summary (none when held over) come `info infer read
+earlier leaves ...`, the earlier read's summary, and `info infer-carry
+power <p> held <0|1> leaves <n>`; the leave lines are the carried
+posterior's. A carried read's lines keep this turn's prior, likelihood and
+source, with the carried weight; a read held over has the earlier read's
+leaves, each line ending `held 1` after its rank. `result` queries answer
+from the carried posterior (a leave a held-over read doesn't list is
+`excluded unlisted held 1`). In a sim the carry's lines follow the read's, `info infer skipped
 NothingToCarry` when there was none to hold over.
 
 Tiles known on the opponent's rack are in their leave for certain: they
@@ -345,7 +353,7 @@ tiles known than were kept (`known-not-kept`) can't be.
 
 ### Endgame
 
-- **Progress**: once a second, `info time <ms> nodes <n> nps <n>`, with
+- **Progress**: once a second, `info progress time <ms> nodes <n> nps <n>`, with
   the best move of the last depth finished (`depth <d> spread <n> best
   <m>`) once there is one; and after each depth, its line.
 - **Exactness.** A value is exact when no line behind it stopped short of
@@ -365,7 +373,7 @@ tiles known than were kept (`known-not-kept`) can't be.
 
 ### Pre-endgame
 
-- **Progress**: once a second, `info time <ms> nodes <n> nps <n> endgames
+- **Progress**: once a second, `info progress time <ms> nodes <n> nps <n> endgames
   <n>` (the endgames' positions, and the endgames solved), with the best
   play of the last depth finished (`depth <d> points <p> best <m>`) once
   there is one; and after each depth but the last, its line.
@@ -523,8 +531,8 @@ until the next `position`, `go` or `siunewgame`.
 
 | Query | Answer |
 | --- | --- |
-| `result leave <tiles> ...` | Each leave's line as `go infer` writes it, whatever its rank. One left out of the posterior says why: `ruled-out` (measured, likelihood 0) or `negligible` (a weight under 10^-15 of the likeliest), with its prior and what was measured (`likelihood <y> measured <n>`) or `imputed`; one they can't have kept (the wrong length, without the known tiles, tiles not unseen) is `impossible` |
-| `result leaves [contains <tiles>] [top <n>]` | The likeliest leaves holding those tiles (default 100), then `info infer leaves matched <n> prob <p>`: how many leaves hold them and their chance in all |
+| `result leave <tiles> ...` | Each leave's line as `go infer` writes it, whatever its rank. One left out of the posterior says why: `excluded ruled-out` (measured, likelihood 0) or `excluded negligible` (a weight under 10^-15 of the likeliest), with its prior and what was measured (`likelihood <y> measured <n>`) or `imputed 1`; one they can't have kept (the wrong length, without the known tiles, tiles not unseen) is `excluded impossible` |
+| `result leaves [contains <tiles>] [top <n>]` | The likeliest leaves holding those tiles (default 100), then `info infer matched <n> prob <p>`: how many leaves hold them and their chance in all |
 | `result leavetiles` | `info infer leavetile <t> prob <p> expected <x>` for each tile they may have kept: the chance they kept one at least, and how many on average |
 
 ## Not yet implemented
@@ -557,7 +565,7 @@ from Macondo's Zobrist.Dump, so that searches compare node for node.
 ## Error codes besides the spec's
 
 `unsupported-variant`, `unknown-option`, `bad-value`, `rack-too-big`, `bad-load`, `bad-name`,
-`bad-tiles`, `no-last-move`, `bad-result`, `bad-wordmap`, `bad-winpct`, `cannot-save`,
+`bad-tiles`, `no-last-move`, `bad-result` (a result query's arguments), `bad-wordmap`, `bad-winpct`, `cannot-save`,
 `save-failed <path>`, `cannot-log`, `log-failed <path>`, `data-not-found <path>`,
 `data-read-failed <path>`, `data-invalid <path>`, `line-too-long`, and
 `sim-failed`, `endgame-failed`, `peg-failed`, `infer-failed` when a search

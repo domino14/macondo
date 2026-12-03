@@ -1196,11 +1196,11 @@ test "best play agrees with the full move list" {
             {
                 var buf: [128]u8 = undefined;
                 var w: std.Io.Writer = .fixed(&buf);
-                try got_kwg.move.format(p.dist, &w);
+                try got_kwg.move.formatOn(&p.board, p.dist, &w);
                 try w.print(" {d}, word map ", .{got_kwg.equity});
-                try got.move.format(p.dist, &w);
+                try got.move.formatOn(&p.board, p.dist, &w);
                 try w.print(" {d}, all moves ", .{got.equity});
-                try want.move.format(p.dist, &w);
+                try want.move.formatOn(&p.board, p.dist, &w);
                 try w.print(" {d}", .{want.equity});
                 std.debug.print("{s} rack {d}: best {s}\n", .{ text, i, w.buffered() });
                 return error.TestUnexpectedResult;
@@ -1349,8 +1349,8 @@ test "top play only (America)" {
     try testing.expectEqual(7, best.move.tiles_played);
     var out: [32]u8 = undefined;
     var w: std.Io.Writer = .fixed(&out);
-    try best.move.format(p.dist, &w);
-    try testing.expectEqualStrings("hEaDW..DS", w.buffered()[w.buffered().len - 9 ..]);
+    try best.move.formatOn(&p.board, p.dist, &w);
+    try testing.expectEqualStrings("hEaDW(OR)DS", w.buffered()[w.buffered().len - 11 ..]);
 }
 
 /// Gordon's Gen from one anchor of one row, as the Go row tests call
@@ -1370,9 +1370,9 @@ fn rackFrom(f: *const testdata.Fixture, text: []const u8) !Rack {
     return .fromLetters(mls[0..try f.ld.toMachineLetters(text, &mls)]);
 }
 
-fn formatted(f: *const testdata.Fixture, m: *const Move, buf: []u8) ![]const u8 {
+fn formatted(f: *const testdata.Fixture, b: *const Board, m: *const Move, buf: []u8) ![]const u8 {
     var w: std.Io.Writer = .fixed(buf);
-    try m.format(&f.ld, &w);
+    try m.formatOn(b, &f.ld, &w);
     return w.buffered();
 }
 
@@ -1437,7 +1437,7 @@ test "gen through, both ways, with allowed letters" {
     rowGen(&gen, &rack, 4, 9, false, true);
     try testing.expectEqual(1, gen.plays.items.len);
     var buf: [32]u8 = undefined;
-    try testing.expectEqualStrings("5B.HI.......T", try formatted(&f, &gen.plays.items[0], &buf));
+    try testing.expectEqualStrings("5B.HI(THERMOS)T", try formatted(&f, &b, &gen.plays.items[0], &buf));
     const lv = gen.plays.items[0].leave(&rack);
     try testing.expectEqual(try rackFrom(&f, "ABEN"), lv);
 }
@@ -1471,7 +1471,7 @@ test "other row gen: played-through markers" {
     // AVENGED only.
     try testing.expectEqual(1, gen.plays.items.len);
     var buf: [32]u8 = undefined;
-    try testing.expectEqualStrings("15C.A......", try formatted(&f, &gen.plays.items[0], &buf));
+    try testing.expectEqualStrings("15C.A(VENGED)", try formatted(&f, &b, &gen.plays.items[0], &buf));
 }
 
 test "one more row gen" {
@@ -1485,7 +1485,7 @@ test "one more row gen" {
     rowGen(&gen, &rack, 0, 11, false, true);
     try testing.expectEqual(1, gen.plays.items.len);
     var buf: [32]u8 = undefined;
-    try testing.expectEqualStrings("1L..A", try formatted(&f, &gen.plays.items[0], &buf));
+    try testing.expectEqualStrings("1L.(F)A", try formatted(&f, &b, &gen.plays.items[0], &buf));
 }
 
 test "gen move just once" {

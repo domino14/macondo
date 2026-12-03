@@ -71,29 +71,6 @@ pub const Move = struct {
         return main * word_mul + cross + bingo;
     }
 
-    /// The Go engine's notation, which its golden files use: `8D.QUIZ`
-    /// (row first = horizontal, column first = vertical; `.` for a tile
-    /// already on the board, lower case for a designated blank),
-    /// `exch.ABC`, `pass`. The protocol writes moves with formatOn.
-    pub fn format(self: *const Move, ld: *const tiles.LetterDistribution, w: *std.Io.Writer) std.Io.Writer.Error!void {
-        switch (self.kind) {
-            .pass => return w.writeAll("pass"),
-            .exchange => {
-                try w.writeAll("exch.");
-                for (self.tileSlice()) |ml| try w.writeAll(ld.letter(ml, false));
-            },
-            .play => {
-                const col_letter: u8 = 'A' + self.col;
-                if (self.vertical) {
-                    try w.print("{c}{d}.", .{ col_letter, @as(u32, self.row) + 1 });
-                } else {
-                    try w.print("{d}{c}.", .{ @as(u32, self.row) + 1, col_letter });
-                }
-                for (self.tileSlice()) |ml| try w.writeAll(ld.letter(ml, true));
-            },
-        }
-    }
-
     /// SIU notation (CGP's lm notation), on a board `b` that holds the
     /// tiles the move plays through (before or after it): `8G.S(CAT)TER`,
     /// `ex.ABC`, `pass`.
@@ -159,8 +136,7 @@ pub const ParseError = error{ BadMove, UnknownLetter, NoSpaceLeft };
 pub const Parsed = struct {
     move: Move,
     /// By position along the move: the letter of a square played through
-    /// (0 where the move places a tile, or where the text marks the square
-    /// without its letter).
+    /// (0 where the move places a tile).
     through: [board.max_dim]MachineLetter = @splat(0),
     /// An exchange written as a number of tiles (`ex.3`): its tiles are
     /// unknown.
@@ -168,34 +144,26 @@ pub const Parsed = struct {
     /// A move challenged off (`phony.8D.WORD`): read as a pass.
     phony: bool = false,
 
-    /// Reads the tile play against the board it is made on: a letter the
-    /// text gives on a square that already holds it is played through
-    /// (SIU accepts through tiles unmarked). Fails if a square played
-    /// through is empty or holds another letter, or a tile the text places
-    /// lands on a square holding another.
+    /// Reads the tile play against the board it is made on. Fails if a
+    /// square played through is empty or holds another letter, or a tile
+    /// the text places lands on a square holding one (a tile played
+    /// through is written in parentheses).
     pub fn resolveOn(self: *Parsed, b: *const board.Board) error{BadMove}!void {
         const m = &self.move;
         if (m.kind != .play or self.phony) return;
         for (m.tiles[0..m.len], 0..) |*ml, i| {
             const on = b.getLetter(m.row + if (m.vertical) i else 0, m.col + if (m.vertical) 0 else i);
             if (ml.* == 0) {
-                if (on == 0 or (self.through[i] != 0 and self.through[i] != on)) return error.BadMove;
-            } else if (on != 0) {
-                if (ml.* != on) return error.BadMove;
-                ml.* = 0;
-                self.through[i] = on;
-                m.tiles_played -= 1;
-            }
+                if (on == 0 or self.through[i] != on) return error.BadMove;
+            } else if (on != 0) return error.BadMove;
         }
-        if (m.tiles_played == 0) return error.BadMove;
     }
 };
 
 /// Reads a move in the notation of CGP's lm opcode and SIU, on a board of
-/// `dim`: `8G.S(CAT)TER` (through tiles in parentheses), `8G.S...TER`
-/// (through squares as dots), `G8.WORD` (column first: vertical), lowercase
-/// letters for designated blanks, `ex.ABC` or `ex.3`, `pass`, and
-/// `phony.<move>`.
+/// `dim`: `8G.S(CAT)TER` (through tiles in parentheses), `G8.WORD` (column
+/// first: vertical), lowercase letters for designated blanks, `ex.ABC` or
+/// `ex.3`, `pass`, and `phony.<move>`.
 pub fn parse(text_in: []const u8, ld: *const tiles.LetterDistribution, dim: usize) ParseError!Parsed {
     var text = text_in;
     var res: Parsed = .{ .move = .pass() };
@@ -205,8 +173,8 @@ pub fn parse(text_in: []const u8, ld: *const tiles.LetterDistribution, dim: usiz
         return res;
     }
     if (std.mem.eql(u8, text, "pass")) return res;
-    if (std.mem.startsWith(u8, text, "ex.") or std.mem.startsWith(u8, text, "exch.")) {
-        text = text[std.mem.indexOfScalar(u8, text, '.').? + 1 ..];
+    if (std.mem.startsWith(u8, text, "ex.")) {
+        text = text["ex.".len..];
         res.move = .{ .kind = .exchange };
         if (std.fmt.parseInt(u8, text, 10)) |n| {
             if (n == 0 or n > rack_size) return error.BadMove;
@@ -270,9 +238,10 @@ pub fn parse(text_in: []const u8, ld: *const tiles.LetterDistribution, dim: usiz
         if (std.mem.indexOfScalar(u8, word[pos..end], ')') != null) return error.BadMove;
         const k = try lettersOf(word[pos..end], ld, &buf);
         for (buf[0..k]) |ml| {
-            if (n == board.max_dim) return error.BadMove;
+            // A square played through is its letter in parentheses, not a dot.
+            if (n == board.max_dim or ml == 0) return error.BadMove;
             m.tiles[n] = ml;
-            if (ml != 0) m.tiles_played += 1;
+            m.tiles_played += 1;
             n += 1;
         }
         pos = end;
@@ -348,8 +317,6 @@ test "parse moves in CGP and SIU notation" {
     try std.testing.expectEqual(4, a.move.tiles_played);
     try std.testing.expectEqual(0, a.move.tiles[1]);
     try std.testing.expect(a.through[1] != 0 and a.through[4] == 0);
-    const b = try parse("8G.S...TER", ld, 15);
-    try std.testing.expectEqualSlices(MachineLetter, a.move.tileSlice(), b.move.tileSlice());
     const v = try parse("H4.ZeE", ld, 15);
     try std.testing.expect(v.move.vertical);
     try std.testing.expectEqual(3, v.move.row);
@@ -371,7 +338,8 @@ test "parse moves in CGP and SIU notation" {
     try std.testing.expectEqualStrings("ex.?EI", w.buffered());
     try std.testing.expectEqual(Kind.pass, (try parse("pass", ld, 15)).move.kind);
     try std.testing.expect((try parse("phony.8D.QUIZ", ld, 15)).phony);
-    for ([_][]const u8{ "8P.A", "16A.A", "8G.(CAT)", "8G.S(CAT", "8G.", "X.A", "ex.8", "ex.eE", "8G.S)A(" }) |bad| {
+    // Not SIU's: dots for through squares, Macondo's exch.
+    for ([_][]const u8{ "8P.A", "16A.A", "8G.(CAT)", "8G.S(CAT", "8G.", "X.A", "ex.8", "ex.eE", "8G.S)A(", "8G.S...TER", "8G.S(.)ATTER", "exch.QV" }) |bad| {
         if (parse(bad, ld, 15)) |_| {
             std.debug.print("parsed {s}\n", .{bad});
             return error.TestUnexpectedResult;
@@ -388,17 +356,17 @@ test "a move read and written against its board" {
     var cat: [3]MachineLetter = undefined;
     _ = try ld.toMachineLetters("CAT", &cat);
     for (cat, 0..) |ml, i| b.setLetter(7, 7 + i, ml);
-    // Through tiles unmarked, in parentheses or as dots: the same move.
+    // Through tiles in parentheses, together or apart: the same move.
     var want = try parse("8G.S(CAT)TER", ld, 15);
     try want.resolveOn(&b);
-    for ([_][]const u8{ "8G.SCATTER", "8G.S...TER", "8G.S(C)A(T)TER" }) |text| {
-        var got = try parse(text, ld, 15);
-        try got.resolveOn(&b);
-        try std.testing.expectEqualSlices(MachineLetter, want.move.tileSlice(), got.move.tileSlice());
-        try std.testing.expectEqual(4, got.move.tiles_played);
-    }
-    // A letter on a square holding another, or a through square empty.
-    for ([_][]const u8{ "8G.SCOTTER", "8G.S(COT)TER", "8F.(S)CAT" }) |text| {
+    var apart = try parse("8G.S(C)(A)(T)TER", ld, 15);
+    try apart.resolveOn(&b);
+    try std.testing.expectEqualSlices(MachineLetter, want.move.tileSlice(), apart.move.tileSlice());
+    try std.testing.expectEqual(4, apart.move.tiles_played);
+    // A tile placed on a square holding one (through tiles unmarked, even
+    // the same letters), or played through an empty square or another
+    // letter.
+    for ([_][]const u8{ "8G.SCATTER", "8G.S(C)A(T)TER", "8G.SCOTTER", "8G.S(COT)TER", "8F.(S)CAT" }) |text| {
         var bad = try parse(text, ld, 15);
         try std.testing.expectError(error.BadMove, bad.resolveOn(&b));
     }

@@ -147,11 +147,11 @@ func (sc *ShellController) ToDisplayTextWithConfig() string {
 // The tree structure allows exploring different move sequences from the same position.
 type VariationNode struct {
 	gameSnapshot *turnplayer.BaseTurnPlayer // Full game copy at this position
-	parent       *VariationNode     // Parent node (nil for root)
-	children     []*VariationNode   // Child variations
-	move         *move.Move         // Move that led to this position (nil for root)
-	variationID  int                // 0 = main line, >0 = variation number
-	turnNumber   int                // Turn number at this position
+	parent       *VariationNode             // Parent node (nil for root)
+	children     []*VariationNode           // Child variations
+	move         *move.Move                 // Move that led to this position (nil for root)
+	variationID  int                        // 0 = main line, >0 = variation number
+	turnNumber   int                        // Turn number at this position
 }
 
 type ShellController struct {

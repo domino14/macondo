@@ -272,7 +272,7 @@ func (sc *ShellController) engineAutoDetails(limit time.Duration) (*move.Move, s
 	}
 	var details []string
 	for _, l := range lines {
-		if strings.HasPrefix(l, "info time ") || strings.HasPrefix(l, "info string provenance") ||
+		if strings.HasPrefix(l, "info progress ") || strings.HasPrefix(l, "info string provenance") ||
 			strings.HasPrefix(l, "info string wordmap") || l == "readyok" {
 			continue
 		}

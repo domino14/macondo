@@ -194,7 +194,7 @@ func (s *engineSim) read(sc *ShellController, l string) {
 	defer s.mu.Unlock()
 	f := strings.Fields(l)
 	switch {
-	case len(f) >= 2 && f[0] == "info" && f[1] == "time":
+	case len(f) >= 2 && f[0] == "info" && f[1] == "progress":
 		// A progress report starts: the one before is whole.
 		s.flush()
 		s.ms, _ = strconv.Atoi(field(f, "time"))
@@ -208,9 +208,9 @@ func (s *engineSim) read(sc *ShellController, l string) {
 		}
 	case len(f) >= 1 && f[0] == "bestmove":
 		s.flush()
-	case len(f) > 3 && f[0] == "info" && f[1] == "infer" && f[2] == "summary":
+	case len(f) > 3 && f[0] == "info" && f[1] == "infer" && f[2] == "leaves":
 		s.readSummary = map[string]string{}
-		for i := 3; i+1 < len(f); i += 2 {
+		for i := 2; i+1 < len(f); i += 2 {
 			s.readSummary[f[i]] = f[i+1]
 		}
 	case len(f) > 3 && f[0] == "info" && f[1] == "infer" && f[2] == "skipped":
@@ -714,8 +714,8 @@ func (r *engineResults) Tiles() (map[tilemapping.MachineLetter]int, map[tilemapp
 	for _, l := range lines {
 		f := strings.Fields(l)
 		switch {
-		case len(f) >= 7 && f[1] == "tile":
-			mls, err := tilemapping.ToMachineLetters(f[2], r.sc.game.Alphabet())
+		case len(f) >= 8 && f[1] == "tiles" && f[2] == "tile":
+			mls, err := tilemapping.ToMachineLetters(f[3], r.sc.game.Alphabet())
 			if err != nil || len(mls) != 1 {
 				continue
 			}

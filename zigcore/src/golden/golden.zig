@@ -45,7 +45,7 @@ const Harness = struct {
 fn nextLine(it: *std.mem.SplitIterator(u8, .scalar)) ?[]const u8 {
     while (it.next()) |l| {
         if (l.len == 0) continue;
-        if (std.mem.startsWith(u8, l, "info time ")) continue;
+        if (std.mem.startsWith(u8, l, "info progress ")) continue;
         if (std.mem.startsWith(u8, l, "info string provenance ")) continue;
         if (std.mem.startsWith(u8, l, "info string wordmap ")) continue;
         return l;

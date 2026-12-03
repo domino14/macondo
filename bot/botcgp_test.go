@@ -74,7 +74,7 @@ func TestBotCGPKnownTiles(t *testing.T) {
 	for _, l := range lines {
 		f := strings.Fields(l)
 		switch {
-		case strings.HasPrefix(l, "info infer summary "):
+		case strings.HasPrefix(l, "info infer leaves "):
 			summary = l
 		case len(f) > 3 && f[1] == "infer" && f[2] == "leave":
 			// Five tiles kept, the Q and the Z among them.

@@ -45,28 +45,23 @@ func TestMoveFromSIU(t *testing.T) {
 	is.Equal(m.Action(), move.MoveTypePlay)
 	is.Equal(m.ShortDescription(), " 8F S...TER")
 	is.Equal(m.Score(), 10)
-	// Macondo's dots read too.
-	m, err = MoveFromSIU(g.Game, "8F.S...TER")
-	is.NoErr(err)
-	is.Equal(m.Score(), 10)
 	// An exchange, a blank among its tiles.
 	m, err = MoveFromSIU(g.Game, "ex.?ST")
 	is.NoErr(err)
 	is.Equal(m.Action(), move.MoveTypeExchange)
 	is.Equal(m.TilesPlayed(), 3)
 	is.Equal(m.Leave().UserVisible(g.Alphabet()), "AEIR")
-	m, err = MoveFromSIU(g.Game, "exch.A")
-	is.NoErr(err)
-	is.Equal(m.Leave().UserVisible(g.Alphabet()), "?EIRST")
 	m, err = MoveFromSIU(g.Game, "pass")
 	is.NoErr(err)
 	is.Equal(m.Action(), move.MoveTypePass)
 
-	// Tiles not on the rack, and no move at all.
-	_, err = MoveFromSIU(g.Game, "ex.QQ")
-	is.True(err != nil)
-	_, err = MoveFromSIU(g.Game, "nonsense")
-	is.True(err != nil)
+	// Tiles not on the rack, no move at all, and what isn't SIU's notation:
+	// Macondo's dots and exch., through tiles unmarked or the wrong letters,
+	// a through square empty.
+	for _, bad := range []string{"ex.QQ", "nonsense", "8F.S...TER", "exch.A", "8F.SCATTER", "8F.S(COT)TER", "8E.(S)CAT", "8F.S(CAT"} {
+		_, err = MoveFromSIU(g.Game, bad)
+		is.True(err != nil)
+	}
 }
 
 func TestEngineSearch(t *testing.T) {
