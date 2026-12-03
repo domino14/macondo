@@ -5,10 +5,14 @@
 package installer
 
 import (
+	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
+	"time"
 )
 
 // Layout is where Macondo lives for this user.
@@ -93,4 +97,19 @@ func (l Layout) Runs() bool {
 	exe, _ = filepath.EvalSymlinks(exe)
 	app, _ := filepath.EvalSymlinks(l.App)
 	return app != "" && filepath.Dir(exe) == app
+}
+
+// InstalledVersion is the installed shell's version, as `macondo version`
+// prints it (an older release prints it under its banner), or "" if it
+// can't be told.
+func (l Layout) InstalledVersion() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	out, _ := exec.CommandContext(ctx, filepath.Join(l.App, Exe("macondo")), "version").Output()
+	for _, line := range strings.Split(string(out), "\n") {
+		if v := strings.TrimSpace(line); IsRelease(v) {
+			return v
+		}
+	}
+	return ""
 }

@@ -61,7 +61,7 @@ func setDataPath(cfg *config.Config, exPath string, layout installer.Layout, ask
 		return
 	}
 	answer := ask(fmt.Sprintf("Macondo now keeps its data (lexica, nets, your files) in %s.\nMove it there from %s? [Y/n] ", layout.Data, old))
-	if a := strings.ToLower(strings.TrimSpace(answer)); a == "n" || a == "no" {
+	if !yes(answer) {
 		cfg.Set(config.ConfigDataPath, old)
 		if err := save(); err != nil {
 			fmt.Fprintf(out, "Could not save data-path %s in the config: %v\n", old, err)

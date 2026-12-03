@@ -46,13 +46,25 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "install" {
 		os.Exit(install(exPath, os.Args[2:]))
 	}
+	if len(os.Args) == 2 && os.Args[1] == "version" {
+		fmt.Println(GitVersion)
+		return
+	}
 	fmt.Printf("%s%d\n", macondobanner, time.Now().Year())
 	fmt.Println(GitVersion)
+	// Questions only for someone at a terminal with the interactive shell.
+	var ask func(string) string
+	if len(os.Args) == 1 {
+		ask = terminalAsk()
+	}
 	if layout, err := installer.DefaultLayout(); err == nil {
 		installer.CleanOld(layout)
-		// A release run from where it was unpacked: say how to install it.
-		if installer.IsRelease(GitVersion) && !layout.Runs() && !layout.Installed() {
-			fmt.Printf("To install Macondo for your user (in %s): %s install\n", layout.App, os.Args[0])
+		// A release run from where it was unpacked (a double-click in the
+		// download folder): install it, or start the installed copy.
+		if shell := offerInstall(exPath, GitVersion, layout, layout.InstalledVersion, ask, os.Stdout); shell != "" {
+			if err := installer.Restart(shell); err != nil {
+				fmt.Fprintf(os.Stderr, "Could not start %s: %v\n", shell, err)
+			}
 		}
 	}
 
@@ -63,10 +75,6 @@ func main() {
 	cfg.Load()
 	log.Info().Msgf("Loaded config: %v", cfg.SanitizedSettings())
 	if layout, err := installer.DefaultLayout(); err == nil {
-		var ask func(string) string
-		if len(args) == 0 {
-			ask = terminalAsk()
-		}
 		setDataPath(cfg, exPath, layout, ask, cfg.Write, os.Stdout)
 	} else {
 		cfg.AdjustRelativePaths(exPath)

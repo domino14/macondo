@@ -1,0 +1,21 @@
+Macondo for Linux
+=================
+
+1. In a terminal, in this folder, run:
+
+       ./macondo
+
+   (Or double-click "macondo" if your file manager runs programs in a
+   terminal.)
+
+2. Macondo asks:
+
+       Install Macondo ... for your user ...? [Y/n]
+
+   Press Enter. Macondo installs itself in ~/.local/share/macondo (no
+   root needed), links ~/.local/bin/macondo, and starts.
+
+3. Type "help" for Macondo's commands, and "exit" to quit.
+
+Next time, type "macondo" in a terminal (~/.local/bin must be on your
+PATH). To update Macondo later, type "update" in it.

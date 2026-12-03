@@ -26,9 +26,11 @@ https://domino14.github.io/macondo
 
 Download the zip for your system from the
 [releases](https://github.com/domino14/macondo/releases) (each release
-lists the zips' SHA-256 in `SHA256SUMS`), unpack it, and in a terminal in
-that folder run `./macondo install` (`macondo.exe install` on Windows; on
-a Mac, the first time, right-click the program and choose Open). It is
+lists the zips' SHA-256 in `SHA256SUMS`), unpack it, and double-click
+`macondo` (or run `./macondo` in a terminal): it offers to install itself
+and starts. `START-HERE.txt` in the zip has the steps for each system,
+including getting past macOS's and Windows's warnings about programs that
+aren't signed. `macondo install` installs without starting. Macondo is
 installed for your user only, no admin rights needed:
 
 | | Program | Data (lexica, nets, your files) |
@@ -37,8 +39,9 @@ installed for your user only, no admin rights needed:
 | macOS | `~/Library/Application Support/Macondo/app` | `~/Library/Application Support/Macondo/data` |
 | Windows | `%LOCALAPPDATA%\Programs\Macondo` | `%LOCALAPPDATA%\Macondo\data` |
 
-`data-path` in the config (or `MACONDO_DATA_PATH`) puts the data
-elsewhere. A data folder from an older release, unpacked with the
+Starting the downloaded `macondo` again starts the installed copy (a newer
+download offers to replace it). `data-path` in the config (or
+`MACONDO_DATA_PATH`) puts the data elsewhere. A data folder from an older release, unpacked with the
 program, is offered to be moved there the first time. In the shell,
 `update` says whether a newer release is out, `update install` installs
 it (checked against its SHA-256), and `update restart` starts it.

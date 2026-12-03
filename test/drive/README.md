@@ -8,7 +8,9 @@ Macondo is set up, installed or run. It isn't part of CI.
 
 1. It clones this repository at a commit (`--ref`, `HEAD` by default) into
    a new work folder and builds the clone with `make`. With `--zip`, it
-   installs a release zip with `macondo install` instead.
+   unpacks a release zip and installs it as a user does: it starts the
+   unpacked `macondo`, answers yes to installing, and checks that the
+   installed copy starts (and, started again, starts without asking).
 2. It makes up a new user: an empty home folder, so no config and nothing
    downloaded yet, and no `MACONDO_*` variables.
 3. It runs the shell under a pseudo-terminal, as in a real terminal, and

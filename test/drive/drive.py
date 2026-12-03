@@ -82,14 +82,22 @@ class Shell:
     up to the next prompt; what it prints later (a background search's
     result) is kept for wait_for."""
 
-    def __init__(self, exe, env, cwd, transcript):
+    def __init__(self, exe, env, cwd, transcript, wait=True):
         self.master, slave = os.openpty()
         self.p = subprocess.Popen([exe], stdin=slave, stdout=slave, stderr=slave,
                                   env=env, cwd=cwd, start_new_session=True)
         os.close(slave)
         self.log = ''  # everything, cleaned
         self.transcript = transcript
-        self.startup = self._until_prompt(0, 120)
+        self.startup = self._until_prompt(0, 120) if wait else ''
+
+    def answer(self, question, reply, timeout=60):
+        """Waits for a question (a pattern) and types reply: the match, or
+        None if it didn't come."""
+        m = self.wait_for(question, 0, timeout)
+        if m:
+            os.write(self.master, (reply + '\n').encode())
+        return m
 
     def _read(self, timeout):
         r, _, _ = select.select([self.master], [], [], timeout)
@@ -287,21 +295,54 @@ class Driver:
             for f in files:
                 if f in ('macondo', 'macondo-zig'):
                     os.chmod(os.path.join(root, f), 0o755)
-        p, s = self.run([os.path.join(rel, 'macondo'), 'install'], rel, timeout=300)
-        r.add('macondo install', p.returncode == 0, (p.stdout + p.stderr)[-2000:], s)
         if platform.system() == 'Darwin':
             base = os.path.join(self.home, 'Library', 'Application Support', 'Macondo')
         else:
             base = os.path.join(self.home, '.local', 'share', 'macondo')
         app, self.data = os.path.join(base, 'app'), os.path.join(base, 'data')
         self.exe = os.path.join(app, 'macondo')
+        unpacked = os.path.join(rel, 'macondo')
+
+        # As a user does: start the unpacked macondo (a double-click), say
+        # yes, and the installed copy starts.
+        r.session = 'double-click'
+        sh = Shell(unpacked, self.env(), self.home, open(os.path.join(self.transcripts, 'double-click.txt'), 'w'),
+                   wait=False)
+        try:
+            t = time.time()
+            asked = sh.answer(r'Install Macondo \S+ for your user, in .*\[Y/n\]', '')
+            r.add('the unpacked macondo offers to install itself', asked is not None, sh.log[-500:],
+                  time.time() - t)
+            started = sh.wait_for(PROMPT, 0, 120)
+            r.add('it installs and starts', started is not None and 'Macondo is installed' in sh.log,
+                  sh.log[-800:])
+            r.add('it says how to start it next time', 'Next time' in sh.log)
+            if platform.system() == 'Linux':
+                running = os.path.realpath(f'/proc/{sh.p.pid}/exe')
+                r.add('the installed copy is what runs', running == os.path.realpath(self.exe), running)
+        except Failed as e:
+            r.add('double-click install', False, str(e))
+        sh.close()
         for b in ('macondo', 'macondo-zig'):
             r.add(f'installed {b}', os.path.exists(os.path.join(app, b)))
         if platform.system() == 'Linux':
             link = os.path.join(self.home, '.local', 'bin', 'macondo')
             r.add('linked from ~/.local/bin', os.path.realpath(link) == os.path.realpath(self.exe))
-        p, s = self.run([os.path.join(rel, 'macondo'), 'install'], rel, timeout=60)
-        r.add('a second install is refused', p.returncode != 0, p.stdout + p.stderr, s)
+
+        # Again: the installed copy starts, nothing asked.
+        sh = Shell(unpacked, self.env(), self.home, open(os.path.join(self.transcripts, 'double-click-again.txt'), 'w'),
+                   wait=False)
+        try:
+            started = sh.wait_for(PROMPT, 0, 120)
+            r.add('a second double-click starts the installed copy', started is not None and
+                  'Starting the installed Macondo' in sh.log and '[Y/n]' not in sh.log, sh.log[-800:])
+        except Failed as e:
+            r.add('a second double-click', False, str(e))
+        sh.close()
+        p, s = self.run([unpacked, 'install'], rel, timeout=60)
+        r.add('macondo install over it is refused', p.returncode != 0, p.stdout + p.stderr, s)
+        p, s = self.run([self.exe, 'version'], rel, timeout=60)
+        r.add('macondo version', p.returncode == 0 and p.stdout.strip().startswith('v'), p.stdout + p.stderr, s)
 
     # Sessions
 
