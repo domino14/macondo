@@ -26,7 +26,6 @@ const position = @import("../board/position.zig");
 const zobrist_mod = @import("zobrist.zig");
 const ttable = @import("ttable.zig");
 const abdada_mod = @import("abdada.zig");
-const gosort = @import("../gocompat/gosort.zig");
 const pathlists = @import("pathlists.zig");
 const wordprune = @import("wordprune.zig");
 const bestsmall = @import("../movegen/bestsmall.zig");
@@ -1326,7 +1325,7 @@ pub const Solver = struct {
         if (!sort) return;
         // MAGPIE sorts a list in full (the root's) stably.
         if (self.opts.lazy_order) return self.sortStable(moves);
-        gosort.slice(SmallMove, moves, {}, struct {
+        std.mem.sortUnstable(SmallMove, moves, {}, struct {
             fn less(_: void, a: SmallMove, b: SmallMove) bool {
                 return a.est > b.est;
             }
@@ -2654,7 +2653,7 @@ pub const Solver = struct {
             if (self.opts.heuristics and self.opts.magpie_ordering and self.opts.lazy_order) {
                 try self.sortStable(self.root_moves);
             } else {
-                gosort.slice(SmallMove, self.root_moves, {}, struct {
+                std.mem.sortUnstable(SmallMove, self.root_moves, {}, struct {
                     fn less(_: void, x: SmallMove, y: SmallMove) bool {
                         return x.est > y.est;
                     }

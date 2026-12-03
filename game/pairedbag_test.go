@@ -16,7 +16,7 @@ func pairedGame(t *testing.T, seed [32]byte) *Game {
 	// These tests only exercise the bag, so there is no need for a lexicon.
 	rules, err := NewBasicGameRules(
 		DefaultConfig, "", board.CrosswordGameLayout, "english",
-		CrossScoreOnly, "")
+		"")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestPairedBagSurvivesSeatSwap(t *testing.T) {
 
 	rules, err := NewBasicGameRules(
 		DefaultConfig, "", board.CrosswordGameLayout, "english",
-		CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	second, err := NewGame(rules, []*pb.PlayerInfo{
 		{Nickname: "p1", RealName: "p1"},
@@ -247,32 +247,4 @@ func TestPairedBagSurvivesSeatSwap(t *testing.T) {
 	is.Equal(first.RackLettersFor(1), second.RackLettersFor(1))
 	is.Equal(drawStream(first, 0, 7, 4), drawStream(second, 0, 7, 4))
 	is.Equal(drawStream(first, 1, 7, 4), drawStream(second, 1, 7, 4))
-}
-
-// The value net's view of candidate moves (forEachMLMove puts the
-// opponent's rack back into the bag for each) leaves the paired bag's order
-// and its random draws as they were: Macondo's ML bot looked at its
-// candidates in one game of a pair and not at the same point of the other,
-// and the shuffle that put the rack back moved the game's RNG, so the two
-// games reinserted exchanged tiles differently.
-func TestPairedBagUntouchedByMLView(t *testing.T) {
-	is := is.New(t)
-	seed := seedFrom(23)
-	viewed, plain := pairedGame(t, seed), pairedGame(t, seed)
-	// As autoplay sets up an ML bot's game.
-	viewed.SetBackupMode(InteractiveGameplayMode)
-	viewed.SetStateStackLength(1)
-	rack := viewed.RackFor(0).TilesOn()
-	moves := []*move.Move{
-		move.NewExchangeMove(rack[:3], rack[3:], viewed.Alphabet()),
-		move.NewPassMove(rack, viewed.Alphabet()),
-	}
-	is.NoErr(viewed.forEachMLMove(moves, func(*move.Move) error { return nil }))
-	is.Equal(after(viewed), after(plain))
-	// The next exchange reinserts its tiles where the other game's does.
-	for _, g := range []*Game{viewed, plain} {
-		drawn := make([]tilemapping.MachineLetter, 3)
-		is.NoErr(g.exchangeFor(0, g.RackFor(0).TilesOn()[:3], drawn))
-	}
-	is.Equal(after(viewed), after(plain))
 }

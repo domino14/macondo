@@ -1,6 +1,6 @@
 //! Times the best-move search (`go static`) on a file of positions, one CGP
-//! per line, to compare with the Go engine's on the same file (see
-//! crosscheck/bench_test.go). Usage:
+//! per line (as automatic's TestWritePositions writes them), to compare
+//! with MAGPIE's on the same file (bench/magpie_bench.sh). Usage:
 //!
 //!     zig build bench -Doptimize=ReleaseFast -- <positions> [rounds] [data path]
 //!
@@ -266,7 +266,7 @@ fn benchPeg(io: Io, gpa: std.mem.Allocator, positions: []macondo.position.Positi
         total_ns += ns;
         endgames += res.endgames;
         try w.print("{d} best ", .{i});
-        try res.plays[0].move.format(p.dist, w);
+        try res.plays[0].move.formatOn(&p.board, p.dist, w);
         try w.print(" points {d} plays {d} endgames {d} time {d:.3}\n", .{ @as(f64, @floatFromInt(res.plays[0].points2)) / 2, res.plays.len, res.endgames, @as(f64, @floatFromInt(ns)) / 1e9 });
         try w.flush();
     }

@@ -14,23 +14,22 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/domino14/macondo/explainer"
-	"github.com/domino14/macondo/montecarlo"
-	"github.com/domino14/macondo/montecarlo/stats"
+	"github.com/domino14/macondo/inference"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/rangefinder"
+	"github.com/domino14/macondo/simstats"
 )
 
 // explain's sims and read run in the engine. The explainer reads the sim
 // through explainer.SimResult (engineSimResult) and the engine's results
-// through stats.EngineResults.
+// through simstats.EngineResults.
 
 // engineSimResult is the shell's last engine sim as the explainer reads
 // it.
 type engineSimResult struct{ sc *ShellController }
 
-func (r engineSimResult) CandidateStats() []montecarlo.CandidateStats {
+func (r engineSimResult) CandidateStats() []simstats.CandidateStats {
 	plays, _ := r.sc.simReport()
-	out := make([]montecarlo.CandidateStats, 0, len(plays))
+	out := make([]simstats.CandidateStats, 0, len(plays))
 	for _, p := range plays {
 		m := p.m
 		usesBlank := false
@@ -40,7 +39,7 @@ func (r engineSimResult) CandidateStats() []montecarlo.CandidateStats {
 				break
 			}
 		}
-		cs := montecarlo.CandidateStats{
+		cs := simstats.CandidateStats{
 			Move:        m,
 			Play:        strings.TrimSpace(r.sc.describe(m)),
 			Leave:       m.LeaveString(),
@@ -55,7 +54,7 @@ func (r engineSimResult) CandidateStats() []montecarlo.CandidateStats {
 			Rollouts:    p.iters,
 		}
 		for ply, pl := range p.plies {
-			cs.Plies = append(cs.Plies, montecarlo.CandidatePlyStats{
+			cs.Plies = append(cs.Plies, simstats.CandidatePlyStats{
 				Ply: ply + 1, Ours: ply%2 == 1, MeanScore: pl.score, Stdev: pl.sd,
 				BingoPct: pl.bingo, Iterations: p.iters,
 			})
@@ -96,7 +95,7 @@ func (r *engineResults) BingoPct(play string, ply int) (float64, error) {
 	return 0, errors.New("that play wasn't among the plays simmed")
 }
 
-func (r *engineResults) Lanes(play string, ply int) (*stats.EngineLanes, error) {
+func (r *engineResults) Lanes(play string, ply int) (*simstats.EngineLanes, error) {
 	p, err := r.siuPlay(play)
 	if err != nil {
 		return nil, err
@@ -105,14 +104,14 @@ func (r *engineResults) Lanes(play string, ply int) (*stats.EngineLanes, error) 
 	if err != nil {
 		return nil, err
 	}
-	el := &stats.EngineLanes{}
+	el := &simstats.EngineLanes{}
 	dim := r.sc.game.Board().Dim()
 	for _, l := range lines {
 		f := strings.Fields(l)
 		switch {
 		case len(f) > 8 && f[1] == "lane":
 			lane := field(f, "lane")
-			e := stats.EngineLane{}
+			e := simstats.EngineLane{}
 			if n, err := strconv.Atoi(lane); err == nil {
 				e.Index = n - 1
 			} else if len(lane) == 1 && lane[0] >= 'A' && int(lane[0]-'A') < dim {
@@ -282,7 +281,7 @@ func (sc *ShellController) runEngineSimWait(options CmdOptions, extra string) er
 
 // simReadSummary is what the last sim's read concluded, for the
 // explainer, or an error saying why there was none.
-func (sc *ShellController) simReadSummary() (*rangefinder.InferenceSummary, error) {
+func (sc *ShellController) simReadSummary() (*inference.Summary, error) {
 	s := sc.esim
 	if s == nil {
 		return nil, errors.New("no sim")
@@ -315,7 +314,7 @@ func (sc *ShellController) simReadSummary() (*rangefinder.InferenceSummary, erro
 	tau, _ := strconv.ParseFloat(summary["tau"], 64)
 	alph := sc.game.Alphabet()
 	var leaves []inferLeave
-	var racks []rangefinder.WeightedLeave
+	var racks []inference.WeightedLeave
 	sumP2 := 0.0
 	for _, l := range lines {
 		il, ok := parseInferLeave(strings.Fields(l))
@@ -328,12 +327,12 @@ func (sc *ShellController) simReadSummary() (*rangefinder.InferenceSummary, erro
 		if err != nil {
 			return nil, err
 		}
-		racks = append(racks, rangefinder.WeightedLeave{Leave: mls, Weight: il.prob})
+		racks = append(racks, inference.WeightedLeave{Leave: mls, Weight: il.prob})
 	}
 	if len(leaves) == 0 || len(r.tiles) == 0 {
 		return nil, nil
 	}
-	out := &rangefinder.InferenceSummary{
+	out := &inference.Summary{
 		NumRacks:   len(leaves),
 		RackLength: kept,
 		Complete:   true,
@@ -347,7 +346,7 @@ func (sc *ShellController) simReadSummary() (*rangefinder.InferenceSummary, erro
 			out.TopWeightPct += 100 * il.prob
 		}
 		if i < explainer.InferredRacksShown {
-			out.Racks = append(out.Racks, rangefinder.InferredRackSummary{
+			out.Racks = append(out.Racks, inference.RackSummary{
 				Leave: il.leave, Weight: il.weight, Pct: 100 * il.prob, Measured: il.source == "measured",
 			})
 		}
@@ -367,6 +366,6 @@ func (sc *ShellController) simReadSummary() (*rangefinder.InferenceSummary, erro
 			bag[ml] = uint8(n)
 		}
 	}
-	out.Shape = rangefinder.RackShapeOf(racks, kept, bag, sc.game.Bag().LetterDistribution())
+	out.Shape = inference.RackShapeOf(racks, kept, bag, sc.game.Bag().LetterDistribution())
 	return out, nil
 }

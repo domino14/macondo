@@ -8,7 +8,6 @@ const std = @import("std");
 const tiles = @import("../data/tiles.zig");
 const board_mod = @import("../board/board.zig");
 const cross_set = @import("../board/cross_set.zig");
-const chacha8 = @import("../gocompat/chacha8.zig");
 const equity = @import("../equity/equity.zig");
 const movegen = @import("../movegen/movegen.zig");
 const position = @import("../board/position.zig");
@@ -19,6 +18,9 @@ const Move = move_mod.Move;
 
 pub const rack_tile_limit = movegen.rack_tile_limit;
 pub const default_max_scoreless_turns = 6;
+/// The bag's random numbers: a ChaCha8 stream from a 32-byte seed. Draws
+/// take u32 indexes, so a seed deals the same tiles on every target.
+pub const Rng = std.Random.ChaCha;
 
 /// The most tiles any distribution has.
 const max_bag = 256;
@@ -43,20 +45,20 @@ pub const Bag = struct {
         return b;
     }
 
-    pub fn shuffle(self: *Bag, rng: *chacha8.Rng) void {
-        rng.shuffle(MachineLetter, self.tiles[0..self.len]);
+    pub fn shuffle(self: *Bag, rng: *Rng) void {
+        rng.random().shuffleWithIndex(MachineLetter, self.tiles[0..self.len], u32);
     }
 
     /// Draws `out.len` tiles: each chosen at random from those left and
     /// moved to the end, then the end taken off. Port of Bag.Draw.
-    pub fn draw(self: *Bag, rng: *chacha8.Rng, out: []MachineLetter) void {
+    pub fn draw(self: *Bag, rng: *Rng, out: []MachineLetter) void {
         const n = out.len;
         std.debug.assert(n <= self.len);
         const k = self.len - n;
         if (!self.fixed_order) {
             var i = self.len;
             while (i > k) : (i -= 1) {
-                const xi = rng.intn(i);
+                const xi = rng.random().uintLessThan(u32, @intCast(i));
                 std.mem.swap(MachineLetter, &self.tiles[i - 1], &self.tiles[xi]);
             }
         }
@@ -101,7 +103,7 @@ pub const Bag = struct {
 pub const Game = struct {
     pos: position.Position,
     bag: Bag,
-    rng: chacha8.Rng,
+    rng: Rng,
     on_turn: u1 = 0,
     turn: u32 = 0,
     scoreless_turns: u32 = 0,
@@ -267,7 +269,7 @@ pub const Game = struct {
     fn reinsert(self: *Game, p: u1, ml: MachineLetter) void {
         const t = &self.bag.tiles;
         const n = self.bag.len;
-        const slot = self.rng.intn(n + 1);
+        const slot = self.rng.random().uintLessThan(u32, @intCast(n + 1));
         if (!drawsFromFront(p)) {
             if (slot == n) {
                 t[n] = ml;
@@ -435,7 +437,7 @@ test "bag draws" {
     ld.counts[2] = 1;
     var b: Bag = .init(&ld);
     try testing.expectEqualSlices(MachineLetter, &.{ 0, 0, 1, 1, 1, 2 }, b.tiles[0..b.len]);
-    var rng: chacha8.Rng = .init(@splat(7));
+    var rng: Rng = .init(@splat(7));
     b.shuffle(&rng);
     var out: [4]MachineLetter = undefined;
     b.draw(&rng, &out);

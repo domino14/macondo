@@ -155,10 +155,13 @@ only the level moves. Matches since then run in the Zig engine:
 | nwl23l12 vs HastyBot | static, both sides | 100k | 58.61 ± 0.18 | | 58.42 under the bugs |
 | nwl23qe54 vs HastyBot | quick 2-ply (margin 60), both sides | 150k | **58.46 ± 0.14** | +10.0 | seed 20261203 |
 | nwl23l12 vs HastyBot | quick 2-ply (margin 60), both sides | 150k | 58.15 ± 0.14 | +10.1 | the same seed: the same 150k deals |
+| nwl23qe54 vs HastyBot | static, both sides | 100k | 58.10 ± 0.18 | +10.3 | the same deals as nwl23l12's static run (58.61): pair by pair -0.50 ± 0.19 (5.1 SE) |
 
 Pair by pair over the shared deals, nwl23qe54 is ahead of nwl23l12 by
-**+0.32 ± 0.16** (3.9 SE); 67% of deals give both nets the same pair
-result. With correct inputs, the searched-endgame net beats the shipped one
+**+0.32 ± 0.16** (3.9 SE) when both sides search endgames, and behind by
+**-0.50 ± 0.19** (5.1 SE) when neither does: a swing of ~0.8, as in
+"Endgames" below. Each net is best under the endgame play of its training
+games; about two thirds of deals give both nets the same pair result. With correct inputs, the searched-endgame net beats the shipped one
 when both sides search, where under the bugs it was level (nwl23qe54 58.47
 vs nwl23l12 58.43 above).
 

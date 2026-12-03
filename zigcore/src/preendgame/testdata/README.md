@@ -3,15 +3,9 @@
 The Go engine's pre-endgame results on a fixed set of positions, which the
 Zig pre-endgame's tests (`zig build test`) check without Go.
 
-They are written by `TestWritePEGGoldens` in `zigcore/crosscheck`
-(`peg_golden_test.go`, which lists the cases):
-
-```
-go test ./zigcore/crosscheck/ -run TestWritePEGGoldens -crosscheck.peggoldens $PWD/zigcore/src/preendgame/testdata
-```
-
-Rewrite them only when the Go engine's pre-endgame is meant to change its
-results, and say why in the commit.
+They were written by `TestWritePEGGoldens` in `zigcore/crosscheck`
+(`peg_golden_test.go`, which lists the cases), before the Go engine was
+removed; it is in git history. Moves are in SIU's notation.
 
 The `manual-` cases are the examples of the pre-endgame manual
 (`docs/manual/preendgame.md`). Most cases are small enough for every test
@@ -41,6 +35,3 @@ One file a case, line by line:
   bag holds these tiles, in the order they are drawn, and how many of the
   orderings of the unseen tiles that is.
 - `best <move>`: the first play of the Go engine's result.
-
-Moves are in the Go engine's notation: a `.` for a tile played through,
-`exch.` for an exchange (the engine reads it; see `zigcore/SIU.md`).

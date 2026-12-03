@@ -47,13 +47,9 @@ Rules for the layers:
 - **Allocators are passed in**, never global.
 - **Every search can be stopped** (an atomic flag checked in the hot loops)
   and reports progress through a callback the engine turns into `info` lines.
-- **Determinism:** with one thread and a fixed seed, every search must give
-  the same result as the Go code. This is what the cross-checks rely on.
-  Matching Go bit for bit takes Go's own algorithms where they decide a
-  result: its sort (pdqsort's order of equal elements), math/rand, the
-  ChaCha8 stream of its frand, its amd64 `exp`/`log` and `Lgamma`. These
-  live apart from the engine (see Source layout) and go once Go is no
-  longer the reference (step 18).
+- **Determinism:** with one thread and a fixed seed, every search gives the
+  same result run after run. The bag draws from `std.Random.ChaCha` with
+  u32 indexes, so a seed deals the same tiles on every target.
 
 ### Source layout
 
@@ -71,7 +67,6 @@ Rules for the layers:
 | `src/montecarlo/` | `sim.zig`, `bai.zig`, `classic.zig` |
 | `src/rangefinder/` | `infer.zig` |
 | `src/endgame/` | `endgame.zig`, `ttable.zig`, `zobrist.zig`, `pathlists.zig`, `wordprune.zig` |
-| `src/gocompat/` | Go-exact algorithms and their golden files: `gosort.zig`, `gorand.zig`, `gomath.zig`, `chacha8.zig` (frand's generator, which the bag draws with) |
 | `src/testing/` | `testdata.zig` |
 
 A folder is only grouping: Zig's privacy is per file (a declaration
@@ -422,7 +417,7 @@ area, and each `drop` row with it. A release waits for every such row.
       `triton` backends; the ML bots in autoplay, `mleval`, and
       `mlproducer`'s feature vectors from the engine (its labels are the
       games' own results).
-- [ ] **17. Install and update.** `SURFACE.md`, Shipping and Install and
+- [x] **17. Install and update.** `SURFACE.md`, Shipping and Install and
       update: the release zips carry `macondo-zig`, cross-compiled for
       Linux, macOS (Intel and Apple Silicon) and Windows, with SHA-256
       checksums; the bot image carries it too. `macondo install` puts the
@@ -437,10 +432,18 @@ area, and each `drop` row with it. A release waits for every such row.
       PyPI, where Intel Macs are no longer covered), checks it against a
       SHA-256 pinned in Macondo, and keeps its library in the data
       directory (`onnxruntime-lib` overrides it), as it does the models;
-      the Linux engine is linked against glibc so it can load it.
+      the Linux engine is linked against glibc so it can load it. A
+      release started from where it was unpacked (double-clicked) offers
+      to install itself and starts the installed copy; each zip has a
+      `START-HERE.txt` for its system. Previews are tagged `vX.Y.Z-rc.N`
+      and published as pre-releases, which `update` offers only to people
+      running a preview; the next stable release is the GUI's (step 19),
+      with the terminal program's zips beside it.
       Check: install, update and restart from the previous release on all
-      three systems, and a migration from an old layout.
-- [ ] **18. Retire the Go reference.** Once the last port that checks
+      three systems, and a migration from an old layout (done with the
+      first two previews; `test/drive/drive.py` drives a clone or a zip
+      end to end).
+- [x] **18. Retire the Go reference.** Once the last port that checks
       against Go has landed, Go's answers on the cross-check positions are
       kept as golden files the engine's tests go on checking. Then Go's
       searches (bot move generation, sims, endgame, pre-endgame,
@@ -470,47 +473,41 @@ area, and each `drop` row with it. A release waits for every such row.
 
 - **Port the Go tests** for each module, including their fixtures in
   `testdata`.
-- **Cross-check harness** (Go, in `zigcore/crosscheck`): generates random
-  positions with the Go engine, sends them to the Zig binary over SIU and
-  compares results. CI runs a quick pass (a case or two per lexicon, in
-  `-short` mode, a few minutes); the full cross-checks run locally when a
-  step is checked off. The harness is scaffolding for the port: the Go
-  engine is to be retired.
-- **Golden files:** once a module's port matches Go, its Go results on a
-  fixed set of inputs can be written once into golden files (a generator
-  in the harness, the files committed with a README) that `zig build test`
-  checks without Go. Modules ported from here on (the pre-endgame first)
-  start that way, and the live cross-checks move to golden files over
-  time, so that retiring the Go engine leaves the tests in place.
+- **Cross-checks:** while Go was the reference, a Go harness
+  (`zigcore/crosscheck`, in git history) made random positions with the Go
+  engine, sent them to the Zig binary over SIU and compared the results,
+  and the boards the engine reaches without loading them (moves played on,
+  taken back) with Go's loaded from scratch.
+- **Golden files:** Go's results on fixed sets of inputs, written once
+  (the pre-endgame's first, then every cross-check's before Go was
+  removed), committed with a README, and checked by `zig build test`.
+  Later changes are checked against them, against an older Macondo, or
+  against MAGPIE.
 - **Every way to reach a board:** a board the engine reaches without
   loading it (moves played on with incremental cross-set updates, a move
   played and taken back, a position loaded with its last move and taken
-  back, as inference does) must give the same squares, moves, scores and
-  best move as Go's board loaded from scratch (`TestBoardPathsCrossCheck`,
-  `-crosscheck.pathgames`, `-crosscheck.takebacks`, using the debug
-  commands `play`, `takeback` and `cgp`). Any new way of changing a board
-  joins this test.
+  back, as inference does) must give the same squares, moves and scores as
+  the board loaded from scratch. Any new way of changing a board gets a
+  test of it.
 - **Memory:** unit tests allocate through `std.testing.allocator`, which
   fails a test that leaks or frees twice. Debug and ReleaseSafe builds of
-  the engine report leaks at exit, and the cross-check harness fails a test
-  whose engine reports one (CI runs it on a ReleaseSafe build). Long
-  searches (sims, endgames) also get a soak test that watches the
-  process's memory over many runs (`TestSoak`, `-crosscheck.soak <n>`:
-  resident anonymous memory must stop growing after warm-up; mapped files
-  don't count).
+  the engine report leaks at exit, and Macondo's engine tests fail a test
+  whose engine reports one. Long searches (sims, endgames) also get a soak
+  test that watches the process's memory over many runs (`TestSoak` in
+  `siuengine`, `-siuengine.soak=<n>`: resident anonymous memory must stop
+  growing after warm-up; mapped files don't count).
 - **Determinism first:** compare single-threaded, fixed-seed results exactly.
   Multithreaded results are compared statistically.
 - **Benchmarks:** keep a `zig build bench` with movegen-per-second,
   sim-iterations-per-second and endgame nodes-per-second, and record numbers
-  next to Go and MAGPIE on the same machine. For the best-move search, the
-  positions come from `TestWritePositions` in the cross-check package, Go
-  times them with `BenchmarkStatic` and MAGPIE with
-  `bench/magpie_bench.sh`; `zig build bench` can also break the search into
+  next to MAGPIE's on the same machine. For the best-move search, the
+  positions come from `TestWritePositions` in `automatic`, and MAGPIE
+  times them with `bench/magpie_bench.sh`; `zig build bench` can also break the search into
   phases (`BENCH_MODE=phases`) and sample a profile
   (`BENCH_PROFILE=<file>`, read with `llvm-symbolizer --inlining`). Sims
   are timed on the same kind of file (midgame positions): `BENCH_MODE=sim`
   (the second argument is the iterations; BENCH_PLIES, BENCH_THREADS,
-  BENCH_BAI, BENCH_RIT), Go's `BenchmarkSim` and `bench/magpie_sim.sh`
+  BENCH_BAI, BENCH_RIT), and `bench/magpie_sim.sh`
   (a driver timing MAGPIE's own commands by wall clock: the sim time
   MAGPIE's CLI prints leaves part of the work out). Pre-endgames:
   `BENCH_MODE=peg` (the second argument is the endgame plies;

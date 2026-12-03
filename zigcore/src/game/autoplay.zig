@@ -18,8 +18,6 @@ const game_mod = @import("game.zig");
 const filter_mod = @import("filter.zig");
 const elite = @import("elite.zig");
 const mlbot = @import("mlbot.zig");
-const gorand = @import("../gocompat/gorand.zig");
-const gomath = @import("../gocompat/gomath.zig");
 const Allocator = std.mem.Allocator;
 const Move = move_mod.Move;
 const Game = game_mod.Game;
@@ -120,9 +118,8 @@ pub fn rankedForTurn(gpa: Allocator, g: *const Game, gen: *movegen.Generator, ou
 /// instead of played by the bots, K the rounded draw of an exponential of
 /// mean `mean`. A sampled ply is, with probability `uniform`, any move
 /// alike; else a softmax over static equity (`temperature` in points; the
-/// best move below 1e-6) across the best `top_n`. Drawn with Go's
-/// math/rand seeded from the game's seed, as Macondo draws them, so a
-/// pair's two games sample the same opening.
+/// best move below 1e-6) across the best `top_n`. Drawn from the game's
+/// seed, so a pair's two games sample the same opening.
 pub const Openings = struct {
     mean: f64,
     temperature: f64 = 0,
@@ -130,9 +127,9 @@ pub const Openings = struct {
     uniform: f64 = 0,
 
     /// The game's K.
-    fn plies(o: Openings, rng: *gorand.Rand) u32 {
+    fn plies(o: Openings, rng: std.Random) u32 {
         if (o.mean <= 0) return 0;
-        return @intFromFloat(@round(rng.expFloat64() * o.mean));
+        return @intFromFloat(@round(rng.floatExp(f64) * o.mean));
     }
 };
 
@@ -219,11 +216,11 @@ pub const Runner = struct {
         // Each seat's turns since its last bingo (all of them before one):
         // what the ML bot's features know of the opponent's history.
         var since_bingo: [2]u32 = .{ 0, 0 };
-        var opening_rng: gorand.Rand = undefined;
+        var opening_prng: std.Random.DefaultPrng = undefined;
         var opening_plies: ?u32 = null;
         if (self.openings) |o| {
-            opening_rng = .init(@bitCast(std.mem.readInt(u64, seed[0..8], .little)));
-            opening_plies = o.plies(&opening_rng);
+            opening_prng = .init(std.mem.readInt(u64, seed[0..8], .little));
+            opening_plies = o.plies(opening_prng.random());
         }
         while (g.playing) {
             const seat = g.on_turn;
@@ -235,7 +232,7 @@ pub const Runner = struct {
             var eq: f64 = 0;
             var read: ?elite.Read = null;
             if (opening_plies != null and g.turn < opening_plies.?) {
-                const r = try self.sampleOpening(&g, self.openings.?, &opening_rng);
+                const r = try self.sampleOpening(&g, self.openings.?, opening_prng.random());
                 chosen = r.m;
                 eq = r.eq;
             } else {
@@ -366,13 +363,13 @@ pub const Runner = struct {
 
     /// A sampled opening move (Openings), as Macondo's sampleOpeningMove
     /// and ChooseMoveWithExplorationRand draw it.
-    fn sampleOpening(self: *Runner, g: *const Game, o: Openings, rng: *gorand.Rand) !Ranked {
+    fn sampleOpening(self: *Runner, g: *const Game, o: Openings, rng: std.Random) !Ranked {
         try rankedForTurn(self.gpa, g, self.gen, &self.ranked);
         const all = self.ranked.items;
-        if (o.uniform > 0 and rng.float64() < o.uniform) return all[rng.intn(all.len)];
+        if (o.uniform > 0 and rng.float(f64) < o.uniform) return all[rng.uintLessThan(u32, @intCast(all.len))];
         const moves = all[0..@min(if (o.top_n == 0) 50 else o.top_n, all.len)];
         if (o.temperature < 1e-6) return moves[0];
-        return self.softmaxPick(moves, o.temperature, rng.float64());
+        return self.softmaxPick(moves, o.temperature, rng.float(f64));
     }
 
     /// A move of `moves` (best first) by a softmax over their equity at
@@ -384,7 +381,7 @@ pub const Runner = struct {
         probs.clearRetainingCapacity();
         var sum: f64 = 0;
         for (moves) |m| {
-            const p = gomath.exp((m.eq - moves[0].eq) / temperature);
+            const p = @exp((m.eq - moves[0].eq) / temperature);
             try probs.append(self.gpa, p);
             sum += p;
         }
@@ -485,7 +482,7 @@ test "seeded games repeat; a pair of HastyBots never diverges" {
     var store = testdata.store();
     defer store.deinit();
     var p = try testdata.position(&store, "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex NWL23;");
-    const level1: Player = .{ .filter = .{ .findability = .{ .base = 0.2, .long = 0.07, .parallel = 0.15 } } };
+    const level1: Player = .{ .filter = .{ .costs = .{ .word = 9.326052133700504, .long = 46.170007928467186, .find_slope = 17.36197562 }, .temperature = 4.9159 } };
     var runner: Runner = try .init(testing.allocator, &p, .{ .static, level1 });
     defer runner.deinit();
     const seed = game_mod.deriveSeed(7, 0);
@@ -657,7 +654,7 @@ test "two-turn reads: a scenario, the tiles of the earlier leave kept" {
     // only ours.
     var p = try testdata.position(&store, "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 EIRSTVZ/AEINOUW 0/0 0 lex NWL23;");
     const ld = p.dist;
-    var g: Game = try .fromPosition(&p, game_mod.deriveSeed(3, 0));
+    var g: Game = try .fromPosition(&p, game_mod.deriveSeed(6, 0));
     const win_table = try store.winTable(@import("build_options").data_path);
     const debug = @import("builtin").mode == .debug;
     const ro: infer_mod.Options = if (debug) .{ .budget = 60, .sim_iters = 60, .threads = 4 } else .{ .threads = 8 };
@@ -687,7 +684,7 @@ test "two-turn reads: a scenario, the tiles of the earlier leave kept" {
 
     // 2. Our read of it.
     var view = viewFor(&g, last);
-    var read1 = try infer_mod.infer(gpa, testing.io, &view, game_mod.deriveSeed(3, 1), 1, win_table, ro);
+    var read1 = try infer_mod.infer(gpa, testing.io, &view, game_mod.deriveSeed(6, 1), 1, win_table, ro);
     defer read1.deinit(gpa);
     print("  2. Our read of it: {d} leaves; the one kept ranks {d}, share {d:.4} (prior {d:.4}).\n", .{
         read1.leaves.len, rankOf(read1.leaves, l1.slice()), shareWith(read1.leaves, l1.slice(), true), read1.prior(l1.slice()) orelse 0,
@@ -714,7 +711,7 @@ test "two-turn reads: a scenario, the tiles of the earlier leave kept" {
     });
     g.play(&m2);
     view = viewFor(&g, seen(&m2));
-    var read2 = try infer_mod.infer(gpa, testing.io, &view, game_mod.deriveSeed(3, 3), 3, win_table, ro);
+    var read2 = try infer_mod.infer(gpa, testing.io, &view, game_mod.deriveSeed(6, 3), 3, win_table, ro);
     defer read2.deinit(gpa);
     const carried = (try carry_mod.carry(gpa, &read2, &read1, 1)).?;
     defer gpa.free(carried);

@@ -143,6 +143,18 @@ func EnsureKLV(name string, cfg *wglconfig.Config) error {
 	return lexicon.EnsureLexiconFile(name, LeavesExtension, cfg)
 }
 
+// EnsureLeaves makes sure the leaves LeavesFileForLexicon would read are on
+// disk (downloading a lexicon's own, or a relative's when it has none), for
+// a program that hands them to the engine, which never downloads. leavefile
+// is as for LeavesFileForLexicon.
+func EnsureLeaves(cfg *wglconfig.Config, leavefile, lexiconName string) error {
+	f, err := LeavesFileForLexicon(cfg, leavefile, lexiconName)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
 // EnsureOwnLeaves makes sure a lexicon's own leave file is on disk, fetching
 // it if it is published and missing, or published and not the one on disk. It returns an error wrapping
 // ErrNotPublished when the lexicon has no leaves of its own to get, which

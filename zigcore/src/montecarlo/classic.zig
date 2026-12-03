@@ -8,7 +8,6 @@
 
 const std = @import("std");
 const sim_mod = @import("sim.zig");
-const gomath = @import("../gocompat/gomath.zig");
 const move_mod = @import("../board/move.zig");
 const Sim = sim_mod.Sim;
 const Play = sim_mod.Play;
@@ -25,9 +24,7 @@ pub const Options = struct {
     min_reasonable_win: f64 = 0.005,
 };
 
-/// The most plays the rule ranks: Go sorts them with sort.Slice, which is
-/// an insertion sort up to 12 elements; past that its order between plays
-/// the comparison can't separate would differ.
+/// The most plays the rule ranks, which it keeps on the stack.
 pub const max_plays = 12;
 
 /// Plays iterations on the sim's first worker until `max_iters` (0: no
@@ -117,7 +114,7 @@ pub fn shouldStop(sim: *Sim, iteration_count: u64, opts: Options) bool {
 
     var k: f64 = @floatFromInt(seen.len - ignored);
     if (k < 2) k = 2;
-    const c = @sqrt(2 * gomath.log(k / opts.delta));
+    const c = @sqrt(2 * @log(k / opts.delta));
     const lcb_leader = mu - c * e;
     const min_iterations_for_pruning = 128;
 

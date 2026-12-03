@@ -19,7 +19,6 @@ import (
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
-	"github.com/domino14/macondo/rangefinder"
 	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/word-golib/tilemapping"
 )
@@ -61,8 +60,7 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 		return "gen" + engineValuesSpec(p) + engineQuickSpec(p), true
 	case p.BotCode == pb.BotRequest_RANDOM_BOT_WITH_TEMPERATURE:
 		// A softmax at temperature 1 over the best 50 while more than 60
-		// tiles are in the bag (BotTurnPlayer.BestPlay); seeded in the
-		// engine, where Macondo's draws can't be replayed.
+		// tiles are in the bag; seeded in the engine.
 		return "gen random 1 60" + engineValuesSpec(p) + engineQuickSpec(p), true
 	case p.BotCode == pb.BotRequest_NO_LEAVE_BOT:
 		// Score and the opening and endgame adjustments alone: no leave
@@ -215,11 +213,9 @@ func engineSearchSpec(p AutomaticRunnerPlayer) string {
 		parts = append(parts, "oracle")
 	}
 	if bot.HasInfer(bc) {
-		// What a pair's reads are bounded by in Macondo's autoplay when no
-		// budget is given (rangefinder.DefaultPairedInferenceBudget).
 		budget := p.InferenceBudget
 		if budget <= 0 {
-			budget = rangefinder.DefaultPairedInferenceBudget
+			budget = defaultPairedInferenceBudget
 		}
 		parts = append(parts, fmt.Sprintf("inferbudget %d", budget))
 		// The read's temperature pinned, its cap (0 the default 0.1,
@@ -238,20 +234,6 @@ func engineSearchSpec(p AutomaticRunnerPlayer) string {
 		}
 	}
 	return strings.Join(parts, " ")
-}
-
-// engineAutoplay says whether the engine plays this run itself, and the
-// players' specs: both bots must be ones it plays.
-func engineAutoplay(cfg *config.Config, players []AutomaticRunnerPlayer, lexicon, letterDist string) ([2]string, bool, error) {
-	var specs [2]string
-	for i, p := range players {
-		s, ok, err := engineSpecFor(cfg, p, lexicon, letterDist)
-		if err != nil || !ok {
-			return specs, false, err
-		}
-		specs[i] = s
-	}
-	return specs, true, nil
 }
 
 // startEngineAutoplay plays the run in the Zig engine at enginePath
@@ -403,3 +385,13 @@ func checkEngineTables(cfg *config.Config, players []AutomaticRunnerPlayer, thre
 		"play fewer at once (-set threads=%d) or raise endgame-hash (`set endgame-hash` in the shell, or MACONDO_ENDGAME_HASH)",
 		threads, perGameMB, threads*perGameMB, budget, max(1, budget/perGameMB))
 }
+
+// defaultPairedInferenceBudget is how many leaves a read measures in
+// autoplay when nothing else is asked for.
+//
+// It is a count rather than a stretch of time because a deadline makes the
+// answer depend on how busy the machine was, which is the noise game pairs
+// exist to remove. At the default 200 mini-sim iterations, the median
+// position with a small enough leaf space has 197 leaves, so 200 measures
+// half of those positions exactly, with nothing imputed.
+const defaultPairedInferenceBudget = 200

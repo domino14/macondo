@@ -193,7 +193,7 @@ func (b *GameBoard) SetRowMLs(rowNum int, mls []tilemapping.MachineLetter) []til
 }
 
 // Equals checks the boards for equality. Two boards are equal if all
-// the squares are equal. This includes anchors, letters, and cross-sets.
+// the squares are equal: letters, bonuses and cross-scores.
 func (g *GameBoard) Equals(g2 *GameBoard) bool {
 	if g.Dim() != g2.Dim() {
 		log.Printf("Dims don't match: %v %v", g.Dim(), g2.Dim())
@@ -209,11 +209,7 @@ func (g *GameBoard) Equals(g2 *GameBoard) bool {
 			if g.squares[pos] != g2.squares[pos] ||
 				g.bonuses[pos] != g2.bonuses[pos] ||
 				g.hCrossScores[pos] != g2.hCrossScores[pos] ||
-				g.vCrossScores[pos] != g2.vCrossScores[pos] ||
-				g.hCrossSets[pos] != g2.hCrossSets[pos] ||
-				g.vCrossSets[pos] != g2.vCrossSets[pos] ||
-				g.hAnchors[pos] != g2.hAnchors[pos] ||
-				g.vAnchors[pos] != g2.vAnchors[pos] {
+				g.vCrossScores[pos] != g2.vCrossScores[pos] {
 				return false
 			}
 		}

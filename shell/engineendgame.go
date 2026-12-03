@@ -353,8 +353,8 @@ func (sc *ShellController) pegResult(s *engineSearch, shown int, cmd *shellcmd) 
 		s.mu.Lock()
 		var expl []string
 		for _, l := range s.lines {
-			if strings.HasPrefix(l, "info peg eventuality ") {
-				expl = append(expl, strings.TrimPrefix(l, "info peg eventuality "))
+			if rest, ok := strings.CutPrefix(l, "info peg-eventuality step "); ok {
+				expl = append(expl, rest)
 			}
 		}
 		s.mu.Unlock()
@@ -462,10 +462,10 @@ func (sc *ShellController) pegOutcomes(p *pegPlay) (string, error) {
 		} else {
 			s = tilemapping.MachineWord(mls).UserVisible(alph)
 		}
-		switch {
-		case slices.Contains(f, "win"):
+		switch field(f, "outcome") {
+		case "win":
 			wins = append(wins, s)
-		case slices.Contains(f, "draw"):
+		case "draw":
 			draws = append(draws, s)
 		default:
 			losses = append(losses, s)

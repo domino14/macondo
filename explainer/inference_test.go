@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/domino14/macondo/montecarlo"
-	"github.com/domino14/macondo/rangefinder"
+	"github.com/domino14/macondo/inference"
+	"github.com/domino14/macondo/simstats"
 	"github.com/matryer/is"
 )
 
@@ -15,8 +15,8 @@ import (
 // slot shares are derived back out of it so the row stays self-consistent, and
 // so is the deviation in tiles - which for a tile you are unlikely to hold two
 // of is the same quantity as the gap in probability, divided by a hundred.
-func tile(name string, holds, chance float64, unseen, rackLen int) rangefinder.TileDeviation {
-	return rangefinder.TileDeviation{
+func tile(name string, holds, chance float64, unseen, rackLen int) inference.TileDeviation {
+	return inference.TileDeviation{
 		Tile: name, HoldsPct: holds, ChanceHoldsPct: chance, Unseen: unseen,
 		FoundPct: holds / float64(rackLen), ExpectedPct: chance / float64(rackLen),
 		Tiles: (holds - chance) / 100.0,
@@ -26,9 +26,9 @@ func tile(name string, holds, chance float64, unseen, rackLen int) rangefinder.T
 // inferredFacts is fakeFacts with a read attached. baselineBest names the play
 // the no-inference sim preferred, and baselineWin is what it gave the
 // recommended play.
-func inferredFacts(tiles []rangefinder.TileDeviation, baselineBest string, baselineWin, baselineCI float64) *PositionFacts {
+func inferredFacts(tiles []inference.TileDeviation, baselineBest string, baselineWin, baselineCI float64) *PositionFacts {
 	f := fakeFacts()
-	baseline := []montecarlo.CandidateStats{
+	baseline := []simstats.CandidateStats{
 		{Play: baselineBest, WinPct: baselineWin + 5, WinPctCI: baselineCI},
 	}
 	// The recommended play's own showing in the baseline. When the baseline
@@ -36,16 +36,16 @@ func inferredFacts(tiles []rangefinder.TileDeviation, baselineBest string, basel
 	if baselineBest == f.Best.Play {
 		baseline[0].WinPct = baselineWin
 	} else {
-		baseline = append(baseline, montecarlo.CandidateStats{
+		baseline = append(baseline, simstats.CandidateStats{
 			Play: f.Best.Play, WinPct: baselineWin, WinPctCI: baselineCI,
 		})
 	}
 
 	f.Inference = buildInference(f, &InferenceInput{
-		Summary: &rangefinder.InferenceSummary{
+		Summary: &inference.Summary{
 			NumRacks: 240, RackLength: 7, Complete: true, ESS: 12.4,
 			TopWeightPct: 41.0,
-			Racks: []rangefinder.InferredRackSummary{
+			Racks: []inference.RackSummary{
 				{Leave: "AEINRS", Pct: 18.2, Measured: true},
 				{Leave: "AEINRT", Pct: 13.5, Measured: true},
 				{Leave: "AEIRST", Pct: 9.3},
@@ -70,7 +70,7 @@ func inferredFacts(tiles []rangefinder.TileDeviation, baselineBest string, basel
 func TestOutliersAreMeasuredInProbability(t *testing.T) {
 	is := is.New(t)
 
-	f := inferredFacts([]rangefinder.TileDeviation{
+	f := inferredFacts([]inference.TileDeviation{
 		tile("S", 35.0, 12.0, 3, 7), // +23 points - a real read
 		tile("Q", 4.5, 1.5, 1, 7),   // +3 points - three times expected, and noise
 		tile("V", 3.0, 7.0, 2, 7),   // -4 points - likelier absent, but barely
@@ -96,7 +96,7 @@ func TestInferenceIsSilentUnlessItMatters(t *testing.T) {
 
 	// Nothing deviates from chance: no read to speak of, even though the
 	// baseline would have played something else.
-	flat := inferredFacts([]rangefinder.TileDeviation{
+	flat := inferredFacts([]inference.TileDeviation{
 		tile("S", 24.0, 23.5, 3, 7),
 		tile("E", 50.2, 50.0, 6, 7),
 	}, "5D (S)CAP(A)", 30.0, 0.9)
@@ -106,7 +106,7 @@ func TestInferenceIsSilentUnlessItMatters(t *testing.T) {
 
 	// A strong read that moved neither the recommendation nor the win% past
 	// the confidence intervals. Interesting, but not a lesson.
-	inert := inferredFacts([]rangefinder.TileDeviation{
+	inert := inferredFacts([]inference.TileDeviation{
 		tile("S", 35.0, 12.0, 3, 7),
 	}, "12K QU(ID)", 37.5, 2.0)
 	is.True(inert.Inference.Informative)
@@ -129,7 +129,7 @@ func TestInferenceIsSilentUnlessItMatters(t *testing.T) {
 // are the real figures from a position that behaved exactly that way.
 func TestInferenceIsSilentOnDifferencesThatDontMatter(t *testing.T) {
 	is := is.New(t)
-	strongRead := []rangefinder.TileDeviation{tile("R", 40.0, 12.0, 2, 7)}
+	strongRead := []inference.TileDeviation{tile("R", 40.0, 12.0, 2, 7)}
 
 	// withWinPct rebuilds the read after setting what the recommended play
 	// scored with it, and how tight that figure is.
@@ -180,7 +180,7 @@ func TestInferenceThatChangesThePlay(t *testing.T) {
 	z := tile("Z", 78.6, 3.6, 1, 3)
 	e := tile("E", 21.0, 62.0, 6, 7)
 
-	f := inferredFacts([]rangefinder.TileDeviation{z, e}, "5D (S)CAP(A)", 30.0, 0.9)
+	f := inferredFacts([]inference.TileDeviation{z, e}, "5D (S)CAP(A)", 30.0, 0.9)
 
 	inf := f.Inference
 	is.True(inf.Matters)
@@ -226,7 +226,7 @@ func TestInferenceThatChangesThePlay(t *testing.T) {
 func TestChangedPlayShowsBothPlaysInBothSims(t *testing.T) {
 	is := is.New(t)
 
-	f := inferredFacts([]rangefinder.TileDeviation{
+	f := inferredFacts([]inference.TileDeviation{
 		tile("S", 35.0, 12.0, 3, 7),
 	}, "5D (S)CAP(A)", 30.0, 0.9)
 	// Give the dethroned play a showing in the inference sim too, so both
@@ -253,7 +253,7 @@ func TestChangedPlayShowsBothPlaysInBothSims(t *testing.T) {
 func TestInferenceThatOnlyMovesTheWinPct(t *testing.T) {
 	is := is.New(t)
 
-	f := inferredFacts([]rangefinder.TileDeviation{
+	f := inferredFacts([]inference.TileDeviation{
 		tile("S", 35.0, 12.0, 3, 7),
 	}, "12K QU(ID)", 30.0, 0.9)
 
@@ -281,26 +281,26 @@ func TestAShapeReadWithNoStandoutTile(t *testing.T) {
 
 	f := fakeFacts()
 	f.Inference = buildInference(f, &InferenceInput{
-		Summary: &rangefinder.InferenceSummary{
+		Summary: &inference.Summary{
 			NumRacks: 3404, RackLength: 3, ESS: 812.4, TopWeightPct: 2.2,
-			Tiles: []rangefinder.TileDeviation{
+			Tiles: []inference.TileDeviation{
 				tile("N", 25.00, 16.10, 5, 3),
 				tile("B", 12.25, 6.66, 2, 3),
 				tile("A", 23.66, 24.87, 8, 3),
 				tile("U", 3.54, 13.03, 4, 3),
 			},
-			Shape: &rangefinder.RackShape{
+			Shape: &inference.RackShape{
 				RackLength: 3,
-				Vowels:     rangefinder.CountPair{Read: 0.9026, Chance: 1.2809},
-				Consonants: rangefinder.CountPair{Read: 2.0084, Chance: 1.6517},
-				Blanks:     rangefinder.CountPair{Read: 0.0890, Chance: 0.0674},
-				VowelCount: []rangefinder.CountPair{
+				Vowels:     inference.CountPair{Read: 0.9026, Chance: 1.2809},
+				Consonants: inference.CountPair{Read: 2.0084, Chance: 1.6517},
+				Blanks:     inference.CountPair{Read: 0.0890, Chance: 0.0674},
+				VowelCount: []inference.CountPair{
 					{Read: 31.2, Chance: 18.3}, {Read: 45.1, Chance: 42.7},
 					{Read: 20.4, Chance: 31.6}, {Read: 3.3, Chance: 7.4},
 				},
 			},
 		},
-		Baseline: []montecarlo.CandidateStats{
+		Baseline: []simstats.CandidateStats{
 			{Play: f.Best.Play, WinPct: 30.0, WinPctCI: 0.9},
 		},
 	})
@@ -333,13 +333,13 @@ func TestAShapeReadWithNoStandoutTile(t *testing.T) {
 	// A read that left the shape alone doesn't raise it.
 	flat := fakeFacts()
 	flat.Inference = buildInference(flat, &InferenceInput{
-		Summary: &rangefinder.InferenceSummary{
+		Summary: &inference.Summary{
 			NumRacks: 3404, RackLength: 3,
-			Tiles: []rangefinder.TileDeviation{tile("N", 16.5, 16.10, 5, 3)},
-			Shape: &rangefinder.RackShape{
+			Tiles: []inference.TileDeviation{tile("N", 16.5, 16.10, 5, 3)},
+			Shape: &inference.RackShape{
 				RackLength: 3,
-				Vowels:     rangefinder.CountPair{Read: 1.30, Chance: 1.2809},
-				Consonants: rangefinder.CountPair{Read: 1.63, Chance: 1.6517},
+				Vowels:     inference.CountPair{Read: 1.30, Chance: 1.2809},
+				Consonants: inference.CountPair{Read: 1.63, Chance: 1.6517},
 			},
 		},
 	})

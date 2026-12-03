@@ -13,7 +13,7 @@ import (
 
 	"github.com/domino14/word-golib/tilemapping"
 
-	"github.com/domino14/macondo/rangefinder"
+	"github.com/domino14/macondo/inference"
 )
 
 // The shell's `infer`: the engine reads what the opponent kept from their
@@ -52,7 +52,7 @@ type inferRead struct {
 	earlier map[string]string
 	carry   map[string]string
 	top     []inferLeave
-	tiles   []rangefinder.TileDeviation
+	tiles   []inference.TileDeviation
 	lines   []string
 }
 
@@ -180,11 +180,8 @@ func parseInferLeave(f []string) (inferLeave, bool) {
 		return inferLeave{}, false
 	}
 	l := inferLeave{leave: f[3]}
-	for i := 4; i < len(f); i++ {
-		v := ""
-		if i+1 < len(f) {
-			v = f[i+1]
-		}
+	for i := 4; i+1 < len(f); i += 2 {
+		v := f[i+1]
 		x, _ := strconv.ParseFloat(v, 64)
 		switch f[i] {
 		case "prob":
@@ -202,8 +199,10 @@ func parseInferLeave(f []string) (inferLeave, bool) {
 			l.measured = int(x)
 		case "imputed", "known", "valued", "held":
 			l.source = f[i]
-		case "ruled-out", "negligible", "impossible":
-			l.dropped = f[i]
+		case "excluded":
+			if v != "unlisted" {
+				l.dropped = v
+			}
 		}
 	}
 	return l, true
@@ -219,19 +218,19 @@ func (r *inferRead) parse(sc *ShellController, pool map[tilemapping.MachineLette
 	for _, l := range r.lines {
 		f := strings.Fields(l)
 		switch {
-		case len(f) > 3 && f[1] == "infer" && f[2] == "summary":
-			for i := 3; i+1 < len(f); i += 2 {
+		case len(f) > 3 && f[1] == "infer" && f[2] == "leaves":
+			for i := 2; i+1 < len(f); i += 2 {
 				r.summary[f[i]] = f[i+1]
 			}
-		case len(f) > 3 && f[1] == "infer" && (f[2] == "earlier" || f[2] == "carry"):
-			m := map[string]string{}
-			for i := 3; i+1 < len(f); i += 2 {
-				m[f[i]] = f[i+1]
+		case len(f) > 4 && f[1] == "infer" && f[2] == "read" && f[3] == "earlier":
+			r.earlier = map[string]string{}
+			for i := 4; i+1 < len(f); i += 2 {
+				r.earlier[f[i]] = f[i+1]
 			}
-			if f[2] == "earlier" {
-				r.earlier = m
-			} else {
-				r.carry = m
+		case len(f) > 2 && f[1] == "infer-carry":
+			r.carry = map[string]string{}
+			for i := 2; i+1 < len(f); i += 2 {
+				r.carry[f[i]] = f[i+1]
 			}
 		case len(f) > 3 && f[1] == "infer" && f[2] == "leave":
 			if il, ok := parseInferLeave(f); ok {
@@ -268,33 +267,16 @@ func (r *inferRead) parse(sc *ShellController, pool map[tilemapping.MachineLette
 		t := ml.UserVisible(alph, false)
 		n := pool[ml]
 		random := float64(kept) * float64(n) / float64(unseen)
-		r.tiles = append(r.tiles, rangefinder.TileDeviation{
+		r.tiles = append(r.tiles, inference.TileDeviation{
 			Tile:           t,
 			HoldsPct:       100 * holds[t],
-			ChanceHoldsPct: 100 * chanceOfHolding(unseen, n, kept),
+			ChanceHoldsPct: 100 * inference.ChanceOfHolding(unseen, n, kept),
 			FoundPct:       100 * expected[t] / float64(kept),
 			ExpectedPct:    100 * float64(n) / float64(unseen),
 			Unseen:         n,
 			Tiles:          expected[t] - random,
 		})
 	}
-}
-
-// chanceOfHolding is the chance a rack of k tiles drawn from unseen holds
-// at least one of a tile there are n of.
-func chanceOfHolding(unseen, n, k int) float64 {
-	if n == 0 {
-		return 0
-	}
-	if k > unseen-n {
-		return 1
-	}
-	// 1 - C(unseen-n, k) / C(unseen, k)
-	none := 1.0
-	for i := 0; i < k; i++ {
-		none *= float64(unseen-n-i) / float64(unseen-i)
-	}
-	return 1 - none
 }
 
 // inferSummary is the read: what it was, then (detailed) its likeliest
@@ -350,7 +332,7 @@ func (sc *ShellController) inferSummary(detailed bool) string {
 	}
 	ss.WriteString("\n\n")
 	if !detailed {
-		ss.WriteString(rangefinder.MovementGraph(r.tiles))
+		ss.WriteString(inference.MovementGraph(r.tiles))
 		return ss.String()
 	}
 	ss.WriteString("Top inferred leaves:\n")

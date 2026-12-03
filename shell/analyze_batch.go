@@ -457,7 +457,7 @@ func (sc *ShellController) analyzeBatch(cmd *shellcmd) (*Response, error) {
 			boardLayout, ldName, variant := game.HistoryToVariant(history)
 			var rules *game.GameRules
 			rules, err = game.NewBasicGameRules(sc.config, history.Lexicon, boardLayout, ldName,
-				game.CrossScoreAndSet, variant)
+				variant)
 			if err == nil {
 				if vErr := validateGameHistory(history, rules.LetterDistribution().TileMapping()); vErr != nil {
 					err = fmt.Errorf("game history is corrupt: %w", vErr)

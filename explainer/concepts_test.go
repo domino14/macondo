@@ -5,8 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/domino14/macondo/montecarlo"
-	"github.com/domino14/macondo/montecarlo/stats"
+	"github.com/domino14/macondo/simstats"
 	"github.com/matryer/is"
 )
 
@@ -95,18 +94,18 @@ func TestParseConceptRejectsBadCards(t *testing.T) {
 
 // fakeFacts is the smallest fact pack that renders, for prompt-shape tests.
 func fakeFacts() *PositionFacts {
-	best := montecarlo.CandidateStats{
+	best := simstats.CandidateStats{
 		Play: "12K QU(ID)", Leave: "ACDEP", Score: 28, WinPct: 37.8, WinPctCI: 1.2,
 		Equity: 12.4, EquityCI: 0.8,
-		Plies: []montecarlo.CandidatePlyStats{
+		Plies: []simstats.CandidatePlyStats{
 			{Ply: 1, MeanScore: 31.2, Stdev: 12.3, BingoPct: 8},
 			{Ply: 2, Ours: true, MeanScore: 44.5, Stdev: 18.1, BingoPct: 24},
 		},
 	}
-	second := montecarlo.CandidateStats{
+	second := simstats.CandidateStats{
 		Play: "5D (S)CAP(A)", Leave: "DEQU", Score: 30, WinPct: 30.1, WinPctCI: 1.3,
 		Equity: 13.9, EquityCI: 0.9,
-		Plies: []montecarlo.CandidatePlyStats{
+		Plies: []simstats.CandidatePlyStats{
 			{Ply: 1, MeanScore: 35.0, Stdev: 13.0, BingoPct: 9},
 			{Ply: 2, Ours: true, MeanScore: 34.0, Stdev: 16.0, BingoPct: 21},
 		},
@@ -116,16 +115,16 @@ func fakeFacts() *PositionFacts {
 		Spread: -40, Phase: PhaseLateMidgame,
 		UnseenVowels: 8, UnseenConsonants: 8, UnseenPowerTiles: []string{"J", "S"},
 		Iterations: 1200,
-		Candidates: []montecarlo.CandidateStats{best, second},
-		PlayStats:  &stats.PlayStats{OurBingoPct: 24, OppBingoPct: 12},
+		Candidates: []simstats.CandidateStats{best, second},
+		PlayStats:  &simstats.PlayStats{OurBingoPct: 24, OppBingoPct: 12},
 	}
 	f.Best = &f.Candidates[0]
 	f.BestByEquity = &f.Candidates[1]
 	f.SetFollowups([]*FollowupFact{{
-		FollowupFamily: &stats.FollowupFamily{
+		FollowupFamily: &simstats.FollowupFamily{
 			Play: "15G PREAD(JUST)", Pct: 11.5, MinScore: 57, MaxScore: 57,
 			NeededDraws: []string{"R"},
-			Ways:        []*stats.FollowupWay{{Play: "15G PREAD(JUST)", Score: 57, Pct: 11.5, NeededDraw: "R"}},
+			Ways:        []*simstats.FollowupWay{{Play: "15G PREAD(JUST)", Score: 57, Pct: 11.5, NeededDraw: "R"}},
 		},
 		WayRequirements: []string{"requires us to play 12K QU(ID) first"},
 		IsSetup:         true,

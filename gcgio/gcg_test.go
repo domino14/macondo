@@ -143,7 +143,6 @@ func TestNewFromHistoryExcludePenultimatePass(t *testing.T) {
 		"",
 		board.CrosswordGameLayout,
 		"english",
-		game.CrossScoreOnly,
 		"")
 	is.NoErr(err)
 
@@ -195,7 +194,6 @@ func TestNewFromHistoryExcludePenultimateChallengeTurnLoss(t *testing.T) {
 		"",
 		board.CrosswordGameLayout,
 		"english",
-		game.CrossScoreOnly,
 		"")
 	is.NoErr(err)
 
@@ -473,7 +471,7 @@ func TestRoundTripWithoutRacks(t *testing.T) {
 
 	rules, err := game.NewBasicGameRules(
 		DefaultConfig, "", board.CrosswordGameLayout, "english",
-		game.CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	g, err := game.NewFromHistory(reparsed, rules, 0)
 	is.NoErr(err)

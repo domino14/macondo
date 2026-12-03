@@ -29,9 +29,6 @@ const game_mod = @import("../game/game.zig");
 const move_mod = @import("../board/move.zig");
 const sim_mod = @import("../montecarlo/sim.zig");
 const classic = @import("../montecarlo/classic.zig");
-const gomath = @import("../gocompat/gomath.zig");
-const gosort = @import("../gocompat/gosort.zig");
-const gorand = @import("../gocompat/gorand.zig");
 const ranked_mod = @import("../game/ranked.zig");
 const Allocator = std.mem.Allocator;
 const MachineLetter = tiles.MachineLetter;
@@ -366,7 +363,7 @@ fn tauFittedForBag(bag: i32) f64 {
     for (1..k.len) |i| {
         if (bag <= k[i].bag) {
             const w = @as(f64, @floatFromInt(bag - k[i - 1].bag)) / @as(f64, @floatFromInt(k[i].bag - k[i - 1].bag));
-            return gomath.exp((1 - w) * gomath.log(k[i - 1].tau) + w * gomath.log(k[i].tau));
+            return @exp((1 - w) * @log(k[i - 1].tau) + w * @log(k[i].tau));
         }
     }
     return k[k.len - 1].tau;
@@ -615,7 +612,7 @@ fn buildModel(gpa: Allocator, acc: *const Accumulator, lambda: f64, clamp_lift: 
         }
         fn rawLogLift(s: *const @This(), lik: f64, wt: f64) f64 {
             if (lik <= 0) return -s.clamp_lift;
-            return clampAbs(gomath.log(lik / wt / s.w_mean), s.clamp_lift);
+            return clampAbs(@log(lik / wt / s.w_mean), s.clamp_lift);
         }
         fn uncOf(s: *@This(), order: usize, raw: f64, e: f64) f64 {
             s.sig_sum[order] += raw * raw;
@@ -1138,7 +1135,7 @@ const Finder = struct {
         if (list.items.len == 0) return;
         for (list.items) |*l| l.leave = self.withKnown(l.leave.slice());
         var leaves = list.items;
-        gosort.slice(EnumLeaf, leaves, {}, struct {
+        std.mem.sortUnstable(EnumLeaf, leaves, {}, struct {
             fn higher(_: void, a: EnumLeaf, b: EnumLeaf) bool {
                 return a.prior > b.prior;
             }
@@ -1218,7 +1215,7 @@ const Finder = struct {
             if (w <= 0 or ml.sum_u <= 0) continue;
             const rb = RunBuf.of(key.bytes());
             const v = self.valuer.value(rb.slice());
-            const r = gomath.log(w) - 0;
+            const r = @log(w) - 0;
             pts.append(self.gpa, .{ .u = ml.sum_u, .v = v, .r = r }) catch return .{ .beta = 0, .vbar = 0 };
             sum_u += ml.sum_u;
             sum_uv += ml.sum_u * v;
@@ -1248,7 +1245,7 @@ const Finder = struct {
             const ml = self.measured.getPtr(key).?;
             if (ml.sum_u <= 0) continue;
             const rb = RunBuf.of(key.bytes());
-            const adjust = gomath.exp(fit.beta * (self.valuer.value(rb.slice()) - fit.vbar));
+            const adjust = @exp(fit.beta * (self.valuer.value(rb.slice()) - fit.vbar));
             acc.record(key.bytes(), ml.mean() / adjust, ml.sum_u);
         }
         var mod = try buildModel(self.gpa, &acc, lambda, max_abs_log_lift, max_abs_interaction);
@@ -1315,7 +1312,7 @@ const Finder = struct {
                     count = ml.count;
                     const w = ml.mean();
                     if (w <= 0) return;
-                    log_w = log_prior + gomath.log(w);
+                    log_w = log_prior + @log(w);
                 } else {
                     const rb = RunBuf.of(buf);
                     log_w = log_prior + v.log_calib + v.mod.logImputed(rb.slice());
@@ -1339,16 +1336,16 @@ const Finder = struct {
         errdefer out.deinit(gpa);
         var info: std.ArrayList(LeaveInfo) = .empty;
         errdefer info.deinit(gpa);
-        const log_threshold = gomath.log(negligible_weight_fraction);
+        const log_threshold = @log(negligible_weight_fraction);
         for (scored.items) |s| {
             const rel = s.log_w - max_log_w;
             if (rel < log_threshold) continue;
             var l = s.leave;
-            l.weight = gomath.exp(rel);
+            l.weight = @exp(rel);
             try out.append(gpa, l);
             try info.append(gpa, .{
-                .prior = gomath.exp(s.log_prior),
-                .likelihood = gomath.exp(s.log_w - s.log_prior),
+                .prior = @exp(s.log_prior),
+                .likelihood = @exp(s.log_w - s.log_prior),
                 .count = s.count,
                 .source = if (s.count > 0) .measured else .imputed,
             });
@@ -1373,7 +1370,7 @@ const Finder = struct {
             while (cnt <= max_copies) : (cnt += 1) {
                 buf[n + cnt - 1] = @intCast(i);
                 const c: f64 = @floatFromInt(cnt);
-                ln += gomath.log((kk - c + 1) / c);
+                ln += @log((kk - c + 1) / c);
                 try self.recurseLeaves(vis, buf, n + cnt, i + 1, remaining - cnt, ln);
             }
         }
@@ -1393,13 +1390,13 @@ const Finder = struct {
             const w = ml.mean();
             if (w <= 0 or ml.sum_u <= 0) continue;
             const rb = RunBuf.of(key.bytes());
-            const log_c = gomath.log(ml.sum_u);
+            const log_c = @log(ml.sum_u);
             sum_cw += ml.sum_u * w;
             lp_full.append(gpa, log_c + full.logImputed(rb.slice())) catch return 0;
             if (folds.len > 0) lp_fold.append(gpa, log_c + folds[foldForKey(key.bytes(), @intCast(folds.len))].logImputed(rb.slice())) catch return 0;
         }
         if (sum_cw <= 0 or lp_full.items.len == 0) return 0;
-        const log_sum_cw = gomath.log(sum_cw);
+        const log_sum_cw = @log(sum_cw);
         const in_sample = log_sum_cw - logSumExp(lp_full.items);
         if (lp_fold.items.len > 0) return log_sum_cw - logSumExp(lp_fold.items);
         return in_sample;
@@ -1420,7 +1417,7 @@ const Finder = struct {
     fn buildProposal(self: *Finder, cands: *std.ArrayList(Candidate), lambda_ex: f64) Allocator.Error!f64 {
         cands.clearRetainingCapacity();
         const model = &(self.imputed.model orelse return 0);
-        const max_w = gomath.exp(self.imputed.max_log_w);
+        const max_w = @exp(self.imputed.max_log_w);
         var total_w: f64 = 0;
         var unmeasured_w: f64 = 0;
         var q_total: f64 = 0;
@@ -1432,7 +1429,7 @@ const Finder = struct {
             unmeasured_w += l.weight;
             const rb = RunBuf.of(l.slice());
             const unc = model.uncertainty(rb.slice());
-            const lhat = gomath.exp(self.imputed.log_calib + model.logImputed(rb.slice()));
+            const lhat = @exp(self.imputed.log_calib + model.logImputed(rb.slice()));
             var prior: f64 = 0;
             if (lhat > 0) prior = l.weight * max_w / lhat;
             const q = l.weight * (1 + lambda_ex * unc);
@@ -1467,7 +1464,8 @@ const Finder = struct {
     fn refineRounds(self: *Finder) Error!void {
         if (self.opts.max_rounds == 0 or self.acc == null) return;
         const gpa = self.gpa;
-        var rng = gorand.Rand.init(@bitCast(std.mem.readInt(u64, self.seed[0..8], .big)));
+        var prng: std.Random.DefaultPrng = .init(std.mem.readInt(u64, self.seed[0..8], .big));
+        const rng = prng.random();
         var cands: std.ArrayList(Candidate) = .empty;
         defer cands.deinit(gpa);
         var round: u32 = 1;
@@ -1483,7 +1481,7 @@ const Finder = struct {
             const qs = try gpa.alloc(f64, cands.items.len);
             defer gpa.free(qs);
             for (qs, cands.items) |*q, c| q.* = c.q;
-            const picks = try systematicSample(gpa, qs, batch, &rng);
+            const picks = try systematicSample(gpa, qs, batch, rng);
             defer gpa.free(picks);
 
             // Distinct picks in the order first drawn, with multiplicities.
@@ -1540,7 +1538,7 @@ const Finder = struct {
                 }
                 const se = @sqrt(v) / den;
                 if (ratio > 0) {
-                    const log_ratio = gomath.log(ratio);
+                    const log_ratio = @log(ratio);
                     const se_log = se / ratio;
                     converged = evaluated >= refine_min_batch and @abs(log_ratio) + 2 * se_log < refine_converged_tol;
                 }
@@ -1575,7 +1573,7 @@ const Finder = struct {
         errdefer gpa.free(out);
         const info = try gpa.alloc(LeaveInfo, list.items.len);
         for (list.items, values, out, info) |*l, v, *o, *in| {
-            const factor = gomath.exp(exchange_value_beta * (v - vmax));
+            const factor = @exp(exchange_value_beta * (v - vmax));
             o.* = l.leave;
             o.weight = l.prior * factor;
             in.* = .{ .prior = l.prior, .likelihood = factor, .source = .valued };
@@ -1615,12 +1613,12 @@ fn truncateWeights(cands: []Finder.Candidate) void {
     }
 }
 
-fn systematicSample(gpa: Allocator, q: []const f64, m: usize, rng: *gorand.Rand) Allocator.Error![]usize {
+fn systematicSample(gpa: Allocator, q: []const f64, m: usize, rng: std.Random) Allocator.Error![]usize {
     var out: std.ArrayList(usize) = .empty;
     errdefer out.deinit(gpa);
     if (m == 0 or q.len == 0) return out.toOwnedSlice(gpa);
     const step = 1.0 / @as(f64, @floatFromInt(m));
-    var pos = rng.float64() * step;
+    var pos = rng.float(f64) * step;
     var cum: f64 = 0;
     var i: usize = 0;
     while (out.items.len < m and i < q.len) : (i += 1) {
@@ -1645,15 +1643,15 @@ fn logSumExp(xs: []const f64) f64 {
     }
     if (std.math.isNegativeInf(max_x)) return max_x;
     var sum: f64 = 0;
-    for (xs) |x| sum += gomath.exp(x - max_x);
-    return max_x + gomath.log(sum);
+    for (xs) |x| sum += @exp(x - max_x);
+    return max_x + @log(sum);
 }
 
 fn logBinomial(n: usize, k: usize) f64 {
     if (k > n) return -std.math.inf(f64);
-    const lgn = gomath.lgamma(@floatFromInt(n + 1));
-    const lgk = gomath.lgamma(@floatFromInt(k + 1));
-    const lgnk = gomath.lgamma(@floatFromInt(n - k + 1));
+    const lgn = std.math.lgamma(f64, @floatFromInt(n + 1));
+    const lgk = std.math.lgamma(f64, @floatFromInt(k + 1));
+    const lgnk = std.math.lgamma(f64, @floatFromInt(n - k + 1));
     return lgn - lgk - lgnk;
 }
 
@@ -1676,7 +1674,7 @@ pub fn combinatorialPrior(leave: []const MachineLetter, bag_map: []const u8) f64
     for (counts[0..bag_map.len], 0..) |lc, t| {
         if (lc > 0) log_p += logBinomial(bag_map[t], lc);
     }
-    return gomath.exp(log_p);
+    return @exp(log_p);
 }
 
 fn countMultisets(bag_map: *const [max_alpha]u8, alpha: usize, k: usize) u64 {
@@ -1764,7 +1762,7 @@ fn sameMove(a: *const Move, b: *const Move, transpose: bool) bool {
 fn logit(p_in: f64) f64 {
     var p = p_in;
     if (p < logit_eps) p = logit_eps else if (p > 1 - logit_eps) p = 1 - logit_eps;
-    return gomath.log(p / (1 - p));
+    return @log(p / (1 - p));
 }
 
 /// P(target | leave): a softmax with temperature `tau` over the log-odds of
@@ -1784,8 +1782,8 @@ fn softmaxLikelihood(plays: []const *const sim_mod.Play, target: *const Move, tr
         if (x > max_lo) max_lo = x;
     }
     var sum: f64 = 0;
-    for (lo) |x| sum += gomath.exp((x - max_lo) / tau);
-    return gomath.exp((lo[ti] - max_lo) / tau) / sum;
+    for (lo) |x| sum += @exp((x - max_lo) / tau);
+    return @exp((lo[ti] - max_lo) / tau) / sum;
 }
 
 test "tau schedule and priors" {

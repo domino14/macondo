@@ -6,9 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/matryer/is"
-	"google.golang.org/protobuf/proto"
-
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
@@ -17,30 +14,41 @@ import (
 	"github.com/domino14/macondo/siuengine"
 )
 
-// testEngine starts the Zig engine (MACONDO_ZIG_ENGINE, or the one
-// zigcore/ builds), or skips.
-func testEngine(t *testing.T) *siuengine.Engine {
-	t.Helper()
+// testLister is the engine's move lister, one engine for the package's
+// tests (MACONDO_ZIG_ENGINE, or the one zigcore/ builds); nil without one.
+var testLister MoveLister
+
+func TestMain(m *testing.M) {
 	path := os.Getenv("MACONDO_ZIG_ENGINE")
 	if path == "" {
-		p, err := filepath.Abs("../zigcore/zig-out/bin/macondo-zig")
-		if err != nil {
-			t.Fatal(err)
-		}
-		path = p
+		path, _ = filepath.Abs("../zigcore/zig-out/bin/macondo-zig")
 	}
-	if _, err := os.Stat(path); err != nil {
+	var e *siuengine.Engine
+	if _, err := os.Stat(path); err == nil {
+		e, err = siuengine.Start(path, siuengine.Options{
+			DataPath: DefaultConfig.GetString(config.ConfigDataPath),
+			Threads:  1,
+		})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		testLister = e.ListMoves
+	}
+	code := m.Run()
+	if e != nil {
+		e.Close()
+	}
+	os.Exit(code)
+}
+
+// lister is the engine's move lister, or skips the test.
+func lister(t *testing.T) MoveLister {
+	t.Helper()
+	if testLister == nil {
 		t.Skip("no Zig engine built (zig build in zigcore/, or MACONDO_ZIG_ENGINE)")
 	}
-	e, err := siuengine.Start(path, siuengine.Options{
-		DataPath: DefaultConfig.GetString(config.ConfigDataPath),
-		Threads:  1,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { e.Close() })
-	return e
+	return testLister
 }
 
 func gcgGame(t *testing.T, gcgfile string) *game.Game {
@@ -50,7 +58,7 @@ func gcgGame(t *testing.T, gcgfile string) *game.Game {
 		t.Fatal(err)
 	}
 	h.ChallengeRule = pb.ChallengeRule_FIVE_POINT
-	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.VarClassic)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,32 +67,4 @@ func gcgGame(t *testing.T, gcgfile string) *game.Game {
 		t.Fatal(err)
 	}
 	return g
-}
-
-// The engine's move lists make the same puzzles as Go's: every test game,
-// every tag, the same turns, answers, tags and stats.
-func TestEngineListerSamePuzzles(t *testing.T) {
-	is := is.New(t)
-	e := testEngine(t)
-	for _, gcg := range []string{"bingo_nine_or_above", "cel_only", "equity", "only_bingo", "phony_tiles_returned", "well_played_game"} {
-		req := proto.Clone(DefaultPuzzleGenerationReq).(*pb.PuzzleGenerationRequest)
-		is.NoErr(InitializePuzzleGenerationRequest(req))
-		want, err := CreatePuzzlesFromGame(DefaultConfig, 1000, gcgGame(t, gcg), req, goMoves)
-		is.NoErr(err)
-		req = proto.Clone(DefaultPuzzleGenerationReq).(*pb.PuzzleGenerationRequest)
-		is.NoErr(InitializePuzzleGenerationRequest(req))
-		got, err := CreatePuzzlesFromGame(DefaultConfig, 1000, gcgGame(t, gcg), req, e.ListMoves)
-		is.NoErr(err)
-		if len(got) != len(want) {
-			t.Fatalf("%s: %d puzzles from the engine, %d from Go", gcg, len(got), len(want))
-		}
-		for i := range want {
-			// Each game loaded gets its own ID.
-			got[i].GameId, want[i].GameId = "", ""
-			if !proto.Equal(got[i], want[i]) {
-				t.Errorf("%s puzzle %d:\nengine %v\ngo     %v", gcg, i, got[i], want[i])
-			}
-		}
-		t.Logf("%s: %d puzzles", gcg, len(want))
-	}
 }

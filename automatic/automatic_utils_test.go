@@ -3,12 +3,10 @@ package automatic
 import (
 	"context"
 	"encoding/csv"
-	"fmt"
 	"io"
-	"log"
 	"os"
+	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/matryer/is"
@@ -24,30 +22,25 @@ var DefaultConfig = config.DefaultConfig()
 
 func TestCompVsCompStatic(t *testing.T) {
 	logchan := make(chan string)
-	runner := NewGameRunner(logchan, DefaultConfig)
-	var wg sync.WaitGroup
-	wg.Add(1)
-
+	runner := NewGameRunner(logchan, engineConfig(t))
+	defer runner.Close()
+	rows := 0
+	done := make(chan struct{})
 	go func() {
-		defer wg.Done()
-		err := runner.CompVsCompStatic(false)
-		if err != nil {
-			t.Fatal(err)
+		for range logchan {
+			rows++
 		}
-		fmt.Println(runner.game.Board().ToDisplayText(testhelpers.EnglishAlphabet()))
-		close(logchan)
+		close(done)
 	}()
-
-	go func() {
-		for msg := range logchan {
-			log.Printf("From logchan: %v", msg)
-		}
-	}()
-
-	wg.Wait()
-
-	if runner.game.Turn() < 6 {
-		t.Errorf("Expected game.turnnum < 6, got %v", runner.game.Turn())
+	err := runner.CompVsCompStatic(false)
+	close(logchan)
+	<-done
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log(runner.game.Board().ToDisplayText(testhelpers.EnglishAlphabet()))
+	if rows < 6 || rows > runner.game.Turn() {
+		t.Errorf("%d turns, %d log rows", runner.game.Turn(), rows)
 	}
 }
 
@@ -78,40 +71,25 @@ func TestPlayerNames(t *testing.T) {
 	}), []string{"Level1CommonWordBot", "Level3CommonWordBot"})
 }
 
-func BenchmarkCompVsCompStatic(b *testing.B) {
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		runner := NewGameRunner(nil, DefaultConfig)
-		runner.CompVsCompStatic(false)
-	}
-}
-
-func BenchmarkPlayFull(b *testing.B) {
-	// themonolith - 12th gen linux computer
-	// 87	  12813797 ns/op	    4971 B/op	     140 allocs/op
-	runner := NewGameRunner(nil, DefaultConfig)
-	for i := 0; i < b.N; i++ {
-		runner.playFull(false, i, [32]byte{})
-	}
-}
-
 func TestCompVCompSeries(t *testing.T) {
 	is := is.New(t)
 	zerolog.SetGlobalLevel(zerolog.InfoLevel)
 	nGames := 400
 	nThreads := 4
+	cfg := engineConfig(t)
+	out := filepath.Join(t.TempDir(), "testcompvcomp.txt")
 	err := StartCompVCompStaticGames(
-		context.Background(), DefaultConfig, nGames, true, nThreads,
-		"/tmp/testcompvcomp.txt", "NWL20", "English",
+		context.Background(), cfg, nGames, true, nThreads,
+		out, "NWL20", "English",
 		[]AutomaticRunnerPlayer{
 			{BotCode: macondo.BotRequest_HASTY_BOT},
 			{BotCode: macondo.BotRequest_NO_LEAVE_BOT},
-		}, nil, OpeningConfig{})
+		}, &DeterministicConfig{MasterSeed: 1})
 
 	is.NoErr(err)
 
 	// Ensure every logged game is not corrupt
-	fin, err := os.Open("/tmp/games-testcompvcomp.txt")
+	fin, err := os.Open(filepath.Join(filepath.Dir(out), "games-testcompvcomp.txt"))
 	is.NoErr(err)
 	cr := csv.NewReader(fin)
 	gameIDs := []string{}
@@ -130,15 +108,14 @@ func TestCompVCompSeries(t *testing.T) {
 
 	for _, gid := range gameIDs {
 		f := new(strings.Builder)
-		err := ExportGCG(DefaultConfig, "/tmp/testcompvcomp.txt", "english", "NWL20", board.CrosswordGameLayout,
+		err := ExportGCG(cfg, out, "english", "NWL20", board.CrosswordGameLayout,
 			gid, 1, f)
 		is.NoErr(err)
 	}
 
-	// HastyBot should win more than 64% of its games roughly. Let's make
-	// it 55% for this test, or 220. Test fails 0.013% of the time which
-	// seems acceptable.
-	result, err := AnalyzeLogFileData("/tmp/games-testcompvcomp.txt")
+	// HastyBot wins about 64% of its games against NoLeaveBot: more than
+	// 55% (220) of these seeded ones.
+	result, err := AnalyzeLogFileData(filepath.Join(filepath.Dir(out), "games-testcompvcomp.txt"))
 	is.NoErr(err)
 	is.True(result.P1Wins > 220)
 }

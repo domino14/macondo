@@ -243,7 +243,7 @@ func (sc *ShellController) processVolunteerJob(client *worker.WooglesClient, job
 	// Reject corrupt games before they can panic inside the simmer.
 	boardLayout, ldName, variant := game.HistoryToVariant(history)
 	rules, err := game.NewBasicGameRules(sc.config, lexiconName, boardLayout, ldName,
-		game.CrossScoreAndSet, variant)
+		variant)
 	if err != nil {
 		return fmt.Errorf("failed to build rules for validation: %w", err)
 	}

@@ -6,7 +6,6 @@ import (
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/matryer/is"
 
-	"github.com/domino14/macondo/config"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 )
@@ -79,8 +78,9 @@ func TestSelfPlayPairDoesNotDiverge(t *testing.T) {
 		{BotCode: pb.BotRequest_HASTY_BOT},
 		{BotCode: pb.BotRequest_HASTY_BOT},
 	}
-	r := &GameRunner{config: config.DefaultConfig(), lexicon: "NWL18",
+	r := &GameRunner{config: engineConfig(t), lexicon: "NWL18",
 		letterDistribution: "English", gamePairs: true}
+	defer r.Close()
 	is.NoErr(r.Init(players))
 	r.recordMoves = true
 

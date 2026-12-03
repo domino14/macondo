@@ -31,7 +31,7 @@ func TestNewGame(t *testing.T) {
 	}
 	rules, err := NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	game, err := NewGame(rules, players)
 	is.NoErr(err)
@@ -47,14 +47,12 @@ func TestBackup(t *testing.T) {
 	}
 	rules, err := NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	game, _ := NewGame(rules, players)
 
 	game.StartGame()
-	// Some positive number.
-	game.SetStateStackLength(5)
-	game.SetBackupMode(SimulationMode)
+	game.SetBackupMode(InteractiveGameplayMode)
 	// Overwrite the player on turn to be JD:
 	game.SetPlayerOnTurn(0)
 	alph := game.Alphabet()
@@ -64,13 +62,11 @@ func TestBackup(t *testing.T) {
 	m := move.NewScoringMoveSimple(20, "H7", "AVOCET", "?", alph)
 	game.PlayMove(m, false, 0)
 
-	is.Equal(game.stackPtr, 1)
 	is.Equal(game.players[0].points, 20)
 	is.Equal(game.players[1].points, 0)
 	is.Equal(game.bag.TilesRemaining(), 80)
 
 	game.UnplayLastMove()
-	is.Equal(game.stackPtr, 0)
 	is.Equal(game.players[0].points, 0)
 	is.Equal(game.players[1].points, 0)
 	is.Equal(game.bag.TilesRemaining(), 86)
@@ -86,7 +82,7 @@ func TestValidate(t *testing.T) {
 
 	rules, err := NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 
 	g, _ := NewGame(rules, players)
@@ -126,7 +122,7 @@ func TestPlayToTurnWithPhony(t *testing.T) {
 
 	rules, err := NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	jsonFile, err := os.Open("./testdata/history1.json")
 	is.NoErr(err)
@@ -174,7 +170,7 @@ func TestToCGP(t *testing.T) {
 
 	rules, err := NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	jsonFile, err := os.Open("./testdata/history1.json")
 	is.NoErr(err)
@@ -205,7 +201,7 @@ func TestToCGPVariantAndBoard(t *testing.T) {
 		{"NWL23", board.CrosswordGameLayout, "english", VarWordSmog, "lex NWL23; ld english; var wordsmog;"},
 		{"CSW24", board.SuperCrosswordGameLayout, "english_super", VarClassicSuper, "lex CSW24; ld english_super; var classic_super; bdn SuperCrosswordGame;"},
 	} {
-		rules, err := NewBasicGameRules(DefaultConfig, c.lexicon, c.layout, c.dist, CrossScoreOnly, c.variant)
+		rules, err := NewBasicGameRules(DefaultConfig, c.lexicon, c.layout, c.dist, c.variant)
 		is.NoErr(err)
 		g, err := NewGame(rules, []*pb.PlayerInfo{{Nickname: "a"}, {Nickname: "b"}})
 		is.NoErr(err)
@@ -220,7 +216,7 @@ func TestToCGPWithOppRack(t *testing.T) {
 
 	rules, err := NewBasicGameRules(
 		DefaultConfig, "CSW19", board.CrosswordGameLayout, "english",
-		CrossScoreOnly, "")
+		"")
 	is.NoErr(err)
 	jsonFile, err := os.Open("../puzzles/testdata/phony_tiles_history.json")
 	is.NoErr(err)
@@ -258,7 +254,7 @@ func TestToCGPWithOppRack(t *testing.T) {
 // opponent's last move (lm), an exchange by its count.
 func TestToCGPForBotKnownTilesAndLastMove(t *testing.T) {
 	is := is.New(t)
-	rules, err := NewBasicGameRules(DefaultConfig, "NWL20", board.CrosswordGameLayout, "english", CrossScoreAndSet, "")
+	rules, err := NewBasicGameRules(DefaultConfig, "NWL20", board.CrosswordGameLayout, "english", "")
 	is.NoErr(err)
 	players := []*pb.PlayerInfo{{Nickname: "bot", RealName: "bot"}, {Nickname: "opp", RealName: "opp"}}
 	g, err := NewGame(rules, players)
@@ -268,7 +264,6 @@ func TestToCGPForBotKnownTilesAndLastMove(t *testing.T) {
 	g.SetChallengeRule(pb.ChallengeRule_DOUBLE)
 	// A challenge takes the phony back.
 	g.SetBackupMode(InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 	alph := g.Alphabet()
 	setRack := func(player int, rack string) {
 		t.Helper()
@@ -337,7 +332,7 @@ func TestToCGPForBotKnownTilesAndLastMove(t *testing.T) {
 // still on turn, and lm is the play with its own score, not the bonus.
 func TestToCGPForBotAfterChallengeBonus(t *testing.T) {
 	is := is.New(t)
-	rules, err := NewBasicGameRules(DefaultConfig, "NWL20", board.CrosswordGameLayout, "english", CrossScoreAndSet, "")
+	rules, err := NewBasicGameRules(DefaultConfig, "NWL20", board.CrosswordGameLayout, "english", "")
 	is.NoErr(err)
 	players := []*pb.PlayerInfo{{Nickname: "opp", RealName: "opp"}, {Nickname: "bot", RealName: "bot"}}
 	g, err := NewGame(rules, players)
@@ -346,7 +341,6 @@ func TestToCGPForBotAfterChallengeBonus(t *testing.T) {
 	g.SetPlayerOnTurn(0)
 	g.SetChallengeRule(pb.ChallengeRule_FIVE_POINT)
 	g.SetBackupMode(InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 	alph := g.Alphabet()
 	is.NoErr(g.SetRackFor(0, tilemapping.RackFromString("AEINRST", alph)))
 	g.history.LastKnownRacks[0] = g.RackLettersFor(0)
@@ -367,7 +361,7 @@ func TestToCGPForBotAfterChallengeBonus(t *testing.T) {
 // their last, passing over their phonies taken back.
 func TestEarlierReadCGP(t *testing.T) {
 	is := is.New(t)
-	rules, err := NewBasicGameRules(DefaultConfig, "NWL20", board.CrosswordGameLayout, "english", CrossScoreOnly, "")
+	rules, err := NewBasicGameRules(DefaultConfig, "NWL20", board.CrosswordGameLayout, "english", "")
 	is.NoErr(err)
 	bytes, err := os.ReadFile("../gcgio/testdata/doug_v_emely.json")
 	is.NoErr(err)

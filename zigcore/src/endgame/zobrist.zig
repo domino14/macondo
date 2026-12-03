@@ -8,7 +8,6 @@
 
 const std = @import("std");
 const tiles = @import("../data/tiles.zig");
-const chacha8 = @import("../gocompat/chacha8.zig");
 const MachineLetter = tiles.MachineLetter;
 
 /// Letters per position table half: a blank is its letter plus this.
@@ -27,24 +26,25 @@ pub const Zobrist = struct {
 
     /// Keys drawn from a ChaCha8 stream seeded with `seed`.
     pub fn init(gpa: std.mem.Allocator, dim: usize, seed: [32]u8) std.mem.Allocator.Error!Zobrist {
-        var rng: chacha8.Rng = .init(seed);
+        var rng: std.Random.ChaCha = .init(seed);
+        const r = rng.random();
         const pos = try gpa.alloc(u64, dim * dim * 2 * max_letters);
-        // As Go draws them: Uint64n(1<<63 - 2) + 1, never 0.
+        // In [1, 2^63-2], as Go drew them: never 0.
         const draw = struct {
-            fn f(r: *chacha8.Rng) u64 {
-                return r.uint64n((1 << 63) - 2) + 1;
+            fn f(rand: std.Random) u64 {
+                return rand.intRangeAtMost(u64, 1, (1 << 63) - 2);
             }
         }.f;
-        for (pos) |*k| k.* = draw(&rng);
+        for (pos) |*k| k.* = draw(r);
         var z: Zobrist = .{ .their_turn = 0, .pos = pos, .our_rack = undefined, .their_rack = undefined, .scoreless_turns = undefined, .dim = dim };
         for (&z.our_rack) |*row| {
-            for (row) |*k| k.* = draw(&rng);
+            for (row) |*k| k.* = draw(r);
         }
         for (&z.their_rack) |*row| {
-            for (row) |*k| k.* = draw(&rng);
+            for (row) |*k| k.* = draw(r);
         }
-        for (&z.scoreless_turns) |*k| k.* = draw(&rng);
-        z.their_turn = draw(&rng);
+        for (&z.scoreless_turns) |*k| k.* = draw(r);
+        z.their_turn = draw(r);
         return z;
     }
 

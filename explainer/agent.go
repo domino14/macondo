@@ -10,8 +10,8 @@ import (
 	"sync"
 
 	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
-	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/turnplayer"
 	"github.com/rs/zerolog/log"
 )
 
@@ -272,7 +272,7 @@ type Analyzer struct {
 	// EvaluateLeave it calls. The tools are microseconds next to a model
 	// round trip, so serializing them costs nothing worth measuring.
 	mu    sync.Mutex
-	game  *bot.BotTurnPlayer
+	game  *turnplayer.BaseTurnPlayer
 	facts *PositionFacts
 	// leaveValue is a leave's value (the engine's, in the shell).
 	leaveValue func(leave string) (float64, error)
@@ -290,7 +290,7 @@ func (a *Analyzer) SetLeaveValue(f func(leave string) (float64, error)) {
 }
 
 // SetGame sets the position under analysis.
-func (a *Analyzer) SetGame(tp *bot.BotTurnPlayer) {
+func (a *Analyzer) SetGame(tp *turnplayer.BaseTurnPlayer) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.game = tp

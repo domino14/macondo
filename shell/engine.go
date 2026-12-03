@@ -52,6 +52,7 @@ func (sc *ShellController) engine() (*siuengine.Engine, error) {
 	if note != "" {
 		sc.showMessage(note)
 	}
+	log.Info().Str("path", path).Msg("Starting macondo-zig engine")
 	e, err := siuengine.Start(path, siuengine.Options{
 		DataPath:      sc.config.GetString(config.ConfigDataPath),
 		KWGPathPrefix: sc.config.GetString(config.ConfigKWGPathPrefix),
@@ -82,7 +83,7 @@ func (sc *ShellController) setEndgameHash(arg string) (string, error) {
 	if sc.simRunning() || sc.solving() || sc.inferRunning() {
 		return "", errors.New("a search is running; stop it first")
 	}
-	sc.config.Set(config.ConfigEndgameHash, mb)
+	sc.config.Persist(config.ConfigEndgameHash, mb)
 	if err := sc.config.Write(); err != nil {
 		log.Err(err).Msg("error-writing-config")
 	}
@@ -236,7 +237,7 @@ func (sc *ShellController) moveFromEngine(text string) (*move.Move, error) {
 
 // siuMove writes a move in SIU's notation, for the engine.
 func (sc *ShellController) siuMove(m *move.Move) string {
-	return siuengine.MoveToSIU(m, sc.game.Alphabet())
+	return siuengine.MoveToSIU(m, sc.game.Board(), sc.game.Alphabet())
 }
 
 // assignEquity sets m's equity to the engine's static equity of it in the
@@ -272,7 +273,7 @@ func (sc *ShellController) engineAutoDetails(limit time.Duration) (*move.Move, s
 	}
 	var details []string
 	for _, l := range lines {
-		if strings.HasPrefix(l, "info time ") || strings.HasPrefix(l, "info string provenance") ||
+		if strings.HasPrefix(l, "info progress ") || strings.HasPrefix(l, "info string provenance") ||
 			strings.HasPrefix(l, "info string wordmap") || l == "readyok" {
 			continue
 		}

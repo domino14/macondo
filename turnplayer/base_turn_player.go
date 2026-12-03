@@ -5,6 +5,7 @@ import (
 
 	"github.com/domino14/word-golib/tilemapping"
 
+	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
@@ -16,7 +17,19 @@ type BaseTurnPlayer struct {
 	*game.Game
 }
 
-// BaseTurnPlayerFromRules is a good entry point
+// NewBaseTurnPlayer starts a game with the given options, the config's
+// defaults filling in the ones left unset.
+func NewBaseTurnPlayer(cfg *config.Config, opts *GameOptions, players []*pb.PlayerInfo) (*BaseTurnPlayer, error) {
+	opts.SetDefaults(cfg)
+	rules, err := game.NewBasicGameRules(cfg, opts.Lexicon.Name, opts.BoardLayoutName,
+		opts.Lexicon.Distribution, opts.Variant)
+	if err != nil {
+		return nil, err
+	}
+	return BaseTurnPlayerFromRules(opts, players, rules)
+}
+
+// BaseTurnPlayerFromRules starts a game under the given rules.
 func BaseTurnPlayerFromRules(opts *GameOptions, players []*pb.PlayerInfo, rules *game.GameRules) (*BaseTurnPlayer, error) {
 	g, err := game.NewGame(rules, players)
 	if err != nil {
@@ -25,7 +38,6 @@ func BaseTurnPlayerFromRules(opts *GameOptions, players []*pb.PlayerInfo, rules 
 
 	g.StartGame()
 	g.SetBackupMode(game.InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 	g.SetChallengeRule(opts.ChallengeRule)
 	ret := &BaseTurnPlayer{g}
 	return ret, nil

@@ -46,7 +46,7 @@ func TestAnalyzeInferenceQuality(t *testing.T) {
 		// inference ran but had nothing to grade
 		row("p1", ",0,,,,,,,") +
 		// the other bot: the same columns, left empty, so the file stays a table
-		row("p2", emptyInferenceFields)
+		row("p2", ",,,,,,,,")
 
 	q, err := AnalyzeInferenceQuality(writeTurnLog(t, body))
 	is.NoErr(err)

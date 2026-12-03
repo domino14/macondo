@@ -16,12 +16,9 @@ import (
 
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/cross_set"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/lexicon"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/tinymove"
-	"github.com/domino14/macondo/triton"
 )
 
 const (
@@ -43,10 +40,9 @@ const (
 // AI players, human players, etc will play a game outside of the scope of
 // this module.
 type Game struct {
-	config      *config.Config
-	crossSetGen cross_set.Generator
-	lexicon     lexicon.Lexicon
-	alph        *tilemapping.TileMapping
+	config  *config.Config
+	lexicon lexicon.Lexicon
+	alph    *tilemapping.TileMapping
 	// board and bag will contain the latest (current) versions of these.
 	board              *board.GameBoard
 	letterDistribution *tilemapping.LetterDistribution
@@ -79,29 +75,13 @@ type Game struct {
 	lastWordsFormed []tilemapping.MachineWord
 	backupMode      BackupMode
 
-	stateStack []*stateBackup
-	stackPtr   int
-	// smallMoveHook, when set, sees each small move before it is played.
-	smallMoveHook func(m *tinymove.SmallMove)
-	// incrementalUndo: see SetIncrementalUndo.
-	incrementalUndo bool
+	// backup is the state before the last move, in InteractiveGameplayMode.
+	backup *stateBackup
 	// rules contains the original game rules passed in to create this game.
 	rules         *GameRules
 	exchangeLimit int
-	// sturnsBackup - a variable used to hold value of scorelessTurns prior to
-	// putting game in endgame mode.
-	sturnsBackup int
-	stripBackup  [board.MaxBoardDim]tilemapping.MachineLetter
 
-	tritonClient *triton.TritonClient
-	// Feature buffers reused by MLEvaluateMoves from one request to the next
-	// (about 3.9 MB for 50 candidates). Copy() does not carry them over, so
-	// every copy of a game, e.g. one per sim thread, grows its own.
-	mlPlanesBuf, mlScalarsBuf []float32
-	// The uint8 counterparts, for models that take the board as uint8.
-	mlBoardBytesBuf []byte
-	mlBytes         *mlByteBoard
-	mlLayoutCache   *MLLayout // see mlLayout
+	mlLayoutCache *MLLayout // see mlLayout
 }
 
 func (g *Game) Config() *config.Config {
@@ -122,11 +102,6 @@ func (g *Game) LastWordsFormed() []tilemapping.MachineWord {
 
 func (g *Game) Rules() *GameRules {
 	return g.rules
-}
-
-func (g *Game) SetRules(r *GameRules) {
-	g.rules = r
-	g.lexicon = r.lexicon
 }
 
 func (g *Game) LastEvent() *pb.GameEvent {
@@ -193,7 +168,6 @@ func NewGame(rules *GameRules, playerinfo []*pb.PlayerInfo) (*Game, error) {
 	game.alph = game.letterDistribution.TileMapping()
 	game.backupMode = NoBackup
 	game.board = rules.Board().Copy()
-	game.crossSetGen = rules.CrossSetGen()
 	game.lexicon = rules.Lexicon()
 	game.config = rules.Config()
 	game.exchangeLimit = rules.exchangeLimit
@@ -210,33 +184,6 @@ func NewGame(rules *GameRules, playerinfo []*pb.PlayerInfo) (*Game, error) {
 		return nil, errors.New("all player nicknames must be unique")
 	}
 	log.Debug().Int("exch-limit", rules.exchangeLimit).Msg("setting-exchange-limit")
-
-	if game.config.GetBool(config.ConfigTritonUseTriton) {
-		tritonURL := game.config.GetString(config.ConfigTritonURL)
-		modelVersion := game.config.GetString(config.ConfigTritonModelVersion)
-		// The model for this game's lexicon. A lexicon without one (another
-		// alphabet) is not an error until the net is asked for.
-		modelName, err := game.MLModelName()
-		if err != nil {
-			log.Debug().Err(err).Msg("no ml model for this game")
-			return game, nil
-		}
-		if err := triton.SetCompression(game.config.GetString(config.ConfigTritonGRPCCompression)); err != nil {
-			return nil, err
-		}
-		game.tritonClient, err = triton.NewTritonClient(tritonURL, modelName, modelVersion)
-		if err != nil {
-			return nil, fmt.Errorf("failed to create triton client: %w", err)
-		}
-		// Request the spread head too when the served model has one; the
-		// ML bot ranks decided games on it. Not fatal: the value-only
-		// default still plays.
-		if err := game.tritonClient.DetectOutputs(); err != nil {
-			log.Warn().Err(err).Str("model", modelName).Msg("could not read the model's outputs; requesting value only")
-		} else {
-			log.Info().Str("model", modelName).Strs("outputs", game.tritonClient.Outputs()).Msg("triton outputs requested")
-		}
-	}
 
 	return game, nil
 }
@@ -439,14 +386,6 @@ func (g *Game) SetUidFromSeed(seed [32]byte) {
 	g.history.Uid = "seed:" + base64.RawURLEncoding.EncodeToString(seed[:])
 }
 
-func (g *Game) SetCrossSetGen(gen cross_set.Generator) {
-	g.crossSetGen = gen
-}
-
-func (g *Game) CrossSetGen() cross_set.Generator {
-	return g.crossSetGen
-}
-
 // ValidateMove validates the given move. It is meant to be used to validate
 // user input games (perhaps from live play or GCGs). It does not check the
 // validity of the words formed (unless the challenge rule is VOID),
@@ -556,26 +495,6 @@ func (g *Game) SetScorelessTurns(n int) {
 	g.scorelessTurns = n
 }
 
-func (g *Game) SetEndgameMode(m bool) {
-	if m {
-		g.sturnsBackup = g.scorelessTurns
-		// Set max scoreless turns to 2 in the endgame so we don't generate
-		// unnecessary sequences of passes.
-		// We must edit the current value of scoreless turns "relative" to max
-		// so that the endgame solver doesn't think the game is over next turn
-		// if there have been any scoreless turns.
-		if g.scorelessTurns+1 >= g.maxScorelessTurns {
-			g.scorelessTurns = 1
-		} else {
-			g.scorelessTurns = 0
-		}
-		g.maxScorelessTurns = 2
-	} else {
-		g.maxScorelessTurns = DefaultMaxScorelessTurns
-		g.scorelessTurns = g.sturnsBackup
-	}
-}
-
 // Convert the slice of MachineWord to user-visible, using the game's lexicon.
 func convertToVisible(words []tilemapping.MachineWord,
 	alph *tilemapping.TileMapping) []string {
@@ -587,24 +506,10 @@ func convertToVisible(words []tilemapping.MachineWord,
 	return uvstrs
 }
 
-// PlayMove plays a move on the board. This function is meant to be used
-// by simulators as it implements a subset of possible moves, and by remote
-// gameplay engines as much as possible.
-// If the millis argument is passed in, it adds this value to the history
+// PlayMove plays a move on the board, validating it first when it is added
+// to the history. If the millis argument is passed in, it adds this value to the history
 // as the time remaining for the user (when they played the move).
 func (g *Game) PlayMove(m *move.Move, addToHistory bool, millis int) error {
-	return g.playMove(m, addToHistory, millis, true)
-}
-
-// PlayMoveNoCrossSet is like PlayMove but skips cross-set recalculation.
-// Use this when no move generation will happen from the resulting position
-// (e.g. the last ply of a Monte Carlo simulation), so the cross-set work
-// would be discarded by UnplayLastMove anyway.
-func (g *Game) PlayMoveNoCrossSet(m *move.Move, addToHistory bool, millis int) error {
-	return g.playMove(m, addToHistory, millis, false)
-}
-
-func (g *Game) playMove(m *move.Move, addToHistory bool, millis int, updateCrossSets bool) error {
 
 	// We need to handle challenges separately.
 	if m.Action() == move.MoveTypeChallenge {
@@ -627,10 +532,7 @@ func (g *Game) playMove(m *move.Move, addToHistory bool, millis int, updateCross
 	switch m.Action() {
 	case move.MoveTypePlay:
 		g.board.PlayMove(m)
-		if updateCrossSets {
-			// Calculate cross-sets.
-			g.crossSetGen.UpdateForMove(g.board, m)
-		}
+		g.board.UpdateCrossScoresForMove(m, g.letterDistribution)
 		score := m.Score()
 		// no international rule counts a score of 0 as a scoreless turn
 		// if it's from tiles being played on the board (like a blank next
@@ -655,9 +557,7 @@ func (g *Game) playMove(m *move.Move, addToHistory bool, millis int, updateCross
 		}
 
 		if g.players[g.onturn].rack.NumTiles() == 0 {
-			// make sure not in sim mode. sim mode (montecarlo, endgame, etc) does not
-			// generate end-of-game passes.
-			if g.backupMode != SimulationMode && g.history != nil && g.history.ChallengeRule != pb.ChallengeRule_VOID {
+			if g.history != nil && g.history.ChallengeRule != pb.ChallengeRule_VOID {
 				// Basically, if the challenge rule is not void,
 				// wait for the final pass (or challenge).
 				g.playing = pb.PlayState_WAITING_FOR_FINAL_PASS
@@ -734,152 +634,6 @@ func (g *Game) playMove(m *move.Move, addToHistory bool, millis int, updateCross
 	// log.Debug().Interface("history", g.history).Int("onturn", g.onturn).Int("turnnum", g.turnnum).
 	// 	Msg("newhist")
 	return nil
-}
-
-// PlaySmallMove plays a SmallMove in the game. SmallMove can only be a pass
-// or a tile move play right now. It is meant to be used for pre-endgames and
-// endgames. It is meant for "simulation" mode as opposed to real play mode.
-// A lot of this function is copied from PlayMove. We should try to unite
-// those somehow.
-func (g *Game) PlaySmallMove(m *tinymove.SmallMove) (
-	*[board.MaxBoardDim]tilemapping.MachineLetter, error) {
-	return g.playSmallMove(m, true)
-}
-
-// PlaySmallMoveNoCrossSet is like PlaySmallMove but skips cross-set
-// recalculation. Use this when the resulting position will be immediately
-// unplayed without generating any moves from it (e.g. at negamax leaf depth),
-// so the cross-set work would be discarded by UnplayLastMove anyway.
-func (g *Game) PlaySmallMoveNoCrossSet(m *tinymove.SmallMove) (
-	*[board.MaxBoardDim]tilemapping.MachineLetter, error) {
-	return g.playSmallMove(m, false)
-}
-
-// SetSmallMoveHook sets a function that PlaySmallMove and
-// PlaySmallMoveNoCrossSet call with each move just before playing it (nil
-// removes it). The endgame solver uses it to keep its incremental move lists
-// in step with the game. Copies of the game do not inherit it.
-func (g *Game) SetSmallMoveHook(f func(m *tinymove.SmallMove)) {
-	g.smallMoveHook = f
-}
-
-// StateStackDepth is the number of moves on the backup stack: how many
-// UnplayLastMove calls the game can take. Only meaningful in SimulationMode.
-func (g *Game) StateStackDepth() int {
-	return g.stackPtr
-}
-
-func (g *Game) playSmallMove(m *tinymove.SmallMove, updateCrossSets bool) (
-	*[board.MaxBoardDim]tilemapping.MachineLetter, error) {
-
-	if g.smallMoveHook != nil {
-		g.smallMoveHook(m)
-	}
-	if g.backupMode != NoBackup {
-		g.backupState()
-	}
-	if m.IsPass() {
-		if g.playing == pb.PlayState_GAME_OVER {
-			log.Warn().Msg("adding a pass when game is already over")
-		}
-		g.lastScorelessTurns = g.scorelessTurns
-		g.scorelessTurns++
-		g.players[g.onturn].turns += 1
-	} else {
-		// It's a tile-play move.
-		g.board.PlaySmallMove(m, &g.stripBackup, g.players[g.onturn].rack)
-		if updateCrossSets {
-			// Calculate cross-sets.
-			g.crossSetGen.UpdateForSmallMove(g.board, m, &g.stripBackup)
-		}
-		score := int(m.Score())
-
-		g.lastScorelessTurns = g.scorelessTurns
-		g.scorelessTurns = 0
-		g.players[g.onturn].points += score
-		g.players[g.onturn].turns += 1
-		if m.TilesPlayed() == RackTileLimit {
-			g.players[g.onturn].bingos++
-		}
-		// XXX: assume we are only using this for endgames! Drawing doesn't work
-		// right now.
-		if g.players[g.onturn].rack.NumTiles() == 0 {
-			g.playing = pb.PlayState_GAME_OVER
-			g.endOfGameCalcs(g.onturn, false)
-		}
-
-	}
-
-	gameEnded, err := g.handleConsecutiveScorelessTurns(false)
-	if err != nil {
-		return nil, err
-	}
-	if !gameEnded {
-		g.onturn = (g.onturn + 1) % len(g.players)
-	}
-
-	g.turnnum++
-
-	// log.Debug().Interface("history", g.history).Int("onturn", g.onturn).Int("turnnum", g.turnnum).
-	// 	Msg("newhist")
-	return &g.stripBackup, nil
-
-}
-
-// PlaySmallMoveWithDraw plays a SmallMove and draws replacement tiles from the
-// bag into the rack. After board.PlaySmallMove the rack already holds the leave
-// (played tiles were removed via rack.Take); we draw up to TilesPlayed() new
-// tiles and add them with rack.Add — zero heap allocations.
-func (g *Game) PlaySmallMoveWithDraw(m *tinymove.SmallMove) (
-	*[board.MaxBoardDim]tilemapping.MachineLetter, error) {
-
-	if g.backupMode != NoBackup {
-		g.backupState()
-	}
-	if m.IsPass() {
-		if g.playing == pb.PlayState_GAME_OVER {
-			log.Warn().Msg("adding a pass when game is already over")
-		}
-		g.lastScorelessTurns = g.scorelessTurns
-		g.scorelessTurns++
-		g.players[g.onturn].turns += 1
-	} else {
-		g.board.PlaySmallMove(m, &g.stripBackup, g.players[g.onturn].rack)
-		g.crossSetGen.UpdateForSmallMove(g.board, m, &g.stripBackup)
-		score := int(m.Score())
-
-		g.lastScorelessTurns = g.scorelessTurns
-		g.scorelessTurns = 0
-		g.players[g.onturn].points += score
-		g.players[g.onturn].turns += 1
-		if m.TilesPlayed() == RackTileLimit {
-			g.players[g.onturn].bingos++
-		}
-
-		// Draw replacement tiles from the bag directly into the rack.
-		// placeholderRack is a pre-allocated scratch buffer; Add is zero-alloc.
-		drew := g.drawAtMostFor(g.onturn, int(m.TilesPlayed()), g.players[g.onturn].placeholderRack)
-		for i := 0; i < drew; i++ {
-			g.players[g.onturn].rack.Add(g.players[g.onturn].placeholderRack[i])
-		}
-
-		if g.players[g.onturn].rack.NumTiles() == 0 {
-			g.playing = pb.PlayState_GAME_OVER
-			g.endOfGameCalcs(g.onturn, false)
-		}
-	}
-
-	gameEnded, err := g.handleConsecutiveScorelessTurns(false)
-	if err != nil {
-		return nil, err
-	}
-	if !gameEnded {
-		g.onturn = (g.onturn + 1) % len(g.players)
-	}
-
-	g.turnnum++
-
-	return &g.stripBackup, nil
 }
 
 // AddFinalScoresToHistory adds the final scores and winner to the history.
@@ -1049,7 +803,6 @@ func (g *Game) PlayToTurn(turnnum int) error {
 	// a backup available while playing through the events.
 	oldbackupMode := g.backupMode
 	g.SetBackupMode(InteractiveGameplayMode)
-	g.SetStateStackLength(1)
 	for t = 0; t < turnnum; t++ {
 		err := g.PlayTurn(t)
 		if err != nil {
@@ -1174,7 +927,7 @@ func (g *Game) PlayTurn(t int) error {
 		g.backupState()
 
 		g.board.PlayMove(m)
-		g.crossSetGen.UpdateForMove(g.board, m)
+		g.board.UpdateCrossScoresForMove(m, g.letterDistribution)
 		g.players[g.onturn].points += m.Score()
 		if m.TilesPlayed() == RackTileLimit {
 			g.players[g.onturn].bingos++
@@ -1497,10 +1250,6 @@ func (g *Game) Board() *board.GameBoard {
 	return g.board
 }
 
-func (g *Game) SetBoard(b *board.GameBoard) {
-	g.board = b
-}
-
 func (g *Game) Turn() int {
 	return g.turnnum
 }
@@ -1562,17 +1311,11 @@ func (g *Game) FirstPlayer() *pb.PlayerInfo {
 }
 
 func (g *Game) RecalculateBoard() {
-	// Recalculate cross-sets and anchors for move generator
-	g.crossSetGen.GenerateAll(g.board)
-	g.board.UpdateAllAnchors()
+	g.board.GenAllCrossScores(g.letterDistribution)
 }
 
 func (g *Game) ScorelessTurns() int {
 	return g.scorelessTurns
-}
-
-func (g *Game) LastScorelessTurns() int {
-	return g.lastScorelessTurns
 }
 
 func (g *Game) ExchangeLimit() int {

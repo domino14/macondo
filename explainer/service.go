@@ -15,9 +15,9 @@ import (
 	"github.com/Ingenimax/agent-sdk-go/pkg/llm/gemini"
 	"github.com/Ingenimax/agent-sdk-go/pkg/llm/openai"
 	"github.com/Ingenimax/agent-sdk-go/pkg/logging"
-	"github.com/domino14/macondo/ai/bot"
 	macondo "github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/montecarlo/stats"
+	"github.com/domino14/macondo/simstats"
+	"github.com/domino14/macondo/turnplayer"
 	oai "github.com/openai/openai-go/v2"
 	"github.com/rs/zerolog/log"
 	"google.golang.org/genai"
@@ -109,9 +109,9 @@ func NewService(macondoConfig *macondo.Config) *Service {
 // sends to the model from these three, so nobody has to pre-render tables and
 // nobody has to parse them back.
 type ExplainInput struct {
-	Game     *bot.BotTurnPlayer
+	Game     *turnplayer.BaseTurnPlayer
 	Simmer   SimResult
-	SimStats *stats.SimStats
+	SimStats *simstats.SimStats
 	// Compare asks for a head-to-head against a particular play, usually the
 	// one the player actually made. The simulation must already have
 	// evaluated it - see Simmer.AvoidPruningMoves.

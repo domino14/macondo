@@ -77,10 +77,12 @@ Per-player fields (player1 / player2):
                          HASTY_BOT, NO_LEAVE_BOT, RANDOM_BOT_WITH_TEMPERATURE,
                          SIMMING_BOT, SIMMING_BOT_NO_EG,
                          SIMMING_INFER_BOT, SIMMING_INFER_BOT_NO_EG,
-                         HASTY_PLUS_ENDGAME_BOT,
+                         HASTY_PLUS_ENDGAME_BOT, FAST_ML_BOT (the value net),
                          LEVEL1_COMMON_WORD_BOT ... LEVEL4_COMMON_WORD_BOT,
                          LEVEL1_PROBABILISTIC ... LEVEL5_PROBABILISTIC,
                          CUSTOM_BOT (an external engine; see below)
+    tritonModel        FAST_ML_BOT: the net it plays with, if not the
+                       configured one (triton-model-name; see `help mleval`).
     leaveFile          Custom leave file (.klv2) inside data/strategy/<lexicon>/.
     pegFile            Pre-endgame adjustment file (.json) in the same dir.
     minSimPlies        Minimum Monte Carlo sim plies (default 2 for simming bots).

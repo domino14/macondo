@@ -25,6 +25,7 @@ const Allocator = std.mem.Allocator;
 const tiles = @import("../data/tiles.zig");
 const position = @import("../board/position.zig");
 const move_mod = @import("../board/move.zig");
+const board_mod = @import("../board/board.zig");
 const movegen = @import("../movegen/movegen.zig");
 const equity = @import("../equity/equity.zig");
 const endgame = @import("../endgame/endgame.zig");
@@ -1746,7 +1747,7 @@ fn checkGoldenOn(text: []const u8, sample_in: ?usize, threads: usize) !void {
         var i: usize = 0;
         while (i < golden.items.len) : (i += k) {
             var w: std.Io.Writer = .fixed(try gpa.alloc(u8, 64));
-            try golden.items[i].move.format(p.dist, &w);
+            try golden.items[i].move.formatOn(&p.board, p.dist, &w);
             try only_texts.append(gpa, w.buffered());
         }
     }
@@ -1777,7 +1778,7 @@ fn checkGoldenOn(text: []const u8, sample_in: ?usize, threads: usize) !void {
         };
         if (g.cut or r.cut) continue;
         var w: std.Io.Writer = .fixed(&buf);
-        try r.move.format(p.dist, &w);
+        try r.move.formatOn(&p.board, p.dist, &w);
         const name = w.buffered();
         if (g.points2 != r.points2) {
             std.debug.print("{s}: points {d} in Go, {d} in Zig\n", .{ name, @as(f64, @floatFromInt(g.points2)) / 2, @as(f64, @floatFromInt(r.points2)) / 2 });
@@ -1861,7 +1862,7 @@ test "an eventuality explained: two in the bag" {
     var store = testdata.store();
     defer store.deinit();
     const p = try testdata.position(&store, "1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/EEIOOST 370/341 0 lex CSW19;");
-    const only = try findMoves(gpa, &p, &.{"6F..X."});
+    const only = try findMoves(gpa, &p, &.{"6F.(A)X(E)"});
     defer gpa.free(only);
     var z = try zobrist_mod.Zobrist.init(gpa, p.board.dim, @splat(1));
     defer z.deinit(gpa);
@@ -1905,7 +1906,7 @@ test "an eventuality on four threads: the replies shared out" {
     var store = testdata.store();
     defer store.deinit();
     const p = try testdata.position(&store, "1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/EEIOOST 370/341 0 lex CSW19;");
-    const only = try findMoves(gpa, &p, &.{"6F..X."});
+    const only = try findMoves(gpa, &p, &.{"6F.(A)X(E)"});
     defer gpa.free(only);
     var z = try zobrist_mod.Zobrist.init(gpa, p.board.dim, @splat(1));
     defer z.deinit(gpa);
@@ -1973,7 +1974,7 @@ test "golden: the manual, P(AH) with GRL in the bag" {
 
 /// Solves `play` of `cgp` for the eventuality `order` at `plies` and
 /// explains it.
-fn manualExplain(store: *@import("../data/data.zig").Store, cgp: []const u8, play_text: []const u8, order: []const u8, plies: u32) !struct { e: Explanation, ld: *const tiles.LetterDistribution } {
+fn manualExplain(store: *@import("../data/data.zig").Store, cgp: []const u8, play_text: []const u8, order: []const u8, plies: u32) !struct { e: Explanation, ld: *const tiles.LetterDistribution, board: board_mod.Board } {
     const gpa = testing.allocator;
     const testdata = @import("../testing/testdata.zig");
     const p = try testdata.position(store, cgp);
@@ -1990,13 +1991,15 @@ fn manualExplain(store: *@import("../data/data.zig").Store, cgp: []const u8, pla
     defer s.deinit();
     var res = try s.solve(null, null);
     defer res.deinit(gpa);
-    return .{ .e = try s.explain(&res.plays[0], null), .ld = p.dist };
+    return .{ .e = try s.explain(&res.plays[0], null), .ld = p.dist, .board = p.board };
 }
 
-fn expectMove(ld: *const tiles.LetterDistribution, want: []const u8, got: ?Move) !void {
+/// Expects the move `got`, written on board `b` (the position's: its
+/// moves play through no tile an earlier move of the line placed).
+fn expectMove(ld: *const tiles.LetterDistribution, b: *const board_mod.Board, want: []const u8, got: ?Move) !void {
     var buf: [64]u8 = undefined;
     var w: std.Io.Writer = .fixed(&buf);
-    if (got) |m| try m.format(ld, &w) else try w.writeAll("none");
+    if (got) |m| try m.formatOn(b, ld, &w) else try w.writeAll("none");
     try testing.expectEqualStrings(want, w.buffered());
 }
 
@@ -2008,23 +2011,23 @@ test "the manual's eventualities explained" {
     const pond = "12D2/1U10O2/1p10L2/1R1C3KANJIS2/1I1O3A2U4/1G1T3I2I4/1H1E3Z2C1LOO/1TED3E1BYWORD/2Q4N3AXE1/1RuBIGOS3I3/F1A5WEAVE2/O1T8E3/V1E5LOURY2/ENSNARL2HM4/A6TEMP4 DEFNNPT/ 394/365 0 lex NWL20;";
     {
         // 2L P(O)ND, Josh drawing III: Noah's (TEMP)URA beats him.
-        var r = try manualExplain(&store, pond, "2L.P.ND", "IIIA", 4);
+        var r = try manualExplain(&store, pond, "2L.P(O)ND", "IIIA", 4);
         defer r.e.deinit(testing.allocator);
         try testing.expectEqual(.loss, r.e.outcome);
-        try expectMove(r.ld, "15H.....URA", r.e.decisive);
+        try expectMove(r.ld, &r.board, "15H.....URA", r.e.decisive);
         try testing.expectEqual(0, r.e.levels.len);
     }
     {
         // 13M P(AH) with G, R, L in the bag: Jim's (Z)A(s) leaves Matthew a
         // one in the bag where ANONYm wins every ordering but the actual
         // one, the L.
-        var r = try manualExplain(&store, "BEDEL10/R1R9U2/O1IT1Q5OM2/W1BIDI4YUM2/N2XI5AT3/E3G4T1R3/S1VOILE2OKA3/T3T1DISPACED1/9AWE1O1/9Z1s1FA/14R/13GO/13AH/3JUVIE4UTA/INRO3FLENCHES ?ANNOPY/AEGILNS 344/368 0 lex CSW21;", "13M.P..", "GRL", 4);
+        var r = try manualExplain(&store, "BEDEL10/R1R9U2/O1IT1Q5OM2/W1BIDI4YUM2/N2XI5AT3/E3G4T1R3/S1VOILE2OKA3/T3T1DISPACED1/9AWE1O1/9Z1s1FA/14R/13GO/13AH/3JUVIE4UTA/INRO3FLENCHES ?ANNOPY/AEGILNS 344/368 0 lex CSW21;", "13M.P(AH)", "GRL", 4);
         defer r.e.deinit(testing.allocator);
         try testing.expectEqual(.loss, r.e.outcome);
-        try expectMove(r.ld, "10J..A.", r.e.decisive);
+        try expectMove(r.ld, &r.board, "10J..A.", r.e.decisive);
         try testing.expectEqual(1, r.e.levels.len);
         const l = &r.e.levels[0];
-        try expectMove(r.ld, "1H.ANONYm", l.best);
+        try expectMove(r.ld, &r.board, "1H.ANONYm", l.best);
         try testing.expectEqual(.loss, l.verdict);
         for (l.subs) |sv| {
             const letter = r.ld.letter(sv.draw.tiles[0], false);

@@ -2,12 +2,15 @@ package game
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/rs/zerolog/log"
 
@@ -15,7 +18,6 @@ import (
 
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/dataloaders"
-	"github.com/domino14/macondo/triton"
 )
 
 // The value nets run in the engine (macondo-zig): on a Triton server it
@@ -29,7 +31,7 @@ import (
 func EngineMLModel(cfg *config.Config, base, lexicon string, ld *tilemapping.LetterDistribution) (string, error) {
 	server := ""
 	if cfg.GetBool(config.ConfigTritonUseTriton) {
-		server = triton.HTTPBase(cfg.GetString(config.ConfigTritonHTTPURL))
+		server = tritonHTTPBase(cfg.GetString(config.ConfigTritonHTTPURL))
 	}
 	name, err := ResolveMLModelOn(cfg, base, lexicon, ld, server)
 	if err != nil {
@@ -63,7 +65,7 @@ func EngineMLOptions(cfg *config.Config) [][2]string {
 			compression = "none"
 		}
 		return [][2]string{
-			{"TritonUrl", triton.HTTPBase(cfg.GetString(config.ConfigTritonHTTPURL))},
+			{"TritonUrl", tritonHTTPBase(cfg.GetString(config.ConfigTritonHTTPURL))},
 			{"TritonCompression", compression},
 			{"ModelVersion", emptyOption(cfg.GetString(config.ConfigTritonModelVersion))},
 		}
@@ -123,4 +125,47 @@ func engineStale(dir string) bool {
 		return false
 	}
 	return strings.TrimSpace(string(stamp)) != fmt.Sprintf("%x", sha256.Sum256(b))
+}
+
+// tritonHTTPBase is Triton's HTTP address as a URL: "host:port" gets
+// http://.
+func tritonHTTPBase(addr string) string {
+	addr = strings.TrimRight(strings.TrimSpace(addr), "/")
+	if strings.Contains(addr, "://") {
+		return addr
+	}
+	return "http://" + addr
+}
+
+// tritonRepos are the models in each Triton server's repository (loaded or
+// not), by URL, read once per server.
+var tritonRepos sync.Map // string -> map[string]bool
+
+// tritonHasModel reports whether the Triton server at base (an http://
+// URL) has a model of this name in its repository, loaded or not.
+func tritonHasModel(base, name string) (bool, error) {
+	if repo, ok := tritonRepos.Load(base); ok {
+		return repo.(map[string]bool)[name], nil
+	}
+	client := http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Post(base+"/v2/repository/index", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		return false, fmt.Errorf("listing Triton's models at %s: %w", base, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false, fmt.Errorf("listing Triton's models at %s: %s", base, resp.Status)
+	}
+	var models []struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&models); err != nil {
+		return false, fmt.Errorf("listing Triton's models at %s: %w", base, err)
+	}
+	repo := map[string]bool{}
+	for _, m := range models {
+		repo[m.Name] = true
+	}
+	tritonRepos.Store(base, repo)
+	return repo[name], nil
 }

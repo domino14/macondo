@@ -25,23 +25,19 @@ import (
 	"github.com/kballard/go-shellquote"
 	"github.com/rs/zerolog/log"
 
-	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/alphadawg"
 	"github.com/domino14/macondo/automatic"
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/cgp"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/dataloaders"
-	"github.com/domino14/macondo/endgame/negamax"
-	"github.com/domino14/macondo/equity"
 	"github.com/domino14/macondo/explainer"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gameanalysis"
 	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
-	"github.com/domino14/macondo/montecarlo/stats"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/preendgame"
+	"github.com/domino14/macondo/simstats"
 	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/macondo/turnplayer"
 )
@@ -147,12 +143,12 @@ func (sc *ShellController) ToDisplayTextWithConfig() string {
 // VariationNode represents a position in the variation tree.
 // The tree structure allows exploring different move sequences from the same position.
 type VariationNode struct {
-	gameSnapshot *bot.BotTurnPlayer // Full game copy at this position
-	parent       *VariationNode     // Parent node (nil for root)
-	children     []*VariationNode   // Child variations
-	move         *move.Move         // Move that led to this position (nil for root)
-	variationID  int                // 0 = main line, >0 = variation number
-	turnNumber   int                // Turn number at this position
+	gameSnapshot *turnplayer.BaseTurnPlayer // Full game copy at this position
+	parent       *VariationNode             // Parent node (nil for root)
+	children     []*VariationNode           // Child variations
+	move         *move.Move                 // Move that led to this position (nil for root)
+	variationID  int                        // 0 = main line, >0 = variation number
+	turnNumber   int                        // Turn number at this position
 }
 
 type ShellController struct {
@@ -163,7 +159,7 @@ type ShellController struct {
 	options *ShellOptions
 	aliases map[string]string
 
-	game *bot.BotTurnPlayer
+	game *turnplayer.BaseTurnPlayer
 
 	// eng is the engine session the searches run in (engine.go).
 	eng *siuengine.Engine
@@ -193,9 +189,7 @@ type ShellController struct {
 	// botBusy: the engine is playing aiplay's turn.
 	botBusy bool
 
-	exhaustiveLeaveCalculator *equity.ExhaustiveLeaveCalculator
-
-	simStats *stats.SimStats
+	simStats *simstats.SimStats
 
 	// Variation tree for exploring different lines of play
 	variationRoot    *VariationNode // Root of the variation tree (initial game position)
@@ -346,21 +340,6 @@ func (sc *ShellController) Cleanup() {
 	sc.closeEngine()
 }
 
-func (sc *ShellController) setExhaustiveLeaveCalculator() error {
-	ldName := sc.config.GetString(config.ConfigDefaultLetterDistribution)
-	leaves := ""
-	if strings.HasSuffix(ldName, "_super") {
-		leaves = "super-leaves.klv2"
-	}
-	els, err := equity.NewExhaustiveLeaveCalculator(sc.config.GetString(config.ConfigDefaultLexicon),
-		sc.config, leaves)
-	if err != nil {
-		return err
-	}
-	sc.exhaustiveLeaveCalculator = els
-	return nil
-}
-
 // fetchLeaves downloads a leave-values file unless it is already on disk.
 // Nothing here is required: an older lexicon may have no leaves published at
 // all, and only a handful have a SuperCrosswordGame set, so a file that isn't
@@ -391,15 +370,11 @@ func (sc *ShellController) Set(key string, args []string) (string, error) {
 			if err == nil {
 				// Overwrite the config options since other parts of the code
 				// use these to determine the lexicon
-				sc.config.Set(config.ConfigDefaultLexicon, sc.options.Lexicon.Name)
-				sc.config.Set(config.ConfigDefaultLetterDistribution, sc.options.Lexicon.Distribution)
+				sc.config.Persist(config.ConfigDefaultLexicon, sc.options.Lexicon.Name)
+				sc.config.Persist(config.ConfigDefaultLetterDistribution, sc.options.Lexicon.Distribution)
 				err = sc.config.Write()
 				if err != nil {
 					log.Err(err).Msg("error-writing-config")
-				}
-				err = sc.setExhaustiveLeaveCalculator()
-				if err != nil {
-					log.Err(err).Msg("error-setting-exhaustive-leave-calculator")
 				}
 				// Fetch this lexicon's leave values if they aren't on disk,
 				// both the normal and the SuperCrosswordGame set. Like the WMP
@@ -421,7 +396,7 @@ func (sc *ShellController) Set(key string, args []string) (string, error) {
 		} else {
 			err = sc.options.SetBoardLayoutName(args[0])
 			if err == nil {
-				sc.config.Set(config.ConfigDefaultBoardLayout, sc.options.BoardLayoutName)
+				sc.config.Persist(config.ConfigDefaultBoardLayout, sc.options.BoardLayoutName)
 				err = sc.config.Write()
 				if err != nil {
 					log.Err(err).Msg("error-writing-config")
@@ -473,6 +448,16 @@ func (sc *ShellController) Set(key string, args []string) (string, error) {
 }
 
 func (sc *ShellController) initGameDataStructures() error {
+	// The engine values moves with the lexicon's leaves, and never
+	// downloads them: fetch them now if they're missing. A lexicon may
+	// have none published, so that's not an error.
+	leavefile := ""
+	if sc.game.Board().Dim() == 21 {
+		leavefile = "super-leaves.klv2"
+	}
+	if err := dataloaders.EnsureLeaves(sc.config.WGLConfig(), leavefile, sc.game.LexiconName()); err != nil {
+		log.Info().Err(err).Str("lexicon", sc.game.LexiconName()).Msg("no leave values for this lexicon")
+	}
 	// A new game: the play list and the last searches' results go.
 	sc.curPlayList = nil
 	sc.simStats = nil
@@ -613,19 +598,8 @@ func (sc *ShellController) variationSwitch(varID int) (*Response, error) {
 
 	// Create a fresh copy of the snapshot's game with independent history
 	// Use the deepest node's snapshot to get complete history
-	leavesFile := ""
-	if deepestNode.gameSnapshot.Board().Dim() == 21 {
-		leavesFile = "super-leaves.klv2"
-	}
-	conf := &bot.BotConfig{Config: *sc.config, LeavesFile: leavesFile}
-
-	gameCopy := deepestNode.gameSnapshot.Game.CopyWithHistory()
-	newBot, err := bot.NewBotTurnPlayerFromGame(gameCopy, conf, pb.BotRequest_HASTY_BOT)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create bot from snapshot: %w", err)
-	}
+	newBot := &turnplayer.BaseTurnPlayer{Game: deepestNode.gameSnapshot.Game.CopyWithHistory()}
 	newBot.SetBackupMode(game.InteractiveGameplayMode)
-	newBot.SetStateStackLength(1)
 
 	// Position at the branching point (first move of variation)
 	newBot.PlayToTurn(targetChild.turnNumber)
@@ -817,7 +791,7 @@ func (sc *ShellController) initializeVariationTree() {
 	// without calling PlayToTurn which would clear the board
 	if history == nil || len(history.Events) == 0 {
 		gameCopy := sc.game.Game.CopyWithHistory()
-		botCopy, _ := bot.NewBotTurnPlayerFromGame(gameCopy, &bot.BotConfig{Config: *sc.config}, pb.BotRequest_HASTY_BOT)
+		botCopy := &turnplayer.BaseTurnPlayer{Game: gameCopy}
 
 		sc.variationRoot = &VariationNode{
 			gameSnapshot: botCopy,
@@ -840,7 +814,7 @@ func (sc *ShellController) initializeVariationTree() {
 	// but position the game at the appropriate turn
 	sc.game.PlayToTurn(0)
 	gameCopy := sc.game.Game.CopyWithHistory()
-	botCopy, _ := bot.NewBotTurnPlayerFromGame(gameCopy, &bot.BotConfig{Config: *sc.config}, pb.BotRequest_HASTY_BOT)
+	botCopy := &turnplayer.BaseTurnPlayer{Game: gameCopy}
 
 	sc.variationRoot = &VariationNode{
 		gameSnapshot: botCopy,
@@ -858,7 +832,7 @@ func (sc *ShellController) initializeVariationTree() {
 		// Create a copy of the full game (with complete history)
 		sc.game.PlayToTurn(originalTurn)               // Restore full history position
 		fullGameCopy := sc.game.Game.CopyWithHistory() // Deep copy with independent history
-		botCopy, _ := bot.NewBotTurnPlayerFromGame(fullGameCopy, &bot.BotConfig{Config: *sc.config}, pb.BotRequest_HASTY_BOT)
+		botCopy := &turnplayer.BaseTurnPlayer{Game: fullGameCopy}
 
 		// Position this copy at the specific turn
 		botCopy.PlayToTurn(turnNum + 1)
@@ -938,7 +912,7 @@ func (sc *ShellController) loadGCG(args []string) error {
 		return fmt.Errorf("could not ensure lexicon %s: %w", lexicon, err)
 	}
 	boardLayout, ldName, variant := game.HistoryToVariant(history)
-	rules, err := game.NewBasicGameRules(sc.config, lexicon, boardLayout, ldName, game.CrossScoreAndSet, variant)
+	rules, err := game.NewBasicGameRules(sc.config, lexicon, boardLayout, ldName, variant)
 	if err != nil {
 		return err
 	}
@@ -946,18 +920,8 @@ func (sc *ShellController) loadGCG(args []string) error {
 	if err != nil {
 		return err
 	}
-	leavesFile := ""
-	if strings.HasSuffix(ldName, "_super") {
-		leavesFile = "super-leaves.klv2"
-	}
-
-	conf := &bot.BotConfig{Config: *sc.config, LeavesFile: leavesFile}
-	sc.game, err = bot.NewBotTurnPlayerFromGame(g, conf, pb.BotRequest_HASTY_BOT)
-	if err != nil {
-		return err
-	}
+	sc.game = &turnplayer.BaseTurnPlayer{Game: g}
 	sc.game.SetBackupMode(game.InteractiveGameplayMode)
-	sc.game.SetStateStackLength(1)
 
 	// Set challenge rule to double by default. This can be overridden.
 	sc.game.SetChallengeRule(pb.ChallengeRule_DOUBLE)
@@ -1101,18 +1065,8 @@ func (sc *ShellController) loadCGP(cgpstr string) error {
 			lexicon)
 	}
 
-	leavesFile := ""
-	if g.History().BoardLayout == board.SuperCrosswordGameLayout {
-		leavesFile = "super-leaves.klv2"
-	}
-
-	conf := &bot.BotConfig{Config: *sc.config, LeavesFile: leavesFile}
-	sc.game, err = bot.NewBotTurnPlayerFromGame(g.Game, conf, pb.BotRequest_HASTY_BOT)
-	if err != nil {
-		return err
-	}
+	sc.game = &turnplayer.BaseTurnPlayer{Game: g.Game}
 	sc.game.SetBackupMode(game.InteractiveGameplayMode)
-	sc.game.SetStateStackLength(1)
 
 	// Set challenge rule to double by default. This can be overridden.
 	// XXX: can read from cgp file.
@@ -1206,14 +1160,14 @@ func (sc *ShellController) endgameSequenceString(moves []*move.Move, numSearched
 	for idx, m := range moves {
 		marker := ""
 		if idx >= numSearched {
-			marker = negamax.EstimatedMoveMarker
+			marker = estimatedMoveMarker
 		}
 		fmt.Fprintf(&sb, "%d) %s%v (%d)\n", idx+1, marker, bd.MoveDescriptionWithPlaythrough(m), m.Score())
 		bd.PlaceMoveTiles(m)
 	}
 	if numSearched < len(moves) {
 		fmt.Fprintf(&sb, "(%s = estimated by greedy playout past the search depth)\n",
-			negamax.EstimatedMoveMarker)
+			estimatedMoveMarker)
 	}
 	return sb.String()
 }
@@ -1364,7 +1318,7 @@ func (sc *ShellController) commitMove(m *move.Move) error {
 
 	// Create a snapshot of the game state after this move
 	gameCopy := sc.game.Game.CopyWithHistory()
-	botCopy, _ := bot.NewBotTurnPlayerFromGame(gameCopy, &bot.BotConfig{Config: *sc.config}, pb.BotRequest_HASTY_BOT)
+	botCopy := &turnplayer.BaseTurnPlayer{Game: gameCopy}
 
 	newNode := &VariationNode{
 		gameSnapshot: botCopy,
@@ -1471,7 +1425,7 @@ func (sc *ShellController) applyTileOrder(tileorder string, playerid int) error 
 	// the end of the bag without shuffling (otherwise it could steal tileorder tiles).
 	sc.game.ThrowRacksInFor(opp)
 	slices.Reverse(mls)
-	preendgame.MoveTilesToBeginning(mls, sc.game.Bag())
+	moveTilesToBeginning(mls, sc.game.Bag())
 	sc.game.Bag().SetFixedOrder(true)
 	if _, err := sc.game.SetRandomRack(opp, nil); err != nil {
 		return err
@@ -1900,4 +1854,25 @@ func (sc *ShellController) Execute(sig chan os.Signal, line string) error {
 		}
 	}
 	return nil
+}
+
+// estimatedMoveMarker prefixes the moves of an endgame's line that came
+// from a greedy playout rather than from the search.
+const estimatedMoveMarker = "~"
+
+// moveTilesToBeginning moves the tiles of order to the beginning of the
+// bag, order[0] first.
+func moveTilesToBeginning(order []tilemapping.MachineLetter, bag *tilemapping.Bag) {
+	bagContents := bag.Tiles()
+	lastPlacedIdx := 0
+	for oidx := lastPlacedIdx; oidx < len(order); oidx++ {
+		// The tile at order[oidx] goes to spot oidx.
+		for idx := lastPlacedIdx; idx < len(bagContents); idx++ {
+			if bagContents[idx] == order[oidx] {
+				bag.SwapTile(idx, lastPlacedIdx)
+				lastPlacedIdx++
+				break
+			}
+		}
+	}
 }

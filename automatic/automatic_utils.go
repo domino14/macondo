@@ -20,7 +20,6 @@ import (
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/config"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
@@ -304,59 +303,55 @@ func StartAutoplayFromConfig(ctx context.Context, appCfg *config.Config, expCfg 
 		TopN:        int(expCfg.OpeningTopN),
 		UniformProb: expCfg.OpeningUniformProb,
 	}
-	// The Zig engine plays the run itself when it plays both bots.
+	// The engine plays a run between its bots whole; against a custom bot
+	// Macondo referees, and the engine plays the other side.
 	enginePath := appCfg.ZigEnginePath()
-	if enginePath != "" {
-		specs, ok, err := engineAutoplay(appCfg, players, lexicon, letterDist)
-		if err != nil {
-			return experimentID, err
+	custom := lo.SomeBy(players, func(p AutomaticRunnerPlayer) bool { return p.BotCode == pb.BotRequest_CUSTOM_BOT })
+	if !custom {
+		if enginePath == "" {
+			return experimentID, errors.New("autoplay: no engine (macondo-zig): set MACONDO_ZIG_ENGINE, or put it beside this program")
 		}
-		if ok {
-			if err := checkEngineTables(appCfg, players, threads, int(expCfg.EndgameHashMb)); err != nil {
+		var specs [2]string
+		for i, p := range players {
+			s, ok, err := engineSpecFor(appCfg, p, lexicon, letterDist)
+			if err != nil {
 				return experimentID, err
 			}
-			return experimentID, startEngineAutoplay(ctx, appCfg, enginePath, numGames, expCfg.Block, threads,
-				logfile, lexicon, letterDist, players, specs, detConfig, opening, int(expCfg.EndgameHashMb))
+			if !ok {
+				return experimentID, errNotOnEngine(i)
+			}
+			specs[i] = s
 		}
-	}
-	// Against a custom bot Macondo referees and the engine plays the other
-	// side; an engine spec needs the engine.
-	custom := lo.SomeBy(players, func(p AutomaticRunnerPlayer) bool { return p.BotCode == pb.BotRequest_CUSTOM_BOT })
-	for i, p := range players {
-		if p.EngineSpec != "" && (enginePath == "" || !custom) {
-			return experimentID, fmt.Errorf("player%d: an engine spec is played by the engine, with another player it plays or a custom bot", i+1)
+		if err := checkEngineTables(appCfg, players, threads, int(expCfg.EndgameHashMb)); err != nil {
+			return experimentID, err
 		}
+		return experimentID, startEngineAutoplay(ctx, appCfg, enginePath, numGames, expCfg.Block, threads,
+			logfile, lexicon, letterDist, players, specs, detConfig, opening, int(expCfg.EndgameHashMb))
 	}
-	if enginePath != "" {
-		log.Info().Msg("autoplay: the engine doesn't play these bots in its autoplay yet; Macondo plays them")
+	if opening.Enabled() {
+		return experimentID, errors.New("autoplay: sampled openings are the engine's, not in a run with a custom bot")
 	}
 	err = StartCompVCompStaticGames(ctx, appCfg, numGames, expCfg.Block, threads,
-		logfile, lexicon, letterDist, players, detConfig, opening)
+		logfile, lexicon, letterDist, players, detConfig)
 	if err != nil {
 		return experimentID, err
 	}
 	return experimentID, nil
 }
 
+// StartCompVCompStaticGames referees games between a custom bot and an
+// engine bot (or two custom bots) on threads at once, writing the turn log
+// and the game log.
 func StartCompVCompStaticGames(ctx context.Context, cfg *config.Config,
 	numGames int, block bool, threads int,
 	outputFilename, lexicon, letterDistribution string,
-	players []AutomaticRunnerPlayer, detConfig *DeterministicConfig,
-	opening OpeningConfig) error {
+	players []AutomaticRunnerPlayer, detConfig *DeterministicConfig) error {
 
 	if len(players) != 2 {
 		return errors.New("must have two players")
 	}
 
 	gamePairs := detConfig != nil && detConfig.GamePairs
-
-	if threads > 1 && lo.SomeBy(players, func(p AutomaticRunnerPlayer) bool {
-		return bot.HasEndgame(p.BotCode) || bot.HasPreendgame(p.BotCode)
-	}) {
-		log.Info().Int("threads", threads).
-			Msg("endgame/pre-endgame solves use per-game transposition tables; " +
-				"each game runs its own solve in parallel")
-	}
 
 	if IsPlaying.Value() > 0 {
 		return errors.New("games are already being played, please wait till complete")
@@ -389,9 +384,7 @@ func StartCompVCompStaticGames(ctx context.Context, cfg *config.Config,
 	// var fwg sync.WaitGroup
 
 	g, ctx := errgroup.WithContext(ctx)
-	addToHistory := lo.SomeBy(players, func(p AutomaticRunnerPlayer) bool {
-		return bot.HasInfer(p.BotCode) || p.OracleInference || p.BotCode == pb.BotRequest_CUSTOM_BOT
-	})
+	addToHistory := true // PlayBestTurn keeps the record anyway
 
 	for i := 1; i <= threads; i++ {
 		wg.Add(1)
@@ -400,8 +393,7 @@ func StartCompVCompStaticGames(ctx context.Context, cfg *config.Config,
 			defer wg.Done()
 			r := GameRunner{logchan: logChan, gamechan: gameChan,
 				config: cfg, lexicon: lexicon, letterDistribution: letterDistribution,
-				gamePairs: gamePairs, opening: opening,
-				threads: threads}
+				gamePairs: gamePairs, threads: threads}
 			defer r.Close()
 			err := r.Init(players)
 			if err != nil {
@@ -465,19 +457,7 @@ func StartCompVCompStaticGames(ctx context.Context, cfg *config.Config,
 	})
 
 	g.Go(func() error {
-		header := "playerID,gameID,turn,rack,play,score,totalscore,tilesplayed,leave,equity,tilesremaining,oppscore"
-		if lo.SomeBy(players, func(p AutomaticRunnerPlayer) bool {
-			return bot.HasInfer(p.BotCode)
-		}) {
-			// Only rows played by a bot that infers carry these; the other bot's
-			// rows stop at oppscore.
-			header += InferenceLogColumns
-		}
-		if opening.Enabled() {
-			// K, the game's sampled opening plies, on every row of the game.
-			header += ",openingplies"
-		}
-		logfile.WriteString(header + "\n")
+		logfile.WriteString("playerID,gameID,turn,rack,play,score,totalscore,tilesplayed,leave,equity,tilesremaining,oppscore\n")
 		for msg := range logChan {
 			logfile.WriteString(msg)
 		}

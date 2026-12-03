@@ -46,7 +46,7 @@ func TestPuzzles(t *testing.T) {
 		},
 		Tags: []pb.PuzzleTag{pb.PuzzleTag_BINGO, pb.PuzzleTag_EQUITY, pb.PuzzleTag_POINTS},
 	}
-	puzzlesMatch(is, "equity", dpgr, equityPuzzle)
+	puzzlesMatch(t, is, "equity", dpgr, equityPuzzle)
 
 	onlyBingoPuzzle := &pb.PuzzleCreationResponse{TurnNumber: 1,
 		Answer: &pb.GameEvent{
@@ -58,7 +58,7 @@ func TestPuzzles(t *testing.T) {
 		},
 		Tags: []pb.PuzzleTag{pb.PuzzleTag_BINGO, pb.PuzzleTag_EQUITY, pb.PuzzleTag_ONLY_BINGO, pb.PuzzleTag_POWER_TILE, pb.PuzzleTag_POINTS},
 	}
-	puzzlesMatch(is, "only_bingo", dpgr, onlyBingoPuzzle)
+	puzzlesMatch(t, is, "only_bingo", dpgr, onlyBingoPuzzle)
 
 	blankBingoPuzzle := &pb.PuzzleCreationResponse{TurnNumber: 11,
 		Answer: &pb.GameEvent{
@@ -70,7 +70,7 @@ func TestPuzzles(t *testing.T) {
 		},
 		Tags: []pb.PuzzleTag{pb.PuzzleTag_BINGO, pb.PuzzleTag_EQUITY, pb.PuzzleTag_BLANK_BINGO, pb.PuzzleTag_POINTS},
 	}
-	puzzlesMatch(is, "only_bingo", dpgr, blankBingoPuzzle)
+	puzzlesMatch(t, is, "only_bingo", dpgr, blankBingoPuzzle)
 
 	celOnlyPuzzle := &pb.PuzzleCreationResponse{TurnNumber: 5,
 		Answer: &pb.GameEvent{
@@ -83,7 +83,7 @@ func TestPuzzles(t *testing.T) {
 		// CEL_ONLY implies CEL_PLUS_TWOS: the latter's word list is a superset.
 		Tags: []pb.PuzzleTag{pb.PuzzleTag_CEL_ONLY, pb.PuzzleTag_CEL_PLUS_TWOS, pb.PuzzleTag_NON_BINGO},
 	}
-	puzzlesMatch(is, "cel_only", dpgr, celOnlyPuzzle)
+	puzzlesMatch(t, is, "cel_only", dpgr, celOnlyPuzzle)
 
 	bingoNinePuzzle := &pb.PuzzleCreationResponse{TurnNumber: 2,
 		Answer: &pb.GameEvent{
@@ -95,7 +95,7 @@ func TestPuzzles(t *testing.T) {
 		},
 		Tags: []pb.PuzzleTag{pb.PuzzleTag_BINGO_NINE_OR_ABOVE, pb.PuzzleTag_BINGO, pb.PuzzleTag_EQUITY, pb.PuzzleTag_ONLY_BINGO, pb.PuzzleTag_POINTS},
 	}
-	puzzlesMatch(is, "bingo_nine_or_above", dpgr, bingoNinePuzzle)
+	puzzlesMatch(t, is, "bingo_nine_or_above", dpgr, bingoNinePuzzle)
 
 	bingoFifteenPuzzle := &pb.PuzzleCreationResponse{TurnNumber: 4,
 		Answer: &pb.GameEvent{
@@ -107,7 +107,7 @@ func TestPuzzles(t *testing.T) {
 		},
 		Tags: []pb.PuzzleTag{pb.PuzzleTag_BINGO_NINE_OR_ABOVE, pb.PuzzleTag_BINGO, pb.PuzzleTag_EQUITY, pb.PuzzleTag_POINTS},
 	}
-	puzzlesMatch(is, "bingo_nine_or_above", dpgr, bingoFifteenPuzzle)
+	puzzlesMatch(t, is, "bingo_nine_or_above", dpgr, bingoFifteenPuzzle)
 }
 
 func TestPuzzleGeneration(t *testing.T) {
@@ -119,19 +119,19 @@ func TestPuzzleGeneration(t *testing.T) {
 	// Set the correct challenge rule
 	gameHistory.ChallengeRule = pb.ChallengeRule_FIVE_POINT
 
-	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.VarClassic)
 	is.NoErr(err)
 
 	game, err := game.NewFromHistory(gameHistory, rules, 0)
 	is.NoErr(err)
 
-	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, nil, goMoves)
+	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, nil, lister(t))
 	is.True(err != nil)
 	is.Equal(err.Error(), "puzzle generation request is nil")
 
 	puzzleGenerationReq := &pb.PuzzleGenerationRequest{}
 
-	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, puzzleGenerationReq, goMoves)
+	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, puzzleGenerationReq, lister(t))
 	is.True(err != nil)
 	is.Equal(err.Error(), "buckets are nil in puzzle generation request")
 
@@ -200,7 +200,7 @@ func TestPuzzleGeneration(t *testing.T) {
 		Tags:        []pb.PuzzleTag{pb.PuzzleTag_BINGO, pb.PuzzleTag_EQUITY, pb.PuzzleTag_POINTS},
 		BucketIndex: 2,
 	}
-	puzzlesMatch(is, "equity", puzzleGenerationReq, equityPuzzle)
+	puzzlesMatch(t, is, "equity", puzzleGenerationReq, equityPuzzle)
 
 	// Bucket order matters
 	// If a puzzle fits in more than one bucket, it will
@@ -220,7 +220,7 @@ func TestPuzzleGeneration(t *testing.T) {
 	is.NoErr(err)
 
 	equityPuzzle.BucketIndex = 0
-	puzzlesMatch(is, "equity", puzzleGenerationReq, equityPuzzle)
+	puzzlesMatch(t, is, "equity", puzzleGenerationReq, equityPuzzle)
 
 	puzzleGenerationReq = &pb.PuzzleGenerationRequest{
 		Buckets: []*pb.PuzzleBucket{
@@ -240,7 +240,7 @@ func TestPuzzleGeneration(t *testing.T) {
 	is.NoErr(err)
 
 	equityPuzzle.BucketIndex = 1
-	puzzlesMatch(is, "equity", puzzleGenerationReq, equityPuzzle)
+	puzzlesMatch(t, is, "equity", puzzleGenerationReq, equityPuzzle)
 }
 
 func TestLostChallenge(t *testing.T) {
@@ -252,7 +252,7 @@ func TestLostChallenge(t *testing.T) {
 	// Set the correct challenge rule
 	gameHistory.ChallengeRule = pb.ChallengeRule_FIVE_POINT
 
-	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.VarClassic)
 	is.NoErr(err)
 
 	game, err := game.NewFromHistory(gameHistory, rules, 0)
@@ -263,7 +263,7 @@ func TestLostChallenge(t *testing.T) {
 	is.NoErr(err)
 	// This would fail if there was no check for the
 	// game event type in CreatePuzzlesFromGame
-	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, dpgr, goMoves)
+	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, dpgr, lister(t))
 	is.NoErr(err)
 }
 
@@ -274,7 +274,7 @@ func TestPhonyTilesReturned(t *testing.T) {
 	is.NoErr(err)
 	err = protojson.Unmarshal(bts, gh)
 	is.NoErr(err)
-	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.VarClassic)
 	is.NoErr(err)
 
 	game, err := game.NewFromHistory(gh, rules, 0)
@@ -284,7 +284,7 @@ func TestPhonyTilesReturned(t *testing.T) {
 	err = InitializePuzzleGenerationRequest(dpgr)
 	is.NoErr(err)
 
-	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, dpgr, goMoves)
+	_, err = CreatePuzzlesFromGame(DefaultConfig, 1000, game, dpgr, lister(t))
 	is.NoErr(err)
 }
 
@@ -306,7 +306,7 @@ func TestEquityLossLimit(t *testing.T) {
 	// Set the correct challenge rule
 	gameHistory.ChallengeRule = pb.ChallengeRule_DOUBLE
 
-	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "english", game.VarClassic)
 	is.NoErr(err)
 
 	game, err := game.NewFromHistory(gameHistory, rules, 0)
@@ -335,7 +335,7 @@ func TestEquityLossLimit(t *testing.T) {
 	// Find the smallest whole-number limit this game fits under.
 	limit := 0
 	for limit = 1; limit <= 50; limit++ {
-		pzls, err := CreatePuzzlesFromGame(DefaultConfig, limit, game, puzzleGenerationReq, goMoves)
+		pzls, err := CreatePuzzlesFromGame(DefaultConfig, limit, game, puzzleGenerationReq, lister(t))
 		is.NoErr(err)
 		if len(pzls) > 0 {
 			break
@@ -347,12 +347,12 @@ func TestEquityLossLimit(t *testing.T) {
 	t.Logf("game fits under an equity loss limit of %d", limit)
 
 	// One point of equity looser still admits it...
-	pzls, err := CreatePuzzlesFromGame(DefaultConfig, limit+1, game, puzzleGenerationReq, goMoves)
+	pzls, err := CreatePuzzlesFromGame(DefaultConfig, limit+1, game, puzzleGenerationReq, lister(t))
 	is.NoErr(err)
 	is.True(len(pzls) > 0)
 
 	// ...and one point tighter rejects the whole game.
-	pzls, err = CreatePuzzlesFromGame(DefaultConfig, limit-1, game, puzzleGenerationReq, goMoves)
+	pzls, err = CreatePuzzlesFromGame(DefaultConfig, limit-1, game, puzzleGenerationReq, lister(t))
 	is.NoErr(err)
 	is.Equal(len(pzls), 0)
 }
@@ -365,7 +365,7 @@ func TestIsPuzzleStillValid(t *testing.T) {
 	// Set the correct challenge rule
 	gameHistory.ChallengeRule = pb.ChallengeRule_DOUBLE
 
-	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "english", game.VarClassic)
 	is.NoErr(err)
 
 	game, err := game.NewFromHistory(gameHistory, rules, 0)
@@ -390,7 +390,7 @@ func TestIsPuzzleStillValid(t *testing.T) {
 	err = InitializePuzzleGenerationRequest(puzzleGenerationReq)
 	is.NoErr(err)
 
-	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 22, game, puzzleGenerationReq, goMoves)
+	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 22, game, puzzleGenerationReq, lister(t))
 	is.NoErr(err)
 	is.True(len(pzls) > 0)
 	for i := range pzls {
@@ -399,18 +399,18 @@ func TestIsPuzzleStillValid(t *testing.T) {
 	is.Equal(len(pzls), 11)
 
 	is.Equal(pzls[2].TurnNumber, int32(2))
-	valid, err := IsEquityPuzzleStillValid(DefaultConfig, game, 2, pzls[2].Answer, "NWL23")
+	valid, err := IsEquityPuzzleStillValid(DefaultConfig, game, 2, pzls[2].Answer, "NWL23", lister(t))
 	is.NoErr(err)
 	is.True(valid)
 
 	// turn 8 had PEDDL(I)nG as the answer. DOGPILED, new in NWL23, scores 3 more pts.
 	is.Equal(pzls[6].TurnNumber, int32(8))
-	valid, err = IsEquityPuzzleStillValid(DefaultConfig, game, 8, pzls[6].Answer, "NWL23")
+	valid, err = IsEquityPuzzleStillValid(DefaultConfig, game, 8, pzls[6].Answer, "NWL23", lister(t))
 	is.NoErr(err)
 	is.Equal(valid, false)
 }
 
-func puzzlesMatch(is *is.I, gcgfile string, puzzleGenerationReq *pb.PuzzleGenerationRequest, expectedPzl *pb.PuzzleCreationResponse) {
+func puzzlesMatch(t *testing.T, is *is.I, gcgfile string, puzzleGenerationReq *pb.PuzzleGenerationRequest, expectedPzl *pb.PuzzleCreationResponse) {
 	gameHistory, err := gcgio.ParseGCG(DefaultConfig, fmt.Sprintf("./testdata/%s.gcg", gcgfile))
 	if err != nil {
 		panic(err)
@@ -421,7 +421,7 @@ func puzzlesMatch(is *is.I, gcgfile string, puzzleGenerationReq *pb.PuzzleGenera
 	// so GCGs with challenges will load
 	gameHistory.ChallengeRule = pb.ChallengeRule_FIVE_POINT
 
-	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.VarClassic)
 	if err != nil {
 		panic(err)
 	}
@@ -430,7 +430,7 @@ func puzzlesMatch(is *is.I, gcgfile string, puzzleGenerationReq *pb.PuzzleGenera
 		panic(err)
 	}
 
-	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 1000, game, puzzleGenerationReq, goMoves)
+	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 1000, game, puzzleGenerationReq, lister(t))
 	if err != nil {
 		panic(err)
 	}
@@ -771,7 +771,7 @@ func puzzlesByGCG(t *testing.T, gcgfile string, req *pb.PuzzleGenerationRequest)
 		t.Fatalf("ParseGCG %s: %v", gcgfile, err)
 	}
 	gameHistory.ChallengeRule = pb.ChallengeRule_FIVE_POINT
-	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(DefaultConfig, "CSW21", board.CrosswordGameLayout, "english", game.VarClassic)
 	if err != nil {
 		t.Fatalf("NewBasicGameRules: %v", err)
 	}
@@ -779,7 +779,7 @@ func puzzlesByGCG(t *testing.T, gcgfile string, req *pb.PuzzleGenerationRequest)
 	if err != nil {
 		t.Fatalf("NewFromHistory: %v", err)
 	}
-	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 1000, g, req, goMoves)
+	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 1000, g, req, lister(t))
 	if err != nil {
 		t.Fatalf("CreatePuzzlesFromGame: %v", err)
 	}
@@ -800,7 +800,7 @@ func TestCELPlusTwos(t *testing.T) {
 	gameHistory.ChallengeRule = pb.ChallengeRule_FIVE_POINT
 
 	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL23", board.CrosswordGameLayout,
-		"english", game.CrossScoreAndSet, game.VarClassic)
+		"english", game.VarClassic)
 	is.NoErr(err)
 	g, err := game.NewFromHistory(gameHistory, rules, 0)
 	is.NoErr(err)
@@ -808,7 +808,7 @@ func TestCELPlusTwos(t *testing.T) {
 	req := proto.Clone(DefaultPuzzleGenerationReq).(*pb.PuzzleGenerationRequest)
 	is.NoErr(InitializePuzzleGenerationRequest(req))
 
-	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 1000, g, req, goMoves)
+	pzls, err := CreatePuzzlesFromGame(DefaultConfig, 1000, g, req, lister(t))
 	is.NoErr(err)
 	is.True(len(pzls) > 0)
 

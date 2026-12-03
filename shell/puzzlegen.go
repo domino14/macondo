@@ -268,7 +268,6 @@ func (sc *ShellController) puzzlegen(cmd *shellcmd) (*Response, error) {
 
 		// The engine plays the bots; Macondo keeps the games' records.
 		r := automatic.NewGameRunner(nil, sc.config)
-		r.PlayOnEngine()
 		defer r.Close()
 		for i := 0; i < numGames && !run.full(); i++ {
 			sc.showMessage(fmt.Sprintf("Self-play game %d/%d...", i+1, numGames))
@@ -334,7 +333,7 @@ func (r *pgRun) processPuzzleHistory(gh *pb.GameHistory) (all, matched int) {
 		gh.ChallengeRule = pb.ChallengeRule_DOUBLE
 	}
 
-	rules, err := game.NewBasicGameRules(sc.config, lexicon, board.CrosswordGameLayout, letterDist, game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(sc.config, lexicon, board.CrosswordGameLayout, letterDist, game.VarClassic)
 	if err != nil {
 		sc.showMessage(fmt.Sprintf("  rules error: %v", err))
 		return

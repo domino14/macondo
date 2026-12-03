@@ -11,8 +11,6 @@ const move_mod = @import("../board/move.zig");
 const position = @import("../board/position.zig");
 const features = @import("../ml/features.zig");
 const evaluator = @import("../ml/evaluator.zig");
-const gosort = @import("../gocompat/gosort.zig");
-const gomath = @import("../gocompat/gomath.zig");
 
 const Move = move_mod.Move;
 
@@ -104,7 +102,7 @@ fn expectedFinalSpread(m: *const Move, spread_now: i32, spread_out: f32) f64 {
     var after: f64 = @floatFromInt(spread_now);
     if (m.kind == .play) after += @floatFromInt(m.score);
     const x = @max(-0.999999, @min(0.999999, @as(f64, spread_out)));
-    return after + @as(f64, features.spread_scale) * gomath.atanh(x);
+    return after + @as(f64, features.spread_scale) * std.math.atanh(x);
 }
 
 const SpreadCtx = struct { moves: []const Move, spreads: []const f32, spread_now: i32 };
@@ -119,7 +117,7 @@ pub fn rank(moves: []const Move, values: []const f32, spreads: ?[]const f32, spr
     const n = moves.len;
     for (order[0..n], 0..) |*x, i| x.* = i;
     const idx = order[0..n];
-    gosort.slice(usize, idx, RankCtx{ .moves = moves, .values = values }, byValue);
+    std.mem.sortUnstable(usize, idx, RankCtx{ .moves = moves, .values = values }, byValue);
     const best = values[idx[0]];
     if (threshold > 0 and spreads != null and (best >= threshold or best <= -threshold)) {
         var k: usize = 0;

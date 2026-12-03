@@ -16,7 +16,6 @@ import (
 
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/playability"
-	"github.com/domino14/macondo/wmp"
 )
 
 // perGame turns per-turn sums into a per-game value and its standard error.
@@ -152,11 +151,10 @@ func lexiconClasses(cfg *config.Config, lexicon string) (map[playability.Key][]p
 		return nil, nil, err
 	}
 	classes := map[playability.Key][]playability.Key{}
-	for _, mw := range wmp.ExtractWordsFromKWG(k, 15) {
+	for _, mw := range playability.WordsOfKWG(k, 15) {
 		w := playability.KeyOf(mw)
 		a := playability.AlphaKey(w)
 		classes[a] = append(classes[a], w)
 	}
 	return classes, k.GetAlphabet(), nil
 }
-

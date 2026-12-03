@@ -5,8 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/domino14/macondo/montecarlo"
-	"github.com/domino14/macondo/montecarlo/stats"
+	"github.com/domino14/macondo/simstats"
 	"github.com/matryer/is"
 )
 
@@ -19,9 +18,9 @@ func near(t *testing.T, got, want float64) {
 
 // followup is one sampled follow-up play at a single score.
 func followup(play string, pct float64, score int) *FollowupFact {
-	return &FollowupFact{FollowupFamily: &stats.FollowupFamily{
+	return &FollowupFact{FollowupFamily: &simstats.FollowupFamily{
 		Play: play, Pct: pct, MinScore: score, MaxScore: score, TilePlay: true,
-		Ways: []*stats.FollowupWay{{Play: play, Score: score, Pct: pct}},
+		Ways: []*simstats.FollowupWay{{Play: play, Score: score, Pct: pct}},
 	}}
 }
 
@@ -283,7 +282,7 @@ func TestAClusterIsReportedWithItsPlays(t *testing.T) {
 		followup("2F (QUAD)RUPOLE", 2.58, 48),
 	}, "C10 TIFO", 34.05)
 
-	out := renderChances("### Chances", &montecarlo.CandidateStats{
+	out := renderChances("### Chances", &simstats.CandidateStats{
 		Play: "C10 TIFO", Leave: "PRU"}, chancesBaseline(cs, 34.05), cs)
 
 	// The opportunity, sized whole, against the turns it doesn't come up in.
@@ -303,7 +302,7 @@ func TestAClusterIsReportedWithItsPlays(t *testing.T) {
 	one := clusterFollowups([]*FollowupFact{
 		followup("15G PREAD(JUST)", 11.5, 57),
 	}, "12K QU(ID)", 34.05)
-	out = renderChances("### Chances", &montecarlo.CandidateStats{
+	out = renderChances("### Chances", &simstats.CandidateStats{
 		Play: "12K QU(ID)"}, chancesBaseline(one, 34.05), one)
 	is.True(strings.Contains(out, "15G PREAD(JUST)"))
 	is.True(!strings.Contains(out, "in row 15"))

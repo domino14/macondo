@@ -1,7 +1,7 @@
 name: Zig core
 
-# Every push: the cross-check compares against the Go engine, so a change
-# to the Go code it ports can break it too.
+# Every push: Macondo's Go code drives the engine, so a change to either can
+# break the other.
 on:
   push:
     branches:
@@ -48,15 +48,6 @@ jobs:
           mkdir -p /opt/data/lexica/gaddag
           cp lexica-cache/lexica/gaddag/* /opt/data/lexica/gaddag/
 
-      # Word maps are made locally, not published. Go's maker makes the ones
-      # the Zig tests read (and check the Zig maker against).
-      - name: Make word maps
-        working-directory: .
-        run: |
-          for lex in NWL20 NWL23 CSW21 CSW24; do
-            go run ./cmd/make_wmp -kwg /opt/data/lexica/gaddag/$lex.kwg -out /opt/data/lexica/$lex.wmp -lex $lex
-          done
-
       - name: Check formatting
         run: zig fmt --check .
 
@@ -64,11 +55,19 @@ jobs:
       - name: Lint
         run: zig build lint
 
-      - name: Unit tests
-        run: zig build test --summary all -Ddata-path=/opt/data
-
       - name: Build
         run: zig build -Doptimize=ReleaseSafe
+
+      # Word maps are made locally, not published: the engine makes the ones
+      # the tests read (its maker is checked against a golden hash).
+      - name: Make word maps
+        run: printf 'setoption name DataPath value /opt/data\nwordmap make NWL20 NWL23 CSW21 CSW24\nquit\n' | zig-out/bin/macondo-zig
+
+      # ReleaseSafe: the searches' tests run several times faster than in
+      # Debug, with the same safety checks (bounds, overflow, unreachable)
+      # and the testing allocator's leak checks.
+      - name: Unit tests
+        run: zig build test -Doptimize=ReleaseSafe --summary all -Ddata-path=/opt/data
 
       - name: Cross-build (Windows, macOS, static Linux)
         run: |
@@ -76,22 +75,20 @@ jobs:
           zig build -Dtarget=aarch64-macos -Doptimize=ReleaseFast --prefix /tmp/xmac
           zig build -Dtarget=x86_64-linux -Dcpu=x86_64_v3 -Doptimize=ReleaseFast --prefix /tmp/xstatic
 
-      - name: Cross-check against the Go engine
-        env:
-          MACONDO_ZIG_ENGINE: ${{ github.workspace }}/zigcore/zig-out/bin/macondo-zig
-        # A quick pass: a case or two per lexicon at shallow depths, the
-        # tests side by side, the SuperCrosswordGame sims and inferences
-        # left out (-short). The full cross-checks (their default sizes) are
-        # run locally when a step of zigcore/PLAN.md is checked off.
-        run: >-
-          go test -count=1 -v -short ./crosscheck/...
-          -crosscheck.games 2 -crosscheck.autoplay 3
-          -crosscheck.pathgames 1 -crosscheck.takebacks 1
-          -crosscheck.endgames 2 -crosscheck.endgameplies 2
-          -crosscheck.infers 1 -crosscheck.inferbudget 10
-          -crosscheck.sims 1 -crosscheck.simiters 20
+      # The protocol, as SIU's conformance harness checks it.
+      - name: Checkout open-protocols
+        uses: actions/checkout@v4
+        with:
+          repository: woogles-io/open-protocols
+          path: open-protocols
 
-      - name: The training producer's features from the engine
+      - name: SIU conformance
+        run: bench/siu_conformance.sh ${{ github.workspace }}/open-protocols zig-out/bin/macondo-zig /opt/data
+
+      # Macondo's packages that drive the engine: the SIU client, the bot
+      # server, autoplay's referee, the shell, puzzles and the training
+      # producer.
+      - name: Macondo on the engine
         env:
           MACONDO_ZIG_ENGINE: ${{ github.workspace }}/zigcore/zig-out/bin/macondo-zig
-        run: go test -count=1 -v -run 'TestEngineVectorsMatchGo$' ../cmd/mlproducer/
+        run: go test -count=1 ../siuengine/ ../bot/ ../automatic/ ../shell/ ../puzzles/ ../cmd/mlproducer/

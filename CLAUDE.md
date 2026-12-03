@@ -20,7 +20,9 @@ Macondo is a crossword board game solver written in Go, designed to be "the best
 - `make mlproducer` - Machine learning data producer (bin/mlproducer)
 
 ### Testing
-- `go test ./...` - Run all tests
+- `go test ./...` - Run all tests. Those that drive the engine use
+  `zigcore/zig-out/bin/macondo-zig` (or `MACONDO_ZIG_ENGINE`) and skip
+  without one
 - `go test ./path/to/package` - Run tests for specific package
 
 ### Protobuf Generation
@@ -29,52 +31,41 @@ Requires: `go install google.golang.org/protobuf/cmd/protoc-gen-go@latest`
 
 ## Architecture Overview
 
+The searches (move generation, sims, inference, endgames, pre-endgames,
+the bots and the value nets) run in the Zig engine (`zigcore/`,
+`bin/macondo-zig`), which Macondo drives over SIU (`siuengine/`). The Go
+code keeps game records and rules, and the programs around the engine.
+
 ### Core Packages
 
-**Game Engine (`game/`)**
-- `Game` struct manages complete game state and business logic
-- Handles drawing tiles, making moves, scoring, turn management
-- Integrates with board, lexicon, cross-sets, and move generation
-- Game-agnostic - AI and human players operate at higher levels
+**Game (`game/`, `board/`, `move/`)**
+- `Game` manages a game's state: drawing tiles, playing moves, scoring,
+  turns, challenges (taking a move back) and history; it referees games
+  the engine plays
+- `GameBoard` is the playing surface with premium squares, and the
+  cross-scores that score tiles placed beside others
 
-**Move Generation (`movegen/`)**
-- Generates all legal moves for a given board position and rack
-- Uses GADDAG (Directed Acyclic Word Graph) for efficient word finding
-- Integrates with cross-set generation for constraint checking
+**Lexicon & Word Validation (`lexicon/`, `alphadawg/`)**
+- Word graphs (KWG format from Andy Kurnia's Wolges), lexica (TWL, CSW,
+  etc.), WordSmog's alpha DAWGs
 
-**Board Management (`board/`)**
-- `GameBoard` represents the playing surface with premium squares
-- Handles tile placement, scoring calculation, and board state
-- Cross-set generation for legal tile placement constraints
+**Records (`gcgio/`, `cgp/`)**
+- GCG game files and CGP positions
 
-**AI Components (`ai/`)**
-- `ai/bot/` - Bot filters and decision-making logic
-- `ai/turnplayer/` - Turn-based player implementations
-- `ai/simplesimmer/` - Simple simulation engine
+**The engine (`siuengine/`)**
+- Starts `macondo-zig` and speaks SIU to it: positions, searches, move
+  notation (`MoveFromSIU`, `MoveToSIU`), results
 
-**Lexicon & Word Validation (`lexicon/`)**
-- Manages word dictionaries (KWG format from Andy Kurnia's Wolges)
-- Handles different lexicons (TWL, CSW, etc.)
-
-**Equity Calculation (`equity/`)**
-- Multiple equity calculators for different game phases
-- Leave value calculations, opening/endgame/preendgame evaluators
-- Supports neural network models (run by the engine, or Triton)
-
-**Move Representation (`move/`, `tinymove/`)**
-- `move/` - Full move representation with metadata
-- `tinymove/` - Compressed move format for memory efficiency
-
-### Neural Network Integration
-
-The value nets run in the Zig engine (`mleval`, the ML bot in autoplay):
-- **ONNX Runtime** (default): the engine loads the library at run time
-  (`onnxruntime-lib`) and runs the model's `model.onnx` on the CPU
-- **Triton Server** (recommended): NVIDIA's inference server, which the
-  engine reaches over HTTP (`triton-http-url`)
-  - Set `MACONDO_TRITON_USE_TRITON=true` environment variable
-  - Models stored in `data/strategy/default/models/`
-- Macondo's own Go code runs a net only on Triton, over gRPC (`triton-url`)
+**Around the engine**
+- `shell/` - the interactive shell; its searches are the engine's
+- `bot/` - the bot server for Woogles (one engine session)
+- `automatic/` - autoplay and the referee for games the engine plays
+- `ai/bot/` - the bot levels and their engine options
+- `explainer/`, `simstats/`, `inference/` - the AI explainer and the sim
+  and read results it reads
+- `puzzles/`, `gameanalysis/`, `playability/` - puzzles, game analysis,
+  word playability, on the engine's move lists
+- `equity/` - leave files and the win-percentage table, for tools and tests
 
 ### Command Line Interfaces
 
@@ -109,31 +100,32 @@ checklist) and `zigcore/SIU.md` (the engine's protocol, SIU; the spec is
 `siu/siu.md` in woogles-io/open-protocols) before working on it.
 
 - Work on the next unchecked step in `zigcore/PLAN.md`, and check it off in
-  the same PR that makes its cross-check pass.
+  the PR that finishes it.
 - Use the pinned Zig version only. A Zig upgrade is its own PR.
 - Compute code does no I/O: data comes in as byte slices, allocators are
   passed in, searches can be stopped and report progress through callbacks.
   Concurrency comes in as a `std.Io` (worker groups, mutexes, events),
   used for nothing else, so a WASM build can supply its own.
-- Every ported module needs its Go tests ported and a passing cross-check
-  against the Go implementation (single thread, fixed seed, exact match).
-- Do not remove or change the Go implementation of a module while porting
-  it; the Go code is the reference.
+- The engine's answers are checked by its own tests and by golden files of
+  the Go engine's answers, frozen before it was removed
+  (`zigcore/src/golden/testdata`). A change that alters a golden answer
+  says why in its commit.
 
 Commands (from `zigcore/`): `zig build` (engine binary at
-`zig-out/bin/macondo-zig`), `zig build test` (unit tests),
-`zig fmt --check .`, `zig build lint` (assignments whose aggregate reads
-what it has already written, e.g. a swap `x = .{ x[1], x[0] }`), and from the repo root `go test ./zigcore/crosscheck/`
-(cross-checks; they skip if the binary isn't built, and use
-`MACONDO_ZIG_ENGINE` if set). Speed: write positions with
-`go test ./zigcore/crosscheck/ -run TestWritePositions -crosscheck.positions
-<file>`, then time them with `zig build bench -Doptimize=ReleaseFast --
-<file>` and `go test ./zigcore/crosscheck/ -run XXX -bench BenchmarkStatic
--crosscheck.positions <file>`; sims with `BENCH_MODE=sim` (iterations as the
-second argument), `-bench BenchmarkSim` and `zigcore/bench/magpie_sim.sh`. Move
-generation against MAGPIE's: `zigcore/bench/magpie_movegen.py <positions>
-<lexicon>`. The SIU conformance harness (needs an open-protocols checkout
-beside this repository): `zigcore/bench/siu_conformance.sh`.
+`zig-out/bin/macondo-zig`), `zig build test` (unit tests and golden
+files), `zig fmt --check .`, `zig build lint` (assignments whose aggregate
+reads what it has already written, e.g. a swap `x = .{ x[1], x[0] }`), and
+from the repo root `go test ./siuengine/ ./bot/ ./automatic/ ./shell/
+./puzzles/ ./cmd/mlproducer/` (Macondo driving the engine; they skip if the binary isn't built, and use
+`MACONDO_ZIG_ENGINE` if set). Speed: write positions with `go test
+./automatic/ -run TestWritePositions -automatic.positions=<file>`, then
+time them with `zig build bench -Doptimize=ReleaseFast -- <file>` and
+against MAGPIE with `zigcore/bench/magpie_bench.sh <file>`; sims with
+`BENCH_MODE=sim` (iterations as the second argument) and
+`zigcore/bench/magpie_sim.sh`. Move generation against MAGPIE's:
+`zigcore/bench/magpie_movegen.py <positions> <lexicon>`. The SIU
+conformance harness (needs an open-protocols checkout beside this
+repository): `zigcore/bench/siu_conformance.sh`.
 
 ## Development Notes
 

@@ -9,42 +9,6 @@ import (
 	"github.com/domino14/macondo/testhelpers"
 )
 
-func BenchmarkBoardTranspose(b *testing.B) {
-	// Roughly 270 ns per transpose on my 2013 macbook pro. Two transpositions
-	// are needed per full-board move generation; then 2 more per ply
-	// So 6 for a 2-ply iteration; assuming 1000 iterations, this is still
-	// about 1.6 milliseconds, so we should use board transposition instead
-	// of repetitive code.
-	board := MakeBoard(CrosswordGameBoard)
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		board.Transpose()
-	}
-}
-
-func TestUpdateAnchors(t *testing.T) {
-	alph := testhelpers.EnglishAlphabet()
-
-	b := MakeBoard(CrosswordGameBoard)
-	b.SetToGame(alph, VsEd)
-
-	b.UpdateAllAnchors()
-
-	if b.IsAnchor(3, 3, HorizontalDirection) ||
-		b.IsAnchor(3, 3, VerticalDirection) {
-		t.Errorf("Should not be an anchor at all")
-	}
-	if !b.IsAnchor(12, 12, HorizontalDirection) ||
-		!b.IsAnchor(12, 12, VerticalDirection) {
-		t.Errorf("Should be a two-way anchor")
-	}
-	if !b.IsAnchor(4, 3, VerticalDirection) ||
-		b.IsAnchor(4, 3, HorizontalDirection) {
-		t.Errorf("Should be a vertical but not horizontal anchor")
-	}
-	// I could do more but it's all right for now?
-}
-
 func TestFormedWords(t *testing.T) {
 	is := is.New(t)
 	b := MakeBoard(CrosswordGameBoard)
@@ -175,49 +139,4 @@ func TestFENAlmostEmpty(t *testing.T) {
 	b.SetToGame(alph, TestDupe)
 
 	is.Equal(b.ToFEN(alph), "15/15/15/15/15/15/15/1INCITES7/IS13/T14/15/15/15/15/15")
-}
-
-// RowMasks and ColMasks agree with IsAnchor and HasLetter square by square,
-// on the board as it is and transposed.
-func TestLaneMasks(t *testing.T) {
-	alph := testhelpers.EnglishAlphabet()
-	b := MakeBoard(CrosswordGameBoard)
-	b.SetToGame(alph, VsEd)
-	b.UpdateAllAnchors()
-
-	check := func() {
-		for _, dir := range []BoardDirection{HorizontalDirection, VerticalDirection} {
-			for lane := 0; lane < b.Dim(); lane++ {
-				var rowAnchors, rowTiles, colAnchors, colTiles uint32
-				for i := 0; i < b.Dim(); i++ {
-					if b.IsAnchor(lane, i, dir) {
-						rowAnchors |= 1 << uint(i)
-					}
-					if b.HasLetter(lane, i) {
-						rowTiles |= 1 << uint(i)
-					}
-					if b.IsAnchor(i, lane, dir) {
-						colAnchors |= 1 << uint(i)
-					}
-					if b.HasLetter(i, lane) {
-						colTiles |= 1 << uint(i)
-					}
-				}
-				anchors, tiles := b.RowMasks(lane, dir)
-				if anchors != rowAnchors || tiles != rowTiles {
-					t.Errorf("row %d dir %v: masks %b %b, squares %b %b",
-						lane, dir, anchors, tiles, rowAnchors, rowTiles)
-				}
-				anchors, tiles = b.ColMasks(lane, dir)
-				if anchors != colAnchors || tiles != colTiles {
-					t.Errorf("column %d dir %v: masks %b %b, squares %b %b",
-						lane, dir, anchors, tiles, colAnchors, colTiles)
-				}
-			}
-		}
-	}
-	check()
-	b.Transpose()
-	check()
-	b.Transpose()
 }

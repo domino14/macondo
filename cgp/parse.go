@@ -128,7 +128,7 @@ func ParseCGP(cfg *config.Config, cgpstr string) (*ParsedCGP, error) {
 	}
 
 	rules, err := game.NewBasicGameRules(cfg, lexiconName, boardLayoutName, letterDistributionName,
-		game.CrossScoreAndSet, variant)
+		variant)
 	if err != nil {
 		return nil, err
 	}

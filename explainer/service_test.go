@@ -15,13 +15,10 @@ import (
 // prompt comes back as the explanation. That covers everything except the
 // call itself, including what gets kept for -show-previous-prompt.
 func TestExplainKeepsTheLastExchange(t *testing.T) {
-	if testing.Short() {
-		t.Skip("runs a simulation")
-	}
 	is := is.New(t)
 	t.Setenv("MACONDO_NO_LLM", "1")
 
-	an, simmer, simStats := simulate(t, examplePosition, 8, 3, 120)
+	an, simmer, simStats := cannedExample(t, "12K QU(ID)", "12K QA(ID)", "O11 PED")
 	svc := NewService(config.DefaultConfig())
 
 	is.Equal(svc.LastExchange(), (*Exchange)(nil)) // nothing to show yet

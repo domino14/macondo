@@ -216,8 +216,8 @@ func PegPlays(lines []string) []PegPlay {
 }
 
 // PegOutcome is an ordering of a pre-endgame's unseen tiles and its
-// result for a play: `info outcome move <m> bag <tiles> <win|draw|loss>
-// count <n>`, the tiles in the order they are drawn.
+// result for a play: `info outcome move <m> bag <tiles> outcome
+// <win|draw|loss> count <n>`, the tiles in the order they are drawn.
 type PegOutcome struct {
 	Bag     string
 	Outcome string
@@ -229,11 +229,11 @@ func PegOutcomes(lines []string) []PegOutcome {
 	var out []PegOutcome
 	for _, l := range lines {
 		f := strings.Fields(l)
-		if len(f) < 9 || f[0] != "info" || f[1] != "outcome" || f[4] != "bag" {
+		if len(f) < 10 || f[0] != "info" || f[1] != "outcome" || f[4] != "bag" || f[6] != "outcome" || f[8] != "count" {
 			continue
 		}
-		n, _ := strconv.Atoi(f[8])
-		out = append(out, PegOutcome{Bag: f[5], Outcome: f[6], Count: n})
+		n, _ := strconv.Atoi(f[9])
+		out = append(out, PegOutcome{Bag: f[5], Outcome: f[7], Count: n})
 	}
 	return out
 }

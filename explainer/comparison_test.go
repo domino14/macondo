@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/domino14/macondo/montecarlo"
+	"github.com/domino14/macondo/simstats"
 	"github.com/matryer/is"
 )
 
@@ -56,11 +56,11 @@ func TestWordFormed(t *testing.T) {
 func TestRenderedPlaysCarryTheirWord(t *testing.T) {
 	is := is.New(t)
 
-	rival := &montecarlo.CandidateStats{Play: "L5 (BEL)FRIED", Score: 29}
-	best := &montecarlo.CandidateStats{Play: "2J TOQUE", Score: 36}
+	rival := &simstats.CandidateStats{Play: "L5 (BEL)FRIED", Score: 29}
+	best := &simstats.CandidateStats{Play: "2J TOQUE", Score: 36}
 	f := &PositionFacts{
 		Best:       best,
-		Candidates: []montecarlo.CandidateStats{*best, *rival},
+		Candidates: []simstats.CandidateStats{*best, *rival},
 		Flags:      Flags{},
 		Comparison: &Comparison{Play: rival.Play, Rival: rival, FromHistory: true},
 	}
@@ -80,9 +80,9 @@ func TestRenderedPlaysCarryTheirWord(t *testing.T) {
 func TestTrimCandidatesKeepsTheComparison(t *testing.T) {
 	is := is.New(t)
 
-	candidates := make([]montecarlo.CandidateStats, 20)
+	candidates := make([]simstats.CandidateStats, 20)
 	for i := range candidates {
-		candidates[i] = montecarlo.CandidateStats{Play: "play" + string(rune('A'+i))}
+		candidates[i] = simstats.CandidateStats{Play: "play" + string(rune('A'+i))}
 	}
 
 	kept, idx := trimCandidates(candidates, 17)
@@ -264,98 +264,4 @@ func TestComparisonWhenTheyFoundTheBestPlay(t *testing.T) {
 	is.True(strings.Contains(p.User, "### Head to head: 12K QU(ID) is the top play"))
 	is.True(strings.Contains(p.User, "the runner-up, 5D (S)CAP(A)"))
 	is.True(strings.Contains(p.User, "is the right one here, and what it beat"))
-}
-
-// End to end on a real simulation: a play that ranks badly still gets the full
-// treatment - it is forced into the sim, kept through the trim, and given its
-// own follow-up and lane analysis.
-func TestComparisonEndToEnd(t *testing.T) {
-	if testing.Short() {
-		t.Skip("runs a simulation")
-	}
-	is := is.New(t)
-	an, simmer, simStats := simulate(t, examplePosition, 14, 3, 120)
-
-	all := simmer.CandidateStats()
-	is.True(len(all) > candidatesShown) // otherwise the trim isn't exercised
-	worst := all[len(all)-1]
-
-	f, err := an.BuildFacts(simmer, simStats, &ComparisonRequest{Move: worst.Move, FromHistory: true}, nil)
-	is.NoErr(err)
-	is.True(f.Comparison != nil)
-
-	c := f.Comparison
-	is.Equal(c.Play, worst.Play)
-	is.True(c.FromHistory)
-	is.True(!c.WasBest)
-	is.Equal(c.Rival.Play, worst.Play)
-
-	// It survived the cut even though it finished last.
-	is.True(slices.ContainsFunc(f.Candidates, func(cs montecarlo.CandidateStats) bool {
-		return cs.Play == worst.Play
-	}))
-
-	// It got the same analysis the best play gets.
-	is.True(c.RivalPlayStats != nil)
-	is.Equal(len(c.RivalFollowups), len(c.RivalPlayStats.OurFollowups))
-
-	// The worst play by win% cannot be ahead of the best one.
-	is.True(c.Deltas.WinPct >= 0)
-
-	// And it is in the board-dynamics set, however low it ranked.
-	lanePlays := []string{}
-	for _, lc := range f.Lanes {
-		lanePlays = append(lanePlays, lc.Play)
-	}
-	is.True(slices.Contains(lanePlays, worst.Play))
-	is.Equal(f.Lanes[0].Play, f.Best.Play) // the best play still leads
-
-	p, err := BuildPrompt(f, false)
-	is.NoErr(err)
-	is.True(strings.Contains(p.User, "### Head to head"))
-	is.True(strings.Contains(p.User, "### What the simulation saw after "+worst.Play))
-}
-
-// Naming the top play gets a comparison against the runner-up instead, so
-// there is still something to explain.
-func TestComparingAgainstTheBestPlayEndToEnd(t *testing.T) {
-	if testing.Short() {
-		t.Skip("runs a simulation")
-	}
-	is := is.New(t)
-	an, simmer, simStats := simulate(t, examplePosition, 8, 3, 120)
-
-	all := simmer.CandidateStats()
-	f, err := an.BuildFacts(simmer, simStats, &ComparisonRequest{Move: all[0].Move}, nil)
-	is.NoErr(err)
-
-	is.True(f.Comparison != nil)
-	is.True(f.Comparison.WasBest)
-	is.Equal(f.Comparison.Play, f.Best.Play)
-	is.Equal(f.Comparison.Rival.Play, f.Candidates[1].Play)
-	is.True(f.Flags["comparison_was_best"])
-}
-
-// A play the simulation never evaluated can't be compared against, and that
-// has to be a skipped comparison rather than a failed explanation.
-func TestUnsimmedComparisonIsSkipped(t *testing.T) {
-	if testing.Short() {
-		t.Skip("runs a simulation")
-	}
-	is := is.New(t)
-	an, simmer, simStats := simulate(t, examplePosition, 8, 3, 120)
-
-	// A legal play on this board that the sim was never given.
-	other, err := an.game.ParseMove(an.game.PlayerOnTurn(), false,
-		strings.Fields(DottedPlay("12K QU(ID)")), false)
-	is.NoErr(err)
-
-	f, err := an.BuildFacts(simmer, simStats, &ComparisonRequest{Move: other}, nil)
-	is.NoErr(err)
-	if f.Comparison != nil {
-		// It was in the sim after all, which is fine - just not what this
-		// test is about.
-		t.Skip("the play happened to be simulated")
-	}
-	is.True(!f.Flags["has_comparison"])
 }

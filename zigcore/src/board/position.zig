@@ -398,8 +398,8 @@ test "last move: read, checked and taken back" {
     try std.testing.expectEqual(0, before.racks[0].num_tiles);
     try std.testing.expectEqual(7, before.racks[1].num_tiles);
     try std.testing.expect(!before.board.hasLetter(7, 6) and before.board.hasLetter(7, 7) and !before.board.hasLetter(7, 10));
-    // Through squares as dots, and no score: worked out.
-    const q = try testdata.position(&store, "15/15/15/15/15/15/15/6SCATTER2/15/15/15/15/15/15/15 AEINRST/ 0/20 0 lex NWL23; lm 8G.S...TER;");
+    // No score: worked out.
+    const q = try testdata.position(&store, "15/15/15/15/15/15/15/6SCATTER2/15/15/15/15/15/15/15 AEINRST/ 0/20 0 lex NWL23; lm 8G.S(CAT)TER;");
     try std.testing.expectEqual(10, q.last_move.?.score);
     // A bingo through nothing.
     const r = try testdata.position(&store, "15/15/15/15/15/15/15/4RETINAS4/15/15/15/15/15/15/15 / 0/64 0 lex NWL23; lm 8E.RETINAS 64;");
@@ -411,6 +411,7 @@ test "last move: read, checked and taken back" {
     for ([_][]const u8{
         "lm 8G.S(CAT)TER 11;", // wrong score
         "lm 8G.SCATTER 10;", // CAT not marked: read as placed, it scores 70
+        "lm 8G.S...TER;", // through squares as dots, not SIU's
         "lm 8H.(CAT)TER;", // not the whole word
         "lm 8G.S(COT)TER;", // wrong through letters
         "lm H8.S(CAT)TER;", // wrong direction

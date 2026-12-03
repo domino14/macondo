@@ -14,7 +14,7 @@ import (
 // The response carries the request's ID, so the sender can drop an answer
 // to a request it no longer cares about.
 func TestHandleEchoesRequestID(t *testing.T) {
-	cfg := config.DefaultConfig()
+	b, cfg := engineBot(t)
 	hist, err := gcgio.ParseGCG(cfg, "../gcgio/testdata/guy_vs_bot_almost_complete.gcg")
 	if err != nil {
 		t.Fatal(err)
@@ -23,7 +23,6 @@ func TestHandleEchoesRequestID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &Bot{config: cfg, goReference: true}
 	resp := b.handle(data)
 	if resp.GetError() != "" {
 		t.Fatal(resp.GetError())

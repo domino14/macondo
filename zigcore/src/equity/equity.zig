@@ -183,7 +183,7 @@ fn rankAll(f: *const testdata.Fixture, fen: ?[]const u8, rack_text: []const u8, 
         const lv = m.leave(&rack);
         r.* = .{ .m = m.*, .eq = ctx.equity(m, &lv), .text = undefined, .text_len = 0 };
         var w: std.Io.Writer = .fixed(&r.text);
-        try m.format(&f.ld, &w);
+        try m.formatOn(&b, &f.ld, &w);
         r.text_len = w.end;
     }
     std.mem.sort(Ranked, out, {}, struct {
@@ -208,9 +208,9 @@ test "endgame timing" {
     defer testing.allocator.free(ranked);
     try testing.expectEqual(22.0, ranked[0].eq);
     // Use your blank.
-    try expectMove(ranked[0], "L1.S..s");
-    try expectMove(ranked[1], "M6.RE.EAmS");
-    try expectMove(ranked[2], "M6.RE.EArS");
+    try expectMove(ranked[0], "L1.S(OH)s");
+    try expectMove(ranked[1], "M6.RE(T)EAmS");
+    try expectMove(ranked[2], "M6.RE(T)EArS");
 }
 
 test "pre-endgame timing" {

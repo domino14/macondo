@@ -5,9 +5,7 @@ import (
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
 
-	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/move"
 )
 
 type BlankLeaves struct{}
@@ -16,8 +14,7 @@ func (b *BlankLeaves) LeaveValue(leave tilemapping.MachineWord) float64 {
 	return float64(0.0)
 }
 
-// ExhaustiveLeaveCalculator should apply an equity calculation for all leaves
-// exhaustively.
+// ExhaustiveLeaveCalculator values every leave from a lexicon's leave file.
 type ExhaustiveLeaveCalculator struct {
 	leaveValues Leaves
 }
@@ -44,20 +41,6 @@ func NewExhaustiveLeaveCalculator(lexiconName string,
 	}
 
 	return calc, nil
-}
-
-func (els ExhaustiveLeaveCalculator) Equity(play *move.Move, board *board.GameBoard,
-	bag *tilemapping.Bag, oppRack *tilemapping.Rack) float64 {
-
-	if bag.TilesRemaining() > 0 {
-		return float64(play.Score()) + els.LeaveValue(play.Leave())
-	}
-	return float64(play.Score())
-}
-
-// Type returns the type of the equity calculator.
-func (els ExhaustiveLeaveCalculator) Type() string {
-	return "ExhaustiveLeaveCalculator"
 }
 
 func (els ExhaustiveLeaveCalculator) LeaveValue(leave tilemapping.MachineWord) float64 {

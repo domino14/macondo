@@ -1,0 +1,447 @@
+# The engine's `mleval` of macondo-tf (sha256 14e9dc41f2f5a245409d8e222569747d5b9db0f7a1dd329b3dfd423aa56cee52)
+# on ONNX Runtime 1.30, one thread: equal bit for bit to Macondo's own (Go) evaluation. Replayed by siuengine.TestMLEvalGolden.
+model macondo-tf 14e9dc41f2f5a245409d8e222569747d5b9db0f7a1dd329b3dfd423aa56cee52
+position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 CFNOPTV/ 0/0 0 lex NWL23; ld english;
+mleval oppbingo 0 8H.COFT ex.O 8G.NO ex.NT ex.OT 8H.FOP 8F.FON ex.CFPT 8H.NO ex.FPV
+= mleval 8H.COFT value bdcc0a8c spread be1f57c5 oppbingoprob 3e40a04a oppscore 42081cab
+= mleval ex.O value be8e97af spread be3b68b0 oppbingoprob 3e0c81cc oppscore 41eb8744
+= mleval 8G.NO value be7f194e spread be39de2b oppbingoprob 3e614246 oppscore 41ec8c98
+= mleval ex.NT value be843a37 spread be2d49bd oppbingoprob 3e153b5e oppscore 41eeebb5
+= mleval ex.OT value be8983ed spread be33ce5c oppbingoprob 3e10e5c4 oppscore 41eaf646
+= mleval 8H.FOP value be162884 spread be34a8ea oppbingoprob 3e42aed0 oppscore 4213254b
+= mleval 8F.FON value be3f514e spread be3b6c50 oppbingoprob 3e59fd90 oppscore 42101f2a
+= mleval ex.CFPT value be42d3f4 spread bdf1f2ec oppbingoprob 3e11ff08 oppscore 41ebdc02
+= mleval 8H.NO value be8954e5 spread be4a0047 oppbingoprob 3e56d480 oppscore 420970bb
+= mleval ex.FPV value bd9e2c0c spread bd32ca02 oppbingoprob 3e082e78 oppscore 41e87999
+position cgp 15/15/15/15/15/15/15/7COFT4/15/15/15/15/15/15/15 AAEHIRS/ 0/18 0 lex NWL23; ld english; lm 8H.COFT 18;
+mleval oppbingo 1 K6.HE(T)AIRAS K8.(T)ASER K8.(T)EA I4.SHER(O) 7I.SEI H8.(C)HARE J5.HAA(F) J8.(F)RAE H7.A(C)HE 7K.ERA
+= mleval K6.HE(T)AIRAS value 3e6db27a spread be14df21 oppbingoprob 3e85e9c8 oppscore 423127f4
+= mleval K8.(T)ASER value be8198d5 spread bdf7c470 oppbingoprob 3e784a18 oppscore 42144bd1
+= mleval K8.(T)EA value be3fc89a spread bd13e0d1 oppbingoprob 3e5502ae oppscore 422a6368
+= mleval I4.SHER(O) value beb1b24b spread be3ae284 oppbingoprob 3e695008 oppscore 422ca465
+= mleval 7I.SEI value be44e05c spread bdc8cb70 oppbingoprob 3dbd3508 oppscore 41e4848f
+= mleval H8.(C)HARE value be373966 spread bd9cd119 oppbingoprob 3e83ec46 oppscore 42251352
+= mleval J5.HAA(F) value bdcd2df4 spread bcee7340 oppbingoprob 3e26f86c oppscore 421ff832
+= mleval J8.(F)RAE value be378a64 spread bd80ebed oppbingoprob 3e4725c6 oppscore 421b674a
+= mleval H7.A(C)HE value be24355e spread bd55b3a4 oppbingoprob 3e780d48 oppscore 422474ae
+= mleval 7K.ERA value be436526 spread bd618763 oppbingoprob 3e69785e oppscore 4218419c
+position cgp 15/15/15/15/15/15/15/7COFT4/15/15/15/15/15/15/15 BGLNPUV/ 18/0 1 lex NWL23; ld english; lm ex.4 0;
+mleval oppbingo 1 J8.(F)UB ex.BU I7.L(O) ex.GLV ex.L J8.(F)LUNG ex.P ex.L ex.BGLNPUV K8.(T)UB
+= mleval J8.(F)UB value be058c10 spread be7ea569 oppbingoprob 3e91adf5 oppscore 421f27a4
+= mleval ex.BU value be82129c spread be8490ed oppbingoprob 3ea2b5ba oppscore 422ae775
+= mleval I7.L(O) value be6465c8 spread be816f82 oppbingoprob 3e81a686 oppscore 421734b4
+= mleval ex.GLV value be463f2c spread be6367e5 oppbingoprob 3ea7ed2b oppscore 422afdc2
+= mleval ex.L value be8e1ab9 spread be8a7c3e oppbingoprob 3ea4a3fc oppscore 422a5f27
+= mleval J8.(F)LUNG value be041234 spread be70d03a oppbingoprob 3e9f714a oppscore 422bc168
+= mleval ex.P value be861e02 spread be865f30 oppbingoprob 3ea4778a oppscore 422a0f46
+= mleval ex.L value be8e1ab9 spread be8a7c3e oppbingoprob 3ea4a3fc oppscore 422a5f27
+= mleval ex.BGLNPUV value bdd1eea0 spread be229d1f oppbingoprob 3e9c249a oppscore 42251656
+= mleval K8.(T)UB value be81ffd4 spread be931e06 oppbingoprob 3ea86f1a oppscore 424de45c
+position cgp 15/15/15/15/15/15/15/7COFT4/15/15/15/15/15/15/15 EENQRST/ 0/18 2 lex NWL23; ld english; lm ex.3 0;
+mleval oppbingo 2 K5.TEN(T)ERS J8.(F)EET J8.(F)ES 7I.TEEN K7.S(T)ERE K5.TES(T) K5.TES(T) 9K.ERE I7.R(O)TE K3.RESEN(T)
+= mleval K5.TEN(T)ERS value be9d1687 spread be79b31b oppbingoprob 3efe72bd oppscore 42527101
+= mleval J8.(F)EET value bed2b2d6 spread be67d222 oppbingoprob 3ed3a609 oppscore 4240625c
+= mleval J8.(F)ES value bee39b50 spread be74ed91 oppbingoprob 3ed7870f oppscore 423be333
+= mleval 7I.TEEN value be94c14d spread be334f4c oppbingoprob 3e96c214 oppscore 4227e47e
+= mleval K7.S(T)ERE value beec9261 spread be82ba33 oppbingoprob 3ef0f56c oppscore 4248b814
+= mleval K5.TES(T) value beeeeb4f spread be80eff2 oppbingoprob 3ed40321 oppscore 42416c28
+= mleval K5.TES(T) value beeeeb4f spread be80eff2 oppbingoprob 3ed40321 oppscore 42416c28
+= mleval 9K.ERE value bee8ec1b spread be70d75c oppbingoprob 3ef7ed79 oppscore 424f1dba
+= mleval I7.R(O)TE value bee7e43c spread be6e20a6 oppbingoprob 3edbc61c oppscore 4258b498
+= mleval K3.RESEN(T) value beec1291 spread be86cce1 oppbingoprob 3efcf28c oppscore 425ebd0f
+position cgp 15/15/15/15/10T4/10E4/10N4/7COFT4/10E4/10R4/10S4/15/15/15/15 BGILPVY/ 18/28 0 lex NWL23; ld english; lm K5.TEN(T)ERS 28;
+mleval oppbingo 2 10J.P(R)IVY ex.BILP 6G.BILG(E) I7.B(O)G ex.BGIPY ex.GV ex.BIPV 11G.BLIP(S) 7I.BI(N) ex.P
+= mleval 10J.P(R)IVY value bddaa5a0 spread be20555b oppbingoprob 3e3ccd8a oppscore 4216e072
+= mleval ex.BILP value beb51251 spread be2ec8d5 oppbingoprob 3e5ec998 oppscore 421a5717
+= mleval 6G.BILG(E) value be52844c spread be0a2bd6 oppbingoprob 3e272f90 oppscore 420650ad
+= mleval I7.B(O)G value be697994 spread be14b3dc oppbingoprob 3e1f3c0c oppscore 420abecc
+= mleval ex.BGIPY value bea02014 spread be16dc27 oppbingoprob 3e5ae114 oppscore 4218fecd
+= mleval ex.GV value be9f532c spread be1571f6 oppbingoprob 3e5b0406 oppscore 4218bb04
+= mleval ex.BIPV value be942914 spread be074338 oppbingoprob 3e545222 oppscore 4218639a
+= mleval 11G.BLIP(S) value be83b554 spread be1e6d29 oppbingoprob 3e224cd4 oppscore 4214f52e
+= mleval 7I.BI(N) value be664094 spread be44586f oppbingoprob 3e32235a oppscore 4212c619
+= mleval ex.P value bec376c0 spread be435d6b oppbingoprob 3e5f3696 oppscore 4219e4cf
+position cgp 15/15/15/15/10T4/10E4/10N4/7COFT4/10E4/10R4/10S4/15/15/15/15 AAADNOQ/ 28/18 1 lex NWL23; ld english; lm ex.4 0;
+mleval oppbingo 3 7I.DO(N)NA J3.ODA 6I.DO(E) 10J.A(R) 11H.DAN(S) 11K.(S)AND ex.AAAO L4.NA ex.ADNOQ ex.DNO
+= mleval 7I.DO(N)NA value bdf56cd0 spread be6e78e6 oppbingoprob 3ecb4e5a oppscore 423c7680
+= mleval J3.ODA value be8aae55 spread be80e66d oppbingoprob 3ed44672 oppscore 424a951b
+= mleval 6I.DO(E) value be7dfe42 spread be773f34 oppbingoprob 3e9eb04e oppscore 421ecab3
+= mleval 10J.A(R) value bea46a23 spread be8ccdd0 oppbingoprob 3ec931b9 oppscore 423e8cae
+= mleval 11H.DAN(S) value be9adb7e spread be88f828 oppbingoprob 3ebb8d59 oppscore 423dc995
+= mleval 11K.(S)AND value bebb0261 spread be9beb25 oppbingoprob 3edebf2f oppscore 425c5db8
+= mleval ex.AAAO value bea7e12d spread be82bdfd oppbingoprob 3edaed54 oppscore 424261ff
+= mleval L4.NA value bea4ffa7 spread be9105e2 oppbingoprob 3ed820c8 oppscore 42483d00
+= mleval ex.ADNOQ value be8d9b0f spread be690e41 oppbingoprob 3ecdffff oppscore 423e46c5
+= mleval ex.DNO value bec2b8fd spread be9149fd oppbingoprob 3ecda6d5 oppscore 423e26f8
+position cgp 15/15/15/15/10T4/10E4/8DONNA2/7COFT4/10E4/10R4/10S4/15/15/15/15 DEGILOV/ 18/47 0 lex NWL23; ld english; lm 7I.DO(N)NA 19;
+mleval oppbingo 3 10H.OVE(R)GILD J2.LIVE H8.(C)OL 5J.I(T) 11K.(S)EGO M4.VEL(A) 10I.GO(R)E 10H.DOE(R) 10H.VIE(R) L3.VOE
+= mleval 10H.OVE(R)GILD value 3d94bd60 spread be2cc9d9 oppbingoprob 3e7471da oppscore 42405ee1
+= mleval J2.LIVE value becf5238 spread be2afeaf oppbingoprob 3e9840e2 oppscore 423efe3e
+= mleval H8.(C)OL value bedcdab5 spread be189f5a oppbingoprob 3e8610a2 oppscore 4222ec91
+= mleval 5J.I(T) value bee7cd70 spread be1c7a08 oppbingoprob 3e82a185 oppscore 421be7f3
+= mleval 11K.(S)EGO value bef21688 spread be36aca8 oppbingoprob 3e54b5c4 oppscore 422df826
+= mleval M4.VEL(A) value bec8ab0f spread be089470 oppbingoprob 3e54194a oppscore 42020795
+= mleval 10I.GO(R)E value bedc228d spread be1c0626 oppbingoprob 3e3d5ac2 oppscore 420aaf46
+= mleval 10H.DOE(R) value beeb0b18 spread be3495ce oppbingoprob 3e656170 oppscore 42205077
+= mleval 10H.VIE(R) value bed81ac1 spread be251e55 oppbingoprob 3e4276f8 oppscore 42185a98
+= mleval L3.VOE value beae85c2 spread be1024da oppbingoprob 3e784440 oppscore 42197f30
+position cgp 9V5/9O5/9G5/9I5/9ET4/10E4/8DONNA2/7COFT4/10E4/10R4/10S4/15/15/15/15 AABIMQX/ 47/31 0 lex NWL23; ld english; lm J1.VOGIE 13;
+mleval oppbingo 4 8M.MIX ex.BIMQ 6M.AM L2.AMIA 6M.MA 10I.BA(R) ex.AAQX ex.AAMQ 3I.A(G) J11.AMI
+= mleval 8M.MIX value 3e14e97c spread be66a344 oppbingoprob 3e85ba97 oppscore 42341097
+= mleval ex.BIMQ value bddfa1ec spread be1e61f9 oppbingoprob 3e8da3e7 oppscore 4238e56b
+= mleval 6M.AM value bdbd225c spread be520df4 oppbingoprob 3e8e77f9 oppscore 424c30a3
+= mleval L2.AMIA value bd9cdea4 spread be59bb2a oppbingoprob 3e833fda oppscore 4231e1b2
+= mleval 6M.MA value be106bb4 spread be665b92 oppbingoprob 3e939ce7 oppscore 425baa1c
+= mleval 10I.BA(R) value bd929c28 spread be2c1862 oppbingoprob 3e839e07 oppscore 4239cd93
+= mleval ex.AAQX value be14aaea spread be366c46 oppbingoprob 3e9084f8 oppscore 423c2f49
+= mleval ex.AAMQ value be072c7a spread be2a12d5 oppbingoprob 3e90fc18 oppscore 423c221c
+= mleval 3I.A(G) value be16db82 spread be4de55a oppbingoprob 3e8acaee oppscore 424775ac
+= mleval J11.AMI value bdc5d3d8 spread be3a91b6 oppbingoprob 3e972b86 oppscore 4248539c
+position cgp 9V5/9O5/9G5/9I5/9ET4/10E4/8DONNA2/7COFT4/10E4/10R4/10S4/15/15/15/15 DEELNOS/ 31/47 1 lex NWL23; ld english; lm ex.3 0;
+mleval oppbingo 4 2H.LO(O)SENED 10F.LENDE(R)S 11G.SOLE(S) ex.ENO L11.ODES 2I.S(O)N ex.DLOS M5.LE(A)NED 2J.(O)S ex.ELN
+= mleval 2H.LO(O)SENED value 3d8bff08 spread be835019 oppbingoprob 3eef5cc1 oppscore 427a0990
+= mleval 10F.LENDE(R)S value bef87c8d spread be8e5c28 oppbingoprob 3f014244 oppscore 42727157
+= mleval 11G.SOLE(S) value beecc0de spread be6de6c0 oppbingoprob 3f01bc2e oppscore 427ca05b
+= mleval ex.ENO value bed0a94d spread be2e4b11 oppbingoprob 3f0fa153 oppscore 427b7b66
+= mleval L11.ODES value bee75f57 spread be8689b6 oppbingoprob 3f10ebaa oppscore 42854d38
+= mleval 2I.S(O)N value bef9b69b spread be7aabb7 oppbingoprob 3f008a14 oppscore 4272bced
+= mleval ex.DLOS value bf07376d spread be8407ef oppbingoprob 3f0d20bf oppscore 4277fa20
+= mleval M5.LE(A)NED value bed3cf81 spread be60e07f oppbingoprob 3eed8214 oppscore 42722cf7
+= mleval 2J.(O)S value bef040ca spread be6b5f36 oppbingoprob 3f024884 oppscore 4271be4f
+= mleval ex.ELN value bed628c1 spread be37e503 oppbingoprob 3f0f8bc9 oppscore 427a15b1
+position cgp 9V5/7LOOSENED/9G5/9I5/9ET4/10E4/8DONNA2/7COFT4/10E4/10R4/10S4/15/15/15/15 AABIUXY/ 47/99 0 lex NWL23; ld english; lm 2H.LO(O)SENED 68;
+mleval oppbingo 0 H1.A(L)IYA M1.U(N)AI M1.I(N) 6M.BA 8M.BA ex.BIUXY H2.(L)UX 3M.AX 11H.ABY(S) M2.(N)UB
+= mleval H1.A(L)IYA value bedb57b1 spread be321a69 oppbingoprob 3e400348 oppscore 42396131
+= mleval M1.U(N)AI value bf14209a spread be0ba49e oppbingoprob 3e3ba960 oppscore 423a907d
+= mleval M1.I(N) value bf2bbec9 spread be4043ce oppbingoprob 3e3cc304 oppscore 424199c9
+= mleval 6M.BA value bf1fdc0a spread be3d5d1c oppbingoprob 3e3fcea2 oppscore 424b4dcb
+= mleval 8M.BA value bf305aee spread be7026ff oppbingoprob 3e3c1066 oppscore 42736f76
+= mleval ex.BIUXY value bf2a32a7 spread be299cc7 oppbingoprob 3e2c2202 oppscore 42459c74
+= mleval H2.(L)UX value bf169086 spread be537ec1 oppbingoprob 3e2f0e46 oppscore 4242abdf
+= mleval 3M.AX value bf0758d3 spread be64afb1 oppbingoprob 3e37b592 oppscore 42421782
+= mleval 11H.ABY(S) value bf1ea17e spread be330e1b oppbingoprob 3e252ccc oppscore 42482614
+= mleval M2.(N)UB value bf11a21e spread be10530e oppbingoprob 3e3d5fe2 oppscore 423100e8
+position cgp 7A1V5/7LOOSENED/7I1G5/7Y1I5/7A1ET4/10E4/8DONNA2/7COFT4/10E4/10R4/10S4/15/15/15/15 EJLNOTW/ 99/83 0 lex NWL23; ld english; lm H1.A(L)IYA 36;
+mleval oppbingo 5 L1.J(E)TE M1.E(N) 3M.EN H8.(C)ON ex.ELNW H8.(C)OT 1M.OWE G3.TON M6.L(A)W L11.OWT
+= mleval L1.J(E)TE value 3e3d9ad0 spread be496ae5 oppbingoprob 3e6d562a oppscore 42358508
+= mleval M1.E(N) value be5ee332 spread be6da7a3 oppbingoprob 3e63a3da oppscore 423d1fc5
+= mleval 3M.EN value bdcf00a8 spread be529bda oppbingoprob 3e640240 oppscore 4231a980
+= mleval H8.(C)ON value be1faf02 spread be593389 oppbingoprob 3e64fd90 oppscore 4242ccce
+= mleval ex.ELNW value be41475c spread be4fa088 oppbingoprob 3e6c84e8 oppscore 4241beb7
+= mleval H8.(C)OT value be13e442 spread be51e612 oppbingoprob 3e562dfa oppscore 42418688
+= mleval 1M.OWE value 3e17e18c spread be4ba9ba oppbingoprob 3e6f13ca oppscore 421ef5fb
+= mleval G3.TON value bd749620 spread be52a862 oppbingoprob 3e68e9e6 oppscore 4241ea94
+= mleval M6.L(A)W value bdc45024 spread be3a7a47 oppbingoprob 3e5f9444 oppscore 42436fad
+= mleval L11.OWT value bd750488 spread be53c5eb oppbingoprob 3e516a0e oppscore 424504a7
+position cgp 7A1V5/7LOOSENED/7I1G5/7Y1I5/7A1ET4/10E4/8DONNA2/7COFT4/10E4/10R4/10S4/15/15/15/15 ?BHRUUX/ 83/99 1 lex NWL23; ld english; lm ex.2 0;
+mleval oppbingo 1 1L.BURa 11G.BUrR(S) 4F.tH(Y) H8.(C)HURr L11.Hi 3F.dU(I) 6M.mU 1L.Ha 3G.o(I) L2.(E)m
+= mleval 1L.BURa value be86cf25 spread be95beee oppbingoprob 3f3828da oppscore 427a8f5e
+= mleval 11G.BUrR(S) value bf15bc4c spread be96001a oppbingoprob 3f2820d5 oppscore 4283307d
+= mleval 4F.tH(Y) value bf2e811e spread bebb5d97 oppbingoprob 3f35d4eb oppscore 42866a99
+= mleval H8.(C)HURr value bf1e4a30 spread bea879bb oppbingoprob 3f37f91e oppscore 428c6be5
+= mleval L11.Hi value bf274508 spread bec0250e oppbingoprob 3f30a957 oppscore 428b0965
+= mleval 3F.dU(I) value bf287b7c spread bea724c6 oppbingoprob 3f37bfdc oppscore 42865c53
+= mleval 6M.mU value bf2a256f spread beac5426 oppbingoprob 3f33abea oppscore 428bda90
+= mleval 1L.Ha value bf1afc37 spread bebb6031 oppbingoprob 3f3444f4 oppscore 4283ba59
+= mleval 3G.o(I) value bf391378 spread beba03a0 oppbingoprob 3f33748f oppscore 4284acd4
+= mleval L2.(E)m value bf37523f spread beb7f182 oppbingoprob 3f32eec0 oppscore 4282aac8
+position cgp 7A1V5/7LOOSENED/7I1G5/7Y1I5/6BA1ET4/6u3E4/6R1DONNA2/7COFT4/10E4/10R4/10S4/15/15/15/15 EJLMOWZ/ 99/92 0 lex NWL23; ld english; lm G5.BuR 9;
+mleval oppbingo 6 L1.J(E)EZ H8.(C)OWL M6.W(A)ME 3F.MO(I) 11K.(S)EL ex.EJLMWZ F7.OLE F7.ELM J11.EW ex.JOWZ
+= mleval L1.J(E)EZ value 3e5f4128 spread be807677 oppbingoprob 3ef3ded1 oppscore 425569e7
+= mleval H8.(C)OWL value be5ac0d2 spread be5b1968 oppbingoprob 3ee64f3a oppscore 425de732
+= mleval M6.W(A)ME value be890bb9 spread be7dc137 oppbingoprob 3edbeb0b oppscore 4259db7b
+= mleval 3F.MO(I) value be92d6dd spread be6ce951 oppbingoprob 3ee8bca4 oppscore 4257905b
+= mleval 11K.(S)EL value be83e2a8 spread be5056a9 oppbingoprob 3eb0b5cd oppscore 424c8b98
+= mleval ex.EJLMWZ value beb7403e spread be796c0f oppbingoprob 3ef6c9b7 oppscore 425dc916
+= mleval F7.OLE value becac7ea spread be91d20f oppbingoprob 3ef6e4d0 oppscore 426457d9
+= mleval F7.ELM value be967106 spread be76c677 oppbingoprob 3ef3169d oppscore 425fafb1
+= mleval J11.EW value bea99e93 spread be852791 oppbingoprob 3eecff57 oppscore 425faad4
+= mleval ex.JOWZ value be943b50 spread be52c2e8 oppbingoprob 3ef5f8d4 oppscore 425dd741
+position cgp 7A1V5/7LOOSENED/7I1G5/7Y1I5/6BA1ET4/6u3E4/6R1DONNA2/7COFT1LOW/10E4/10R4/10S4/15/15/15/15 AHRTUUX/ 92/119 0 lex NWL23; ld english; lm 8M.LOW 20;
+mleval oppbingo 2 F4.RAX 10I.TH(R)U 11H.RAT(S) ex.HRTUUX N2.(E)XTRA L4.AH N1.T(E)A N2.(E)T ex.HTUX ex.AHRT
+= mleval F4.RAX value be3960d8 spread be88054c oppbingoprob 3e8729fe oppscore 42371e7d
+= mleval 10I.TH(R)U value bea312da spread bde222f5 oppbingoprob 3e4e3326 oppscore 4228a4e5
+= mleval 11H.RAT(S) value bf15431b spread be5c213f oppbingoprob 3e78b170 oppscore 423480a6
+= mleval ex.HRTUUX value bf0c0f94 spread be29bd5c oppbingoprob 3e8ac63f oppscore 423addf6
+= mleval N2.(E)XTRA value bf16ba4c spread be8b9b57 oppbingoprob 3e8e517c oppscore 422ba807
+= mleval L4.AH value befc7cdc spread be6be3b2 oppbingoprob 3e8904c2 oppscore 42329227
+= mleval N1.T(E)A value bf19af75 spread be6b76d8 oppbingoprob 3e91a578 oppscore 4234fdd6
+= mleval N2.(E)T value bf1bb006 spread be6c98f1 oppbingoprob 3e8f3a62 oppscore 424105f2
+= mleval ex.HTUX value bf1574c2 spread be47f5cd oppbingoprob 3e8c6c28 oppscore 423c63e7
+= mleval ex.AHRT value bf1dc8e6 spread be63b670 oppbingoprob 3e92bbb2 oppscore 423a4fc8
+position cgp 7A1V5/7LOOSENED/7I1G5/5R1Y1I5/5ABA1ET4/5Xu3E4/6R1DONNA2/7COFT1LOW/10E4/10R4/10S4/15/15/15/15 ?EIJMPZ/ 119/147 0 lex NWL23; ld english; lm F4.RAX 55;
+mleval oppbingo 7 L1.J(E)EZ 11G.sIZE(S) 11H.vIM(S) 10J.c(R)IPE L1.P(E)Ep O1.o(D) O8.(W)eE O2.(D)IvE ex.?M E3.Pa
+= mleval L1.J(E)EZ value 3f034c37 spread 3dc6914c oppbingoprob 3e04b594 oppscore 42114e62
+= mleval 11G.sIZE(S) value bef8b33b spread be15606f oppbingoprob 3d9ad008 oppscore 422056dd
+= mleval 11H.vIM(S) value bef5ac60 spread bdcc0edb oppbingoprob 3d0f5138 oppscore 42174da2
+= mleval 10J.c(R)IPE value befc2599 spread be051f0e oppbingoprob 3d3091f8 oppscore 4217a97a
+= mleval L1.P(E)Ep value becda758 spread be01e26e oppbingoprob 3e03fce4 oppscore 4206f042
+= mleval O1.o(D) value bec7191e spread bd6e082d oppbingoprob 3e10d4dc oppscore 41faa51c
+= mleval O8.(W)eE value bf08478e spread be0ddb9a oppbingoprob 3df0f5a0 oppscore 422c09d1
+= mleval O2.(D)IvE value bef4b8f9 spread bdbae97a oppbingoprob 3e09043c oppscore 41f48497
+= mleval ex.?M value bf1047c8 spread be099fbf oppbingoprob 3e0850cc oppscore 42292602
+= mleval E3.Pa value bf03b184 spread bdfe059c oppbingoprob 3e292a3c oppscore 42334b3f
+position cgp 7A1V1J3/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/5Xu3E4/6R1DONNA2/7COFT1LOW/10E4/10R4/10S4/15/15/15/15 BCHTTUU/ 147/175 0 lex NWL23; ld english; lm L1.J(E)EZ 56;
+mleval oppbingo 3 L11.HUB ex.CTU H8.(C)UT H8.(C)UT ex.CUU ex.BTT ex.BHT M7.(AL)B ex.BCHTU 10J.T(R)UTH
+= mleval L11.HUB value beed53b8 spread be66ea50 oppbingoprob 3e1561c6 oppscore 4228804a
+= mleval ex.CTU value bf121ea9 spread be34dec3 oppbingoprob 3e3d4f60 oppscore 42221f1a
+= mleval H8.(C)UT value bf0e604f spread be432a26 oppbingoprob 3e2c0ec8 oppscore 422281ea
+= mleval H8.(C)UT value bf0e604f spread be432a26 oppbingoprob 3e2c0ec8 oppscore 422281ea
+= mleval ex.CUU value bf1dced4 spread be5d2a59 oppbingoprob 3e40836a oppscore 4223fba5
+= mleval ex.BTT value bf274804 spread be7cbbca oppbingoprob 3e3609be oppscore 4222abf7
+= mleval ex.BHT value bf27c26e spread be81fe35 oppbingoprob 3e368b60 oppscore 4225b0f2
+= mleval M7.(AL)B value bf1e8e04 spread be894f48 oppbingoprob 3e224608 oppscore 42221c09
+= mleval ex.BCHTU value bf0d6114 spread be270b29 oppbingoprob 3e3ec89e oppscore 4222b1ac
+= mleval 10J.T(R)UTH value bedf28ae spread be3e2545 oppbingoprob 3dc99030 oppscore 4219209c
+position cgp 7A1V1J1T1/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/5Xu3E4/6R1DONNA2/7COFT1LOW/10E4/10R4/10S4/15/15/15/15 ?AEIMNP/ 175/149 0 lex NWL23; ld english; lm N1.T(E) 2;
+mleval oppbingo 8 H8.(C)AMPhINE E3.NAb 1N.(T)o 10J.P(R)IoN O6.NE(W)b 10J.c(R)IME 1B.aNAEMI(A) 11K.(S)AINt ex.?ENP 10H.APE(R)y
+= mleval H8.(C)AMPhINE value 3f3ee28a spread beb59ffe oppbingoprob 3f58b3ba oppscore 428e8e8c
+= mleval E3.NAb value 3b8f2d40 spread be8a6402 oppbingoprob 3f376810 oppscore 4278dc39
+= mleval 1N.(T)o value bd0a5728 spread be713991 oppbingoprob 3f35802d oppscore 426836f5
+= mleval 10J.P(R)IoN value 3df207c8 spread be4bb4ce oppbingoprob 3ec42192 oppscore 42386fc7
+= mleval O6.NE(W)b value be105a60 spread be8b4266 oppbingoprob 3f2cb90d oppscore 42642607
+= mleval 10J.c(R)IME value 3d2bb9b8 spread be40c903 oppbingoprob 3e5d5aae oppscore 4219bdc7
+= mleval 1B.aNAEMI(A) value be4110ea spread be9e13a3 oppbingoprob 3f407a20 oppscore 428211f3
+= mleval 11K.(S)AINt value bcfcdcf0 spread be4e8c70 oppbingoprob 3eb5995f oppscore 422d611e
+= mleval ex.?ENP value be78d5de spread be90ec43 oppbingoprob 3f3b276e oppscore 4276307b
+= mleval 10H.APE(R)y value be10f22a spread be90add1 oppbingoprob 3f380e8d oppscore 427d78c3
+position cgp 7A1V1J1T1/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/5Xu3E4/6R1DONNA2/7COFT1LOW/10E4/6MInER4/10S4/15/15/15/15 BCHRTUU/ 149/183 0 lex NWL23; ld english; lm 10G.MInE(R) 8;
+mleval oppbingo 4 9C.BUTCH ex.T 4D.BU(R) 11K.(S)H ex.CRTUU ex.RUU ex.CHRTU 5E.B(ABA) 1G.B(A) ex.CU
+= mleval 9C.BUTCH value bef5ec21 spread be56a4b3 oppbingoprob 3e3d8ce2 oppscore 4224760a
+= mleval ex.T value bf4891b0 spread be760e15 oppbingoprob 3e2e9208 oppscore 42141c05
+= mleval 4D.BU(R) value bf1692e9 spread be25c986 oppbingoprob 3e575ba2 oppscore 4219ac58
+= mleval 11K.(S)H value bf3ec36e spread be7daa9c oppbingoprob 3e292574 oppscore 4219cf37
+= mleval ex.CRTUU value bf380a78 spread be39949f oppbingoprob 3e4e7da2 oppscore 421860c3
+= mleval ex.RUU value bf33ed23 spread be354013 oppbingoprob 3e49d036 oppscore 421856e6
+= mleval ex.CHRTU value bf3def08 spread be4ea42d oppbingoprob 3e460d30 oppscore 4218fd6d
+= mleval 5E.B(ABA) value bf22b6cc spread be6d4663 oppbingoprob 3e2967be oppscore 4213610d
+= mleval 1G.B(A) value bf3cdf8a spread be6ff085 oppbingoprob 3e297156 oppscore 4213bd4d
+= mleval ex.CU value bf3760de spread be43c375 oppbingoprob 3e3a8ac4 oppscore 4215e3e5
+position cgp 7A1V1J1T1/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/5Xu3E4/6R1DONNA2/7COFT1LOW/2BUTCH3E4/6MInER4/10S4/15/15/15/15 AGINPRR/ 183/179 0 lex NWL23; ld english; lm 9C.BUTCH 30;
+mleval oppbingo 9 8A.PIAN I6.A(DO)R(n) 8B.PAN N8.(O)NAGRI 11K.(S)IP 11K.(S)PIN ex.AI N1.(TE)G O2.(D)RIP ex.IP
+= mleval 8A.PIAN value 3d9e2aec spread be28093c oppbingoprob 3d895258 oppscore 42047e3a
+= mleval I6.A(DO)R(n) value bda69160 spread bdc8f51b oppbingoprob 3d904344 oppscore 420bbba0
+= mleval 8B.PAN value be87f71b spread be665350 oppbingoprob 3dafe86c oppscore 42316a47
+= mleval N8.(O)NAGRI value bdb3aae8 spread bded26e9 oppbingoprob 3d89eaf0 oppscore 420fbd48
+= mleval 11K.(S)IP value be5dbe7c spread be1e4625 oppbingoprob 3d9253c0 oppscore 4216077e
+= mleval 11K.(S)PIN value be782418 spread be2ef852 oppbingoprob 3d82892c oppscore 42175979
+= mleval ex.AI value bebdcacd spread be468c06 oppbingoprob 3d8b368c oppscore 420c21ec
+= mleval N1.(TE)G value be7cee7a spread be26d91f oppbingoprob 3d9485ec oppscore 420f2b69
+= mleval O2.(D)RIP value 3cbe62e0 spread bd7dea72 oppbingoprob 3d87e6ac oppscore 41fa11a8
+= mleval ex.IP value be83a549 spread be131769 oppbingoprob 3d8fc0f4 oppscore 420fa6bf
+position cgp 7A1V1J1T1/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/5Xu3E4/6R1DONNA2/PIAN3COFT1LOW/2BUTCH3E4/6MInER4/10S4/15/15/15/15 AAEIRUU/ 179/211 0 lex NWL23; ld english; lm 8A.PIAN 28;
+mleval oppbingo 5 1L.(J)U(T)E ex.EIRU O2.(D)URE B4.URAE(I) ex.AEIR O7.A(W)E A8.(P)IE ex.EI O2.(D)IE M7.(AL)E
+= mleval 1L.(J)U(T)E value be8b9beb spread be445540 oppbingoprob 3db941a8 oppscore 41e5bc6c
+= mleval ex.EIRU value bf345cda spread be245e7f oppbingoprob 3da906e0 oppscore 42060e13
+= mleval O2.(D)URE value bf3626c1 spread be52ce11 oppbingoprob 3da56b5c oppscore 41e83b4a
+= mleval B4.URAE(I) value bf29ef38 spread be3b9393 oppbingoprob 3d942054 oppscore 4211e2eb
+= mleval ex.AEIR value bf43e27c spread be5a3a6b oppbingoprob 3da9d930 oppscore 42085ad5
+= mleval O7.A(W)E value bf3b87e6 spread be704ab4 oppbingoprob 3d8b5a58 oppscore 420462fe
+= mleval A8.(P)IE value bf4747d0 spread be776075 oppbingoprob 3d594660 oppscore 421737bd
+= mleval ex.EI value bf451903 spread be6b3076 oppbingoprob 3da1781c oppscore 420841af
+= mleval O2.(D)IE value bf41896a spread be719d2a oppbingoprob 3da59ad0 oppscore 41eb8535
+= mleval M7.(AL)E value bf42a5d6 spread be7f4b74 oppbingoprob 3d977614 oppscore 42077451
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/5Xu3E4/6R1DONNA2/PIAN3COFT1LOW/2BUTCH3E4/6MInER4/10S4/15/15/15/15 GINORRW/ 211/223 0 lex NWL23; ld english; lm 1L.(J)U(T)E 44;
+mleval oppbingo 10 L11.OWING A8.(P)ORIN 11K.(S)IN ex.I O5.GRO(W) ex.IORW ex.NRW N1.(TE)N O6.RO(W)ING H10.(I)N
+= mleval L11.OWING value be630c10 spread be31ffe2 oppbingoprob 3e19747a oppscore 421ef811
+= mleval A8.(P)ORIN value bedab996 spread be17882d oppbingoprob 3d8f32c0 oppscore 41e4527b
+= mleval 11K.(S)IN value bf066f8e spread be3da66f oppbingoprob 3d97c53c oppscore 41fe11e9
+= mleval ex.I value befe3abc spread be20ec21 oppbingoprob 3d9be2c0 oppscore 41e9d529
+= mleval O5.GRO(W) value beb64c63 spread bdfa4f85 oppbingoprob 3d8d9200 oppscore 41e155b6
+= mleval ex.IORW value beb0003d spread bd9b7972 oppbingoprob 3d94f6e8 oppscore 41e1c83c
+= mleval ex.NRW value bee6e2f1 spread be028efd oppbingoprob 3d9e9688 oppscore 41e488d6
+= mleval N1.(TE)N value bf07a172 spread be41d786 oppbingoprob 3da07b1c oppscore 41e7a377
+= mleval O6.RO(W)ING value beaa3478 spread bdf7dbad oppbingoprob 3d88196c oppscore 41e5cd43
+= mleval H10.(I)N value bf0ecdca spread be549629 oppbingoprob 3df2efbc oppscore 4201a98c
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/5Xu3E4/6R1DONNA2/PIAN3COFT1LOW/2BUTCH3E4/6MInER4/10SO3/11W3/11I3/11N3/11G3 AAIIPRU/ 223/235 0 lex NWL23; ld english; lm L11.OWING 24;
+mleval oppbingo 6 15H.PIRA(G)UA ex.AIU I10.(n)IPA 15L.(G)RIP 1F.PI(A) K14.AA 14K.I(N)IA 14K.U(N)AI 14L.(N)IP ex.IP
+= mleval 15H.PIRA(G)UA value be30c82a spread be3b0b42 oppbingoprob 3dc547d4 oppscore 424cf7a3
+= mleval ex.AIU value bee2d955 spread be000786 oppbingoprob 3e263342 oppscore 421fee92
+= mleval I10.(n)IPA value bef22ff4 spread be33c661 oppbingoprob 3e14c06c oppscore 421af8c6
+= mleval 15L.(G)RIP value bedb7510 spread be72c0f6 oppbingoprob 3dfb6db0 oppscore 420c2510
+= mleval 1F.PI(A) value bf1453aa spread be6f7ea6 oppbingoprob 3e21584c oppscore 421ea83b
+= mleval K14.AA value bf1d65bb spread be83949e oppbingoprob 3dc4c5ac oppscore 421819db
+= mleval 14K.I(N)IA value bee138fd spread be220da6 oppbingoprob 3dbab334 oppscore 420594b4
+= mleval 14K.U(N)AI value beae3b96 spread bdee5a53 oppbingoprob 3db11bec oppscore 4206bf27
+= mleval 14L.(N)IP value bef7ae0d spread be4c2fa3 oppbingoprob 3da6faa8 oppscore 420ecc3f
+= mleval ex.IP value bf1df630 spread be6e5328 oppbingoprob 3e1e9df4 oppscore 421da76c
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/5Xu3E4/6R1DONNA2/PIAN3COFT1LOW/2BUTCH3E4/6MInER4/10SO3/11W3/11I3/7PURIN3/11G3 EFHLRRS/ 235/232 0 lex NWL23; ld english; lm 14H.PURI(N) 9;
+mleval oppbingo 11 15G.FEH N8.(O)RLE 13K.H(I)E A6.RE(P) I12.FE(U)S M7.(AL)E ex.FLRRS O5.SHE(W) E3.HE J12.HE(R)
+= mleval 15G.FEH value 3ecfb5da spread be130e51 oppbingoprob 3e08c298 oppscore 4204c4d0
+= mleval N8.(O)RLE value bea0e108 spread be31cad8 oppbingoprob 3e2f6572 oppscore 424d11d2
+= mleval 13K.H(I)E value bed652ca spread be8fe8e4 oppbingoprob 3e2e5cba oppscore 424ad4d2
+= mleval A6.RE(P) value bef9b309 spread be6863a3 oppbingoprob 3e119d4c oppscore 4246652e
+= mleval I12.FE(U)S value bf157fb6 spread be963fc3 oppbingoprob 3e21b3ec oppscore 4247cc20
+= mleval M7.(AL)E value bf246d14 spread be9b4f76 oppbingoprob 3e2ca7e6 oppscore 424b5db2
+= mleval ex.FLRRS value bf0b2fb3 spread be6b0bea oppbingoprob 3e4795c8 oppscore 424dc984
+= mleval O5.SHE(W) value bf0f7fc6 spread be9629e8 oppbingoprob 3e2ba37c oppscore 4249e034
+= mleval E3.HE value bf0355d4 spread be88ff4c oppbingoprob 3e3f638c oppscore 424d284d
+= mleval J12.HE(R) value bf14da02 spread be966405 oppbingoprob 3e3cd4c2 oppscore 4255e2af
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/5Xu3E4/6R1DONNA2/PIAN3COFT1LOW/2BUTCH3E4/6MInER4/10SO3/11W3/11I3/7PURIN3/11G3 AAAILNY/ 232/235 1 lex NWL23; ld english; lm ex.2 0;
+mleval oppbingo 7 15D.ALIYA 15L.(G)IN E3.LA ex.AAAL M7.(AL)AN A8.(P)AN J12.LI(R)A A6.LI(P)A ex.ILN ex.ALY
+= mleval 15D.ALIYA value be5aa94e spread be999344 oppbingoprob 3f232a4e oppscore 4276790e
+= mleval 15L.(G)IN value bf4758b0 spread bebf7910 oppbingoprob 3f0274d8 oppscore 428a6d39
+= mleval E3.LA value bf3281a6 spread bea95650 oppbingoprob 3f162274 oppscore 4285b99f
+= mleval ex.AAAL value bf38c341 spread bea60f79 oppbingoprob 3f15f622 oppscore 428533de
+= mleval M7.(AL)AN value bf34bf6b spread bead4a7e oppbingoprob 3f0f660d oppscore 428321e2
+= mleval A8.(P)AN value bf354bfa spread bea69167 oppbingoprob 3efc688a oppscore 4274fb5f
+= mleval J12.LI(R)A value bf210360 spread be91edf5 oppbingoprob 3f0506b9 oppscore 42705a1d
+= mleval A6.LI(P)A value bf24a575 spread be9722c7 oppbingoprob 3efa9e9e oppscore 426f5b46
+= mleval ex.ILN value bf569058 spread bec4aad1 oppbingoprob 3f12d0b7 oppscore 4282f74a
+= mleval ex.ALY value bf2dda13 spread be9f28bd oppbingoprob 3f13ed2b oppscore 4286c4fa
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/5Xu3E4/1AL3R1DONNA2/PIAN3COFT1LOW/2BUTCH3E4/6MInER4/10SO3/11W3/11I3/7PURIN3/11G3 ELORRSS/ 235/243 0 lex NWL23; ld english; lm 7B.AL 11;
+mleval oppbingo 12 15E.ORLES E9.(T)ORE 6C.SO ex.ELOR 11K.(SO)S 13K.S(I)LOS 13L.(I)RE M6.S(AL)L O6.LO(W)S N8.(O)LE
+= mleval 15E.ORLES value 3e189fba spread bdb84554 oppbingoprob 3e5b3caa oppscore 4215e437
+= mleval E9.(T)ORE value bf1c177f spread be7ccc79 oppbingoprob 3ec6c577 oppscore 4271f428
+= mleval 6C.SO value bf0691c4 spread be5d4be3 oppbingoprob 3eb0d4ac oppscore 4267fd1e
+= mleval ex.ELOR value bf2060ea spread be5f690d oppbingoprob 3eb4ac58 oppscore 426a4ec0
+= mleval 11K.(SO)S value bf075ec0 spread be4f1fcc oppbingoprob 3eb60ef8 oppscore 4269a6cb
+= mleval 13K.S(I)LOS value bf1bff72 spread be77ed96 oppbingoprob 3e971ad8 oppscore 425bc45d
+= mleval 13L.(I)RE value bf116b71 spread be60e27f oppbingoprob 3ea670af oppscore 42662ca4
+= mleval M6.S(AL)L value bec9a617 spread be1c47af oppbingoprob 3ebac115 oppscore 42697d00
+= mleval O6.LO(W)S value bee9c25b spread be2ed23c oppbingoprob 3ea0c594 oppscore 425f8aa0
+= mleval N8.(O)LE value bf271a66 spread be81537a oppbingoprob 3ead42b8 oppscore 4269865f
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/5Xu3E4/1AL3R1DONNA2/PIAN3COFT1LOW/2BUTCH3E4/6MInER4/10SO3/11W3/11I3/7PURIN3/11G3 AADINOY/ 243/235 1 lex NWL23; ld english; lm ex.2 0;
+mleval oppbingo 8 15D.DANIO ex.AIOY O6.DO(W)N ex.ADINOY M7.(AL)A E9.(T)IDY D8.(NU)N E3.YO E9.(T)A J12.NO(R)I
+= mleval 15D.DANIO value 3c9564e0 spread be89d2b1 oppbingoprob 3ed589e6 oppscore 42434984
+= mleval ex.AIOY value bf12990a spread be982ad1 oppbingoprob 3f09b945 oppscore 4281bd1d
+= mleval O6.DO(W)N value bf196ac6 spread beb3574c oppbingoprob 3efaa46a oppscore 42799b03
+= mleval ex.ADINOY value bf1c4437 spread be9d9432 oppbingoprob 3f0c8bf9 oppscore 42826c16
+= mleval M7.(AL)A value bf0fca8e spread bea1e2d4 oppbingoprob 3f094d11 oppscore 4281cbf0
+= mleval E9.(T)IDY value beecbe23 spread beaa4bf4 oppbingoprob 3f0d0746 oppscore 4283ec08
+= mleval D8.(NU)N value bf39d1f6 spread bec74eeb oppbingoprob 3f05259b oppscore 42815a37
+= mleval E3.YO value bf00d41c spread be9a6b6e oppbingoprob 3f0f419f oppscore 4283f395
+= mleval E9.(T)A value bf1761e8 spread bea28e7a oppbingoprob 3f06f0a7 oppscore 42819297
+= mleval J12.NO(R)I value bf0b944b spread be995ba8 oppbingoprob 3ef0043e oppscore 426a2bf0
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/5Xu3E4/1AL3R1DONNA2/PIAN3COFT1LOW/2BUTCH3E4/6MInER4/10SO3/11W3/11I3/7PURIN3/11G3 EIKLOSS/ 235/243 2 lex NWL23; ld english; lm ex.5 0;
+mleval oppbingo 13 H12.KE(P)S 15F.OLE N8.(O)ILS E1.SOLE ex.EIKLOS 15L.(G)EL N1.(TE)LE 4A.LESSO(R) M7.(AL)LS 3G.K(I)
+= mleval H12.KE(P)S value 3e91e418 spread bdde3112 oppbingoprob 3e3bd84e oppscore 421d2598
+= mleval 15F.OLE value bd2f3678 spread bdda5fef oppbingoprob 3dbb8994 oppscore 422000bd
+= mleval N8.(O)ILS value bf152e9c spread be41c1ef oppbingoprob 3e098332 oppscore 425257b7
+= mleval E1.SOLE value bf0f51c2 spread be3a4b61 oppbingoprob 3e1c9bb8 oppscore 42568d16
+= mleval ex.EIKLOS value bf26ea2b spread be491004 oppbingoprob 3e176cb6 oppscore 424fd5f2
+= mleval 15L.(G)EL value bef8bbc1 spread be17144d oppbingoprob 3e054014 oppscore 4262359c
+= mleval N1.(TE)LE value bf1dc681 spread be56eee1 oppbingoprob 3e11fecc oppscore 425159a3
+= mleval 4A.LESSO(R) value bf1fa3b6 spread be80d218 oppbingoprob 3e0e0b3e oppscore 424f1886
+= mleval M7.(AL)LS value bf12e3a3 spread be46cb55 oppbingoprob 3e1a5b1a oppscore 4257154d
+= mleval 3G.K(I) value be4ab2f6 spread bdf3db04 oppbingoprob 3e124f16 oppscore 425079d8
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/2SO1Xu3E4/1AL3R1DONNA2/PIAN3COFT1LOW/2BUTCH3E4/6MInER4/10SO3/11W3/11I3/7PURIN3/11G3 ADEFGQY/ 243/243 0 lex NWL23; ld english; lm 6C.SO 8;
+mleval oppbingo 9 15D.FADGE M13.DE 4B.YAGE(R) ex.QY 12L.(W)AY H12.GY(P) ex.AEFGQY ex.AGY J14.(R)E J12.EY(R)A
+= mleval 15D.FADGE value bcfdc540 spread bead107b oppbingoprob 3f0abda8 oppscore 42592024
+= mleval M13.DE value bf30d760 spread bed71a48 oppbingoprob 3f19f153 oppscore 428541ba
+= mleval 4B.YAGE(R) value bf342d5a spread bed560a5 oppbingoprob 3f23cab4 oppscore 4287919c
+= mleval ex.QY value bf3bdac1 spread bea8a1f5 oppbingoprob 3f20da50 oppscore 42881f20
+= mleval 12L.(W)AY value bf4796aa spread bed2e0ae oppbingoprob 3f1a27da oppscore 42856479
+= mleval H12.GY(P) value bf45162d spread bee84114 oppbingoprob 3f2a8b3b oppscore 42a9910a
+= mleval ex.AEFGQY value bf43f337 spread beb0161e oppbingoprob 3f2267ee oppscore 42893205
+= mleval ex.AGY value bf52024f spread bec50372 oppbingoprob 3f2bf541 oppscore 4289a851
+= mleval J14.(R)E value bf594476 spread bed5a4b6 oppbingoprob 3f1e5d55 oppscore 428269d5
+= mleval J12.EY(R)A value bf550615 spread bedba6fe oppbingoprob 3f1c0bde oppscore 427dc4bd
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/2SO1Xu3E4/1AL3R1DONNA2/PIAN3COFT1LOW/2BUTCH3E4/6MInER4/10SO3/11W3/11I3/7PURIN3/9E1G3 EHIIKLS/ 243/245 0 lex NWL23; ld english; lm J14.(R)E 2;
+mleval oppbingo 14 15B.HELISKI M10.IS J12.LI(RE) O6.HE(W)S 3G.L(I) ex.L H12.LI(P)E N8.(O)HS 3N.EH M5.SE(AL)
+= mleval 15B.HELISKI value 3f73fa51 spread be52499f oppbingoprob 3e80f492 oppscore 421a50d1
+= mleval M10.IS value bf1f0ec9 spread be8eb438 oppbingoprob 3f0cb792 oppscore 42830fa3
+= mleval J12.LI(RE) value bf07b0f4 spread be69132f oppbingoprob 3f0cf0a5 oppscore 428498bc
+= mleval O6.HE(W)S value bf2f4d60 spread bea772ca oppbingoprob 3f025594 oppscore 427b6e29
+= mleval 3G.L(I) value bf158cc0 spread be7c8efa oppbingoprob 3f136b74 oppscore 42856f34
+= mleval ex.L value bf1cdf80 spread be7cd7ef oppbingoprob 3f13c998 oppscore 4285606b
+= mleval H12.LI(P)E value bea13ad4 spread be7a4d2f oppbingoprob 3f0fd0b0 oppscore 425c912b
+= mleval N8.(O)HS value bf1f2850 spread be92334e oppbingoprob 3f0422d8 oppscore 427cb3bd
+= mleval 3N.EH value bf0da8f0 spread be98fe35 oppbingoprob 3f0df93a oppscore 4283f53b
+= mleval M5.SE(AL) value bf439355 spread beabc39c oppbingoprob 3f0f5776 oppscore 42831e8d
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/2SO1Xu3E4/1AL3R1DONNA2/PIAN3COFT1LOW/2BUTCH3E4/6MInER4/10SO3/11W3/11I3/7PURIN3/5KHI1E1G3 ADFGOQY/ 245/285 0 lex NWL23; ld english; lm 15F.KHI 42;
+mleval oppbingo 10 M11.YOD E9.(T)AD ex.ADFQY E7.DO(T) 15L.(G)OD 6M.AY 11K.(SO)DA ex.AO ex.DFG ex.AFY
+= mleval M11.YOD value bf3bcf81 spread be730cf0 oppbingoprob 3e67e06e oppscore 4208ffdb
+= mleval E9.(T)AD value bf708ac1 spread be969564 oppbingoprob 3ea1eb81 oppscore 42214fc4
+= mleval ex.ADFQY value bf54b1b9 spread be530ec5 oppbingoprob 3e657952 oppscore 4211f5b2
+= mleval E7.DO(T) value bf6b35f7 spread be84c4ac oppbingoprob 3e8028fa oppscore 4211cb7f
+= mleval 15L.(G)OD value bf704732 spread be87ae5d oppbingoprob 3e553ff0 oppscore 4227c3c5
+= mleval 6M.AY value bf671af8 spread be8b4bd9 oppbingoprob 3e72371a oppscore 421082a9
+= mleval 11K.(SO)DA value bf711e88 spread be81710a oppbingoprob 3e53fbc8 oppscore 42190ef2
+= mleval ex.AO value bf7745bc spread be9af944 oppbingoprob 3e74888a oppscore 42137227
+= mleval ex.DFG value bf6cd51a spread be7adde8 oppbingoprob 3e80804a oppscore 42157251
+= mleval ex.AFY value bf6c83c2 spread be879948 oppbingoprob 3e7157c0 oppscore 42143fad
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/2SO1Xu3E4/1AL3R1DONNA2/PIAN3COFT1LOW/2BUTCH3E4/6MInER4/10SOY2/11WO2/11ID2/7PURIN3/5KHI1E1G3 EEEILNS/ 285/276 0 lex NWL23; ld english; lm M11.YOD 31;
+mleval oppbingo 15 E8.S(T)EELIE 12L.(WO)ES 12L.(WO)ES A8.(P)EIN E9.(T)INES 3L.(E)S ex.EEINS ex.EEIL E9.(T)IN O6.NE(W)EL
+= mleval E8.S(T)EELIE value 3eed7e3b spread bdfadd33 oppbingoprob 3cb0df10 oppscore 41eb6747
+= mleval 12L.(WO)ES value 3ee569ca spread 3c83c6c4 oppbingoprob 3c205760 oppscore 41c97a4b
+= mleval 12L.(WO)ES value 3ee569ca spread 3c83c6c4 oppbingoprob 3c205760 oppscore 41c97a4b
+= mleval A8.(P)EIN value 3edb63a8 spread 3caf04ff oppbingoprob 3bc34000 oppscore 41f5dda3
+= mleval E9.(T)INES value 3e9bd47d spread bd941928 oppbingoprob 3d02e020 oppscore 41fbc87e
+= mleval 3L.(E)S value 3eb21c71 spread bd095960 oppbingoprob 3c4ae020 oppscore 41d16b5c
+= mleval ex.EEINS value 3d0feff0 spread bd66f3de oppbingoprob 3c6da4c0 oppscore 41cc64ce
+= mleval ex.EEIL value 3e8475f1 spread 3cc782f0 oppbingoprob 3c5b7da0 oppscore 41d3308e
+= mleval E9.(T)IN value 3ef72e82 spread 3d26e5b0 oppbingoprob 3d2cfb50 oppscore 41e3a7a9
+= mleval O6.NE(W)EL value 3f19ac78 spread 3d39a931 oppbingoprob 3c283dc0 oppscore 41bd3a1e
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/2SO1Xu3E4/1AL3R1DONNA2/PIANS2COFT1LOW/2BUTCH3E4/4E1MInER4/4E5SOY2/4L6WO2/4I6ID2/4E2PURIN3/5KHI1E1G3 AAFGQTV/ 276/306 0 lex NWL23; ld english; lm E8.S(T)EELIE 21;
+mleval oppbingo 11 N10.QAT 13E.(I)T 11H.TA 12A.FATA(L) 14D.A(E) 11K.(SOY)A 11D.F(E) 15L.(G)AT M6.G(AL) 14A.AGAT(E)
+= mleval N10.QAT value 3d895704 spread bdfcf047 oppbingoprob 3d97c60c oppscore 41da31b5
+= mleval 13E.(I)T value bf7dd90e spread be38f9c6 oppbingoprob 3d6f6dd8 oppscore 41dba53f
+= mleval 11H.TA value bf7d9fb7 spread be39ac61 oppbingoprob 3d36f6c8 oppscore 41df3457
+= mleval 12A.FATA(L) value bf769c60 spread be70c4cb oppbingoprob 3c819490 oppscore 41f398c7
+= mleval 14D.A(E) value bf7ec8bc spread be7d3fdc oppbingoprob 3d9010e0 oppscore 4203dd6e
+= mleval 11K.(SOY)A value bf7c1e11 spread be432087 oppbingoprob 3d7beac0 oppscore 41d6073f
+= mleval 11D.F(E) value bf77b958 spread bdeb24c5 oppbingoprob 3d59f730 oppscore 41d6cee9
+= mleval 15L.(G)AT value bf7dc3fb spread be45c2ae oppbingoprob 3d952888 oppscore 41e97858
+= mleval M6.G(AL) value bf78c18a spread bdfd5f32 oppbingoprob 3d899c50 oppscore 41d1045f
+= mleval 14A.AGAT(E) value bf7e70a5 spread be945aae oppbingoprob 3d331e08 oppscore 420ff58f
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1E3/5R1Y1I1Z3/5ABA1ET4/2SO1Xu3E4/1AL3R1DONNA2/PIANS2COFT1LOW/2BUTCH3E4/4E1MInER2Q1/4E5SOYA1/4L6WOT1/4I6ID2/4E2PURIN3/5KHI1E1G3 ADIMNRT/ 306/321 0 lex NWL23; ld english; lm N10.QAT 45;
+mleval oppbingo 16 M1.(UN)MAN F11.MA 14B.NID(E) 12E.(L)INT 12B.MAI(L) 1D.TIAR(A) 11A.ANIM(E) 3G.D(I)N(G) 11C.AN(E) 4D.MI(R)
+= mleval M1.(UN)MAN value 3ed53da2 spread bdc8d3e5 oppbingoprob 3a635200 oppscore 41e7aaca
+= mleval F11.MA value bf708e53 spread be0d2335 oppbingoprob 39e35800 oppscore 41e63f56
+= mleval 14B.NID(E) value bf22f2ae spread bd28f70e oppbingoprob 3a523e00 oppscore 41dc1a05
+= mleval 12E.(L)INT value bf55f640 spread bd9343ff oppbingoprob 39c86800 oppscore 41f6a53f
+= mleval 12B.MAI(L) value bf6b8633 spread bdff036e oppbingoprob 39745000 oppscore 41d84aaf
+= mleval 1D.TIAR(A) value bf65a904 spread bd844d21 oppbingoprob 3a2df800 oppscore 41d64436
+= mleval 11A.ANIM(E) value bf756b69 spread bdfdbb07 oppbingoprob 39bdbc00 oppscore 41f75602
+= mleval 3G.D(I)N(G) value bf0adf86 spread bd293ee5 oppbingoprob 3a4bb400 oppscore 41cc071c
+= mleval 11C.AN(E) value bf792a9e spread be064394 oppbingoprob 39dbc800 oppscore 41da0f5d
+= mleval 4D.MI(R) value bf67f240 spread bdea323f oppbingoprob 3a98c400 oppscore 41e450d9
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1EM2/5R1Y1I1ZA2/5ABA1ET1N2/2SO1Xu3E4/1AL3R1DONNA2/PIANS2COFT1LOW/2BUTCH3E4/4E1MInER2Q1/4E5SOYA1/4L6WOT1/4I6ID2/4E2PURIN3/5KHI1E1G3 AFGRUV/ 321/339 0 lex NWL23; ld english; lm M1.(UN)MAN 33;
+mleval oppbingo 12 N4.GUV 5M.(N)UG 11A.VAGU(E) 13D.F(I)R 1E.VAR(A) 11B.FAV(E) 14A.VAGU(E) D4.AG(O) 14B.GAV(E) 15L.(G)AG
+= mleval N4.GUV value 3f7502de spread bb888413 oppbingoprob 3b105580 oppscore 4189f63e
+= mleval 5M.(N)UG value bf7bc6af spread bbbf6888 oppbingoprob 3af08600 oppscore 419ba0d0
+= mleval 11A.VAGU(E) value bf7f6029 spread bdc3c040 oppbingoprob 3a1ff400 oppscore 41c8f0d8
+= mleval 13D.F(I)R value bf7c53ba spread bc838e85 oppbingoprob 3a25d200 oppscore 41a45333
+= mleval 1E.VAR(A) value bf7e9b64 spread bd02f2ae oppbingoprob 3aaddf00 oppscore 419d0234
+= mleval 11B.FAV(E) value bf7ec389 spread bd7bfcb4 oppbingoprob 39fee800 oppscore 41a0d6eb
+= mleval 14A.VAGU(E) value bf5a943f spread bd6ea21d oppbingoprob 3ab31300 oppscore 41a9d029
+= mleval D4.AG(O) value bf7dc083 spread bda3a09b oppbingoprob 3ac7ab00 oppscore 4199bd13
+= mleval 14B.GAV(E) value bf6177ce spread bccb99b5 oppbingoprob 3a2e8600 oppscore 41a3a18b
+= mleval 15L.(G)AG value bf7ee774 spread bdb10dc4 oppbingoprob 3aef1400 oppscore 419820a8
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1EM2/3FUR1Y1I1ZA2/5ABA1ET1N2/2SO1Xu3E4/1AL3R1DONNA2/PIANS2COFT1LOW/2BUTCH3E4/4E1MInER2Q1/4E5SOYA1/4L6WOT1/4I6ID2/4E2PURIN3/5KHI1E1G3 DIRT/ 339/333 0 lex NWL23; ld english; lm 4D.FU(R) 12;
+mleval oppbingo 17 5E.T(ABA)R(ET) 11B.TIR(E) 12C.TI(L) 11C.TI(E) 15L.(G)RIT 14B.DIR(E) D4.(F)R(O) 12C.TI(L) 12B.DIR(L) 11B.TIR(E)D
+= mleval 5E.T(ABA)R(ET) value 3f7938e3 spread bd3e79a2 oppbingoprob 3b59f900 oppscore 41bd13cb
+= mleval 11B.TIR(E) value 3cd5bc60 spread bde23711 oppbingoprob 3a6d7600 oppscore 41cf234f
+= mleval 12C.TI(L) value 3efe3baa spread bd874b29 oppbingoprob 3a58e400 oppscore 41c8cd73
+= mleval 11C.TI(E) value bdbfaa08 spread bdbe0f98 oppbingoprob 3a81fa00 oppscore 41cb6faa
+= mleval 15L.(G)RIT value 3f5254f7 spread bde33620 oppbingoprob 3b5f8f00 oppscore 41d19773
+= mleval 14B.DIR(E) value 3f289620 spread bdfbf4d8 oppbingoprob 3b256280 oppscore 41d11c7a
+= mleval D4.(F)R(O) value 3f35d0f2 spread bd5717eb oppbingoprob 3b1ac100 oppscore 41c0c2a9
+= mleval 12C.TI(L) value 3efe3baa spread bd874b29 oppbingoprob 3a58e400 oppscore 41c8cd73
+= mleval 12B.DIR(L) value 3f4c54b5 spread bdd6253c oppbingoprob 3a162000 oppscore 41c87429
+= mleval 11B.TIR(E)D value be43230a spread be190dff oppbingoprob 3a74dc00 oppscore 41c99e56
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1EM2/3FUR1Y1I1ZA2/5ABA1ET1N2/2SO1Xu3E4/1AL3R1DONNA2/PIANS2COFT1LOW/2BUTCH3E4/4E1MInER2Q1/4E5SOYA1/4L6WOT1/4I6ID2/4E2PURIN3/5KHI1E1GRIT AGRV/ 333/354 0 lex NWL23; ld english; lm 15L.(G)RIT 15;
+mleval oppbingo 13 N4.GAR A6.RA(P) 5M.(N)AV J12.RA(RE) 14C.AR(E) 14D.A(E) 13D.V(I)A 12E.(L)AR J12.RA(RE) A6.GA(P)
+= mleval N4.GAR value 3f67cb40 spread 3e35327c oppbingoprob 37110000 oppscore c1033498
+= mleval A6.RA(P) value 3f72878b spread 3e5256f7 oppbingoprob 371d0000 oppscore c133c951
+= mleval 5M.(N)AV value 3f50ba17 spread 3e273ccd oppbingoprob 37208000 oppscore c11c9186
+= mleval J12.RA(RE) value 3f6cd032 spread 3e4cc804 oppbingoprob 37068000 oppscore c12e4564
+= mleval 14C.AR(E) value 3f77a3fa spread 3e5f0dfd oppbingoprob 36bf0000 oppscore c12cefd1
+= mleval 14D.A(E) value 3f75fe05 spread 3e573e3e oppbingoprob 369f0000 oppscore c1389ff4
+= mleval 13D.V(I)A value 3f7bc529 spread 3e98833e oppbingoprob 378f0000 oppscore c1384dd7
+= mleval 12E.(L)AR value 3f77cd75 spread 3e617c05 oppbingoprob 370f8000 oppscore c1311d9f
+= mleval J12.RA(RE) value 3f6cd032 spread 3e4cc804 oppbingoprob 37068000 oppscore c12e4564
+= mleval A6.GA(P) value 3f7250b1 spread 3e585077 oppbingoprob 37160000 oppscore c13d2bc1
+position cgp 7A1V1JUTE/7LOOSENED/7I1G1EM2/3FUR1Y1I1ZAG1/5ABA1ET1NA1/2SO1Xu3E2R1/1AL3R1DONNA2/PIANS2COFT1LOW/2BUTCH3E4/4E1MInER2Q1/4E5SOYA1/4L6WOT1/4I6ID2/4E2PURIN3/5KHI1E1GRIT D/ 354/354 0 lex NWL23; ld english; lm N4.GAR 21;
+mleval oppbingo 18 1G.D(A) 14D.D(E) 14D.D(E) H10.(I)D 11E.(E)D 11E.(E)D 1G.D(A) 13E.(I)D 9K.(E)D 13E.(I)D
+= mleval 1G.D(A) value 3f762969 spread 3e8e9559 oppbingoprob 35180000 oppscore c0966db5
+= mleval 14D.D(E) value 3f7a8590 spread 3ea647a1 oppbingoprob 35780000 oppscore c1256938
+= mleval 14D.D(E) value 3f7a8590 spread 3ea647a1 oppbingoprob 35780000 oppscore c1256938
+= mleval H10.(I)D value 3f75a2c9 spread 3e8eead9 oppbingoprob 35480000 oppscore c0b7b94e
+= mleval 11E.(E)D value 3f766720 spread 3e935bb3 oppbingoprob 35380000 oppscore c0bff660
+= mleval 11E.(E)D value 3f766720 spread 3e935bb3 oppbingoprob 35380000 oppscore c0bff660
+= mleval 1G.D(A) value 3f762969 spread 3e8e9559 oppbingoprob 35180000 oppscore c0966db5
+= mleval 13E.(I)D value 3f7931aa spread 3e9ab2e1 oppbingoprob 35500000 oppscore c0ec757e
+= mleval 9K.(E)D value 3f7529d9 spread 3e8b8c40 oppbingoprob 35480000 oppscore c0b78fff
+= mleval 13E.(I)D value 3f7931aa spread 3e9ab2e1 oppbingoprob 35500000 oppscore c0ec757e

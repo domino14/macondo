@@ -137,22 +137,6 @@ func (m *Move) Set(tiles tilemapping.MachineWord, leave tilemapping.MachineWord,
 	m.alph = alph
 }
 
-func (m *Move) SetLeave(leave tilemapping.MachineWord) {
-	m.leave = leave
-}
-
-func (m *Move) SetAction(action MoveType) {
-	m.action = action
-}
-
-func (m *Move) SetAlphabet(alph *tilemapping.TileMapping) {
-	m.alph = alph
-}
-
-func (m *Move) SetScore(s int) {
-	m.score = s
-}
-
 // CopyFrom performs a copy of other.
 func (m *Move) CopyFrom(other *Move) {
 	m.action = other.action
@@ -211,10 +195,6 @@ func (m *Move) String() string {
 	}
 	return "<Unhandled move>"
 
-}
-
-func (m *Move) SetEmpty() {
-	m.action = MoveTypeUnset
 }
 
 func (m *Move) IsEmpty() bool {
@@ -528,27 +508,4 @@ func NewChallengeMove(leave tilemapping.MachineWord, alph *tilemapping.TileMappi
 		leave:  leave,
 		alph:   alph,
 	}
-}
-
-func MinimallyEqual(m1 *Move, m2 *Move) bool {
-	if m1.Action() != m2.Action() {
-		return false
-	}
-	if m1.TilesPlayed() != m2.TilesPlayed() {
-		return false
-	}
-	if len(m1.Tiles()) != len(m2.Tiles()) {
-		return false
-	}
-	r1, c1, v1 := m1.CoordsAndVertical()
-	r2, c2, v2 := m2.CoordsAndVertical()
-	if r1 != r2 || c1 != c2 || v1 != v2 {
-		return false
-	}
-	for idx, i := range m1.Tiles() {
-		if m2.Tiles()[idx] != i {
-			return false
-		}
-	}
-	return true
 }

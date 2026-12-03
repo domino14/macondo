@@ -35,7 +35,6 @@ const board_mod = @import("../board/board.zig");
 const move_mod = @import("../board/move.zig");
 const position_mod = @import("../board/position.zig");
 const cross_set = @import("../board/cross_set.zig");
-const gomath = @import("../gocompat/gomath.zig");
 const evaluator = @import("evaluator.zig");
 
 const MachineLetter = tiles.MachineLetter;
@@ -147,7 +146,7 @@ pub const History = struct {
 /// scaled(x, center, scale) = tanh((x - center) / scale), in Go's float32
 /// and float64 steps.
 fn scaled(x: f32, center: f32, scale: f32) f32 {
-    return @floatCast(gomath.tanh(@as(f64, (x - center) / scale)));
+    return @floatCast(std.math.tanh(@as(f64, (x - center) / scale)));
 }
 
 /// Writes the features of candidate `m` in `pos` (player 0 to move) into

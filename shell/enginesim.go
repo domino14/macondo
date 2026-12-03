@@ -14,8 +14,8 @@ import (
 	"github.com/domino14/word-golib/tilemapping"
 	"lukechampine.com/frand"
 
-	"github.com/domino14/macondo/montecarlo/stats"
 	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/simstats"
 	"github.com/domino14/macondo/siuengine"
 )
 
@@ -168,7 +168,7 @@ func (sc *ShellController) startEngineSim(options CmdOptions) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	sc.esim = s
-	sc.simStats = stats.NewEngineSimStats(&engineResults{sc: sc}, sc.game)
+	sc.simStats = simstats.NewEngineSimStats(&engineResults{sc: sc}, sc.game.Game)
 	go func() {
 		defer close(s.done)
 		err := e.Stream(ctx, line, "bestmove", func(l string) { s.read(sc, l) })
@@ -194,7 +194,7 @@ func (s *engineSim) read(sc *ShellController, l string) {
 	defer s.mu.Unlock()
 	f := strings.Fields(l)
 	switch {
-	case len(f) >= 2 && f[0] == "info" && f[1] == "time":
+	case len(f) >= 2 && f[0] == "info" && f[1] == "progress":
 		// A progress report starts: the one before is whole.
 		s.flush()
 		s.ms, _ = strconv.Atoi(field(f, "time"))
@@ -208,9 +208,9 @@ func (s *engineSim) read(sc *ShellController, l string) {
 		}
 	case len(f) >= 1 && f[0] == "bestmove":
 		s.flush()
-	case len(f) > 3 && f[0] == "info" && f[1] == "infer" && f[2] == "summary":
+	case len(f) > 3 && f[0] == "info" && f[1] == "infer" && f[2] == "leaves":
 		s.readSummary = map[string]string{}
-		for i := 3; i+1 < len(f); i += 2 {
+		for i := 2; i+1 < len(f); i += 2 {
 			s.readSummary[f[i]] = f[i+1]
 		}
 	case len(f) > 3 && f[0] == "info" && f[1] == "infer" && f[2] == "skipped":
@@ -458,12 +458,17 @@ func (sc *ShellController) simControlArguments(args []string) (*Response, error)
 		if err != nil {
 			return nil, err
 		}
-		// Display with the tiles of our move.
-		if err := sc.placeMove(sc.game, play); err != nil {
+		// Display with the tiles of our move, placed on a copy of the board.
+		m, err := sc.game.ParseMove(sc.game.PlayerOnTurn(), sc.options.lowercaseMoves,
+			strings.Fields(simstats.Normalize(play)), false)
+		if err != nil {
 			return nil, err
 		}
-		heatmap.Display()
-		sc.unplaceMove(sc.game)
+		b := sc.game.Board().Copy()
+		if m.Action() == move.MoveTypePlay {
+			b.PlaceMoveTiles(m)
+		}
+		heatmap.Display(b)
 	case "playstats":
 		if len(args) < 2 {
 			return nil, errors.New("playstats needs the play in quotes. See `help sim`")
@@ -589,7 +594,7 @@ func (r *engineResults) query(args string) ([]string, error) {
 // siuPlay writes a play typed as the shell writes it (`8D QAT`, `(Pass)`,
 // `(exch ABC)`) in SIU's notation.
 func (r *engineResults) siuPlay(play string) (string, error) {
-	norm := stats.Normalize(play)
+	norm := simstats.Normalize(play)
 	if norm == "pass" {
 		return "pass", nil
 	}
@@ -645,7 +650,7 @@ func (r *engineResults) Heatmap(play string, ply int) ([]int, error) {
 	return nil, errors.New("the engine gave no heat map")
 }
 
-func (r *engineResults) Followups(play string, ply int) ([]stats.Followup, error) {
+func (r *engineResults) Followups(play string, ply int) ([]simstats.Followup, error) {
 	p, err := r.siuPlay(play)
 	if err != nil {
 		return nil, err
@@ -654,7 +659,7 @@ func (r *engineResults) Followups(play string, ply int) ([]stats.Followup, error
 	if err != nil {
 		return nil, err
 	}
-	var out []stats.Followup
+	var out []simstats.Followup
 	for _, l := range lines {
 		f := strings.Fields(l)
 		if len(f) < 2 || f[1] != "followup" {
@@ -662,7 +667,7 @@ func (r *engineResults) Followups(play string, ply int) ([]stats.Followup, error
 		}
 		count, _ := strconv.Atoi(field(f, "count"))
 		score, _ := strconv.Atoi(field(f, "score"))
-		out = append(out, stats.Followup{
+		out = append(out, simstats.Followup{
 			Play:  goDescription(field(f, "reply")),
 			Count: count,
 			Score: score,
@@ -714,8 +719,8 @@ func (r *engineResults) Tiles() (map[tilemapping.MachineLetter]int, map[tilemapp
 	for _, l := range lines {
 		f := strings.Fields(l)
 		switch {
-		case len(f) >= 7 && f[1] == "tile":
-			mls, err := tilemapping.ToMachineLetters(f[2], r.sc.game.Alphabet())
+		case len(f) >= 8 && f[1] == "tiles" && f[2] == "tile":
+			mls, err := tilemapping.ToMachineLetters(f[3], r.sc.game.Alphabet())
 			if err != nil || len(mls) != 1 {
 				continue
 			}

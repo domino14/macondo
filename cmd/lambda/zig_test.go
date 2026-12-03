@@ -45,7 +45,7 @@ func TestZigEnginePlaysGames(t *testing.T) {
 			zigEngine = nil
 		}
 	}()
-	rules, err := game.NewBasicGameRules(cfg, "NWL20", board.CrosswordGameLayout, "english", game.CrossScoreAndSet, game.VarClassic)
+	rules, err := game.NewBasicGameRules(cfg, "NWL20", board.CrosswordGameLayout, "english", game.VarClassic)
 	if err != nil {
 		t.Fatal(err)
 	}

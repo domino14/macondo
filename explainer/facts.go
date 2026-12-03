@@ -9,10 +9,9 @@ import (
 	"strings"
 
 	"github.com/domino14/macondo/game"
-	"github.com/domino14/macondo/montecarlo"
-	"github.com/domino14/macondo/montecarlo/stats"
+	"github.com/domino14/macondo/inference"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/rangefinder"
+	"github.com/domino14/macondo/simstats"
 	"github.com/rs/zerolog/log"
 )
 
@@ -117,7 +116,7 @@ const (
 
 // InferredRacksShown is how many of the most likely leaves belong in a prompt.
 // The tail is a long list of near-identical racks and says nothing the top few
-// don't. Exported because the caller is what asks the rangefinder for them.
+// don't. Exported because the caller is what asks the engine for them.
 const InferredRacksShown = 5
 
 // Phase is where in the game we are. It decides which advice applies.
@@ -136,7 +135,7 @@ const (
 // FollowupFact is one of our sampled follow-up plays, with the judgments the
 // model used to have to make about it already made.
 type FollowupFact struct {
-	*stats.FollowupFamily
+	*simstats.FollowupFamily
 	// WayRequirements runs parallel to Ways. Each entry is "none", "requires
 	// opponent play", or "requires us to play <best play> first". The last is
 	// what actually makes a setup a setup: the follow-up doesn't exist unless
@@ -289,7 +288,7 @@ func (f *FollowupFact) Worthwhile() bool {
 type LaneComparison struct {
 	Play  string
 	Best  bool
-	Stats *stats.LaneStats
+	Stats *simstats.LaneStats
 	Reply ReplyProfile
 }
 
@@ -304,7 +303,7 @@ type ReplyProfile struct {
 	// with the ply table.
 	MeanScore float64 `json:"mean_score"`
 	BingoPct  float64 `json:"bingo_pct"`
-	// BigPct is the share of replies worth stats.BigReplyScore or more - what
+	// BigPct is the share of replies worth simstats.BigReplyScore or more - what
 	// an open board actually costs, as against a point or two on the mean. It
 	// is measured over the logged replies, the sample the lanes come from.
 	BigPct float64 `json:"big_pct"`
@@ -399,24 +398,24 @@ func CompareDefense(best, rival ReplyProfile) DefenseVerdict {
 // about their rack but leaves the recommendation untouched is a curiosity, not
 // a lesson, and neither half is worth prompt on its own.
 type InferenceFacts struct {
-	Summary *rangefinder.InferenceSummary `json:"summary"`
+	Summary *inference.Summary `json:"summary"`
 	// Outliers are the tiles the read actually says something about, ordered
 	// by how far it moved them.
-	Outliers []rangefinder.TileDeviation `json:"outliers"`
+	Outliers []inference.TileDeviation `json:"outliers"`
 	// ShapeRead is set when the read is about the makeup of the rack rather
 	// than about any one tile. It is a separate finding because it can be the
 	// only one: a read can leave every letter within a tenth of a tile of
 	// chance and still say, unmistakably, that they kept consonants.
-	ShapeRead *rangefinder.RackShape `json:"shape_read,omitempty"`
+	ShapeRead *inference.RackShape `json:"shape_read,omitempty"`
 
 	// Baseline is the same plays simmed without the read, so we can say what
 	// the read changed rather than only what it concluded.
-	Baseline []montecarlo.CandidateStats `json:"-"`
+	Baseline []simstats.CandidateStats `json:"-"`
 	// BaselineBest is the play we would have recommended knowing nothing.
-	BaselineBest *montecarlo.CandidateStats `json:"baseline_best"`
+	BaselineBest *simstats.CandidateStats `json:"baseline_best"`
 	// BaselineOfBest is the recommended play's own showing in that sim, which
 	// is what WinPctShift is measured against. Nil if it wasn't simmed there.
-	BaselineOfBest *montecarlo.CandidateStats `json:"baseline_of_best"`
+	BaselineOfBest *simstats.CandidateStats `json:"baseline_of_best"`
 
 	// ChangedTopPlay is the strongest thing a read can do: recommend a
 	// different play than we would have made without it.
@@ -495,9 +494,9 @@ type Comparison struct {
 	WasBest bool `json:"was_best"`
 
 	// Rival is the candidate actually contrasted against.
-	Rival          *montecarlo.CandidateStats `json:"rival"`
-	RivalPlayStats *stats.PlayStats           `json:"-"`
-	RivalFollowups []*FollowupFact            `json:"rival_followups"`
+	Rival          *simstats.CandidateStats `json:"rival"`
+	RivalPlayStats *simstats.PlayStats      `json:"-"`
+	RivalFollowups []*FollowupFact          `json:"rival_followups"`
 	// RivalChances is RivalFollowups gathered into opportunities.
 	RivalChances []*FollowupCluster `json:"rival_chances"`
 	// TypicalNextScore is what our next turn averages after the rival, and
@@ -565,10 +564,10 @@ type PositionFacts struct {
 	UnseenPowerTiles []string
 
 	Iterations int
-	Candidates []montecarlo.CandidateStats
-	Best       *montecarlo.CandidateStats
+	Candidates []simstats.CandidateStats
+	Best       *simstats.CandidateStats
 
-	PlayStats *stats.PlayStats
+	PlayStats *simstats.PlayStats
 	Followups []*FollowupFact
 	// Chances is Followups gathered into opportunities: the plays that take the
 	// same hook are one chance, and are judged and reported as one. Ordered by
@@ -588,7 +587,7 @@ type PositionFacts struct {
 
 	// BestByEquity is the candidate with the highest equity, which is not
 	// always the one with the highest win%.
-	BestByEquity *montecarlo.CandidateStats
+	BestByEquity *simstats.CandidateStats
 
 	// Comparison is set when we were asked why the best play beats some other
 	// play - usually the one the player actually made.
@@ -613,10 +612,10 @@ type ComparisonRequest struct {
 // plays simmed without it. Both are needed: the read on its own can't say
 // what it changed.
 type InferenceInput struct {
-	Summary *rangefinder.InferenceSummary
+	Summary *inference.Summary
 	// Baseline is CandidateStats from a sim run with inference off, best
 	// win% first.
-	Baseline []montecarlo.CandidateStats
+	Baseline []simstats.CandidateStats
 }
 
 // BuildFacts assembles the fact pack for the current position from a finished
@@ -626,13 +625,13 @@ type InferenceInput struct {
 // Simmer.AvoidPruningMoves is for. A non-nil inf adds what a read on the
 // opponent's rack changed, if anything.
 // SimResult is a finished simulation as the facts read it: its candidates,
-// best first, and its iterations (montecarlo.Simmer, or the engine's sim).
+// best first, and its iterations (the engine's sim).
 type SimResult interface {
-	CandidateStats() []montecarlo.CandidateStats
+	CandidateStats() []simstats.CandidateStats
 	Iterations() int
 }
 
-func (a *Analyzer) BuildFacts(sim SimResult, ss *stats.SimStats,
+func (a *Analyzer) BuildFacts(sim SimResult, ss *simstats.SimStats,
 	req *ComparisonRequest, inf *InferenceInput) (*PositionFacts, error) {
 	if a.game == nil {
 		return nil, fmt.Errorf("no game set")
@@ -687,7 +686,7 @@ func (a *Analyzer) BuildFacts(sim SimResult, ss *stats.SimStats,
 // on the move rather than its notation: on an empty board a vertical opener is
 // a transposition of its horizontal twin, and the simulation only ever holds
 // one of the two.
-func (a *Analyzer) findCandidate(candidates []montecarlo.CandidateStats, req *ComparisonRequest) int {
+func (a *Analyzer) findCandidate(candidates []simstats.CandidateStats, req *ComparisonRequest) int {
 	if req == nil || req.Move == nil {
 		return -1
 	}
@@ -706,11 +705,11 @@ func (a *Analyzer) findCandidate(candidates []montecarlo.CandidateStats, req *Co
 
 // trimCandidates keeps the top few plays for contrast, plus - wherever it
 // ranked - the one we were asked to compare against.
-func trimCandidates(candidates []montecarlo.CandidateStats, compareIdx int) ([]montecarlo.CandidateStats, int) {
+func trimCandidates(candidates []simstats.CandidateStats, compareIdx int) ([]simstats.CandidateStats, int) {
 	if len(candidates) <= candidatesShown {
 		return candidates, compareIdx
 	}
-	kept := append([]montecarlo.CandidateStats{}, candidates[:candidatesShown]...)
+	kept := append([]simstats.CandidateStats{}, candidates[:candidatesShown]...)
 	if compareIdx >= candidatesShown {
 		kept = append(kept, candidates[compareIdx])
 		compareIdx = len(kept) - 1
@@ -731,7 +730,7 @@ func (f *PositionFacts) rivalPlay() string {
 // we were asked about, giving the latter the same follow-up analysis the best
 // play gets - otherwise there is no way to say what it gave up.
 func (a *Analyzer) buildComparison(f *PositionFacts, req *ComparisonRequest, idx int,
-	ss *stats.SimStats) (*Comparison, error) {
+	ss *simstats.SimStats) (*Comparison, error) {
 
 	c := &Comparison{
 		Play:        f.Candidates[idx].Play,
@@ -871,7 +870,7 @@ func gameDecided(a, b float64) bool {
 // samePlay compares two candidates by the move rather than its notation,
 // since the two sims render the same play from the same board and a string
 // compare would work - but the move is what actually identifies it.
-func samePlay(a, b *montecarlo.CandidateStats) bool {
+func samePlay(a, b *simstats.CandidateStats) bool {
 	if a == nil || b == nil {
 		return false
 	}
@@ -896,8 +895,8 @@ func totalUpside(cs []*FollowupCluster) float64 {
 
 // deltas is best minus rival throughout, so a positive number always reads as
 // the best play's advantage.
-func (a *Analyzer) deltas(f *PositionFacts, rival *montecarlo.CandidateStats,
-	rivalStats *stats.PlayStats) Deltas {
+func (a *Analyzer) deltas(f *PositionFacts, rival *simstats.CandidateStats,
+	rivalStats *simstats.PlayStats) Deltas {
 
 	best := f.Best
 	d := Deltas{
@@ -919,7 +918,7 @@ func (a *Analyzer) deltas(f *PositionFacts, rival *montecarlo.CandidateStats,
 	return d
 }
 
-func plyDelta(best, rival *montecarlo.CandidateStats, ply int) (mean, stdev, bingo float64) {
+func plyDelta(best, rival *simstats.CandidateStats, ply int) (mean, stdev, bingo float64) {
 	b, r := plyStats(best, ply), plyStats(rival, ply)
 	if b == nil || r == nil {
 		return 0, 0, 0
@@ -927,7 +926,7 @@ func plyDelta(best, rival *montecarlo.CandidateStats, ply int) (mean, stdev, bin
 	return b.MeanScore - r.MeanScore, b.Stdev - r.Stdev, b.BingoPct - r.BingoPct
 }
 
-func plyStats(c *montecarlo.CandidateStats, ply int) *montecarlo.CandidatePlyStats {
+func plyStats(c *simstats.CandidateStats, ply int) *simstats.CandidatePlyStats {
 	for i := range c.Plies {
 		if c.Plies[i].Ply == ply {
 			return &c.Plies[i]
@@ -1011,11 +1010,11 @@ func (a *Analyzer) addPositionFacts(f *PositionFacts) {
 // case is the difference between a setup and a coincidence, and it can only be
 // answered by putting the play on the board and looking.
 func (a *Analyzer) analyzeFollowups(bestPlay string, typicalScore float64,
-	ps *stats.PlayStats) ([]*FollowupFact, error) {
+	ps *simstats.PlayStats) ([]*FollowupFact, error) {
 
 	// Play our best play once and reuse the resulting position for every
 	// follow-up, rather than replaying it per play as the old tool did.
-	normalizedBestPlay := stats.Normalize(strings.TrimSpace(bestPlay))
+	normalizedBestPlay := simstats.Normalize(strings.TrimSpace(bestPlay))
 	ourBestPlay, err := a.game.ParseMove(a.game.PlayerOnTurn(), false, strings.Fields(normalizedBestPlay), false)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse our best play %s: %w", normalizedBestPlay, err)
@@ -1312,7 +1311,7 @@ func anchorOf(play string, tilePlay bool) (key, label, through string) {
 		col += offset
 	}
 	return fmt.Sprintf("%t/%d/%d/%s", vertical, row, col, runs.String()),
-		fmt.Sprintf("(%s) in %s", runs.String(), stats.LaneLabel(vertical, index)),
+		fmt.Sprintf("(%s) in %s", runs.String(), simstats.LaneLabel(vertical, index)),
 		runs.String()
 }
 
@@ -1398,7 +1397,7 @@ func clusterAvgScore(c *FollowupCluster) float64 {
 // typicalNextScore is what our next turn averages after a play: the mean of
 // our own scores two plies out. It is the total, chances included, which is
 // why chanceBaseline takes a chance back out of it before judging that chance.
-func typicalNextScore(c *montecarlo.CandidateStats) float64 {
+func typicalNextScore(c *simstats.CandidateStats) float64 {
 	if p := plyStats(c, 2); p != nil {
 		return p.MeanScore
 	}
@@ -1409,8 +1408,8 @@ func typicalNextScore(c *montecarlo.CandidateStats) float64 {
 // and on the board after our best play, imagining we drew whatever the
 // simulation says it needs. A play that only comes out right after our play is
 // one our play set up.
-func (a *Analyzer) requirementFor(bestPlay, ourRack string, after *game.Game, way *stats.FollowupWay) string {
-	npfields := strings.Fields(stats.Normalize(way.Play))
+func (a *Analyzer) requirementFor(bestPlay, ourRack string, after *game.Game, way *simstats.FollowupWay) string {
+	npfields := strings.Fields(simstats.Normalize(way.Play))
 	if len(npfields) < 2 {
 		// Exchanges and passes need nothing.
 		return "none"
@@ -1445,7 +1444,7 @@ func scoresAs(m *move.Move, err error) func(int) bool {
 // plus alsoPlay if it isn't already among them - that is how the play the
 // player made gets into the board-dynamics section however low it ranked. The
 // best play stays first; laneDifferences contrasts everything against it.
-func laneComparisons(ss *stats.SimStats, candidates []montecarlo.CandidateStats, alsoPlay string) []*LaneComparison {
+func laneComparisons(ss *simstats.SimStats, candidates []simstats.CandidateStats, alsoPlay string) []*LaneComparison {
 	plays := []string{}
 	for i := range candidates {
 		if i >= laneCandidates {
@@ -1481,7 +1480,7 @@ func laneComparisons(ss *stats.SimStats, candidates []montecarlo.CandidateStats,
 // the sim rather than from the log, which is capped: two numbers for the same
 // quantity that disagree by a point would be worse than useless in a prompt
 // that prints the ply table too.
-func replyProfile(c *montecarlo.CandidateStats, ls *stats.LaneStats) ReplyProfile {
+func replyProfile(c *simstats.CandidateStats, ls *simstats.LaneStats) ReplyProfile {
 	p := ReplyProfile{}
 	if c == nil || ls == nil || ls.Total == 0 {
 		return p
@@ -1555,8 +1554,8 @@ func buildBoardFindings(lanes []*LaneComparison, rivalPlay string) []*BoardFindi
 // the opponent ends up better off is their scoring moving, and naming it would
 // hand back exactly the story the finding exists to replace.
 func attachLane(fi *BoardFinding, best, rival *LaneComparison) {
-	var pick *stats.LaneStat
-	var pickBest, pickRival *stats.LaneStat
+	var pick *simstats.LaneStat
+	var pickBest, pickRival *simstats.LaneStat
 	var widest float64
 	for _, l := range candidateLanes(best, rival) {
 		b, r := best.Stats.Lane(l.Vertical, l.Index), rival.Stats.Lane(l.Vertical, l.Index)
@@ -1604,8 +1603,8 @@ func attachLane(fi *BoardFinding, best, rival *LaneComparison) {
 
 // candidateLanes is every lane either play's replies used enough of to be
 // worth weighing.
-func candidateLanes(comparisons ...*LaneComparison) []*stats.LaneStat {
-	out := []*stats.LaneStat{}
+func candidateLanes(comparisons ...*LaneComparison) []*simstats.LaneStat {
+	out := []*simstats.LaneStat{}
 	seen := map[string]bool{}
 	for _, lc := range comparisons {
 		if lc.Stats == nil {
@@ -1625,7 +1624,7 @@ func candidateLanes(comparisons ...*LaneComparison) []*stats.LaneStat {
 }
 
 // laneWorth is the expected points the opponent takes out of a lane.
-func laneWorth(l *stats.LaneStat) float64 {
+func laneWorth(l *simstats.LaneStat) float64 {
 	if l == nil {
 		return 0
 	}

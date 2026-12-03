@@ -69,9 +69,12 @@ Tag the release; i.e. `git tag vX.Y.Z` (or `vX.Y.Z-rc.1` for a preview, publishe
 
 # Using Triton
 
-If you want to use the neural network model, I recommend you use Triton server
-rather than the default Go server. It's _much_ faster, but it's not trivial to run locally.
-You need Docker and the NVIDIA Container Toolkit (for GPU access from Docker).
+The value nets run on the CPU by default, through ONNX Runtime, which Macondo
+downloads with the first net it needs (see the
+[manual page](docs/manual/value-nets.md)). That is fine for `mleval` and a few
+games. For many games, serve them from Triton on an NVIDIA GPU: it is hundreds
+of times faster, but not trivial to run locally. You need Docker and
+the NVIDIA Container Toolkit (for GPU access from Docker).
 
 1. **Download the models.** They are not in this repository (see
    [Getting the models](#getting-the-models)). Triton reads them from
@@ -101,13 +104,13 @@ You need Docker and the NVIDIA Container Toolkit (for GPU access from Docker).
    docker run --gpus all --rm -p 8000:8000 -p 8001:8001 -p 8002:8002     -v $HOME/code/macondo/data/strategy/default/models/:/models     nvcr.io/nvidia/tritonserver:26.08-py3     tritonserver --model-repository=/models
    ```
 
-4. **Point macondo at it:** set the `MACONDO_TRITON_USE_TRITON` environment
-   variable to `true` (and `MACONDO_TRITON_HTTP_URL` if Triton's HTTP port
-   is not `localhost:8000`, `MACONDO_TRITON_URL` if its gRPC port is not
-   `localhost:8001`). The engine's ML bot (`FAST_ML_BOT` in `autoplay`)
-   reaches Triton over HTTP; Macondo's other uses of the nets over gRPC.
-   For a Triton across a network, `MACONDO_TRITON_GRPC_COMPRESSION=gzip`
-   compresses the requests of both.
+4. **Point macondo at it:** in the shell, `setconfig triton-use-triton true`
+   (and `setconfig triton-http-url <host:port>` if Triton's HTTP port is not
+   `localhost:8000`), or for one session the environment variables
+   `MACONDO_TRITON_USE_TRITON=true` and `MACONDO_TRITON_HTTP_URL`. The engine
+   reaches Triton over HTTP, and only there: with Triton on, a server it
+   can't reach is an error, not a fallback to the CPU. For a Triton across a
+   network, `triton-grpc-compression gzip` compresses its requests.
 
 The model is chosen with `triton-model-name` and `triton-model-version` in
 the config (or `MACONDO_TRITON_MODEL_NAME` / `MACONDO_TRITON_MODEL_VERSION`).

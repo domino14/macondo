@@ -9,52 +9,30 @@ import (
 	"os/exec"
 	"strings"
 
-	aiturnplayer "github.com/domino14/macondo/ai/turnplayer"
-	"github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/equity"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
-	"github.com/domino14/macondo/movegen"
+	"github.com/domino14/macondo/turnplayer"
 	"github.com/rs/zerolog/log"
 )
 
 // ExternalEnginePlayer calls an external engine binary per turn to get moves.
-// It satisfies the AITurnPlayer interface.
 type ExternalEnginePlayer struct {
-	aiturnplayer.AIStaticTurnPlayer
+	turnplayer.BaseTurnPlayer
 	cfg Config
 }
 
 // NewFromGame creates an ExternalEnginePlayer for the given game.
-func NewFromGame(g *game.Game, appCfg *config.Config, ec Config) (*ExternalEnginePlayer, error) {
+func NewFromGame(g *game.Game, ec Config) (*ExternalEnginePlayer, error) {
 	if ec.BinaryPath == "" {
 		return nil, fmt.Errorf("externalengine: BinaryPath required")
 	}
-	c, err := equity.NewExhaustiveLeaveCalculator(g.LexiconName(), appCfg, "")
-	if err != nil {
-		return nil, err
-	}
-	aip, err := aiturnplayer.NewAIStaticTurnPlayerFromGame(g, appCfg, []equity.EquityCalculator{c})
-	if err != nil {
-		return nil, err
-	}
-	return &ExternalEnginePlayer{AIStaticTurnPlayer: *aip, cfg: ec}, nil
+	return &ExternalEnginePlayer{BaseTurnPlayer: turnplayer.BaseTurnPlayer{Game: g}, cfg: ec}, nil
 }
 
 func (p *ExternalEnginePlayer) GetBotType() pb.BotRequest_BotCode {
 	return pb.BotRequest_CUSTOM_BOT
-}
-
-// SetLastMoves is a no-op; the engine is stateless and reads full GCG each turn.
-func (p *ExternalEnginePlayer) SetLastMoves([]*move.Move) {}
-
-// AddLastMove is a no-op; the engine reads full GCG each turn.
-func (p *ExternalEnginePlayer) AddLastMove(*move.Move) {}
-
-func (p *ExternalEnginePlayer) MoveGenerator() movegen.MoveGenerator {
-	return p.AIStaticTurnPlayer.MoveGenerator()
 }
 
 // BestPlay writes the current game state to a temp GCG file, calls the external

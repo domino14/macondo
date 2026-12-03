@@ -1,7 +1,7 @@
 #!/bin/bash
 # Times MAGPIE's best-move search on a file of positions (one CGP per line,
-# from `go test ./zigcore/crosscheck/ -run TestWritePositions
-# -crosscheck.positions <file>`), with Macondo's NWL23 word graph, leaves
+# from `go test ./automatic/ -run TestWritePositions
+# -automatic.positions=<file>`), with Macondo's NWL23 word graph, leaves
 # and word map, for comparison with `zig build bench`.
 #
 # Usage: magpie_bench.sh <positions> [MAGPIE checkout] [Macondo data path]

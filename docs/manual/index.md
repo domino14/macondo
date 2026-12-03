@@ -20,3 +20,4 @@ Below we have some more specific manuals for various topics.
 - [Some tips](/macondo/manual/tips.html)
 - [Preendgame](/macondo/manual/preendgame.html)
 - [AI Explainability](/macondo/manual/ai-explainability.html)
+- [Value nets: on your CPU or on Triton](/macondo/manual/value-nets.html)

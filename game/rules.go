@@ -12,7 +12,6 @@ import (
 	"github.com/domino14/macondo/alphadawg"
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/cross_set"
 	"github.com/domino14/macondo/lexicon"
 )
 
@@ -33,11 +32,6 @@ func IsWordSmog(v Variant) bool {
 	return v == VarWordSmog || v == VarWordSmogSuper
 }
 
-const (
-	CrossScoreOnly   = "cs"
-	CrossScoreAndSet = "css"
-)
-
 const DefaultExchangeLimit = 7
 
 // GameRules is a simple struct that encapsulates the instantiated objects
@@ -47,7 +41,6 @@ type GameRules struct {
 	board         *board.GameBoard
 	dist          *tilemapping.LetterDistribution
 	lexicon       lexicon.Lexicon
-	crossSetGen   cross_set.Generator
 	variant       Variant
 	alphaDawg     *kwg.KWG
 	boardname     string
@@ -89,16 +82,8 @@ func (g GameRules) LetterDistributionName() string {
 	return g.distname
 }
 
-func (g GameRules) CrossSetGen() cross_set.Generator {
-	return g.crossSetGen
-}
-
 func (g GameRules) Variant() Variant {
 	return g.variant
-}
-
-func (g *GameRules) SetExchangeLimit(l int) {
-	g.exchangeLimit = l
 }
 
 func (g GameRules) ExchangeLimit() int {
@@ -118,7 +103,7 @@ func loadKWG(cfg *config.Config, lexiconName, letterDistributionName string) (*k
 }
 
 func NewBasicGameRules(cfg *config.Config,
-	lexiconName, boardLayoutName, letterDistributionName, csetGenName string,
+	lexiconName, boardLayoutName, letterDistributionName string,
 	variant Variant) (*GameRules, error) {
 
 	dist, err := tilemapping.GetDistribution(cfg.WGLConfig(), letterDistributionName)
@@ -137,8 +122,8 @@ func NewBasicGameRules(cfg *config.Config,
 	}
 
 	// WordSmog plays out of an alpha dawg -- a word graph of alphagrams -- so
-	// both word validation and cross-set generation use it instead of the
-	// gaddag. Leaves are the classic ones for the lexicon.
+	// word validation uses it instead of the gaddag. Leaves are the classic
+	// ones for the lexicon.
 	wordSmog := IsWordSmog(variant)
 	var kad *kwg.KWG
 	if wordSmog && lexiconName != "" {
@@ -152,36 +137,20 @@ func NewBasicGameRules(cfg *config.Config,
 		}
 	}
 
+	// The words a play may form: any at all without a lexicon, else the
+	// lexicon's (in WordSmog, any anagram of one).
 	var lex lexicon.Lexicon
-	var csgen cross_set.Generator
-	switch csetGenName {
-	case CrossScoreOnly:
-		if lexiconName == "" {
-			lex = &lexicon.AcceptAll{Alph: dist.TileMapping()}
-		} else if wordSmog {
-			lex = &alphadawg.Lexicon{KWG: kad}
-		} else {
-			k, err := loadKWG(cfg, lexiconName, letterDistributionName)
-			if err != nil {
-				return nil, err
-			}
-			lex = &kwg.Lexicon{KWG: *k}
+	switch {
+	case lexiconName == "":
+		lex = &lexicon.AcceptAll{Alph: dist.TileMapping()}
+	case wordSmog:
+		lex = &alphadawg.Lexicon{KWG: kad}
+	default:
+		k, err := loadKWG(cfg, lexiconName, letterDistributionName)
+		if err != nil {
+			return nil, err
 		}
-		csgen = &cross_set.CrossScoreOnlyGenerator{Dist: dist}
-	case CrossScoreAndSet:
-		if lexiconName == "" {
-			return nil, errors.New("lexicon name is required for this cross-set option")
-		} else if wordSmog {
-			lex = &alphadawg.Lexicon{KWG: kad}
-			csgen = &cross_set.WordSmogCrossSetGenerator{Dist: dist, AlphaDawg: kad}
-		} else {
-			k, err := loadKWG(cfg, lexiconName, letterDistributionName)
-			if err != nil {
-				return nil, err
-			}
-			lex = &kwg.Lexicon{KWG: *k}
-			csgen = &cross_set.GaddagCrossSetGenerator{Dist: dist, Gaddag: k}
-		}
+		lex = &kwg.Lexicon{KWG: *k}
 	}
 
 	exchLimit := DefaultExchangeLimit
@@ -197,7 +166,6 @@ func NewBasicGameRules(cfg *config.Config,
 		board:         board.MakeBoard(bd),
 		boardname:     boardLayoutName,
 		lexicon:       lex,
-		crossSetGen:   csgen,
 		variant:       variant,
 		alphaDawg:     kad,
 		exchangeLimit: exchLimit,
