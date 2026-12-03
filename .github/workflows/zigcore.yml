@@ -76,6 +76,16 @@ jobs:
           zig build -Dtarget=aarch64-macos -Doptimize=ReleaseFast --prefix /tmp/xmac
           zig build -Dtarget=x86_64-linux -Dcpu=x86_64_v3 -Doptimize=ReleaseFast --prefix /tmp/xstatic
 
+      # The protocol, as SIU's conformance harness checks it.
+      - name: Checkout open-protocols
+        uses: actions/checkout@v4
+        with:
+          repository: woogles-io/open-protocols
+          path: open-protocols
+
+      - name: SIU conformance
+        run: bench/siu_conformance.sh ${{ github.workspace }}/open-protocols zig-out/bin/macondo-zig /opt/data
+
       # Macondo's packages that drive the engine: the SIU client, the bot
       # server, autoplay's referee and the shell.
       - name: Macondo on the engine
