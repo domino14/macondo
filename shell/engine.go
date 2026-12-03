@@ -52,6 +52,7 @@ func (sc *ShellController) engine() (*siuengine.Engine, error) {
 	if note != "" {
 		sc.showMessage(note)
 	}
+	log.Info().Str("path", path).Msg("Starting macondo-zig engine")
 	e, err := siuengine.Start(path, siuengine.Options{
 		DataPath:      sc.config.GetString(config.ConfigDataPath),
 		KWGPathPrefix: sc.config.GetString(config.ConfigKWGPathPrefix),
