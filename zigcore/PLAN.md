@@ -422,7 +422,7 @@ area, and each `drop` row with it. A release waits for every such row.
       `triton` backends; the ML bots in autoplay, `mleval`, and
       `mlproducer`'s feature vectors from the engine (its labels are the
       games' own results).
-- [ ] **17. Install and update.** `SURFACE.md`, Shipping and Install and
+- [x] **17. Install and update.** `SURFACE.md`, Shipping and Install and
       update: the release zips carry `macondo-zig`, cross-compiled for
       Linux, macOS (Intel and Apple Silicon) and Windows, with SHA-256
       checksums; the bot image carries it too. `macondo install` puts the
@@ -437,9 +437,17 @@ area, and each `drop` row with it. A release waits for every such row.
       PyPI, where Intel Macs are no longer covered), checks it against a
       SHA-256 pinned in Macondo, and keeps its library in the data
       directory (`onnxruntime-lib` overrides it), as it does the models;
-      the Linux engine is linked against glibc so it can load it.
+      the Linux engine is linked against glibc so it can load it. A
+      release started from where it was unpacked (double-clicked) offers
+      to install itself and starts the installed copy; each zip has a
+      `START-HERE.txt` for its system. Previews are tagged `vX.Y.Z-rc.N`
+      and published as pre-releases, which `update` offers only to people
+      running a preview; the next stable release is the GUI's (step 19),
+      with the terminal program's zips beside it.
       Check: install, update and restart from the previous release on all
-      three systems, and a migration from an old layout.
+      three systems, and a migration from an old layout (done with the
+      first two previews; `test/drive/drive.py` drives a clone or a zip
+      end to end).
 - [ ] **18. Retire the Go reference.** Once the last port that checks
       against Go has landed, Go's answers on the cross-check positions are
       kept as golden files the engine's tests go on checking. Then Go's
