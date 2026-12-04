@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -55,14 +56,21 @@ type SimSettings struct {
 	// fewer in the bag.
 	EndgameLeaves bool `yaml:"endgame-leaves" json:"endgameLeaves"`
 	// Infer reads the opponent's leave from their last play first, with
-	// InferBudget mini-sims (0: the engine's 200) or for InferTime
-	// seconds, and deals their racks from the read; Carry weighs the read
-	// by the read of their play before (a two-turn read, 0 none, 1 at its
-	// word).
-	Infer       bool    `yaml:"infer" json:"infer"`
-	InferBudget int     `yaml:"infer-budget" json:"inferBudget"`
-	InferTime   float64 `yaml:"infer-time" json:"inferTime"`
-	Carry       float64 `yaml:"carry" json:"carry"`
+	// InferBudget mini-sims (0: 1,000; with InferTime alone, as many as
+	// fit in it), InferTime a cap on it, and deals their racks from the
+	// read; Carry weighs the read by the read of their play before (a
+	// two-turn read, 0 none, 1 at its word), with at least CarryBag tiles
+	// in the bag. InferTau pins the read's temperature (0: by the bag),
+	// InferTauCap caps it (nil: the engine's), InferIterations are a
+	// mini-sim's (0: 200): a read made on its own, simmed from.
+	Infer           bool     `yaml:"infer" json:"infer"`
+	InferBudget     int      `yaml:"infer-budget" json:"inferBudget"`
+	InferTime       float64  `yaml:"infer-time" json:"inferTime"`
+	Carry           float64  `yaml:"carry" json:"carry"`
+	CarryBag        int      `yaml:"carry-bag,omitempty" json:"carryBag"`
+	InferTau        float64  `yaml:"infer-tau,omitempty" json:"inferTau"`
+	InferTauCap     *float64 `yaml:"infer-tau-cap,omitempty" json:"inferTauCap"`
+	InferIterations int      `yaml:"infer-iterations,omitempty" json:"inferIterations"`
 	// MatchPlayed sims the move the record makes there as much as the
 	// leader, on the same luck, as a play matched (SimExtra) is; nil (as
 	// settings saved before it say) is yes.
@@ -122,6 +130,13 @@ type SimUpdate struct {
 	Ms      int       `json:"ms"`
 	Nodes   int       `json:"nodes"`
 	Plays   []SimPlay `json:"plays"`
+	// A sim that reads the opponent's leave first: Infer, and Reading
+	// while it does; then what it read (Read), or why it didn't (NoRead),
+	// its racks then dealt at random.
+	Infer   bool         `json:"infer"`
+	Reading bool         `json:"reading"`
+	Read    *ReadSummary `json:"read"`
+	NoRead  string       `json:"noRead"`
 }
 
 // sim is the sim running, or the last one: the position it simmed, and
@@ -138,6 +153,8 @@ type sim struct {
 	uses   int
 	// matched are the plays simmed as much as the leader.
 	matched map[string]bool
+	// readLines are the read's lines, if it read first.
+	readLines []string
 }
 
 // Cores is the number of cores, which a sim uses all of by default.
@@ -220,7 +237,7 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	s.mu.Lock()
 	s.simID++
 	sm.uses = s.engineUses
-	sm.u = SimUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, BAI: st.Stop != "", Stop: st.Stop}
+	sm.u = SimUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, BAI: st.Stop != "", Stop: st.Stop, Infer: st.Infer, Reading: st.Infer}
 	s.sim = sm
 	s.mu.Unlock()
 	if _, err := e.SetPosition(cgp); err != nil {
@@ -235,6 +252,33 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	sm.cancel = cancel
+	if st.Infer {
+		// The engine says nothing while it reads: the time, once a second,
+		// until the read's lines come.
+		start := time.Now()
+		go func() {
+			tick := time.NewTicker(time.Second)
+			defer tick.Stop()
+			for {
+				select {
+				case <-sm.done:
+					return
+				case <-tick.C:
+					sm.mu.Lock()
+					reading := sm.u.Reading
+					if reading {
+						sm.u.Ms = int(time.Since(start).Milliseconds())
+					}
+					u := sm.update()
+					sm.mu.Unlock()
+					if !reading {
+						return
+					}
+					s.emit(u)
+				}
+			}
+		}()
+	}
 	go func() {
 		defer close(sm.done)
 		err := e.Stream(ctx, line, "bestmove", func(l string) {
@@ -245,6 +289,7 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 		sm.mu.Lock()
 		sm.flush()
 		sm.u.Running = false
+		sm.u.Reading = false
 		if err != nil {
 			sm.u.Error = err.Error()
 		}
@@ -311,8 +356,20 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 		sm.flush()
 		sm.u.Ms, _ = strconv.Atoi(field(f, "time"))
 		sm.u.Nodes, _ = strconv.Atoi(field(f, "nodes"))
+	case len(f) >= 3 && f[0] == "info" && (f[1] == "infer" || f[1] == "infer-carry"):
+		// The read's lines come once it's done, the sim starting.
+		sm.readLines = append(sm.readLines, l)
+		r := siuengine.ReadInfer(sm.readLines, sm.g.Alphabet(), nil)
+		sm.u.Reading = false
+		sm.u.Read = summarize(r)
+		sm.u.NoRead = ""
+		if sm.u.Read == nil && r.Skipped != "" {
+			sm.u.NoRead = noRead(r.Skipped)
+		}
+		return sm.update(), true
 	case len(f) >= 4 && f[0] == "info" && f[1] == "sim" && f[2] == "status":
 		sm.flush()
+		sm.u.Reading = false
 		sm.u.Status = f[3]
 	case len(f) >= 4 && f[0] == "info" && f[1] == "sim" && f[2] == "move":
 		if p, ok := siuengine.ParseSimPlay(l); ok {
@@ -397,14 +454,31 @@ func simLine(g *game.Game, st SimSettings) (string, string, error) {
 	fmt.Fprintf(&b, " leaves %d", b01(st.EndgameLeaves))
 	if st.Infer {
 		b.WriteString(" useinference")
-		if st.InferBudget > 0 {
+		// A budget, else a time alone (as many mini-sims as fit), else
+		// the app's 1,000.
+		switch {
+		case st.InferBudget > 0:
 			fmt.Fprintf(&b, " inferbudget %d", st.InferBudget)
+		case st.InferTime <= 0:
+			fmt.Fprintf(&b, " inferbudget %d", defaultInferBudget)
 		}
 		if st.InferTime > 0 {
 			fmt.Fprintf(&b, " infertime %d", int64(st.InferTime*1000))
 		}
+		if st.InferTau > 0 {
+			fmt.Fprintf(&b, " infertau %g", st.InferTau)
+		}
+		if st.InferTauCap != nil {
+			fmt.Fprintf(&b, " infertaucap %g", max(*st.InferTauCap, 0))
+		}
+		if st.InferIterations > 0 {
+			fmt.Fprintf(&b, " inferiterations %d", st.InferIterations)
+		}
 		if st.Carry > 0 {
 			fmt.Fprintf(&b, " carry %g", st.Carry)
+			if st.CarryBag > 0 {
+				fmt.Fprintf(&b, " carrybag %d", st.CarryBag)
+			}
 			earlier, err := g.EarlierReadCGP()
 			if err != nil {
 				return "", "", err

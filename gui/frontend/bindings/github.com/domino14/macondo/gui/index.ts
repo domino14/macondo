@@ -25,6 +25,7 @@ export {
     Look,
     NewGameOptions,
     Position,
+    ReadSummary,
     Settings,
     SimExtra,
     SimHeat,

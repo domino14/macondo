@@ -54,6 +54,10 @@ type InferSettings struct {
 	CarryBag int     `yaml:"carry-bag" json:"carryBag"`
 }
 
+// defaultInferBudget is a read's mini-sims when it's given neither a
+// budget nor a time, in a sim or on its own (the shell's `infer`'s).
+const defaultInferBudget = 1000
+
 // inferShown is how many of the likeliest leaves a read lists.
 const inferShown = 100
 
@@ -90,6 +94,57 @@ type InferPairs struct {
 	Covered float64     `json:"covered"`
 }
 
+// ReadSummary is what a read read: the leaves in it, the tiles kept, the
+// temperature, the mini-sims, the leaves measured, whether every leave
+// was, the tiles known, and (with HasBits) how far it moved from the tile
+// counts, in bits. Mini-sims 0, with leaves, is a read of an exchange,
+// from leave values. A two-turn read's: the carry's power, whether the
+// earlier read was held over (they passed or a phony came off), and the
+// earlier read.
+type ReadSummary struct {
+	Leaves     int           `json:"leaves"`
+	Kept       int           `json:"kept"`
+	Tau        float64       `json:"tau"`
+	Sims       int           `json:"sims"`
+	Measured   int           `json:"measured"`
+	Enumerated bool          `json:"enumerated"`
+	Known      int           `json:"known"`
+	Bits       float64       `json:"bits"`
+	HasBits    bool          `json:"hasBits"`
+	Carry      float64       `json:"carry"`
+	Held       bool          `json:"held"`
+	Earlier    *InferEarlier `json:"earlier"`
+}
+
+// summarize is a read's summary, nil if it made none.
+func summarize(r *siuengine.InferRead) *ReadSummary {
+	if len(r.Summary) == 0 {
+		return nil
+	}
+	num := func(m map[string]string, k string) int {
+		n, _ := strconv.Atoi(m[k])
+		return n
+	}
+	fl := func(m map[string]string, k string) (float64, bool) {
+		x, err := strconv.ParseFloat(m[k], 64)
+		return x, err == nil
+	}
+	sm := r.Summary
+	out := &ReadSummary{Leaves: num(sm, "leaves"), Kept: num(sm, "kept"), Sims: num(sm, "sims"),
+		Measured: num(sm, "measured"), Known: num(sm, "known"), Enumerated: sm["enumerated"] == "1"}
+	out.Tau, _ = fl(sm, "tau")
+	out.Bits, out.HasBits = fl(sm, "bits")
+	if c := r.Carry; c != nil {
+		out.Carry, _ = fl(c, "power")
+		out.Held = c["held"] == "1"
+	}
+	if e := r.Earlier; e != nil && !out.Held {
+		bits, _ := fl(e, "bits")
+		out.Earlier = &InferEarlier{Leaves: num(e, "leaves"), Kept: num(e, "kept"), Bits: bits}
+	}
+	return out
+}
+
 // InferUpdate is how a read stands: of which position and play, whether
 // it's running, how long it has taken, and once done what it found.
 type InferUpdate struct {
@@ -102,24 +157,8 @@ type InferUpdate struct {
 	// The play read, and whose it was.
 	Of string `json:"of"`
 	By string `json:"by"`
-	// The summary: leaves in the read, tiles kept, the temperature, the
-	// mini-sims, the leaves measured, whether every leave was, the tiles
-	// known, and (with HasBits) how far the read moved from the tile
-	// counts, in bits.
-	Leaves     int     `json:"leaves"`
-	Kept       int     `json:"kept"`
-	Tau        float64 `json:"tau"`
-	Sims       int     `json:"sims"`
-	Measured   int     `json:"measured"`
-	Enumerated bool    `json:"enumerated"`
-	Known      int     `json:"known"`
-	Bits       float64 `json:"bits"`
-	HasBits    bool    `json:"hasBits"`
-	// A two-turn read's: the carry's power, whether the earlier read was
-	// held over (they passed or a phony came off), and the earlier read.
-	Carry   float64       `json:"carry"`
-	Held    bool          `json:"held"`
-	Earlier *InferEarlier `json:"earlier"`
+	// What it read, once done.
+	Read *ReadSummary `json:"read"`
 	// The likeliest leaves, each tile's chance, and the tiles kept
 	// together.
 	Top   []siuengine.InferLeave `json:"top"`
@@ -261,7 +300,24 @@ func inferError(err error) string {
 	if !ok {
 		return refused.Msg
 	}
-	switch reason {
+	return noRead(reason)
+}
+
+// noRead says why there's no read, for the engine's reason (in kebab case,
+// as `cannot-infer` gives it, or as an error's name, as a sim's `info infer
+// skipped` does).
+func noRead(reason string) string {
+	var kebab strings.Builder
+	for i, c := range reason {
+		if c >= 'A' && c <= 'Z' {
+			if i > 0 {
+				kebab.WriteByte('-')
+			}
+			c += 'a' - 'A'
+		}
+		kebab.WriteRune(c)
+	}
+	switch kebab.String() {
 	case "no-last-move":
 		return "There's no play to read: the opponent hasn't moved."
 	case "move-not-supported":
@@ -274,37 +330,21 @@ func inferError(err error) string {
 		return "More of their tiles are known than they kept."
 	case "no-information":
 		return "Their play says nothing about what they kept (they played out, or kept no tiles)."
+	case "nothing-to-carry":
+		return "They passed or a phony came off, and there was no read of their play before to hold over."
 	}
 	return "No read: " + reason
 }
 
 // read takes the read's results; rd.mu is held.
 func (rd *inferRead) read(r *siuengine.InferRead) {
-	if r.Skipped != "" && len(r.Summary) == 0 {
-		rd.u.Error = "No read: " + r.Skipped
+	rd.u.Read = summarize(r)
+	if rd.u.Read == nil {
+		rd.u.Error = "No read."
+		if r.Skipped != "" {
+			rd.u.Error = noRead(r.Skipped)
+		}
 		return
-	}
-	num := func(m map[string]string, k string) int {
-		n, _ := strconv.Atoi(m[k])
-		return n
-	}
-	fl := func(m map[string]string, k string) (float64, bool) {
-		x, err := strconv.ParseFloat(m[k], 64)
-		return x, err == nil
-	}
-	sm := r.Summary
-	rd.u.Leaves, rd.u.Kept, rd.u.Sims = num(sm, "leaves"), num(sm, "kept"), num(sm, "sims")
-	rd.u.Measured, rd.u.Known = num(sm, "measured"), num(sm, "known")
-	rd.u.Enumerated = sm["enumerated"] == "1"
-	rd.u.Tau, _ = fl(sm, "tau")
-	rd.u.Bits, rd.u.HasBits = fl(sm, "bits")
-	if c := r.Carry; c != nil {
-		rd.u.Carry, _ = fl(c, "power")
-		rd.u.Held = c["held"] == "1"
-	}
-	if e := r.Earlier; e != nil && !rd.u.Held {
-		bits, _ := fl(e, "bits")
-		rd.u.Earlier = &InferEarlier{Leaves: num(e, "leaves"), Kept: num(e, "kept"), Bits: bits}
 	}
 	rd.u.Top = r.Top
 	for _, t := range r.Tiles {
@@ -517,7 +557,7 @@ func inferArgs(st InferSettings) (string, error) {
 	} else {
 		budget := st.Budget
 		if budget <= 0 {
-			budget = 1000
+			budget = defaultInferBudget
 		}
 		fmt.Fprintf(&b, " budget %d", budget)
 	}

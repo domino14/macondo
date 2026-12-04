@@ -757,28 +757,9 @@ export class InferUpdate {
     "by": string;
 
     /**
-     * The summary: leaves in the read, tiles kept, the temperature, the
-     * mini-sims, the leaves measured, whether every leave was, the tiles
-     * known, and (with HasBits) how far the read moved from the tile
-     * counts, in bits.
+     * What it read, once done.
      */
-    "leaves": number;
-    "kept": number;
-    "tau": number;
-    "sims": number;
-    "measured": number;
-    "enumerated": boolean;
-    "known": number;
-    "bits": number;
-    "hasBits": boolean;
-
-    /**
-     * A two-turn read's: the carry's power, whether the earlier read was
-     * held over (they passed or a phony came off), and the earlier read.
-     */
-    "carry": number;
-    "held": boolean;
-    "earlier": InferEarlier | null;
+    "read": ReadSummary | null;
 
     /**
      * The likeliest leaves, each tile's chance, and the tiles kept
@@ -814,41 +795,8 @@ export class InferUpdate {
         if (!("by" in $$source)) {
             this["by"] = "";
         }
-        if (!("leaves" in $$source)) {
-            this["leaves"] = 0;
-        }
-        if (!("kept" in $$source)) {
-            this["kept"] = 0;
-        }
-        if (!("tau" in $$source)) {
-            this["tau"] = 0;
-        }
-        if (!("sims" in $$source)) {
-            this["sims"] = 0;
-        }
-        if (!("measured" in $$source)) {
-            this["measured"] = 0;
-        }
-        if (!("enumerated" in $$source)) {
-            this["enumerated"] = false;
-        }
-        if (!("known" in $$source)) {
-            this["known"] = 0;
-        }
-        if (!("bits" in $$source)) {
-            this["bits"] = 0;
-        }
-        if (!("hasBits" in $$source)) {
-            this["hasBits"] = false;
-        }
-        if (!("carry" in $$source)) {
-            this["carry"] = 0;
-        }
-        if (!("held" in $$source)) {
-            this["held"] = false;
-        }
-        if (!("earlier" in $$source)) {
-            this["earlier"] = null;
+        if (!("read" in $$source)) {
+            this["read"] = null;
         }
         if (!("top" in $$source)) {
             this["top"] = [];
@@ -867,22 +815,22 @@ export class InferUpdate {
      * Creates a new InferUpdate instance from a string or object.
      */
     static createFrom($$source: any = {}): InferUpdate {
-        const $$createField19_0 = $$createType25;
-        const $$createField20_0 = $$createType23;
-        const $$createField21_0 = $$createType27;
-        const $$createField22_0 = $$createType29;
+        const $$createField8_0 = $$createType25;
+        const $$createField9_0 = $$createType23;
+        const $$createField10_0 = $$createType27;
+        const $$createField11_0 = $$createType29;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("earlier" in $$parsedSource) {
-            $$parsedSource["earlier"] = $$createField19_0($$parsedSource["earlier"]);
+        if ("read" in $$parsedSource) {
+            $$parsedSource["read"] = $$createField8_0($$parsedSource["read"]);
         }
         if ("top" in $$parsedSource) {
-            $$parsedSource["top"] = $$createField20_0($$parsedSource["top"]);
+            $$parsedSource["top"] = $$createField9_0($$parsedSource["top"]);
         }
         if ("tiles" in $$parsedSource) {
-            $$parsedSource["tiles"] = $$createField21_0($$parsedSource["tiles"]);
+            $$parsedSource["tiles"] = $$createField10_0($$parsedSource["tiles"]);
         }
         if ("pairs" in $$parsedSource) {
-            $$parsedSource["pairs"] = $$createField22_0($$parsedSource["pairs"]);
+            $$parsedSource["pairs"] = $$createField11_0($$parsedSource["pairs"]);
         }
         return new InferUpdate($$parsedSource as Partial<InferUpdate>);
     }
@@ -1129,6 +1077,84 @@ export class Position {
 }
 
 /**
+ * ReadSummary is what a read read: the leaves in it, the tiles kept, the
+ * temperature, the mini-sims, the leaves measured, whether every leave
+ * was, the tiles known, and (with HasBits) how far it moved from the tile
+ * counts, in bits. Mini-sims 0, with leaves, is a read of an exchange,
+ * from leave values. A two-turn read's: the carry's power, whether the
+ * earlier read was held over (they passed or a phony came off), and the
+ * earlier read.
+ */
+export class ReadSummary {
+    "leaves": number;
+    "kept": number;
+    "tau": number;
+    "sims": number;
+    "measured": number;
+    "enumerated": boolean;
+    "known": number;
+    "bits": number;
+    "hasBits": boolean;
+    "carry": number;
+    "held": boolean;
+    "earlier": InferEarlier | null;
+
+    /** Creates a new ReadSummary instance. */
+    constructor($$source: Partial<ReadSummary> = {}) {
+        if (!("leaves" in $$source)) {
+            this["leaves"] = 0;
+        }
+        if (!("kept" in $$source)) {
+            this["kept"] = 0;
+        }
+        if (!("tau" in $$source)) {
+            this["tau"] = 0;
+        }
+        if (!("sims" in $$source)) {
+            this["sims"] = 0;
+        }
+        if (!("measured" in $$source)) {
+            this["measured"] = 0;
+        }
+        if (!("enumerated" in $$source)) {
+            this["enumerated"] = false;
+        }
+        if (!("known" in $$source)) {
+            this["known"] = 0;
+        }
+        if (!("bits" in $$source)) {
+            this["bits"] = 0;
+        }
+        if (!("hasBits" in $$source)) {
+            this["hasBits"] = false;
+        }
+        if (!("carry" in $$source)) {
+            this["carry"] = 0;
+        }
+        if (!("held" in $$source)) {
+            this["held"] = false;
+        }
+        if (!("earlier" in $$source)) {
+            this["earlier"] = null;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ReadSummary instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ReadSummary {
+        const $$createField11_0 = $$createType34;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("earlier" in $$parsedSource) {
+            $$parsedSource["earlier"] = $$createField11_0($$parsedSource["earlier"]);
+        }
+        return new ReadSummary($$parsedSource as Partial<ReadSummary>);
+    }
+}
+
+/**
  * Settings are the app's settings. Saved says whether they came from the
  * file (false: there is none yet).
  */
@@ -1168,11 +1194,11 @@ export class Settings {
      * Creates a new Settings instance from a string or object.
      */
     static createFrom($$source: any = {}): Settings {
-        const $$createField0_0 = $$createType34;
-        const $$createField1_0 = $$createType36;
-        const $$createField2_0 = $$createType38;
-        const $$createField3_0 = $$createType40;
-        const $$createField4_0 = $$createType42;
+        const $$createField0_0 = $$createType36;
+        const $$createField1_0 = $$createType38;
+        const $$createField2_0 = $$createType40;
+        const $$createField3_0 = $$createType42;
+        const $$createField4_0 = $$createType44;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("look" in $$parsedSource) {
             $$parsedSource["look"] = $$createField0_0($$parsedSource["look"]);
@@ -1317,7 +1343,7 @@ export class SimPlay {
      */
     static createFrom($$source: any = {}): SimPlay {
         const $$createField0_0 = $$createType2;
-        const $$createField6_0 = $$createType44;
+        const $$createField6_0 = $$createType46;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("move" in $$parsedSource) {
             $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
@@ -1416,15 +1442,22 @@ export class SimSettings {
 
     /**
      * Infer reads the opponent's leave from their last play first, with
-     * InferBudget mini-sims (0: the engine's 200) or for InferTime
-     * seconds, and deals their racks from the read; Carry weighs the read
-     * by the read of their play before (a two-turn read, 0 none, 1 at its
-     * word).
+     * InferBudget mini-sims (0: 1,000; with InferTime alone, as many as
+     * fit in it), InferTime a cap on it, and deals their racks from the
+     * read; Carry weighs the read by the read of their play before (a
+     * two-turn read, 0 none, 1 at its word), with at least CarryBag tiles
+     * in the bag. InferTau pins the read's temperature (0: by the bag),
+     * InferTauCap caps it (nil: the engine's), InferIterations are a
+     * mini-sim's (0: 200): a read made on its own, simmed from.
      */
     "infer": boolean;
     "inferBudget": number;
     "inferTime": number;
     "carry": number;
+    "carryBag": number;
+    "inferTau": number;
+    "inferTauCap": number | null;
+    "inferIterations": number;
 
     /**
      * MatchPlayed sims the move the record makes there as much as the
@@ -1480,6 +1513,18 @@ export class SimSettings {
         if (!("carry" in $$source)) {
             this["carry"] = 0;
         }
+        if (!("carryBag" in $$source)) {
+            this["carryBag"] = 0;
+        }
+        if (!("inferTau" in $$source)) {
+            this["inferTau"] = 0;
+        }
+        if (!("inferTauCap" in $$source)) {
+            this["inferTauCap"] = null;
+        }
+        if (!("inferIterations" in $$source)) {
+            this["inferIterations"] = 0;
+        }
         if (!("matchPlayed" in $$source)) {
             this["matchPlayed"] = null;
         }
@@ -1517,6 +1562,16 @@ export class SimUpdate {
     "nodes": number;
     "plays": SimPlay[];
 
+    /**
+     * A sim that reads the opponent's leave first: Infer, and Reading
+     * while it does; then what it read (Read), or why it didn't (NoRead),
+     * its racks then dealt at random.
+     */
+    "infer": boolean;
+    "reading": boolean;
+    "read": ReadSummary | null;
+    "noRead": string;
+
     /** Creates a new SimUpdate instance. */
     constructor($$source: Partial<SimUpdate> = {}) {
         if (!("id" in $$source)) {
@@ -1552,6 +1607,18 @@ export class SimUpdate {
         if (!("plays" in $$source)) {
             this["plays"] = [];
         }
+        if (!("infer" in $$source)) {
+            this["infer"] = false;
+        }
+        if (!("reading" in $$source)) {
+            this["reading"] = false;
+        }
+        if (!("read" in $$source)) {
+            this["read"] = null;
+        }
+        if (!("noRead" in $$source)) {
+            this["noRead"] = "";
+        }
 
         Object.assign(this, $$source);
     }
@@ -1560,10 +1627,14 @@ export class SimUpdate {
      * Creates a new SimUpdate instance from a string or object.
      */
     static createFrom($$source: any = {}): SimUpdate {
-        const $$createField10_0 = $$createType46;
+        const $$createField10_0 = $$createType48;
+        const $$createField13_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plays" in $$parsedSource) {
             $$parsedSource["plays"] = $$createField10_0($$parsedSource["plays"]);
+        }
+        if ("read" in $$parsedSource) {
+            $$parsedSource["read"] = $$createField13_0($$parsedSource["read"]);
         }
         return new SimUpdate($$parsedSource as Partial<SimUpdate>);
     }
@@ -1720,7 +1791,7 @@ const $$createType20 = $Create.Array($Create.Any);
 const $$createType21 = $Create.Array($$createType20);
 const $$createType22 = siuengine$0.InferLeave.createFrom;
 const $$createType23 = $Create.Array($$createType22);
-const $$createType24 = InferEarlier.createFrom;
+const $$createType24 = ReadSummary.createFrom;
 const $$createType25 = $Create.Nullable($$createType24);
 const $$createType26 = InferTile.createFrom;
 const $$createType27 = $Create.Array($$createType26);
@@ -1729,17 +1800,19 @@ const $$createType29 = $Create.Nullable($$createType28);
 const $$createType30 = $Create.Array($Create.Any);
 const $$createType31 = $Create.Array($Create.Any);
 const $$createType32 = $Create.Map($Create.Any, $Create.Any);
-const $$createType33 = Look.createFrom;
+const $$createType33 = InferEarlier.createFrom;
 const $$createType34 = $Create.Nullable($$createType33);
-const $$createType35 = NewGameOptions.createFrom;
+const $$createType35 = Look.createFrom;
 const $$createType36 = $Create.Nullable($$createType35);
-const $$createType37 = SimSettings.createFrom;
+const $$createType37 = NewGameOptions.createFrom;
 const $$createType38 = $Create.Nullable($$createType37);
-const $$createType39 = EndgameSettings.createFrom;
+const $$createType39 = SimSettings.createFrom;
 const $$createType40 = $Create.Nullable($$createType39);
-const $$createType41 = InferSettings.createFrom;
+const $$createType41 = EndgameSettings.createFrom;
 const $$createType42 = $Create.Nullable($$createType41);
-const $$createType43 = SimPly.createFrom;
-const $$createType44 = $Create.Array($$createType43);
-const $$createType45 = SimPlay.createFrom;
+const $$createType43 = InferSettings.createFrom;
+const $$createType44 = $Create.Nullable($$createType43);
+const $$createType45 = SimPly.createFrom;
 const $$createType46 = $Create.Array($$createType45);
+const $$createType47 = SimPlay.createFrom;
+const $$createType48 = $Create.Array($$createType47);

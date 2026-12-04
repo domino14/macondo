@@ -64,7 +64,7 @@ export function Moves() {
             </Tooltip>
           ) : (
             <Tooltip label={canSearch ? "Sim the best plays" : "Set the rack of the player on turn to sim"}>
-              <Button size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={startSim} disabled={!canSearch}>
+              <Button size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={() => startSim()} disabled={!canSearch}>
                 Simulate
               </Button>
             </Tooltip>
@@ -195,6 +195,7 @@ function SimTable({ sim }: { sim: SimUpdate }) {
   return (
     <>
       <SimStatus sim={sim} />
+      <ReadNote sim={sim} />
       <ScrollArea style={{ flex: 1, minHeight: 0 }}>
         <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
           <Table.Thead>
@@ -270,11 +271,13 @@ function SimTable({ sim }: { sim: SimUpdate }) {
 function SimStatus({ sim }: { sim: SimUpdate }) {
   const rollouts = sim.plays.reduce((n, p) => n + p.iters, 0);
   const secs = sim.ms / 1000;
-  const speed = sim.ms > 0 ? `${Math.round((sim.nodes * 1000) / sim.ms / 1000).toLocaleString()}k moves/s` : "";
+  const speed = sim.ms > 0 && sim.nodes > 0 ? `${Math.round((sim.nodes * 1000) / sim.ms / 1000).toLocaleString()}k moves/s` : "";
   const facts = [secs > 0 ? `${secs.toFixed(0)} s` : "", rollouts ? `${rollouts.toLocaleString()} rollouts` : "", speed].filter(Boolean).join(" · ");
   let color: string, icon: React.ReactNode, text: string;
   if (sim.error) {
     [color, icon, text] = ["red", <IconAlertTriangle size={14} />, `The sim failed: ${sim.error}`];
+  } else if (sim.running && sim.reading) {
+    [color, icon, text] = ["blue", <Loader size={12} color="blue" />, `Reading the opponent's leave first${secs > 0 ? ` · ${secs.toFixed(0)} s` : "…"}`];
   } else if (sim.running) {
     [color, icon, text] = [
       "blue",
@@ -296,6 +299,37 @@ function SimStatus({ sim }: { sim: SimUpdate }) {
     >
       <span style={{ display: "flex", flexShrink: 0 }}>{icon}</span>
       <Text size="xs" c="inherit">
+        {text}
+      </Text>
+    </Group>
+  );
+}
+
+// What the sim knew of the opponent's rack: a read of their last play
+// (what it read), or why there was none (their racks then at random).
+function ReadNote({ sim }: { sim: SimUpdate }) {
+  if (!sim.infer || sim.reading) return null;
+  const r = sim.read;
+  let text: string;
+  if (r) {
+    const how =
+      r.sims === 0
+        ? "from leave values (their exchange)"
+        : r.enumerated
+          ? `every leave measured by ${r.sims.toLocaleString()} mini-sims`
+          : `${r.measured.toLocaleString()} measured by ${r.sims.toLocaleString()} mini-sims`;
+    text = `Their racks dealt from a read of their last play: ${r.leaves.toLocaleString()} leaves of ${r.kept} ${r.kept === 1 ? "tile" : "tiles"}, ${how}${r.hasBits ? ` · ${r.bits.toFixed(2)} bits` : ""}`;
+    if (r.held) text = `Their racks dealt from the read of their play before, held over (they passed or a phony came off): ${r.leaves.toLocaleString()} leaves`;
+    else if (r.earlier) text += ` · carried from their play before (power ${r.carry})`;
+  } else if (sim.noRead) {
+    text = `No read: ${sim.noRead.replace(/\.$/, "")}. Their racks were dealt at random.`;
+  } else if (!sim.running) {
+    text = "No read: their racks were dealt at random.";
+  } else return null;
+  return (
+    <Group gap={6} wrap="nowrap" px={8} align="flex-start">
+      <IconEye size={13} style={{ flexShrink: 0, marginTop: 2 }} color="var(--mantine-color-dimmed)" />
+      <Text size="xs" c="dimmed">
         {text}
       </Text>
     </Group>

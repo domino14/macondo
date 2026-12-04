@@ -9,6 +9,7 @@ import (
 	"github.com/matryer/is"
 
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/game"
 )
 
 // A GCG loads with every position, and the engine lists the moves of one.
@@ -435,8 +436,9 @@ func TestInfer(t *testing.T) {
 	is.Equal(u.Of, "7C GALE")
 	r := <-done
 	is.Equal(r.Error, "")
-	is.Equal(r.Kept, 3)
-	is.True(r.Leaves > 0)
+	is.True(r.Read != nil)
+	is.Equal(r.Read.Kept, 3)
+	is.True(r.Read.Leaves > 0)
 	is.True(len(r.Top) > 0)
 	is.Equal(r.Top[0].Rank, 1)
 	is.True(r.Top[0].Source == "measured" || r.Top[0].Source == "imputed")
@@ -463,4 +465,70 @@ func TestInfer(t *testing.T) {
 	is.NoErr(err)
 	_, err = s.InferLeave("A")
 	is.True(err != nil)
+}
+
+// A sim that reads first says it's reading, then what it read; after an
+// exchange, a read from leave values; with nothing to read, why not.
+func TestSimRead(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	updates := make(chan SimUpdate, 1000)
+	s := &GameService{cfg: cfg, engine: engine, onSim: func(u SimUpdate) { updates <- u }}
+	sim := func(turn int, st SimSettings) (first *SimUpdate, last SimUpdate) {
+		u, err := s.Sim(turn, st, nil)
+		is.NoErr(err)
+		first = u
+		for last = range updates {
+			if !last.Running {
+				break
+			}
+		}
+		return first, last
+	}
+	st := SimSettings{Plies: 2, Candidates: 5, Stop: "99", BestCap: 100, Infer: true, InferBudget: 100, Threads: 2}
+
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	first, last := sim(2, st)
+	is.True(first.Infer && first.Reading)
+	is.True(!last.Reading)
+	is.True(last.Read != nil)
+	is.Equal(last.Read.Kept, 3)
+	is.Equal(last.Read.Sims, 100)
+	is.Equal(last.NoRead, "")
+
+	// The first move: nothing to read, racks at random.
+	_, last = sim(0, st)
+	is.True(last.Read == nil)
+	is.True(last.NoRead != "")
+
+	// After the bot's exchange of four: read from leave values.
+	_, err = s.Load("../gcgio/testdata/guy_vs_bot_almost_complete.gcg")
+	is.NoErr(err)
+	_, last = sim(2, st)
+	is.True(last.Read != nil)
+	is.Equal(last.Read.Kept, 3)
+	is.Equal(last.Read.Sims, 0)
+	is.True(last.Read.Leaves > 0)
+
+	// No budget and no time: the app's 1,000.
+	_, args, err := simLine(s.mustAt(t, 2), SimSettings{Infer: true})
+	is.NoErr(err)
+	is.True(strings.Contains(args, " inferbudget 1000"))
+	_, args, err = simLine(s.mustAt(t, 2), SimSettings{Infer: true, InferTime: 5})
+	is.NoErr(err)
+	is.True(!strings.Contains(args, "inferbudget"))
+}
+
+func (s *GameService) mustAt(t *testing.T, turn int) *game.Game {
+	g, _, err := s.at(turn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
 }

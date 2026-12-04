@@ -80,7 +80,9 @@ type State = {
   step: (delta: number) => void;
   genMoves: () => Promise<void>;
   select: (m: GenMove | null) => void;
-  startSim: () => Promise<void>;
+  // A sim of the position shown, with the sim settings, or those changed
+  // by with (not saved).
+  startSim: (with_?: Partial<SimSettings>) => Promise<void>;
   stopSim: () => Promise<void>;
   onSim: (u: SimUpdate) => void;
   setSimSettings: (s: SimSettings) => void;
@@ -229,8 +231,9 @@ export const useApp = create<State>((set, get) => ({
   select: (m) => set(m ? { selected: m, arrow: null, placed: [] } : { selected: null, arrow: null, placed: [], lineShown: null }),
 
   // A sim of the position shown; its updates come as "sim" events.
-  startSim: async () => {
-    const { game, turn, simSettings } = get();
+  startSim: async (with_) => {
+    const { game, turn } = get();
+    const simSettings = with_ ? new SimSettings({ ...get().simSettings, ...with_ }) : get().simSettings;
     if (!game) return;
     set({ error: null, selected: null, heat: null });
     try {
@@ -242,7 +245,7 @@ export const useApp = create<State>((set, get) => ({
       );
       if (u) set({ sim: u });
       // Tiles known on the opponent's rack were for this sim.
-      if (simSettings.oppRack) set({ simSettings: new SimSettings({ ...simSettings, oppRack: "" }) });
+      if (simSettings.oppRack) set({ simSettings: new SimSettings({ ...get().simSettings, oppRack: "" }) });
     } catch (e) {
       set({ error: message(e) });
     }

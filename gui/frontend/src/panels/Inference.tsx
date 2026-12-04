@@ -40,7 +40,8 @@ export function Inference() {
   const infer = useApp((s) => s.infer);
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
-  const { openInfer, startInfer, stopInfer } = useApp.getState();
+  const { openInfer, startInfer, stopInfer, startSim } = useApp.getState();
+  const inferSettings = useApp((s) => s.inferSettings);
   const [settings, setSettings] = useState(false);
   const [tab, setTab] = useState<string | null>("tiles");
   const shown = infer && game && infer.line === game.line && infer.turn === turn ? infer : null;
@@ -88,6 +89,35 @@ export function Inference() {
                 {shown ? "Read again" : "Read"}
               </Button>
             )}
+            {shown && !shown.running && shown.read && (
+              <Tooltip
+                label="Sim the best plays, their racks dealt from a read made with these settings (the sim reads again, its own luck: refinement rounds and mini-sim plays and plies are the engine's)"
+                multiline
+                w={300}
+              >
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  disabled={!pos?.rack}
+                  onClick={() => {
+                    openInfer(false);
+                    const st = inferSettings;
+                    startSim({
+                      infer: true,
+                      inferBudget: st.byTime ? 0 : st.budget,
+                      inferTime: st.byTime ? st.maxTime || 10 : st.maxTime,
+                      inferTau: st.tau,
+                      inferTauCap: st.tauCap,
+                      inferIterations: st.iterations,
+                      carry: st.carry,
+                      carryBag: st.carryBag,
+                    });
+                  }}
+                >
+                  Sim with this read
+                </Button>
+              </Tooltip>
+            )}
             <Tooltip label="Inference settings">
               <ActionIcon size="sm" variant="default" onClick={() => setSettings(true)} aria-label="Inference settings">
                 <IconSettings size={14} />
@@ -97,7 +127,7 @@ export function Inference() {
         </Group>
         <InferSettingsModal opened={settings} onClose={() => setSettings(false)} />
         {shown && <Status r={shown} />}
-        {shown && !shown.running && !shown.error && shown.kept > 0 && (
+        {shown && !shown.running && !shown.error && (shown.read?.kept ?? 0) > 0 && (
           <Tabs value={tab} onChange={setTab} keepMounted={false} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
             <Tabs.List>
               <Tabs.Tab value="tiles">Tiles</Tabs.Tab>
@@ -143,47 +173,54 @@ function Status({ r }: { r: InferUpdate }) {
       </Alert>
     );
   }
-  const how = r.enumerated ? "every leave measured" : `${r.measured.toLocaleString()} measured, the rest imputed`;
+  const s = r.read;
+  if (!s) return null;
+  const how =
+    s.sims === 0
+      ? "read from leave values (their exchange)"
+      : s.enumerated
+        ? "every leave measured"
+        : `${s.measured.toLocaleString()} measured, the rest imputed`;
   return (
     <Stack gap={6}>
       <Group gap={6}>
         <Badge variant="light">
-          {r.kept} {r.kept === 1 ? "tile" : "tiles"} kept
+          {s.kept} {s.kept === 1 ? "tile" : "tiles"} kept
         </Badge>
         <Badge variant="light" color="gray">
-          {r.leaves.toLocaleString()} leaves: {how}
+          {s.leaves.toLocaleString()} leaves: {how}
         </Badge>
         <Badge variant="light" color="gray">
-          {r.sims.toLocaleString()} mini-sims
+          {s.sims.toLocaleString()} mini-sims
         </Badge>
         <Badge variant="light" color="gray">
-          τ {r.tau.toFixed(3)}
+          τ {s.tau.toFixed(3)}
         </Badge>
-        {r.hasBits && (
+        {s.hasBits && (
           <Tooltip label="How far the read moved from the tile counts alone (the posterior's divergence from the prior)">
             <Badge variant="light" color="gray">
-              {r.bits.toFixed(2)} bits
+              {s.bits.toFixed(2)} bits
             </Badge>
           </Tooltip>
         )}
-        {r.known > 0 && (
+        {s.known > 0 && (
           <Badge variant="light" color="gray">
-            {r.known} known
+            {s.known} known
           </Badge>
         )}
         <Badge variant="light" color="gray">
           {(r.ms / 1000).toFixed(1)} s
         </Badge>
       </Group>
-      {r.held && (
+      {s.held && (
         <Text size="xs" c="dimmed">
-          They passed or a phony came off since their play before: that play's read, held over (power {r.carry}).
+          They passed or a phony came off since their play before: that play's read, held over (power {s.carry}).
         </Text>
       )}
-      {r.earlier && (
+      {s.earlier && (
         <Text size="xs" c="dimmed">
-          Carried from the read of their play before (power {r.carry}): {r.earlier.leaves.toLocaleString()} leaves of {r.earlier.kept} tiles,{" "}
-          {r.earlier.bits.toFixed(2)} bits.
+          Carried from the read of their play before (power {s.carry}): {s.earlier.leaves.toLocaleString()} leaves of {s.earlier.kept} tiles,{" "}
+          {s.earlier.bits.toFixed(2)} bits.
         </Text>
       )}
     </Stack>
@@ -520,7 +557,7 @@ function LookUp({ r }: { r: InferUpdate }) {
   return (
     <Stack gap="xs">
       <Text size="xs" c="dimmed">
-        Leaves of {r.kept} {r.kept === 1 ? "tile" : "tiles"}, a blank as ?; several at once, with spaces.
+        Leaves of {r.read?.kept} {r.read?.kept === 1 ? "tile" : "tiles"}, a blank as ?; several at once, with spaces.
       </Text>
       <Group gap="xs" wrap="nowrap">
         <TextInput

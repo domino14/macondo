@@ -151,7 +151,7 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
                     <NumberInput
                       label="Mini-sims"
                       description="The read's budget"
-                      placeholder="200"
+                      placeholder="1000"
                       min={0}
                       step={100}
                       value={blank(st.inferBudget)}
@@ -159,7 +159,7 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
                     />
                     <NumberInput
                       label="Read's time limit"
-                      description="Seconds"
+                      description="Seconds; alone, as many mini-sims as fit"
                       placeholder="None"
                       min={0}
                       value={blank(st.inferTime)}
