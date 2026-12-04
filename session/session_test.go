@@ -1,0 +1,140 @@
+package session
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/matryer/is"
+
+	"github.com/domino14/macondo/config"
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+)
+
+// doug_v_emely: doug opens DINNVWY 8D WINDY; at turn 5 emely plays the
+// phony TIL.., taken off at turn 6; the record has every rack.
+func load(t *testing.T) *Session {
+	t.Helper()
+	s, err := Load(config.DefaultConfig(), "../gcgio/testdata/doug_v_emely.gcg")
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	return s
+}
+
+func sorted(s string) string {
+	r := []rune(s)
+	slices.Sort(r)
+	return string(r)
+}
+
+func TestLoad(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	is.True(s.Turns() > 20)
+	r, err := s.Rack(0)
+	is.NoErr(err)
+	is.Equal(r, "DINNVWY")
+	_, err = s.At(s.Turns() + 1)
+	is.True(err != nil)
+}
+
+// A play at an earlier turn cuts the record there; the mover's new rack
+// isn't known.
+func TestPlayAmends(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	is.NoErr(s.Play(0, "", "8g", "WIND"))
+	is.Equal(s.Turns(), 1)
+	e := s.History().Events[0]
+	is.Equal(e.Type, pb.GameEvent_TILE_PLACEMENT_MOVE)
+	is.Equal(e.Position, "8G")
+	is.Equal(e.Score, int32(16)) // W4 I1 N1 D2, doubled on the star
+	is.Equal(e.Rack, "DINNVWY")
+	is.Equal(s.History().LastKnownRacks, []string{"", ""})
+	r, err := s.Rack(1)
+	is.NoErr(err)
+	is.Equal(r, "")
+}
+
+// Where the record has no rack, a play draws exactly its tiles from the
+// unseen ones; a set rack is played from.
+func TestUnknownAndSetRacks(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	is.NoErr(s.Play(0, "", "8D", "WINDY"))
+	is.NoErr(s.Play(1, "", "7C", "GALE"))
+	is.Equal(sorted(s.History().Events[1].Rack), "AEGL")
+
+	is.NoErr(s.SetRack(2, 0, "AEJNOSV"))
+	r, err := s.Rack(2)
+	is.NoErr(err)
+	is.Equal(r, "AEJNOSV")
+	is.NoErr(s.Play(2, "", "E3", "JAVE..N"))
+	e := s.History().Events[2]
+	is.Equal(e.Rack, "AEJNOSV")
+	is.Equal(e.Score, int32(34))
+	is.Equal(e.Cumulative, int32(66))
+
+	// Tiles that aren't unseen.
+	is.True(s.Play(3, "", "F2", "ZZZ") != nil)
+}
+
+func TestExchangeAndPass(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	is.NoErr(s.Exchange(0, "", "VWY"))
+	e := s.History().Events[0]
+	is.Equal(e.Type, pb.GameEvent_EXCHANGE)
+	is.Equal(e.Exchanged, "VWY")
+
+	// A pass keeps a known rack known.
+	is.NoErr(s.SetRack(1, 1, "ADEEGIL"))
+	is.NoErr(s.Pass(1, ""))
+	is.Equal(s.History().Events[1].Type, pb.GameEvent_PASS)
+	is.Equal(s.History().LastKnownRacks[1], "ADEEGIL")
+
+	// An unknown rack can't exchange tiles it doesn't hold.
+	is.True(s.Exchange(2, "ABC", "XYZ") != nil)
+}
+
+// The phony at turn 5 comes off when challenged at turn 6.
+func TestChallenge(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	is.Equal(s.History().Events[6].Type, pb.GameEvent_PHONY_TILES_RETURNED)
+	is.NoErr(s.Challenge(6))
+	is.Equal(s.Turns(), 7)
+	is.Equal(s.History().Events[6].Type, pb.GameEvent_PHONY_TILES_RETURNED)
+	is.True(s.Challenge(0) != nil) // nothing played yet
+
+	// WINDY is good: under DOUBLE, the challenger loses the turn.
+	s = load(t)
+	is.NoErr(s.Challenge(1))
+	is.Equal(s.Turns(), 2)
+	is.Equal(s.History().Events[1].Type, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS)
+	is.Equal(s.History().Events[1].PlayerIndex, uint32(1))
+}
+
+// A failed edit leaves the record as it was.
+func TestFailedEditsChangeNothing(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	n, before := s.Turns(), s.History()
+	for _, err := range []error{
+		s.Play(0, "", "Z99", "WINDY"),
+		s.Play(0, "", "hello", "WINDY"),
+		s.Play(0, "", "8D", "WINDYY"), // not on the rack
+		s.Play(0, "", "1A", "WINDY"),  // misses the star
+		s.Play(n, "", "8D", "WINDY"),  // the game is over
+		s.SetRack(0, 0, "AAAAAAA"),    // doesn't hold WINDY
+		s.SetRack(0, 1, "AEIOU"),      // not on turn then
+		s.SetRack(n, 0, "ABCDEFGH"),   // too many
+	} {
+		is.True(err != nil)
+	}
+	is.Equal(s.Turns(), n)
+	is.Equal(s.History(), before)
+	is.True(strings.Contains(s.Play(0, "", "Z99", "WINDY").Error(), "isn't on the board"))
+	is.True(strings.Contains(s.Play(0, "", "hello", "WINDY").Error(), "isn't a square"))
+}
