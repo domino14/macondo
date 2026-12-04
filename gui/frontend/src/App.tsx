@@ -6,6 +6,7 @@ import {
   Button,
   Center,
   Group,
+  Select,
   SegmentedControl,
   Stack,
   Tabs,
@@ -23,6 +24,7 @@ import {
   IconFolderOpen,
 } from "@tabler/icons-react";
 import { Board } from "./board/Board";
+import { boardColors, tileColors } from "./board/classic";
 import { Moves } from "./panels/Moves";
 import { Players } from "./panels/Players";
 import { Scorecard } from "./panels/Scorecard";
@@ -33,11 +35,12 @@ export default function App() {
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
   const view = useApp((s) => s.view);
+  const look = useApp((s) => s.look);
   const moves = useApp((s) => s.moves);
   const selected = useApp((s) => s.selected);
   const busy = useApp((s) => s.busy);
   const error = useApp((s) => s.error);
-  const { load, openFile, step, setTurn, toggleView, clearError } = useApp.getState();
+  const { load, openFile, step, setTurn, toggleView, clearError, setLook } = useApp.getState();
   const [source, setSource] = useState("");
 
   const last = () => setTurn(Number.MAX_SAFE_INTEGER);
@@ -106,6 +109,37 @@ export default function App() {
                 </ActionIcon>
               </Group>
             )}
+            {look.style === "classic" && (
+              <>
+                <Select
+                  size="xs"
+                  w={100}
+                  aria-label="Tile colour"
+                  value={look.tileColor}
+                  onChange={(v) => v && setLook({ tileColor: v })}
+                  data={Object.keys(tileColors)}
+                  allowDeselect={false}
+                />
+                <Select
+                  size="xs"
+                  w={100}
+                  aria-label="Board colour"
+                  value={look.boardColor}
+                  onChange={(v) => v && setLook({ boardColor: v })}
+                  data={Object.keys(boardColors)}
+                  allowDeselect={false}
+                />
+              </>
+            )}
+            <SegmentedControl
+              size="xs"
+              value={look.style}
+              onChange={(v) => setLook({ style: v as "minimal" | "classic" })}
+              data={[
+                { label: "Classic", value: "classic" },
+                { label: "Minimal", value: "minimal" },
+              ]}
+            />
             <SegmentedControl
               size="xs"
               value={view}
@@ -130,6 +164,9 @@ export default function App() {
               rack={pos.rack}
               alphabet={game.alphabet}
               view={view}
+              style={look.style}
+              tileColor={look.tileColor}
+              boardColor={look.boardColor}
             />
           ) : (
             <Center h="100%">

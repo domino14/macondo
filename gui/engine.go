@@ -28,7 +28,7 @@ func (e *Engine) get() (*siuengine.Engine, error) {
 	}
 	path := e.cfg.ZigEnginePath()
 	if path == "" {
-		return nil, errors.New("no engine: macondo-zig isn't beside the app (or set zig-engine)")
+		return nil, errors.New("no engine: put macondo-zig beside the app (make macondo_zig builds it into bin/), or name it with the zig-engine setting (setconfig zig-engine <path> in the shell, or MACONDO_ZIG_ENGINE)")
 	}
 	hashMB, _ := e.cfg.EndgameHashMB()
 	log.Info().Str("path", path).Msg("Starting macondo-zig engine")

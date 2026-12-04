@@ -3,6 +3,26 @@ import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import type { GameView, GenMove } from "../bindings/github.com/domino14/macondo/gui/models";
 
 export type View = "top" | "3d";
+export type BoardStyle = "minimal" | "classic";
+
+// The board's look, remembered on this computer.
+type Look = { style: BoardStyle; tileColor: string; boardColor: string };
+const lookKey = "macondo.board.look";
+function savedLook(): Look {
+  const d: Look = { style: "classic", tileColor: "orange", boardColor: "jade" };
+  try {
+    return { ...d, ...JSON.parse(localStorage.getItem(lookKey) ?? "{}") };
+  } catch {
+    return d;
+  }
+}
+function saveLook(l: Look) {
+  try {
+    localStorage.setItem(lookKey, JSON.stringify(l));
+  } catch {
+    // Not remembered; the look still applies.
+  }
+}
 
 type State = {
   game: GameView | null;
@@ -12,6 +32,7 @@ type State = {
   movesTurn: number | null;
   selected: number | null;
   view: View;
+  look: Look;
   busy: string | null;
   error: string | null;
 
@@ -22,6 +43,7 @@ type State = {
   genMoves: () => Promise<void>;
   select: (i: number | null) => void;
   toggleView: () => void;
+  setLook: (l: Partial<Look>) => void;
   clearError: () => void;
 };
 
@@ -32,6 +54,7 @@ export const useApp = create<State>((set, get) => ({
   movesTurn: null,
   selected: null,
   view: "top",
+  look: savedLook(),
   busy: null,
   error: null,
 
@@ -81,5 +104,10 @@ export const useApp = create<State>((set, get) => ({
 
   select: (i) => set({ selected: i }),
   toggleView: () => set({ view: get().view === "top" ? "3d" : "top" }),
+  setLook: (l) => {
+    const look = { ...get().look, ...l };
+    saveLook(look);
+    set({ look });
+  },
   clearError: () => set({ error: null }),
 }));
