@@ -7,6 +7,7 @@ import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models
 import { glyph } from "./glyphs";
 import { RoundedBox } from "@react-three/drei";
 import { splitRack } from "./minimal";
+import { Clickable } from "./Clickable";
 import { normalMaps } from "./textures";
 
 // The classic style: liwords' 3D board (board3d/scene.ts), itself a port
@@ -454,6 +455,7 @@ export function ClassicScene({
   tileColor,
   boardColor,
   flatRack,
+  onRack,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -464,6 +466,7 @@ export function ClassicScene({
   tileColor: string;
   boardColor: string;
   flatRack: boolean;
+  onRack?: () => void;
 }) {
   const dim = bonuses.length;
   const S = squareSize(dim);
@@ -477,11 +480,13 @@ export function ClassicScene({
           <ClassicTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight="preview" />
         </group>
       ))}
-      {flatRack ? (
-        <ClassicFlatRack rack={rack} S={S} scores={scores} tileColor={tileColor} />
-      ) : (
-        <ClassicRack rack={rack} S={S} scores={scores} tileColor={tileColor} />
-      )}
+      <Clickable onClick={onRack}>
+        {flatRack ? (
+          <ClassicFlatRack rack={rack} S={S} scores={scores} tileColor={tileColor} />
+        ) : (
+          <ClassicRack rack={rack} S={S} scores={scores} tileColor={tileColor} />
+        )}
+      </Clickable>
     </group>
   );
 }

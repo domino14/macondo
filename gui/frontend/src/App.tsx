@@ -65,7 +65,15 @@ export default function App() {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       const s = useApp.getState();
-      if (!s.arrow || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!s.arrow) {
+        // Space with no arrow out edits the rack, as on liwords.
+        if (e.key !== " " || s.editingRack) return;
+        s.editRack(true);
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (e.key === "Enter") s.commitPlay();
       else if (e.key === "Escape") s.cancelPlay();
       else if (e.key === "Backspace") s.backspace();
@@ -256,7 +264,8 @@ function BoardPane() {
   const placed = useApp((s) => s.placed);
   const clickSquare = useApp((s) => s.clickSquare);
   const busy = useApp((s) => s.busy);
-  const { commitPlay, cancelPlay } = useApp.getState();
+  const editingRack = useApp((s) => s.editingRack);
+  const { commitPlay, cancelPlay, editRack } = useApp.getState();
   const pos = game.positions[turn];
   const scores = useMemo(() => new Map(game.alphabet.map((a) => [a.letter, a.score])), [game]);
   // The play being placed, and its score.
@@ -304,7 +313,9 @@ function BoardPane() {
         boardColor={look.boardColor}
         arrow={arrow}
         onSquare={pos.playing ? clickSquare : undefined}
+        onRack={pos.playing ? () => editRack(true) : undefined}
       />
+      {editingRack && <RackBox />}
       {arrow && (
         <Paper withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
           <Group gap="sm" wrap="nowrap">
@@ -337,5 +348,51 @@ function BoardPane() {
         </Paper>
       )}
     </>
+  );
+}
+
+// The rack of the player on turn, edited in a box over the rack on the
+// board: Enter sets it, Esc closes the box. It stays open if the rack
+// can't be set, to fix it.
+function RackBox() {
+  const game = useApp((s) => s.game)!;
+  const turn = useApp((s) => s.turn);
+  const busy = useApp((s) => s.busy);
+  const { setRack, editRack } = useApp.getState();
+  const pos = game.positions[turn];
+  const [rack, setText] = useState(pos.rack ?? "");
+  const who = game.players[pos.onTurn] ?? `Player ${pos.onTurn + 1}`;
+  return (
+    <Paper withBorder shadow="md" p="xs" style={{ position: "absolute", bottom: 110, left: "50%", transform: "translateX(-50%)", zIndex: 2 }}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setRack(pos.onTurn, rack);
+        }}
+      >
+        <Group gap="xs" wrap="nowrap">
+          <Text size="sm" style={{ whiteSpace: "nowrap" }}>
+            {who}'s rack
+          </Text>
+          <TextInput
+            size="xs"
+            w={150}
+            autoFocus
+            aria-label="Edit rack"
+            placeholder="Unknown"
+            value={rack}
+            onChange={(e) => setText(e.currentTarget.value.toUpperCase())}
+            onKeyDown={(e) => e.key === "Escape" && editRack(false)}
+            styles={{ input: { fontFamily: "monospace", letterSpacing: 2 } }}
+          />
+          <Button size="xs" type="submit" disabled={!!busy}>
+            Set
+          </Button>
+          <Button size="xs" variant="default" onClick={() => editRack(false)}>
+            Cancel
+          </Button>
+        </Group>
+      </form>
+    </Paper>
   );
 }

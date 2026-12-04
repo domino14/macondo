@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { ClassicLights, ClassicScene, surface } from "./classic";
 import type { Arrow } from "../editor/placement";
+import { Clickable } from "./Clickable";
 import { colors } from "./colors";
 import { FlatRack, Squares, TileMesh, at } from "./minimal";
 import type { BoardStyle, View } from "../store";
@@ -121,6 +122,7 @@ function MinimalScene({
   preview,
   rack,
   scores,
+  onRack,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -128,6 +130,7 @@ function MinimalScene({
   preview: Tile[];
   rack: string;
   scores: Map<string, number>;
+  onRack?: () => void;
 }) {
   const dim = bonuses.length;
   return (
@@ -152,7 +155,9 @@ function MinimalScene({
           />
         );
       })}
-      <FlatRack rack={rack} dim={dim} scores={scores} />
+      <Clickable onClick={onRack}>
+        <FlatRack rack={rack} dim={dim} scores={scores} />
+      </Clickable>
     </>
   );
 }
@@ -170,6 +175,7 @@ export function Board({
   boardColor,
   arrow = null,
   onSquare,
+  onRack,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -183,12 +189,14 @@ export function Board({
   boardColor: string;
   arrow?: Arrow | null;
   onSquare?: (row: number, col: number) => void;
+  // A click on the rack.
+  onRack?: () => void;
 }) {
   const dim = bonuses.length;
   const z = style === "classic" ? surface(dim) : 0;
   const lastSet = useMemo(() => new Set(last.map(([r, c]) => r * dim + c)), [last, dim]);
   const scores = useMemo(() => new Map(alphabet.map((a) => [a.letter, a.score])), [alphabet]);
-  const props = { bonuses, tiles, last: lastSet, preview, rack, scores };
+  const props = { bonuses, tiles, last: lastSet, preview, rack, scores, onRack };
   return (
     <Canvas frameloop="demand" camera={{ position: [0, 0, 400], fov: 2 }} dpr={[1, 2]} gl={{ antialias: true }} shadows="soft">
       <color attach="background" args={["#1a1b1e"]} />

@@ -39,6 +39,8 @@ type State = {
   // A play being placed: the arrow typed letters go from, and its tiles.
   arrow: Arrow | null;
   placed: Placed[];
+  // The rack of the player on turn being edited, in a box over the rack.
+  editingRack: boolean;
 
   load: (source: string) => Promise<void>;
   // newGame starts a game; it returns why it couldn't, or null.
@@ -53,6 +55,7 @@ type State = {
   clearError: () => void;
 
   clickSquare: (row: number, col: number) => void;
+  editRack: (open: boolean) => void;
   type: (letter: string, blank: boolean) => void;
   backspace: () => void;
   space: () => void;
@@ -69,7 +72,7 @@ type State = {
 };
 
 // Nothing being placed, no moves listed: as after going to another turn.
-const fresh = { moves: [], movesTurn: null, selected: null, arrow: null, placed: [] };
+const fresh = { moves: [], movesTurn: null, selected: null, arrow: null, placed: [], editingRack: false };
 
 export const useApp = create<State>((set, get) => ({
   game: null,
@@ -83,6 +86,7 @@ export const useApp = create<State>((set, get) => ({
   error: null,
   arrow: null,
   placed: [],
+  editingRack: false,
 
   load: async (source) => {
     set({ busy: "Loading " + source, error: null });
@@ -161,7 +165,15 @@ export const useApp = create<State>((set, get) => ({
       set({ arrow: arrow.down ? null : { ...arrow, down: true } });
       return;
     }
-    set({ arrow: { row, col, down: false }, placed: [], selected: null });
+    set({ arrow: { row, col, down: false }, placed: [], selected: null, editingRack: false });
+  },
+
+  // The rack box opens on a position being played (a play being placed
+  // goes).
+  editRack: (open) => {
+    const { game, turn } = get();
+    if (open && !game?.positions[turn]?.playing) return;
+    set(open ? { editingRack: true, arrow: null, placed: [] } : { editingRack: false });
   },
 
   // A letter typed at the arrow. With the rack known, it must hold the
