@@ -12,9 +12,9 @@ import (
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
-	"github.com/domino14/macondo/gamesource"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/session"
 )
 
 // Letter is one letter of the game's alphabet: as written, its score and
@@ -87,16 +87,16 @@ type GenMove struct {
 	Tiles []Tile `json:"tiles"`
 }
 
-// GameService loads games and lists their moves.
+// GameService loads games, edits them, and lists their moves.
 type GameService struct {
 	cfg    *config.Config
 	engine *Engine
 	// initial is the game named on the command line, if any.
 	initial string
 
-	mu      sync.Mutex
-	history *pb.GameHistory
-	rules   *game.GameRules
+	mu     sync.Mutex
+	game   *session.Session
+	source string
 }
 
 // Load loads a game: a GCG file's path, a Woogles game's URL or woog:<id>,
@@ -106,39 +106,73 @@ func (s *GameService) Load(source string) (*GameView, error) {
 	if source == "" {
 		return nil, errors.New("nothing to load")
 	}
-	h, err := gamesource.History(s.cfg, source)
-	if err != nil {
-		return nil, err
-	}
-	// GCG records no challenge rule, and under VOID a phony in the
-	// record wouldn't replay: as the shell does, DOUBLE.
-	if h.ChallengeRule == pb.ChallengeRule_VOID {
-		h.ChallengeRule = pb.ChallengeRule_DOUBLE
-	}
-	g, err := gamesource.Game(s.cfg, h)
+	sess, err := session.Load(s.cfg, source)
 	if err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
-	s.history, s.rules = h, g.Rules()
-	s.mu.Unlock()
-	return s.view(source, h, g.Rules())
+	defer s.mu.Unlock()
+	s.game, s.source = sess, source
+	return s.view()
 }
 
-func (s *GameService) at(turns int) (*game.Game, error) {
+// Play plays a word at a turn: coords as in a GCG ("8D" across, "D8"
+// down), word its letters (lower case for a blank, "." or the letter for a
+// tile on the board). rack is the player's rack, "" for the record's or,
+// where it has none, exactly the tiles played. Later turns are cut.
+func (s *GameService) Play(turn int, rack, coords, word string) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Play(turn, rack, coords, word) })
+}
+
+// Exchange exchanges tiles at a turn; rack as for Play.
+func (s *GameService) Exchange(turn int, rack, tiles string) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Exchange(turn, rack, tiles) })
+}
+
+// Pass passes at a turn; rack as for Play.
+func (s *GameService) Pass(turn int, rack string) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Pass(turn, rack) })
+}
+
+// Challenge challenges the play before a turn.
+func (s *GameService) Challenge(turn int) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Challenge(turn) })
+}
+
+// SetRack sets a player's rack at a turn.
+func (s *GameService) SetRack(turn, player int, rack string) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.SetRack(turn, player, rack) })
+}
+
+func (s *GameService) edit(f func(*session.Session) error) (*GameView, error) {
 	s.mu.Lock()
-	h, rules := s.history, s.rules
-	s.mu.Unlock()
-	if h == nil {
+	defer s.mu.Unlock()
+	if s.game == nil {
 		return nil, errors.New("no game loaded")
 	}
-	return game.NewFromHistory(h, rules, turns)
+	if err := f(s.game); err != nil {
+		return nil, err
+	}
+	return s.view()
 }
 
-func (s *GameService) view(source string, h *pb.GameHistory, rules *game.GameRules) (*GameView, error) {
+func (s *GameService) at(turns int) (*game.Game, *session.Session, error) {
+	s.mu.Lock()
+	sess := s.game
+	s.mu.Unlock()
+	if sess == nil {
+		return nil, nil, errors.New("no game loaded")
+	}
+	g, err := sess.At(turns)
+	return g, sess, err
+}
+
+// view is the game as the frontend shows it; s.mu is held.
+func (s *GameService) view() (*GameView, error) {
+	h, rules := s.game.History(), s.game.Rules()
 	ld := rules.LetterDistribution()
 	tm := ld.TileMapping()
-	v := &GameView{Source: source, Lexicon: h.Lexicon}
+	v := &GameView{Source: s.source, Lexicon: h.Lexicon}
 	for _, p := range h.Players {
 		v.Players = append(v.Players, p.Nickname)
 	}
@@ -152,7 +186,7 @@ func (s *GameService) view(source string, h *pb.GameHistory, rules *game.GameRul
 	}
 	var prev map[[2]int]bool
 	for t := 0; t <= len(h.Events); t++ {
-		g, err := game.NewFromHistory(h, rules, t)
+		g, err := s.game.At(t)
 		if err != nil {
 			return nil, fmt.Errorf("turn %d: %w", t, err)
 		}
@@ -167,7 +201,7 @@ func (s *GameService) view(source string, h *pb.GameHistory, rules *game.GameRul
 				v.Bonuses = append(v.Bonuses, row)
 			}
 		}
-		pos := position(g, ld, t)
+		pos := position(g, ld, t, s.game.RecordedRack(t, g.PlayerOnTurn()))
 		now := map[[2]int]bool{}
 		for _, tl := range pos.Tiles {
 			sq := [2]int{tl.Row, tl.Col}
@@ -182,14 +216,17 @@ func (s *GameService) view(source string, h *pb.GameHistory, rules *game.GameRul
 	return v, nil
 }
 
-func position(g *game.Game, ld *tilemapping.LetterDistribution, turns int) Position {
+// position is the game after some turns; rack is the rack the record
+// gives the player on turn ("" if it doesn't say: the game's random one
+// isn't shown, nor taken from the unseen tiles).
+func position(g *game.Game, ld *tilemapping.LetterDistribution, turns int, rack string) Position {
 	tm := ld.TileMapping()
 	b := g.Board()
 	pos := Position{
 		Turns:   turns,
 		OnTurn:  g.PlayerOnTurn(),
 		Scores:  []int{g.PointsFor(0), g.PointsFor(1)},
-		Rack:    g.RackLettersFor(g.PlayerOnTurn()),
+		Rack:    rack,
 		InBag:   g.Bag().TilesRemaining(),
 		Playing: g.Playing() == pb.PlayState_PLAYING,
 		Unseen:  map[string]int{},
@@ -205,8 +242,8 @@ func position(g *game.Game, ld *tilemapping.LetterDistribution, turns int) Posit
 			counts[ml.IntrinsicTileIdx()]--
 		}
 	}
-	if rack := g.RackFor(g.PlayerOnTurn()); rack != nil {
-		for _, ml := range rack.TilesOn() {
+	if rack != "" {
+		for _, ml := range g.RackFor(g.PlayerOnTurn()).TilesOn() {
 			counts[ml.IntrinsicTileIdx()]--
 		}
 	}
@@ -257,12 +294,12 @@ func turnOf(e *pb.GameEvent) Turn {
 // Moves lists the moves of the player on turn after turns of the game's
 // turns, best first by static equity, at most n of them.
 func (s *GameService) Moves(turns, n int) ([]GenMove, error) {
-	g, err := s.at(turns)
+	g, sess, err := s.at(turns)
 	if err != nil {
 		return nil, err
 	}
-	if g.RackFor(g.PlayerOnTurn()).NumTiles() == 0 {
-		return nil, errors.New("the record doesn't say what the player on turn holds")
+	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
+		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
 	}
 	e, err := s.engine.get()
 	if err != nil {

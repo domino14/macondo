@@ -79,10 +79,13 @@ func (s *Session) Rack(turn int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return s.recordedRack(turn, g.PlayerOnTurn()), nil
+	return s.RecordedRack(turn, g.PlayerOnTurn()), nil
 }
 
-func (s *Session) recordedRack(turn, player int) string {
+// RecordedRack is the rack the record gives a player at a turn: at each
+// turn before the end the player on turn's (the other's is ""), at the end
+// both players'. "" where it doesn't say.
+func (s *Session) RecordedRack(turn, player int) string {
 	if turn < s.Turns() {
 		if e := s.history.Events[turn]; int(e.PlayerIndex) == player {
 			return e.Rack
@@ -152,7 +155,7 @@ func (s *Session) Pass(turn int, rack string) error {
 			return "", err
 		}
 		kept := ""
-		if rack != "" || s.recordedRack(turn, p) != "" {
+		if rack != "" || s.RecordedRack(turn, p) != "" {
 			kept = g.RackLettersFor(p)
 		}
 		return kept, g.PlayMove(move.NewPassMove(g.RackFor(p).TilesOn(), g.Alphabet()), true, 0)
@@ -195,6 +198,9 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 	if len(mls) > game.RackTileLimit {
 		return fmt.Errorf("a rack holds at most %d tiles", game.RackTileLimit)
 	}
+	r := tilemapping.NewRack(g.Alphabet())
+	r.Set(mls)
+	rack = r.String() // in order, as the record keeps racks
 	if turn < s.Turns() {
 		e := h.Events[turn]
 		if int(e.PlayerIndex) != player {
@@ -266,7 +272,7 @@ func (s *Session) holdRack(g *game.Game, turn int, rack string, need func() ([]t
 			return err
 		}
 		return setRack(g, p, r)
-	case s.recordedRack(turn, p) != "" || need == nil:
+	case s.RecordedRack(turn, p) != "" || need == nil:
 		return nil
 	default:
 		tiles, err := need()

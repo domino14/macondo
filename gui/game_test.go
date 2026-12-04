@@ -44,3 +44,31 @@ func TestLoadAndMoves(t *testing.T) {
 	is.True(moves[0].Equity >= moves[9].Equity)
 	is.True(len(moves[0].Tiles) > 0 || moves[0].Move != "")
 }
+
+// An edit at an earlier turn cuts the game there; a rack the record
+// doesn't know isn't shown.
+func TestEdit(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(v.Positions[0].Rack, "DINNVWY")
+	v, err = s.Play(0, "", "8G", "WIND")
+	is.NoErr(err)
+	is.Equal(len(v.Turns), 1)
+	is.Equal(len(v.Positions), 2)
+	is.Equal(len(v.Positions[1].Last), 4)
+	is.Equal(v.Positions[1].Rack, "") // emely's rack isn't known here
+	_, err = s.Play(1, "", "8Z", "QI")
+	is.True(err != nil)
+	v, err = s.SetRack(1, 1, "AEEGILD")
+	is.NoErr(err)
+	is.Equal(v.Positions[1].Rack, "ADEEGIL")
+	unseen := 0
+	for _, n := range v.Positions[1].Unseen {
+		unseen += n
+	}
+	is.Equal(unseen, 100-4-7)
+}
