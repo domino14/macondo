@@ -1,6 +1,8 @@
 package session
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -252,4 +254,52 @@ func TestVariations(t *testing.T) {
 	is.Equal(s.Lines()[0], v1)
 	is.Equal(v1.ID, 0)
 	is.True(s.Delete(0) != nil) // the last line
+}
+
+// A position after WINDY at 8D and GALE at 7C, doug (on turn) with
+// AEJNOSV, 32-16, one scoreless turn before it.
+const windyCGP = "15/15/15/15/15/15/2GALE9/3WINDY7/15/15/15/15/15/15/15 AEJNOSV/ 32/16 1 lex NWL23;"
+
+// A CGP loads as a game with no moves, at its position; moves made from it
+// go on from there, and going back goes back to it.
+func TestFromCGP(t *testing.T) {
+	is := is.New(t)
+	s, err := Load(config.DefaultConfig(), "cgp "+windyCGP)
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(s.Turns(), 0)
+	r, err := s.Rack(0)
+	is.NoErr(err)
+	is.Equal(r, "AEJNOSV")
+	g, err := s.At(0)
+	is.NoErr(err)
+	is.Equal(g.Board().TilesPlayed(), 9)
+	is.Equal(g.PointsFor(0), 32)
+
+	is.NoErr(s.Play(0, "", "E3", "JAVE..N"))
+	is.Equal(s.Turns(), 1)
+	is.Equal(s.History().Events[0].Score, int32(34))
+	is.Equal(s.History().Events[0].Cumulative, int32(66))
+	g, err = s.At(1)
+	is.NoErr(err)
+	is.Equal(g.Board().TilesPlayed(), 14)
+	g, err = s.At(0)
+	is.NoErr(err)
+	is.Equal(g.Board().TilesPlayed(), 9)
+
+	// A variation from the position.
+	is.NoErr(s.Play(0, "", "9G", "AS"))
+	is.Equal(len(s.Lines()), 2)
+	is.Equal(s.History().Events[0].Position, "9G")
+
+	// A .cgp file.
+	path := filepath.Join(t.TempDir(), "windy.cgp")
+	is.NoErr(os.WriteFile(path, []byte(windyCGP+"\n"), 0o600))
+	s, err = Load(config.DefaultConfig(), path)
+	is.NoErr(err)
+	is.Equal(s.Turns(), 0)
+
+	_, err = Load(config.DefaultConfig(), "15/15 AB/ 0/0 0")
+	is.True(err != nil) // a board of two rows isn't a CGP of one
 }

@@ -8,6 +8,7 @@ package session
 import (
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 
@@ -15,11 +16,13 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/domino14/macondo/board"
+	"github.com/domino14/macondo/cgp"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gamesource"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/turnplayer"
 )
 
 // Session is a game's lines (see Lines), and the rules they are played
@@ -27,19 +30,107 @@ import (
 type Session struct {
 	rules *game.GameRules
 	lines *Lines
+	// start is the position a game loaded from a CGP starts at (its
+	// lines' moves are made from it); nil for a game from the empty board.
+	start *game.Game
 }
 
 func newSession(rules *game.GameRules, h *pb.GameHistory) *Session {
 	return &Session{rules: rules, lines: NewLines(h)}
 }
 
-// Load loads a game's record from source (as gamesource.History takes it).
+// Load loads a game's record from source (as gamesource.History takes
+// it), or a position: a CGP (with or without "cgp " before it), or a .cgp
+// file holding one.
 func Load(cfg *config.Config, source string) (*Session, error) {
+	if text, ok := cgpOf(source); ok {
+		return FromCGP(cfg, text)
+	}
 	h, err := gamesource.History(cfg, source)
 	if err != nil {
 		return nil, err
 	}
 	return FromHistory(cfg, h)
+}
+
+// cgpOf is the CGP source is, or holds (a .cgp file's); false if it's
+// none.
+func cgpOf(source string) (string, bool) {
+	source = strings.TrimSpace(source)
+	if strings.HasSuffix(strings.ToLower(source), ".cgp") {
+		if b, err := os.ReadFile(gamesource.ExpandHome(source)); err == nil {
+			source = strings.TrimSpace(string(b))
+		}
+	}
+	source = strings.TrimSpace(strings.TrimPrefix(source, "cgp "))
+	f := strings.Fields(source)
+	// The board's rows, the racks, the scores, the scoreless turns.
+	if len(f) >= 4 && strings.Count(f[0], "/") >= 10 && strings.Contains(f[2], "/") {
+		return source, true
+	}
+	return "", false
+}
+
+// FromCGP makes a session of a position: a game with no moves yet, at the
+// CGP's position (its board, racks, scores and scoreless turns), the
+// player to move first. Moves made from it go on from there; its
+// challenge rule is DOUBLE.
+func FromCGP(cfg *config.Config, text string) (*Session, error) {
+	f := strings.Fields(text)
+	if len(f) >= 5 {
+		if lex := cgpOp(strings.Join(f[4:], " "), "lex"); lex != "" {
+			if err := turnplayer.EnsureKWG(lex, cfg.WGLConfig()); err != nil {
+				return nil, fmt.Errorf("could not get lexicon %s: %w", lex, err)
+			}
+		}
+	}
+	parsed, err := cgp.ParseCGP(cfg, text)
+	if err != nil {
+		return nil, fmt.Errorf("the CGP: %w", err)
+	}
+	h := parsed.History()
+	h.ChallengeRule = pb.ChallengeRule_DOUBLE
+	for i, p := range h.Players {
+		if p.RealName == "" {
+			p.RealName = fmt.Sprintf("Player %d", i+1)
+		}
+	}
+	s := &Session{rules: parsed.Rules(), lines: NewLines(h), start: parsed.Game.Copy()}
+	if _, err := s.At(0); err != nil {
+		return nil, fmt.Errorf("the CGP: %w", err)
+	}
+	return s, nil
+}
+
+// cgpOp is an operation's value in a CGP's operations ("lex NWL23;").
+func cgpOp(ops, name string) string {
+	for _, op := range strings.Split(ops, ";") {
+		k, v, ok := strings.Cut(strings.TrimSpace(op), " ")
+		if ok && k == name {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// newGame is the game of a record at a turn: replayed from the empty
+// board, or from the session's start.
+func (s *Session) newGame(h *pb.GameHistory, turn int) (*game.Game, error) {
+	if s.start == nil {
+		return game.NewFromHistory(h, s.rules, turn)
+	}
+	if turn < 0 || turn > len(h.Events) {
+		return nil, fmt.Errorf("no turn %d: the game has %d", turn, len(h.Events))
+	}
+	if h.LastKnownRacks == nil {
+		h.LastKnownRacks = []string{"", ""}
+	}
+	g := s.start.Copy()
+	g.SetHistory(h)
+	if err := g.PlayToTurn(turn); err != nil {
+		return nil, err
+	}
+	return g, nil
 }
 
 // NewGame is what a new game is played with.
@@ -136,7 +227,7 @@ func (s *Session) At(turn int) (*game.Game, error) {
 	if turn < 0 || turn > s.Turns() {
 		return nil, fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
 	}
-	return game.NewFromHistory(clone(s.lines.cur.history), s.rules, turn)
+	return s.newGame(clone(s.lines.cur.history), turn)
 }
 
 // Rack is the rack the record gives the player on turn at a turn, "" if
@@ -262,7 +353,7 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 		return fmt.Errorf("no player %d", player)
 	}
 	h := clone(s.lines.cur.history)
-	g, err := game.NewFromHistory(clone(h), s.rules, turn)
+	g, err := s.newGame(clone(h), turn)
 	if err != nil {
 		return err
 	}
@@ -298,7 +389,7 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 		}
 		h.LastKnownRacks[player] = rack
 	}
-	if _, err := game.NewFromHistory(clone(h), s.rules, len(h.Events)); err != nil {
+	if _, err := s.newGame(clone(h), len(h.Events)); err != nil {
 		return fmt.Errorf("%s doesn't fit the game: %w", rack, err)
 	}
 	// The lines that share the turn have the same rack there.
@@ -310,7 +401,7 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 			}
 			lh := clone(l.history)
 			lh.Events[turn].Rack = rack
-			if _, err := game.NewFromHistory(clone(lh), s.rules, len(lh.Events)); err != nil {
+			if _, err := s.newGame(clone(lh), len(lh.Events)); err != nil {
 				return fmt.Errorf("%s doesn't fit variation %d: %w", rack, l.ID, err)
 			}
 			shared = append(shared, lh)
@@ -337,7 +428,7 @@ func (s *Session) edit(turn int, f func(*game.Game) (moverRack string, err error
 		return fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
 	}
 	h := clone(s.lines.cur.history)
-	g, err := game.NewFromHistory(h, s.rules, turn)
+	g, err := s.newGame(h, turn)
 	if err != nil {
 		return err
 	}
