@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { NewGameOptions, Settings, SimExtra, SimSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { GameView, GenMove, SimHeat, SimUpdate, Tile } from "../bindings/github.com/domino14/macondo/gui/models";
+import { EndgameSettings, NewGameOptions, Settings, SimExtra, SimSettings } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { EndgameUpdate, GameView, GenMove, SimHeat, SimUpdate, Tile } from "../bindings/github.com/domino14/macondo/gui/models";
+import { endgameDefaults, withEndgameDefaults } from "./panels/endgameSettings";
 import { simDefaults, withSimDefaults } from "./panels/simSettings";
 import { saveSettings } from "./settings";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
@@ -41,6 +42,13 @@ type State = {
   // The user's plays to sim at a position (by its key, posKey), each
   // matched to the leader or not.
   pinned: Record<string, Pin[]>;
+  // The last endgame search (of the position it says), and the settings
+  // searches run with.
+  endgame: EndgameUpdate | null;
+  endgameSettings: EndgameSettings;
+  // Moves shown on the board over the position: the player on turn's and
+  // the opponent's (an endgame's line, up to a move of it).
+  lineShown: { mine: Tile[]; theirs: Tile[] } | null;
   // The sim's details, open beside the board: of which play (in the
   // engine's notation), and the heat map shown on the board, if any.
   details: { play: string } | null;
@@ -71,6 +79,11 @@ type State = {
   onSim: (u: SimUpdate) => void;
   setSimSettings: (s: SimSettings) => void;
   setNewGameOptions: (o: NewGameOptions) => void;
+  startEndgame: () => Promise<void>;
+  stopEndgame: () => Promise<void>;
+  onEndgame: (u: EndgameUpdate) => void;
+  setEndgameSettings: (s: EndgameSettings) => void;
+  showLine: (l: { mine: Tile[]; theirs: Tile[] } | null) => void;
   openDetails: (play: string | null) => void;
   setHeat: (h: SimHeat | null) => void;
   showReply: (r: { play: string; tiles: Tile[] } | null) => void;
@@ -105,7 +118,18 @@ type State = {
 };
 
 // Nothing being placed, no moves listed: as after going to another turn.
-const fresh = { moves: [], movesTurn: null, selected: null, arrow: null, placed: [], editingRack: false, details: null, heat: null, reply: null };
+const fresh = {
+  moves: [],
+  movesTurn: null,
+  selected: null,
+  arrow: null,
+  placed: [],
+  editingRack: false,
+  details: null,
+  heat: null,
+  reply: null,
+  lineShown: null,
+};
 
 export const useApp = create<State>((set, get) => ({
   game: null,
@@ -120,6 +144,9 @@ export const useApp = create<State>((set, get) => ({
   heat: null,
   reply: null,
   pinned: {},
+  endgame: null,
+  endgameSettings: endgameDefaults,
+  lineShown: null,
   view: "top",
   look: lookDefaults,
   busy: null,
@@ -132,7 +159,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Loading " + source, error: null });
     try {
       const game = await GameService.Load(source);
-      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, pinned: {} });
+      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, pinned: {} });
     } catch (e) {
       set({ error: message(e) });
     } finally {
@@ -144,7 +171,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Starting a game", error: null });
     try {
       const game = await GameService.New(o);
-      if (game) set({ game, turn: 0, ...fresh, sim: null, pinned: {} });
+      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, pinned: {} });
       return null;
     } catch (e) {
       return message(e);
@@ -185,7 +212,7 @@ export const useApp = create<State>((set, get) => ({
     }
   },
 
-  select: (m) => set({ selected: m, arrow: null, placed: [] }),
+  select: (m) => set(m ? { selected: m, arrow: null, placed: [] } : { selected: null, arrow: null, placed: [], lineShown: null }),
 
   // A sim of the position shown; its updates come as "sim" events.
   startSim: async () => {
@@ -263,6 +290,39 @@ export const useApp = create<State>((set, get) => ({
     }
   },
 
+  // An endgame search of the position shown; its updates come as
+  // "endgame" events.
+  startEndgame: async () => {
+    const { game, turn, endgameSettings } = get();
+    if (!game) return;
+    set({ error: null, selected: null, lineShown: null });
+    try {
+      const u = await GameService.Endgame(turn, endgameSettings);
+      if (u) set({ endgame: u });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  stopEndgame: async () => {
+    try {
+      await GameService.StopEndgame();
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  // An update of the search running, or its last; an older one's is
+  // dropped (sims and searches share their numbering).
+  onEndgame: (u) => {
+    const s = get().endgame;
+    if (s && u.id < s.id) return;
+    set({ endgame: u });
+  },
+  setEndgameSettings: (s) => {
+    set({ endgameSettings: s });
+    persist(set, get);
+  },
+  showLine: (l) => set({ lineShown: l }),
+
   setNewGameOptions: (o) => {
     set({ newGameOptions: o });
     persist(set, get);
@@ -272,6 +332,7 @@ export const useApp = create<State>((set, get) => ({
     set({
       look: { ...lookDefaults, ...(s.look ?? {}) } as Look,
       simSettings: withSimDefaults(s.sim),
+      endgameSettings: withEndgameDefaults(s.endgame),
       newGameOptions: new NewGameOptions({ ...newGameDefaults, ...(s.newGame ?? {}) }),
     });
   },
@@ -373,8 +434,8 @@ export const useApp = create<State>((set, get) => ({
 
 // persist writes the settings to the settings file.
 function persist(set: (s: Partial<State>) => void, get: () => State) {
-  const { look, simSettings, newGameOptions } = get();
-  saveSettings(new Settings({ look, sim: simSettings, newGame: newGameOptions })).catch((e) =>
+  const { look, simSettings, newGameOptions, endgameSettings } = get();
+  saveSettings(new Settings({ look, sim: simSettings, newGame: newGameOptions, endgame: endgameSettings })).catch((e) =>
     set({ error: "The settings weren't saved: " + message(e) }),
   );
 }

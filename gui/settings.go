@@ -13,16 +13,17 @@ import (
 
 // The app's settings are kept in gui.yaml, beside Macondo's config.yaml
 // (in ~/.config/macondo on Linux): the board's look, the last new game's
-// options, and how sims run. A setting the file doesn't have is the
+// options, and how sims and endgame searches run. A setting the file doesn't have is the
 // app's default.
 
 // Settings are the app's settings. Saved says whether they came from the
 // file (false: there is none yet).
 type Settings struct {
-	Look    *Look           `yaml:"look,omitempty" json:"look"`
-	NewGame *NewGameOptions `yaml:"new-game,omitempty" json:"newGame"`
-	Sim     *SimSettings    `yaml:"sim,omitempty" json:"sim"`
-	Saved   bool            `yaml:"-" json:"saved"`
+	Look    *Look            `yaml:"look,omitempty" json:"look"`
+	NewGame *NewGameOptions  `yaml:"new-game,omitempty" json:"newGame"`
+	Sim     *SimSettings     `yaml:"sim,omitempty" json:"sim"`
+	Endgame *EndgameSettings `yaml:"endgame,omitempty" json:"endgame"`
+	Saved   bool             `yaml:"-" json:"saved"`
 }
 
 // Look is the board's look: its style (classic or minimal), and the

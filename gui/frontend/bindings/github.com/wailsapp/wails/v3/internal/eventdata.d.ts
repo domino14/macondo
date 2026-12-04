@@ -12,6 +12,7 @@ import type * as main$0 from "../../../../domino14/macondo/gui/models.js";
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "endgame": main$0.EndgameUpdate;
             "sim": main$0.SimUpdate;
         }
     }

@@ -44,6 +44,35 @@ export function DeleteLine(id: number): $CancellablePromise<$models.GameView | n
 }
 
 /**
+ * Endgame starts an endgame search of the position after turns of the
+ * line shown: the bag empty, the rack on turn known. A sim or endgame
+ * running stops first.
+ */
+export function Endgame(turns: number, st: $models.EndgameSettings): $CancellablePromise<$models.EndgameUpdate | null> {
+    return $Call.ByID(2041332990, turns, st).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
+/**
+ * EndgameState is the last endgame search's state, nil if there was none.
+ */
+export function EndgameState(): $CancellablePromise<$models.EndgameUpdate | null> {
+    return $Call.ByID(3003334499).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
+/**
+ * EndgameTableSizes are the sizes the endgame search's table can have.
+ */
+export function EndgameTableSizes(): $CancellablePromise<$models.TableSizes> {
+    return $Call.ByID(872690936).then(($result: any) => {
+        return $$createType4($result);
+    });
+}
+
+/**
  * Exchange exchanges tiles at a turn; rack as for Play.
  */
 export function Exchange(turn: number, rack: string, tiles: string): $CancellablePromise<$models.GameView | null> {
@@ -66,13 +95,14 @@ export function Initial(): $CancellablePromise<string> {
  */
 export function Lexica(): $CancellablePromise<string[]> {
     return $Call.ByID(3107279823).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType5($result);
     });
 }
 
 /**
  * Load loads a game: a GCG file's path, a Woogles game's URL or woog:<id>,
- * xt:<id> for cross-tables, or any URL of a GCG.
+ * xt:<id> for cross-tables, or any URL of a GCG; or a position to go on
+ * from: a CGP, or a .cgp file's path.
  */
 export function Load(source: string): $CancellablePromise<$models.GameView | null> {
     return $Call.ByID(3986999327, source).then(($result: any) => {
@@ -89,7 +119,7 @@ export function Load(source: string): $CancellablePromise<$models.GameView | nul
  */
 export function MoveAt(turns: number, kind: string, coords: string, word: string, tiles: string): $CancellablePromise<$models.GenMove | null> {
     return $Call.ByID(2565443995, turns, kind, coords, word, tiles).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType7($result);
     });
 }
 
@@ -99,7 +129,7 @@ export function MoveAt(turns: number, kind: string, coords: string, word: string
  */
 export function Moves(turns: number, n: number): $CancellablePromise<$models.GenMove[]> {
     return $Call.ByID(1066141175, turns, n).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType8($result);
     });
 }
 
@@ -113,7 +143,8 @@ export function New(o: $models.NewGameOptions): $CancellablePromise<$models.Game
 }
 
 /**
- * OpenFile asks for a GCG file and returns its path, "" if none was chosen.
+ * OpenFile asks for a game (a GCG) or a position (a CGP) file and returns
+ * its path, "" if none was chosen.
  */
 export function OpenFile(): $CancellablePromise<string> {
     return $Call.ByID(2435645733);
@@ -171,7 +202,7 @@ export function SetRack(turn: number, player: number, rack: string): $Cancellabl
  */
 export function Settings(): $CancellablePromise<$models.Settings | null> {
     return $Call.ByID(2161810874).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType10($result);
     });
 }
 
@@ -181,7 +212,7 @@ export function Settings(): $CancellablePromise<$models.Settings | null> {
  */
 export function Sim(turns: number, st: $models.SimSettings, extra: $models.SimExtra[]): $CancellablePromise<$models.SimUpdate | null> {
     return $Call.ByID(3038606278, turns, st, extra).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType12($result);
     });
 }
 
@@ -192,7 +223,7 @@ export function Sim(turns: number, st: $models.SimSettings, extra: $models.SimEx
  */
 export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$models.SimHeat | null> {
     return $Call.ByID(2533413654, siu, ply).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType14($result);
     });
 }
 
@@ -204,7 +235,7 @@ export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$model
  */
 export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlayStats | null> {
     return $Call.ByID(938338811, siu).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType16($result);
     });
 }
 
@@ -213,8 +244,16 @@ export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlaySt
  */
 export function SimState(): $CancellablePromise<$models.SimUpdate | null> {
     return $Call.ByID(3391929019).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType12($result);
     });
+}
+
+/**
+ * StopEndgame stops the endgame search running, if any, and waits for it
+ * to end: it answers with the best it found.
+ */
+export function StopEndgame(): $CancellablePromise<void> {
+    return $Call.ByID(2822192934);
 }
 
 /**
@@ -236,15 +275,18 @@ export function SwitchLine(id: number): $CancellablePromise<$models.GameView | n
 // Private type creation functions
 const $$createType0 = $models.GameView.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = $Create.Array($Create.Any);
-const $$createType3 = $models.GenMove.createFrom;
-const $$createType4 = $Create.Nullable($$createType3);
-const $$createType5 = $Create.Array($$createType3);
-const $$createType6 = $models.Settings.createFrom;
+const $$createType2 = $models.EndgameUpdate.createFrom;
+const $$createType3 = $Create.Nullable($$createType2);
+const $$createType4 = $models.TableSizes.createFrom;
+const $$createType5 = $Create.Array($Create.Any);
+const $$createType6 = $models.GenMove.createFrom;
 const $$createType7 = $Create.Nullable($$createType6);
-const $$createType8 = $models.SimUpdate.createFrom;
-const $$createType9 = $Create.Nullable($$createType8);
-const $$createType10 = $models.SimHeat.createFrom;
-const $$createType11 = $Create.Nullable($$createType10);
-const $$createType12 = simstats$0.PlayStats.createFrom;
-const $$createType13 = $Create.Nullable($$createType12);
+const $$createType8 = $Create.Array($$createType6);
+const $$createType9 = $models.Settings.createFrom;
+const $$createType10 = $Create.Nullable($$createType9);
+const $$createType11 = $models.SimUpdate.createFrom;
+const $$createType12 = $Create.Nullable($$createType11);
+const $$createType13 = $models.SimHeat.createFrom;
+const $$createType14 = $Create.Nullable($$createType13);
+const $$createType15 = simstats$0.PlayStats.createFrom;
+const $$createType16 = $Create.Nullable($$createType15);

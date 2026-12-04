@@ -18,6 +18,47 @@ type Engine struct {
 
 	mu  sync.Mutex
 	eng *siuengine.Engine
+	// hashMB is the size of the engine's table for endgame searches (and
+	// sims' endgame leaves).
+	hashMB int
+}
+
+// defaultTableMB is the app's table for endgame searches: the engine
+// clears the whole table before each search (on one thread), which for
+// the shell's default, a quarter of the machine's memory, takes seconds
+// even when the search takes milliseconds. The config's endgame-hash,
+// set, is taken instead.
+const defaultTableMB = 1024
+
+// tableMB is the table size the app starts the engine with.
+func (e *Engine) tableMB() int {
+	if mb := e.cfg.GetInt(config.ConfigEndgameHash); mb > 0 {
+		hashMB, _ := e.cfg.EndgameHashMB()
+		return hashMB
+	}
+	quarter, _ := e.cfg.EndgameHashMB()
+	return min(defaultTableMB, quarter)
+}
+
+// setTableMB sizes the engine's table for endgame searches; 0 is the
+// app's default.
+func (e *Engine) setTableMB(eng *siuengine.Engine, mb int) error {
+	if mb <= 0 {
+		mb = e.tableMB()
+	}
+	e.mu.Lock()
+	same := e.hashMB == mb
+	e.mu.Unlock()
+	if same {
+		return nil
+	}
+	if _, err := eng.Command(fmt.Sprintf("setoption name EndgameHash value %d", mb)); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	e.hashMB = mb
+	e.mu.Unlock()
+	return nil
 }
 
 func (e *Engine) get() (*siuengine.Engine, error) {
@@ -30,8 +71,8 @@ func (e *Engine) get() (*siuengine.Engine, error) {
 	if path == "" {
 		return nil, errors.New("no engine: put macondo-zig beside the app (make macondo_zig builds it into bin/), or name it with the zig-engine setting (setconfig zig-engine <path> in the shell, or MACONDO_ZIG_ENGINE)")
 	}
-	hashMB, _ := e.cfg.EndgameHashMB()
-	log.Info().Str("path", path).Msg("Starting macondo-zig engine")
+	hashMB := e.tableMB()
+	log.Info().Str("path", path).Int("table-mb", hashMB).Msg("Starting macondo-zig engine")
 	eng, err := siuengine.Start(path, siuengine.Options{
 		DataPath:      e.cfg.GetString(config.ConfigDataPath),
 		KWGPathPrefix: e.cfg.GetString(config.ConfigKWGPathPrefix),
@@ -43,6 +84,7 @@ func (e *Engine) get() (*siuengine.Engine, error) {
 		return nil, fmt.Errorf("starting the engine (%s): %w", path, err)
 	}
 	e.eng = eng
+	e.hashMB = hashMB
 	return eng, nil
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { Sim } from "../bindings/events";
+import { Endgame, Sim } from "../bindings/events";
 import { Events } from "@wailsio/runtime";
 import {
   ActionIcon,
@@ -63,6 +63,9 @@ export default function App() {
 
   // A sim's updates, once a second while it runs.
   useEffect(() => Events.On(Sim, (e) => useApp.getState().onSim(e.data)), []);
+  // An endgame search's, at its progress reports and each depth it
+  // finishes.
+  useEffect(() => Events.On(Endgame, (e) => useApp.getState().onEndgame(e.data)), []);
 
   // While the arrow is out, letters go to the board (before the hotkeys,
   // so that typing V doesn't change the view).
@@ -281,6 +284,7 @@ function BoardPane() {
   const details = useApp((s) => s.details);
   const heat = useApp((s) => s.heat);
   const reply = useApp((s) => s.reply);
+  const lineShown = useApp((s) => s.lineShown);
   const detailsPlay =
     details && sim && sim.line === game.line && sim.turn === turn ? (sim.plays.find((p) => p.move.siu === details.play) ?? sim.plays[0]) : undefined;
   const simmed = picked && sim && sim.line === game.line && sim.turn === turn ? sim.plays.find((p) => p.move.move === picked.move) : undefined;
@@ -308,14 +312,16 @@ function BoardPane() {
     () =>
       placed.length
         ? placed.map((p) => ({ row: p.row, col: p.col, letter: p.blank ? p.letter.toLowerCase() : p.letter, blank: p.blank, score: p.blank ? 0 : (scores.get(p.letter) ?? 0) }))
-        : detailsPlay
+        : lineShown
+          ? lineShown.mine
+          : detailsPlay
           ? (detailsPlay.move.tiles ?? [])
           : selected
             ? selected.tiles
           : arrow
             ? []
             : recorded,
-    [placed, selected, scores, arrow, recorded, detailsPlay],
+    [placed, selected, scores, arrow, recorded, detailsPlay, lineShown],
   );
   const rack = useMemo(() => (pos.rack ? leave(pos.rack, placed) : ""), [pos.rack, placed]);
 
@@ -336,7 +342,7 @@ function BoardPane() {
         onSquare={pos.playing ? clickSquare : undefined}
         onRack={pos.playing ? () => editRack(true) : undefined}
         heat={detailsPlay ? heat : null}
-        reply={detailsPlay && reply ? reply.tiles : []}
+        reply={lineShown && !placed.length ? lineShown.theirs : detailsPlay && reply ? reply.tiles : []}
       />
       {editingRack && <RackBox />}
       {picked && (

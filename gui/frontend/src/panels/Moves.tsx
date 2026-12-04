@@ -12,6 +12,7 @@ import {
 } from "@tabler/icons-react";
 import type { GenMove, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { posKey, useApp } from "../store";
+import { EndgameSettingsModal, EndgameView } from "./Endgame";
 import { SimSettingsModal } from "./SimSettingsModal";
 
 // The position's moves: the engine's, best first by static equity, or a
@@ -24,13 +25,17 @@ export function Moves() {
   const moves = useApp((s) => s.moves);
   const movesTurn = useApp((s) => s.movesTurn);
   const sim = useApp((s) => s.sim);
+  const eg = useApp((s) => s.endgame);
   const busy = useApp((s) => s.busy);
   const selected = useApp((s) => s.selected);
-  const { genMoves, startSim, stopSim, openDetails } = useApp.getState();
+  const { genMoves, startSim, stopSim, openDetails, startEndgame, stopEndgame } = useApp.getState();
   const [settings, setSettings] = useState(false);
   const pos = game.positions[turn];
-  const shown = sim && sim.line === game.line && sim.turn === turn ? sim : null;
-  const running = !!sim?.running;
+  // With the bag empty, the endgame's searched instead of simmed.
+  const endgame = pos.playing && pos.inBag === 0;
+  const shown = !endgame && sim && sim.line === game.line && sim.turn === turn ? sim : null;
+  const egShown = endgame && eg && eg.line === game.line && eg.turn === turn ? eg : null;
+  const running = !!sim?.running || !!eg?.running;
   const canSearch = !!pos.rack && pos.playing;
 
   return (
@@ -41,9 +46,15 @@ export function Moves() {
         </Text>
         <Group gap={6} wrap="nowrap">
           {running ? (
-            <Button size="compact-xs" color="red" leftSection={<IconPlayerStopFilled size={12} />} onClick={stopSim}>
+            <Button size="compact-xs" color="red" leftSection={<IconPlayerStopFilled size={12} />} onClick={eg?.running ? stopEndgame : stopSim}>
               Stop
             </Button>
+          ) : endgame ? (
+            <Tooltip label={canSearch ? "The bag is empty: search the endgame to its end" : "Set the rack of the player on turn to solve"}>
+              <Button size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={startEndgame} disabled={!canSearch}>
+                Solve endgame
+              </Button>
+            </Tooltip>
           ) : (
             <Tooltip label={canSearch ? "Sim the best plays" : "Set the rack of the player on turn to sim"}>
               <Button size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={startSim} disabled={!canSearch}>
@@ -64,16 +75,22 @@ export function Moves() {
               </Button>
             </Tooltip>
           )}
-          <Tooltip label="Simulation settings">
-            <ActionIcon size="sm" variant="default" onClick={() => setSettings(true)} aria-label="Simulation settings">
+          <Tooltip label={endgame ? "Endgame settings" : "Simulation settings"}>
+            <ActionIcon size="sm" variant="default" onClick={() => setSettings(true)} aria-label={endgame ? "Endgame settings" : "Simulation settings"}>
               <IconSettings size={14} />
             </ActionIcon>
           </Tooltip>
         </Group>
       </Group>
-      <SimSettingsModal opened={settings} onClose={() => setSettings(false)} />
-      <Pinned />
-      {shown ? (
+      {endgame ? (
+        <EndgameSettingsModal opened={settings} onClose={() => setSettings(false)} />
+      ) : (
+        <SimSettingsModal opened={settings} onClose={() => setSettings(false)} />
+      )}
+      {!endgame && <Pinned />}
+      {egShown ? (
+        <EndgameView eg={egShown} />
+      ) : shown ? (
         <SimTable sim={shown} />
       ) : movesTurn === turn ? (
         <MoveTable moves={moves} />
@@ -84,7 +101,7 @@ export function Moves() {
           </Button>
           <Text size="sm" c="dimmed" ta="center">
             {running
-              ? "The engine is simming another position."
+              ? "The engine is busy with another position."
               : pos.rack
                 ? `For ${game.players[pos.onTurn]}'s ${pos.rack}`
                 : "The record doesn't say this player's rack."}

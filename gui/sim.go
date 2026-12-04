@@ -157,6 +157,7 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 		return nil, errors.New("the game is over here")
 	}
 	s.StopSim()
+	s.StopEndgame()
 	s.usedEngine()
 	e, err := s.engine.get()
 	if err != nil {

@@ -8,6 +8,10 @@ export {
 
 export {
     BranchView,
+    EndgameLine,
+    EndgameSettings,
+    EndgameStep,
+    EndgameUpdate,
     GameView,
     GenMove,
     Letter,
@@ -22,6 +26,7 @@ export {
     SimPly,
     SimSettings,
     SimUpdate,
+    TableSizes,
     Tile,
     Turn
 } from "./models.js";

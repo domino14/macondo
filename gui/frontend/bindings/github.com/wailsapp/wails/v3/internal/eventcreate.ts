@@ -12,11 +12,13 @@ import * as main$0 from "../../../../domino14/macondo/gui/models.js";
 
 function configure() {
     Object.freeze(Object.assign($Create.Events, {
-        "sim": $$createType0,
+        "endgame": $$createType0,
+        "sim": $$createType1,
     }));
 }
 
 // Private type creation functions
-const $$createType0 = main$0.SimUpdate.createFrom;
+const $$createType0 = main$0.EndgameUpdate.createFrom;
+const $$createType1 = main$0.SimUpdate.createFrom;
 
 configure();

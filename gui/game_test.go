@@ -337,3 +337,69 @@ func TestLoadCGP(t *testing.T) {
 	is.Equal(v.Positions[1].Scores[0], 66)
 	is.Equal(len(v.Positions[1].Last), 5)
 }
+
+// An endgame search of a position with the bag empty: updates as it goes,
+// the best line (its first move the player on turn's), the other first
+// moves asked for; refused with tiles in the bag.
+func TestEndgame(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	updates := make(chan EndgameUpdate, 1000)
+	s := &GameService{cfg: cfg, engine: engine, onEndgame: func(u EndgameUpdate) { updates <- u }}
+	v, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	turn := -1
+	for i, p := range v.Positions {
+		if p.InBag == 0 && p.Playing && p.Rack != "" {
+			turn = i
+			break
+		}
+	}
+	is.True(turn > 0)
+	_, err = s.Endgame(turn-1, EndgameSettings{Plies: 4})
+	is.True(err != nil) // tiles in the bag
+
+	_, err = s.Endgame(turn, EndgameSettings{Plies: 6, Top: 2})
+	is.NoErr(err)
+	_, err = s.Moves(turn, 10)
+	is.True(err != nil) // the engine is solving
+	var last EndgameUpdate
+	for last = range updates {
+		if !last.Running {
+			break
+		}
+	}
+	is.Equal(last.Error, "")
+	is.True(last.Best != nil)
+	is.True(len(last.Best.Steps) > 0)
+	is.Equal(last.Best.Steps[0].Player, 0)
+	is.True(last.Best.Steps[0].Move.Siu != "")
+	is.Equal(len(last.Others), 1)
+	is.True(last.Others[0].Spread <= last.Best.Spread)
+	is.True(last.Others[0].Steps[0].Move.Siu != last.Best.Steps[0].Move.Siu)
+	t.Logf("turn %d: best %+d exact %v depth %d: %s; spread now %+d", turn, last.Best.Spread, last.Best.Exact, last.Best.Depth, last.Best.Steps[0].Move.Move, last.Spread)
+	_, err = s.Moves(turn, 10)
+	is.NoErr(err)
+}
+
+// The app's engine starts with a 1 GB table for endgame searches (not the
+// shell's quarter of memory, which takes seconds to clear before each
+// search), unless the config sets one; an endgame's setting resizes it.
+func TestEndgameTable(t *testing.T) {
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	e := &Engine{cfg: cfg}
+	if cfg.GetInt(config.ConfigEndgameHash) == 0 {
+		quarter, _ := cfg.EndgameHashMB()
+		is.Equal(e.tableMB(), min(1024, quarter))
+	}
+	s := &GameService{cfg: cfg, engine: e}
+	ts := s.EndgameTableSizes()
+	is.Equal(ts.Sizes[0], 256)
+	is.Equal(ts.Default, e.tableMB())
+}

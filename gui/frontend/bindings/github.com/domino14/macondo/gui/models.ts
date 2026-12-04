@@ -43,6 +43,243 @@ export class BranchView {
 }
 
 /**
+ * EndgameLine is a line the search found: its first move's value (the
+ * spread it makes for the player on turn, from here to the end), whether
+ * it's exact, the depth it was found at, and its moves.
+ */
+export class EndgameLine {
+    "spread": number;
+    "exact": boolean;
+    "depth": number;
+    "steps": EndgameStep[];
+
+    /** Creates a new EndgameLine instance. */
+    constructor($$source: Partial<EndgameLine> = {}) {
+        if (!("spread" in $$source)) {
+            this["spread"] = 0;
+        }
+        if (!("exact" in $$source)) {
+            this["exact"] = false;
+        }
+        if (!("depth" in $$source)) {
+            this["depth"] = 0;
+        }
+        if (!("steps" in $$source)) {
+            this["steps"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new EndgameLine instance from a string or object.
+     */
+    static createFrom($$source: any = {}): EndgameLine {
+        const $$createField3_0 = $$createType1;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("steps" in $$parsedSource) {
+            $$parsedSource["steps"] = $$createField3_0($$parsedSource["steps"]);
+        }
+        return new EndgameLine($$parsedSource as Partial<EndgameLine>);
+    }
+}
+
+/**
+ * EndgameSettings are what an endgame search does. Zero values are the
+ * engine's defaults (or none) where not said.
+ */
+export class EndgameSettings {
+    /**
+     * Plies are the most moves the search looks ahead; it stops sooner
+     * once its answer is exact.
+     */
+    "plies": number;
+
+    /**
+     * MaxTime stops it after this many seconds, with the best it found.
+     */
+    "maxTime": number;
+
+    /**
+     * Threads are the threads it runs on; 0 is every core.
+     */
+    "threads": number;
+
+    /**
+     * Top finds the best n first moves, each from a search of its own.
+     */
+    "top": number;
+
+    /**
+     * FirstWin looks only for a win, not the best spread.
+     */
+    "firstWin": boolean;
+
+    /**
+     * Estimate values lines past the depth with a greedy playout to the
+     * end (the engine's heuristics); nil (as settings saved before it
+     * say) is yes.
+     */
+    "estimate": boolean | null;
+
+    /**
+     * TableMB is the memory for the search's table, in MB; 0 is the
+     * app's default. A bigger one helps a hard endgame, and costs time
+     * to clear before each search.
+     */
+    "tableMB": number;
+
+    /** Creates a new EndgameSettings instance. */
+    constructor($$source: Partial<EndgameSettings> = {}) {
+        if (!("plies" in $$source)) {
+            this["plies"] = 0;
+        }
+        if (!("maxTime" in $$source)) {
+            this["maxTime"] = 0;
+        }
+        if (!("threads" in $$source)) {
+            this["threads"] = 0;
+        }
+        if (!("top" in $$source)) {
+            this["top"] = 0;
+        }
+        if (!("firstWin" in $$source)) {
+            this["firstWin"] = false;
+        }
+        if (!("estimate" in $$source)) {
+            this["estimate"] = null;
+        }
+        if (!("tableMB" in $$source)) {
+            this["tableMB"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new EndgameSettings instance from a string or object.
+     */
+    static createFrom($$source: any = {}): EndgameSettings {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new EndgameSettings($$parsedSource as Partial<EndgameSettings>);
+    }
+}
+
+/**
+ * EndgameStep is a move of an endgame's line, and whose it is (0 the
+ * player on turn, 1 the opponent).
+ */
+export class EndgameStep {
+    "move": GenMove;
+    "player": number;
+
+    /**
+     * Searched: the search looked at it; past those, the line is its
+     * estimate of how the game finishes.
+     */
+    "searched": boolean;
+
+    /** Creates a new EndgameStep instance. */
+    constructor($$source: Partial<EndgameStep> = {}) {
+        if (!("move" in $$source)) {
+            this["move"] = (new GenMove());
+        }
+        if (!("player" in $$source)) {
+            this["player"] = 0;
+        }
+        if (!("searched" in $$source)) {
+            this["searched"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new EndgameStep instance from a string or object.
+     */
+    static createFrom($$source: any = {}): EndgameStep {
+        const $$createField0_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("move" in $$parsedSource) {
+            $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
+        }
+        return new EndgameStep($$parsedSource as Partial<EndgameStep>);
+    }
+}
+
+/**
+ * EndgameUpdate is how an endgame search stands: of which position, whether
+ * it's running, its time and nodes, the depth it has finished, the best
+ * line so far, and (with Top) the other first moves' lines, best first.
+ * Spread is the spread now, for the player on turn (the line's value added
+ * to it is the final spread).
+ */
+export class EndgameUpdate {
+    "id": number;
+    "line": number;
+    "turn": number;
+    "running": boolean;
+    "error": string;
+    "ms": number;
+    "nodes": number;
+    "spread": number;
+    "best": EndgameLine | null;
+    "others": EndgameLine[];
+
+    /** Creates a new EndgameUpdate instance. */
+    constructor($$source: Partial<EndgameUpdate> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = 0;
+        }
+        if (!("line" in $$source)) {
+            this["line"] = 0;
+        }
+        if (!("turn" in $$source)) {
+            this["turn"] = 0;
+        }
+        if (!("running" in $$source)) {
+            this["running"] = false;
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("ms" in $$source)) {
+            this["ms"] = 0;
+        }
+        if (!("nodes" in $$source)) {
+            this["nodes"] = 0;
+        }
+        if (!("spread" in $$source)) {
+            this["spread"] = 0;
+        }
+        if (!("best" in $$source)) {
+            this["best"] = null;
+        }
+        if (!("others" in $$source)) {
+            this["others"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new EndgameUpdate instance from a string or object.
+     */
+    static createFrom($$source: any = {}): EndgameUpdate {
+        const $$createField8_0 = $$createType4;
+        const $$createField9_0 = $$createType5;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("best" in $$parsedSource) {
+            $$parsedSource["best"] = $$createField8_0($$parsedSource["best"]);
+        }
+        if ("others" in $$parsedSource) {
+            $$parsedSource["others"] = $$createField9_0($$parsedSource["others"]);
+        }
+        return new EndgameUpdate($$parsedSource as Partial<EndgameUpdate>);
+    }
+}
+
+/**
  * GameView is a loaded game, every position of it included, so the
  * frontend can go through it without asking again.
  */
@@ -116,13 +353,13 @@ export class GameView {
      * Creates a new GameView instance from a string or object.
      */
     static createFrom($$source: any = {}): GameView {
-        const $$createField3_0 = $$createType0;
-        const $$createField5_0 = $$createType1;
-        const $$createField6_0 = $$createType3;
-        const $$createField7_0 = $$createType5;
-        const $$createField8_0 = $$createType7;
-        const $$createField10_0 = $$createType9;
-        const $$createField11_0 = $$createType11;
+        const $$createField3_0 = $$createType6;
+        const $$createField5_0 = $$createType7;
+        const $$createField6_0 = $$createType9;
+        const $$createField7_0 = $$createType11;
+        const $$createField8_0 = $$createType13;
+        const $$createField10_0 = $$createType15;
+        const $$createField11_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("players" in $$parsedSource) {
             $$parsedSource["players"] = $$createField3_0($$parsedSource["players"]);
@@ -219,7 +456,7 @@ export class GenMove {
      * Creates a new GenMove instance from a string or object.
      */
     static createFrom($$source: any = {}): GenMove {
-        const $$createField5_0 = $$createType13;
+        const $$createField5_0 = $$createType19;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tiles" in $$parsedSource) {
             $$parsedSource["tiles"] = $$createField5_0($$parsedSource["tiles"]);
@@ -374,7 +611,7 @@ export class NewGameOptions {
      * Creates a new NewGameOptions instance from a string or object.
      */
     static createFrom($$source: any = {}): NewGameOptions {
-        const $$createField0_0 = $$createType0;
+        const $$createField0_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("players" in $$parsedSource) {
             $$parsedSource["players"] = $$createField0_0($$parsedSource["players"]);
@@ -447,10 +684,10 @@ export class Position {
      * Creates a new Position instance from a string or object.
      */
     static createFrom($$source: any = {}): Position {
-        const $$createField2_0 = $$createType14;
-        const $$createField3_0 = $$createType13;
-        const $$createField5_0 = $$createType15;
-        const $$createField6_0 = $$createType16;
+        const $$createField2_0 = $$createType20;
+        const $$createField3_0 = $$createType19;
+        const $$createField5_0 = $$createType21;
+        const $$createField6_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("scores" in $$parsedSource) {
             $$parsedSource["scores"] = $$createField2_0($$parsedSource["scores"]);
@@ -476,6 +713,7 @@ export class Settings {
     "look": Look | null;
     "newGame": NewGameOptions | null;
     "sim": SimSettings | null;
+    "endgame": EndgameSettings | null;
     "saved": boolean;
 
     /** Creates a new Settings instance. */
@@ -489,6 +727,9 @@ export class Settings {
         if (!("sim" in $$source)) {
             this["sim"] = null;
         }
+        if (!("endgame" in $$source)) {
+            this["endgame"] = null;
+        }
         if (!("saved" in $$source)) {
             this["saved"] = false;
         }
@@ -500,9 +741,10 @@ export class Settings {
      * Creates a new Settings instance from a string or object.
      */
     static createFrom($$source: any = {}): Settings {
-        const $$createField0_0 = $$createType18;
-        const $$createField1_0 = $$createType20;
-        const $$createField2_0 = $$createType22;
+        const $$createField0_0 = $$createType24;
+        const $$createField1_0 = $$createType26;
+        const $$createField2_0 = $$createType28;
+        const $$createField3_0 = $$createType30;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("look" in $$parsedSource) {
             $$parsedSource["look"] = $$createField0_0($$parsedSource["look"]);
@@ -512,6 +754,9 @@ export class Settings {
         }
         if ("sim" in $$parsedSource) {
             $$parsedSource["sim"] = $$createField2_0($$parsedSource["sim"]);
+        }
+        if ("endgame" in $$parsedSource) {
+            $$parsedSource["endgame"] = $$createField3_0($$parsedSource["endgame"]);
         }
         return new Settings($$parsedSource as Partial<Settings>);
     }
@@ -576,7 +821,7 @@ export class SimHeat {
      * Creates a new SimHeat instance from a string or object.
      */
     static createFrom($$source: any = {}): SimHeat {
-        const $$createField1_0 = $$createType14;
+        const $$createField1_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("counts" in $$parsedSource) {
             $$parsedSource["counts"] = $$createField1_0($$parsedSource["counts"]);
@@ -640,8 +885,8 @@ export class SimPlay {
      * Creates a new SimPlay instance from a string or object.
      */
     static createFrom($$source: any = {}): SimPlay {
-        const $$createField0_0 = $$createType23;
-        const $$createField6_0 = $$createType25;
+        const $$createField0_0 = $$createType2;
+        const $$createField6_0 = $$createType32;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("move" in $$parsedSource) {
             $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
@@ -884,12 +1129,46 @@ export class SimUpdate {
      * Creates a new SimUpdate instance from a string or object.
      */
     static createFrom($$source: any = {}): SimUpdate {
-        const $$createField10_0 = $$createType27;
+        const $$createField10_0 = $$createType34;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plays" in $$parsedSource) {
             $$parsedSource["plays"] = $$createField10_0($$parsedSource["plays"]);
         }
         return new SimUpdate($$parsedSource as Partial<SimUpdate>);
+    }
+}
+
+/**
+ * TableSizes are the sizes the endgame search's table can have, in MB
+ * (powers of two from 256 MB to a quarter of the machine's memory), and
+ * the app's default.
+ */
+export class TableSizes {
+    "sizes": number[];
+    "default": number;
+
+    /** Creates a new TableSizes instance. */
+    constructor($$source: Partial<TableSizes> = {}) {
+        if (!("sizes" in $$source)) {
+            this["sizes"] = [];
+        }
+        if (!("default" in $$source)) {
+            this["default"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TableSizes instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TableSizes {
+        const $$createField0_0 = $$createType20;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("sizes" in $$parsedSource) {
+            $$parsedSource["sizes"] = $$createField0_0($$parsedSource["sizes"]);
+        }
+        return new TableSizes($$parsedSource as Partial<TableSizes>);
     }
 }
 
@@ -986,31 +1265,38 @@ export class Turn {
 }
 
 // Private type creation functions
-const $$createType0 = $Create.Array($Create.Any);
+const $$createType0 = EndgameStep.createFrom;
 const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = Letter.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = Turn.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = Position.createFrom;
+const $$createType2 = GenMove.createFrom;
+const $$createType3 = EndgameLine.createFrom;
+const $$createType4 = $Create.Nullable($$createType3);
+const $$createType5 = $Create.Array($$createType3);
+const $$createType6 = $Create.Array($Create.Any);
 const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = LineView.createFrom;
+const $$createType8 = Letter.createFrom;
 const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = BranchView.createFrom;
+const $$createType10 = Turn.createFrom;
 const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = Tile.createFrom;
+const $$createType12 = Position.createFrom;
 const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = $Create.Array($Create.Any);
-const $$createType15 = $Create.Array($Create.Any);
-const $$createType16 = $Create.Map($Create.Any, $Create.Any);
-const $$createType17 = Look.createFrom;
-const $$createType18 = $Create.Nullable($$createType17);
-const $$createType19 = NewGameOptions.createFrom;
-const $$createType20 = $Create.Nullable($$createType19);
-const $$createType21 = SimSettings.createFrom;
-const $$createType22 = $Create.Nullable($$createType21);
-const $$createType23 = GenMove.createFrom;
-const $$createType24 = SimPly.createFrom;
-const $$createType25 = $Create.Array($$createType24);
-const $$createType26 = SimPlay.createFrom;
-const $$createType27 = $Create.Array($$createType26);
+const $$createType14 = LineView.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = BranchView.createFrom;
+const $$createType17 = $Create.Array($$createType16);
+const $$createType18 = Tile.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = $Create.Array($Create.Any);
+const $$createType21 = $Create.Array($Create.Any);
+const $$createType22 = $Create.Map($Create.Any, $Create.Any);
+const $$createType23 = Look.createFrom;
+const $$createType24 = $Create.Nullable($$createType23);
+const $$createType25 = NewGameOptions.createFrom;
+const $$createType26 = $Create.Nullable($$createType25);
+const $$createType27 = SimSettings.createFrom;
+const $$createType28 = $Create.Nullable($$createType27);
+const $$createType29 = EndgameSettings.createFrom;
+const $$createType30 = $Create.Nullable($$createType29);
+const $$createType31 = SimPly.createFrom;
+const $$createType32 = $Create.Array($$createType31);
+const $$createType33 = SimPlay.createFrom;
+const $$createType34 = $Create.Array($$createType33);
