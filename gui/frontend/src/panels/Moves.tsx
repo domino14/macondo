@@ -245,9 +245,9 @@ function stopped(sim: SimUpdate): string {
     case "threshold":
       return `Done: the best play is clear at ${sim.stop}%`;
     case "sample-limit":
-      return "Done: the rollouts per play ran out";
+      return "Done: the per-play rollout cap was reached";
     case "best-arm-limit":
-      return "Done: the leader reached its rollouts";
+      return "Done: the leader reached its rollout cap";
     case "movetime":
       return "Done: time's up";
     case "stop":

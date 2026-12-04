@@ -98,7 +98,7 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
                   </div>
                   <Group grow align="flex-start">
                     <NumberInput
-                      label="Rollouts per play"
+                      label="Rollout cap per play"
                       description="At most, on average"
                       placeholder="No limit"
                       min={0}
@@ -107,8 +107,8 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
                       onChange={(v) => set({ cap: num(v) })}
                     />
                     <NumberInput
-                      label="Leader's rollouts"
-                      description="Stop once it has this many"
+                      label="Leader's rollout cap"
+                      description="Stop once the leader has this many"
                       placeholder="No limit"
                       min={0}
                       step={1000}
