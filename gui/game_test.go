@@ -316,3 +316,24 @@ func TestSimExtra(t *testing.T) {
 	is.True(ex.Iters > 0)
 	is.True(!ex.Matched)
 }
+
+// A CGP loads as a position to go on from: no turns, its tiles and rack.
+func TestLoadCGP(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.Load("15/15/15/15/15/15/2GALE9/3WINDY7/15/15/15/15/15/15/15 AEJNOSV/ 32/16 1 lex NWL23;")
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(len(v.Turns), 0)
+	is.Equal(len(v.Positions[0].Tiles), 9)
+	is.Equal(v.Positions[0].Rack, "AEJNOSV")
+	is.Equal(v.Positions[0].Scores, []int{32, 16})
+	is.True(v.Positions[0].Playing)
+	is.Equal(v.Players, []string{"Player 1", "Player 2"})
+	v, err = s.Play(0, "", "E3", "JAVE..N")
+	is.NoErr(err)
+	is.Equal(len(v.Turns), 1)
+	is.Equal(v.Positions[1].Scores[0], 66)
+	is.Equal(len(v.Positions[1].Last), 5)
+}

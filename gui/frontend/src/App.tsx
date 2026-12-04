@@ -127,7 +127,7 @@ export default function App() {
               <TextInput
                 w={420}
                 size="xs"
-                placeholder="A Woogles game URL, woog:<id>, xt:<id>, a GCG's URL or path"
+                placeholder="A Woogles game URL, woog:<id>, xt:<id>, a GCG's URL or path, or a CGP"
                 value={source}
                 onChange={(e) => setSource(e.currentTarget.value)}
               />
@@ -135,7 +135,7 @@ export default function App() {
             <Button size="xs" variant="default" onClick={() => source.trim() && load(source.trim())} loading={busy?.startsWith("Loading")}>
               Load
             </Button>
-            <Tooltip label="Open a GCG file (Ctrl+O)">
+            <Tooltip label="Open a GCG or CGP file (Ctrl+O)">
               <ActionIcon variant="default" onClick={openFile}>
                 <IconFolderOpen size={18} />
               </ActionIcon>
@@ -217,7 +217,7 @@ export default function App() {
           ) : (
             <Center h="100%">
               <Stack align="center" gap="xs">
-                <Text c="dimmed">Load a game: paste a Woogles game's URL above, or open a GCG file.</Text>
+                <Text c="dimmed">Load a game: paste a Woogles game's URL or a CGP above, or open a GCG or CGP file.</Text>
                 <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => setStarting(true)}>
                   New game
                 </Button>

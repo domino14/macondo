@@ -151,7 +151,8 @@ type GameService struct {
 }
 
 // Load loads a game: a GCG file's path, a Woogles game's URL or woog:<id>,
-// xt:<id> for cross-tables, or any URL of a GCG.
+// xt:<id> for cross-tables, or any URL of a GCG; or a position to go on
+// from: a CGP, or a .cgp file's path.
 func (s *GameService) Load(source string) (*GameView, error) {
 	source = strings.TrimSpace(source)
 	if source == "" {
@@ -493,10 +494,13 @@ func (s *GameService) Initial() string {
 	return s.initial
 }
 
-// OpenFile asks for a GCG file and returns its path, "" if none was chosen.
+// OpenFile asks for a game (a GCG) or a position (a CGP) file and returns
+// its path, "" if none was chosen.
 func (s *GameService) OpenFile() (string, error) {
 	return application.Get().Dialog.OpenFile().
-		SetTitle("Open a game").
+		SetTitle("Open a game or a position").
+		AddFilter("Games and positions (*.gcg, *.cgp)", "*.gcg;*.cgp").
 		AddFilter("Games (*.gcg)", "*.gcg").
+		AddFilter("Positions (*.cgp)", "*.cgp").
 		PromptForSingleSelection()
 }
