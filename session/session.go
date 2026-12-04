@@ -230,6 +230,14 @@ func (s *Session) At(turn int) (*game.Game, error) {
 	return s.newGame(clone(s.lines.cur.history), turn)
 }
 
+// LineAt is the game of a line (not only the current one) at a turn.
+func (s *Session) LineAt(l *Line, turn int) (*game.Game, error) {
+	if turn < 0 || turn > len(l.history.Events) {
+		return nil, fmt.Errorf("no turn %d: the line has %d", turn, len(l.history.Events))
+	}
+	return s.newGame(clone(l.history), turn)
+}
+
 // Rack is the rack the record gives the player on turn at a turn, "" if
 // it doesn't say (the game then deals them a random one).
 func (s *Session) Rack(turn int) (string, error) {
