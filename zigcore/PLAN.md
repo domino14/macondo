@@ -464,7 +464,8 @@ area, and each `drop` row with it. A release waits for every such row.
       records, rules, data and updates), its searches over SIU: Wails
       around a web frontend, starting from the jade prototype. The 3D
       board becomes one package used by the GUI, liwords and `macondo
-      render`.
+      render`. The review it starts from, the features and the order of
+      the work: `GUI.md`.
 - [ ] **20. WASM build.** `wasm32` with shared memory and a Web Worker pool
       (or the `wasm32-emscripten` target with pthreads; decide at this step),
       postMessage adapter, a demo page. Needs COOP/COEP headers on Woogles.
