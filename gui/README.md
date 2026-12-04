@@ -21,6 +21,12 @@ The app finds `macondo-zig` beside it, or where `zig-engine` (or
 `MACONDO_ZIG_ENGINE`) says, and the data where `data-path` says, else in
 the per-user data directory, as the shell does.
 
+On Linux, `make macondo_gui_desktop` adds the app, with its name and icon,
+to the desktop's menus, for the `bin/macondo-gui` of that checkout. The
+desktop matches the app's windows to it by the app's ID
+(`io.woogles.Macondo`); without it they show a generic icon. The icons
+are in `build/`.
+
 ## Developing
 
 The frontend with hot reload, the app on it (a build without the

@@ -21,6 +21,14 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+//go:embed build/appicon.png
+var icon []byte
+
+// ApplicationID names the app to the desktop. On Linux its windows carry
+// it, and the desktop finds the app's name and icon by it, in
+// <ApplicationID>.desktop (make macondo_gui_desktop installs one).
+const ApplicationID = "io.woogles.Macondo"
+
 // GitVersion is set at build time.
 var GitVersion = "dev"
 
@@ -40,11 +48,15 @@ func main() {
 	app := application.New(application.Options{
 		Name:        "Macondo",
 		Description: "Crossword game analysis",
+		Icon:        icon,
 		Services: []application.Service{
 			application.NewService(games),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
+		},
+		Linux: application.LinuxOptions{
+			ApplicationID: ApplicationID,
 		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,

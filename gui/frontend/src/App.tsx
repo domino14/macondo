@@ -17,6 +17,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
+import icon from "../../build/appicon.svg";
 import {
   IconChevronLeft,
   IconChevronRight,
@@ -75,6 +76,7 @@ export default function App() {
       <AppShell.Header px="md">
         <Group h="100%" justify="space-between" wrap="nowrap">
           <Group gap="xs" wrap="nowrap">
+            <img src={icon} alt="" width={30} height={30} />
             <Title order={4}>Macondo</Title>
             <form
               onSubmit={(e) => {
