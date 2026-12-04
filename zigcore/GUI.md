@@ -51,8 +51,10 @@ Go library: game, board, gcgio, cgp, gameanalysis, simstats, inference,
 macondo-zig
 ```
 
-- **Wails** (v3 if stable when work starts: multiple windows, AST-based
-  bindings; else v2). The OS webview, so the app stays small.
+- **Wails 3**: the OS webview, so the app stays small; multiple windows
+  (a board on one screen, analysis on another), bindings generated from
+  the Go code, events. jade is on Wails 2: its frontend moves over, its
+  Go side is replaced.
 - **Frontend:** React 19, TypeScript, Vite; Mantine for the UI (liwords is
   moving to it too); react-three-fiber and drei for 3D; zustand for app
   state. Protobuf bytes across the boundary, decoded with `@bufbuild`
@@ -209,7 +211,6 @@ windows, translations.
 
 ## Open decisions
 
-- Wails v3 or v2: v3's stable release.
 - The board package's home: this repository, liwords, or its own; how
   liwords takes it.
 - The 2D view in the DOM (liwords) or the 3D scene's top-down camera
