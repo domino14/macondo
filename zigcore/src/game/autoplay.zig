@@ -236,6 +236,9 @@ pub const Runner = struct {
                 chosen = r.m;
                 eq = r.eq;
             } else {
+                // An observer that looks at each position before its move
+                // (game/pegfit.zig's) gets it here.
+                if (@TypeOf(observer) != @TypeOf(null) and @hasDecl(@TypeOf(observer.*), "before")) try observer.before(&g, gidx);
                 const truth: ?[]const tiles.MachineLetter = if (kept[1 - seat]) |*k| k.slice() else null;
                 const c = try self.chooseMove(&g, bot, last, truth, prngs[seat].random(), turnSeed(seed, g.turn), since_bingo[1 - seat]);
                 chosen = c.move;

@@ -22,6 +22,7 @@ pub const wmp = @import("data/wmp.zig");
 pub const game = @import("game/game.zig");
 pub const filter = @import("game/filter.zig");
 pub const autoplay = @import("game/autoplay.zig");
+pub const pegfit = @import("game/pegfit.zig");
 pub const elite = @import("game/elite.zig");
 pub const ranked = @import("game/ranked.zig");
 pub const wmp_maker = @import("data/wmp_maker.zig");

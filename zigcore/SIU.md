@@ -501,6 +501,17 @@ sends one command and writes the lines to its logs):
   points; the best move below 1e-6) across the best `topn` (0 for 50).
   The draws are seeded from the game's seed, so a pair's two games sample
   the same opening.
+- `autoplay games <n> seed <s> log ... pegfit <rollouts> <values>` fits a
+  pre-endgame table (game/pegfit.zig, as MAGPIE's pegfit): in each
+  position with 1 to `values - 1` tiles in the bag, the best play of each
+  class (each table index a tile placement reaches; the base class, index
+  `values`, for the rest and the exchanges) is played to the game's end
+  `rollouts` times by the autoplayers, the opponent's rack and the bag
+  dealt afresh, alike for every class. Each position writes `pegfit
+  <game> <turn> <bag> <spread> <rollouts>` and ` <class>:<equity>:<spread
+  change sum>:<win sum>` per class (the equity without the players'
+  table), in place of the turn rows; `zigcore/bench/pegfit.py` fits them.
+  Not with `pairs` or `openings`.
 - Each game's lines come together, games in the order they finish:
   `logturn <row>` per turn and `loggame <row>` per game, Macondo's autoplay
   log rows (`playerID,gameID,turn,rack,play,score,totalscore,tilesplayed,leave,equity,tilesremaining,oppscore`;
