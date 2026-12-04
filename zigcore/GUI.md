@@ -14,8 +14,8 @@ order of the work.
   `config`). The frontend holds no rules: it shows what Go says and sends
   what the user does. Live scoring while typing is the one exception (see
   Entering moves).
-- **One board, everywhere.** The GUI, liwords and `macondo render` draw the
-  board with one package (see Board).
+- **One board** for the GUI and `macondo render` (see Board). liwords keeps
+  its own; ideas can move over later.
 - **Everything the engine knows can be seen.** Sims, reads, endgames and
   pre-endgames stream `info` lines and keep results (`SIU.md`, Results);
   each gets a view, live while the search runs.
@@ -74,12 +74,19 @@ macondo-zig
 
 ## Board
 
-One TypeScript package, `@macondo/board`, with two views of the same
-state: **2D** (a DOM grid, liwords' themes) and **3D** (react-three-fiber,
-from liwords' `scene.ts` and jade's rack and cameras). Both take the same
-props: layout, tiles, rack, last play, themes, and overlays.
+One board package in this repository, a react-three-fiber scene (from
+liwords' `scene.ts`, itself a port of Macondo's template, and jade's rack
+and cameras), used by the GUI and built into `macondo render`'s page
+(`go:embed`) in place of the template. liwords keeps its own board.
 
-- **Overlays**, a common layer on both views:
+- **2D is the same scene seen from above:** a perspective camera far away
+  with a very narrow field of view, which looks orthographic. Turning to
+  the 3D view animates the camera (a dolly zoom), so the two are one view
+  with a smooth change between them. The distance needs a logarithmic
+  depth buffer (or tight near and far planes) so tiles don't flicker into
+  the board, and letters drawn as signed-distance-field text (drei's
+  `Text`) so they stay crisp when the board is small.
+- **Overlays**, the same in both views:
   - heat map of a play's replies or follow-ups (`result heatmap`);
   - lanes (`result lanes`): rows and columns a play opens or closes;
   - threats: the opponent's best reply per square;
@@ -89,12 +96,11 @@ props: layout, tiles, rack, last play, themes, and overlays.
   - freehand drawing.
 - **Animation:** tiles placed, taken back and drawn; a play shown and
   undone while browsing a line.
-- **Themes:** liwords' tile and board themes, light and dark, flip.
+- **Themes:** tile and board colours (liwords' palette as a start), light
+  and dark, flip.
 - **Fonts and HDRIs bundled**, not fetched from the web (jade and the
   template load them from threejs.org and a CDN).
-- **Export:** PNG of either view.
-- The package is published for liwords and built into `macondo render`'s
-  page (`go:embed`), replacing the template.
+- **Export:** PNG.
 
 ## Entering moves
 
@@ -193,8 +199,8 @@ opponent's, which the engine can make (`go gen` for the other side).
 
 ## Milestones
 
-1. **Skeleton:** the Wails app in `gui/`; the board package (2D and 3D)
-   drawing a loaded game; going through it; the move list. The Go game
+1. **Skeleton:** the Wails app in `gui/`; the board (top-down and 3D,
+   with the change between them) drawing a loaded game; going through it; the move list. The Go game
    session library, shared with the shell.
 2. **Entering moves:** typing and dragging, racks, unknown racks,
    challenges, amendments, variations.
@@ -211,9 +217,5 @@ windows, translations.
 
 ## Open decisions
 
-- The board package's home: this repository, liwords, or its own; how
-  liwords takes it.
-- The 2D view in the DOM (liwords) or the 3D scene's top-down camera
-  (jade): the DOM is crisper and themable; one scene is less code.
 - Signing and notarisation for 1.0: certificates and the release
   workflow.
