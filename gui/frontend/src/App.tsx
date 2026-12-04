@@ -26,6 +26,7 @@ import {
   IconChevronsLeft,
   IconChevronsRight,
   IconFolderOpen,
+  IconPin,
   IconPlus,
 } from "@tabler/icons-react";
 import { Board } from "./board/Board";
@@ -272,7 +273,7 @@ function BoardPane() {
   const clickSquare = useApp((s) => s.clickSquare);
   const busy = useApp((s) => s.busy);
   const editingRack = useApp((s) => s.editingRack);
-  const { commitPlay, cancelPlay, editRack, commitMove, select } = useApp.getState();
+  const { commitPlay, cancelPlay, editRack, commitMove, select, pin, pinPlay } = useApp.getState();
   const picked = !arrow ? selected : null;
   // A play picked from the sim of this position: its win %.
   const sim = useApp((s) => s.sim);
@@ -349,6 +350,13 @@ function BoardPane() {
             <Button size="xs" onClick={() => commitMove(picked)} disabled={!!busy} title="Enter">
               Submit
             </Button>
+            {pos.rack && (
+              <Tooltip label="Sim it with the best plays, as much as the leader">
+                <Button size="xs" variant="default" leftSection={<IconPin size={14} />} onClick={() => pin(picked)}>
+                  Pin for sim
+                </Button>
+              </Tooltip>
+            )}
             <Button size="xs" variant="default" onClick={() => select(null)} title="Esc">
               Cancel
             </Button>
@@ -380,6 +388,13 @@ function BoardPane() {
             <Button size="xs" onClick={commitPlay} disabled={!placing?.play || !!busy} title="Enter">
               Submit
             </Button>
+            {pos.rack && (
+              <Tooltip label="Sim it with the best plays, as much as the leader">
+                <Button size="xs" variant="default" leftSection={<IconPin size={14} />} onClick={pinPlay} disabled={!placing?.play}>
+                  Pin for sim
+                </Button>
+              </Tooltip>
+            )}
             <Button size="xs" variant="default" onClick={cancelPlay} title="Esc">
               Cancel
             </Button>

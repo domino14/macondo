@@ -60,6 +60,12 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
                 onChange={(v) => set({ plies: num(v) })}
               />
               <Switch
+                label="Match the move played"
+                description="Sim the move played there as much as the leader, on the same luck"
+                checked={st.matchPlayed !== false}
+                onChange={(e) => set({ matchPlayed: e.currentTarget.checked })}
+              />
+              <Switch
                 label="Search endgames"
                 description="Score rollouts that reach two tiles or fewer in the bag by searching the endgame"
                 checked={st.endgameLeaves}

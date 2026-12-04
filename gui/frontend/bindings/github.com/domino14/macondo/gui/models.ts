@@ -518,6 +518,37 @@ export class Settings {
 }
 
 /**
+ * SimExtra is a play of the user's to sim besides the best (in the
+ * engine's notation, as GenMove.Siu names it); Match sims it as much as
+ * the leader, on the same luck (the engine's `also`: topped up to the
+ * most sampled play's rollouts when the sim ends, but for a stop).
+ */
+export class SimExtra {
+    "siu": string;
+    "match": boolean;
+
+    /** Creates a new SimExtra instance. */
+    constructor($$source: Partial<SimExtra> = {}) {
+        if (!("siu" in $$source)) {
+            this["siu"] = "";
+        }
+        if (!("match" in $$source)) {
+            this["match"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SimExtra instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SimExtra {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SimExtra($$parsedSource as Partial<SimExtra>);
+    }
+}
+
+/**
  * SimHeat is where the rollouts' moves at a ply after a play put tiles:
  * row by row, how many put one on each square, and the most on one.
  */
@@ -569,6 +600,12 @@ export class SimPlay {
     "iters": number;
     "plies": SimPly[];
 
+    /**
+     * Matched: simmed as much as the leader, on the same luck (the
+     * engine's `also`).
+     */
+    "matched": boolean;
+
     /** Creates a new SimPlay instance. */
     constructor($$source: Partial<SimPlay> = {}) {
         if (!("move" in $$source)) {
@@ -591,6 +628,9 @@ export class SimPlay {
         }
         if (!("plies" in $$source)) {
             this["plies"] = [];
+        }
+        if (!("matched" in $$source)) {
+            this["matched"] = false;
         }
 
         Object.assign(this, $$source);
@@ -711,6 +751,13 @@ export class SimSettings {
     "carry": number;
 
     /**
+     * MatchPlayed sims the move the record makes there as much as the
+     * leader, on the same luck, as a play matched (SimExtra) is; nil (as
+     * settings saved before it say) is yes.
+     */
+    "matchPlayed": boolean | null;
+
+    /**
      * OppRack are tiles known to be on the opponent's rack (for a sim, not
      * kept).
      */
@@ -756,6 +803,9 @@ export class SimSettings {
         }
         if (!("carry" in $$source)) {
             this["carry"] = 0;
+        }
+        if (!("matchPlayed" in $$source)) {
+            this["matchPlayed"] = null;
         }
         if (!("oppRack" in $$source)) {
             this["oppRack"] = "";

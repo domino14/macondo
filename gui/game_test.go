@@ -164,7 +164,7 @@ func TestSim(t *testing.T) {
 	is.NoErr(err)
 
 	// doug's AAEINRU at turn 7: he played 9G EAU.
-	u, err := s.Sim(7, SimSettings{Plies: 2, Candidates: 5, Stop: "99", MaxTime: 3, EndgameLeaves: true, Cycle: true})
+	u, err := s.Sim(7, SimSettings{Plies: 2, Candidates: 5, Stop: "99", MaxTime: 3, EndgameLeaves: true, Cycle: true}, nil)
 	is.NoErr(err)
 	is.True(u.Running)
 	is.Equal(u.Turn, 7)
@@ -211,7 +211,7 @@ func TestSim(t *testing.T) {
 
 	// Stopped: no time limit, no stopping rule. A progress report comes
 	// once a second.
-	_, err = s.Sim(7, SimSettings{Plies: 2, Candidates: 3})
+	_, err = s.Sim(7, SimSettings{Plies: 2, Candidates: 3}, nil)
 	is.NoErr(err)
 	first := <-updates
 	is.True(first.Running)
@@ -263,4 +263,56 @@ func TestSettings(t *testing.T) {
 	is.NoErr(os.WriteFile(path, []byte("look: [nonsense"), 0o600))
 	_, err = s.Settings()
 	is.True(err != nil)
+}
+
+// The user's plays in a sim: one matched to the leader ends with as many
+// rollouts as the most sampled play, one not is simmed as any other; the
+// move played is matched when asked.
+func TestSimExtra(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	updates := make(chan SimUpdate, 100)
+	s := &GameService{cfg: cfg, engine: engine, onSim: func(u SimUpdate) { updates <- u }}
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+
+	// doug's AAEINRU at turn 7; he played 9G EAU.
+	eau, err := s.MoveAt(7, "play", "9H", "EAU", "")
+	is.NoErr(err)
+	is.Equal(eau.Score, 10)
+	exch, err := s.MoveAt(7, "exchange", "", "", "aa")
+	is.NoErr(err)
+	is.Equal(exch.Kind, "exchange")
+	_, err = s.MoveAt(7, "play", "9H", "ZAX", "")
+	is.True(err != nil) // not on the rack
+	_, err = s.MoveAt(7, "exchange", "", "", "Q")
+	is.True(err != nil)
+
+	_, err = s.Sim(7, SimSettings{Plies: 2, Candidates: 3, Stop: "99", MaxTime: 5, Cycle: true, EndgameLeaves: true},
+		[]SimExtra{{Siu: eau.Siu, Match: true}, {Siu: exch.Siu}})
+	is.NoErr(err)
+	var last SimUpdate
+	for last = range updates {
+		if !last.Running {
+			break
+		}
+	}
+	is.Equal(last.Error, "")
+	most := 0
+	byMove := map[string]SimPlay{}
+	for _, p := range last.Plays {
+		most = max(most, p.Iters)
+		byMove[strings.TrimSpace(p.Move.Move)] = p
+	}
+	is.True(byMove["9H EAU"].Matched)
+	is.Equal(byMove["9H EAU"].Iters, most)
+	is.True(byMove["9G EAU"].Matched) // the move played
+	ex := byMove[strings.TrimSpace(exch.Move)]
+	is.True(ex.Iters > 0)
+	is.True(!ex.Matched)
 }

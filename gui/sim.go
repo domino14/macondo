@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -62,6 +63,10 @@ type SimSettings struct {
 	InferBudget int     `yaml:"infer-budget" json:"inferBudget"`
 	InferTime   float64 `yaml:"infer-time" json:"inferTime"`
 	Carry       float64 `yaml:"carry" json:"carry"`
+	// MatchPlayed sims the move the record makes there as much as the
+	// leader, on the same luck, as a play matched (SimExtra) is; nil (as
+	// settings saved before it say) is yes.
+	MatchPlayed *bool `yaml:"match-played,omitempty" json:"matchPlayed"`
 	// OppRack are tiles known to be on the opponent's rack (for a sim, not
 	// kept).
 	OppRack string `yaml:"-" json:"oppRack"`
@@ -79,6 +84,18 @@ type SimPlay struct {
 	EquitySE float64  `json:"equitySE"`
 	Iters    int      `json:"iters"`
 	Plies    []SimPly `json:"plies"`
+	// Matched: simmed as much as the leader, on the same luck (the
+	// engine's `also`).
+	Matched bool `json:"matched"`
+}
+
+// SimExtra is a play of the user's to sim besides the best (in the
+// engine's notation, as GenMove.Siu names it); Match sims it as much as
+// the leader, on the same luck (the engine's `also`: topped up to the
+// most sampled play's rollouts when the sim ends, but for a stop).
+type SimExtra struct {
+	Siu   string `json:"siu"`
+	Match bool   `json:"match"`
 }
 
 // SimPly is what the rollouts' moves at a ply after a play scored, on
@@ -119,6 +136,8 @@ type sim struct {
 	g      *game.Game
 	plies  map[string][]siuengine.SimPly
 	uses   int
+	// matched are the plays simmed as much as the leader.
+	matched map[string]bool
 }
 
 // Cores is the number of cores, which a sim uses all of by default.
@@ -126,7 +145,7 @@ func (s *GameService) Cores() int { return runtime.NumCPU() }
 
 // Sim starts a sim of the position after turns of the line shown, which
 // must know the rack on turn; a sim running stops first.
-func (s *GameService) Sim(turns int, st SimSettings) (*SimUpdate, error) {
+func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpdate, error) {
 	g, sess, err := s.at(turns)
 	if err != nil {
 		return nil, err
@@ -160,20 +179,41 @@ func (s *GameService) Sim(turns int, st SimSettings) (*SimUpdate, error) {
 	if n <= 0 {
 		n = 100
 	}
-	plays := all[:min(n, len(all))]
-	if made != nil && !slicesContainsMove(plays, made) {
-		plays = append(plays, made)
-	}
 	cgp, args, err := simLine(g, st)
 	if err != nil {
 		return nil, err
 	}
 	ld := g.Rules().LetterDistribution()
-	sm := &sim{moves: map[string]GenMove{}, done: make(chan struct{}), g: g, plies: map[string][]siuengine.SimPly{}}
-	only := make([]string, len(plays))
-	for i, m := range plays {
-		only[i] = siuengine.MoveToSIU(m, g.Board(), g.Alphabet())
-		sm.moves[only[i]] = genMove(m, g.Board(), ld)
+	sm := &sim{moves: map[string]GenMove{}, done: make(chan struct{}), g: g, plies: map[string][]siuengine.SimPly{}, matched: map[string]bool{}}
+	// The best by static equity, then the move played and the user's
+	// plays; those matched to the leader are the engine's `also`.
+	var only, also []string
+	add := func(m *move.Move, match bool) {
+		siu := siuengine.MoveToSIU(m, g.Board(), g.Alphabet())
+		if _, ok := sm.moves[siu]; !ok {
+			sm.moves[siu] = genMove(m, g.Board(), ld)
+			if !match {
+				only = append(only, siu)
+			}
+		}
+		if match && !sm.matched[siu] {
+			sm.matched[siu] = true
+			also = append(also, siu)
+			only = slices.DeleteFunc(only, func(o string) bool { return o == siu })
+		}
+	}
+	for _, m := range all[:min(n, len(all))] {
+		add(m, false)
+	}
+	if made != nil {
+		add(made, st.MatchPlayed == nil || *st.MatchPlayed)
+	}
+	for _, x := range extra {
+		m, err := siuengine.MoveFromSIU(g, x.Siu)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", x.Siu, err)
+		}
+		add(m, x.Match)
 	}
 	s.mu.Lock()
 	s.simID++
@@ -184,7 +224,13 @@ func (s *GameService) Sim(turns int, st SimSettings) (*SimUpdate, error) {
 	if _, err := e.SetPosition(cgp); err != nil {
 		return nil, err
 	}
-	line := fmt.Sprintf("go sim seed %d top %d%s only %s", frand.Uint64n(1<<62), len(only), args, strings.Join(only, " "))
+	line := fmt.Sprintf("go sim seed %d top %d%s", frand.Uint64n(1<<62), len(sm.moves), args)
+	if len(only) > 0 {
+		line += " only " + strings.Join(only, " ")
+	}
+	if len(also) > 0 {
+		line += " also " + strings.Join(also, " ")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	sm.cancel = cancel
 	go func() {
@@ -269,7 +315,7 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 	case len(f) >= 4 && f[0] == "info" && f[1] == "sim" && f[2] == "move":
 		if p, ok := siuengine.ParseSimPlay(l); ok {
 			if gm, ok := sm.moves[p.Move]; ok {
-				sp := SimPlay{Move: gm, Win: p.WinPct, WinSE: p.WinPctSE, Equity: p.Equity, EquitySE: p.EquitySE, Iters: p.Iters}
+				sp := SimPlay{Move: gm, Win: p.WinPct, WinSE: p.WinPctSE, Equity: p.Equity, EquitySE: p.EquitySE, Iters: p.Iters, Matched: sm.matched[p.Move]}
 				for _, pl := range p.Plies {
 					sp.Plies = append(sp.Plies, SimPly{Score: pl.Score, Stdev: pl.Stdev, Bingo: pl.BingoPct})
 				}
@@ -376,15 +422,6 @@ func b01(v bool) int {
 	return 0
 }
 
-func slicesContainsMove(ms []*move.Move, m *move.Move) bool {
-	for _, x := range ms {
-		if x.Equals(m, false, true) {
-			return true
-		}
-	}
-	return false
-}
-
 // usedEngine counts a search of the engine's, which ends the last sim's
 // results.
 func (s *GameService) usedEngine() {
@@ -468,4 +505,45 @@ func (s *GameService) SimPlayStats(siu string) (*simstats.PlayStats, error) {
 		return nil, err
 	}
 	return st.CalculatePlayStatsData(siuengine.ShellDescription(siu))
+}
+
+// MoveAt is a move of the player on turn after turns of the line shown, as
+// a listed move is (its notation, score, leave and tiles), to sim: a play
+// at coords ("8D" across, "D8" down) of word ("." for a tile on the
+// board, a blank in lower case), an exchange of tiles, or a pass. The
+// rack on turn must be known, and hold it.
+func (s *GameService) MoveAt(turns int, kind, coords, word, tiles string) (*GenMove, error) {
+	g, sess, err := s.at(turns)
+	if err != nil {
+		return nil, err
+	}
+	p := g.PlayerOnTurn()
+	if sess.RecordedRack(turns, p) == "" {
+		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
+	}
+	rack := g.RackFor(p)
+	var m *move.Move
+	switch kind {
+	case "play":
+		m, err = g.CreateAndScorePlacementMove(strings.ToUpper(coords), word, g.RackLettersFor(p), false)
+		if err != nil {
+			return nil, err
+		}
+	case "exchange":
+		mw, err := tilemapping.ToMachineWord(strings.ToUpper(tiles), g.Alphabet())
+		if err != nil {
+			return nil, err
+		}
+		leave, err := tilemapping.Leave(rack.TilesOn(), mw, false)
+		if err != nil {
+			return nil, fmt.Errorf("the rack doesn't hold %s", strings.ToUpper(tiles))
+		}
+		m = move.NewExchangeMove(mw, leave, g.Alphabet())
+	case "pass":
+		m = move.NewPassMove(rack.TilesOn(), g.Alphabet())
+	default:
+		return nil, fmt.Errorf("no kind of move %q", kind)
+	}
+	gm := genMove(m, g.Board(), g.Rules().LetterDistribution())
+	return &gm, nil
 }

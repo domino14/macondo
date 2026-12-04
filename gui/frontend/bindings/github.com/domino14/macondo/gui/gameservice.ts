@@ -81,12 +81,25 @@ export function Load(source: string): $CancellablePromise<$models.GameView | nul
 }
 
 /**
+ * MoveAt is a move of the player on turn after turns of the line shown, as
+ * a listed move is (its notation, score, leave and tiles), to sim: a play
+ * at coords ("8D" across, "D8" down) of word ("." for a tile on the
+ * board, a blank in lower case), an exchange of tiles, or a pass. The
+ * rack on turn must be known, and hold it.
+ */
+export function MoveAt(turns: number, kind: string, coords: string, word: string, tiles: string): $CancellablePromise<$models.GenMove | null> {
+    return $Call.ByID(2565443995, turns, kind, coords, word, tiles).then(($result: any) => {
+        return $$createType4($result);
+    });
+}
+
+/**
  * Moves lists the moves of the player on turn after turns of the game's
  * turns, best first by static equity, at most n of them.
  */
 export function Moves(turns: number, n: number): $CancellablePromise<$models.GenMove[]> {
     return $Call.ByID(1066141175, turns, n).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -158,7 +171,7 @@ export function SetRack(turn: number, player: number, rack: string): $Cancellabl
  */
 export function Settings(): $CancellablePromise<$models.Settings | null> {
     return $Call.ByID(2161810874).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -166,9 +179,9 @@ export function Settings(): $CancellablePromise<$models.Settings | null> {
  * Sim starts a sim of the position after turns of the line shown, which
  * must know the rack on turn; a sim running stops first.
  */
-export function Sim(turns: number, st: $models.SimSettings): $CancellablePromise<$models.SimUpdate | null> {
-    return $Call.ByID(3038606278, turns, st).then(($result: any) => {
-        return $$createType8($result);
+export function Sim(turns: number, st: $models.SimSettings, extra: $models.SimExtra[]): $CancellablePromise<$models.SimUpdate | null> {
+    return $Call.ByID(3038606278, turns, st, extra).then(($result: any) => {
+        return $$createType9($result);
     });
 }
 
@@ -179,7 +192,7 @@ export function Sim(turns: number, st: $models.SimSettings): $CancellablePromise
  */
 export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$models.SimHeat | null> {
     return $Call.ByID(2533413654, siu, ply).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -191,7 +204,7 @@ export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$model
  */
 export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlayStats | null> {
     return $Call.ByID(938338811, siu).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType13($result);
     });
 }
 
@@ -200,7 +213,7 @@ export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlaySt
  */
 export function SimState(): $CancellablePromise<$models.SimUpdate | null> {
     return $Call.ByID(3391929019).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -225,12 +238,13 @@ const $$createType0 = $models.GameView.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);
 const $$createType2 = $Create.Array($Create.Any);
 const $$createType3 = $models.GenMove.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = $models.Settings.createFrom;
-const $$createType6 = $Create.Nullable($$createType5);
-const $$createType7 = $models.SimUpdate.createFrom;
-const $$createType8 = $Create.Nullable($$createType7);
-const $$createType9 = $models.SimHeat.createFrom;
-const $$createType10 = $Create.Nullable($$createType9);
-const $$createType11 = simstats$0.PlayStats.createFrom;
-const $$createType12 = $Create.Nullable($$createType11);
+const $$createType4 = $Create.Nullable($$createType3);
+const $$createType5 = $Create.Array($$createType3);
+const $$createType6 = $models.Settings.createFrom;
+const $$createType7 = $Create.Nullable($$createType6);
+const $$createType8 = $models.SimUpdate.createFrom;
+const $$createType9 = $Create.Nullable($$createType8);
+const $$createType10 = $models.SimHeat.createFrom;
+const $$createType11 = $Create.Nullable($$createType10);
+const $$createType12 = simstats$0.PlayStats.createFrom;
+const $$createType13 = $Create.Nullable($$createType12);

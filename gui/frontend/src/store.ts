@@ -1,12 +1,21 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { NewGameOptions, Settings, SimSettings } from "../bindings/github.com/domino14/macondo/gui/models";
+import { NewGameOptions, Settings, SimExtra, SimSettings } from "../bindings/github.com/domino14/macondo/gui/models";
 import type { GameView, GenMove, SimHeat, SimUpdate, Tile } from "../bindings/github.com/domino14/macondo/gui/models";
 import { simDefaults, withSimDefaults } from "./panels/simSettings";
 import { saveSettings } from "./settings";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
 
 export type View = "top" | "3d";
+
+// A play the user pins to a position's sims; matched, it's simmed as much
+// as the leader, on the same luck.
+export type Pin = { move: GenMove; match: boolean };
+
+// posKey names a position: a line of the game, at a turn.
+export function posKey(s: { game: GameView | null; turn: number }): string {
+  return `${s.game?.line ?? 0}:${s.turn}`;
+}
 export type BoardStyle = "minimal" | "classic";
 
 // The board's look.
@@ -29,6 +38,9 @@ type State = {
   simSettings: SimSettings;
   // The last new game's options.
   newGameOptions: NewGameOptions;
+  // The user's plays to sim at a position (by its key, posKey), each
+  // matched to the leader or not.
+  pinned: Record<string, Pin[]>;
   // The sim's details, open beside the board: of which play (in the
   // engine's notation), and the heat map shown on the board, if any.
   details: { play: string } | null;
@@ -62,6 +74,11 @@ type State = {
   openDetails: (play: string | null) => void;
   setHeat: (h: SimHeat | null) => void;
   showReply: (r: { play: string; tiles: Tile[] } | null) => void;
+  pin: (m: GenMove) => void;
+  unpin: (siu: string) => void;
+  setMatch: (siu: string, match: boolean) => void;
+  // pinPlay pins the play being placed, and puts its tiles back.
+  pinPlay: () => Promise<void>;
   // applySettings takes the settings read from the settings file.
   applySettings: (s: Settings) => void;
   toggleView: () => void;
@@ -102,6 +119,7 @@ export const useApp = create<State>((set, get) => ({
   details: null,
   heat: null,
   reply: null,
+  pinned: {},
   view: "top",
   look: lookDefaults,
   busy: null,
@@ -114,7 +132,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Loading " + source, error: null });
     try {
       const game = await GameService.Load(source);
-      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null });
+      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, pinned: {} });
     } catch (e) {
       set({ error: message(e) });
     } finally {
@@ -126,7 +144,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Starting a game", error: null });
     try {
       const game = await GameService.New(o);
-      if (game) set({ game, turn: 0, ...fresh, sim: null });
+      if (game) set({ game, turn: 0, ...fresh, sim: null, pinned: {} });
       return null;
     } catch (e) {
       return message(e);
@@ -175,7 +193,12 @@ export const useApp = create<State>((set, get) => ({
     if (!game) return;
     set({ error: null, selected: null, heat: null });
     try {
-      const u = await GameService.Sim(turn, simSettings);
+      const pins = get().pinned[posKey(get())] ?? [];
+      const u = await GameService.Sim(
+        turn,
+        simSettings,
+        pins.map((p) => new SimExtra({ siu: p.move.siu, match: p.match })),
+      );
       if (u) set({ sim: u });
       // Tiles known on the opponent's rack were for this sim.
       if (simSettings.oppRack) set({ simSettings: new SimSettings({ ...simSettings, oppRack: "" }) });
@@ -208,6 +231,37 @@ export const useApp = create<State>((set, get) => ({
   openDetails: (play) => set(play ? { details: { play }, reply: null } : { details: null, heat: null, reply: null }),
   setHeat: (h) => set({ heat: h }),
   showReply: (r) => set({ reply: r }),
+
+  pin: (m) => {
+    const k = posKey(get());
+    const pins = get().pinned[k] ?? [];
+    if (pins.some((p) => p.move.siu === m.siu)) return;
+    set({ pinned: { ...get().pinned, [k]: [...pins, { move: m, match: true }] } });
+  },
+  unpin: (siu) => {
+    const k = posKey(get());
+    set({ pinned: { ...get().pinned, [k]: (get().pinned[k] ?? []).filter((p) => p.move.siu !== siu) } });
+  },
+  setMatch: (siu, match) => {
+    const k = posKey(get());
+    set({ pinned: { ...get().pinned, [k]: (get().pinned[k] ?? []).map((p) => (p.move.siu === siu ? { ...p, match } : p)) } });
+  },
+  pinPlay: async () => {
+    const { game, turn, arrow, placed } = get();
+    const pos = game?.positions[turn];
+    if (!game || !pos || !arrow) return;
+    const p = play(grid(pos.tiles ?? [], game.dim), placed, arrow.down);
+    if (!p) return;
+    try {
+      const m = await GameService.MoveAt(turn, "play", p.coords, p.word, "");
+      if (m) {
+        get().pin(m);
+        set({ arrow: null, placed: [] });
+      }
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
 
   setNewGameOptions: (o) => {
     set({ newGameOptions: o });

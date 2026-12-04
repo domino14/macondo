@@ -1,8 +1,17 @@
 import { useState } from "react";
-import { ActionIcon, Button, Group, Loader, ScrollArea, Stack, Table, Text, Tooltip } from "@mantine/core";
-import { IconAlertTriangle, IconChartBar, IconCircleCheckFilled, IconPlayerPlayFilled, IconPlayerStopFilled, IconSettings } from "@tabler/icons-react";
+import { ActionIcon, Button, Checkbox, CloseButton, Group, Loader, ScrollArea, Stack, Table, Text, Tooltip } from "@mantine/core";
+import {
+  IconAlertTriangle,
+  IconChartBar,
+  IconCircleCheckFilled,
+  IconEqual,
+  IconPinFilled,
+  IconPlayerPlayFilled,
+  IconPlayerStopFilled,
+  IconSettings,
+} from "@tabler/icons-react";
 import type { GenMove, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
-import { useApp } from "../store";
+import { posKey, useApp } from "../store";
 import { SimSettingsModal } from "./SimSettingsModal";
 
 // The position's moves: the engine's, best first by static equity, or a
@@ -63,6 +72,7 @@ export function Moves() {
         </Group>
       </Group>
       <SimSettingsModal opened={settings} onClose={() => setSettings(false)} />
+      <Pinned />
       {shown ? (
         <SimTable sim={shown} />
       ) : movesTurn === turn ? (
@@ -139,6 +149,7 @@ function SimTable({ sim }: { sim: SimUpdate }) {
   const turn = useApp((s) => s.turn);
   const { select, commitMove } = useApp.getState();
   const played = game.turns[turn]?.move;
+  const pins = useApp((s) => s.pinned[posKey(s)]) ?? [];
   return (
     <>
       <SimStatus sim={sim} />
@@ -158,6 +169,7 @@ function SimTable({ sim }: { sim: SimUpdate }) {
             {sim.plays.map((p) => {
               const m = p.move;
               const on = selected?.move === m.move;
+              const pinned = pins.some((x) => x.move.siu === m.siu);
               const isPlayed = played !== undefined && normalize(m.move) === normalize(played);
               return (
                 <Table.Tr
@@ -168,9 +180,17 @@ function SimTable({ sim }: { sim: SimUpdate }) {
                   style={{ cursor: "pointer" }}
                 >
                   <Table.Td ff="monospace" fw={m.bingo ? 700 : undefined}>
-                    <Tooltip label="The move played here" disabled={!isPlayed}>
-                      <span style={{ textDecoration: isPlayed ? "underline dotted" : undefined }}>{m.move.trim()}</span>
-                    </Tooltip>
+                    <Group gap={4} wrap="nowrap">
+                      <Tooltip label="The move played here" disabled={!isPlayed}>
+                        <span style={{ textDecoration: isPlayed ? "underline dotted" : undefined }}>{m.move.trim()}</span>
+                      </Tooltip>
+                      {pinned && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
+                      {p.matched && (
+                        <Tooltip label="Simmed as much as the leader, on the same luck">
+                          <IconEqual size={12} color="var(--mantine-color-teal-5)" />
+                        </Tooltip>
+                      )}
+                    </Group>
                   </Table.Td>
                   <Table.Td ff="monospace">{m.leave}</Table.Td>
                   <Table.Td ta="right">{m.score}</Table.Td>
@@ -263,4 +283,47 @@ function stopped(sim: SimUpdate): string {
 // A move as the scorecard and the move list write it, compared.
 function normalize(m: string): string {
   return m.trim().replace(/\s+/g, " ").toUpperCase();
+}
+
+// The user's plays pinned to this position's sims: each matched to the
+// leader (simmed as much as it, on the same luck) or simmed as any other.
+// A sim of the position before they were pinned doesn't have them.
+function Pinned() {
+  const pins = useApp((s) => s.pinned[posKey(s)]);
+  const sim = useApp((s) => s.sim);
+  const game = useApp((s) => s.game)!;
+  const turn = useApp((s) => s.turn);
+  const { unpin, setMatch } = useApp.getState();
+  if (!pins?.length) return null;
+  const simmed = sim && sim.line === game.line && sim.turn === turn ? new Set(sim.plays.map((p) => p.move.siu)) : null;
+  const missing = simmed && pins.some((p) => !simmed.has(p.move.siu));
+  return (
+    <Stack gap={2} px={4} py={4} style={{ borderRadius: 6, background: "var(--mantine-color-dark-6)" }}>
+      <Group justify="space-between">
+        <Text size="xs" fw={700} c="dimmed">
+          Your plays
+        </Text>
+        {missing && (
+          <Text size="xs" c="dimmed">
+            Simulate again to include them
+          </Text>
+        )}
+      </Group>
+      {pins.map((p) => (
+        <Group key={p.move.siu} gap="xs" wrap="nowrap">
+          <IconPinFilled size={12} color="var(--mantine-color-dimmed)" />
+          <Text size="sm" ff="monospace" style={{ flex: 1, whiteSpace: "nowrap" }}>
+            {p.move.move.trim()}{" "}
+            <Text span size="xs" c="dimmed">
+              {p.move.score}
+            </Text>
+          </Text>
+          <Tooltip label="Sim it as much as the leading play, on the same luck, to compare them fairly">
+            <Checkbox size="xs" label="Match the leader" checked={p.match} onChange={(e) => setMatch(p.move.siu, e.currentTarget.checked)} />
+          </Tooltip>
+          <CloseButton size="sm" aria-label="Unpin" onClick={() => unpin(p.move.siu)} />
+        </Group>
+      ))}
+    </Stack>
+  );
 }

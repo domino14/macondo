@@ -16,6 +16,7 @@ export {
     NewGameOptions,
     Position,
     Settings,
+    SimExtra,
     SimHeat,
     SimPlay,
     SimPly,
