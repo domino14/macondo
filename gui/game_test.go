@@ -25,6 +25,9 @@ func TestLoadAndMoves(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(v.Dim, 15)
 	is.Equal(len(v.Positions), len(v.Turns)+1)
+	// Moves show the tiles they play through, as the shell writes them.
+	is.Equal(v.Turns[0].Move, "8D WINDY")
+	is.Equal(v.Turns[2].Move, "E3 JAVE(LI)N")
 	is.Equal(len(v.Positions[0].Tiles), 0)
 	is.Equal(v.Bonuses[7][7], "DWS")
 	is.Equal(v.Bonuses[0][0], "TWS")

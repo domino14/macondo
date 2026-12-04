@@ -308,11 +308,18 @@ func (s *GameService) view() (*GameView, error) {
 		lv := LineView{ID: l.ID, Turns: len(l.History().Events), Parts: s.game.Parts(l)}
 		if evts := l.History().Events; lv.Parts < len(evts) && l.ID != 0 {
 			lv.Move = turnOf(evts[lv.Parts]).Move
+			if g, err := s.game.LineAt(l, lv.Parts); err == nil {
+				lv.Move = eventMove(evts[lv.Parts], g, lv.Move)
+			}
 		}
 		v.Lines = append(v.Lines, lv)
 	}
 	for _, b := range s.game.Branches() {
 		t := turnOf(b.Event)
+		// The other line's move, its tiles on the board then shown.
+		if g, err := s.game.At(b.Turn); err == nil {
+			t.Move = eventMove(b.Event, g, t.Move)
+		}
 		v.Branches = append(v.Branches, BranchView{Turn: b.Turn, Line: b.Line, Move: t.Move, Score: t.Score})
 	}
 	var prev map[[2]int]bool
@@ -331,6 +338,11 @@ func (s *GameService) view() (*GameView, error) {
 				}
 				v.Bonuses = append(v.Bonuses, row)
 			}
+		}
+		if t < len(h.Events) {
+			// The move made from here, the tiles on the board it plays
+			// through shown, as the shell writes moves.
+			v.Turns[t].Move = eventMove(h.Events[t], g, v.Turns[t].Move)
 		}
 		pos := position(g, ld, t, s.game.RecordedRack(t, g.PlayerOnTurn()))
 		now := map[[2]int]bool{}
@@ -457,7 +469,7 @@ func (s *GameService) Moves(turns, n int) ([]GenMove, error) {
 
 func genMove(m *move.Move, b *board.GameBoard, ld *tilemapping.LetterDistribution) GenMove {
 	tm := ld.TileMapping()
-	gm := GenMove{Move: m.ShortDescription(), Score: m.Score(), Equity: m.Equity(), Leave: m.Leave().UserVisible(tm), Bingo: m.BingoPlayed(),
+	gm := GenMove{Move: describe(m, b), Score: m.Score(), Equity: m.Equity(), Leave: m.Leave().UserVisible(tm), Bingo: m.BingoPlayed(),
 		Siu: siuengine.MoveToSIU(m, b, tm)}
 	switch m.Action() {
 	case move.MoveTypeExchange:
@@ -512,4 +524,27 @@ func (s *GameService) OpenFile() (string, error) {
 		AddFilter("Games (*.gcg)", "*.gcg").
 		AddFilter("Positions (*.cgp)", "*.cgp").
 		PromptForSingleSelection()
+}
+
+// describe is a move as the shell writes it: a play with the tiles on the
+// board it plays through in parentheses ("E3 JAVE(LI)N"), read on the
+// board before it; a pass or an exchange as is.
+func describe(m *move.Move, b *board.GameBoard) string {
+	if m.Action() != move.MoveTypePlay {
+		return m.ShortDescription()
+	}
+	return strings.TrimSpace(b.MoveDescriptionWithPlaythrough(m))
+}
+
+// eventMove is a record's tile placement as the shell writes moves, on the
+// game before it; any other move, or one that doesn't read, as written.
+func eventMove(e *pb.GameEvent, g *game.Game, written string) string {
+	if e.Type != pb.GameEvent_TILE_PLACEMENT_MOVE {
+		return written
+	}
+	m, err := game.MoveFromEvent(e, g.Alphabet(), g.Board())
+	if err != nil {
+		return written
+	}
+	return describe(m, g.Board())
 }

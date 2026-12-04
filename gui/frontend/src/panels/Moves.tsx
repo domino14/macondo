@@ -297,9 +297,11 @@ function stopped(sim: SimUpdate): string {
   }
 }
 
-// A move as the scorecard and the move list write it, compared.
+// A move as the scorecard and the move list write it, compared: the tiles
+// it plays through, in parentheses ("E3 JAVE(LI)N"), as dots.
 function normalize(m: string): string {
-  return m.trim().replace(/\s+/g, " ").toUpperCase();
+  const through = m.replace(/\(([^)]*)\)/g, (_, tiles: string) => ".".repeat(tiles.replace(/\[[^\]]*\]/g, "#").length));
+  return through.trim().replace(/\s+/g, " ").toUpperCase();
 }
 
 // The user's plays pinned to this position's sims: each matched to the
