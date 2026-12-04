@@ -30,15 +30,44 @@ export function nextEmpty(g: Grid, r: number, c: number, down: boolean): [number
   return inside(g, r, c) ? [r, c] : null;
 }
 
+// The arrow moved one square on, as liwords moves it: forward past the
+// tiles on the board and those being placed, back past the board's tiles
+// only (onto a placed tile, which Backspace takes off). It may end past
+// the board's edge.
+export function advance(g: Grid, arrow: Arrow, placed: Placed[], forward: boolean): Arrow {
+  const [dr, dc] = step(arrow.down);
+  const d = forward ? 1 : -1;
+  const taken = (r: number, c: number) => g[r][c] !== null || (forward && placed.some((p) => p.row === r && p.col === c));
+  let [r, c] = [arrow.row + d * dr, arrow.col + d * dc];
+  while (inside(g, r, c) && taken(r, c)) {
+    r += d * dr;
+    c += d * dc;
+  }
+  return { ...arrow, row: r, col: c };
+}
+
 // Types a letter at the arrow: the placed tiles and the arrow after it, or
-// null if there's no room.
+// null if the arrow is off the board.
 export function place(g: Grid, arrow: Arrow, placed: Placed[], letter: string, blank: boolean): { arrow: Arrow; placed: Placed[] } | null {
   const sq = nextEmpty(g, arrow.row, arrow.col, arrow.down);
   if (!sq) return null;
   const [r, c] = sq;
-  const now = [...placed, { row: r, col: c, letter: letter.toUpperCase(), blank }];
-  const [dr, dc] = step(arrow.down);
-  return { arrow: { ...arrow, row: r + dr, col: c + dc }, placed: now };
+  const now = [...placed.filter((p) => p.row !== r || p.col !== c), { row: r, col: c, letter: letter.toUpperCase(), blank }];
+  return { arrow: advance(g, { ...arrow, row: r, col: c }, now, true), placed: now };
+}
+
+// Space: the arrow one square on, placing nothing; at the edge it stays.
+export function space(g: Grid, arrow: Arrow, placed: Placed[]): Arrow {
+  const next = advance(g, arrow, placed, true);
+  return inside(g, next.row, next.col) ? next : arrow;
+}
+
+// Backspace: the arrow one square back, taking off a tile placed there;
+// at the edge it stays, and takes off a tile placed under it.
+export function backspace(g: Grid, arrow: Arrow, placed: Placed[]): { arrow: Arrow; placed: Placed[] } {
+  let back = advance(g, arrow, placed, false);
+  if (!inside(g, back.row, back.col)) back = arrow;
+  return { arrow: back, placed: placed.filter((p) => p.row !== back.row || p.col !== back.col) };
 }
 
 // The play the placed tiles make, as Go takes it: its coordinates ("8D"

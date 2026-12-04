@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import type { GameView, GenMove, NewGameOptions } from "../bindings/github.com/domino14/macondo/gui/models";
-import { type Arrow, type Placed, grid, leave, place, play } from "./editor/placement";
+import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
 
 export type View = "top" | "3d";
 export type BoardStyle = "minimal" | "classic";
@@ -55,6 +55,7 @@ type State = {
   clickSquare: (row: number, col: number) => void;
   type: (letter: string, blank: boolean) => void;
   backspace: () => void;
+  space: () => void;
   cancelPlay: () => void;
   commitPlay: () => Promise<void>;
   pass: () => Promise<void>;
@@ -176,11 +177,20 @@ export const useApp = create<State>((set, get) => ({
     if (next) set(next);
   },
 
+  // Backspace and Space move the arrow back and on, as on liwords;
+  // Backspace takes off a tile placed where it moves to.
   backspace: () => {
-    const { arrow, placed } = get();
-    if (!arrow || placed.length === 0) return;
-    const last = placed[placed.length - 1];
-    set({ arrow: { ...arrow, row: last.row, col: last.col }, placed: placed.slice(0, -1) });
+    const { game, turn, arrow, placed } = get();
+    const pos = game?.positions[turn];
+    if (!game || !pos || !arrow) return;
+    set(backspace(grid(pos.tiles ?? [], game.dim), arrow, placed));
+  },
+
+  space: () => {
+    const { game, turn, arrow, placed } = get();
+    const pos = game?.positions[turn];
+    if (!game || !pos || !arrow) return;
+    set({ arrow: space(grid(pos.tiles ?? [], game.dim), arrow, placed) });
   },
 
   cancelPlay: () => set({ arrow: null, placed: [] }),
