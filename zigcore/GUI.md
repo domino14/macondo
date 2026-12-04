@@ -210,12 +210,12 @@ opponent's, which the engine can make (`go gen` for the other side).
 4. **Play the computer.**
 5. **Game analysis and volunteer mode;** the library.
 6. **Settings, data downloads and updates in the app;** packaging (signed
-   and notarised on macOS, an installer on Windows): this is 1.0.
+   and notarized on macOS, an installer on Windows): this is 1.0.
 
 Later: puzzles, autoplay, explainer panel, word tools, draw odds, multiple
 windows, translations.
 
 ## Open decisions
 
-- Signing and notarisation for 1.0: certificates and the release
+- Signing and notarization for 1.0: certificates and the release
   workflow.
