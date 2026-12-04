@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Badge, Button, Fieldset, Group, Loader, Modal, NumberInput, ScrollArea, Select, SimpleGrid, Stack, Switch, Table, Text } from "@mantine/core";
+import { Fragment, useEffect, useState } from "react";
+import { Badge, Button, Divider, Fieldset, Group, Loader, Modal, NumberInput, ScrollArea, Select, SimpleGrid, Stack, Switch, Table, Text } from "@mantine/core";
 import { IconAlertTriangle, IconCircleCheckFilled, IconPlayerStopFilled } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { EndgameSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
@@ -242,23 +242,40 @@ function LineTable({ line, me, them }: { line: EndgameLine; me: string; them: st
       </Table.Thead>
       <Table.Tbody>
         {line.steps.map((s, k) => (
-          <Table.Tr
-            key={k}
-            onClick={() => toggle(k)}
-            bg={shown !== null && k <= shown ? (s.player === 0 ? "var(--mantine-color-violet-light)" : "var(--mantine-color-teal-light)") : undefined}
-            style={{ cursor: "pointer", opacity: s.searched ? 1 : 0.6 }}
-          >
-            <Table.Td c="dimmed">{k + 1}</Table.Td>
-            <Table.Td>{s.player === 0 ? me : them}</Table.Td>
-            <Table.Td ff="monospace">{s.move.move.trim()}</Table.Td>
-            <Table.Td ta="right">{s.move.score}</Table.Td>
-          </Table.Tr>
+          <Fragment key={k}>
+            {/* The search's depth: the moves below it are its estimate. */}
+            {!s.searched && (k === 0 || line.steps[k - 1].searched) && (
+              <Table.Tr>
+                <Table.Td colSpan={4} py={2}>
+                  <Divider
+                    variant="dashed"
+                    labelPosition="center"
+                    label={
+                      <Text size="xs" c="dimmed">
+                        estimated past the search's depth
+                      </Text>
+                    }
+                  />
+                </Table.Td>
+              </Table.Tr>
+            )}
+            <Table.Tr
+              onClick={() => toggle(k)}
+              bg={shown !== null && k <= shown ? (s.player === 0 ? "var(--mantine-color-violet-light)" : "var(--mantine-color-teal-light)") : undefined}
+              style={{ cursor: "pointer", opacity: s.searched ? 1 : 0.6 }}
+            >
+              <Table.Td c="dimmed">{k + 1}</Table.Td>
+              <Table.Td>{s.player === 0 ? me : them}</Table.Td>
+              <Table.Td ff="monospace">{s.move.move.trim()}</Table.Td>
+              <Table.Td ta="right">{s.move.score}</Table.Td>
+            </Table.Tr>
+          </Fragment>
         ))}
       </Table.Tbody>
       {line.steps.some((s) => !s.searched) && (
         <Table.Caption>
           <Text size="xs" c="dimmed">
-            Faded: past the search's depth, its estimate of how the game ends.
+            Below the line, faded: past the search's depth, its estimate of how the game ends.
           </Text>
         </Table.Caption>
       )}
