@@ -247,7 +247,14 @@ func (sc *ShellController) simReadSummary() (*inference.Summary, error) {
 		return nil, sc.engineFailed(err)
 	}
 	pool := sc.unseenPool()
-	r := &inferRead{summary: summary, lines: tl}
+	// The sim's read summary, then each tile's chance.
+	head := []string{"info", "infer", "leaves", summary["leaves"]}
+	for k, v := range summary {
+		if k != "leaves" {
+			head = append(head, k, v)
+		}
+	}
+	r := &inferRead{lines: append([]string{strings.Join(head, " ")}, tl...)}
 	r.parse(sc, pool)
 	kept, _ := strconv.Atoi(summary["kept"])
 	tau, _ := strconv.ParseFloat(summary["tau"], 64)
@@ -257,18 +264,18 @@ func (sc *ShellController) simReadSummary() (*inference.Summary, error) {
 	sumP2 := 0.0
 	for _, l := range lines {
 		il, ok := parseInferLeave(strings.Fields(l))
-		if !ok || il.dropped != "" {
+		if !ok || il.Dropped != "" {
 			continue
 		}
 		leaves = append(leaves, il)
-		sumP2 += il.prob * il.prob
-		mls, err := tilemapping.ToMachineLetters(il.leave, alph)
+		sumP2 += il.Prob * il.Prob
+		mls, err := tilemapping.ToMachineLetters(il.Leave, alph)
 		if err != nil {
 			return nil, err
 		}
-		racks = append(racks, inference.WeightedLeave{Leave: mls, Weight: il.prob})
+		racks = append(racks, inference.WeightedLeave{Leave: mls, Weight: il.Prob})
 	}
-	if len(leaves) == 0 || len(r.tiles) == 0 {
+	if len(leaves) == 0 || len(r.Tiles) == 0 {
 		return nil, nil
 	}
 	out := &inference.Summary{
@@ -282,15 +289,15 @@ func (sc *ShellController) simReadSummary() (*inference.Summary, error) {
 	}
 	for i, il := range leaves {
 		if i < 3 {
-			out.TopWeightPct += 100 * il.prob
+			out.TopWeightPct += 100 * il.Prob
 		}
 		if i < explainer.InferredRacksShown {
 			out.Racks = append(out.Racks, inference.RackSummary{
-				Leave: il.leave, Weight: il.weight, Pct: 100 * il.prob, Measured: il.source == "measured",
+				Leave: il.Leave, Weight: il.Weight, Pct: 100 * il.Prob, Measured: il.Source == "measured",
 			})
 		}
 	}
-	for _, t := range r.tiles {
+	for _, t := range r.Tiles {
 		if t.Unseen > 0 || t.FoundPct > 0 {
 			out.Tiles = append(out.Tiles, t)
 		}
