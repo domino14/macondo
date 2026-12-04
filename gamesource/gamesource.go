@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"os/user"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -26,8 +28,8 @@ var UserAgent = "Macondo"
 
 // History fetches a game's record from source: a GCG file's path (a
 // leading ~ is the home directory), woog:<id> or a Woogles game's URL,
-// xt:<id> (an annotated cross-tables game), or any other http(s) URL of a
-// GCG.
+// xt:<id> or an annotated cross-tables game's URL, or any other http(s)
+// URL of a GCG.
 func History(cfg *config.Config, source string) (*pb.GameHistory, error) {
 	switch {
 	case strings.HasPrefix(source, "woog:"):
@@ -36,6 +38,8 @@ func History(cfg *config.Config, source string) (*pb.GameHistory, error) {
 		return CrossTables(cfg, strings.TrimPrefix(source, "xt:"))
 	case WooglesID(source) != "":
 		return Woogles(cfg, WooglesID(source))
+	case CrossTablesID(source) != "":
+		return CrossTables(cfg, CrossTablesID(source))
 	case strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://"):
 		return Web(cfg, source)
 	default:
@@ -80,7 +84,26 @@ func Woogles(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
 	return gcgio.ParseGCGFromReader(cfg, strings.NewReader(gcg.Gcg))
 }
 
+// CrossTablesID is the game ID in an annotated cross-tables game's URL
+// (https://www.cross-tables.com/annotated.php?u=<id>), "" if source isn't
+// one.
+func CrossTablesID(source string) string {
+	m := crossTablesURLRe.FindStringSubmatch(strings.TrimSpace(source))
+	if m == nil {
+		return ""
+	}
+	return m[1]
+}
+
+var crossTablesURLRe = regexp.MustCompile(`^(?:https?://)?(?:www\.)?cross-tables\.com/annotated\.php\?(?:[^#]*&)?u=(\d+)`)
+
 // CrossTables fetches an annotated cross-tables game's record by its ID.
+// Its GCG often doesn't say the game's dictionary (cross-tables takes
+// GCGs without one, and goes by the dictionary chosen on its page), nor
+// the players' names but their nicknames: the game's page does, and the
+// record takes them from it, its dictionary over the GCG's (if the page
+// can't be read, the record goes by the GCG, its lexicon the default if
+// the GCG has none).
 func CrossTables(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
 	id, err := strconv.Atoi(gameID)
 	if err != nil {
@@ -95,7 +118,61 @@ func CrossTables(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cross-tables game %s: %w", gameID, err)
 	}
-	return gcgio.ParseGCGFromReader(cfg, strings.NewReader(string(body)))
+	h, err := gcgio.ParseGCGFromReader(cfg, strings.NewReader(string(body)))
+	if err != nil {
+		return nil, err
+	}
+	page, err := http.NewRequest("GET", "https://www.cross-tables.com/annotated.php?u="+gameID, nil)
+	if err != nil {
+		return h, nil
+	}
+	html, err := fetch(page)
+	if err != nil {
+		return h, nil
+	}
+	info := ParseCrossTablesPage(string(html))
+	if info.Lexicon != "" {
+		// cross-tables plays the game with its page's dictionary, whatever
+		// the GCG says (often nothing).
+		h.Lexicon = info.Lexicon
+	}
+	for i, name := range info.Players {
+		if name != "" && i < len(h.Players) {
+			h.Players[i].RealName = name
+		}
+	}
+	return h, nil
+}
+
+// CrossTablesInfo is what an annotated game's page says of it besides its
+// GCG: its dictionary (the lexicon), and the players' names.
+type CrossTablesInfo struct {
+	Lexicon string
+	Players [2]string
+}
+
+var (
+	crossTablesDictRe     = regexp.MustCompile(`Dictionary:\s*<b>\s*([A-Za-z0-9_]+)\s*</b>`)
+	crossTablesSelectedRe = regexp.MustCompile(`(?s)<select name="dictionary"[^>]*>.*?<option value="([A-Za-z0-9_]+)"\s+SELECTED`)
+	crossTablesPlayerRe   = regexp.MustCompile(`([^<>]+?)\s*<a href='anno\.php\?p=\d+' class='showallanno'>`)
+)
+
+// ParseCrossTablesPage reads an annotated game's page (annotated.php?u=):
+// its "Dictionary:" (or the dictionary its form has selected), and the
+// players' names before their "(games)" links.
+func ParseCrossTablesPage(page string) CrossTablesInfo {
+	var info CrossTablesInfo
+	if m := crossTablesDictRe.FindStringSubmatch(page); m != nil {
+		info.Lexicon = strings.ToUpper(m[1])
+	} else if m := crossTablesSelectedRe.FindStringSubmatch(page); m != nil {
+		info.Lexicon = strings.ToUpper(m[1])
+	}
+	for i, m := range crossTablesPlayerRe.FindAllStringSubmatch(page, 2) {
+		name := strings.TrimSpace(html.UnescapeString(m[1]))
+		name = strings.TrimSpace(strings.TrimPrefix(name, "vs."))
+		info.Players[i] = name
+	}
+	return info
 }
 
 // Web fetches a GCG from a URL.
