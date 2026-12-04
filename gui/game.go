@@ -81,6 +81,30 @@ type GameView struct {
 	Alphabet  []Letter   `json:"alphabet"`
 	Turns     []Turn     `json:"turns"`
 	Positions []Position `json:"positions"`
+	// Line is the ID of the line shown (0 is the main line), Lines all the
+	// game's lines, and Branches where the others part from the one shown.
+	Line     int          `json:"line"`
+	Lines    []LineView   `json:"lines"`
+	Branches []BranchView `json:"branches"`
+}
+
+// LineView is a line of the game: the main line (ID 0) or a variation, how
+// many turns it has, and where it parts from the main line: the turn, and
+// its move there.
+type LineView struct {
+	ID    int    `json:"id"`
+	Turns int    `json:"turns"`
+	Parts int    `json:"parts"`
+	Move  string `json:"move"`
+}
+
+// BranchView is where another line parts from the one shown: at a turn of
+// it, the other line's move.
+type BranchView struct {
+	Turn  int    `json:"turn"`
+	Line  int    `json:"line"`
+	Move  string `json:"move"`
+	Score int    `json:"score"`
 }
 
 // GenMove is a move from the engine's list.
@@ -250,6 +274,18 @@ func (s *GameService) view() (*GameView, error) {
 	for _, e := range h.Events {
 		v.Turns = append(v.Turns, turnOf(e))
 	}
+	v.Line = s.game.Line().ID
+	for _, l := range s.game.Lines() {
+		lv := LineView{ID: l.ID, Turns: len(l.History().Events), Parts: s.game.Parts(l)}
+		if evts := l.History().Events; lv.Parts < len(evts) && l.ID != 0 {
+			lv.Move = turnOf(evts[lv.Parts]).Move
+		}
+		v.Lines = append(v.Lines, lv)
+	}
+	for _, b := range s.game.Branches() {
+		t := turnOf(b.Event)
+		v.Branches = append(v.Branches, BranchView{Turn: b.Turn, Line: b.Line, Move: t.Move, Score: t.Score})
+	}
 	var prev map[[2]int]bool
 	for t := 0; t <= len(h.Events); t++ {
 		g, err := s.game.At(t)
@@ -400,6 +436,21 @@ func genMove(m *move.Move, b *board.GameBoard, ld *tilemapping.LetterDistributio
 		}
 	}
 	return gm
+}
+
+// SwitchLine shows another line of the game.
+func (s *GameService) SwitchLine(id int) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Switch(id) })
+}
+
+// DeleteLine deletes a line of the game.
+func (s *GameService) DeleteLine(id int) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Delete(id) })
+}
+
+// PromoteLine makes a variation the main line.
+func (s *GameService) PromoteLine(id int) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Promote(id) })
 }
 
 // Initial is the game the app was started with (its command line's

@@ -62,6 +62,10 @@ type State = {
   exchange: (tiles: string) => Promise<void>;
   challenge: () => Promise<void>;
   setRack: (player: number, rack: string) => Promise<void>;
+  // The game's lines: switchLine shows one, at a turn.
+  switchLine: (id: number, turn: number) => Promise<void>;
+  deleteLine: (id: number) => Promise<void>;
+  promoteLine: (id: number) => Promise<void>;
 };
 
 // Nothing being placed, no moves listed: as after going to another turn.
@@ -211,6 +215,9 @@ export const useApp = create<State>((set, get) => ({
   exchange: (tiles) => edit(set, get, () => GameService.Exchange(get().turn, "", tiles), get().turn + 1),
   challenge: () => edit(set, get, () => GameService.Challenge(get().turn), get().turn + 1),
   setRack: (player, rack) => edit(set, get, () => GameService.SetRack(get().turn, player, rack), get().turn),
+  switchLine: (id, turn) => edit(set, get, () => GameService.SwitchLine(id), turn),
+  deleteLine: (id) => edit(set, get, () => GameService.DeleteLine(id), get().turn),
+  promoteLine: (id) => edit(set, get, () => GameService.PromoteLine(id), get().turn),
 }));
 
 // edit makes an edit of the game and goes to the turn after it.

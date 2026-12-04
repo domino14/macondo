@@ -39,7 +39,7 @@ export function Turn() {
       {here && (
         <Text size="sm" c="dimmed" mb={6}>
           Played here: <span style={{ fontFamily: "monospace" }}>{here.move}</span> ({here.score > 0 ? "+" : ""}
-          {here.score}). Another move here replaces it{after > 0 ? `, and the ${after} turn${after > 1 ? "s" : ""} after it go` : ""}.
+          {here.score}). Another move here starts a variation; this line stays{after > 0 ? `, with the ${after} turn${after > 1 ? "s" : ""} after it` : ""}.
         </Text>
       )}
       <form

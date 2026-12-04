@@ -24,6 +24,15 @@ export function Challenge(turn: number): $CancellablePromise<$models.GameView | 
 }
 
 /**
+ * DeleteLine deletes a line of the game.
+ */
+export function DeleteLine(id: number): $CancellablePromise<$models.GameView | null> {
+    return $Call.ByID(539709862, id).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
  * Exchange exchanges tiles at a turn; rack as for Play.
  */
 export function Exchange(turn: number, rack: string, tiles: string): $CancellablePromise<$models.GameView | null> {
@@ -108,10 +117,28 @@ export function Play(turn: number, rack: string, coords: string, word: string): 
 }
 
 /**
+ * PromoteLine makes a variation the main line.
+ */
+export function PromoteLine(id: number): $CancellablePromise<$models.GameView | null> {
+    return $Call.ByID(2521878167, id).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
  * SetRack sets a player's rack at a turn.
  */
 export function SetRack(turn: number, player: number, rack: string): $CancellablePromise<$models.GameView | null> {
     return $Call.ByID(1239792666, turn, player, rack).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
+ * SwitchLine shows another line of the game.
+ */
+export function SwitchLine(id: number): $CancellablePromise<$models.GameView | null> {
+    return $Call.ByID(2319530741, id).then(($result: any) => {
         return $$createType1($result);
     });
 }

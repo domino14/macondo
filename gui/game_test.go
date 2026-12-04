@@ -92,3 +92,35 @@ func TestNew(t *testing.T) {
 	is.True(err != nil)
 	is.True(len(s.Lexica()) > 0)
 }
+
+// A move at an earlier turn is a variation; the lines are switched,
+// promoted and deleted.
+func TestLines(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	n := len(v.Turns)
+	is.Equal(len(v.Lines), 1)
+	is.Equal(len(v.Branches), 0)
+	v, err = s.Play(0, "", "8G", "WIND")
+	is.NoErr(err)
+	is.Equal(v.Line, 1)
+	is.Equal(v.Lines[1], LineView{ID: 1, Turns: 1, Parts: 0, Move: "8G WIND"})
+	is.Equal(v.Branches, []BranchView{{Turn: 0, Line: 0, Move: "8D WINDY", Score: 32}})
+	v, err = s.SwitchLine(0)
+	is.NoErr(err)
+	is.Equal(len(v.Turns), n)
+	is.Equal(v.Branches[0].Line, 1)
+	v, err = s.PromoteLine(1)
+	is.NoErr(err)
+	is.Equal(v.Line, 1) // the old main line, now variation 1
+	is.Equal(len(v.Turns), n)
+	v, err = s.DeleteLine(1)
+	is.NoErr(err)
+	is.Equal(v.Line, 0)
+	is.Equal(len(v.Turns), 1)
+	is.Equal(len(v.Lines), 1)
+}

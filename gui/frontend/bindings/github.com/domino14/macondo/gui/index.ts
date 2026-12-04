@@ -7,9 +7,11 @@ export {
 };
 
 export {
+    BranchView,
     GameView,
     GenMove,
     Letter,
+    LineView,
     NewGameOptions,
     Position,
     Tile,

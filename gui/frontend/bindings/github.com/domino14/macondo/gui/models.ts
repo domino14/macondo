@@ -6,6 +6,43 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * BranchView is where another line parts from the one shown: at a turn of
+ * it, the other line's move.
+ */
+export class BranchView {
+    "turn": number;
+    "line": number;
+    "move": string;
+    "score": number;
+
+    /** Creates a new BranchView instance. */
+    constructor($$source: Partial<BranchView> = {}) {
+        if (!("turn" in $$source)) {
+            this["turn"] = 0;
+        }
+        if (!("line" in $$source)) {
+            this["line"] = 0;
+        }
+        if (!("move" in $$source)) {
+            this["move"] = "";
+        }
+        if (!("score" in $$source)) {
+            this["score"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new BranchView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): BranchView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new BranchView($$parsedSource as Partial<BranchView>);
+    }
+}
+
+/**
  * GameView is a loaded game, every position of it included, so the
  * frontend can go through it without asking again.
  */
@@ -24,6 +61,14 @@ export class GameView {
     "alphabet": Letter[];
     "turns": Turn[];
     "positions": Position[];
+
+    /**
+     * Line is the ID of the line shown (0 is the main line), Lines all the
+     * game's lines, and Branches where the others part from the one shown.
+     */
+    "line": number;
+    "lines": LineView[];
+    "branches": BranchView[];
 
     /** Creates a new GameView instance. */
     constructor($$source: Partial<GameView> = {}) {
@@ -54,6 +99,15 @@ export class GameView {
         if (!("positions" in $$source)) {
             this["positions"] = [];
         }
+        if (!("line" in $$source)) {
+            this["line"] = 0;
+        }
+        if (!("lines" in $$source)) {
+            this["lines"] = [];
+        }
+        if (!("branches" in $$source)) {
+            this["branches"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -67,6 +121,8 @@ export class GameView {
         const $$createField6_0 = $$createType3;
         const $$createField7_0 = $$createType5;
         const $$createField8_0 = $$createType7;
+        const $$createField10_0 = $$createType9;
+        const $$createField11_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("players" in $$parsedSource) {
             $$parsedSource["players"] = $$createField3_0($$parsedSource["players"]);
@@ -82,6 +138,12 @@ export class GameView {
         }
         if ("positions" in $$parsedSource) {
             $$parsedSource["positions"] = $$createField8_0($$parsedSource["positions"]);
+        }
+        if ("lines" in $$parsedSource) {
+            $$parsedSource["lines"] = $$createField10_0($$parsedSource["lines"]);
+        }
+        if ("branches" in $$parsedSource) {
+            $$parsedSource["branches"] = $$createField11_0($$parsedSource["branches"]);
         }
         return new GameView($$parsedSource as Partial<GameView>);
     }
@@ -130,7 +192,7 @@ export class GenMove {
      * Creates a new GenMove instance from a string or object.
      */
     static createFrom($$source: any = {}): GenMove {
-        const $$createField5_0 = $$createType9;
+        const $$createField5_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tiles" in $$parsedSource) {
             $$parsedSource["tiles"] = $$createField5_0($$parsedSource["tiles"]);
@@ -169,6 +231,44 @@ export class Letter {
     static createFrom($$source: any = {}): Letter {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new Letter($$parsedSource as Partial<Letter>);
+    }
+}
+
+/**
+ * LineView is a line of the game: the main line (ID 0) or a variation, how
+ * many turns it has, and where it parts from the main line: the turn, and
+ * its move there.
+ */
+export class LineView {
+    "id": number;
+    "turns": number;
+    "parts": number;
+    "move": string;
+
+    /** Creates a new LineView instance. */
+    constructor($$source: Partial<LineView> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = 0;
+        }
+        if (!("turns" in $$source)) {
+            this["turns"] = 0;
+        }
+        if (!("parts" in $$source)) {
+            this["parts"] = 0;
+        }
+        if (!("move" in $$source)) {
+            this["move"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LineView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LineView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LineView($$parsedSource as Partial<LineView>);
     }
 }
 
@@ -287,10 +387,10 @@ export class Position {
      * Creates a new Position instance from a string or object.
      */
     static createFrom($$source: any = {}): Position {
-        const $$createField2_0 = $$createType10;
-        const $$createField3_0 = $$createType9;
-        const $$createField5_0 = $$createType11;
-        const $$createField6_0 = $$createType12;
+        const $$createField2_0 = $$createType14;
+        const $$createField3_0 = $$createType13;
+        const $$createField5_0 = $$createType15;
+        const $$createField6_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("scores" in $$parsedSource) {
             $$parsedSource["scores"] = $$createField2_0($$parsedSource["scores"]);
@@ -409,8 +509,12 @@ const $$createType4 = Turn.createFrom;
 const $$createType5 = $Create.Array($$createType4);
 const $$createType6 = Position.createFrom;
 const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = Tile.createFrom;
+const $$createType8 = LineView.createFrom;
 const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = $Create.Array($Create.Any);
-const $$createType11 = $Create.Array($Create.Any);
-const $$createType12 = $Create.Map($Create.Any, $Create.Any);
+const $$createType10 = BranchView.createFrom;
+const $$createType11 = $Create.Array($$createType10);
+const $$createType12 = Tile.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = $Create.Array($Create.Any);
+const $$createType15 = $Create.Array($Create.Any);
+const $$createType16 = $Create.Map($Create.Any, $Create.Any);
