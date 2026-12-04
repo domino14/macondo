@@ -74,67 +74,6 @@ func (r engineSimResult) Iterations() int {
 	return plays[0].iters
 }
 
-func (r *engineResults) BingoPct(play string, ply int) (float64, error) {
-	p, err := r.siuPlay(play)
-	if err != nil {
-		return 0, err
-	}
-	m, err := r.sc.moveFromEngine(p)
-	if err != nil {
-		return 0, err
-	}
-	plays, _ := r.sc.simReport()
-	for _, sp := range plays {
-		if sp.m.Equals(m, false, true) {
-			if ply < len(sp.plies) {
-				return sp.plies[ply].bingo, nil
-			}
-			return 0, nil
-		}
-	}
-	return 0, errors.New("that play wasn't among the plays simmed")
-}
-
-func (r *engineResults) Lanes(play string, ply int) (*simstats.EngineLanes, error) {
-	p, err := r.siuPlay(play)
-	if err != nil {
-		return nil, err
-	}
-	lines, err := r.query(fmt.Sprintf("lanes %s %d", p, ply+1))
-	if err != nil {
-		return nil, err
-	}
-	el := &simstats.EngineLanes{}
-	dim := r.sc.game.Board().Dim()
-	for _, l := range lines {
-		f := strings.Fields(l)
-		switch {
-		case len(f) > 8 && f[1] == "lane":
-			lane := field(f, "lane")
-			e := simstats.EngineLane{}
-			if n, err := strconv.Atoi(lane); err == nil {
-				e.Index = n - 1
-			} else if len(lane) == 1 && lane[0] >= 'A' && int(lane[0]-'A') < dim {
-				e.Vertical, e.Index = true, int(lane[0]-'A')
-			} else {
-				continue
-			}
-			e.Count, _ = strconv.Atoi(field(f, "count"))
-			e.MeanScore, _ = strconv.ParseFloat(field(f, "meanscore"), 64)
-			e.MaxScore, _ = strconv.Atoi(field(f, "maxscore"))
-			e.Bingos, _ = strconv.Atoi(field(f, "bingos"))
-			e.Best = goDescription(field(f, "best"))
-			el.Lanes = append(el.Lanes, e)
-		case len(f) > 8 && f[1] == "lanes":
-			el.Total, _ = strconv.Atoi(field(f, "total"))
-			el.Placements, _ = strconv.Atoi(field(f, "placements"))
-			el.SingleTile, _ = strconv.Atoi(field(f, "single"))
-			el.Scoreless, _ = strconv.Atoi(field(f, "scoreless"))
-		}
-	}
-	return el, nil
-}
-
 // explain asks a model to explain the best play: the engine sims the plays
 // (with a read of the opponent's rack first, with -infer), and the
 // explainer builds its facts from the sim.
