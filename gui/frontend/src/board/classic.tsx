@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
+import studio from "./assets/studio_small_09_1k.hdr?url";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { glyph } from "./glyphs";
 import { splitRack } from "./minimal";
@@ -305,20 +306,27 @@ function Table() {
   );
 }
 
-// The lighting: macondo's lights, and a studio environment for the
-// reflections (three's RoomEnvironment, made in place: liwords downloads
-// an HDR image for it).
+// The lighting: macondo's lights, and the studio its tiles and board
+// reflect (an HDR image, as in liwords and macondo render). The studio
+// matters: a brighter one (three's RoomEnvironment) washes dark tiles out.
 export function ClassicLights() {
   const { gl, scene } = useThree();
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
-    const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = env;
+    let env: THREE.Texture | null = null;
+    let live = true;
+    new HDRLoader().load(studio, (hdr) => {
+      if (!live) return;
+      env = pmrem.fromEquirectangular(hdr).texture;
+      hdr.dispose();
+      scene.environment = env;
+    });
     const exposure = gl.toneMappingExposure;
     gl.toneMappingExposure = 1.2;
     return () => {
+      live = false;
       scene.environment = null;
-      env.dispose();
+      env?.dispose();
       pmrem.dispose();
       gl.toneMappingExposure = exposure;
     };

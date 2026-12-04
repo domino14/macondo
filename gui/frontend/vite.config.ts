@@ -11,4 +11,5 @@ export default defineConfig({
     fs: { allow: [".."] },
   },
   plugins: [react(), wails("./bindings")],
+  assetsInclude: ["**/*.hdr"],
 });
