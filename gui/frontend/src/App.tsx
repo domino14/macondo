@@ -255,6 +255,8 @@ function BoardPane() {
   const arrow = useApp((s) => s.arrow);
   const placed = useApp((s) => s.placed);
   const clickSquare = useApp((s) => s.clickSquare);
+  const busy = useApp((s) => s.busy);
+  const { commitPlay, cancelPlay } = useApp.getState();
   const pos = game.positions[turn];
   const scores = useMemo(() => new Map(game.alphabet.map((a) => [a.letter, a.score])), [game]);
   // The play being placed, and its score.
@@ -305,24 +307,33 @@ function BoardPane() {
       />
       {arrow && (
         <Paper withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
-          {placing ? (
-            placing.play ? (
-              <Text size="sm">
-                <b style={{ fontFamily: "monospace" }}>
-                  {placing.play.coords} {placing.play.word}
-                </b>{" "}
-                · {placing.score} · Enter plays, Esc cancels
-              </Text>
+          <Group gap="sm" wrap="nowrap">
+            {placing ? (
+              placing.play ? (
+                <Text size="sm" style={{ whiteSpace: "nowrap" }}>
+                  <b style={{ fontFamily: "monospace" }}>
+                    {placing.play.coords} {placing.play.word}
+                  </b>{" "}
+                  · {placing.score}
+                </Text>
+              ) : (
+                <Text size="sm" c="orange" style={{ whiteSpace: "nowrap" }}>
+                  Not a play yet
+                </Text>
+              )
             ) : (
-              <Text size="sm" c="orange">
-                Not a play yet
+              <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+                Type a word {arrow.down ? "down" : "across"}; click the arrow to turn it
               </Text>
-            )
-          ) : (
-            <Text size="sm" c="dimmed">
-              Type a word {arrow.down ? "down" : "across"}; click the arrow to turn it
-            </Text>
-          )}
+            )}
+            {/* Enter and Esc do the same. */}
+            <Button size="xs" onClick={commitPlay} disabled={!placing?.play || !!busy} title="Enter">
+              Submit
+            </Button>
+            <Button size="xs" variant="default" onClick={cancelPlay} title="Esc">
+              Cancel
+            </Button>
+          </Group>
         </Paper>
       )}
     </>
