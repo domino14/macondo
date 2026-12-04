@@ -8,7 +8,11 @@ export function Scorecard() {
   const turn = useApp((s) => s.turn);
   const setTurn = useApp((s) => s.setTurn);
   const current = useRef<HTMLTableRowElement>(null);
-  useEffect(() => current.current?.scrollIntoView({ block: "nearest" }), [turn]);
+  // In braces: scrollIntoView may return a promise, which React would take
+  // for the effect's cleanup.
+  useEffect(() => {
+    current.current?.scrollIntoView({ block: "nearest" });
+  }, [turn]);
   return (
     <ScrollArea h="100%">
       <Table highlightOnHover verticalSpacing={4} fz="sm">
