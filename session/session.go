@@ -14,6 +14,7 @@ import (
 	"github.com/domino14/word-golib/tilemapping"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gamesource"
@@ -34,6 +35,66 @@ func Load(cfg *config.Config, source string) (*Session, error) {
 		return nil, err
 	}
 	return FromHistory(cfg, h)
+}
+
+// NewGame is what a new game is played with.
+type NewGame struct {
+	// Players are the players' names, the one who goes first first.
+	Players [2]string
+	// Lexicon is the lexicon, "" for the config's default.
+	Lexicon string
+	// Variant is the variant, "" for classic; the super variants play on
+	// the 21x21 board.
+	Variant       game.Variant
+	ChallengeRule pb.ChallengeRule
+}
+
+// New starts a game: no turns yet, and no racks known (a play draws its
+// tiles, as where a record doesn't say). Its lexicon is fetched if it
+// isn't on disk.
+func New(cfg *config.Config, ng NewGame) (*Session, error) {
+	players := make([]*pb.PlayerInfo, 2)
+	for i, name := range ng.Players {
+		name = strings.Join(strings.Fields(name), " ")
+		if name == "" {
+			name = fmt.Sprintf("Player %d", i+1)
+		}
+		// A nickname is one word, as a GCG writes it.
+		players[i] = &pb.PlayerInfo{Nickname: strings.ReplaceAll(name, " ", "_"), RealName: name}
+	}
+	if players[0].Nickname == players[1].Nickname {
+		return nil, errors.New("the players need different names")
+	}
+	lexicon := strings.ToUpper(strings.TrimSpace(ng.Lexicon))
+	if lexicon == "" {
+		lexicon = strings.ToUpper(cfg.GetString(config.ConfigDefaultLexicon))
+	}
+	if _, err := tilemapping.ProbableLetterDistributionName(lexicon); err != nil {
+		return nil, fmt.Errorf("Macondo can't tell which tiles %s plays with", lexicon)
+	}
+	variant, layout := ng.Variant, board.CrosswordGameLayout
+	switch variant {
+	case "":
+		variant = game.VarClassic
+	case game.VarClassic, game.VarWordSmog:
+	case game.VarClassicSuper, game.VarWordSmogSuper:
+		layout = board.SuperCrosswordGameLayout
+	default:
+		return nil, fmt.Errorf("there's no variant %q", variant)
+	}
+	h := &pb.GameHistory{
+		Players:        players,
+		Lexicon:        lexicon,
+		Variant:        string(variant),
+		BoardLayout:    layout,
+		ChallengeRule:  ng.ChallengeRule,
+		LastKnownRacks: []string{"", ""},
+	}
+	g, err := gamesource.Game(cfg, h)
+	if err != nil {
+		return nil, err
+	}
+	return &Session{rules: g.Rules(), history: h}, nil
 }
 
 // FromHistory makes a session of a record, which must replay to its end.

@@ -138,3 +138,38 @@ func TestFailedEditsChangeNothing(t *testing.T) {
 	is.True(strings.Contains(s.Play(0, "", "Z99", "WINDY").Error(), "isn't on the board"))
 	is.True(strings.Contains(s.Play(0, "", "hello", "WINDY").Error(), "isn't a square"))
 }
+
+// A new game has no turns and no racks; plays draw their tiles. Under
+// VOID a phony isn't played.
+func TestNew(t *testing.T) {
+	is := is.New(t)
+	s, err := New(config.DefaultConfig(), NewGame{Players: [2]string{"José Arcadio", "Úrsula"}, Lexicon: "nwl23"})
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	h := s.History()
+	is.Equal(s.Turns(), 0)
+	is.Equal(h.Lexicon, "NWL23")
+	is.Equal(h.Players[0].Nickname, "José_Arcadio")
+	is.Equal(h.Players[0].RealName, "José Arcadio")
+	r, err := s.Rack(0)
+	is.NoErr(err)
+	is.Equal(r, "")
+	is.NoErr(s.Play(0, "", "8D", "WINDY"))
+	is.Equal(s.History().Events[0].Score, int32(32))
+	is.True(s.Play(1, "", "7C", "ZQXJ") != nil) // VOID: not a word
+
+	_, err = New(config.DefaultConfig(), NewGame{Players: [2]string{"a b", "a  b"}})
+	is.True(err != nil) // the same name
+	_, err = New(config.DefaultConfig(), NewGame{Lexicon: "MYWORDS"})
+	is.True(err != nil) // which tiles?
+	_, err = New(config.DefaultConfig(), NewGame{Variant: "chess"})
+	is.True(err != nil)
+
+	s, err = New(config.DefaultConfig(), NewGame{Lexicon: "NWL23", Variant: "classic_super", ChallengeRule: pb.ChallengeRule_DOUBLE})
+	is.NoErr(err)
+	is.Equal(s.History().BoardLayout, "SuperCrosswordGame")
+	g, err := s.At(0)
+	is.NoErr(err)
+	is.Equal(g.Board().Dim(), 21)
+}
