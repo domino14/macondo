@@ -375,6 +375,7 @@ func TestEndgame(t *testing.T) {
 		}
 	}
 	is.Equal(last.Error, "")
+	is.Equal(last.Plies, 6)
 	is.True(last.Best != nil)
 	is.True(len(last.Best.Steps) > 0)
 	is.Equal(last.Best.Steps[0].Player, 0)

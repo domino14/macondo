@@ -226,6 +226,12 @@ export class EndgameUpdate {
     "best": EndgameLine | null;
     "others": EndgameLine[];
 
+    /**
+     * Plies are the plies asked for: a search that ends at a smaller
+     * depth was stopped (by its time limit, or Stop).
+     */
+    "plies": number;
+
     /** Creates a new EndgameUpdate instance. */
     constructor($$source: Partial<EndgameUpdate> = {}) {
         if (!("id" in $$source)) {
@@ -257,6 +263,9 @@ export class EndgameUpdate {
         }
         if (!("others" in $$source)) {
             this["others"] = [];
+        }
+        if (!("plies" in $$source)) {
+            this["plies"] = 0;
         }
 
         Object.assign(this, $$source);

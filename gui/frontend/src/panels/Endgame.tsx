@@ -147,10 +147,18 @@ export function EndgameStatus({ eg }: { eg: EndgameUpdate }) {
   } else if (best.exact) {
     [color, icon, text] = ["green", <IconCircleCheckFilled size={14} />, `Solved: exact, at depth ${best.depth}${facts ? ` · ${facts}` : ""}`];
   } else {
+    // Not proven: stopped short of the plies asked for (its time limit, or
+    // Stop), or at them with lines that didn't reach the game's end. Its
+    // own line may end the game all the same.
+    const estimated = best.steps.some((s) => !s.searched);
+    const why =
+      best.depth < eg.plies
+        ? `Stopped at depth ${best.depth} of ${eg.plies}: the best so far, not proven`
+        : `Done at depth ${best.depth}: not proven, as some lines didn't reach the game's end`;
     [color, icon, text] = [
       "yellow",
       <IconCircleCheckFilled size={14} />,
-      `Done at depth ${best.depth}: estimated past it, not exact${facts ? ` · ${facts}` : ""}`,
+      `${why}${estimated ? "; its line is estimated past the depth" : ""}${facts ? ` · ${facts}` : ""}`,
     ];
   }
   return (
