@@ -1,24 +1,32 @@
-import { useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { ClassicLights, ClassicScene, surface } from "./classic";
 import type { Arrow } from "../editor/placement";
 import { colors } from "./colors";
-import { Rack, Squares, TileMesh, at } from "./minimal";
+import { FlatRack, Squares, TileMesh, at } from "./minimal";
 import type { BoardStyle, View } from "../store";
 
 // The camera: far away with a narrow field of view for the top-down view,
 // which then looks orthographic; nearer, wider and tilted for 3D. The
 // change between them animates (a dolly zoom). One square is one unit in
 // both styles, so the framing is the same.
+// The board is drawn only when something changes (the canvas's frameloop
+// is "demand"): each frame is costly where the web view copies it out
+// (WebKitGTK on NVIDIA), and frames drawn for nothing hold up clicks and
+// keys. The animation asks for its frames.
 function CameraRig({ view, dim }: { view: View; dim: number }) {
   const t = useRef(view === "3d" ? 1 : 0);
-  const { camera, size } = useThree();
+  const { camera, size, invalidate } = useThree();
+  useEffect(() => invalidate(), [view, invalidate]);
   useFrame((_, dt) => {
     const goal = view === "3d" ? 1 : 0;
-    t.current += (goal - t.current) * Math.min(1, dt * 5);
+    // A frame after a pause comes long after the last: the step is
+    // capped, so that the animation isn't skipped.
+    t.current += (goal - t.current) * Math.min(1, Math.min(dt, 1 / 30) * 5);
     if (Math.abs(goal - t.current) < 1e-4) t.current = goal;
+    else invalidate();
     const cam = camera as THREE.PerspectiveCamera;
     const fov = Math.exp(Math.log(2) + (Math.log(38) - Math.log(2)) * t.current);
     const tilt = ((32 * Math.PI) / 180) * t.current;
@@ -83,6 +91,29 @@ function ArrowMark({ arrow, dim, z }: { arrow: Arrow; dim: number; z: number }) 
   );
 }
 
+// The tiles on the board, apart from the play being placed, which changes
+// with each key.
+const MinimalTiles = memo(function MinimalTiles({ tiles, last, dim }: { tiles: Tile[]; last: Set<number>; dim: number }) {
+  return (
+    <>
+      {tiles.map((t) => {
+        const [x, y] = at(t.row, t.col, dim);
+        return (
+          <TileMesh
+            key={t.row * dim + t.col}
+            x={x}
+            y={y}
+            letter={t.letter}
+            blank={t.blank}
+            score={t.score}
+            color={last.has(t.row * dim + t.col) ? colors.tileLast : colors.tile}
+          />
+        );
+      })}
+    </>
+  );
+});
+
 function MinimalScene({
   bonuses,
   tiles,
@@ -104,27 +135,24 @@ function MinimalScene({
       <ambientLight intensity={1.1} />
       <directionalLight position={[6, 10, 24]} intensity={1.6} />
       <Squares bonuses={bonuses} />
-      {tiles.map((t) => {
+      <MinimalTiles tiles={tiles} last={last} dim={dim} />
+      {preview.map((t) => {
         const [x, y] = at(t.row, t.col, dim);
         return (
           <TileMesh
-            key={t.row * dim + t.col}
+            key={"p" + (t.row * dim + t.col)}
             x={x}
             y={y}
             letter={t.letter}
             blank={t.blank}
             score={t.score}
-            color={last.has(t.row * dim + t.col) ? colors.tileLast : colors.tile}
+            color={t.blank ? colors.previewBlankTile : colors.preview}
+            text={t.blank ? colors.previewBlankText : colors.previewText}
+            blankText={colors.previewBlankText}
           />
         );
       })}
-      {preview.map((t) => {
-        const [x, y] = at(t.row, t.col, dim);
-        return (
-          <TileMesh key={"p" + (t.row * dim + t.col)} x={x} y={y} letter={t.letter} blank={t.blank} score={t.score} color={colors.preview} text={colors.previewText} blankText={colors.previewBlank} />
-        );
-      })}
-      <Rack rack={rack} dim={dim} scores={scores} />
+      <FlatRack rack={rack} dim={dim} scores={scores} />
     </>
   );
 }
@@ -162,13 +190,13 @@ export function Board({
   const scores = useMemo(() => new Map(alphabet.map((a) => [a.letter, a.score])), [alphabet]);
   const props = { bonuses, tiles, last: lastSet, preview, rack, scores };
   return (
-    <Canvas camera={{ position: [0, 0, 400], fov: 2 }} dpr={[1, 2]} gl={{ antialias: true }} shadows="soft">
+    <Canvas frameloop="demand" camera={{ position: [0, 0, 400], fov: 2 }} dpr={[1, 2]} gl={{ antialias: true }} shadows="soft">
       <color attach="background" args={["#1a1b1e"]} />
       <CameraRig view={view} dim={dim} />
       {style === "classic" ? (
         <>
           <ClassicLights />
-          <ClassicScene {...props} tileColor={tileColor} boardColor={boardColor} />
+          <ClassicScene {...props} tileColor={tileColor} boardColor={boardColor} flatRack={view === "top"} />
         </>
       ) : (
         <MinimalScene {...props} />

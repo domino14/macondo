@@ -1,10 +1,11 @@
-import { useEffect, useMemo } from "react";
+import { memo, useEffect, useMemo } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import studio from "./assets/studio_small_09_1k.hdr?url";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { glyph } from "./glyphs";
+import { RoundedBox } from "@react-three/drei";
 import { splitRack } from "./minimal";
 import { normalMaps } from "./textures";
 
@@ -55,6 +56,17 @@ const SURFACE = BOARD_THICKNESS / 2 + GRID_HEIGHT; // the squares' top
 const bevel = { size: 0.25, thickness: 0.2 };
 const EDGE = 0.6;
 const RACK = { height: 3, width: 50, depth: 7, y: -38, z: 2 };
+// The rack lying flat, for the top-down view: its middle's height (y), and
+// its depth.
+const FLAT_RACK = { y: -43, depth: 8, height: 1.6 };
+
+// Normal maps' strengths.
+const grain = {
+  tile: new THREE.Vector2(0.3, 0.3),
+  board: new THREE.Vector2(0.12, 0.12),
+  wood: new THREE.Vector2(0.5, 0.5),
+  table: new THREE.Vector2(0.35, 0.35),
+};
 
 export const squareSize = (dim: number) => WIDTH / dim;
 // The squares' top, a square being 1.
@@ -105,8 +117,8 @@ export type Highlight = "last" | "preview" | null;
 
 // A play being shown (a move picked in a list, tiles being placed): its
 // own color, whatever the tiles' color, its letters dark or light as reads
-// best on it, a blank's in amber.
-export const previewTile = { hex: 0x7c4dff, blank: 0xffd54f };
+// best on it; a blank in it is pale, its letter the play's color.
+export const previewTile = { hex: 0x7c4dff, blankHex: 0xd1c4e9, blankText: 0x4527a0 };
 
 // The last play's tiles are a shade of the tiles' color, as in liwords'
 // 2D board: darker, or lighter for tiles too dark to darken. (A glow
@@ -127,7 +139,7 @@ function darker(hex: number, factor: number): number {
   return c.getHex();
 }
 
-function ClassicTile({
+const ClassicTile = memo(function ClassicTile({
   S,
   letter,
   score,
@@ -149,10 +161,10 @@ function ClassicTile({
   const size = shown.length === 1 ? Math.min(2.6, width * 0.6) : shown.length === 2 ? Math.min(2.0, width * 0.45) : Math.min(1.6, width * 0.35);
   const preview = highlight === "preview";
   const last = highlight === "last";
-  const hex = preview ? previewTile.hex : last ? shade(config.hex) : config.hex;
+  const hex = preview ? (blank ? previewTile.blankHex : previewTile.hex) : last ? shade(config.hex) : config.hex;
   const text = preview
     ? blank
-      ? previewTile.blank
+      ? previewTile.blankText
       : labelColor(hex)
     : blank
       ? tileColor === "red" || tileColor === "pink"
@@ -172,7 +184,7 @@ function ClassicTile({
             clearcoat={0.25}
             clearcoatRoughness={0.3}
             normalMap={maps.tile}
-            normalScale={new THREE.Vector2(0.3, 0.3)}
+            normalScale={grain.tile}
             envMapIntensity={1.5}
           />
         ))}
@@ -187,11 +199,11 @@ function ClassicTile({
       )}
     </group>
   );
-}
+});
 
 // The board: its round base, raised squares with walls between them, the
 // bonus labels and the coordinates.
-function ClassicBoard({ bonuses, boardColor }: { bonuses: string[][]; boardColor: string }) {
+const ClassicBoard = memo(function ClassicBoard({ bonuses, boardColor }: { bonuses: string[][]; boardColor: string }) {
   const dim = bonuses.length;
   const S = squareSize(dim);
   const offset = (dim * S) / 2 - S / 2;
@@ -211,7 +223,7 @@ function ClassicBoard({ bonuses, boardColor }: { bonuses: string[][]; boardColor
           clearcoat={0.5}
           clearcoatRoughness={0.2}
           normalMap={maps.board}
-          normalScale={new THREE.Vector2(0.12, 0.12)}
+          normalScale={grain.board}
           envMapIntensity={0.9}
         />
       </mesh>
@@ -258,7 +270,7 @@ function ClassicBoard({ bonuses, boardColor }: { bonuses: string[][]; boardColor
       ))}
     </group>
   );
-}
+});
 
 // The rack's profile (macondo's createRack): a ledge the tiles lean on.
 function rackParams() {
@@ -314,7 +326,7 @@ function ClassicRack({ rack, S, scores, tileColor }: { rack: string; S: number; 
           clearcoat={0.2}
           clearcoatRoughness={0.35}
           normalMap={maps.wood}
-          normalScale={new THREE.Vector2(0.5, 0.5)}
+          normalScale={grain.wood}
           envMapIntensity={0.9}
         />
       </mesh>
@@ -327,7 +339,46 @@ function ClassicRack({ rack, S, scores, tileColor }: { rack: string; S: number; 
   );
 }
 
-function Table() {
+// The rack lying flat below the board, for the top-down view, where the
+// standing rack is seen edge on: a wooden tray with a slot for each of the
+// seven tiles a rack holds, the tiles lying in them.
+function ClassicFlatRack({ rack, S, scores, tileColor }: { rack: string; S: number; scores: Map<string, number>; tileColor: string }) {
+  const letters = useMemo(() => splitRack(rack), [rack]);
+  const maps = normalMaps();
+  const slots = Math.max(7, letters.length);
+  const pitch = S + 0.3;
+  const { height, depth, y } = FLAT_RACK;
+  const base = BOARD_THICKNESS / 2;
+  const tray = base + height;
+  const x = (i: number) => (i - (slots - 1) / 2) * pitch;
+  return (
+    <group>
+      <RoundedBox args={[slots * pitch + 3.4, depth, height]} radius={0.6} smoothness={4} position={[0, y, base + height / 2]} castShadow receiveShadow>
+        <meshPhysicalMaterial
+          color={0xc8a850}
+          roughness={0.45}
+          clearcoat={0.2}
+          clearcoatRoughness={0.35}
+          normalMap={maps.wood}
+          normalScale={grain.wood}
+          envMapIntensity={0.9}
+        />
+      </RoundedBox>
+      {Array.from({ length: slots }, (_, i) => (
+        <RoundedBox key={i} args={[S - 0.3, S, 0.3]} radius={0.12} smoothness={2} position={[x(i), y, tray - 0.1]} receiveShadow>
+          <meshStandardMaterial color={0x8a6d2c} roughness={0.8} envMapIntensity={0.5} />
+        </RoundedBox>
+      ))}
+      {letters.map((l, i) => (
+        <group key={i} position={[x(i) - S / 2 + 0.375 + bevel.size, y - S / 2 + 0.125 + bevel.size, tray]}>
+          <ClassicTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+const Table = memo(function Table() {
   const maps = normalMaps();
   return (
     <mesh position={[0, 0, -BOARD_THICKNESS / 2 - 2]} receiveShadow>
@@ -338,18 +389,18 @@ function Table() {
         clearcoat={0.15}
         clearcoatRoughness={0.4}
         normalMap={maps.table}
-        normalScale={new THREE.Vector2(0.35, 0.35)}
+        normalScale={grain.table}
         envMapIntensity={0.7}
       />
     </mesh>
   );
-}
+});
 
 // The lighting: macondo's lights, and the studio its tiles and board
 // reflect (an HDR image, as in liwords and macondo render). The studio
 // matters: a brighter one (three's RoomEnvironment) washes dark tiles out.
 export function ClassicLights() {
-  const { gl, scene } = useThree();
+  const { gl, scene, invalidate } = useThree();
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
     let env: THREE.Texture | null = null;
@@ -359,9 +410,11 @@ export function ClassicLights() {
       env = pmrem.fromEquirectangular(hdr).texture;
       hdr.dispose();
       scene.environment = env;
+      invalidate();
     });
     const exposure = gl.toneMappingExposure;
     gl.toneMappingExposure = 1.2;
+    invalidate();
     return () => {
       live = false;
       scene.environment = null;
@@ -369,7 +422,7 @@ export function ClassicLights() {
       pmrem.dispose();
       gl.toneMappingExposure = exposure;
     };
-  }, [gl, scene]);
+  }, [gl, scene, invalidate]);
   return (
     <>
       <ambientLight intensity={1.2} />
@@ -400,6 +453,7 @@ export function ClassicScene({
   scores,
   tileColor,
   boardColor,
+  flatRack,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -409,32 +463,48 @@ export function ClassicScene({
   scores: Map<string, number>;
   tileColor: string;
   boardColor: string;
+  flatRack: boolean;
 }) {
   const dim = bonuses.length;
   const S = squareSize(dim);
-  const offset = (dim * S) / 2 - S / 2;
-  // A tile's group: its shape's corner, so that the tile (the shape and
-  // the bevel around it) sits centered in its square.
-  const place = (t: Tile): [number, number, number] => [
-    t.col * S - offset - S / 2 + 0.375 + bevel.size,
-    (dim - 1 - t.row) * S - offset - S / 2 + 0.125 + bevel.size,
-    SURFACE,
-  ];
   return (
     <group scale={1 / S}>
       <Table />
       <ClassicBoard bonuses={bonuses} boardColor={boardColor} />
-      {tiles.map((t) => (
-        <group key={t.row * dim + t.col} position={place(t)}>
-          <ClassicTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight={last.has(t.row * dim + t.col) ? "last" : null} />
-        </group>
-      ))}
+      <ClassicTiles tiles={tiles} last={last} dim={dim} tileColor={tileColor} />
       {preview.map((t) => (
-        <group key={"p" + (t.row * dim + t.col)} position={place(t)}>
+        <group key={"p" + (t.row * dim + t.col)} position={place(t, dim)}>
           <ClassicTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight="preview" />
         </group>
       ))}
-      <ClassicRack rack={rack} S={S} scores={scores} tileColor={tileColor} />
+      {flatRack ? (
+        <ClassicFlatRack rack={rack} S={S} scores={scores} tileColor={tileColor} />
+      ) : (
+        <ClassicRack rack={rack} S={S} scores={scores} tileColor={tileColor} />
+      )}
     </group>
   );
 }
+
+// A tile's group on the board: its shape's corner, so that the tile (the
+// shape and the bevel around it) sits centered in its square.
+function place(t: Tile, dim: number): [number, number, number] {
+  const S = squareSize(dim);
+  const offset = (dim * S) / 2 - S / 2;
+  return [t.col * S - offset - S / 2 + 0.375 + bevel.size, (dim - 1 - t.row) * S - offset - S / 2 + 0.125 + bevel.size, SURFACE];
+}
+
+// The tiles on the board, apart from the play being placed, which changes
+// with each key.
+const ClassicTiles = memo(function ClassicTiles({ tiles, last, dim, tileColor }: { tiles: Tile[]; last: Set<number>; dim: number; tileColor: string }) {
+  const S = squareSize(dim);
+  return (
+    <>
+      {tiles.map((t) => (
+        <group key={t.row * dim + t.col} position={place(t, dim)}>
+          <ClassicTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight={last.has(t.row * dim + t.col) ? "last" : null} />
+        </group>
+      ))}
+    </>
+  );
+});
