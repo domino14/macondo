@@ -21,7 +21,8 @@ export function TileMesh({
   score,
   blank,
   color,
-  opacity = 1,
+  text = colors.tileText,
+  blankText = colors.blankText,
 }: {
   x: number;
   y: number;
@@ -29,21 +30,21 @@ export function TileMesh({
   score: number;
   blank: boolean;
   color: string;
-  opacity?: number;
+  text?: string;
+  blankText?: string;
 }) {
-  const transparent = opacity < 1;
   const size = letter.length > 1 ? 0.36 : 0.56;
   return (
     <group position={[x, y, TILE_DEPTH / 2]}>
       <RoundedBox args={[TILE, TILE, TILE_DEPTH]} radius={0.07} smoothness={3}>
-        <meshStandardMaterial color={color} roughness={0.55} transparent={transparent} opacity={opacity} />
+        <meshStandardMaterial color={color} roughness={0.55} />
       </RoundedBox>
       <mesh geometry={glyph(letter, size)} position={[blank ? 0 : -0.06, 0.02, TILE_DEPTH / 2 + 0.01]}>
-        <meshStandardMaterial color={blank ? colors.blankText : colors.tileText} transparent={transparent} opacity={opacity} />
+        <meshStandardMaterial color={blank ? blankText : text} />
       </mesh>
       {!blank && score > 0 && (
         <mesh geometry={glyph(String(score), 0.2)} position={[0.3, -0.29, TILE_DEPTH / 2 + 0.01]}>
-          <meshStandardMaterial color={colors.tileText} transparent={transparent} opacity={opacity} />
+          <meshStandardMaterial color={text} />
         </mesh>
       )}
     </group>

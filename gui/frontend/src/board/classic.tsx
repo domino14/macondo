@@ -98,6 +98,11 @@ function tileGeometry(S: number) {
 
 export type Highlight = "last" | "preview" | null;
 
+// A play being shown (a move picked in a list, tiles being placed): its
+// own color, whatever the tiles' color, its letters dark or light as reads
+// best on it, a blank's in amber.
+export const previewTile = { hex: 0x7c4dff, blank: 0xffd54f };
+
 function ClassicTile({
   S,
   letter,
@@ -118,14 +123,23 @@ function ClassicTile({
   const maps = normalMaps();
   const shown = letter.toUpperCase();
   const size = shown.length === 1 ? Math.min(2.6, width * 0.6) : shown.length === 2 ? Math.min(2.0, width * 0.45) : Math.min(1.6, width * 0.35);
-  const text = blank ? (tileColor === "red" || tileColor === "pink" ? 0x0000ff : 0xff0000) : config.text;
-  const face = depth - BEVEL_THICKNESS + 0.07;
   const preview = highlight === "preview";
+  const hex = preview ? previewTile.hex : config.hex;
+  const text = preview
+    ? blank
+      ? previewTile.blank
+      : labelColor(hex)
+    : blank
+      ? tileColor === "red" || tileColor === "pink"
+        ? 0x0000ff
+        : 0xff0000
+      : config.text;
+  const face = depth - BEVEL_THICKNESS + 0.07;
   return (
     <group>
       <mesh geometry={geometry} castShadow receiveShadow>
         <meshPhysicalMaterial
-          color={preview ? 0x7ad3c8 : config.hex}
+          color={hex}
           roughness={0.55}
           clearcoat={0.25}
           clearcoatRoughness={0.3}
@@ -134,8 +148,6 @@ function ClassicTile({
           envMapIntensity={1.5}
           emissive={highlight === "last" ? 0xffffff : 0x000000}
           emissiveIntensity={highlight === "last" ? 0.18 : 0}
-          transparent={preview}
-          opacity={preview ? 0.85 : 1}
         />
       </mesh>
       <mesh geometry={glyph(shown, size, 0.1, "regular")} position={[width * 0.42, height * 0.47, face]} castShadow>

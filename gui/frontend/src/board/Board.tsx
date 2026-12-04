@@ -75,7 +75,7 @@ function MinimalScene({
       {preview.map((t) => {
         const [x, y] = at(t.row, t.col, dim);
         return (
-          <TileMesh key={"p" + (t.row * dim + t.col)} x={x} y={y} letter={t.letter} blank={t.blank} score={t.score} color={colors.preview} opacity={0.85} />
+          <TileMesh key={"p" + (t.row * dim + t.col)} x={x} y={y} letter={t.letter} blank={t.blank} score={t.score} color={colors.preview} text={colors.previewText} blankText={colors.previewBlank} />
         );
       })}
       <Rack rack={rack} dim={dim} scores={scores} />

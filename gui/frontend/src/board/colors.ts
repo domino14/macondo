@@ -15,7 +15,9 @@ export const colors = {
   tileLast: "#ffe9a8",
   tileText: "#2b2118",
   blankText: "#b13a2e",
-  preview: "#7ad3c8",
+  preview: "#7c4dff",
+  previewText: "#ffffff",
+  previewBlank: "#ffd54f",
   coords: "#a9c7c2",
   rack: "#5a3b22",
 };
