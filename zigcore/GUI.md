@@ -59,12 +59,12 @@ macondo-zig
   moving to it too); react-three-fiber and drei for 3D; zustand for app
   state. Protobuf bytes across the boundary, decoded with `@bufbuild`
   (jade's choice: Wails otherwise mangles byte fields).
-- **The engine scheduler.** One engine process runs one search at a time.
-  The app layer owns it: a quick request (a move list, a word check, a net
-  evaluation) waits for or pauses a long one, every search can be stopped,
-  and the frontend sees one busy state. Whether a second engine process is
-  worth it (a static move list while a sim runs) is decided once the
-  scheduler exists.
+- **One engine process, one search at a time.** While a search runs (a
+  sim, a read, an endgame, a pre-endgame, a game's analysis), every action
+  that would start another is disabled, a move list and a net evaluation
+  included, and a Stop button ends it; the results so far stay to look at.
+  The app layer owns the engine and gives the frontend one busy state:
+  what is running, since when, and how far it has got.
 - **Events.** Engine `info` lines become typed events (sim row updates,
   progress, endgame lines, pre-endgame plays), throttled to the display's
   frame rate.
@@ -180,7 +180,7 @@ shell.
 | Game sessions: new, load (GCG, CGP, Woogles, cross-tables), navigate, play, set racks, challenge, undo, amend, variations, export | In `game`, `gcgio`, `cgp`, `worker`; the shell's controller holds it today (`shell/shell.go`): move it into a library both front ends call |
 | Placing a play from the board (coordinates and tiles) with its score, words and validity | `game.ValidateMove`, `board.FormedWords`; one call returning all three |
 | Draw odds | New |
-| Engine sessions with a scheduler and typed events | New, over `siuengine` |
+| An engine session with its busy state, stop, and typed events | New, over `siuengine` |
 | Analysis of a game, with progress events | `gameanalysis` (has a progress callback) |
 | Volunteer loop with events (job claimed, turn analysed, done) | `shell/volunteer.go`: move into a library |
 | Install, update, data downloads with progress | `installer`, `lexicon`, `game` (nets, ONNX Runtime) |
@@ -200,7 +200,7 @@ opponent's, which the engine can make (`go gen` for the other side).
    challenges, amendments, variations.
 3. **Analysis views:** sim with its details and overlays, read, endgame,
    pre-endgame with the eventuality explorer, the net column; the engine
-   scheduler.
+   session (busy state, stop).
 4. **Play the computer.**
 5. **Game analysis and volunteer mode;** the library.
 6. **Settings, data downloads and updates in the app;** packaging (signed
@@ -215,6 +215,5 @@ windows, translations.
   liwords takes it.
 - The 2D view in the DOM (liwords) or the 3D scene's top-down camera
   (jade): the DOM is crisper and themable; one scene is less code.
-- One engine process or two.
 - Signing and notarisation for 1.0: certificates and the release
   workflow.
