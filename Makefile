@@ -2,7 +2,7 @@ everything: all
 
 all: macondo_shell macondo_bot mlproducer macondo_zig
 
-.PHONY: macondo_zig
+.PHONY: macondo_zig macondo_gui
 
 build-MacondoLambdaFunction:
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bootstrap ./cmd/lambda
@@ -17,6 +17,12 @@ build-MacondoLambdaFunction:
 macondo_zig:
 	cd zigcore && zig build -Doptimize=ReleaseFast -p ../zig-out-bin
 	mkdir -p bin && cp ./zig-out-bin/bin/macondo-zig bin/macondo-zig
+
+# The desktop app (gui/, its own Go module): needs Node, and on Linux
+# GTK 4 and WebKitGTK 6.0 (see gui/README.md). Not part of `all`.
+macondo_gui:
+	cd gui/frontend && npm ci && npm run build
+	cd gui && go build -trimpath -tags production -ldflags "-X main.GitVersion=$(shell git describe --tags --always)" -o ../bin/macondo-gui .
 
 proto:
 	protoc --go_out=gen --go_opt=paths=source_relative ./api/proto/macondo/macondo.proto

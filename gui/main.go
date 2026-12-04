@@ -1,0 +1,69 @@
+// Macondo's desktop app: games and their analysis on the board, the
+// searches the engine's (macondo-zig, over SIU).
+package main
+
+import (
+	"embed"
+	"os"
+
+	"github.com/rs/zerolog/log"
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/installer"
+)
+
+//go:embed all:frontend/dist
+var assets embed.FS
+
+// GitVersion is set at build time.
+var GitVersion = "dev"
+
+func main() {
+	cfg := &config.Config{}
+	if err := cfg.Load(); err != nil {
+		log.Fatal().Err(err).Msg("config")
+	}
+	setDataPath(cfg)
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+
+	app := application.New(application.Options{
+		Name:        "Macondo",
+		Description: "Crossword game analysis",
+		Services: []application.Service{
+			application.NewService(&GameService{cfg: cfg, engine: engine}),
+		},
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(assets),
+		},
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		},
+	})
+	app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            "Macondo",
+		Width:            1400,
+		Height:           900,
+		BackgroundColour: application.NewRGB(26, 27, 30),
+		URL:              "/",
+	})
+	if err := app.Run(); err != nil {
+		log.Fatal().Err(err).Msg("app")
+	}
+}
+
+// setDataPath uses data-path (the config or MACONDO_DATA_PATH) when it
+// names a folder that is there, else the per-user data directory.
+func setDataPath(cfg *config.Config) {
+	if p := cfg.GetString(config.ConfigDataPath); p != "" {
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			return
+		}
+	}
+	if l, err := installer.DefaultLayout(); err == nil {
+		if err := os.MkdirAll(l.Data, 0o755); err == nil {
+			cfg.Set(config.ConfigDataPath, l.Data)
+		}
+	}
+}
