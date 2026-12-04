@@ -18,9 +18,9 @@ import { SimSettings } from "../../bindings/github.com/domino14/macondo/gui/mode
 import { useApp } from "../store";
 import { simDefaults } from "./simSettings";
 
-// The sim's settings, grouped: the plays and plies; when it stops; the
-// opponent's rack (a read of their leave, tiles known); the endgames and
-// the machine. Saved, they're remembered on this computer.
+// The sim's settings, grouped: the plays and the rollouts (plies,
+// endgames searched); when it stops; the opponent's rack (a read of their
+// leave, tiles known); the machine. Saved, they're remembered on this computer.
 export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const saved = useApp((s) => s.simSettings);
   const setSimSettings = useApp((s) => s.setSimSettings);
@@ -41,7 +41,7 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
     <Modal opened={opened} onClose={onClose} title="Simulation settings" size="xl" centered>
       <SimpleGrid cols={2} spacing="md">
         <Stack gap="md">
-          <Fieldset legend="Plays">
+          <Fieldset legend="Plays and rollouts">
             <Stack gap="xs">
               <NumberInput
                 label="Plays to sim"
@@ -58,6 +58,12 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
                 max={20}
                 value={st.plies}
                 onChange={(v) => set({ plies: num(v) })}
+              />
+              <Switch
+                label="Search endgames"
+                description="Score rollouts that reach two tiles or fewer in the bag by searching the endgame"
+                checked={st.endgameLeaves}
+                onChange={(e) => set({ endgameLeaves: e.currentTarget.checked })}
               />
             </Stack>
           </Fieldset>
@@ -188,14 +194,8 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
             </Stack>
           </Fieldset>
 
-          <Fieldset legend="Endgames and the machine">
+          <Fieldset legend="Machine">
             <Stack gap="xs">
-              <Switch
-                label="Search endgames"
-                description="Score rollouts that reach two tiles or fewer in the bag by searching the endgame"
-                checked={st.endgameLeaves}
-                onChange={(e) => set({ endgameLeaves: e.currentTarget.checked })}
-              />
               <NumberInput
                 label="Threads"
                 placeholder={cores ? `All ${cores}` : "All"}
