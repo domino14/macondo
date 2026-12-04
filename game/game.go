@@ -837,6 +837,23 @@ func (g *Game) PlayToTurn(turnnum int) error {
 			// We don't have a recorded rack, so set it to a random one.
 			g.SetRandomRack(g.onturn, nil)
 		}
+		// A player who hasn't moved yet and holds no tiles has no rack in
+		// the record, rather than having gone out (at the start of a record
+		// with no events, only one rack, or none, is known): they draw a
+		// random one.
+		moved := make([]bool, len(g.players))
+		for _, e := range g.history.Events {
+			if int(e.PlayerIndex) < len(moved) {
+				moved[e.PlayerIndex] = true
+			}
+		}
+		for i := range g.players {
+			if !moved[i] && g.players[i].rack.NumTiles() == 0 && g.bag.TilesRemaining() > 0 {
+				if _, err := g.SetRandomRack(i, nil); err != nil {
+					return err
+				}
+			}
+		}
 
 		log.Debug().Str("r0", g.players[0].rackLetters()).Str("r1", g.players[1].rackLetters()).Msg("PlayToTurn-set-racks")
 
