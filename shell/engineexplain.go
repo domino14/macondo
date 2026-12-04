@@ -171,6 +171,9 @@ func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
 			simOptions[k] = v
 		}
 	}
+	// From 7 or fewer in the bag the rollouts search the endgames they
+	// reach, as the analyzer's do.
+	simOptions["endgame-leaves-bag"] = []string{"7"}
 	// The play compared against, kept (` also <m>`).
 	keep := ""
 	compare, err := sc.comparisonPlay(cmd.options.String("vs"))
