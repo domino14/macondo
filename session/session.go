@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/domino14/word-golib/tilemapping"
@@ -23,30 +22,15 @@ import (
 	"github.com/domino14/macondo/move"
 )
 
-// Session is a game's lines, the rules they are played under, and the
-// line being looked at, its current line.
+// Session is a game's lines (see Lines), and the rules they are played
+// under. Its edits are made on the current line.
 type Session struct {
 	rules *game.GameRules
-	// lines are the main line, then the variations, in the order they
-	// were made. A line is a whole record: where two part is where their
-	// moves first differ.
-	lines  []*Line
-	cur    *Line
-	nextID int
+	lines *Lines
 }
-
-// Line is a line of play: the main line, whose ID is 0, or a variation.
-type Line struct {
-	ID      int
-	history *pb.GameHistory
-}
-
-// History is the line's record. It is the session's own: don't change it.
-func (l *Line) History() *pb.GameHistory { return l.history }
 
 func newSession(rules *game.GameRules, h *pb.GameHistory) *Session {
-	main := &Line{ID: 0, history: h}
-	return &Session{rules: rules, lines: []*Line{main}, cur: main, nextID: 1}
+	return &Session{rules: rules, lines: NewLines(h)}
 }
 
 // Load loads a game's record from source (as gamesource.History takes it).
@@ -138,21 +122,21 @@ func FromHistory(cfg *config.Config, h *pb.GameHistory) (*Session, error) {
 
 // History is the current line's record. It is the session's own: don't
 // change it.
-func (s *Session) History() *pb.GameHistory { return s.cur.history }
+func (s *Session) History() *pb.GameHistory { return s.lines.cur.history }
 
 // Rules are the game's rules.
 func (s *Session) Rules() *game.GameRules { return s.rules }
 
 // Turns is the number of events in the record; the game is at turn t
 // before its event t, and at Turns() at its end.
-func (s *Session) Turns() int { return len(s.cur.history.Events) }
+func (s *Session) Turns() int { return len(s.lines.cur.history.Events) }
 
 // At is the game at a turn, made from a copy of the record.
 func (s *Session) At(turn int) (*game.Game, error) {
 	if turn < 0 || turn > s.Turns() {
 		return nil, fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
 	}
-	return game.NewFromHistory(clone(s.cur.history), s.rules, turn)
+	return game.NewFromHistory(clone(s.lines.cur.history), s.rules, turn)
 }
 
 // Rack is the rack the record gives the player on turn at a turn, "" if
@@ -170,12 +154,12 @@ func (s *Session) Rack(turn int) (string, error) {
 // both players'. "" where it doesn't say.
 func (s *Session) RecordedRack(turn, player int) string {
 	if turn < s.Turns() {
-		if e := s.cur.history.Events[turn]; int(e.PlayerIndex) == player {
+		if e := s.lines.cur.history.Events[turn]; int(e.PlayerIndex) == player {
 			return e.Rack
 		}
 		return ""
 	}
-	if r := s.cur.history.LastKnownRacks; len(r) > player {
+	if r := s.lines.cur.history.LastKnownRacks; len(r) > player {
 		return r[player]
 	}
 	return ""
@@ -259,7 +243,7 @@ func (s *Session) Pass(turn int, rack string) error {
 // turn, by the game's challenge rule.
 func (s *Session) Challenge(turn int) error {
 	return s.edit(turn, func(g *game.Game) (string, error) {
-		if turn == 0 || s.cur.history.Events[turn-1].Type != pb.GameEvent_TILE_PLACEMENT_MOVE {
+		if turn == 0 || s.lines.cur.history.Events[turn-1].Type != pb.GameEvent_TILE_PLACEMENT_MOVE {
 			return "", errors.New("there's no play to challenge")
 		}
 		_, err := g.ChallengeEvent(0, 0)
@@ -277,7 +261,7 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 	if player != 0 && player != 1 {
 		return fmt.Errorf("no player %d", player)
 	}
-	h := clone(s.cur.history)
+	h := clone(s.lines.cur.history)
 	g, err := game.NewFromHistory(clone(h), s.rules, turn)
 	if err != nil {
 		return err
@@ -320,8 +304,8 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 	// The lines that share the turn have the same rack there.
 	if turn < s.Turns() {
 		var shared []*pb.GameHistory
-		for _, l := range s.lines {
-			if l == s.cur || commonMoves(l.history.Events, h.Events) <= turn {
+		for _, l := range s.lines.lines {
+			if l == s.lines.cur || commonMoves(l.history.Events, h.Events) <= turn {
 				continue
 			}
 			lh := clone(l.history)
@@ -332,14 +316,14 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 			shared = append(shared, lh)
 		}
 		i := 0
-		for _, l := range s.lines {
-			if l != s.cur && commonMoves(l.history.Events, h.Events) > turn {
+		for _, l := range s.lines.lines {
+			if l != s.lines.cur && commonMoves(l.history.Events, h.Events) > turn {
 				l.history = shared[i]
 				i++
 			}
 		}
 	}
-	s.cur.history = h
+	s.lines.cur.history = h
 	return nil
 }
 
@@ -352,7 +336,7 @@ func (s *Session) edit(turn int, f func(*game.Game) (moverRack string, err error
 	if turn < 0 || turn > s.Turns() {
 		return fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
 	}
-	h := clone(s.cur.history)
+	h := clone(s.lines.cur.history)
 	g, err := game.NewFromHistory(h, s.rules, turn)
 	if err != nil {
 		return err
@@ -362,7 +346,7 @@ func (s *Session) edit(turn int, f func(*game.Game) (moverRack string, err error
 	}
 	known := []string{"", ""}
 	if turn == s.Turns() {
-		copy(known, s.cur.history.LastKnownRacks)
+		copy(known, s.lines.cur.history.LastKnownRacks)
 	}
 	mover := g.PlayerOnTurn()
 	rack, err := f(g)
@@ -371,140 +355,30 @@ func (s *Session) edit(turn int, f func(*game.Game) (moverRack string, err error
 	}
 	known[mover] = rack
 	h.LastKnownRacks = known
-	s.keep(turn, h)
+	s.lines.Keep(turn, h)
 	return nil
-}
-
-// keep keeps h, the current line cut at a turn with a move made there. A
-// line that already has h's moves becomes the current line: the move made
-// is the one it has. Otherwise h continues the current line if the turn is
-// its end, and is a new variation if not.
-func (s *Session) keep(turn int, h *pb.GameHistory) {
-	for _, l := range s.lines {
-		if commonMoves(l.history.Events, h.Events) == len(h.Events) {
-			s.cur = l
-			return
-		}
-	}
-	if turn == s.Turns() {
-		s.cur.history = h
-		return
-	}
-	l := &Line{ID: s.nextID, history: h}
-	s.nextID++
-	s.lines = append(s.lines, l)
-	s.cur = l
 }
 
 // Lines are the game's lines: the main line, then the variations.
-func (s *Session) Lines() []*Line { return s.lines }
+func (s *Session) Lines() []*Line { return s.lines.All() }
 
 // Line is the current line.
-func (s *Session) Line() *Line { return s.cur }
+func (s *Session) Line() *Line { return s.lines.Current() }
 
 // Switch makes the line with an ID the current line.
-func (s *Session) Switch(id int) error {
-	l, _ := s.line(id)
-	if l == nil {
-		return fmt.Errorf("there's no variation %d", id)
-	}
-	s.cur = l
-	return nil
-}
+func (s *Session) Switch(id int) error { return s.lines.Switch(id) }
 
-// Delete deletes a line. The game keeps at least one; if the main line
-// goes, the next line is the main line. If the current line goes, the
-// main line is the current one.
-func (s *Session) Delete(id int) error {
-	l, i := s.line(id)
-	if l == nil {
-		return fmt.Errorf("there's no variation %d", id)
-	}
-	if len(s.lines) == 1 {
-		return errors.New("the game has no other line")
-	}
-	s.lines = append(s.lines[:i], s.lines[i+1:]...)
-	if i == 0 {
-		s.lines[0].ID = 0
-	}
-	if s.cur == l {
-		s.cur = s.lines[0]
-	}
-	return nil
-}
+// Delete deletes a line (see Lines.Delete).
+func (s *Session) Delete(id int) error { return s.lines.Delete(id) }
 
-// Promote makes a variation the main line; the main line takes its ID.
-func (s *Session) Promote(id int) error {
-	l, i := s.line(id)
-	if l == nil {
-		return fmt.Errorf("there's no variation %d", id)
-	}
-	if i == 0 {
-		return nil
-	}
-	main := s.lines[0]
-	main.ID, l.ID = l.ID, 0
-	s.lines[0], s.lines[i] = l, main
-	return nil
-}
+// Promote makes a variation the main line.
+func (s *Session) Promote(id int) error { return s.lines.Promote(id) }
 
-func (s *Session) line(id int) (*Line, int) {
-	for i, l := range s.lines {
-		if l.ID == id {
-			return l, i
-		}
-	}
-	return nil, -1
-}
+// Branches are where the other lines part from the current one.
+func (s *Session) Branches() []Branch { return s.lines.Branches() }
 
-// Branch is where another line parts from the current one: at a turn of
-// the current line (its end, if the other line goes on past it), the
-// other line's move.
-type Branch struct {
-	Turn  int
-	Line  int
-	Event *pb.GameEvent
-}
-
-// Branches are where the other lines part from the current line, by turn,
-// then in the lines' order. A line the current one goes on past has none.
-func (s *Session) Branches() []Branch {
-	var out []Branch
-	for _, l := range s.lines {
-		if l == s.cur {
-			continue
-		}
-		n := commonMoves(l.history.Events, s.cur.history.Events)
-		if n < len(l.history.Events) {
-			out = append(out, Branch{Turn: n, Line: l.ID, Event: l.history.Events[n]})
-		}
-	}
-	slices.SortStableFunc(out, func(a, b Branch) int { return a.Turn - b.Turn })
-	return out
-}
-
-// Parts is the turn where a line parts from the main line: the number of
-// moves they share.
-func (s *Session) Parts(l *Line) int {
-	return commonMoves(l.history.Events, s.lines[0].history.Events)
-}
-
-// commonMoves is the number of moves two records start with in common: the
-// same kind of move by the same player, at the same place with the same
-// tiles (their racks may differ, where one record knows a rack the other
-// doesn't).
-func commonMoves(a, b []*pb.GameEvent) int {
-	n := 0
-	for n < len(a) && n < len(b) && sameMove(a[n], b[n]) {
-		n++
-	}
-	return n
-}
-
-func sameMove(a, b *pb.GameEvent) bool {
-	return a.Type == b.Type && a.PlayerIndex == b.PlayerIndex && a.Position == b.Position &&
-		a.PlayedTiles == b.PlayedTiles && a.Exchanged == b.Exchanged
-}
+// Parts is the turn where a line parts from the main line.
+func (s *Session) Parts(l *Line) int { return s.lines.Parts(l) }
 
 // holdRack gives the player on turn the rack they play from: rack if
 // given, else the record's, else (need, if not nil) exactly the tiles the
