@@ -39,13 +39,17 @@ func TestLoad(t *testing.T) {
 	is.True(err != nil)
 }
 
-// A play at an earlier turn cuts the record there; the mover's new rack
-// isn't known.
-func TestPlayAmends(t *testing.T) {
+// A play at an earlier turn starts a variation, and the main line stays;
+// the mover's new rack isn't known.
+func TestPlayStartsVariation(t *testing.T) {
 	is := is.New(t)
 	s := load(t)
+	n := s.Turns()
 	is.NoErr(s.Play(0, "", "8g", "WIND"))
 	is.Equal(s.Turns(), 1)
+	is.Equal(len(s.Lines()), 2)
+	is.Equal(s.Line().ID, 1)
+	is.Equal(len(s.Lines()[0].History().Events), n)
 	e := s.History().Events[0]
 	is.Equal(e.Type, pb.GameEvent_TILE_PLACEMENT_MOVE)
 	is.Equal(e.Position, "8G")
@@ -62,20 +66,19 @@ func TestPlayAmends(t *testing.T) {
 func TestUnknownAndSetRacks(t *testing.T) {
 	is := is.New(t)
 	s := load(t)
-	is.NoErr(s.Play(0, "", "8D", "WINDY"))
-	is.NoErr(s.Play(1, "", "7C", "GALE"))
-	is.Equal(sorted(s.History().Events[1].Rack), "AEGL")
+	// A variation from the first turn: the record has no racks after it.
+	is.NoErr(s.Play(0, "", "8G", "WIND"))
+	is.NoErr(s.Play(1, "", "7G", "ZA"))
+	is.Equal(sorted(s.History().Events[1].Rack), "AZ")
 
 	is.NoErr(s.SetRack(2, 0, "AEJNOSV"))
 	r, err := s.Rack(2)
 	is.NoErr(err)
 	is.Equal(r, "AEJNOSV")
-	is.NoErr(s.Play(2, "", "E3", "JAVE..N"))
+	is.NoErr(s.Play(2, "", "I4", "JAVE."))
 	e := s.History().Events[2]
 	is.Equal(e.Rack, "AEJNOSV")
-	is.Equal(e.Score, int32(34))
-	is.Equal(e.Cumulative, int32(66))
-
+	is.Equal(e.Score, int32(29)) // JAVEN 16 (E on a 2L), ZAE 13
 	// Tiles that aren't unseen.
 	is.True(s.Play(3, "", "F2", "ZZZ") != nil)
 }
@@ -103,20 +106,23 @@ func TestExchangeAndPass(t *testing.T) {
 	is.True(s.Exchange(2, "ABC", "XYZ") != nil)
 }
 
-// The phony at turn 5 comes off when challenged at turn 6.
+// The phony at turn 5 comes off when challenged at turn 6, as the record
+// has it: the main line, no variation.
 func TestChallenge(t *testing.T) {
 	is := is.New(t)
 	s := load(t)
+	n := s.Turns()
 	is.Equal(s.History().Events[6].Type, pb.GameEvent_PHONY_TILES_RETURNED)
 	is.NoErr(s.Challenge(6))
-	is.Equal(s.Turns(), 7)
-	is.Equal(s.History().Events[6].Type, pb.GameEvent_PHONY_TILES_RETURNED)
+	is.Equal(s.Turns(), n)
+	is.Equal(len(s.Lines()), 1)
 	is.True(s.Challenge(0) != nil) // nothing played yet
 
 	// WINDY is good: under DOUBLE, the challenger loses the turn.
 	s = load(t)
 	is.NoErr(s.Challenge(1))
 	is.Equal(s.Turns(), 2)
+	is.Equal(len(s.Lines()), 2)
 	is.Equal(s.History().Events[1].Type, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS)
 	is.Equal(s.History().Events[1].PlayerIndex, uint32(1))
 }
@@ -177,4 +183,73 @@ func TestNew(t *testing.T) {
 	g, err := s.At(0)
 	is.NoErr(err)
 	is.Equal(g.Board().Dim(), 21)
+}
+
+// Variations: a move made at an earlier turn is a line of its own; the
+// move a line already has goes to that line; lines are switched, made
+// the main line and deleted; a rack set where lines share a turn is set
+// in each.
+func TestVariations(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	n := s.Turns()
+	main := s.Line()
+
+	is.NoErr(s.Play(2, "", "9G", "AS")) // doug, instead of JAVE..N
+	v1 := s.Line()
+	is.Equal(v1.ID, 1)
+	is.Equal(s.Turns(), 3)
+	b := s.Branches()
+	is.Equal(len(b), 1)
+	is.Equal(b[0].Turn, 2)
+	is.Equal(b[0].Line, 0)
+	is.Equal(b[0].Event.Position, "E3")
+
+	// The main line's move at turn 2 goes back to the main line.
+	is.NoErr(s.Play(2, "", "E3", "JAVE..N"))
+	is.Equal(s.Line(), main)
+	is.Equal(s.Turns(), n)
+	is.Equal(len(s.Lines()), 2)
+	b = s.Branches()
+	is.Equal(len(b), 1)
+	is.Equal(b[0].Turn, 2)
+	is.Equal(b[0].Line, 1)
+
+	// v1's move again goes to v1, and on from its end continues it.
+	is.NoErr(s.Play(2, "", "9G", "AS"))
+	is.Equal(s.Line(), v1)
+	is.NoErr(s.Pass(3, ""))
+	is.Equal(s.Turns(), 4)
+	is.Equal(s.History().Events[3].Rack, "") // emely's rack isn't known
+	is.Equal(len(s.Lines()), 2)
+
+	// A variation of the variation.
+	is.NoErr(s.Exchange(3, "", "Q"))
+	v2 := s.Line()
+	is.Equal(v2.ID, 2)
+	is.Equal(len(s.Branches()), 2) // the main line at 2, v1 at 3
+	is.Equal(s.Parts(v2), 2)
+
+	// A rack set at turn 1, which all three share, is set in each.
+	is.NoErr(s.SetRack(1, 1, "AEEGILD"))
+	for _, l := range s.Lines() {
+		is.Equal(l.History().Events[1].Rack, "ADEEGIL")
+	}
+
+	is.NoErr(s.Switch(0))
+	is.Equal(s.Line(), main)
+	is.True(s.Switch(9) != nil)
+
+	is.NoErr(s.Promote(2))
+	is.Equal(s.Lines()[0], v2)
+	is.Equal(v2.ID, 0)
+	is.Equal(main.ID, 2)
+
+	is.NoErr(s.Delete(2)) // the old main line, the current one
+	is.Equal(len(s.Lines()), 2)
+	is.Equal(s.Line(), v2)
+	is.NoErr(s.Delete(0))
+	is.Equal(s.Lines()[0], v1)
+	is.Equal(v1.ID, 0)
+	is.True(s.Delete(0) != nil) // the last line
 }
