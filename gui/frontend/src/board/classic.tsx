@@ -57,6 +57,8 @@ const EDGE = 0.6;
 const RACK = { height: 3, width: 50, depth: 7, y: -38, z: 2 };
 
 export const squareSize = (dim: number) => WIDTH / dim;
+// The squares' top, a square being 1.
+export const surface = (dim: number) => SURFACE / squareSize(dim);
 
 function labelColor(board: number): number {
   const r = (board >> 16) & 0xff,

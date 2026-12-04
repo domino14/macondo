@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import type { GameView, GenMove } from "../bindings/github.com/domino14/macondo/gui/models";
+import { type Arrow, type Placed, grid, leave, place, play } from "./editor/placement";
 
 export type View = "top" | "3d";
 export type BoardStyle = "minimal" | "classic";
@@ -35,6 +36,9 @@ type State = {
   look: Look;
   busy: string | null;
   error: string | null;
+  // A play being placed: the arrow typed letters go from, and its tiles.
+  arrow: Arrow | null;
+  placed: Placed[];
 
   load: (source: string) => Promise<void>;
   openFile: () => Promise<void>;
@@ -45,7 +49,20 @@ type State = {
   toggleView: () => void;
   setLook: (l: Partial<Look>) => void;
   clearError: () => void;
+
+  clickSquare: (row: number, col: number) => void;
+  type: (letter: string, blank: boolean) => void;
+  backspace: () => void;
+  cancelPlay: () => void;
+  commitPlay: () => Promise<void>;
+  pass: () => Promise<void>;
+  exchange: (tiles: string) => Promise<void>;
+  challenge: () => Promise<void>;
+  setRack: (player: number, rack: string) => Promise<void>;
 };
+
+// Nothing being placed, no moves listed: as after going to another turn.
+const fresh = { moves: [], movesTurn: null, selected: null, arrow: null, placed: [] };
 
 export const useApp = create<State>((set, get) => ({
   game: null,
@@ -57,12 +74,14 @@ export const useApp = create<State>((set, get) => ({
   look: savedLook(),
   busy: null,
   error: null,
+  arrow: null,
+  placed: [],
 
   load: async (source) => {
     set({ busy: "Loading " + source, error: null });
     try {
       const game = await GameService.Load(source);
-      set({ game, turn: game ? game.positions.length - 1 : 0, moves: [], movesTurn: null, selected: null });
+      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh });
     } catch (e) {
       set({ error: message(e) });
     } finally {
@@ -83,7 +102,7 @@ export const useApp = create<State>((set, get) => ({
     const g = get().game;
     if (!g) return;
     const t = Math.max(0, Math.min(turn, g.positions.length - 1));
-    if (t !== get().turn) set({ turn: t, moves: [], movesTurn: null, selected: null });
+    if (t !== get().turn) set({ turn: t, ...fresh });
   },
 
   step: (delta) => get().setTurn(get().turn + delta),
@@ -102,7 +121,7 @@ export const useApp = create<State>((set, get) => ({
     }
   },
 
-  select: (i) => set({ selected: i }),
+  select: (i) => set({ selected: i, arrow: null, placed: [] }),
   toggleView: () => set({ view: get().view === "top" ? "3d" : "top" }),
   setLook: (l) => {
     const look = { ...get().look, ...l };
@@ -110,7 +129,83 @@ export const useApp = create<State>((set, get) => ({
     set({ look });
   },
   clearError: () => set({ error: null }),
+
+  // A click on an empty square puts the arrow there, across; on the
+  // arrow, turns it down; again, takes it away.
+  clickSquare: (row, col) => {
+    const { game, turn, arrow, placed } = get();
+    const pos = game?.positions[turn];
+    if (!pos?.playing) return;
+    if ((pos.tiles ?? []).some((t) => t.row === row && t.col === col)) return;
+    if (arrow && placed.length === 0 && arrow.row === row && arrow.col === col) {
+      set({ arrow: arrow.down ? null : { ...arrow, down: true } });
+      return;
+    }
+    set({ arrow: { row, col, down: false }, placed: [], selected: null });
+  },
+
+  // A letter typed at the arrow. With the rack known, it must hold the
+  // letter, or a blank for it; Shift asks for the blank.
+  type: (letter, blank) => {
+    const { game, turn, arrow, placed } = get();
+    const pos = game?.positions[turn];
+    if (!game || !pos || !arrow) return;
+    letter = letter.toUpperCase();
+    if (!game.alphabet.some((a) => a.letter === letter) || letter === "?") return;
+    if (pos.rack) {
+      const left = leave(pos.rack, placed);
+      if (!blank && !left.includes(letter)) blank = true;
+      if (blank && !left.includes("?")) return;
+    }
+    const next = place(grid(pos.tiles ?? [], game.dim), arrow, placed, letter, blank);
+    if (next) set(next);
+  },
+
+  backspace: () => {
+    const { arrow, placed } = get();
+    if (!arrow || placed.length === 0) return;
+    const last = placed[placed.length - 1];
+    set({ arrow: { ...arrow, row: last.row, col: last.col }, placed: placed.slice(0, -1) });
+  },
+
+  cancelPlay: () => set({ arrow: null, placed: [] }),
+
+  commitPlay: async () => {
+    const { game, turn, arrow, placed } = get();
+    const pos = game?.positions[turn];
+    if (!game || !pos || !arrow) return;
+    const p = play(grid(pos.tiles ?? [], game.dim), placed, arrow.down);
+    if (!p) {
+      set({ error: placed.length ? "Those tiles don't make a play." : "Type a word first." });
+      return;
+    }
+    await edit(set, get, () => GameService.Play(turn, "", p.coords, p.word), turn + 1);
+  },
+
+  pass: () => edit(set, get, () => GameService.Pass(get().turn, ""), get().turn + 1),
+  exchange: (tiles) => edit(set, get, () => GameService.Exchange(get().turn, "", tiles), get().turn + 1),
+  challenge: () => edit(set, get, () => GameService.Challenge(get().turn), get().turn + 1),
+  setRack: (player, rack) => edit(set, get, () => GameService.SetRack(get().turn, player, rack), get().turn),
 }));
+
+// edit makes an edit of the game and goes to the turn after it.
+async function edit(
+  set: (s: Partial<State>) => void,
+  get: () => State,
+  f: () => Promise<GameView | null>,
+  turn: number,
+): Promise<void> {
+  if (!get().game || get().busy) return;
+  set({ busy: "Saving", error: null });
+  try {
+    const game = await f();
+    if (game) set({ game, turn: Math.min(turn, game.positions.length - 1), ...fresh });
+  } catch (e) {
+    set({ error: message(e) });
+  } finally {
+    set({ busy: null });
+  }
+}
 
 // A failed call's reason, without the "RuntimeError:" the runtime puts
 // before errors from Go.

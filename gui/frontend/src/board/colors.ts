@@ -18,6 +18,7 @@ export const colors = {
   preview: "#7c4dff",
   previewText: "#ffffff",
   previewBlank: "#ffd54f",
+  arrow: "#ff9800",
   coords: "#a9c7c2",
   rack: "#5a3b22",
 };

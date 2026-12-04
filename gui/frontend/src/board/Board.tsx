@@ -2,7 +2,8 @@ import { useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
-import { ClassicLights, ClassicScene } from "./classic";
+import { ClassicLights, ClassicScene, surface } from "./classic";
+import type { Arrow } from "../editor/placement";
 import { colors } from "./colors";
 import { Rack, Squares, TileMesh, at } from "./minimal";
 import type { BoardStyle, View } from "../store";
@@ -35,6 +36,51 @@ function CameraRig({ view, dim }: { view: View; dim: number }) {
     cam.updateProjectionMatrix();
   });
   return null;
+}
+
+// Clicks on the board: an invisible plane over its squares, which says
+// which square was clicked.
+function Picker({ dim, z, onSquare }: { dim: number; z: number; onSquare: (row: number, col: number) => void }) {
+  return (
+    <mesh
+      position={[0, 0, z + 0.01]}
+      onClick={(e) => {
+        e.stopPropagation();
+        const col = Math.round(e.point.x + (dim - 1) / 2);
+        const row = Math.round((dim - 1) / 2 - e.point.y);
+        if (row >= 0 && col >= 0 && row < dim && col < dim) onSquare(row, col);
+      }}
+      onPointerOver={() => (document.body.style.cursor = "pointer")}
+      onPointerOut={() => (document.body.style.cursor = "")}
+    >
+      <planeGeometry args={[dim, dim]} />
+      <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+    </mesh>
+  );
+}
+
+// The arrow typed letters go from: across (right) or down.
+function ArrowMark({ arrow, dim, z }: { arrow: Arrow; dim: number; z: number }) {
+  const shape = useMemo(() => {
+    const s = new THREE.Shape();
+    s.moveTo(-0.32, 0.12);
+    s.lineTo(0.08, 0.12);
+    s.lineTo(0.08, 0.3);
+    s.lineTo(0.36, 0);
+    s.lineTo(0.08, -0.3);
+    s.lineTo(0.08, -0.12);
+    s.lineTo(-0.32, -0.12);
+    s.closePath();
+    return s;
+  }, []);
+  if (arrow.row >= dim || arrow.col >= dim) return null;
+  const [x, y] = at(arrow.row, arrow.col, dim);
+  return (
+    <mesh position={[x, y, z + 0.02]} rotation={[0, 0, arrow.down ? -Math.PI / 2 : 0]}>
+      <shapeGeometry args={[shape]} />
+      <meshBasicMaterial color={colors.arrow} />
+    </mesh>
+  );
 }
 
 function MinimalScene({
@@ -94,6 +140,8 @@ export function Board({
   style,
   tileColor,
   boardColor,
+  arrow = null,
+  onSquare,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -105,8 +153,11 @@ export function Board({
   style: BoardStyle;
   tileColor: string;
   boardColor: string;
+  arrow?: Arrow | null;
+  onSquare?: (row: number, col: number) => void;
 }) {
   const dim = bonuses.length;
+  const z = style === "classic" ? surface(dim) : 0;
   const lastSet = useMemo(() => new Set(last.map(([r, c]) => r * dim + c)), [last, dim]);
   const scores = useMemo(() => new Map(alphabet.map((a) => [a.letter, a.score])), [alphabet]);
   const props = { bonuses, tiles, last: lastSet, preview, rack, scores };
@@ -122,6 +173,8 @@ export function Board({
       ) : (
         <MinimalScene {...props} />
       )}
+      {onSquare && <Picker dim={dim} z={z} onSquare={onSquare} />}
+      {arrow && <ArrowMark arrow={arrow} dim={dim} z={z} />}
     </Canvas>
   );
 }
