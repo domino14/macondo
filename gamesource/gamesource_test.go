@@ -39,3 +39,13 @@ func TestFileToGame(t *testing.T) {
 	_, err = History(cfg, "no/such/file.gcg")
 	is.True(err != nil)
 }
+
+// A refused request says why, in the site's words when it gives them.
+func TestFailure(t *testing.T) {
+	is := is.New(t)
+	is.Equal(failure([]byte(`{"code":"invalid_argument","message":"please wait until the game is over to download GCG"}`)),
+		"please wait until the game is over to download GCG")
+	is.Equal(failure([]byte("game not found\n")), "game not found")
+	is.Equal(failure([]byte("<html><body>Bad Request</body></html>")), "")
+	is.Equal(failure(nil), "")
+}

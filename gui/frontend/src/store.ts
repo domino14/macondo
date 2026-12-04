@@ -64,7 +64,7 @@ export const useApp = create<State>((set, get) => ({
       const game = await GameService.Load(source);
       set({ game, turn: game ? game.positions.length - 1 : 0, moves: [], movesTurn: null, selected: null });
     } catch (e) {
-      set({ error: String(e) });
+      set({ error: message(e) });
     } finally {
       set({ busy: null });
     }
@@ -75,7 +75,7 @@ export const useApp = create<State>((set, get) => ({
       const path = await GameService.OpenFile();
       if (path) await get().load(path);
     } catch (e) {
-      set({ error: String(e) });
+      set({ error: message(e) });
     }
   },
 
@@ -96,7 +96,7 @@ export const useApp = create<State>((set, get) => ({
       const moves = await GameService.Moves(turn, 40);
       if (get().turn === turn) set({ moves, movesTurn: turn, selected: null });
     } catch (e) {
-      set({ error: String(e) });
+      set({ error: message(e) });
     } finally {
       set({ busy: null });
     }
@@ -111,3 +111,9 @@ export const useApp = create<State>((set, get) => ({
   },
   clearError: () => set({ error: null }),
 }));
+
+// A failed call's reason, without the "RuntimeError:" the runtime puts
+// before errors from Go.
+function message(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}

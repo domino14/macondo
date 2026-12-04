@@ -118,10 +118,34 @@ func fetch(req *http.Request) ([]byte, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return nil, errors.New("bad status code: " + resp.Status)
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
 	}
-	return io.ReadAll(resp.Body)
+	if resp.StatusCode >= 400 {
+		if reason := failure(body); reason != "" {
+			return nil, errors.New(reason)
+		}
+		return nil, errors.New(resp.Status)
+	}
+	return body, nil
+}
+
+// failure is the reason a site gave for refusing a request: the message of
+// a JSON error (Woogles sends {"code": ..., "message": ...}), or a short
+// plain-text body; "" if there's neither.
+func failure(body []byte) string {
+	var e struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(body, &e) == nil {
+		return e.Message
+	}
+	text := strings.TrimSpace(string(body))
+	if text == "" || len(text) > 200 || strings.ContainsAny(text, "<>") {
+		return ""
+	}
+	return text
 }
 
 // Game makes a game of a record, at its start: its lexicon (the default
