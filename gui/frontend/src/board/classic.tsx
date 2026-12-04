@@ -411,8 +411,13 @@ export function ClassicScene({
   const dim = bonuses.length;
   const S = squareSize(dim);
   const offset = (dim * S) / 2 - S / 2;
-  // A tile's group: its corner, so that it sits in its square.
-  const place = (t: Tile): [number, number, number] => [t.col * S - offset - S / 2 + 0.375, (dim - 1 - t.row) * S - offset - S / 2 + 0.125, SURFACE];
+  // A tile's group: its shape's corner, so that the tile (the shape and
+  // the bevel around it) sits centered in its square.
+  const place = (t: Tile): [number, number, number] => [
+    t.col * S - offset - S / 2 + 0.375 + bevel.size,
+    (dim - 1 - t.row) * S - offset - S / 2 + 0.125 + bevel.size,
+    SURFACE,
+  ];
   return (
     <group scale={1 / S}>
       <Table />
