@@ -29,8 +29,8 @@ macondo_gui:
 XDG_DATA_HOME ?= $(HOME)/.local/share
 macondo_gui_desktop:
 	mkdir -p $(XDG_DATA_HOME)/applications $(XDG_DATA_HOME)/icons/hicolor/scalable/apps
-	sed 's|@EXEC@|$(CURDIR)/bin/macondo-gui|' gui/build/linux/io.github.domino14.Macondo.desktop > $(XDG_DATA_HOME)/applications/io.github.domino14.Macondo.desktop
-	cp gui/build/appicon.svg $(XDG_DATA_HOME)/icons/hicolor/scalable/apps/io.github.domino14.Macondo.svg
+	sed 's|@EXEC@|$(CURDIR)/bin/macondo-gui|' gui/build/linux/io.github.domino14.macondo.desktop > $(XDG_DATA_HOME)/applications/io.github.domino14.macondo.desktop
+	cp gui/build/appicon.svg $(XDG_DATA_HOME)/icons/hicolor/scalable/apps/io.github.domino14.macondo.svg
 	-update-desktop-database -q $(XDG_DATA_HOME)/applications 2>/dev/null
 
 proto:
