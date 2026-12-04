@@ -41,7 +41,6 @@ export function Inference() {
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
   const { openInfer, startInfer, stopInfer, startSim } = useApp.getState();
-  const inferSettings = useApp((s) => s.inferSettings);
   const [settings, setSettings] = useState(false);
   const [tab, setTab] = useState<string | null>("tiles");
   const shown = infer && game && infer.line === game.line && infer.turn === turn ? infer : null;
@@ -91,27 +90,21 @@ export function Inference() {
             )}
             {shown && !shown.running && shown.read && (
               <Tooltip
-                label="Sim the best plays, their racks dealt from a read made with these settings (the sim reads again, its own luck: refinement rounds and mini-sim plays and plies are the engine's)"
+                label={
+                  shown.simmed
+                    ? "A sim has dealt from this read: read again to sim again"
+                    : "Sim the best plays, the opponent's racks dealt from this read (no new read)"
+                }
                 multiline
-                w={300}
+                w={280}
               >
                 <Button
                   size="compact-xs"
                   variant="default"
-                  disabled={!pos?.rack}
+                  disabled={!pos?.rack || shown.simmed}
                   onClick={() => {
                     openInfer(false);
-                    const st = inferSettings;
-                    startSim({
-                      infer: true,
-                      inferBudget: st.byTime ? 0 : st.budget,
-                      inferTime: st.byTime ? st.maxTime || 10 : st.maxTime,
-                      inferTau: st.tau,
-                      inferTauCap: st.tauCap,
-                      inferIterations: st.iterations,
-                      carry: st.carry,
-                      carryBag: st.carryBag,
-                    });
+                    startSim({ lastRead: true });
                   }}
                 >
                   Sim with this read

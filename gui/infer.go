@@ -157,8 +157,9 @@ type InferUpdate struct {
 	// The play read, and whose it was.
 	Of string `json:"of"`
 	By string `json:"by"`
-	// What it read, once done.
-	Read *ReadSummary `json:"read"`
+	// What it read, once done; and whether a sim has dealt from it.
+	Read   *ReadSummary `json:"read"`
+	Simmed bool         `json:"simmed"`
 	// The likeliest leaves, each tile's chance, and the tiles kept
 	// together.
 	Top   []siuengine.InferLeave `json:"top"`
@@ -168,10 +169,14 @@ type InferUpdate struct {
 
 // inferRead is the read running, or the last one.
 type inferRead struct {
-	mu     sync.Mutex
-	u      InferUpdate
-	g      *game.Game
-	uses   int
+	mu   sync.Mutex
+	u    InferUpdate
+	g    *game.Game
+	uses int
+	// cgp is the position it read, as the engine was given it; simmed,
+	// whether a sim has dealt from it (the engine's read moving to it).
+	cgp    string
+	simmed bool
 	cancel context.CancelFunc
 	done   chan struct{}
 }
@@ -213,7 +218,7 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 	if err != nil {
 		return nil, err
 	}
-	rd := &inferRead{g: g, done: make(chan struct{})}
+	rd := &inferRead{g: g, done: make(chan struct{}), cgp: cgp}
 	last := evts[turns-1]
 	rd.u.Of = turnOf(last).Move
 	if before, err := sess.At(turns - 1); err == nil {
@@ -288,6 +293,33 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 	}()
 	u := rd.update()
 	return &u, nil
+}
+
+// readToSim is the position of the panel's read of the position after
+// turns of line, for a sim to deal from it, marked as simmed: an error
+// if there's none to deal from.
+func (s *GameService) readToSim(turns, line int) (string, error) {
+	s.mu.Lock()
+	rd := s.infer
+	s.mu.Unlock()
+	if rd == nil {
+		return "", errors.New("there's no read to sim from")
+	}
+	rd.mu.Lock()
+	defer rd.mu.Unlock()
+	switch {
+	case rd.u.Turn != turns || rd.u.Line != line:
+		return "", errors.New("the read is of another position: read this one first")
+	case rd.u.Running:
+		return "", errors.New("the read is still running")
+	case rd.u.Read == nil:
+		return "", errors.New("the read failed: there's nothing to sim from")
+	case rd.simmed:
+		return "", errors.New("a sim has dealt from this read already: read again to sim again")
+	}
+	rd.simmed = true
+	rd.u.Simmed = true
+	return rd.cgp, nil
 }
 
 // inferError says why a read failed or was refused.

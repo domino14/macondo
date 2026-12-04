@@ -532,3 +532,55 @@ func (s *GameService) mustAt(t *testing.T, turn int) *game.Game {
 	}
 	return g
 }
+
+// A sim from the Inference panel's read deals from that read, not a new
+// one, and only once.
+func TestSimFromRead(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	reads := make(chan InferUpdate, 100)
+	sims := make(chan SimUpdate, 1000)
+	s := &GameService{cfg: cfg, engine: engine,
+		onInfer: func(u InferUpdate) {
+			if !u.Running {
+				reads <- u
+			}
+		},
+		onSim: func(u SimUpdate) {
+			if !u.Running {
+				sims <- u
+			}
+		}}
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	st := SimSettings{Plies: 2, Candidates: 5, Stop: "99", BestCap: 100, Threads: 2, LastRead: true}
+	// No read yet.
+	_, err = s.Sim(2, st, nil)
+	is.True(err != nil)
+
+	_, err = s.Infer(2, InferSettings{Budget: 150, Threads: 2})
+	is.NoErr(err)
+	r := <-reads
+	is.True(r.Read != nil)
+	// The move list (another search) between the read and the sim.
+	_, err = s.Moves(2, 5)
+	is.NoErr(err)
+	_, err = s.Sim(2, st, nil)
+	is.NoErr(err)
+	marked := <-reads
+	is.True(marked.Simmed)
+	u := <-sims
+	is.Equal(u.Error, "")
+	is.True(u.Infer && u.Read != nil)
+	// The very read: its numbers, not a new read's.
+	is.Equal(*u.Read, *r.Read)
+	is.True(len(u.Plays) > 0)
+	// Once only.
+	_, err = s.Sim(2, st, nil)
+	is.True(err != nil)
+}

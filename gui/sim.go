@@ -78,6 +78,10 @@ type SimSettings struct {
 	// OppRack are tiles known to be on the opponent's rack (for a sim, not
 	// kept).
 	OppRack string `yaml:"-" json:"oppRack"`
+	// LastRead deals the opponent's racks from the Inference panel's read
+	// of the position (the engine's last `go infer`), not reading again;
+	// the read's settings above are then its, and OppRack is ignored.
+	LastRead bool `yaml:"-" json:"lastRead"`
 }
 
 // SimPlay is a play as the sim last reported it: its win % and equity,
@@ -198,9 +202,25 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	if n <= 0 {
 		n = 100
 	}
+	var readCGP string
+	if st.LastRead {
+		if readCGP, err = s.readToSim(turns, sess.Line().ID); err != nil {
+			return nil, err
+		}
+		if u := s.InferState(); u != nil {
+			s.emitInfer(*u)
+		}
+		st.Infer, st.OppRack = false, ""
+	}
 	cgp, args, err := simLine(g, st)
 	if err != nil {
 		return nil, err
+	}
+	if st.LastRead {
+		// The read's position, word for word, as the engine keeps the read
+		// for.
+		cgp = readCGP
+		args += " lastread"
 	}
 	ld := g.Rules().LetterDistribution()
 	sm := &sim{moves: map[string]GenMove{}, done: make(chan struct{}), g: g, plies: map[string][]siuengine.SimPly{}, matched: map[string]bool{}}
@@ -237,7 +257,7 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	s.mu.Lock()
 	s.simID++
 	sm.uses = s.engineUses
-	sm.u = SimUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, BAI: st.Stop != "", Stop: st.Stop, Infer: st.Infer, Reading: st.Infer}
+	sm.u = SimUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, BAI: st.Stop != "", Stop: st.Stop, Infer: st.Infer || st.LastRead, Reading: st.Infer}
 	s.sim = sm
 	s.mu.Unlock()
 	if _, err := e.SetPosition(cgp); err != nil {

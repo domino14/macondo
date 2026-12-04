@@ -757,9 +757,10 @@ export class InferUpdate {
     "by": string;
 
     /**
-     * What it read, once done.
+     * What it read, once done; and whether a sim has dealt from it.
      */
     "read": ReadSummary | null;
+    "simmed": boolean;
 
     /**
      * The likeliest leaves, each tile's chance, and the tiles kept
@@ -798,6 +799,9 @@ export class InferUpdate {
         if (!("read" in $$source)) {
             this["read"] = null;
         }
+        if (!("simmed" in $$source)) {
+            this["simmed"] = false;
+        }
         if (!("top" in $$source)) {
             this["top"] = [];
         }
@@ -816,21 +820,21 @@ export class InferUpdate {
      */
     static createFrom($$source: any = {}): InferUpdate {
         const $$createField8_0 = $$createType25;
-        const $$createField9_0 = $$createType23;
-        const $$createField10_0 = $$createType27;
-        const $$createField11_0 = $$createType29;
+        const $$createField10_0 = $$createType23;
+        const $$createField11_0 = $$createType27;
+        const $$createField12_0 = $$createType29;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("read" in $$parsedSource) {
             $$parsedSource["read"] = $$createField8_0($$parsedSource["read"]);
         }
         if ("top" in $$parsedSource) {
-            $$parsedSource["top"] = $$createField9_0($$parsedSource["top"]);
+            $$parsedSource["top"] = $$createField10_0($$parsedSource["top"]);
         }
         if ("tiles" in $$parsedSource) {
-            $$parsedSource["tiles"] = $$createField10_0($$parsedSource["tiles"]);
+            $$parsedSource["tiles"] = $$createField11_0($$parsedSource["tiles"]);
         }
         if ("pairs" in $$parsedSource) {
-            $$parsedSource["pairs"] = $$createField11_0($$parsedSource["pairs"]);
+            $$parsedSource["pairs"] = $$createField12_0($$parsedSource["pairs"]);
         }
         return new InferUpdate($$parsedSource as Partial<InferUpdate>);
     }
@@ -1472,6 +1476,13 @@ export class SimSettings {
      */
     "oppRack": string;
 
+    /**
+     * LastRead deals the opponent's racks from the Inference panel's read
+     * of the position (the engine's last `go infer`), not reading again;
+     * the read's settings above are then its, and OppRack is ignored.
+     */
+    "lastRead": boolean;
+
     /** Creates a new SimSettings instance. */
     constructor($$source: Partial<SimSettings> = {}) {
         if (!("plies" in $$source)) {
@@ -1530,6 +1541,9 @@ export class SimSettings {
         }
         if (!("oppRack" in $$source)) {
             this["oppRack"] = "";
+        }
+        if (!("lastRead" in $$source)) {
+            this["lastRead"] = false;
         }
 
         Object.assign(this, $$source);
