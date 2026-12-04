@@ -28,12 +28,20 @@ export function Turn() {
     );
   }
   const prev = turn > 0 ? game.turns[turn - 1] : null;
+  const here = game.turns[turn];
+  const after = game.turns.length - turn - 1;
   const challenged = prev?.kind === "play" ? word(prev.move.split(" ")[0], pos.tiles ?? []) : "";
   return (
     <Paper withBorder p="xs">
       <Text size="sm" mb={6}>
         <b>{who}</b> to play. Click a square and type a word; Shift for a blank, Enter plays.
       </Text>
+      {here && (
+        <Text size="sm" c="dimmed" mb={6}>
+          Played here: <span style={{ fontFamily: "monospace" }}>{here.move}</span> ({here.score > 0 ? "+" : ""}
+          {here.score}). Another move here replaces it{after > 0 ? `, and the ${after} turn${after > 1 ? "s" : ""} after it go` : ""}.
+        </Text>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();

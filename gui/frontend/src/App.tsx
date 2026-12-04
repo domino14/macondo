@@ -69,6 +69,7 @@ export default function App() {
       if (e.key === "Enter") s.commitPlay();
       else if (e.key === "Escape") s.cancelPlay();
       else if (e.key === "Backspace") s.backspace();
+      else if (e.key === " ") s.space();
       else if (e.key.length === 1 && /\p{L}/u.test(e.key)) s.type(e.key, e.shiftKey);
       else return;
       e.preventDefault();
@@ -137,8 +138,8 @@ export default function App() {
                 <ActionIcon variant="subtle" onClick={() => step(-1)}>
                   <IconChevronLeft size={18} />
                 </ActionIcon>
-                <Text size="sm" w={90} ta="center">
-                  Turn {turn} / {game.turns.length}
+                <Text size="sm" w={110} ta="center">
+                  {turn < game.turns.length ? `Move ${turn + 1} of ${game.turns.length}` : game.positions[turn].playing ? "To play" : "Game over"}
                 </Text>
                 <ActionIcon variant="subtle" onClick={() => step(1)}>
                   <IconChevronRight size={18} />
@@ -263,14 +264,26 @@ function BoardPane() {
     const p = play(g, placed, arrow.down);
     return { play: p, score: p ? score(g, placed, p, game.bonuses, scores) : null };
   }, [game, pos, arrow, placed, scores]);
+  // The move the record makes from here: the tiles it places, which the
+  // position after it has as its last play's.
+  const recorded = useMemo(() => {
+    const next = game.positions[turn + 1];
+    if (!next) return [];
+    const squares = new Set((next.last ?? []).map(([r, c]) => r * game.dim + c));
+    return (next.tiles ?? []).filter((t) => squares.has(t.row * game.dim + t.col));
+  }, [game, turn]);
+  // Shown in the play's color: the tiles being placed, else the move picked
+  // in the list, else (with no arrow out) the recorded move.
   const preview = useMemo(
     () =>
       placed.length
         ? placed.map((p) => ({ row: p.row, col: p.col, letter: p.blank ? p.letter.toLowerCase() : p.letter, blank: p.blank, score: p.blank ? 0 : (scores.get(p.letter) ?? 0) }))
         : selected !== null && moves[selected]
           ? moves[selected].tiles
-          : [],
-    [placed, selected, moves, scores],
+          : arrow
+            ? []
+            : recorded,
+    [placed, selected, moves, scores, arrow, recorded],
   );
   const rack = useMemo(() => (pos.rack ? leave(pos.rack, placed) : ""), [pos.rack, placed]);
 
