@@ -13,9 +13,11 @@
 //! gives exactly Go's single-threaded statistics, and on several workers
 //! Go's statistics in distribution.
 //!
-//! Not yet ported: Go's other stopping rules, inference and the endgame
-//! leaves (Go searches the endgames that rollouts reach with at most two
-//! tiles in the bag; here they are played out statically).
+//! The opponent's racks can come from a read of their last play
+//! (setPosterior). In a position with at most leaf_max_bag tiles in the
+//! bag, a rollout that empties it stops there and searches the endgame
+//! (endgame leaves); from any other position the rollouts play to the
+//! end with static moves. Go's other stopping rules are not ported.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
