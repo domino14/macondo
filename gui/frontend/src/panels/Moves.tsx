@@ -1,35 +1,82 @@
-import { Button, Group, ScrollArea, Stack, Table, Text } from "@mantine/core";
+import { useState } from "react";
+import { ActionIcon, Button, Group, ScrollArea, Stack, Table, Text, Tooltip } from "@mantine/core";
+import { IconPlayerPlayFilled, IconPlayerStopFilled, IconSettings } from "@tabler/icons-react";
+import type { GenMove, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
+import { SimSettingsModal } from "./SimSettingsModal";
 
-// The engine's moves for the position shown, best first by static equity.
+// The position's moves: the engine's, best first by static equity, or a
+// sim's plays, best first by win %, as it goes (an update a second).
 // Clicking one shows it on the board, to submit there (or with Enter);
-// double-clicking one plays it.
+// double-clicking one plays it. The gear sets how sims run.
 export function Moves() {
   const game = useApp((s) => s.game)!;
   const turn = useApp((s) => s.turn);
   const moves = useApp((s) => s.moves);
   const movesTurn = useApp((s) => s.movesTurn);
-  const selected = useApp((s) => s.selected);
-  const select = useApp((s) => s.select);
-  const commitMove = useApp((s) => s.commitMove);
-  const gen = useApp((s) => s.genMoves);
+  const sim = useApp((s) => s.sim);
   const busy = useApp((s) => s.busy);
+  const { genMoves, startSim, stopSim } = useApp.getState();
+  const [settings, setSettings] = useState(false);
   const pos = game.positions[turn];
-  if (movesTurn !== turn) {
-    return (
-      <Stack align="center" mt="sm" gap="xs">
-        <Button onClick={gen} loading={busy !== null} disabled={!pos.rack || !pos.playing}>
-          Generate moves
-        </Button>
-        <Text size="sm" c="dimmed">
-          {pos.rack ? `For ${game.players[pos.onTurn]}'s ${pos.rack}` : "The record doesn't say this player's rack."}
-        </Text>
-      </Stack>
-    );
-  }
+  const shown = sim && sim.line === game.line && sim.turn === turn ? sim : null;
+  const running = !!sim?.running;
+  const canSearch = !!pos.rack && pos.playing;
+
   return (
-    <ScrollArea h="100%">
-      <Table highlightOnHover verticalSpacing={4} fz="sm">
+    <Stack h="100%" gap={4}>
+      <Group justify="space-between" wrap="nowrap">
+        <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: 0.5 }}>
+          Moves
+        </Text>
+        <Group gap={6} wrap="nowrap">
+          {running ? (
+            <Button size="compact-xs" color="red" leftSection={<IconPlayerStopFilled size={12} />} onClick={stopSim}>
+              Stop
+            </Button>
+          ) : (
+            <Tooltip label={canSearch ? "Sim the best plays" : "Set the rack of the player on turn to sim"}>
+              <Button size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={startSim} disabled={!canSearch}>
+                Simulate
+              </Button>
+            </Tooltip>
+          )}
+          <Tooltip label="Simulation settings">
+            <ActionIcon size="sm" variant="default" onClick={() => setSettings(true)} aria-label="Simulation settings">
+              <IconSettings size={14} />
+            </ActionIcon>
+          </Tooltip>
+        </Group>
+      </Group>
+      <SimSettingsModal opened={settings} onClose={() => setSettings(false)} />
+      {shown ? (
+        <SimTable sim={shown} />
+      ) : movesTurn === turn ? (
+        <MoveTable moves={moves} />
+      ) : (
+        <Stack align="center" mt="sm" gap="xs">
+          <Button onClick={genMoves} loading={busy !== null} disabled={!canSearch || running}>
+            Generate moves
+          </Button>
+          <Text size="sm" c="dimmed" ta="center">
+            {running
+              ? "The engine is simming another position."
+              : pos.rack
+                ? `For ${game.players[pos.onTurn]}'s ${pos.rack}`
+                : "The record doesn't say this player's rack."}
+          </Text>
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
+function MoveTable({ moves }: { moves: GenMove[] }) {
+  const selected = useApp((s) => s.selected);
+  const { select, commitMove } = useApp.getState();
+  return (
+    <ScrollArea style={{ flex: 1, minHeight: 0 }}>
+      <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Move</Table.Th>
@@ -39,22 +86,25 @@ export function Moves() {
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {moves.map((m, i) => (
-            <Table.Tr
-              key={i}
-              onClick={() => select(selected === i ? null : i)}
-              onDoubleClick={() => commitMove(i)}
-              bg={selected === i ? "var(--mantine-color-teal-light)" : undefined}
-              style={{ cursor: "pointer" }}
-            >
-              <Table.Td ff="monospace" fw={m.bingo ? 700 : undefined}>
-                {m.move}
-              </Table.Td>
-              <Table.Td ff="monospace">{m.leave}</Table.Td>
-              <Table.Td ta="right">{m.score}</Table.Td>
-              <Table.Td ta="right">{m.equity.toFixed(1)}</Table.Td>
-            </Table.Tr>
-          ))}
+          {moves.map((m, i) => {
+            const on = selected?.move === m.move;
+            return (
+              <Table.Tr
+                key={i}
+                onClick={() => select(on ? null : m)}
+                onDoubleClick={() => commitMove(m)}
+                bg={on ? "var(--mantine-color-teal-light)" : undefined}
+                style={{ cursor: "pointer" }}
+              >
+                <Table.Td ff="monospace" fw={m.bingo ? 700 : undefined}>
+                  {m.move}
+                </Table.Td>
+                <Table.Td ff="monospace">{m.leave}</Table.Td>
+                <Table.Td ta="right">{m.score}</Table.Td>
+                <Table.Td ta="right">{m.equity.toFixed(1)}</Table.Td>
+              </Table.Tr>
+            );
+          })}
         </Table.Tbody>
       </Table>
       <Group justify="center" my="xs">
@@ -64,4 +114,131 @@ export function Moves() {
       </Group>
     </ScrollArea>
   );
+}
+
+// The 99% confidence interval's half-width in standard errors.
+const z99 = 2.576;
+
+function SimTable({ sim }: { sim: SimUpdate }) {
+  const selected = useApp((s) => s.selected);
+  const game = useApp((s) => s.game)!;
+  const turn = useApp((s) => s.turn);
+  const { select, commitMove } = useApp.getState();
+  const played = game.turns[turn]?.move;
+  return (
+    <>
+      <SimStatus sim={sim} />
+      <ScrollArea style={{ flex: 1, minHeight: 0 }}>
+        <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Move</Table.Th>
+              <Table.Th>Leave</Table.Th>
+              <Table.Th ta="right">Score</Table.Th>
+              <Table.Th ta="right">Win %</Table.Th>
+              <Table.Th ta="right">Equity</Table.Th>
+              <Table.Th ta="right">Rollouts</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {sim.plays.map((p) => {
+              const m = p.move;
+              const on = selected?.move === m.move;
+              const isPlayed = played !== undefined && normalize(m.move) === normalize(played);
+              return (
+                <Table.Tr
+                  key={m.move}
+                  onClick={() => select(on ? null : m)}
+                  onDoubleClick={() => commitMove(m)}
+                  bg={on ? "var(--mantine-color-teal-light)" : undefined}
+                  style={{ cursor: "pointer" }}
+                >
+                  <Table.Td ff="monospace" fw={m.bingo ? 700 : undefined}>
+                    <Tooltip label="The move played here" disabled={!isPlayed}>
+                      <span style={{ textDecoration: isPlayed ? "underline dotted" : undefined }}>{m.move.trim()}</span>
+                    </Tooltip>
+                  </Table.Td>
+                  <Table.Td ff="monospace">{m.leave}</Table.Td>
+                  <Table.Td ta="right">{m.score}</Table.Td>
+                  <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                    {p.win.toFixed(1)}
+                    <Text span size="xs" c="dimmed">
+                      {" "}±{(z99 * p.winSE).toFixed(1)}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                    {p.equity.toFixed(1)}
+                    <Text span size="xs" c="dimmed">
+                      {" "}±{(z99 * p.equitySE).toFixed(1)}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td ta="right">{p.iters.toLocaleString()}</Table.Td>
+                </Table.Tr>
+              );
+            })}
+          </Table.Tbody>
+        </Table>
+        <Group justify="center" my="xs">
+          <Text size="xs" c="dimmed">
+            Intervals are 99% confidence
+          </Text>
+        </Group>
+      </ScrollArea>
+    </>
+  );
+}
+
+// How the sim stands: running (time, rollouts, speed, what stops it), or
+// why it stopped.
+function SimStatus({ sim }: { sim: SimUpdate }) {
+  if (sim.error) {
+    return (
+      <Text size="xs" c="red">
+        The sim failed: {sim.error}
+      </Text>
+    );
+  }
+  const rollouts = sim.plays.reduce((n, p) => n + p.iters, 0);
+  const secs = sim.ms / 1000;
+  const speed = sim.ms > 0 ? `${Math.round((sim.nodes * 1000) / sim.ms / 1000).toLocaleString()}k moves/s` : "";
+  const facts = [secs > 0 ? `${secs.toFixed(0)} s` : "", rollouts ? `${rollouts.toLocaleString()} rollouts` : "", speed].filter(Boolean).join(" · ");
+  if (sim.running) {
+    return (
+      <Text size="xs" c="dimmed">
+        Simming{facts ? ` · ${facts}` : "…"}
+        {sim.bai ? ` · stops once the best play is clear at ${sim.stop}%` : " · until stopped"}
+      </Text>
+    );
+  }
+  return (
+    <Text size="xs" c="dimmed">
+      {stopped(sim)}
+      {facts ? ` · ${facts}` : ""}
+    </Text>
+  );
+}
+
+function stopped(sim: SimUpdate): string {
+  switch (sim.status) {
+    case "threshold":
+      return `Done: the best play is clear at ${sim.stop}%`;
+    case "sample-limit":
+      return "Done: the rollouts per play ran out";
+    case "best-arm-limit":
+      return "Done: the leader reached its rollouts";
+    case "movetime":
+      return "Done: time's up";
+    case "stop":
+      return "Stopped";
+    case "cutoff":
+    case "decided":
+      return "Done: the game is decided";
+    default:
+      return "Done";
+  }
+}
+
+// A move as the scorecard and the move list write it, compared.
+function normalize(m: string): string {
+  return m.trim().replace(/\s+/g, " ").toUpperCase();
 }

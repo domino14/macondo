@@ -135,6 +135,11 @@ type GameService struct {
 	mu     sync.Mutex
 	game   *session.Session
 	source string
+	// sim is the sim running or the last one (sim.go), simID the last
+	// one's; onSim, in tests, takes its updates instead of the app.
+	sim   *sim
+	simID int
+	onSim func(SimUpdate)
 }
 
 // Load loads a game: a GCG file's path, a Woogles game's URL or woog:<id>,
@@ -148,6 +153,7 @@ func (s *GameService) Load(source string) (*GameView, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.StopSim()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.game, s.source = sess, source
@@ -178,6 +184,7 @@ func (s *GameService) New(o NewGameOptions) (*GameView, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.StopSim()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.game, s.source = sess, ""
@@ -409,6 +416,9 @@ func (s *GameService) Moves(turns, n int) ([]GenMove, error) {
 	}
 	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
 		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
+	}
+	if s.simming() {
+		return nil, errors.New("the engine is simming: stop the sim first")
 	}
 	e, err := s.engine.get()
 	if err != nil {

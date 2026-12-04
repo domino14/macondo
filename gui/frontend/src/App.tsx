@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
+import { Sim } from "../bindings/events";
+import { Events } from "@wailsio/runtime";
 import {
   ActionIcon,
   Alert,
@@ -57,6 +59,9 @@ export default function App() {
     });
   }, []);
 
+  // A sim's updates, once a second while it runs.
+  useEffect(() => Events.On(Sim, (e) => useApp.getState().onSim(e.data)), []);
+
   // While the arrow is out, letters go to the board (before the hotkeys,
   // so that typing V doesn't change the view).
   useEffect(() => {
@@ -68,8 +73,8 @@ export default function App() {
       if (!s.arrow) {
         // A move picked in the list: Enter plays it, Esc puts it back.
         // Space with no arrow out edits the rack, as on liwords.
-        if (s.selected !== null && e.key === "Enter") s.commitMove(s.selected);
-        else if (s.selected !== null && e.key === "Escape") s.select(null);
+        if (s.selected && e.key === "Enter") s.commitMove(s.selected);
+        else if (s.selected && e.key === "Escape") s.select(null);
         else if (e.key === " " && !s.editingRack) s.editRack(true);
         else return;
         e.preventDefault();
@@ -239,12 +244,9 @@ export default function App() {
                   <Scorecard />
                 </div>
               </Stack>
-              <Stack gap={2} style={{ flex: "6 1 0", minHeight: 120 }}>
-                <Section>Moves</Section>
-                <div style={{ flex: 1, minHeight: 0 }}>
-                  <Moves />
-                </div>
-              </Stack>
+              <div style={{ flex: "6 1 0", minHeight: 120 }}>
+                <Moves />
+              </div>
               <Unseen />
             </>
           )}
@@ -262,7 +264,6 @@ function BoardPane() {
   const turn = useApp((s) => s.turn);
   const view = useApp((s) => s.view);
   const look = useApp((s) => s.look);
-  const moves = useApp((s) => s.moves);
   const selected = useApp((s) => s.selected);
   const arrow = useApp((s) => s.arrow);
   const placed = useApp((s) => s.placed);
@@ -270,7 +271,10 @@ function BoardPane() {
   const busy = useApp((s) => s.busy);
   const editingRack = useApp((s) => s.editingRack);
   const { commitPlay, cancelPlay, editRack, commitMove, select } = useApp.getState();
-  const picked = !arrow && selected !== null ? moves[selected] : null;
+  const picked = !arrow ? selected : null;
+  // A play picked from the sim of this position: its win %.
+  const sim = useApp((s) => s.sim);
+  const simmed = picked && sim && sim.line === game.line && sim.turn === turn ? sim.plays.find((p) => p.move.move === picked.move) : undefined;
   const pos = game.positions[turn];
   const scores = useMemo(() => new Map(game.alphabet.map((a) => [a.letter, a.score])), [game]);
   // The play being placed, and its score.
@@ -294,12 +298,12 @@ function BoardPane() {
     () =>
       placed.length
         ? placed.map((p) => ({ row: p.row, col: p.col, letter: p.blank ? p.letter.toLowerCase() : p.letter, blank: p.blank, score: p.blank ? 0 : (scores.get(p.letter) ?? 0) }))
-        : selected !== null && moves[selected]
-          ? moves[selected].tiles
+        : selected
+          ? selected.tiles
           : arrow
             ? []
             : recorded,
-    [placed, selected, moves, scores, arrow, recorded],
+    [placed, selected, scores, arrow, recorded],
   );
   const rack = useMemo(() => (pos.rack ? leave(pos.rack, placed) : ""), [pos.rack, placed]);
 
@@ -325,10 +329,11 @@ function BoardPane() {
         <Paper withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
           <Group gap="sm" wrap="nowrap">
             <Text size="sm" style={{ whiteSpace: "nowrap" }}>
-              <b style={{ fontFamily: "monospace" }}>{picked.move.trim()}</b> · {picked.score} · equity {picked.equity.toFixed(1)}
+              <b style={{ fontFamily: "monospace" }}>{picked.move.trim()}</b> · {picked.score} ·{" "}
+              {simmed ? `${simmed.win.toFixed(1)}% to win` : `equity ${picked.equity.toFixed(1)}`}
             </Text>
             {/* Enter and Esc do the same. */}
-            <Button size="xs" onClick={() => commitMove(selected!)} disabled={!!busy} title="Enter">
+            <Button size="xs" onClick={() => commitMove(picked)} disabled={!!busy} title="Enter">
               Submit
             </Button>
             <Button size="xs" variant="default" onClick={() => select(null)} title="Esc">

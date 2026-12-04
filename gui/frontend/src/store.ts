@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import type { GameView, GenMove, NewGameOptions } from "../bindings/github.com/domino14/macondo/gui/models";
+import { SimSettings } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { GameView, GenMove, NewGameOptions, SimUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
+import { loadSimSettings, saveSimSettings } from "./panels/simSettings";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
 
 export type View = "top" | "3d";
@@ -31,7 +33,13 @@ type State = {
   turn: number;
   moves: GenMove[];
   movesTurn: number | null;
-  selected: number | null;
+  // The move picked in the list (the engine's moves, or a sim's plays),
+  // shown on the board.
+  selected: GenMove | null;
+  // The last sim (of the position it says), and the settings sims run
+  // with, remembered on this computer.
+  sim: SimUpdate | null;
+  simSettings: SimSettings;
   view: View;
   look: Look;
   busy: string | null;
@@ -49,7 +57,11 @@ type State = {
   setTurn: (turn: number) => void;
   step: (delta: number) => void;
   genMoves: () => Promise<void>;
-  select: (i: number | null) => void;
+  select: (m: GenMove | null) => void;
+  startSim: () => Promise<void>;
+  stopSim: () => Promise<void>;
+  onSim: (u: SimUpdate) => void;
+  setSimSettings: (s: SimSettings) => void;
   toggleView: () => void;
   setLook: (l: Partial<Look>) => void;
   clearError: () => void;
@@ -62,7 +74,7 @@ type State = {
   cancelPlay: () => void;
   commitPlay: () => Promise<void>;
   // commitMove plays a move from the engine's list.
-  commitMove: (i: number) => Promise<void>;
+  commitMove: (m: GenMove) => Promise<void>;
   pass: () => Promise<void>;
   exchange: (tiles: string) => Promise<void>;
   challenge: () => Promise<void>;
@@ -82,6 +94,8 @@ export const useApp = create<State>((set, get) => ({
   moves: [],
   movesTurn: null,
   selected: null,
+  sim: null,
+  simSettings: loadSimSettings(),
   view: "top",
   look: savedLook(),
   busy: null,
@@ -94,7 +108,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Loading " + source, error: null });
     try {
       const game = await GameService.Load(source);
-      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh });
+      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null });
     } catch (e) {
       set({ error: message(e) });
     } finally {
@@ -106,7 +120,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Starting a game", error: null });
     try {
       const game = await GameService.New(o);
-      if (game) set({ game, turn: 0, ...fresh });
+      if (game) set({ game, turn: 0, ...fresh, sim: null });
       return null;
     } catch (e) {
       return message(e);
@@ -147,7 +161,42 @@ export const useApp = create<State>((set, get) => ({
     }
   },
 
-  select: (i) => set({ selected: i, arrow: null, placed: [] }),
+  select: (m) => set({ selected: m, arrow: null, placed: [] }),
+
+  // A sim of the position shown; its updates come as "sim" events.
+  startSim: async () => {
+    const { game, turn, simSettings } = get();
+    if (!game) return;
+    set({ error: null, selected: null });
+    try {
+      const u = await GameService.Sim(turn, simSettings);
+      if (u) set({ sim: u });
+      // Tiles known on the opponent's rack were for this sim.
+      if (simSettings.oppRack) set({ simSettings: new SimSettings({ ...simSettings, oppRack: "" }) });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+
+  stopSim: async () => {
+    try {
+      await GameService.StopSim();
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+
+  // An update of the sim running, or its last; an older sim's is dropped.
+  onSim: (u) => {
+    const s = get().sim;
+    if (s && u.id < s.id) return;
+    set({ sim: u });
+  },
+
+  setSimSettings: (s) => {
+    saveSimSettings(s);
+    set({ simSettings: s });
+  },
   toggleView: () => set({ view: get().view === "top" ? "3d" : "top" }),
   setLook: (l) => {
     const look = { ...get().look, ...l };
@@ -225,10 +274,8 @@ export const useApp = create<State>((set, get) => ({
     await edit(set, get, () => GameService.Play(turn, "", p.coords, p.word), turn + 1);
   },
 
-  commitMove: async (i) => {
-    const { turn, moves } = get();
-    const m = moves[i];
-    if (!m) return;
+  commitMove: async (m) => {
+    const { turn } = get();
     const f =
       m.kind === "play"
         ? () => GameService.Play(turn, "", m.coords, m.word)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/matryer/is"
@@ -143,4 +144,64 @@ func TestLines(t *testing.T) {
 	is.Equal(v.Line, 0)
 	is.Equal(len(v.Turns), 1)
 	is.Equal(len(v.Lines), 1)
+}
+
+// A sim of a position: updates at its progress reports and at its end,
+// the move the record makes among its plays; moves can't be listed while
+// it runs, and it can be stopped.
+func TestSim(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	updates := make(chan SimUpdate, 100)
+	s := &GameService{cfg: cfg, engine: engine, onSim: func(u SimUpdate) { updates <- u }}
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+
+	// doug's AAEINRU at turn 7: he played 9G EAU.
+	u, err := s.Sim(7, SimSettings{Plies: 2, Candidates: 5, Stop: "99", MaxTime: 3, EndgameLeaves: true, Cycle: true})
+	is.NoErr(err)
+	is.True(u.Running)
+	is.Equal(u.Turn, 7)
+	_, err = s.Moves(7, 10)
+	is.True(err != nil) // the engine is simming
+	var last SimUpdate
+	for last = range updates {
+		if !last.Running {
+			break
+		}
+	}
+	is.Equal(last.Error, "")
+	is.True(len(last.Plays) >= 5)
+	found := false
+	for _, p := range last.Plays {
+		is.True(p.Iters > 0)
+		if strings.TrimSpace(p.Move.Move) == "9G EAU" {
+			found = true
+		}
+	}
+	is.True(found)
+	is.Equal(s.SimState().Plays[0].Move.Move, last.Plays[0].Move.Move)
+
+	// Stopped: no time limit, no stopping rule. A progress report comes
+	// once a second.
+	_, err = s.Sim(7, SimSettings{Plies: 2, Candidates: 3})
+	is.NoErr(err)
+	first := <-updates
+	is.True(first.Running)
+	is.True(first.Ms >= 900)
+	is.Equal(len(first.Plays), 3) // 9G EAU among them
+	s.StopSim()
+	for u := range updates {
+		if !u.Running {
+			is.Equal(u.Status, "stop")
+			break
+		}
+	}
+	_, err = s.Moves(7, 10)
+	is.NoErr(err)
 }

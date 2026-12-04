@@ -8,6 +8,7 @@ require (
 	github.com/matryer/is v1.4.1
 	github.com/rs/zerolog v1.35.1
 	github.com/wailsapp/wails/v3 v3.1.0
+	lukechampine.com/frand v1.5.1
 )
 
 require (
@@ -33,7 +34,6 @@ require (
 	golang.org/x/term v0.46.0 // indirect
 	golang.org/x/text v0.42.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
-	lukechampine.com/frand v1.5.1 // indirect
 )
 
 replace github.com/domino14/macondo => ../

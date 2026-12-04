@@ -24,6 +24,13 @@ export function Challenge(turn: number): $CancellablePromise<$models.GameView | 
 }
 
 /**
+ * Cores is the number of cores, which a sim uses all of by default.
+ */
+export function Cores(): $CancellablePromise<number> {
+    return $Call.ByID(591514397);
+}
+
+/**
  * DeleteLine deletes a line of the game.
  */
 export function DeleteLine(id: number): $CancellablePromise<$models.GameView | null> {
@@ -135,6 +142,32 @@ export function SetRack(turn: number, player: number, rack: string): $Cancellabl
 }
 
 /**
+ * Sim starts a sim of the position after turns of the line shown, which
+ * must know the rack on turn; a sim running stops first.
+ */
+export function Sim(turns: number, st: $models.SimSettings): $CancellablePromise<$models.SimUpdate | null> {
+    return $Call.ByID(3038606278, turns, st).then(($result: any) => {
+        return $$createType6($result);
+    });
+}
+
+/**
+ * SimState is the last sim's state, nil if there was none.
+ */
+export function SimState(): $CancellablePromise<$models.SimUpdate | null> {
+    return $Call.ByID(3391929019).then(($result: any) => {
+        return $$createType6($result);
+    });
+}
+
+/**
+ * StopSim stops the sim running, if any, and waits for it to end.
+ */
+export function StopSim(): $CancellablePromise<void> {
+    return $Call.ByID(2352656782);
+}
+
+/**
  * SwitchLine shows another line of the game.
  */
 export function SwitchLine(id: number): $CancellablePromise<$models.GameView | null> {
@@ -149,3 +182,5 @@ const $$createType1 = $Create.Nullable($$createType0);
 const $$createType2 = $Create.Array($Create.Any);
 const $$createType3 = $models.GenMove.createFrom;
 const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = $models.SimUpdate.createFrom;
+const $$createType6 = $Create.Nullable($$createType5);

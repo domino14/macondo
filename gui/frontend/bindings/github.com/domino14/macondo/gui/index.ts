@@ -14,6 +14,9 @@ export {
     LineView,
     NewGameOptions,
     Position,
+    SimPlay,
+    SimSettings,
+    SimUpdate,
     Tile,
     Turn
 } from "./models.js";

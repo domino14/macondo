@@ -431,6 +431,250 @@ export class Position {
 }
 
 /**
+ * SimPlay is a play as the sim last reported it: its win % and equity,
+ * with their standard errors, and its rollouts.
+ */
+export class SimPlay {
+    "move": GenMove;
+    "win": number;
+    "winSE": number;
+    "equity": number;
+    "equitySE": number;
+    "iters": number;
+
+    /** Creates a new SimPlay instance. */
+    constructor($$source: Partial<SimPlay> = {}) {
+        if (!("move" in $$source)) {
+            this["move"] = (new GenMove());
+        }
+        if (!("win" in $$source)) {
+            this["win"] = 0;
+        }
+        if (!("winSE" in $$source)) {
+            this["winSE"] = 0;
+        }
+        if (!("equity" in $$source)) {
+            this["equity"] = 0;
+        }
+        if (!("equitySE" in $$source)) {
+            this["equitySE"] = 0;
+        }
+        if (!("iters" in $$source)) {
+            this["iters"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SimPlay instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SimPlay {
+        const $$createField0_0 = $$createType17;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("move" in $$parsedSource) {
+            $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
+        }
+        return new SimPlay($$parsedSource as Partial<SimPlay>);
+    }
+}
+
+/**
+ * SimSettings are what a sim does. Zero values are the engine's defaults
+ * (or none) where not said.
+ */
+export class SimSettings {
+    /**
+     * Plies are the moves each rollout plays after the play.
+     */
+    "plies": number;
+
+    /**
+     * Candidates are how many plays are simmed: the best by static
+     * equity. The move the record makes there is simmed too.
+     */
+    "candidates": number;
+
+    /**
+     * Stop is the confidence a best-arm sim stops at, once the best play
+     * is told apart: 90, 95, 98, 99 or 99.9. "" sims until stopped.
+     */
+    "stop": string;
+
+    /**
+     * Cap stops a best-arm sim once it has made this many rollouts per
+     * play, on average; BestCap once the leading play has this many.
+     */
+    "cap": number;
+    "bestCap": number;
+
+    /**
+     * Cycle has each of a best-arm sim's samples deal the opponent every
+     * unseen tile in turn.
+     */
+    "cycle": boolean;
+
+    /**
+     * MaxTime stops the sim after this many seconds.
+     */
+    "maxTime": number;
+
+    /**
+     * Threads are the threads it runs on; 0 is every core.
+     */
+    "threads": number;
+
+    /**
+     * EndgameLeaves searches the endgames rollouts reach with two tiles or
+     * fewer in the bag.
+     */
+    "endgameLeaves": boolean;
+
+    /**
+     * Infer reads the opponent's leave from their last play first, with
+     * InferBudget mini-sims (0: the engine's 200) or for InferTime
+     * seconds, and deals their racks from the read; Carry weighs the read
+     * by the read of their play before (a two-turn read, 0 none, 1 at its
+     * word).
+     */
+    "infer": boolean;
+    "inferBudget": number;
+    "inferTime": number;
+    "carry": number;
+
+    /**
+     * OppRack are tiles known to be on the opponent's rack.
+     */
+    "oppRack": string;
+
+    /** Creates a new SimSettings instance. */
+    constructor($$source: Partial<SimSettings> = {}) {
+        if (!("plies" in $$source)) {
+            this["plies"] = 0;
+        }
+        if (!("candidates" in $$source)) {
+            this["candidates"] = 0;
+        }
+        if (!("stop" in $$source)) {
+            this["stop"] = "";
+        }
+        if (!("cap" in $$source)) {
+            this["cap"] = 0;
+        }
+        if (!("bestCap" in $$source)) {
+            this["bestCap"] = 0;
+        }
+        if (!("cycle" in $$source)) {
+            this["cycle"] = false;
+        }
+        if (!("maxTime" in $$source)) {
+            this["maxTime"] = 0;
+        }
+        if (!("threads" in $$source)) {
+            this["threads"] = 0;
+        }
+        if (!("endgameLeaves" in $$source)) {
+            this["endgameLeaves"] = false;
+        }
+        if (!("infer" in $$source)) {
+            this["infer"] = false;
+        }
+        if (!("inferBudget" in $$source)) {
+            this["inferBudget"] = 0;
+        }
+        if (!("inferTime" in $$source)) {
+            this["inferTime"] = 0;
+        }
+        if (!("carry" in $$source)) {
+            this["carry"] = 0;
+        }
+        if (!("oppRack" in $$source)) {
+            this["oppRack"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SimSettings instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SimSettings {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SimSettings($$parsedSource as Partial<SimSettings>);
+    }
+}
+
+/**
+ * SimUpdate is how a sim stands: of which position (a line of the game,
+ * at a turn), whether it's running and why it stopped, its time, nodes
+ * (moves made) and their rate, and its plays, best first.
+ */
+export class SimUpdate {
+    "id": number;
+    "line": number;
+    "turn": number;
+    "running": boolean;
+    "status": string;
+    "error": string;
+    "bai": boolean;
+    "stop": string;
+    "ms": number;
+    "nodes": number;
+    "plays": SimPlay[];
+
+    /** Creates a new SimUpdate instance. */
+    constructor($$source: Partial<SimUpdate> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = 0;
+        }
+        if (!("line" in $$source)) {
+            this["line"] = 0;
+        }
+        if (!("turn" in $$source)) {
+            this["turn"] = 0;
+        }
+        if (!("running" in $$source)) {
+            this["running"] = false;
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("bai" in $$source)) {
+            this["bai"] = false;
+        }
+        if (!("stop" in $$source)) {
+            this["stop"] = "";
+        }
+        if (!("ms" in $$source)) {
+            this["ms"] = 0;
+        }
+        if (!("nodes" in $$source)) {
+            this["nodes"] = 0;
+        }
+        if (!("plays" in $$source)) {
+            this["plays"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SimUpdate instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SimUpdate {
+        const $$createField10_0 = $$createType19;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("plays" in $$parsedSource) {
+            $$parsedSource["plays"] = $$createField10_0($$parsedSource["plays"]);
+        }
+        return new SimUpdate($$parsedSource as Partial<SimUpdate>);
+    }
+}
+
+/**
  * Tile is a tile on a square: its letter (lower case for a blank) and score.
  */
 export class Tile {
@@ -540,3 +784,6 @@ const $$createType13 = $Create.Array($$createType12);
 const $$createType14 = $Create.Array($Create.Any);
 const $$createType15 = $Create.Array($Create.Any);
 const $$createType16 = $Create.Map($Create.Any, $Create.Any);
+const $$createType17 = GenMove.createFrom;
+const $$createType18 = SimPlay.createFrom;
+const $$createType19 = $Create.Array($$createType18);
