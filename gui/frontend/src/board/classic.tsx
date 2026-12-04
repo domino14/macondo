@@ -103,6 +103,17 @@ export type Highlight = "last" | "preview" | null;
 // best on it, a blank's in amber.
 export const previewTile = { hex: 0x7c4dff, blank: 0xffd54f };
 
+// The last play's tiles are a shade of the tiles' color, as in liwords'
+// 2D board: darker, or lighter for tiles too dark to darken. (A glow
+// lightened red and blue tiles to pastel and didn't show on white ones.)
+function shade(hex: number): number {
+  const c = new THREE.Color(hex);
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  c.setHSL(hsl.h, hsl.s, hsl.l < 0.25 ? hsl.l + 0.25 : hsl.l * 0.62);
+  return c.getHex();
+}
+
 function ClassicTile({
   S,
   letter,
@@ -124,7 +135,8 @@ function ClassicTile({
   const shown = letter.toUpperCase();
   const size = shown.length === 1 ? Math.min(2.6, width * 0.6) : shown.length === 2 ? Math.min(2.0, width * 0.45) : Math.min(1.6, width * 0.35);
   const preview = highlight === "preview";
-  const hex = preview ? previewTile.hex : config.hex;
+  const last = highlight === "last";
+  const hex = preview ? previewTile.hex : last ? shade(config.hex) : config.hex;
   const text = preview
     ? blank
       ? previewTile.blank
@@ -146,8 +158,6 @@ function ClassicTile({
           normalMap={maps.tile}
           normalScale={new THREE.Vector2(0.3, 0.3)}
           envMapIntensity={1.5}
-          emissive={highlight === "last" ? 0xffffff : 0x000000}
-          emissiveIntensity={highlight === "last" ? 0.18 : 0}
         />
       </mesh>
       <mesh geometry={glyph(shown, size, 0.1, "regular")} position={[width * 0.42, height * 0.47, face]} castShadow>
