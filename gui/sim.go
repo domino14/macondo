@@ -33,7 +33,7 @@ type SimSettings struct {
 	// Plies are the moves each rollout plays after the play.
 	Plies int `json:"plies"`
 	// Candidates are how many plays are simmed: the best by static
-	// equity. The move the record makes there is simmed too.
+	// equity (0: 100). The move the record makes there is simmed too.
 	Candidates int `json:"candidates"`
 	// Stop is the confidence a best-arm sim stops at, once the best play
 	// is told apart: 90, 95, 98, 99 or 99.9. "" sims until stopped.
@@ -139,7 +139,7 @@ func (s *GameService) Sim(turns int, st SimSettings) (*SimUpdate, error) {
 	}
 	n := st.Candidates
 	if n <= 0 {
-		n = 20
+		n = 100
 	}
 	plays := all[:min(n, len(all))]
 	if made != nil && !slicesContainsMove(plays, made) {

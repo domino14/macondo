@@ -110,12 +110,6 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
                       onChange={(v) => set({ bestCap: num(v) })}
                     />
                   </Group>
-                  <Switch
-                    label="Bag cycles"
-                    description="Each sample deals the opponent every unseen tile in turn"
-                    checked={st.cycle}
-                    onChange={(e) => set({ cycle: e.currentTarget.checked })}
-                  />
                 </>
               )}
               <NumberInput
