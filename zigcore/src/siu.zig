@@ -2436,7 +2436,7 @@ fn stopCondition(v: []const u8) ?u32 {
 
 /// The endgame's own flags (SIU.md), set on `opts`; false for another word.
 fn endgameFlag(key: []const u8, opts: *endgame.Options) bool {
-    const Flag = enum { noforcedpass, noprecisepure, nosureout, alldepths, noid, noheur, nolists, magpieorder, goorder, nofirstreply, nosibling, nolazyorder, nocap, abdada, pvsplit, gooutreply, goplayout, nopruned, noaspiration, nooutreply, nokeepone, noshortcuts, checklists };
+    const Flag = enum { noforcedpass, noprecisepure, nosureout, alldepths, noid, noheur, nolists, magpieorder, goorder, nofirstreply, nosibling, nolazyorder, nocap, abdada, pvsplit, gooutreply, nopruned, noaspiration, nooutreply, nokeepone, noshortcuts, checklists };
     const f = std.meta.stringToEnum(Flag, key) orelse return false;
     switch (f) {
         .noforcedpass => opts.forced_pass = false,
@@ -2455,7 +2455,6 @@ fn endgameFlag(key: []const u8, opts: *endgame.Options) bool {
         .abdada => opts.parallel = .abdada,
         .pvsplit => opts.parallel = .pv_split,
         .gooutreply => opts.go_out_reply = true,
-        .goplayout => opts.playout_out_bonus = false,
         .nopruned => opts.pruned_kwg = false,
         .noaspiration => opts.aspiration = false,
         .nooutreply => opts.out_reply = false,

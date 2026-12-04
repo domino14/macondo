@@ -1,114 +1,834 @@
-# polish-cutoff: the Go engine's result, written by TestWritePEGGoldens (zigcore/crosscheck).
+# polish-cutoff: the engine's result, written by `zig build test -Dpeg-full=true -Dpeg-write=true`.
 cgp 13P1/12SYĆ/11HET1/11IMA1/3C6T1EN1/2PiLŻE2WOŹNI1/1K1C5SI1Y2/DASHI2ZATNĘ3/1R1A4BAO4/1M1C1Z1ROŃ5/3ZŁU1A7/3Y1PÓKI1WERS1/GOJ2Y1IWIE4/1BOA3JĄŁ5/KANADZIE7 GLLMNOŚ/?DEFRUZ 307/288 0 lex OSPS49; ld polish;
 options plies 1 id 0 maxtilesleft 1 nested 1 tiebreak 1 cutoff 1
 play G4.ŚL(E) points 2
+outcome ? loss 1
+outcome D loss 1
+outcome E win 1
 outcome F loss 1
-outcome ? win 1
 outcome R loss 1
+outcome U win 1
 outcome W loss 1
 outcome Z loss 1
+play L10.ŚL(E) points 1
+outcome ? loss 1
 outcome D loss 1
 outcome E loss 1
+outcome F loss 1
+outcome R loss 1
 outcome U win 1
-play L10.ŚL(E) cut
-play G1.GNOLL(E)M cut
-play G2.GLON(E)M cut
-play G5.L(E)G cut
-play G6.(E)Ś cut
-play G3.MGL(E) cut
-play G1.GNOLL(E) cut
-play G3.GOL(E)M cut
-play E3.GMO(L) cut
-play G3.OŚL(E) cut
-play G4.LN(E)M cut
-play G2.GMOL(E) cut
-play N9.GLO(S) cut
-play G3.GOL(E) cut
-play G3.MON(E)L cut
-play E4.LO(L) cut
-play G5.L(E)N cut
-play G3.GON(E)M cut
-play E4.GO(L) cut
-play F3.LON(Ż) cut
-play pass cut
-play N12.(S)ONG cut
-play M11.G(R)ON cut
-play G5.M(E)L cut
-play B12.L(OBA) cut
-play N12.(S)MOL cut
-play 9D.(A)L cut
-play G5.G(E)N cut
-play G2.MOLL(E) cut
-play M12.(R)OŚ cut
-play N12.(S)MOG cut
-play M11.G(R)OM cut
-play 4L.(IMA)G cut
-play 11C.G(ZŁU) cut
+outcome W loss 1
+outcome Z loss 1
+play G1.GNOLL(E)M points 1
+outcome ? win 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+outcome Z loss 1
+play G6.(E)Ś points 1
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U win 1
+outcome W loss 1
+outcome Z loss 1
+play G3.MGL(E) points 1
+outcome ? win 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+outcome Z loss 1
+play G1.GNOLL(E) points 1
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U win 1
+outcome W loss 1
+outcome Z loss 1
+play G4.LN(E)M points 1
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U win 1
+outcome W loss 1
+outcome Z loss 1
+play G5.L(E)N points 1
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U win 1
+outcome W loss 1
+outcome Z loss 1
+play G5.M(E)L points 1
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U win 1
+outcome W loss 1
+outcome Z loss 1
+play B12.L(OBA) points 1
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U win 1
+outcome W loss 1
+outcome Z loss 1
+play 9D.(A)L points 1
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U win 1
+outcome W loss 1
+outcome Z loss 1
+play 11N.OŚ points 1
+outcome ? win 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+outcome Z loss 1
+play G5.M(E) points 1
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U win 1
+outcome W loss 1
+outcome Z loss 1
 play G6.(E)L cut
-play E4.MO(L) cut
-play G5.G(E)M cut
-play 11K.OM cut
-play 5G.MOL cut
-play G3.MOL(E) cut
-play G5.N(E)M cut
-play M10.MO(R)N cut
-play M10.NO(R)M cut
-play N12.(S)NOM cut
-play G5.M(E)N cut
-play N10.LO(S) cut
-play M12.(R)OL cut
-play N12.(S)OL cut
-play 4L.(IMA)M cut
-play G4.OM(E)G cut
-play 11A.GO cut
-play 11A.NO cut
-play A10.OŚ cut
-play A11.LO(G) cut
-play 5F.OM cut
-play G6.(E)N cut
-play 13E.N(Y) cut
-play M11.G(R)O cut
-play 7G.NO cut
-play 11N.OŚ cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U draw 1
+outcome W loss 1
 play N10.OL(S) cut
+outcome ? draw 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G2.GLON(E)M cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G5.L(E)G cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G3.GOL(E)M cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play E3.GMO(L) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G3.OŚL(E) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G2.GMOL(E) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play N9.GLO(S) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G3.GOL(E) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G3.MON(E)L cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play E4.LO(L) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G3.GON(E)M cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play E4.GO(L) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play F3.LON(Ż) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play pass points 0
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+outcome Z loss 1
+play M11.G(R)ON cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play N12.(S)ONG cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play N12.(S)MOL cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G5.G(E)N cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G2.MOLL(E) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play M12.(R)OŚ cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play M11.G(R)OM cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play N12.(S)MOG cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play 4L.(IMA)G cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play 11C.G(ZŁU) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play E4.MO(L) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G5.G(E)M cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play 11K.OM cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G3.MOL(E) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play 5G.MOL cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G5.N(E)M cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play M10.MO(R)N cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play M10.NO(R)M cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play N12.(S)NOM cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G5.M(E)N cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play N10.LO(S) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play M12.(R)OL cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play N12.(S)OL cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play 4L.(IMA)M cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G4.OM(E)G cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play 11A.GO cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play 11A.NO cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play A10.OŚ cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play A11.LO(G) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play 5F.OM cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play G6.(E)N cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play 13E.N(Y) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play M11.G(R)O cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play 7G.NO cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play 9D.(A)M cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play 5G.MON cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play A8.(D)OM cut
-play 5B.NO(C) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play F4.NO(Ż) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play 5B.NO(C) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play G6.(E)M cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play G4.OM(E)N cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play N12.(S)ON cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play G4.OL(E) cut
-play M10.LO(R) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play L10.OL(E) cut
-play 13E.M(Y) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play M10.LO(R) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play 10A.M(M) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play 13E.M(Y) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play A10.ON cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play N10.NO(S) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play L11.M(E) cut
-play G5.M(E) cut
-play A6.MO(D) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play 5B.MO(C) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play A6.MO(D) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play N12.(S)OM cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play 11N.ON cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play M10.OG(R) cut
-play M10.NO(R) cut
-play L10.ON(E) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play G4.ON(E) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play L10.ON(E) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play M10.NO(R) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play A10.OM cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play 11N.OM cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play B7.(KARM)O cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play M10.MO(R) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play N11.O(S)M cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play F5.O(Ż) cut
-play K11.O(WE) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play 7A.O(K) cut
-play 10B.(M)O(C) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play K11.O(WE) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play 9A.O(R) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play 10B.(M)O(C) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play M12.(R)O cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play 10A.O(M) cut
-play M11.O(R) cut
-play N11.O(S) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 play H7.O(Z) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play M11.O(R) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
+play N11.O(S) cut
+outcome ? loss 1
+outcome D loss 1
+outcome E loss 1
+outcome F loss 1
+outcome R loss 1
+outcome U loss 1
+outcome W loss 1
 best G4.ŚL(E)

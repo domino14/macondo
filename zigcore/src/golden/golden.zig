@@ -261,9 +261,9 @@ test "positions: WordSmog, CSW21" {
     try checkPositions(@embedFile("testdata/wordsmog-csw21.txt"));
 }
 
-/// The options under which the engine's endgame values at a depth are the
-/// Go engine's (its playouts past the depth, no proofs it lacked).
-const go_endgame = "noforcedpass nosureout noprecisepure goplayout";
+/// The options of endgames.txt's values at a depth: no proofs the Go
+/// engine lacked (its playouts are not kept; see the README).
+const go_endgame = "noforcedpass nosureout noprecisepure";
 
 /// Checks endgames.txt: each endgame's value at a depth, and the values of
 /// the three best moves and one move given.

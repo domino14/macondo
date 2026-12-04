@@ -1233,14 +1233,13 @@ pub const Solver = struct {
         pos.max_scoreless_turns = 2;
         pos.last_move = null;
         // Macondo's quick search: a fixed depth, the window (-1, 1) unless
-        // the spread is wanted, its playouts' picks, a pass taking a ply and
-        // no sure bounds.
+        // the spread is wanted, and no sure bounds. A forced pass takes no
+        // ply, and the playouts count what going out earns, as in MAGPIE's
+        // searches (not Go's).
         const opts: endgame.Options = .{
             .first_win = !full,
-            .forced_pass = false,
             .sure_out = false,
             .precise_pure = false,
-            .playout_out_bonus = false,
             .clear_tt = false,
             .pruned_kwg = false,
             .kwg = self.kwg,
@@ -1668,18 +1667,22 @@ const GoldenPlay = struct {
 };
 
 /// Solves a golden file's pre-endgame (see testdata/README.md) and checks
-/// each play's results against the Go engine's. With `sample` (and without
-/// `-Dpeg-full`), only every sample-th of Go's plays is solved: a play's
-/// points and outcomes don't depend on the others solved, but which plays
-/// the tiebreak takes does, so spreads and the best play are then left
-/// out.
-fn checkGolden(text: []const u8, sample_in: ?usize) !void {
-    return checkGoldenOn(text, sample_in, 1);
+/// each play's results against the file's. With `sample` (and without
+/// `-Dpeg-full`), only every sample-th of the file's plays is solved: a
+/// play's points and outcomes don't depend on the others solved, but which
+/// plays the tiebreak takes does, so spreads and the best play are then
+/// left out. With `-Dpeg-write` (and `-Dpeg-full`), rewrites the file from
+/// the engine's results instead, on one thread.
+fn checkGolden(comptime file_name: []const u8, sample_in: ?usize) !void {
+    return checkGoldenOn(file_name, sample_in, 1);
 }
 
 /// checkGolden on `threads` threads.
-fn checkGoldenOn(text: []const u8, sample_in: ?usize, threads: usize) !void {
-    const sample = if (@import("build_options").peg_full) null else sample_in;
+fn checkGoldenOn(comptime file_name: []const u8, sample_in: ?usize, threads: usize) !void {
+    const text = @embedFile("testdata/" ++ file_name);
+    const build_options = @import("build_options");
+    if (build_options.peg_write and (!build_options.peg_full or threads != 1)) return error.SkipZigTest;
+    const sample = if (build_options.peg_full) null else sample_in;
     const gpa = testing.allocator;
     const testdata = @import("../testing/testdata.zig");
     var store = testdata.store();
@@ -1766,6 +1769,7 @@ fn checkGoldenOn(text: []const u8, sample_in: ?usize, threads: usize) !void {
     defer s.deinit();
     var res = try s.solve(testing.io, null);
     defer res.deinit(gpa);
+    if (build_options.peg_write) return writeGolden(file_name, text, &p, &res);
 
     try testing.expectEqual(if (sample != null) only.len else golden.items.len, res.plays.len);
     var buf: [64]u8 = undefined;
@@ -1773,7 +1777,7 @@ fn checkGoldenOn(text: []const u8, sample_in: ?usize, threads: usize) !void {
         const g = for (golden.items) |*g| {
             if (sameMove(&g.move, &r.move)) break g;
         } else {
-            std.debug.print("Zig solved a play Go didn't: {any}\n", .{r.move});
+            std.debug.print("solved a play the file lacks: {any}\n", .{r.move});
             return error.TestUnexpectedResult;
         };
         if (g.cut or r.cut) continue;
@@ -1781,28 +1785,28 @@ fn checkGoldenOn(text: []const u8, sample_in: ?usize, threads: usize) !void {
         try r.move.formatOn(&p.board, p.dist, &w);
         const name = w.buffered();
         if (g.points2 != r.points2) {
-            std.debug.print("{s}: points {d} in Go, {d} in Zig\n", .{ name, @as(f64, @floatFromInt(g.points2)) / 2, @as(f64, @floatFromInt(r.points2)) / 2 });
+            std.debug.print("{s}: points {d} in the file, {d} now\n", .{ name, @as(f64, @floatFromInt(g.points2)) / 2, @as(f64, @floatFromInt(r.points2)) / 2 });
             return error.TestUnexpectedResult;
         }
         if (g.outcomes.items.len != r.outcomes.len) {
-            std.debug.print("{s}: {d} outcomes in Go, {d} in Zig\n", .{ name, g.outcomes.items.len, r.outcomes.len });
+            std.debug.print("{s}: {d} outcomes in the file, {d} now\n", .{ name, g.outcomes.items.len, r.outcomes.len });
             return error.TestUnexpectedResult;
         }
         for (g.outcomes.items) |go| {
             for (r.outcomes) |zo| {
                 if (!zo.draw.eql(&go.draw)) continue;
                 if (zo.outcome != go.outcome or zo.count != go.count) {
-                    std.debug.print("{s}, bag {any}: {s} x{d} in Go, {s} x{d} in Zig\n", .{ name, go.draw.slice(), go.outcome.name(), go.count, zo.outcome.name(), zo.count });
+                    std.debug.print("{s}, bag {any}: {s} x{d} in the file, {s} x{d} now\n", .{ name, go.draw.slice(), go.outcome.name(), go.count, zo.outcome.name(), zo.count });
                     return error.TestUnexpectedResult;
                 }
                 break;
             } else {
-                std.debug.print("{s}: no outcome in Zig for bag {any}\n", .{ name, go.draw.slice() });
+                std.debug.print("{s}: no outcome now for bag {any}\n", .{ name, go.draw.slice() });
                 return error.TestUnexpectedResult;
             }
         }
         if (sample == null and g.spread != r.spread) {
-            std.debug.print("{s}: spread {?d} in Go, {?d} in Zig\n", .{ name, g.spread, r.spread });
+            std.debug.print("{s}: spread {?d} in the file, {?d} now\n", .{ name, g.spread, r.spread });
             return error.TestUnexpectedResult;
         }
     }
@@ -1816,44 +1820,88 @@ fn checkGoldenOn(text: []const u8, sample_in: ?usize, threads: usize) !void {
     }
 }
 
+/// Rewrites testdata/<name> (-Dpeg-write): its comment, the case's lines
+/// (the position, options and any plays, rack or ordering given) as they
+/// are, then each play's results and the best play.
+fn writeGolden(comptime name: []const u8, text: []const u8, p: *const Position, res: *const Result) !void {
+    const io = testing.io;
+    const file = try std.Io.Dir.cwd().createFile(io, "src/preendgame/testdata/" ++ name, .{});
+    defer file.close(io);
+    var buf: [4096]u8 = undefined;
+    var fw = file.writer(io, &buf);
+    const w = &fw.interface;
+    const case = name[0 .. name.len - ".txt".len];
+    try w.print("# {s}: the engine's result, written by `zig build test -Dpeg-full=true -Dpeg-write=true`.\n", .{case});
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        if (line.len == 0 or line[0] == '#') continue;
+        const kw = line[0 .. std.mem.indexOfScalar(u8, line, ' ') orelse line.len];
+        for ([_][]const u8{ "cgp", "options", "only", "opprack", "eventuality" }) |k| {
+            if (std.mem.eql(u8, kw, k)) try w.print("{s}\n", .{line});
+        }
+    }
+    for (res.plays) |*r| {
+        try w.writeAll("play ");
+        try r.move.formatOn(&p.board, p.dist, w);
+        if (r.cut) {
+            try w.writeAll(" cut\n");
+        } else {
+            try w.print(" points {d}{s}", .{ r.points2 / 2, if (r.points2 % 2 == 1) ".5" else "" });
+            if (r.spread) |sp| try w.print(" spread {d}", .{sp});
+            try w.writeAll("\n");
+        }
+        for (r.outcomes) |o| {
+            try w.writeAll("outcome ");
+            for (o.draw.slice()) |ml| try w.writeAll(p.dist.letter(ml, false));
+            try w.print(" {s} {d}\n", .{ o.outcome.name(), o.count });
+        }
+    }
+    if (res.plays.len > 0) {
+        try w.writeAll("best ");
+        try res.plays[0].move.formatOn(&p.board, p.dist, w);
+        try w.writeAll("\n");
+    }
+    try w.flush();
+}
+
 test "golden: two in the bag, one play" {
-    try checkGolden(@embedFile("testdata/two-in-bag-x.txt"), null);
+    try checkGolden("two-in-bag-x.txt", null);
 }
 
 test "golden: two in the bag, past the nested limit" {
-    try checkGolden(@embedFile("testdata/two-in-bag-capped.txt"), null);
+    try checkGolden("two-in-bag-capped.txt", null);
 }
 
 test "golden: a known opponent rack" {
-    try checkGolden(@embedFile("testdata/known-opp-rack.txt"), null);
+    try checkGolden("known-opp-rack.txt", null);
 }
 
 test "golden: the early cutoff" {
-    try checkGolden(@embedFile("testdata/polish-cutoff.txt"), null);
+    try checkGolden("polish-cutoff.txt", null);
 }
 
 test "golden: a pass wins" {
-    try checkGolden(@embedFile("testdata/pass-fra20.txt"), 4);
+    try checkGolden("pass-fra20.txt", 4);
 }
 
 test "golden: one in the bag" {
-    try checkGolden(@embedFile("testdata/straightforward.txt"), 20);
+    try checkGolden("straightforward.txt", 20);
 }
 
 test "golden: one in the bag, iterative deepening to 3 plies" {
-    try checkGolden(@embedFile("testdata/straightforward-id3.txt"), 20);
+    try checkGolden("straightforward-id3.txt", 20);
 }
 
 test "golden: on four threads, the plays shared out" {
-    try checkGoldenOn(@embedFile("testdata/known-opp-rack.txt"), null, 4);
+    try checkGoldenOn("known-opp-rack.txt", null, 4);
 }
 
 test "golden: on four threads, one play's orderings shared out" {
-    try checkGoldenOn(@embedFile("testdata/two-in-bag-x.txt"), null, 4);
+    try checkGoldenOn("two-in-bag-x.txt", null, 4);
 }
 
 test "golden: on four threads, the early cutoff" {
-    try checkGoldenOn(@embedFile("testdata/polish-cutoff.txt"), null, 4);
+    try checkGoldenOn("polish-cutoff.txt", null, 4);
 }
 
 test "an eventuality explained: two in the bag" {
@@ -1949,27 +1997,27 @@ fn needFull() !void {
 test "golden: the manual, Noah's one in the bag after P(O)ND" {
     // A(U)GUSTER wins two orderings, and (TEMP)URA is the only play to win
     // with the A in the bag.
-    try checkGolden(@embedFile("testdata/manual-noah.txt"), null);
+    try checkGolden("manual-noah.txt", null);
 }
 
 test "golden: the manual, P(O)ND drawing III" {
     try needFull();
-    try checkGolden(@embedFile("testdata/manual-pond-iiia.txt"), null);
+    try checkGolden("manual-pond-iiia.txt", null);
 }
 
 test "golden: the manual, FET drawing III" {
     try needFull();
-    try checkGolden(@embedFile("testdata/manual-fet-iiia.txt"), null);
+    try checkGolden("manual-fet-iiia.txt", null);
 }
 
 test "golden: the manual, P(A)NT drawing AII" {
     try needFull();
-    try checkGolden(@embedFile("testdata/manual-pant-aiii.txt"), null);
+    try checkGolden("manual-pant-aiii.txt", null);
 }
 
 test "golden: the manual, P(AH) with GRL in the bag" {
     try needFull();
-    try checkGolden(@embedFile("testdata/manual-pah-grl.txt"), null);
+    try checkGolden("manual-pah-grl.txt", null);
 }
 
 /// Solves `play` of `cgp` for the eventuality `order` at `plies` and

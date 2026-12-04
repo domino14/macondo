@@ -210,7 +210,7 @@ own parameters, by mode:
 | endgame | `stable <n>` | | Stop once the best move has been the same for n depths in a row |
 | endgame | `noid`, `noheur`, `nolists`, `alldepths` | | No iterative deepening; no greedy playout at the horizon; no incremental move lists; every depth |
 | endgame | `noforcedpass`, `nosureout`, `noprecisepure` | | Value searches short of the game's end as Macondo does |
-| endgame | `goorder`, `magpieorder`, `goplayout`, `checklists`, `abdada`, `pvsplit`, ... | | For the cross-checks (`endgameFlag` in `src/siu.zig`) |
+| endgame | `goorder`, `magpieorder`, `checklists`, `abdada`, `pvsplit`, ... | | For the cross-checks (`endgameFlag` in `src/siu.zig`) |
 | peg | `depth <n>`, `top <n>` | 3, all | Plies of each endgame |
 | peg | `maxtilesleft <n>` | 1 | Only plays leaving at most n tiles in the bag (-1: all) |
 | peg | `nested <n>` | 1 | Levels of our later turns with tiles in the bag that are solved (-1: all) |

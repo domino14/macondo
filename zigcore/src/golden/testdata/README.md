@@ -67,9 +67,12 @@ top <plies> <move> <value>,<value>,...
 
 - `endgame`: the value at that depth, the spread the side on turn ends
   with, as `go endgame depth <plies>` finds it under
-  `noforcedpass nosureout noprecisepure goplayout`. Those options value
-  the lines past the depth as the Go solver did and leave out the proofs
-  it lacked, so the values at a depth are its values.
+  `noforcedpass nosureout noprecisepure`. Those options leave out the
+  proofs the Go solver lacked. The lines past the depth are played out
+  greedily with the going-out bonus counted (MAGPIE's pick), where Go's
+  playouts took the highest score alone, so these values are the
+  engine's own, recorded when that pick was removed; the positions and
+  depths are Go's.
 - `top`: the values of the three best moves, in order, and then of the
   given move (the side's lowest-scoring tile play), with `top 3 also
   <move>` under the same options.

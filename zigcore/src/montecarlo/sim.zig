@@ -1370,18 +1370,18 @@ pub const Worker = struct {
         const key: LeafKey = .{ .spread = spread, .hash = lv.zobrist.hash(pos.board.squares[0 .. dim * dim], &pos.racks[0], &pos.racks[1], pos.dist.size, false, pos.scoreless_turns) };
         const final = if (self.leaf_results.get(key)) |v| v else blk: {
             if (self.leaf_workspace == null) self.leaf_workspace = .init(sim.gpa);
-            // Go's quick result-only search: its playouts' picks, no pruned
-            // word graph (a 2-ply search costs less than making one), only
-            // the value, and a pass taking a ply and no sure bounds, as in
-            // Go's search.
+            // A quick result-only search: no pruned word graph (a 2-ply
+            // search costs less than making one), only the value, and no
+            // sure bounds. A forced pass takes no ply, and the playouts
+            // count what going out earns, as in MAGPIE's searches (Go's
+            // spent a ply on the pass and picked by score alone, and
+            // misjudged who wins far more often).
             const solver = endgame.Solver.initIn(sim.gpa, &pos, lv.zobrist, lv.tt, .{
                 .first_win = true,
-                .forced_pass = false,
                 .sure_out = false,
                 .precise_pure = false,
                 .clear_tt = false,
                 .pruned_kwg = false,
-                .playout_out_bonus = false,
                 .node_limit = leaf_node_limit,
                 .complete_line = false,
             }, &self.leaf_workspace.?, 0) catch |err| switch (err) {
