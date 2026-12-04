@@ -2,7 +2,7 @@ everything: all
 
 all: macondo_shell macondo_bot mlproducer macondo_zig
 
-.PHONY: macondo_zig macondo_gui macondo_gui_desktop
+.PHONY: macondo_zig macondo_gui
 
 build-MacondoLambdaFunction:
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bootstrap ./cmd/lambda
@@ -23,15 +23,6 @@ macondo_zig:
 macondo_gui:
 	cd gui/frontend && npm ci && npm run build
 	cd gui && go build -trimpath -tags production -ldflags "-X main.GitVersion=$(shell git describe --tags --always)" -o ../bin/macondo-gui .
-
-# Linux: puts the app, with its name and icon, in the desktop's menus, for
-# the bin/macondo-gui built here.
-XDG_DATA_HOME ?= $(HOME)/.local/share
-macondo_gui_desktop:
-	mkdir -p $(XDG_DATA_HOME)/applications $(XDG_DATA_HOME)/icons/hicolor/scalable/apps
-	sed 's|@EXEC@|$(CURDIR)/bin/macondo-gui|' gui/build/linux/io.github.domino14.macondo.desktop > $(XDG_DATA_HOME)/applications/io.github.domino14.macondo.desktop
-	cp gui/build/appicon.svg $(XDG_DATA_HOME)/icons/hicolor/scalable/apps/io.github.domino14.macondo.svg
-	-update-desktop-database -q $(XDG_DATA_HOME)/applications 2>/dev/null
 
 proto:
 	protoc --go_out=gen --go_opt=paths=source_relative ./api/proto/macondo/macondo.proto

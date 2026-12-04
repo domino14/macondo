@@ -21,11 +21,12 @@ The app finds `macondo-zig` beside it, or where `zig-engine` (or
 `MACONDO_ZIG_ENGINE`) says, and the data where `data-path` says, else in
 the per-user data directory, as the shell does.
 
-On Linux, `make macondo_gui_desktop` adds the app, with its name and icon,
-to the desktop's menus, for the `bin/macondo-gui` of that checkout. The
-desktop matches the app's windows to it by the app's ID
-(`io.github.domino14.macondo`); without it they show a generic icon. The icons
-are in `build/`.
+On Linux the app adds itself, with its name and icon, to the desktop's
+menus when it starts (`desktop_linux.go`): the desktop matches the app's
+windows to an entry named by the app's ID (`io.github.domino14.macondo`),
+and without one they show a generic icon. A package installs the entry
+instead (`build/linux/`), and then the app writes none. The icons are in
+`build/`.
 
 ## Developing
 

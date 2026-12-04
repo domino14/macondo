@@ -26,7 +26,7 @@ var icon []byte
 
 // ApplicationID names the app to the desktop. On Linux its windows carry
 // it, and the desktop finds the app's name and icon by it, in
-// <ApplicationID>.desktop (make macondo_gui_desktop installs one).
+// <ApplicationID>.desktop (see installDesktopEntry).
 const ApplicationID = "io.github.domino14.macondo"
 
 // GitVersion is set at build time.
@@ -38,6 +38,9 @@ func main() {
 		log.Fatal().Err(err).Msg("config")
 	}
 	setDataPath(cfg)
+	if err := installDesktopEntry(); err != nil {
+		log.Warn().Err(err).Msg("could not add the app to the desktop's menus")
+	}
 	engine := &Engine{cfg: cfg}
 	defer engine.close()
 	games := &GameService{cfg: cfg, engine: engine}
