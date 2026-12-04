@@ -200,10 +200,12 @@ opponent's, which the engine can make (`go gen` for the other side).
 ## Milestones
 
 1. **Skeleton:** the Wails app in `gui/`; the board (top-down and 3D,
-   with the change between them) drawing a loaded game; going through it; the move list. The Go game
-   session library, shared with the shell.
+   with the change between them, in the classic and minimal styles)
+   drawing a loaded game; going through it; the move list; the app's
+   icon. Loading games (`gamesource/`) is shared with the shell.
 2. **Entering moves:** typing and dragging, racks, unknown racks,
-   challenges, amendments, variations.
+   challenges, amendments, variations; the Go game session library that
+   edits a game's record, shared with the shell.
 3. **Analysis views:** sim with its details and overlays, read, endgame,
    pre-endgame with the eventuality explorer, the net column; the engine
    session (busy state, stop).
