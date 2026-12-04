@@ -43,7 +43,7 @@ lab's panels are the reference for this app's entry and analysis, and its
 ```
 React frontend (Mantine, react-three-fiber)
    │  Wails bindings: calls in, events out (protobuf bytes)
-Go app layer (gui/): sessions, the engine scheduler, view models
+Go app layer (gui/): game sessions, the engine session, view models
    │
 Go library: game, board, gcgio, cgp, gameanalysis, simstats, inference,
             installer, config, siuengine
