@@ -1,4 +1,4 @@
-// The board's colours: squares by bonus, tiles, and highlights.
+// The board's colors: squares by bonus, tiles, and highlights.
 export const colors = {
   frame: "#1f4e4a",
   square: "#2f6e67",

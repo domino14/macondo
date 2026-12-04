@@ -7,7 +7,7 @@ import droidRegular from "three/examples/fonts/droid/droid_sans_regular.typeface
 // Letters are geometry from Droid Sans (every letter of the alphabets
 // Macondo plays, accents included), bundled: nothing is fetched at run
 // time. One geometry per text, size, depth and weight, shared by every
-// tile, and centred on its origin.
+// tile, and centered on its origin.
 const fonts = {
   bold: new FontLoader().parse(droidBold as any),
   regular: new FontLoader().parse(droidRegular as any),

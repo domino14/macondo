@@ -1,6 +1,6 @@
 # The GUI
 
-Step 19 of `PLAN.md`: a desktop app for analysing and playing, on the same
+Step 19 of `PLAN.md`: a desktop app for analyzing and playing, on the same
 Go library as the shell, its searches over SIU. This is the review it
 starts from: what the three existing front ends do, what the new one keeps
 and adds, what each feature needs from the Go side and the engine, and the
@@ -26,7 +26,7 @@ order of the work.
 | | jade (`~/code/jade`) | liwords (`liwords-ui`) | `macondo render` |
 | --- | --- | --- | --- |
 | Stack | Wails 2, React 19, Mantine 8, three 0.181 with react-three-fiber 9 and drei | React 19, antd 5 (moving to Mantine), three 0.160, react-dnd, recharts, zustand, TanStack Query, wolges-wasm | One HTML template (`shell/render_template.html`, `go:embed`), three 0.160 from a CDN |
-| Board | 3D only, one scene with a top-down orthographic camera for "2D"; table, clock, HDRI | 2D DOM grid with 13 tile and 12 board themes, light/dark, flip; 3D scene (`board3d/scene.ts`, a port of Macondo's template) with tile and board colours, PNG export | 3D scene; heat map overlay; tile and board colours; PNG export |
+| Board | 3D only, one scene with a top-down orthographic camera for "2D"; table, clock, HDRI | 2D DOM grid with 13 tile and 12 board themes, light/dark, flip; 3D scene (`board3d/scene.ts`, a port of Macondo's template) with tile and board colors, PNG export | 3D scene; heat map overlay; tile and board colors; PNG export |
 | Entering moves | An arrow only; liwords' placement and scoring code copied but unused | Arrow and typing, drag and drop, blanks with Shift, live score, exchange and blank dialogs, rack editor | None |
 | Game editor | None | Annotated-game editor: racks settable, an unknown rack drawn from the pool, editing a past move truncates and replaces (amendment), challenges with a words-challenged dialog, passes, exchanges, penalties | None |
 | Analysis | None | Volunteer results (mistake index, per-turn table, top sims, top pre-endgame plays, endgame lines); a lab on wolges-wasm (sim, endgame, pre-endgame, read panels; threat and hook overlays; what-if moves) | Heat map of one play's replies |
@@ -96,7 +96,7 @@ and cameras), used by the GUI and built into `macondo render`'s page
   - freehand drawing.
 - **Animation:** tiles placed, taken back and drawn; a play shown and
   undone while browsing a line.
-- **Themes:** tile and board colours (liwords' palette as a start), light
+- **Themes:** tile and board colors (liwords' palette as a start), light
   and dark, flip.
 - **Fonts and HDRIs bundled**, not fetched from the web (jade and the
   template load them from threejs.org and a CDN).
@@ -148,14 +148,14 @@ Each maps to what the engine and Go already give.
 - **Analysis** (the default): a game loaded or entered, with the views.
 - **Play the computer:** HastyBot, BestBot (`go auto`), the weaker levels,
   the value net's bot. Choose who starts, the lexicon, the challenge rule,
-  optional clocks; show or hide the bot's thinking; analyse the game when
+  optional clocks; show or hide the bot's thinking; analyze the game when
   it ends.
-- **Volunteer:** the app analyses Woogles games, full screen: the game
-  being analysed plays out on the board turn by turn as the analysis
+- **Volunteer:** the app analyzes Woogles games, full screen: the game
+  being analyzed plays out on the board turn by turn as the analysis
   reaches it, its sim table and lines stream beside it, with the jobs done
   and the time each took. Everything else waits; one key stops it (after
   the current job, or at once, handing the job back).
-- **Library:** games analysed (`analysis.db`), batches, a player's mistake
+- **Library:** games analyzed (`analysis.db`), batches, a player's mistake
   index over time; import from Woogles (a URL, a username), cross-tables,
   GCG files, a folder.
 - **Puzzles** (later): Macondo's puzzle generator, or puzzles from the
@@ -188,7 +188,7 @@ shell.
 | Draw odds | New |
 | An engine session with its busy state, stop, and typed events | New, over `siuengine` |
 | Analysis of a game, with progress events | `gameanalysis` (has a progress callback) |
-| Volunteer loop with events (job claimed, turn analysed, done) | `shell/volunteer.go`: move into a library |
+| Volunteer loop with events (job claimed, turn analyzed, done) | `shell/volunteer.go`: move into a library |
 | Install, update, data downloads with progress | `installer`, `lexicon`, `game` (nets, ONNX Runtime) |
 | Settings | `config` |
 

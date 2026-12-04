@@ -5,7 +5,7 @@ import { glyph } from "./glyphs";
 
 // The minimal style: flat squares, short rounded tiles, flat letters.
 
-// Where a square's centre is: the board lies in the xy plane, row 0 at the
+// Where a square's center is: the board lies in the xy plane, row 0 at the
 // top, facing the camera (+z).
 export function at(row: number, col: number, dim: number): [number, number] {
   return [col - (dim - 1) / 2, (dim - 1) / 2 - row];

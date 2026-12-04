@@ -126,7 +126,7 @@ export default function App() {
                 <Select
                   size="xs"
                   w={100}
-                  aria-label="Tile colour"
+                  aria-label="Tile color"
                   value={look.tileColor}
                   onChange={(v) => v && setLook({ tileColor: v })}
                   data={Object.keys(tileColors)}
@@ -135,7 +135,7 @@ export default function App() {
                 <Select
                   size="xs"
                   w={100}
-                  aria-label="Board colour"
+                  aria-label="Board color"
                   value={look.boardColor}
                   onChange={(v) => v && setLook({ boardColor: v })}
                   data={Object.keys(boardColors)}
