@@ -492,22 +492,15 @@ func init() {
 		},
 	})
 	varIDsFunc := func(sc *ShellController) []string {
-		if sc.currentVariation == nil {
-			return nil
-		}
-		node := sc.currentVariation
-		for node != nil && len(node.children) <= 1 {
-			node = node.parent
-		}
-		if node == nil || len(node.children) <= 1 {
+		if sc.lines == nil || len(sc.lines.All()) <= 1 {
 			return nil
 		}
 		var ids []string
-		for _, child := range node.children {
-			if child.variationID == 0 {
+		for _, l := range sc.lines.All() {
+			if l.ID == 0 {
 				ids = append(ids, "main")
 			} else {
-				ids = append(ids, strconv.Itoa(child.variationID))
+				ids = append(ids, strconv.Itoa(l.ID))
 			}
 		}
 		return ids

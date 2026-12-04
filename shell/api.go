@@ -267,8 +267,6 @@ func (sc *ShellController) load(cmd *shellcmd) (*Response, error) {
 		}
 	}
 	sc.curTurnNum = 0
-	// Initialize a fresh variation tree for the newly loaded game
-	sc.initializeVariationTree()
 	return msg(sc.game.ToDisplayText()), nil
 }
 
@@ -285,10 +283,10 @@ func (sc *ShellController) show(cmd *shellcmd) (*Response, error) {
 	output := sc.game.ToDisplayText()
 
 	// Add variation info
-	if sc.currentVariation != nil {
+	if sc.lines != nil {
 		varLabel := "main line"
-		if sc.currentVariation.variationID != 0 {
-			varLabel = fmt.Sprintf("Variation %d", sc.currentVariation.variationID)
+		if id := sc.lines.Current().ID; id != 0 {
+			varLabel = fmt.Sprintf("Variation %d", id)
 		}
 		output += fmt.Sprintf("\n[%s, turn %d]", varLabel, sc.curTurnNum)
 	}
@@ -1468,10 +1466,12 @@ const explainSimPlayCap = 10000
 func (sc *ShellController) speedtest(cmd *shellcmd) (*Response, error) {
 	// Save current game state
 	savedGame := sc.game
+	savedLines := sc.lines
 	savedOptions := sc.options
 	defer func() {
 		// Restore game state
 		sc.game = savedGame
+		sc.lines = savedLines
 		sc.options = savedOptions
 	}()
 
