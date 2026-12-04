@@ -286,19 +286,24 @@ function normalize(m: string): string {
 }
 
 // The user's plays pinned to this position's sims: each matched to the
-// leader (simmed as much as it, on the same luck) or simmed as any other.
-// A sim of the position before they were pinned doesn't have them.
+// leader (simmed as much as it, on the same luck) or simmed as any other;
+// after a sim of the position, how each did: its rank, win % and equity,
+// and its rollouts (as many as the leader's, once topped up). A sim of the
+// position before they were pinned doesn't have them. Clicking one shows
+// it on the board.
 function Pinned() {
   const pins = useApp((s) => s.pinned[posKey(s)]);
   const sim = useApp((s) => s.sim);
   const game = useApp((s) => s.game)!;
   const turn = useApp((s) => s.turn);
-  const { unpin, setMatch } = useApp.getState();
+  const selected = useApp((s) => s.selected);
+  const { unpin, setMatch, select } = useApp.getState();
   if (!pins?.length) return null;
-  const simmed = sim && sim.line === game.line && sim.turn === turn ? new Set(sim.plays.map((p) => p.move.siu)) : null;
-  const missing = simmed && pins.some((p) => !simmed.has(p.move.siu));
+  const shown = sim && sim.line === game.line && sim.turn === turn ? sim : null;
+  const most = shown ? Math.max(0, ...shown.plays.map((p) => p.iters)) : 0;
+  const missing = shown && pins.some((p) => !shown.plays.some((x) => x.move.siu === p.move.siu));
   return (
-    <Stack gap={2} px={4} py={4} style={{ borderRadius: 6, background: "var(--mantine-color-dark-6)" }}>
+    <Stack gap={2} px={6} py={4} style={{ borderRadius: 6, background: "var(--mantine-color-dark-6)" }}>
       <Group justify="space-between">
         <Text size="xs" fw={700} c="dimmed">
           Your plays
@@ -309,21 +314,41 @@ function Pinned() {
           </Text>
         )}
       </Group>
-      {pins.map((p) => (
-        <Group key={p.move.siu} gap="xs" wrap="nowrap">
-          <IconPinFilled size={12} color="var(--mantine-color-dimmed)" />
-          <Text size="sm" ff="monospace" style={{ flex: 1, whiteSpace: "nowrap" }}>
-            {p.move.move.trim()}{" "}
-            <Text span size="xs" c="dimmed">
-              {p.move.score}
-            </Text>
-          </Text>
-          <Tooltip label="Sim it as much as the leading play, on the same luck, to compare them fairly">
-            <Checkbox size="xs" label="Match the leader" checked={p.match} onChange={(e) => setMatch(p.move.siu, e.currentTarget.checked)} />
-          </Tooltip>
-          <CloseButton size="sm" aria-label="Unpin" onClick={() => unpin(p.move.siu)} />
-        </Group>
-      ))}
+      {pins.map((p) => {
+        const rank = shown ? shown.plays.findIndex((x) => x.move.siu === p.move.siu) : -1;
+        const r = rank >= 0 ? shown!.plays[rank] : null;
+        const on = selected?.siu === p.move.siu;
+        return (
+          <div key={p.move.siu}>
+            <Group gap="xs" wrap="nowrap">
+              <IconPinFilled size={12} color="var(--mantine-color-dimmed)" />
+              <Text
+                size="sm"
+                ff="monospace"
+                fw={on ? 700 : undefined}
+                style={{ flex: 1, whiteSpace: "nowrap", cursor: "pointer" }}
+                onClick={() => select(on ? null : p.move)}
+              >
+                {p.move.move.trim()}{" "}
+                <Text span size="xs" c="dimmed">
+                  {p.move.score}
+                </Text>
+              </Text>
+              <Tooltip label="Sim it as much as the leading play, on the same luck, to compare them fairly">
+                <Checkbox size="xs" label="Match the leader" checked={p.match} onChange={(e) => setMatch(p.move.siu, e.currentTarget.checked)} />
+              </Tooltip>
+              <CloseButton size="sm" aria-label="Unpin" onClick={() => unpin(p.move.siu)} />
+            </Group>
+            {r && shown && (
+              <Text size="xs" c="dimmed" pl={20}>
+                #{rank + 1} of {shown.plays.length} · {r.win.toFixed(1)}% ±{(z99 * r.winSE).toFixed(1)} · equity {r.equity.toFixed(1)} ·{" "}
+                {r.iters.toLocaleString()} rollouts
+                {r.matched && !shown.running && (r.iters >= most ? " (= the leader)" : " (not topped up: the sim was stopped)")}
+              </Text>
+            )}
+          </div>
+        );
+      })}
     </Stack>
   );
 }

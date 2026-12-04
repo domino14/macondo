@@ -4,7 +4,7 @@ import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { SimPlay, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { FollowupFamily, PlayStats } from "../../bindings/github.com/domino14/macondo/simstats/models";
 import { tilesOf } from "../editor/notation";
-import { useApp } from "../store";
+import { type Pin, posKey, useApp } from "../store";
 
 // A sim's details, beside the board: a play's rollouts by ply, every
 // play's at a ply, what follows the play (the opponent's replies, the
@@ -24,6 +24,7 @@ export function SimDetails() {
   const shown = sim && game && sim.line === game.line && sim.turn === turn ? sim : null;
   const play = shown?.plays.find((p) => p.move.siu === details?.play) ?? shown?.plays[0];
   const opened = !!details && !!shown;
+  const pinned = useApp((s) => s.pinned[posKey(s)]) ?? [];
 
   return (
     <Drawer
@@ -45,7 +46,7 @@ export function SimDetails() {
         <Stack gap="sm" style={{ flex: 1, minHeight: 0 }}>
           <Select
             aria-label="Play"
-            data={shown.plays.map((p) => ({ value: p.move.siu, label: `${p.move.move.trim()} · ${p.win.toFixed(1)}% · ${p.equity.toFixed(1)}` }))}
+            data={playOptions(shown, pinned)}
             value={play.move.siu}
             onChange={(v) => v && openDetails(v)}
             allowDeselect={false}
@@ -100,6 +101,20 @@ export function SimDetails() {
       )}
     </Drawer>
   );
+}
+
+// The plays to pick from: the user's pinned ones first, then the sim's,
+// by win %.
+function playOptions(sim: SimUpdate, pinned: Pin[]) {
+  const label = (p: SimPlay) => `${p.move.move.trim()} · ${p.win.toFixed(1)}% · ${p.equity.toFixed(1)}`;
+  const mine = new Set(pinned.map((p) => p.move.siu));
+  const yours = sim.plays.filter((p) => mine.has(p.move.siu));
+  const rest = sim.plays.filter((p) => !mine.has(p.move.siu));
+  if (!yours.length) return rest.map((p) => ({ value: p.move.siu, label: label(p) }));
+  return [
+    { group: "Your plays", items: yours.map((p) => ({ value: p.move.siu, label: label(p) })) },
+    { group: "The sim's plays", items: rest.map((p) => ({ value: p.move.siu, label: label(p) })) },
+  ];
 }
 
 // Whose move a ply after the play is: the opponent's first.
