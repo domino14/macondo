@@ -219,7 +219,16 @@ func (s *Session) Pass(turn int, rack string) error {
 		if rack != "" || s.RecordedRack(turn, p) != "" {
 			kept = g.RackLettersFor(p)
 		}
-		return kept, g.PlayMove(move.NewPassMove(g.RackFor(p).TilesOn(), g.Alphabet()), true, 0)
+		if err := g.PlayMove(move.NewPassMove(g.RackFor(p).TilesOn(), g.Alphabet()), true, 0); err != nil {
+			return "", err
+		}
+		if kept == "" {
+			// The rack the game dealt in place of the unknown one isn't
+			// the record's.
+			evts := g.History().Events
+			evts[len(evts)-1].Rack = ""
+		}
+		return kept, nil
 	})
 }
 

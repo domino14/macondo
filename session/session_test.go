@@ -94,6 +94,11 @@ func TestExchangeAndPass(t *testing.T) {
 	is.Equal(s.History().Events[1].Type, pb.GameEvent_PASS)
 	is.Equal(s.History().LastKnownRacks[1], "ADEEGIL")
 
+	// A pass by a player whose rack isn't known records none.
+	is.NoErr(s.Pass(2, ""))
+	is.Equal(s.History().Events[2].Rack, "")
+	is.Equal(s.History().LastKnownRacks[0], "")
+
 	// An unknown rack can't exchange tiles it doesn't hold.
 	is.True(s.Exchange(2, "ABC", "XYZ") != nil)
 }
