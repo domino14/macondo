@@ -11,7 +11,6 @@ import {
   Select,
   SegmentedControl,
   Stack,
-  Tabs,
   Text,
   TextInput,
   Title,
@@ -232,18 +231,20 @@ export default function App() {
             <>
               <Players />
               <Turn />
-              <Tabs defaultValue="scorecard" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-                <Tabs.List>
-                  <Tabs.Tab value="scorecard">Scorecard</Tabs.Tab>
-                  <Tabs.Tab value="moves">Moves</Tabs.Tab>
-                </Tabs.List>
-                <Tabs.Panel value="scorecard" style={{ flex: 1, minHeight: 0 }}>
+              {/* The scorecard over the moves, both in view: the scorecard
+                  takes about 40% of the room, the moves the rest. */}
+              <Stack gap={2} style={{ flex: "4 1 0", minHeight: 120 }}>
+                <Section>Scorecard</Section>
+                <div style={{ flex: 1, minHeight: 0 }}>
                   <Scorecard />
-                </Tabs.Panel>
-                <Tabs.Panel value="moves" style={{ flex: 1, minHeight: 0 }}>
+                </div>
+              </Stack>
+              <Stack gap={2} style={{ flex: "6 1 0", minHeight: 120 }}>
+                <Section>Moves</Section>
+                <div style={{ flex: 1, minHeight: 0 }}>
                   <Moves />
-                </Tabs.Panel>
-              </Tabs>
+                </div>
+              </Stack>
               <Unseen />
             </>
           )}
@@ -414,5 +415,14 @@ function RackBox() {
         </Group>
       </form>
     </Paper>
+  );
+}
+
+// A side panel section's title.
+function Section({ children }: { children: string }) {
+  return (
+    <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: 0.5 }}>
+      {children}
+    </Text>
   );
 }

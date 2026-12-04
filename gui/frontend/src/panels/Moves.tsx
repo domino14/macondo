@@ -17,7 +17,7 @@ export function Moves() {
   const pos = game.positions[turn];
   if (movesTurn !== turn) {
     return (
-      <Stack align="center" mt="xl" gap="xs">
+      <Stack align="center" mt="sm" gap="xs">
         <Button onClick={gen} loading={busy !== null} disabled={!pos.rack || !pos.playing}>
           Generate moves
         </Button>
