@@ -67,9 +67,12 @@ export default function App() {
       const s = useApp.getState();
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (!s.arrow) {
+        // A move picked in the list: Enter plays it, Esc puts it back.
         // Space with no arrow out edits the rack, as on liwords.
-        if (e.key !== " " || s.editingRack) return;
-        s.editRack(true);
+        if (s.selected !== null && e.key === "Enter") s.commitMove(s.selected);
+        else if (s.selected !== null && e.key === "Escape") s.select(null);
+        else if (e.key === " " && !s.editingRack) s.editRack(true);
+        else return;
         e.preventDefault();
         e.stopPropagation();
         return;
@@ -265,7 +268,8 @@ function BoardPane() {
   const clickSquare = useApp((s) => s.clickSquare);
   const busy = useApp((s) => s.busy);
   const editingRack = useApp((s) => s.editingRack);
-  const { commitPlay, cancelPlay, editRack } = useApp.getState();
+  const { commitPlay, cancelPlay, editRack, commitMove, select } = useApp.getState();
+  const picked = !arrow && selected !== null ? moves[selected] : null;
   const pos = game.positions[turn];
   const scores = useMemo(() => new Map(game.alphabet.map((a) => [a.letter, a.score])), [game]);
   // The play being placed, and its score.
@@ -316,6 +320,22 @@ function BoardPane() {
         onRack={pos.playing ? () => editRack(true) : undefined}
       />
       {editingRack && <RackBox />}
+      {picked && (
+        <Paper withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
+          <Group gap="sm" wrap="nowrap">
+            <Text size="sm" style={{ whiteSpace: "nowrap" }}>
+              <b style={{ fontFamily: "monospace" }}>{picked.move.trim()}</b> · {picked.score} · equity {picked.equity.toFixed(1)}
+            </Text>
+            {/* Enter and Esc do the same. */}
+            <Button size="xs" onClick={() => commitMove(selected!)} disabled={!!busy} title="Enter">
+              Submit
+            </Button>
+            <Button size="xs" variant="default" onClick={() => select(null)} title="Esc">
+              Cancel
+            </Button>
+          </Group>
+        </Paper>
+      )}
       {arrow && (
         <Paper withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
           <Group gap="sm" wrap="nowrap">

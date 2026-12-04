@@ -61,6 +61,8 @@ type State = {
   space: () => void;
   cancelPlay: () => void;
   commitPlay: () => Promise<void>;
+  // commitMove plays a move from the engine's list.
+  commitMove: (i: number) => Promise<void>;
   pass: () => Promise<void>;
   exchange: (tiles: string) => Promise<void>;
   challenge: () => Promise<void>;
@@ -221,6 +223,19 @@ export const useApp = create<State>((set, get) => ({
       return;
     }
     await edit(set, get, () => GameService.Play(turn, "", p.coords, p.word), turn + 1);
+  },
+
+  commitMove: async (i) => {
+    const { turn, moves } = get();
+    const m = moves[i];
+    if (!m) return;
+    const f =
+      m.kind === "play"
+        ? () => GameService.Play(turn, "", m.coords, m.word)
+        : m.kind === "exchange"
+          ? () => GameService.Exchange(turn, "", m.exchanged)
+          : () => GameService.Pass(turn, "");
+    await edit(set, get, f, turn + 1);
   },
 
   pass: () => edit(set, get, () => GameService.Pass(get().turn, ""), get().turn + 1),

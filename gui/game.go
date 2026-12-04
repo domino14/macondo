@@ -116,6 +116,13 @@ type GenMove struct {
 	Bingo  bool    `json:"bingo"`
 	// Tiles are the tiles it places, to show on the board.
 	Tiles []Tile `json:"tiles"`
+	// Kind is play, exchange or pass; a play's Coords and Word are as Play
+	// takes them ("." for a tile on the board), an exchange's Exchanged its
+	// tiles.
+	Kind      string `json:"kind"`
+	Coords    string `json:"coords"`
+	Word      string `json:"word"`
+	Exchanged string `json:"exchanged"`
 }
 
 // GameService loads games, edits them, and lists their moves.
@@ -422,7 +429,14 @@ func (s *GameService) Moves(turns, n int) ([]GenMove, error) {
 func genMove(m *move.Move, b *board.GameBoard, ld *tilemapping.LetterDistribution) GenMove {
 	tm := ld.TileMapping()
 	gm := GenMove{Move: m.ShortDescription(), Score: m.Score(), Equity: m.Equity(), Leave: m.Leave().UserVisible(tm), Bingo: m.BingoPlayed()}
-	if m.Action() != move.MoveTypePlay {
+	switch m.Action() {
+	case move.MoveTypeExchange:
+		gm.Kind, gm.Exchanged = "exchange", m.TilesStringExchange()
+		return gm
+	case move.MoveTypePlay:
+		gm.Kind, gm.Coords, gm.Word = "play", m.BoardCoords(), m.TilesString()
+	default:
+		gm.Kind = "pass"
 		return gm
 	}
 	row, col, vertical := m.CoordsAndVertical()

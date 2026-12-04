@@ -2,7 +2,8 @@ import { Button, Group, ScrollArea, Stack, Table, Text } from "@mantine/core";
 import { useApp } from "../store";
 
 // The engine's moves for the position shown, best first by static equity.
-// Clicking one shows it on the board.
+// Clicking one shows it on the board, to submit there (or with Enter);
+// double-clicking one plays it.
 export function Moves() {
   const game = useApp((s) => s.game)!;
   const turn = useApp((s) => s.turn);
@@ -10,6 +11,7 @@ export function Moves() {
   const movesTurn = useApp((s) => s.movesTurn);
   const selected = useApp((s) => s.selected);
   const select = useApp((s) => s.select);
+  const commitMove = useApp((s) => s.commitMove);
   const gen = useApp((s) => s.genMoves);
   const busy = useApp((s) => s.busy);
   const pos = game.positions[turn];
@@ -41,6 +43,7 @@ export function Moves() {
             <Table.Tr
               key={i}
               onClick={() => select(selected === i ? null : i)}
+              onDoubleClick={() => commitMove(i)}
               bg={selected === i ? "var(--mantine-color-teal-light)" : undefined}
               style={{ cursor: "pointer" }}
             >

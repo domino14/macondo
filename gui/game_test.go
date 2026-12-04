@@ -43,6 +43,26 @@ func TestLoadAndMoves(t *testing.T) {
 	is.Equal(len(moves), 10)
 	is.True(moves[0].Equity >= moves[9].Equity)
 	is.True(len(moves[0].Tiles) > 0 || moves[0].Move != "")
+
+	// Each listed move plays as listed, from what it gives Play or
+	// Exchange.
+	moves, err = s.Moves(1, 40)
+	is.NoErr(err)
+	for _, m := range moves {
+		var v *GameView
+		switch m.Kind {
+		case "play":
+			v, err = s.Play(1, "", m.Coords, m.Word)
+		case "exchange":
+			v, err = s.Exchange(1, "", m.Exchanged)
+		default:
+			v, err = s.Pass(1, "")
+		}
+		is.NoErr(err)
+		is.Equal(v.Turns[1].Score, m.Score)
+		_, err = s.SwitchLine(0)
+		is.NoErr(err)
+	}
 }
 
 // An edit at an earlier turn cuts the game there; a rack the record

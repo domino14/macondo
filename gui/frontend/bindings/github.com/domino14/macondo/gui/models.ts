@@ -164,6 +164,16 @@ export class GenMove {
      */
     "tiles": Tile[];
 
+    /**
+     * Kind is play, exchange or pass; a play's Coords and Word are as Play
+     * takes them ("." for a tile on the board), an exchange's Exchanged its
+     * tiles.
+     */
+    "kind": string;
+    "coords": string;
+    "word": string;
+    "exchanged": string;
+
     /** Creates a new GenMove instance. */
     constructor($$source: Partial<GenMove> = {}) {
         if (!("move" in $$source)) {
@@ -183,6 +193,18 @@ export class GenMove {
         }
         if (!("tiles" in $$source)) {
             this["tiles"] = [];
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("coords" in $$source)) {
+            this["coords"] = "";
+        }
+        if (!("word" in $$source)) {
+            this["word"] = "";
+        }
+        if (!("exchanged" in $$source)) {
+            this["exchanged"] = "";
         }
 
         Object.assign(this, $$source);
