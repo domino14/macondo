@@ -5,6 +5,7 @@ import { Events } from "@wailsio/runtime";
 import {
   ActionIcon,
   Alert,
+  Badge,
   AppShell,
   Button,
   Center,
@@ -150,6 +151,13 @@ export default function App() {
             </Tooltip>
           </Group>
           <Group gap="xs" wrap="nowrap">
+            {game && (
+              <Tooltip label={`The lexicon the game is played with; ${challengeName(game.challenge)}`}>
+                <Badge size="lg" variant="light" radius="sm" style={{ fontFamily: "monospace", letterSpacing: 0.5 }}>
+                  {game.lexicon}
+                </Badge>
+              </Tooltip>
+            )}
             {game && (
               <Group gap={2}>
                 <ActionIcon variant="subtle" onClick={() => setTurn(0)}>
@@ -464,4 +472,24 @@ function Section({ children }: { children: string }) {
       {children}
     </Text>
   );
+}
+
+// A challenge rule, as the header's lexicon says it.
+function challengeName(rule: string): string {
+  switch (rule) {
+    case "void":
+      return "phonies can't be played (void)";
+    case "single":
+      return "single challenge";
+    case "double":
+      return "double challenge";
+    case "triple":
+      return "triple challenge";
+    case "5pt":
+      return "5-point challenge";
+    case "10pt":
+      return "10-point challenge";
+    default:
+      return `${rule} challenge`;
+  }
 }
