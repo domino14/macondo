@@ -19,6 +19,8 @@ import (
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gameanalysis"
+	"github.com/domino14/macondo/gamesource"
+	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/turnplayer"
 )
@@ -60,7 +62,7 @@ func parseGameSource(source string) (*GameSource, error) {
 		// A path, either a single game or a folder of them. Stat follows
 		// symlinks, so a link to a folder is a folder here. A path that can't
 		// be stat'ed is left as a file so the loader reports what went wrong.
-		path := expandHomePath(source)
+		path := gamesource.ExpandHome(source)
 		if info, err := os.Stat(path); err == nil && info.IsDir() {
 			return &GameSource{
 				Type:       "dir",
@@ -138,10 +140,10 @@ type WooglesCollectionGame struct {
 
 // WooglesCollection represents a collection from the Woogles API
 type WooglesCollection struct {
-	UUID        string                   `json:"uuid"`
-	Title       string                   `json:"title"`
-	Description string                   `json:"description"`
-	Games       []WooglesCollectionGame  `json:"games"`
+	UUID        string                  `json:"uuid"`
+	Title       string                  `json:"title"`
+	Description string                  `json:"description"`
+	Games       []WooglesCollectionGame `json:"games"`
 }
 
 // WooglesCollectionResponse represents the API response
@@ -223,13 +225,13 @@ func reusableAnalysis(stored *gameanalysis.StoredAnalysis, cfg *gameanalysis.Ana
 func (sc *ShellController) loadGameHistoryFromSource(source *GameSource) (*pb.GameHistory, error) {
 	switch source.Type {
 	case "woogles":
-		return sc.loadGameHistoryFromWoogles(source.Identifier)
+		return gamesource.Woogles(sc.config, source.Identifier)
 	case "xt":
-		return sc.loadGameHistoryFromCrossTables(source.Identifier)
+		return gamesource.CrossTables(sc.config, source.Identifier)
 	case "web":
-		return sc.loadGameHistoryFromWeb(source.Identifier)
+		return gamesource.Web(sc.config, source.Identifier)
 	case "file":
-		return sc.loadGameHistoryFromFile(source.Identifier)
+		return gcgio.ParseGCG(sc.config, gamesource.ExpandHome(source.Identifier))
 	case "collection":
 		return nil, fmt.Errorf("collection sources should be expanded before loading")
 	default:

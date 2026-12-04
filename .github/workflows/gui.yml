@@ -1,0 +1,64 @@
+name: GUI
+
+# The desktop app (gui/) is its own Go module with a frontend to build, so
+# the main workflow doesn't compile it. It uses Macondo's packages, so any
+# Go change can break it too.
+on:
+  push:
+    branches:
+      - "*"
+    paths:
+      - "gui/**"
+      - "**.go"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/gui.yml"
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install GTK 4 and WebKitGTK 6.0
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: gui/go.mod
+          cache-dependency-path: gui/go.sum
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gui/frontend/package-lock.json
+
+      # Typechecks (tsc) and bundles into frontend/dist, which the app embeds.
+      - name: Build the frontend
+        working-directory: gui/frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Format
+        working-directory: gui
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+
+      - name: Vet
+        working-directory: gui
+        run: go vet ./...
+
+      - name: Build
+        working-directory: gui
+        run: go build -trimpath -tags production -o macondo-gui .
+
+      # The tests that drive the engine skip without one.
+      - name: Test
+        working-directory: gui
+        run: go test ./...

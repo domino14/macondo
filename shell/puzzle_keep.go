@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/domino14/macondo/gamesource"
 )
 
 // Keeping a puzzle appends its record, verbatim, to a second file. That file is
@@ -61,15 +63,15 @@ func pgSamePath(a, b string) bool {
 	if a == "" || b == "" {
 		return false
 	}
-	absA, errA := filepath.Abs(expandHomePath(a))
-	absB, errB := filepath.Abs(expandHomePath(b))
+	absA, errA := filepath.Abs(gamesource.ExpandHome(a))
+	absB, errB := filepath.Abs(gamesource.ExpandHome(b))
 	return errA == nil && errB == nil && absA == absB
 }
 
 // puzzleSetKeepFile points keeping at a file and loads what is already in it, so
 // that reopening an old collection does not duplicate its puzzles.
 func (sc *ShellController) puzzleSetKeepFile(path string) error {
-	full := expandHomePath(path)
+	full := gamesource.ExpandHome(path)
 	kept := map[string]bool{}
 	f, err := os.Open(full)
 	if err == nil {
@@ -128,7 +130,7 @@ func (sc *ShellController) puzzleKeep(dest string) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(expandHomePath(sc.puzzleKeepFile),
+	f, err := os.OpenFile(gamesource.ExpandHome(sc.puzzleKeepFile),
 		os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err != nil {
 		return nil, err
@@ -163,7 +165,7 @@ func (sc *ShellController) puzzleUnkeep() (*Response, error) {
 		return nil, fmt.Errorf("puzzle %d is not in %s", sc.puzzleIdx+1, sc.puzzleKeepFile)
 	}
 
-	removed, err := pgRemoveFromPuzzleFile(expandHomePath(target), key)
+	removed, err := pgRemoveFromPuzzleFile(gamesource.ExpandHome(target), key)
 	if err != nil {
 		return nil, err
 	}

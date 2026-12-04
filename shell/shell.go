@@ -2,14 +2,10 @@ package shell
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
-	"os/user"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -34,6 +30,7 @@ import (
 	"github.com/domino14/macondo/explainer"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gameanalysis"
+	"github.com/domino14/macondo/gamesource"
 	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
@@ -294,6 +291,7 @@ func (sc *ShellController) showError(err error) {
 func NewShellController(cfg *config.Config, execPath, gitVersion string) *ShellController {
 	opts := NewShellOptions()
 	opts.SetDefaults(cfg)
+	gamesource.UserAgent = "Macondo / " + gitVersion
 
 	// Load aliases from config
 	aliases := make(map[string]string)
@@ -874,7 +872,7 @@ func (sc *ShellController) loadGCG(args []string) error {
 		if len(args) < 2 {
 			return errors.New("need to provide a cross-tables game id")
 		}
-		history, err = sc.loadGameHistoryFromCrossTables(args[1])
+		history, err = gamesource.CrossTables(sc.config, args[1])
 		if err != nil {
 			return err
 		}
@@ -883,7 +881,7 @@ func (sc *ShellController) loadGCG(args []string) error {
 		if len(args) < 2 {
 			return errors.New("need to provide a woogles game id")
 		}
-		history, err = sc.loadGameHistoryFromWoogles(args[1])
+		history, err = gamesource.Woogles(sc.config, args[1])
 		if err != nil {
 			return err
 		}
@@ -892,13 +890,13 @@ func (sc *ShellController) loadGCG(args []string) error {
 		if len(args) < 2 {
 			return errors.New("need to provide a web URL")
 		}
-		history, err = sc.loadGameHistoryFromWeb(args[1])
+		history, err = gamesource.Web(sc.config, args[1])
 		if err != nil {
 			return err
 		}
 		sc.gameSource = args[1]
 	} else {
-		history, err = sc.loadGameHistoryFromFile(args[0])
+		history, err = gcgio.ParseGCG(sc.config, gamesource.ExpandHome(args[0]))
 		if err != nil {
 			return err
 		}
@@ -930,101 +928,6 @@ func (sc *ShellController) loadGCG(args []string) error {
 	sc.game.SetChallengeRule(pb.ChallengeRule_DOUBLE)
 
 	return sc.initGameDataStructures()
-}
-
-// loadGameHistoryFromWoogles loads a game from Woogles by game ID
-func (sc *ShellController) loadGameHistoryFromWoogles(gameID string) (*pb.GameHistory, error) {
-	path := "https://woogles.io/api/game_service.GameMetadataService/GetGCG"
-	reader := strings.NewReader(`{"gameId": "` + gameID + `"}`)
-
-	resp, err := http.Post(path, "application/json", reader)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-
-	type gcgstruct struct {
-		Gcg string `json:"gcg"`
-	}
-	var gcgObj gcgstruct
-
-	err = json.Unmarshal(body, &gcgObj)
-	if err != nil {
-		return nil, err
-	}
-
-	return gcgio.ParseGCGFromReader(sc.config, strings.NewReader(gcgObj.Gcg))
-}
-
-// loadGameHistoryFromCrossTables loads a game from Cross-tables by game ID
-func (sc *ShellController) loadGameHistoryFromCrossTables(gameIDStr string) (*pb.GameHistory, error) {
-	id, err := strconv.Atoi(gameIDStr)
-	if err != nil {
-		return nil, errors.New("badly formatted game ID")
-	}
-
-	prefix := strconv.Itoa(id / 100)
-	xtpath := "https://www.cross-tables.com/annotated/selfgcg/" + prefix +
-		"/anno" + gameIDStr + ".gcg"
-
-	log.Info().Str("xtpath", xtpath).Msg("fetching")
-	req, err := http.NewRequest("GET", xtpath, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Set("User-Agent", fmt.Sprintf("Macondo / v%v", sc.macondoVersion))
-	client := &http.Client{}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode >= 400 {
-		return nil, errors.New("bad status code: " + resp.Status)
-	}
-	defer resp.Body.Close()
-
-	return gcgio.ParseGCGFromReader(sc.config, resp.Body)
-}
-
-// loadGameHistoryFromWeb loads a game from a web URL
-func (sc *ShellController) loadGameHistoryFromWeb(url string) (*pb.GameHistory, error) {
-	resp, err := http.Get(url)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	return gcgio.ParseGCGFromReader(sc.config, resp.Body)
-}
-
-// expandHomePath expands a leading "~" or "~/" to the user's home directory.
-// The shell has no OS shell in front of it, so a tilde arrives verbatim and
-// every path the user types has to go through here. A path that cannot be
-// expanded comes back unchanged, so callers report what the user actually
-// typed.
-func expandHomePath(path string) string {
-	if path != "~" && !strings.HasPrefix(path, "~/") {
-		return path
-	}
-	usr, err := user.Current()
-	if err != nil || usr.HomeDir == "" {
-		return path
-	}
-	if path == "~" {
-		return usr.HomeDir
-	}
-	return filepath.Join(usr.HomeDir, path[2:])
-}
-
-// loadGameHistoryFromFile loads a game from a local GCG file
-func (sc *ShellController) loadGameHistoryFromFile(path string) (*pb.GameHistory, error) {
-	return gcgio.ParseGCG(sc.config, expandHomePath(path))
 }
 
 // lexiconFromCGP extracts the lexicon name from the ops field of a CGP string

@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/domino14/macondo/gamesource"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
@@ -95,7 +96,7 @@ func (sc *ShellController) puzzle(cmd *shellcmd) (*Response, error) {
 
 // puzzleOpen reads a JSON Lines puzzle file and shows the first puzzle.
 func (sc *ShellController) puzzleOpen(path string) (*Response, error) {
-	f, err := os.Open(expandHomePath(path))
+	f, err := os.Open(gamesource.ExpandHome(path))
 	if err != nil {
 		return nil, err
 	}

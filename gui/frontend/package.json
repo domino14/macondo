@@ -1,0 +1,31 @@
+{
+  "name": "macondo-gui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@mantine/core": "8.3.8",
+    "@mantine/hooks": "8.3.8",
+    "@react-three/drei": "10.7.7",
+    "@react-three/fiber": "9.4.0",
+    "@tabler/icons-react": "3.35.0",
+    "@wailsio/runtime": "3.1.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "three": "0.181.2",
+    "zustand": "5.0.8"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.6",
+    "@types/react-dom": "19.2.3",
+    "@types/three": "0.181.0",
+    "@vitejs/plugin-react": "5.1.1",
+    "typescript": "5.9.3",
+    "vite": "7.2.2"
+  }
+}

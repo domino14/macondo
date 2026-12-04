@@ -14,6 +14,8 @@ import (
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
+	"github.com/domino14/macondo/gamesource"
+	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/puzzles"
 )
@@ -230,12 +232,12 @@ func (sc *ShellController) puzzlegen(cmd *shellcmd) (*Response, error) {
 			switch source {
 			case "woogles":
 				sc.showMessage(fmt.Sprintf("Fetching %s...", arg))
-				gh, err = sc.loadGameHistoryFromWoogles(arg)
+				gh, err = gamesource.Woogles(sc.config, arg)
 			case "gcg":
-				gh, err = sc.loadGameHistoryFromFile(arg)
+				gh, err = gcgio.ParseGCG(sc.config, gamesource.ExpandHome(arg))
 			case "xt":
 				sc.showMessage(fmt.Sprintf("Fetching cross-tables game %s...", arg))
-				gh, err = sc.loadGameHistoryFromCrossTables(arg)
+				gh, err = gamesource.CrossTables(sc.config, arg)
 			}
 			if err != nil {
 				sc.showMessage(fmt.Sprintf("  [%s] error: %v", arg, err))

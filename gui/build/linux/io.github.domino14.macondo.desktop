@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Macondo
+Comment=Crossword game analysis
+Exec=@EXEC@ %f
+Icon=io.github.domino14.macondo
+Terminal=false
+Categories=Game;BoardGame;
+StartupWMClass=io.github.domino14.macondo
