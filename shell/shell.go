@@ -257,9 +257,12 @@ func filterInput(r rune) (rune, bool) {
 	return r, true
 }
 
+// writeln writes msg and its newline in one write. Readline's Stdout
+// redraws its prompt after every write while it waits for input, wiping
+// the row the cursor is on first: a newline written on its own would wipe
+// the message's last row, prompt and all.
 func writeln(msg string, w io.Writer) {
-	io.WriteString(w, msg)
-	io.WriteString(w, "\n")
+	io.WriteString(w, msg+"\n")
 }
 
 func formatMessage(msg string) string {

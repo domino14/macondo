@@ -75,3 +75,21 @@ func TestCommandLine(t *testing.T) {
 	is.Equal(cmd.options["set"], []string{"player1.engine=auto sim 1 depth 3", `description="it's"`})
 	is.Equal(CommandLine([]string{"gen", "15"}), "gen 15")
 }
+
+// writesCounter counts the writes made to it.
+type writesCounter struct{ writes []string }
+
+func (w *writesCounter) Write(b []byte) (int, error) {
+	w.writes = append(w.writes, string(b))
+	return len(b), nil
+}
+
+// TestWritelnOneWrite: readline wipes the cursor's row before each write
+// to its Stdout, so a message and its newline must go in one write, or the
+// message's last row is wiped.
+func TestWritelnOneWrite(t *testing.T) {
+	is := is.New(t)
+	w := &writesCounter{}
+	writeln("Error processing job: the engine refused", w)
+	is.Equal(w.writes, []string{"Error processing job: the engine refused\n"})
+}
