@@ -51,25 +51,33 @@ pub const Context = struct {
         if (self.tiles_in_bag > 0) {
             var buf: [tiles.max_alphabet_size]MachineLetter = undefined;
             leave_adjustment = self.leaveValue(buf[0..leave.tiles(&buf)]);
-            const bag_plus_seven = self.tiles_in_bag - @as(i32, m.tiles_played) + 7;
-            if (bag_plus_seven < self.peg.len) other_adjustments += self.peg[@intCast(bag_plus_seven)];
+            if (m.kind == .play) other_adjustments += self.pegAdjustment(m.tiles_played);
         } else {
             other_adjustments += endgameAdjustment(leave.scoreOn(self.ld), leave.num_tiles, self.opp_rack_score);
         }
         return @as(f64, @floatFromInt(m.score)) + leave_adjustment + other_adjustments;
     }
 
+    /// The pre-endgame adjustment of a tile placement of `tiles_played`
+    /// tiles, by the tiles it leaves in the bag (or, emptying it, on the
+    /// rack). Only placements get one: an exchange or a pass leaves the
+    /// bag as it is (as in MAGPIE; Go adjusted exchanges as if they had
+    /// emptied the bag by the tiles thrown back).
+    pub fn pegAdjustment(self: *const Context, tiles_played: u32) f64 {
+        if (self.tiles_in_bag <= 0) return 0;
+        const bag_plus_seven = self.tiles_in_bag - @as(i32, @intCast(tiles_played)) + 7;
+        if (bag_plus_seven < 0 or bag_plus_seven >= self.peg.len) return 0;
+        return self.peg[@intCast(bag_plus_seven)];
+    }
+
     /// What the leave map holds for a leave: its value plus the
-    /// pre-endgame adjustment, or the endgame adjustment with the bag
-    /// empty. `tiles_played` is the size of the rack less the leave's.
-    /// Port of the values movegen's populateLeaveMap stores.
+    /// pre-endgame adjustment of a placement keeping it, or the endgame
+    /// adjustment with the bag empty. `tiles_played` is the size of the
+    /// rack less the leave's. An exchange keeping it is worth the value
+    /// less the adjustment (pegAdjustment). Port of the values movegen's
+    /// populateLeaveMap stores.
     pub fn leaveMapValue(self: *const Context, raw_leave: f64, leave_score: i32, leave_size: u32, tiles_played: u32) f64 {
-        if (self.tiles_in_bag > 0) {
-            var v = raw_leave;
-            const bag_plus_seven = self.tiles_in_bag - @as(i32, @intCast(tiles_played)) + 7;
-            if (bag_plus_seven >= 0 and bag_plus_seven < self.peg.len) v += self.peg[@intCast(bag_plus_seven)];
-            return v;
-        }
+        if (self.tiles_in_bag > 0) return raw_leave + self.pegAdjustment(tiles_played);
         return endgameAdjustment(leave_score, leave_size, self.opp_rack_score);
     }
 };

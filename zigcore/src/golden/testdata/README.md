@@ -44,7 +44,11 @@ leave <tiles or -> <value bits>      (game positions only, four each)
 `hash` is the SHA-256, in hex, of the lines joined by newlines.
 
 The case with a pre-endgame table uses Quackle's
-(`strategy/default/quackle_preendgame.json`).
+(`strategy/default/quackle_preendgame.json`). Its exchanges' equities are
+the engine's, not Go's: Go gave an exchange the table's adjustment as if it
+had emptied the bag by the tiles thrown back, and the engine, as MAGPIE,
+gives only tile placements one (4 positions' move lists rewritten, 124
+exchanges, no best move changed).
 
 ## wordsmog-*.txt
 
