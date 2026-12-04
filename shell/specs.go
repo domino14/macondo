@@ -282,6 +282,8 @@ func init() {
 				Help: "read the opponent's leave from their last play first, and deal their racks from the read"},
 			{Name: "endgame-leaves", Type: OptBool, Values: boolValues, Engine: "leaves", EngineValue: engineBool01,
 				Help: "with two tiles or fewer in the bag, search the endgames rollouts reach (default true)"},
+			{Name: "endgame-leaves-bag", Type: OptInt, Engine: "leafbag",
+				Help: "search the endgames rollouts reach, on any ply, from positions with at most this many tiles in the bag (default: two, and not after a rollout's last ply)"},
 			{Name: "stoprule", Type: OptString, Values: []string{"bai"},
 				Help: "with -stop, how the sim stops: bai, best-arm identification (the only rule)"},
 			{Name: "maxtime", Type: OptFloat, Engine: "movetime", EngineValue: engineSecondsToMs,

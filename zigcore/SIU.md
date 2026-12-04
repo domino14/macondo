@@ -195,6 +195,7 @@ own parameters, by mode:
 | sim | `log <path>` | | Writes Macondo's rollout log to the file at `path` (emptied first) as the sim goes: its YAML records (as Macondo's Go sims wrote them), a record per iteration with every play, or per best-arm sample with its play (a bag cycle's first rollout), the same bytes as Macondo's Go sims on one thread. Closed before `bestmove`. `cannot-log` if the engine can't write files, `log-failed <path>` if it couldn't write |
 | sim | `cycle 0\|1` | 0 | Best-arm runs: each sample a bag cycle (every unseen tile on the opponent's rack once), the elite bot's setting |
 | sim | `leaves 0\|1` | 1 | With two tiles or fewer in the bag, search the endgames rollouts reach |
+| sim | `leafbag <n>` | 2 | Search the endgames rollouts reach from positions with n tiles or fewer in the bag, those their last plies reach too |
 | sim | `inferbudget <n>` | | Read the opponent's leave first, with n mini-sims (`useinference`: 200; 0: no read, even with `useinference` or `infertime`) |
 | sim | `infertime <ms>` | | With `inferbudget`, stop the read this long after the start, the sim going on from what it measured; without it, read first for that long (as many mini-sims as fit: see Infer) |
 | sim | `infertau <x>`, `infertaucap <x>`, `inferiterations <n>` | by bag, 0.1, 200 | The read's temperature pinned, its cap (0: none), a mini-sim's iterations (`go infer`'s `tau`, `taucap`, `iterations`) |

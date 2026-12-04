@@ -1339,8 +1339,9 @@ pub const Engine = struct {
     /// `iterations`); with `stopcondition` it is a best-arm run.
     /// `movetime` stops it after that many milliseconds. With two tiles or
     /// fewer in the bag the rollouts search the endgames they reach
-    /// (`leaves 0` plays them out instead). Progress lines as it runs,
-    /// then a status line, one `info sim` line per play, best first, and
+    /// (`leaves 0` plays them out instead; `leafbag <n>`: with n or fewer,
+    /// and the endgames their last plies reach too). Progress lines as it
+    /// runs, then a status line, one `info sim` line per play, best first, and
     /// `bestmove`.
     fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) Error!void {
         var plies: u32 = 2;
@@ -1359,6 +1360,7 @@ pub const Engine = struct {
         var use_read = false;
         var carry: CarryOptions = .{};
         var leaves = true;
+        var leaf_bag: ?u32 = null;
         var summarize = true;
         var log_path: ?[]const u8 = null;
         var top: usize = std.math.maxInt(usize);
@@ -1406,6 +1408,8 @@ pub const Engine = struct {
                 _ = carry.parse(key, params) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "leaves")) {
                 leaves = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
+            } else if (std.mem.eql(u8, key, "leafbag")) {
+                leaf_bag = try params.int(u32, 0, 100) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "top")) {
                 top = try params.int(usize, 1, std.math.maxInt(usize)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "summaries")) {
@@ -1475,6 +1479,10 @@ pub const Engine = struct {
         // every rollout (an inference's read takes their place).
         var known: [movegen.rack_tile_limit]tiles.MachineLetter = undefined;
         sim.setKnownOpp(known[0..p.racks[1].tiles(&known)]);
+        if (leaf_bag) |n| {
+            sim.leaf_bag = n;
+            sim.leaf_last = true;
+        }
         if (leaves and sim.leavesApply()) {
             // The endgame leaves' searches share the engine's table, kept
             // from sim to sim as Go keeps its.

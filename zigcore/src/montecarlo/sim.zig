@@ -376,6 +376,9 @@ pub fn threadSeed(seed: [32]u8, turn: u64, thread: u64) [32]u8 {
 /// bag a sim meets the same few endgames over and over, so each worker
 /// keeps every result for the rest of the sim.
 pub const leaf_max_bag = 2;
+/// A worker keeps at most this many endgame-leaf results: from a bigger
+/// bag (Sim.leaf_bag) the rollouts rarely meet the same endgame twice.
+pub const leaf_cache_max = 1 << 18;
 pub const leaf_plies = 2;
 pub const leaf_margin = 60;
 /// A search past this many positions gives up, and the rollout plays on
@@ -437,6 +440,12 @@ pub const Sim = struct {
     bai_stop: ?*const std.atomic.Value(bool) = null,
     /// Set (setEndgameLeaves) when the rollouts search their endgames.
     leaves: ?EndgameLeaves = null,
+    /// The most tiles the bag may hold for the rollouts to search their
+    /// endgames (leaf_max_bag unless set before setEndgameLeaves).
+    leaf_bag: u32 = leaf_max_bag,
+    /// A rollout whose last ply empties the bag searches that endgame too,
+    /// rather than scoring the position its last ply left.
+    leaf_last: bool = false,
     /// Set (summarize) when the rollouts are summarized: the workers' own
     /// summaries in plain runs, this one in best-arm runs (added to as
     /// samples fold, in order). summaryOf merges them.
@@ -549,8 +558,8 @@ pub const Sim = struct {
     }
 
     /// Whether the position has few enough tiles in the bag for endgame
-    /// leaves (see leaf_max_bag), counting the bag as it is once each
-    /// iteration has dealt the opponent a full rack: a position whose
+    /// leaves (leaf_bag), counting the bag as it is once each iteration has
+    /// dealt the opponent a full rack: a position whose
     /// opponent rack isn't known (a CGP with only the player's rack) still
     /// holds that rack's tiles in its bag (Go's egLeafBag).
     pub fn leavesApply(self: *const Sim) bool {
@@ -558,7 +567,7 @@ pub const Sim = struct {
         // The endgame search plays classic words only (as Go's).
         if (g.pos.lexicon.kwg.alpha) return false;
         const opp: i32 = g.pos.racks[1 - self.initial_player].num_tiles;
-        return @max(0, g.tilesInBag() + opp - game_mod.rack_tile_limit) <= leaf_max_bag;
+        return @max(0, g.tilesInBag() + opp - game_mod.rack_tile_limit) <= self.leaf_bag;
     }
 
     /// Has the rollouts search the endgames they reach (see leaf_max_bag),
@@ -1331,6 +1340,11 @@ pub const Worker = struct {
             if (best.move.kind == .play and best.move.tiles_played == game_mod.rack_tile_limit) r.bingos |= @as(u32, 1) << @intCast(ply);
             r.plies += 1;
         }
+        if (leaf_win == null and sim.leaf_last and sim.leaves != null and g.playing and g.tilesInBag() == 0) {
+            // The last ply emptied the bag: search that endgame too.
+            const sp = g.pos.scores[g.on_turn] - g.pos.scores[1 - g.on_turn];
+            if (sp <= leaf_margin and sp >= -leaf_margin) leaf_win = try self.endgameLeaf(g);
+        }
         const ip = sim.initial_player;
         const spread = g.pos.scores[ip] - g.pos.scores[1 - ip];
         if (leaf_win) |w| {
@@ -1395,7 +1409,7 @@ pub const Worker = struct {
             };
             break :blk if (res.depth < leaf_plies) leaf_failed else res.value + spread;
         };
-        try self.leaf_results.put(sim.gpa, key, final);
+        if (self.leaf_results.count() < leaf_cache_max) try self.leaf_results.put(sim.gpa, key, final);
         if (final == leaf_failed) return null;
         var win: f64 = if (final > 0) 1 else if (final < 0) 0 else 0.5;
         if (on != sim.initial_player) win = 1 - win;
