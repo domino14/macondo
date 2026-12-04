@@ -20,7 +20,7 @@ export const tileColors: Record<string, { hex: number; text: number }> = {
   red: { hex: 0xe53935, text: 0xffffff },
   blue: { hex: 0x1976d2, text: 0xffffff },
   black: { hex: 0x2c2c2c, text: 0xffffff },
-  white: { hex: 0xf5f5f5, text: 0x000000 },
+  white: { hex: 0xe8e4da, text: 0x000000 }, // ivory: pure white vanished on the squares
 };
 
 export const boardColors: Record<string, number> = {
@@ -49,8 +49,11 @@ const WIDTH = 75;
 const BOARD_THICKNESS = 2;
 const GRID_HEIGHT = 1;
 const SURFACE = BOARD_THICKNESS / 2 + GRID_HEIGHT; // the squares' top
-const BEVEL_SIZE = 0.1;
-const BEVEL_THICKNESS = 0.12;
+// A tile's rounded edge, and how dark its sides and edge are beside its
+// face (a fraction of the face's lightness): together they set a tile off
+// from the squares, which white tiles otherwise blend into.
+const bevel = { size: 0.25, thickness: 0.2 };
+const EDGE = 0.6;
 const RACK = { height: 3, width: 50, depth: 7, y: -38, z: 2 };
 
 export const squareSize = (dim: number) => WIDTH / dim;
@@ -63,15 +66,15 @@ function labelColor(board: number): number {
 }
 
 // A tile's body: a rounded rectangle extruded, with a bevel; its corner at
-// the origin, its face at z = depth - BEVEL_THICKNESS.
+// the origin, its face at z = depth - bevel.thickness.
 const tileGeometries = new Map<number, { geometry: THREE.ExtrudeGeometry; width: number; height: number; depth: number }>();
 function tileGeometry(S: number) {
   let t = tileGeometries.get(S);
   if (!t) {
     const depth = (1.5 * 15) / (WIDTH / S);
-    const width = S - 0.75 - 2 * BEVEL_SIZE;
-    const height = S - 0.25 - 2 * BEVEL_SIZE;
-    const radius = Math.max(0.1, 0.5 - BEVEL_SIZE);
+    const width = S - 0.75 - 2 * bevel.size;
+    const height = S - 0.25 - 2 * bevel.size;
+    const radius = Math.max(0.1, 0.5 - bevel.size);
     const shape = new THREE.Shape();
     shape.moveTo(radius, 0);
     shape.lineTo(width - radius, 0);
@@ -84,10 +87,10 @@ function tileGeometry(S: number) {
     shape.quadraticCurveTo(0, 0, radius, 0);
     const geometry = new THREE.ExtrudeGeometry(shape, {
       steps: 1,
-      depth: depth - 2 * BEVEL_THICKNESS,
+      depth: depth - 2 * bevel.thickness,
       bevelEnabled: true,
-      bevelThickness: BEVEL_THICKNESS,
-      bevelSize: BEVEL_SIZE,
+      bevelThickness: bevel.thickness,
+      bevelSize: bevel.size,
       bevelSegments: 3,
     });
     t = { geometry, width, height, depth };
@@ -111,6 +114,14 @@ function shade(hex: number): number {
   const hsl = { h: 0, s: 0, l: 0 };
   c.getHSL(hsl);
   c.setHSL(hsl.h, hsl.s, hsl.l < 0.25 ? hsl.l + 0.25 : hsl.l * 0.62);
+  return c.getHex();
+}
+
+function darker(hex: number, factor: number): number {
+  const c = new THREE.Color(hex);
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  c.setHSL(hsl.h, hsl.s, hsl.l * factor);
   return c.getHex();
 }
 
@@ -146,19 +157,23 @@ function ClassicTile({
         ? 0x0000ff
         : 0xff0000
       : config.text;
-  const face = depth - BEVEL_THICKNESS + 0.07;
+  const face = depth - bevel.thickness + 0.07;
   return (
     <group>
       <mesh geometry={geometry} castShadow receiveShadow>
-        <meshPhysicalMaterial
-          color={hex}
-          roughness={0.55}
-          clearcoat={0.25}
-          clearcoatRoughness={0.3}
-          normalMap={maps.tile}
-          normalScale={new THREE.Vector2(0.3, 0.3)}
-          envMapIntensity={1.5}
-        />
+        {[hex, darker(hex, EDGE)].map((c, i) => (
+          <meshPhysicalMaterial
+            key={i}
+            attach={`material-${i}`}
+            color={c}
+            roughness={0.55}
+            clearcoat={0.25}
+            clearcoatRoughness={0.3}
+            normalMap={maps.tile}
+            normalScale={new THREE.Vector2(0.3, 0.3)}
+            envMapIntensity={1.5}
+          />
+        ))}
       </mesh>
       <mesh geometry={glyph(shown, size, 0.1, "regular")} position={[width * 0.42, height * 0.47, face]} castShadow>
         <meshBasicMaterial color={text} />
@@ -286,8 +301,8 @@ function ClassicRack({ rack, S, scores, tileColor }: { rack: string; S: number; 
   const { slope, height2, depth3 } = rackParams();
   // The tiles lean back on the ledge, their bottom-back bevel on it.
   const theta = -Math.atan(slope);
-  const tileY = RACK.y - depth3 + BEVEL_SIZE * Math.cos(theta) - BEVEL_THICKNESS * Math.sin(theta);
-  const tileZ = RACK.z + height2 + BEVEL_SIZE * Math.sin(theta) + BEVEL_THICKNESS * Math.cos(theta);
+  const tileY = RACK.y - depth3 + bevel.size * Math.cos(theta) - bevel.thickness * Math.sin(theta);
+  const tileZ = RACK.z + height2 + bevel.size * Math.sin(theta) + bevel.thickness * Math.cos(theta);
   return (
     <group>
       <mesh geometry={rackBody()} position={[RACK.width / 2, RACK.y, RACK.z]} rotation={[Math.PI / 2, (3 * Math.PI) / 2, 0]} castShadow receiveShadow>
