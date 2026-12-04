@@ -3,6 +3,7 @@ import { Alert, Badge, Button, Drawer, Group, Loader, ScrollArea, SegmentedContr
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { SimPlay, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { FollowupFamily, PlayStats } from "../../bindings/github.com/domino14/macondo/simstats/models";
+import { tilesOf } from "../editor/notation";
 import { useApp } from "../store";
 
 // A sim's details, beside the board: a play's rollouts by ply, every
@@ -233,6 +234,9 @@ function Replies({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
   return (
     <ScrollArea h="100%">
       <Stack gap="md">
+        <Text size="xs" c="dimmed">
+          Click a move to see it on the board, on top of the play.
+        </Text>
         <Families
           title="Their likeliest replies"
           note={`${data.total_opp_replies.toLocaleString()} replies; ${data.opp_bingo_pct.toFixed(1)}% bingos`}
@@ -251,6 +255,12 @@ function Replies({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
 }
 
 function Families({ title, note, families, draws }: { title: string; note?: string; families: (FollowupFamily | null)[]; draws?: boolean }) {
+  const game = useApp((s) => s.game)!;
+  const reply = useApp((s) => s.reply);
+  const showReply = useApp((s) => s.showReply);
+  const scores = new Map(game.alphabet.map((a) => [a.letter, a.score]));
+  // A family of blank ways shows its likeliest way.
+  const shown = (f: FollowupFamily) => f.ways?.[0]?.play ?? f.play;
   return (
     <div>
       <Text size="sm" fw={700}>
@@ -261,7 +271,7 @@ function Families({ title, note, families, draws }: { title: string; note?: stri
           {note}
         </Text>
       )}
-      <Table verticalSpacing={2} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+      <Table highlightOnHover verticalSpacing={2} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Move</Table.Th>
@@ -272,7 +282,15 @@ function Families({ title, note, families, draws }: { title: string; note?: stri
         </Table.Thead>
         <Table.Tbody>
           {families.flatMap((f) => (f ? [f] : [])).map((f, i) => (
-            <Table.Tr key={i}>
+            <Table.Tr
+              key={i}
+              onClick={() => {
+                const p = shown(f);
+                showReply(reply?.play === p ? null : { play: p, tiles: tilesOf(p, game.dim, scores) });
+              }}
+              bg={reply?.play === shown(f) ? "var(--mantine-color-teal-light)" : undefined}
+              style={{ cursor: "pointer" }}
+            >
               <Table.Td ff="monospace" fw={f.bingo ? 700 : undefined}>
                 {f.play.trim()}
               </Table.Td>

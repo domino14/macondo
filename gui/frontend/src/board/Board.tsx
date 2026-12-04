@@ -6,6 +6,7 @@ import { ClassicLights, ClassicScene, surface } from "./classic";
 import type { Arrow } from "../editor/placement";
 import { Clickable } from "./Clickable";
 import { colors } from "./colors";
+import { Mono, useTint } from "./mono";
 import { FlatRack, Squares, TileMesh, at } from "./minimal";
 import type { BoardStyle, View } from "../store";
 
@@ -95,6 +96,7 @@ function ArrowMark({ arrow, dim, z }: { arrow: Arrow; dim: number; z: number }) 
 // The tiles on the board, apart from the play being placed, which changes
 // with each key.
 const MinimalTiles = memo(function MinimalTiles({ tiles, last, dim }: { tiles: Tile[]; last: Set<number>; dim: number }) {
+  const tint = useTint();
   return (
     <>
       {tiles.map((t) => {
@@ -107,7 +109,8 @@ const MinimalTiles = memo(function MinimalTiles({ tiles, last, dim }: { tiles: T
             letter={t.letter}
             blank={t.blank}
             score={t.score}
-            color={last.has(t.row * dim + t.col) ? colors.tileLast : colors.tile}
+            color={tint(last.has(t.row * dim + t.col) ? colors.tileLast : colors.tile)}
+            blankText={tint(colors.blankText)}
           />
         );
       })}
@@ -154,6 +157,7 @@ function MinimalScene({
   rack,
   scores,
   onRack,
+  reply = [],
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -162,6 +166,7 @@ function MinimalScene({
   rack: string;
   scores: Map<string, number>;
   onRack?: () => void;
+  reply?: Tile[];
 }) {
   const dim = bonuses.length;
   return (
@@ -183,6 +188,22 @@ function MinimalScene({
             color={t.blank ? colors.previewBlankTile : colors.preview}
             text={t.blank ? colors.previewBlankText : colors.previewText}
             blankText={colors.previewBlankText}
+          />
+        );
+      })}
+      {reply.map((t) => {
+        const [x, y] = at(t.row, t.col, dim);
+        return (
+          <TileMesh
+            key={"r" + (t.row * dim + t.col)}
+            x={x}
+            y={y}
+            letter={t.letter}
+            blank={t.blank}
+            score={t.score}
+            color={t.blank ? colors.replyBlankTile : colors.reply}
+            text={colors.replyText}
+            blankText={colors.replyBlankText}
           />
         );
       })}
@@ -208,6 +229,7 @@ export function Board({
   onSquare,
   onRack,
   heat = null,
+  reply = [],
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -223,16 +245,19 @@ export function Board({
   onSquare?: (row: number, col: number) => void;
   // A click on the rack.
   onRack?: () => void;
-  // A sim's heat map, over the squares.
+  // A sim's heat map, over the squares; the board is then in grays.
   heat?: Heat | null;
+  // A move that follows the one previewed (a sim's reply), on top of it.
+  reply?: Tile[];
 }) {
   const dim = bonuses.length;
   const z = style === "classic" ? surface(dim) : 0;
   const lastSet = useMemo(() => new Set(last.map(([r, c]) => r * dim + c)), [last, dim]);
   const scores = useMemo(() => new Map(alphabet.map((a) => [a.letter, a.score])), [alphabet]);
-  const props = { bonuses, tiles, last: lastSet, preview, rack, scores, onRack };
+  const props = { bonuses, tiles, last: lastSet, preview, rack, scores, onRack, reply };
   return (
     <Canvas frameloop="demand" camera={{ position: [0, 0, 400], fov: 2 }} dpr={[1, 2]} gl={{ antialias: true }} shadows="soft">
+      <Mono.Provider value={!!heat}>
       <color attach="background" args={["#1a1b1e"]} />
       <CameraRig view={view} dim={dim} />
       {style === "classic" ? (
@@ -246,6 +271,7 @@ export function Board({
       {onSquare && <Picker dim={dim} z={z} onSquare={onSquare} />}
       {arrow && <ArrowMark arrow={arrow} dim={dim} z={z} />}
       {heat && heat.dim === dim && <HeatOverlay heat={heat} z={z} />}
+      </Mono.Provider>
     </Canvas>
   );
 }

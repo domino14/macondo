@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { ActionIcon, Button, Group, ScrollArea, Stack, Table, Text, Tooltip } from "@mantine/core";
-import { IconChartBar, IconPlayerPlayFilled, IconPlayerStopFilled, IconSettings } from "@tabler/icons-react";
+import { ActionIcon, Button, Group, Loader, ScrollArea, Stack, Table, Text, Tooltip } from "@mantine/core";
+import { IconAlertTriangle, IconChartBar, IconCircleCheckFilled, IconPlayerPlayFilled, IconPlayerStopFilled, IconSettings } from "@tabler/icons-react";
 import type { GenMove, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { SimSettingsModal } from "./SimSettingsModal";
@@ -202,33 +202,41 @@ function SimTable({ sim }: { sim: SimUpdate }) {
   );
 }
 
-// How the sim stands: running (time, rollouts, speed, what stops it), or
-// why it stopped.
+// How the sim stands, in a light bar: running (blue, a spinner: time,
+// rollouts, speed, what stops it), done (green, a check: why it stopped),
+// stopped (gray), or failed (red).
 function SimStatus({ sim }: { sim: SimUpdate }) {
-  if (sim.error) {
-    return (
-      <Text size="xs" c="red">
-        The sim failed: {sim.error}
-      </Text>
-    );
-  }
   const rollouts = sim.plays.reduce((n, p) => n + p.iters, 0);
   const secs = sim.ms / 1000;
   const speed = sim.ms > 0 ? `${Math.round((sim.nodes * 1000) / sim.ms / 1000).toLocaleString()}k moves/s` : "";
   const facts = [secs > 0 ? `${secs.toFixed(0)} s` : "", rollouts ? `${rollouts.toLocaleString()} rollouts` : "", speed].filter(Boolean).join(" · ");
-  if (sim.running) {
-    return (
-      <Text size="xs" c="dimmed">
-        Simming{facts ? ` · ${facts}` : "…"}
-        {sim.bai ? ` · stops once the best play is clear at ${sim.stop}%` : " · until stopped"}
-      </Text>
-    );
+  let color: string, icon: React.ReactNode, text: string;
+  if (sim.error) {
+    [color, icon, text] = ["red", <IconAlertTriangle size={14} />, `The sim failed: ${sim.error}`];
+  } else if (sim.running) {
+    [color, icon, text] = [
+      "blue",
+      <Loader size={12} color="blue" />,
+      `Simming${facts ? ` · ${facts}` : "…"}${sim.bai ? ` · stops once the best play is clear at ${sim.stop}%` : " · until stopped"}`,
+    ];
+  } else if (sim.status === "stop") {
+    [color, icon, text] = ["gray", <IconPlayerStopFilled size={12} />, `Stopped${facts ? ` · ${facts}` : ""}`];
+  } else {
+    [color, icon, text] = ["green", <IconCircleCheckFilled size={14} />, `${stopped(sim)}${facts ? ` · ${facts}` : ""}`];
   }
   return (
-    <Text size="xs" c="dimmed">
-      {stopped(sim)}
-      {facts ? ` · ${facts}` : ""}
-    </Text>
+    <Group
+      gap={6}
+      wrap="nowrap"
+      px={8}
+      py={4}
+      style={{ borderRadius: 6, background: `var(--mantine-color-${color}-light)`, color: `var(--mantine-color-${color}-light-color)` }}
+    >
+      <span style={{ display: "flex", flexShrink: 0 }}>{icon}</span>
+      <Text size="xs" c="inherit">
+        {text}
+      </Text>
+    </Group>
   );
 }
 

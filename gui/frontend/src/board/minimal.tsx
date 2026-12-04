@@ -3,6 +3,7 @@ import { RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 import { bonusLabel, colors } from "./colors";
 import { glyph } from "./glyphs";
+import { useTint } from "./mono";
 import { normalMaps } from "./textures";
 
 // The minimal style: flat squares, short rounded tiles, flat letters.
@@ -55,11 +56,12 @@ export function TileMesh({
 
 export const Squares = memo(function Squares({ bonuses }: { bonuses: string[][] }) {
   const dim = bonuses.length;
+  const tint = useTint();
   return (
     <group>
       <mesh position={[0, 0, -0.16]}>
         <boxGeometry args={[dim + 0.8, dim + 0.8, 0.3]} />
-        <meshStandardMaterial color={colors.frame} roughness={0.8} />
+        <meshStandardMaterial color={tint(colors.frame)} roughness={0.8} />
       </mesh>
       {bonuses.map((row, r) =>
         row.map((b, c) => {
@@ -68,7 +70,7 @@ export const Squares = memo(function Squares({ bonuses }: { bonuses: string[][] 
             <group key={r * dim + c} position={[x, y, 0]}>
               <mesh>
                 <planeGeometry args={[0.96, 0.96]} />
-                <meshStandardMaterial color={colors.bonus[b] ?? colors.square} roughness={0.9} />
+                <meshStandardMaterial color={tint(colors.bonus[b] ?? colors.square)} roughness={0.9} />
               </mesh>
               {b && (
                 <mesh geometry={glyph(bonusLabel[b] ?? b, 0.24)} position={[0, 0, 0.005]}>
@@ -107,25 +109,26 @@ const woodGrain = new THREE.Vector2(0.6, 0.6);
 export function FlatRack({ rack, dim, scores }: { rack: string; dim: number; scores: Map<string, number> }) {
   const letters = useMemo(() => splitRack(rack), [rack]);
   const maps = normalMaps();
+  const tint = useTint();
   const y = -(dim / 2 + 1.5);
   const slots = Math.max(SLOTS, letters.length);
   const x = (i: number) => (i - (slots - 1) / 2) * PITCH;
   return (
     <group position={[0, y, 0]}>
       <RoundedBox args={[slots * PITCH + 0.75, 1.55, 0.26]} radius={0.12} smoothness={4} position={[0, -0.05, -0.13]}>
-        <meshStandardMaterial color={colors.rack} roughness={0.5} normalMap={maps.wood} normalScale={woodGrain} />
+        <meshStandardMaterial color={tint(colors.rack)} roughness={0.5} normalMap={maps.wood} normalScale={woodGrain} />
       </RoundedBox>
       <RoundedBox args={[slots * PITCH + 0.2, 1.17, 0.06]} radius={0.05} smoothness={3} position={[0, 0, 0]}>
-        <meshStandardMaterial color={colors.rackTray} roughness={0.85} />
+        <meshStandardMaterial color={tint(colors.rackTray)} roughness={0.85} />
       </RoundedBox>
       {Array.from({ length: slots }, (_, i) => (
         <RoundedBox key={"slot" + i} args={[TILE + 0.04, TILE + 0.04, 0.02]} radius={0.06} smoothness={2} position={[x(i), 0, 0.025]}>
-          <meshStandardMaterial color={colors.rackSlot} roughness={0.9} />
+          <meshStandardMaterial color={tint(colors.rackSlot)} roughness={0.9} />
         </RoundedBox>
       ))}
       <group position={[0, 0, 0.03]}>
         {letters.map((l, i) => (
-          <TileMesh key={i} x={x(i)} y={0} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} color={colors.tile} />
+          <TileMesh key={i} x={x(i)} y={0} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} color={tint(colors.tile)} blankText={tint(colors.blankText)} />
         ))}
       </group>
     </group>

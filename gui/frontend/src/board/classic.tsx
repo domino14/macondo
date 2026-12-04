@@ -8,6 +8,7 @@ import { glyph } from "./glyphs";
 import { RoundedBox } from "@react-three/drei";
 import { splitRack } from "./minimal";
 import { Clickable } from "./Clickable";
+import { useTint } from "./mono";
 import { normalMaps } from "./textures";
 
 // The classic style: liwords' 3D board (board3d/scene.ts), itself a port
@@ -114,12 +115,14 @@ function tileGeometry(S: number) {
   return t;
 }
 
-export type Highlight = "last" | "preview" | null;
+export type Highlight = "last" | "preview" | "reply" | null;
 
 // A play being shown (a move picked in a list, tiles being placed): its
 // own color, whatever the tiles' color, its letters dark or light as reads
 // best on it; a blank in it is pale, its letter the play's color.
 export const previewTile = { hex: 0x7c4dff, blankHex: 0xd1c4e9, blankText: 0x4527a0 };
+// A move that follows it (a reply in a sim's details), on top of it.
+export const replyTile = { hex: 0x00897b, blankHex: 0xb2dfdb, blankText: 0x00695c };
 
 // The last play's tiles are a shade of the tiles' color, as in liwords'
 // 2D board: darker, or lighter for tiles too dark to darken. (A glow
@@ -160,17 +163,16 @@ const ClassicTile = memo(function ClassicTile({
   const maps = normalMaps();
   const shown = letter.toUpperCase();
   const size = shown.length === 1 ? Math.min(2.6, width * 0.6) : shown.length === 2 ? Math.min(2.0, width * 0.45) : Math.min(1.6, width * 0.35);
-  const preview = highlight === "preview";
+  const tint = useTint();
+  const lit = highlight === "preview" ? previewTile : highlight === "reply" ? replyTile : null;
   const last = highlight === "last";
-  const hex = preview ? (blank ? previewTile.blankHex : previewTile.hex) : last ? shade(config.hex) : config.hex;
-  const text = preview
+  const hex = lit ? (blank ? lit.blankHex : lit.hex) : tint(last ? shade(config.hex) : config.hex);
+  const text = lit
     ? blank
-      ? previewTile.blankText
+      ? lit.blankText
       : labelColor(hex)
     : blank
-      ? tileColor === "red" || tileColor === "pink"
-        ? 0x0000ff
-        : 0xff0000
+      ? tint(tileColor === "red" || tileColor === "pink" ? 0x0000ff : 0xff0000)
       : config.text;
   const face = depth - bevel.thickness + 0.07;
   return (
@@ -208,7 +210,8 @@ const ClassicBoard = memo(function ClassicBoard({ bonuses, boardColor }: { bonus
   const dim = bonuses.length;
   const S = squareSize(dim);
   const offset = (dim * S) / 2 - S / 2;
-  const board = boardColors[boardColor] ?? boardColors.jade;
+  const tint = useTint();
+  const board = tint(boardColors[boardColor] ?? boardColors.jade);
   const label = labelColor(board);
   const maps = normalMaps();
   const wall = { thickness: S * 0.05, height: S * 0.11 };
@@ -236,7 +239,7 @@ const ClassicBoard = memo(function ClassicBoard({ bonuses, boardColor }: { bonus
             <group key={r * dim + c} position={[x, y, 0]}>
               <mesh position={[0, 0, BOARD_THICKNESS / 2 + GRID_HEIGHT / 2]} receiveShadow>
                 <boxGeometry args={[S, S, GRID_HEIGHT]} />
-                <meshStandardMaterial color={bonusColors[b] ?? 0xffffff} roughness={0.8} envMapIntensity={0.5} />
+                <meshStandardMaterial color={tint(bonusColors[b] ?? 0xffffff)} roughness={0.8} envMapIntensity={0.5} />
               </mesh>
               {bonusLabels[b] && (
                 <mesh geometry={glyph(bonusLabels[b], S * 0.28, 0.02, "regular")} position={[0, 0, SURFACE + 0.02]}>
@@ -313,6 +316,7 @@ function rackBody(): THREE.ExtrudeGeometry {
 function ClassicRack({ rack, S, scores, tileColor }: { rack: string; S: number; scores: Map<string, number>; tileColor: string }) {
   const letters = useMemo(() => splitRack(rack), [rack]);
   const maps = normalMaps();
+  const tint = useTint();
   const { slope, height2, depth3 } = rackParams();
   // The tiles lean back on the ledge, their bottom-back bevel on it.
   const theta = -Math.atan(slope);
@@ -322,7 +326,7 @@ function ClassicRack({ rack, S, scores, tileColor }: { rack: string; S: number; 
     <group>
       <mesh geometry={rackBody()} position={[RACK.width / 2, RACK.y, RACK.z]} rotation={[Math.PI / 2, (3 * Math.PI) / 2, 0]} castShadow receiveShadow>
         <meshPhysicalMaterial
-          color={0xc8a850}
+          color={tint(0xc8a850)}
           roughness={0.45}
           clearcoat={0.2}
           clearcoatRoughness={0.35}
@@ -346,6 +350,7 @@ function ClassicRack({ rack, S, scores, tileColor }: { rack: string; S: number; 
 function ClassicFlatRack({ rack, S, scores, tileColor }: { rack: string; S: number; scores: Map<string, number>; tileColor: string }) {
   const letters = useMemo(() => splitRack(rack), [rack]);
   const maps = normalMaps();
+  const tint = useTint();
   const slots = Math.max(7, letters.length);
   const pitch = S + 0.3;
   const { height, depth, y } = FLAT_RACK;
@@ -356,7 +361,7 @@ function ClassicFlatRack({ rack, S, scores, tileColor }: { rack: string; S: numb
     <group>
       <RoundedBox args={[slots * pitch + 3.4, depth, height]} radius={0.6} smoothness={4} position={[0, y, base + height / 2]} castShadow receiveShadow>
         <meshPhysicalMaterial
-          color={0xc8a850}
+          color={tint(0xc8a850)}
           roughness={0.45}
           clearcoat={0.2}
           clearcoatRoughness={0.35}
@@ -367,7 +372,7 @@ function ClassicFlatRack({ rack, S, scores, tileColor }: { rack: string; S: numb
       </RoundedBox>
       {Array.from({ length: slots }, (_, i) => (
         <RoundedBox key={i} args={[S - 0.3, S, 0.3]} radius={0.12} smoothness={2} position={[x(i), y, tray - 0.1]} receiveShadow>
-          <meshStandardMaterial color={0x8a6d2c} roughness={0.8} envMapIntensity={0.5} />
+          <meshStandardMaterial color={tint(0x8a6d2c)} roughness={0.8} envMapIntensity={0.5} />
         </RoundedBox>
       ))}
       {letters.map((l, i) => (
@@ -381,11 +386,12 @@ function ClassicFlatRack({ rack, S, scores, tileColor }: { rack: string; S: numb
 
 const Table = memo(function Table() {
   const maps = normalMaps();
+  const tint = useTint();
   return (
     <mesh position={[0, 0, -BOARD_THICKNESS / 2 - 2]} receiveShadow>
       <boxGeometry args={[180, 140, 4]} />
       <meshPhysicalMaterial
-        color={0x8b4513}
+        color={tint(0x8b4513)}
         roughness={0.6}
         clearcoat={0.15}
         clearcoatRoughness={0.4}
@@ -456,6 +462,7 @@ export function ClassicScene({
   boardColor,
   flatRack,
   onRack,
+  reply = [],
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -467,6 +474,7 @@ export function ClassicScene({
   boardColor: string;
   flatRack: boolean;
   onRack?: () => void;
+  reply?: Tile[];
 }) {
   const dim = bonuses.length;
   const S = squareSize(dim);
@@ -478,6 +486,11 @@ export function ClassicScene({
       {preview.map((t) => (
         <group key={"p" + (t.row * dim + t.col)} position={place(t, dim)}>
           <ClassicTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight="preview" />
+        </group>
+      ))}
+      {reply.map((t) => (
+        <group key={"r" + (t.row * dim + t.col)} position={place(t, dim)}>
+          <ClassicTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight="reply" />
         </group>
       ))}
       <Clickable onClick={onRack}>

@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import { NewGameOptions, Settings, SimSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { GameView, GenMove, SimHeat, SimUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { GameView, GenMove, SimHeat, SimUpdate, Tile } from "../bindings/github.com/domino14/macondo/gui/models";
 import { simDefaults, withSimDefaults } from "./panels/simSettings";
 import { saveSettings } from "./settings";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
@@ -33,6 +33,9 @@ type State = {
   // engine's notation), and the heat map shown on the board, if any.
   details: { play: string } | null;
   heat: SimHeat | null;
+  // A move that follows the details' play (a reply, a next move of the
+  // player's), shown on the board on top of it: as written, and its tiles.
+  reply: { play: string; tiles: Tile[] } | null;
   view: View;
   look: Look;
   busy: string | null;
@@ -58,6 +61,7 @@ type State = {
   setNewGameOptions: (o: NewGameOptions) => void;
   openDetails: (play: string | null) => void;
   setHeat: (h: SimHeat | null) => void;
+  showReply: (r: { play: string; tiles: Tile[] } | null) => void;
   // applySettings takes the settings read from the settings file.
   applySettings: (s: Settings) => void;
   toggleView: () => void;
@@ -84,7 +88,7 @@ type State = {
 };
 
 // Nothing being placed, no moves listed: as after going to another turn.
-const fresh = { moves: [], movesTurn: null, selected: null, arrow: null, placed: [], editingRack: false, details: null, heat: null };
+const fresh = { moves: [], movesTurn: null, selected: null, arrow: null, placed: [], editingRack: false, details: null, heat: null, reply: null };
 
 export const useApp = create<State>((set, get) => ({
   game: null,
@@ -97,6 +101,7 @@ export const useApp = create<State>((set, get) => ({
   newGameOptions: newGameDefaults,
   details: null,
   heat: null,
+  reply: null,
   view: "top",
   look: lookDefaults,
   busy: null,
@@ -200,8 +205,9 @@ export const useApp = create<State>((set, get) => ({
   },
 
   // The details of a sim's play (null closes them, and the heat map goes).
-  openDetails: (play) => set(play ? { details: { play } } : { details: null, heat: null }),
+  openDetails: (play) => set(play ? { details: { play }, reply: null } : { details: null, heat: null, reply: null }),
   setHeat: (h) => set({ heat: h }),
+  showReply: (r) => set({ reply: r }),
 
   setNewGameOptions: (o) => {
     set({ newGameOptions: o });

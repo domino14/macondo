@@ -279,6 +279,7 @@ function BoardPane() {
   // The play the sim's details are of, shown with its heat map.
   const details = useApp((s) => s.details);
   const heat = useApp((s) => s.heat);
+  const reply = useApp((s) => s.reply);
   const detailsPlay =
     details && sim && sim.line === game.line && sim.turn === turn ? (sim.plays.find((p) => p.move.siu === details.play) ?? sim.plays[0]) : undefined;
   const simmed = picked && sim && sim.line === game.line && sim.turn === turn ? sim.plays.find((p) => p.move.move === picked.move) : undefined;
@@ -334,6 +335,7 @@ function BoardPane() {
         onSquare={pos.playing ? clickSquare : undefined}
         onRack={pos.playing ? () => editRack(true) : undefined}
         heat={detailsPlay ? heat : null}
+        reply={detailsPlay && reply ? reply.tiles : []}
       />
       {editingRack && <RackBox />}
       {picked && (

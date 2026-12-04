@@ -20,6 +20,11 @@ export const colors = {
   // A blank being placed: a pale tile, its letter the play's color.
   previewBlankTile: "#d1c4e9",
   previewBlankText: "#4527a0",
+  // A move that follows it (a reply in a sim's details), on top of it.
+  reply: "#00897b",
+  replyText: "#ffffff",
+  replyBlankTile: "#b2dfdb",
+  replyBlankText: "#00695c",
   arrow: "#ff9800",
   coords: "#a9c7c2",
   rack: "#7a4e2d",
