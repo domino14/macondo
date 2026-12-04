@@ -87,9 +87,11 @@ export function Turn() {
             </Group>
           </form>
         )}
-        <Button size="xs" variant="default" onClick={challenge} disabled={!!busy || prev?.kind !== "play"}>
-          Challenge {challenged}
-        </Button>
+        {game.challenge !== "void" && (
+          <Button size="xs" variant="default" onClick={challenge} disabled={!!busy || prev?.kind !== "play"}>
+            Challenge {challenged}
+          </Button>
+        )}
       </Group>
     </Paper>
   );

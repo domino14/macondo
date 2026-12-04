@@ -25,12 +25,14 @@ import {
   IconChevronsLeft,
   IconChevronsRight,
   IconFolderOpen,
+  IconPlus,
 } from "@tabler/icons-react";
 import { Board } from "./board/Board";
 import { boardColors, tileColors } from "./board/classic";
 import { Moves } from "./panels/Moves";
 import { Players } from "./panels/Players";
 import { Scorecard } from "./panels/Scorecard";
+import { NewGame } from "./panels/NewGame";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
 import { Unseen } from "./panels/Unseen";
@@ -41,14 +43,11 @@ export default function App() {
   const turn = useApp((s) => s.turn);
   const view = useApp((s) => s.view);
   const look = useApp((s) => s.look);
-  const moves = useApp((s) => s.moves);
-  const selected = useApp((s) => s.selected);
   const busy = useApp((s) => s.busy);
   const error = useApp((s) => s.error);
-  const arrow = useApp((s) => s.arrow);
-  const placed = useApp((s) => s.placed);
-  const { load, openFile, step, setTurn, toggleView, clearError, setLook, clickSquare } = useApp.getState();
+  const { load, openFile, step, setTurn, toggleView, clearError, setLook } = useApp.getState();
   const [source, setSource] = useState("");
+  const [starting, setStarting] = useState(false);
   // The game named on the command line.
   useEffect(() => {
     GameService.Initial().then((s) => {
@@ -91,22 +90,8 @@ export default function App() {
     ["End", last],
     ["v", toggleView],
     ["mod+o", () => openFile()],
+    ["mod+n", () => setStarting(true)],
   ]);
-
-  const pos = game?.positions[turn];
-  const scores = useMemo(() => new Map((game?.alphabet ?? []).map((a) => [a.letter, a.score])), [game]);
-  // The play being placed, and its score.
-  const placing = useMemo(() => {
-    if (!game || !pos || !arrow || placed.length === 0) return null;
-    const g = grid(pos.tiles ?? [], game.dim);
-    const p = play(g, placed, arrow.down);
-    return { play: p, score: p ? score(g, placed, p, game.bonuses, scores) : null };
-  }, [game, pos, arrow, placed, scores]);
-  const preview = placed.length
-    ? placed.map((p) => ({ row: p.row, col: p.col, letter: p.blank ? p.letter.toLowerCase() : p.letter, blank: p.blank, score: p.blank ? 0 : (scores.get(p.letter) ?? 0) }))
-    : selected !== null && moves[selected]
-      ? moves[selected].tiles
-      : [];
 
   return (
     <AppShell header={{ height: 56 }} aside={{ width: 460, breakpoint: 0 }} padding={0}>
@@ -135,6 +120,11 @@ export default function App() {
             <Tooltip label="Open a GCG file (Ctrl+O)">
               <ActionIcon variant="default" onClick={openFile}>
                 <IconFolderOpen size={18} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="New game (Ctrl+N)">
+              <ActionIcon variant="default" onClick={() => setStarting(true)} aria-label="New game">
+                <IconPlus size={18} />
               </ActionIcon>
             </Tooltip>
           </Group>
@@ -204,49 +194,17 @@ export default function App() {
 
       <AppShell.Main style={{ height: "100vh" }}>
         <div style={{ position: "absolute", inset: "56px 460px 0 0" }}>
-          {game && pos ? (
-            <Board
-              bonuses={game.bonuses}
-              tiles={pos.tiles}
-              last={pos.last as [number, number][]}
-              preview={preview}
-              rack={pos.rack ? leave(pos.rack, placed) : ""}
-              alphabet={game.alphabet}
-              view={view}
-              style={look.style}
-              tileColor={look.tileColor}
-              boardColor={look.boardColor}
-              arrow={arrow}
-              onSquare={pos.playing ? clickSquare : undefined}
-            />
+          {game && game.positions[turn] ? (
+            <BoardPane />
           ) : (
             <Center h="100%">
               <Stack align="center" gap="xs">
                 <Text c="dimmed">Load a game: paste a Woogles game's URL above, or open a GCG file.</Text>
+                <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => setStarting(true)}>
+                  New game
+                </Button>
               </Stack>
             </Center>
-          )}
-          {arrow && (
-            <Paper withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
-              {placing ? (
-                placing.play ? (
-                  <Text size="sm">
-                    <b style={{ fontFamily: "monospace" }}>
-                      {placing.play.coords} {placing.play.word}
-                    </b>{" "}
-                    · {placing.score} · Enter plays, Esc cancels
-                  </Text>
-                ) : (
-                  <Text size="sm" c="orange">
-                    Not a play yet
-                  </Text>
-                )
-              ) : (
-                <Text size="sm" c="dimmed">
-                  Type a word {arrow.down ? "down" : "across"}; click the arrow to turn it
-                </Text>
-              )}
-            </Paper>
           )}
         </div>
       </AppShell.Main>
@@ -279,6 +237,81 @@ export default function App() {
           )}
         </Stack>
       </AppShell.Aside>
+      <NewGame opened={starting} onClose={() => setStarting(false)} />
     </AppShell>
+  );
+}
+
+// The board, and the play being placed on it. Its own component, so that
+// a key typed redraws it alone, not the panels beside it.
+function BoardPane() {
+  const game = useApp((s) => s.game)!;
+  const turn = useApp((s) => s.turn);
+  const view = useApp((s) => s.view);
+  const look = useApp((s) => s.look);
+  const moves = useApp((s) => s.moves);
+  const selected = useApp((s) => s.selected);
+  const arrow = useApp((s) => s.arrow);
+  const placed = useApp((s) => s.placed);
+  const clickSquare = useApp((s) => s.clickSquare);
+  const pos = game.positions[turn];
+  const scores = useMemo(() => new Map(game.alphabet.map((a) => [a.letter, a.score])), [game]);
+  // The play being placed, and its score.
+  const placing = useMemo(() => {
+    if (!arrow || placed.length === 0) return null;
+    const g = grid(pos.tiles ?? [], game.dim);
+    const p = play(g, placed, arrow.down);
+    return { play: p, score: p ? score(g, placed, p, game.bonuses, scores) : null };
+  }, [game, pos, arrow, placed, scores]);
+  const preview = useMemo(
+    () =>
+      placed.length
+        ? placed.map((p) => ({ row: p.row, col: p.col, letter: p.blank ? p.letter.toLowerCase() : p.letter, blank: p.blank, score: p.blank ? 0 : (scores.get(p.letter) ?? 0) }))
+        : selected !== null && moves[selected]
+          ? moves[selected].tiles
+          : [],
+    [placed, selected, moves, scores],
+  );
+  const rack = useMemo(() => (pos.rack ? leave(pos.rack, placed) : ""), [pos.rack, placed]);
+
+  return (
+    <>
+      <Board
+        bonuses={game.bonuses}
+        tiles={pos.tiles}
+        last={pos.last as [number, number][]}
+        preview={preview}
+        rack={rack}
+        alphabet={game.alphabet}
+        view={view}
+        style={look.style}
+        tileColor={look.tileColor}
+        boardColor={look.boardColor}
+        arrow={arrow}
+        onSquare={pos.playing ? clickSquare : undefined}
+      />
+      {arrow && (
+        <Paper withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
+          {placing ? (
+            placing.play ? (
+              <Text size="sm">
+                <b style={{ fontFamily: "monospace" }}>
+                  {placing.play.coords} {placing.play.word}
+                </b>{" "}
+                · {placing.score} · Enter plays, Esc cancels
+              </Text>
+            ) : (
+              <Text size="sm" c="orange">
+                Not a play yet
+              </Text>
+            )
+          ) : (
+            <Text size="sm" c="dimmed">
+              Type a word {arrow.down ? "down" : "across"}; click the arrow to turn it
+            </Text>
+          )}
+        </Paper>
+      )}
+    </>
   );
 }

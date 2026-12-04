@@ -72,3 +72,23 @@ func TestEdit(t *testing.T) {
 	}
 	is.Equal(unseen, 100-4-7)
 }
+
+// A new game starts with no turns, being played, no rack known.
+func TestNew(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.New(NewGameOptions{Players: []string{"Amaranta", "Rebeca"}, Lexicon: "NWL23", Variant: "classic", Challenge: "void"})
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(len(v.Turns), 0)
+	is.Equal(len(v.Positions), 1)
+	is.True(v.Positions[0].Playing)
+	is.Equal(v.Positions[0].Rack, "")
+	is.Equal(v.Players, []string{"Amaranta", "Rebeca"})
+	is.Equal(v.Challenge, "void")
+	is.Equal(v.Lexicon, "NWL23")
+	_, err = s.New(NewGameOptions{Challenge: "sometimes"})
+	is.True(err != nil)
+	is.True(len(s.Lexica()) > 0)
+}

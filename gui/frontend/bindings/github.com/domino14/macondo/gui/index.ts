@@ -10,6 +10,7 @@ export {
     GameView,
     GenMove,
     Letter,
+    NewGameOptions,
     Position,
     Tile,
     Turn

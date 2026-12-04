@@ -41,6 +41,16 @@ export function Initial(): $CancellablePromise<string> {
 }
 
 /**
+ * Lexica are the lexica a new game can be played with: those Woogles
+ * plays and those on disk, the default one first.
+ */
+export function Lexica(): $CancellablePromise<string[]> {
+    return $Call.ByID(3107279823).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
+/**
  * Load loads a game: a GCG file's path, a Woogles game's URL or woog:<id>,
  * xt:<id> for cross-tables, or any URL of a GCG.
  */
@@ -56,7 +66,16 @@ export function Load(source: string): $CancellablePromise<$models.GameView | nul
  */
 export function Moves(turns: number, n: number): $CancellablePromise<$models.GenMove[]> {
     return $Call.ByID(1066141175, turns, n).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType4($result);
+    });
+}
+
+/**
+ * New starts a game. Its lexicon is downloaded if it isn't on disk.
+ */
+export function New(o: $models.NewGameOptions): $CancellablePromise<$models.GameView | null> {
+    return $Call.ByID(512304391, o).then(($result: any) => {
+        return $$createType1($result);
     });
 }
 
@@ -100,5 +119,6 @@ export function SetRack(turn: number, player: number, rack: string): $Cancellabl
 // Private type creation functions
 const $$createType0 = $models.GameView.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = $models.GenMove.createFrom;
-const $$createType3 = $Create.Array($$createType2);
+const $$createType2 = $Create.Array($Create.Any);
+const $$createType3 = $models.GenMove.createFrom;
+const $$createType4 = $Create.Array($$createType3);

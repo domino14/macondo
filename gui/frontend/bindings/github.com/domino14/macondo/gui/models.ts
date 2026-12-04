@@ -12,6 +12,12 @@ import { Create as $Create } from "@wailsio/runtime";
 export class GameView {
     "source": string;
     "lexicon": string;
+
+    /**
+     * Challenge is the challenge rule: void, single, double, triple, 5pt
+     * or 10pt.
+     */
+    "challenge": string;
     "players": string[];
     "dim": number;
     "bonuses": string[][];
@@ -26,6 +32,9 @@ export class GameView {
         }
         if (!("lexicon" in $$source)) {
             this["lexicon"] = "";
+        }
+        if (!("challenge" in $$source)) {
+            this["challenge"] = "";
         }
         if (!("players" in $$source)) {
             this["players"] = [];
@@ -53,26 +62,26 @@ export class GameView {
      * Creates a new GameView instance from a string or object.
      */
     static createFrom($$source: any = {}): GameView {
-        const $$createField2_0 = $$createType0;
-        const $$createField4_0 = $$createType1;
-        const $$createField5_0 = $$createType3;
-        const $$createField6_0 = $$createType5;
-        const $$createField7_0 = $$createType7;
+        const $$createField3_0 = $$createType0;
+        const $$createField5_0 = $$createType1;
+        const $$createField6_0 = $$createType3;
+        const $$createField7_0 = $$createType5;
+        const $$createField8_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("players" in $$parsedSource) {
-            $$parsedSource["players"] = $$createField2_0($$parsedSource["players"]);
+            $$parsedSource["players"] = $$createField3_0($$parsedSource["players"]);
         }
         if ("bonuses" in $$parsedSource) {
-            $$parsedSource["bonuses"] = $$createField4_0($$parsedSource["bonuses"]);
+            $$parsedSource["bonuses"] = $$createField5_0($$parsedSource["bonuses"]);
         }
         if ("alphabet" in $$parsedSource) {
-            $$parsedSource["alphabet"] = $$createField5_0($$parsedSource["alphabet"]);
+            $$parsedSource["alphabet"] = $$createField6_0($$parsedSource["alphabet"]);
         }
         if ("turns" in $$parsedSource) {
-            $$parsedSource["turns"] = $$createField6_0($$parsedSource["turns"]);
+            $$parsedSource["turns"] = $$createField7_0($$parsedSource["turns"]);
         }
         if ("positions" in $$parsedSource) {
-            $$parsedSource["positions"] = $$createField7_0($$parsedSource["positions"]);
+            $$parsedSource["positions"] = $$createField8_0($$parsedSource["positions"]);
         }
         return new GameView($$parsedSource as Partial<GameView>);
     }
@@ -160,6 +169,57 @@ export class Letter {
     static createFrom($$source: any = {}): Letter {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new Letter($$parsedSource as Partial<Letter>);
+    }
+}
+
+/**
+ * NewGameOptions are what a new game is played with.
+ */
+export class NewGameOptions {
+    /**
+     * Players are the players' names, the one who goes first first.
+     */
+    "players": string[];
+    "lexicon": string;
+
+    /**
+     * Variant is classic, wordsmog, classic_super or wordsmog_super.
+     */
+    "variant": string;
+
+    /**
+     * Challenge is void, single, double, triple, 5pt or 10pt.
+     */
+    "challenge": string;
+
+    /** Creates a new NewGameOptions instance. */
+    constructor($$source: Partial<NewGameOptions> = {}) {
+        if (!("players" in $$source)) {
+            this["players"] = [];
+        }
+        if (!("lexicon" in $$source)) {
+            this["lexicon"] = "";
+        }
+        if (!("variant" in $$source)) {
+            this["variant"] = "";
+        }
+        if (!("challenge" in $$source)) {
+            this["challenge"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new NewGameOptions instance from a string or object.
+     */
+    static createFrom($$source: any = {}): NewGameOptions {
+        const $$createField0_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("players" in $$parsedSource) {
+            $$parsedSource["players"] = $$createField0_0($$parsedSource["players"]);
+        }
+        return new NewGameOptions($$parsedSource as Partial<NewGameOptions>);
     }
 }
 

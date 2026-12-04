@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import type { GameView, GenMove } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { GameView, GenMove, NewGameOptions } from "../bindings/github.com/domino14/macondo/gui/models";
 import { type Arrow, type Placed, grid, leave, place, play } from "./editor/placement";
 
 export type View = "top" | "3d";
@@ -41,6 +41,8 @@ type State = {
   placed: Placed[];
 
   load: (source: string) => Promise<void>;
+  // newGame starts a game; it returns why it couldn't, or null.
+  newGame: (o: NewGameOptions) => Promise<string | null>;
   openFile: () => Promise<void>;
   setTurn: (turn: number) => void;
   step: (delta: number) => void;
@@ -84,6 +86,19 @@ export const useApp = create<State>((set, get) => ({
       set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh });
     } catch (e) {
       set({ error: message(e) });
+    } finally {
+      set({ busy: null });
+    }
+  },
+
+  newGame: async (o) => {
+    set({ busy: "Starting a game", error: null });
+    try {
+      const game = await GameService.New(o);
+      if (game) set({ game, turn: 0, ...fresh });
+      return null;
+    } catch (e) {
+      return message(e);
     } finally {
       set({ busy: null });
     }

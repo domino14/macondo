@@ -3,6 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -15,6 +18,7 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/session"
+	"github.com/domino14/macondo/turnplayer"
 )
 
 // Letter is one letter of the game's alphabet: as written, its score and
@@ -66,8 +70,11 @@ type Position struct {
 // GameView is a loaded game, every position of it included, so the
 // frontend can go through it without asking again.
 type GameView struct {
-	Source    string     `json:"source"`
-	Lexicon   string     `json:"lexicon"`
+	Source  string `json:"source"`
+	Lexicon string `json:"lexicon"`
+	// Challenge is the challenge rule: void, single, double, triple, 5pt
+	// or 10pt.
+	Challenge string     `json:"challenge"`
 	Players   []string   `json:"players"`
 	Dim       int        `json:"dim"`
 	Bonuses   [][]string `json:"bonuses"`
@@ -114,6 +121,61 @@ func (s *GameService) Load(source string) (*GameView, error) {
 	defer s.mu.Unlock()
 	s.game, s.source = sess, source
 	return s.view()
+}
+
+// NewGameOptions are what a new game is played with.
+type NewGameOptions struct {
+	// Players are the players' names, the one who goes first first.
+	Players []string `json:"players"`
+	Lexicon string   `json:"lexicon"`
+	// Variant is classic, wordsmog, classic_super or wordsmog_super.
+	Variant string `json:"variant"`
+	// Challenge is void, single, double, triple, 5pt or 10pt.
+	Challenge string `json:"challenge"`
+}
+
+// New starts a game. Its lexicon is downloaded if it isn't on disk.
+func (s *GameService) New(o NewGameOptions) (*GameView, error) {
+	ng := session.NewGame{Lexicon: o.Lexicon, Variant: game.Variant(o.Variant)}
+	copy(ng.Players[:], o.Players)
+	rule, err := turnplayer.ParseChallengeRule(o.Challenge)
+	if err != nil {
+		return nil, err
+	}
+	ng.ChallengeRule = rule
+	sess, err := session.New(s.cfg, ng)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.game, s.source = sess, ""
+	return s.view()
+}
+
+// published are the lexica Woogles plays, which Macondo downloads when
+// they aren't on disk.
+var published = []string{"NWL23", "CSW24", "CSW21", "NWL20", "ECWL", "FRA24", "RD29", "NSF25", "DISC2", "FILE2017", "OSPS50"}
+
+// Lexica are the lexica a new game can be played with: those Woogles
+// plays and those on disk, the default one first.
+func (s *GameService) Lexica() []string {
+	def := strings.ToUpper(s.cfg.GetString(config.ConfigDefaultLexicon))
+	names := append([]string(nil), published...)
+	dir := filepath.Join(s.cfg.GetString(config.ConfigDataPath), "lexica", "gaddag")
+	if files, err := os.ReadDir(dir); err == nil {
+		for _, f := range files {
+			if name, ok := strings.CutSuffix(f.Name(), ".kwg"); ok && !f.IsDir() {
+				names = append(names, strings.ToUpper(name))
+			}
+		}
+	}
+	slices.Sort(names)
+	names = slices.Compact(names)
+	if def != "" {
+		names = append([]string{def}, slices.DeleteFunc(names, func(n string) bool { return n == def })...)
+	}
+	return names
 }
 
 // Play plays a word at a turn: coords as in a GCG ("8D" across, "D8"
@@ -172,9 +234,13 @@ func (s *GameService) view() (*GameView, error) {
 	h, rules := s.game.History(), s.game.Rules()
 	ld := rules.LetterDistribution()
 	tm := ld.TileMapping()
-	v := &GameView{Source: s.source, Lexicon: h.Lexicon}
+	v := &GameView{Source: s.source, Lexicon: h.Lexicon, Challenge: turnplayer.ShowChallengeRule(h.ChallengeRule)}
 	for _, p := range h.Players {
-		v.Players = append(v.Players, p.Nickname)
+		name := p.RealName
+		if name == "" {
+			name = p.Nickname
+		}
+		v.Players = append(v.Players, name)
 	}
 	dist := ld.Distribution()
 	for i := range int(tm.NumLetters()) {
