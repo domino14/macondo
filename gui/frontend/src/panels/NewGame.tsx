@@ -2,30 +2,13 @@ import { useEffect, useState } from "react";
 import { ActionIcon, Alert, Autocomplete, Button, Group, Modal, Select, Stack, TextInput, Tooltip } from "@mantine/core";
 import { IconArrowsLeftRight } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
+import { NewGameOptions } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 
 // A new game's options, as the shell's `new` takes them from its settings:
 // the players, lexicon, variant and challenge rule. The last ones chosen
-// are remembered on this computer.
+// are kept in the settings file.
 type Options = { players: [string, string]; lexicon: string; variant: string; challenge: string };
-const key = "macondo.newgame";
-const defaults: Options = { players: ["Player 1", "Player 2"], lexicon: "", variant: "classic", challenge: "double" };
-
-function saved(): Options {
-  try {
-    return { ...defaults, ...JSON.parse(localStorage.getItem(key) ?? "{}") };
-  } catch {
-    return defaults;
-  }
-}
-
-function save(o: Options) {
-  try {
-    localStorage.setItem(key, JSON.stringify(o));
-  } catch {
-    // Not remembered; the game still starts.
-  }
-}
 
 const variants = [
   { value: "classic", label: "Classic" },
@@ -45,7 +28,15 @@ const rules = [
 
 export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const newGame = useApp((s) => s.newGame);
-  const [o, setO] = useState<Options>(saved);
+  const last = useApp((s) => s.newGameOptions);
+  const setNewGameOptions = useApp((s) => s.setNewGameOptions);
+  const fromLast = (): Options => ({
+    players: [last.players?.[0] ?? "Player 1", last.players?.[1] ?? "Player 2"],
+    lexicon: last.lexicon,
+    variant: last.variant || "classic",
+    challenge: last.challenge || "double",
+  });
+  const [o, setO] = useState<Options>(fromLast);
   const [lexica, setLexica] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -53,6 +44,7 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
   useEffect(() => {
     if (!opened) return;
     setError(null);
+    setO(fromLast());
     GameService.Lexica()
       .then((l) => {
         setLexica(l);
@@ -70,7 +62,7 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
       setError(err);
       return;
     }
-    save(o);
+    setNewGameOptions(new NewGameOptions({ players: [...o.players], lexicon: o.lexicon, variant: o.variant, challenge: o.challenge }));
     onClose();
   };
 

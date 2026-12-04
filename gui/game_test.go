@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -204,4 +205,41 @@ func TestSim(t *testing.T) {
 	}
 	_, err = s.Moves(7, 10)
 	is.NoErr(err)
+}
+
+// The settings go to gui.yaml and back; none until saved; a sim's known
+// opponent tiles and bag cycles aren't kept.
+func TestSettings(t *testing.T) {
+	is := is.New(t)
+	path := filepath.Join(t.TempDir(), "macondo", SettingsFileName)
+	s := &GameService{cfg: config.DefaultConfig(), settingsPath: path}
+	st, err := s.Settings()
+	is.NoErr(err)
+	is.True(!st.Saved)
+	is.True(st.Sim == nil)
+
+	want := Settings{
+		Look:    &Look{Style: "minimal", TileColor: "white", BoardColor: "jade"},
+		NewGame: &NewGameOptions{Players: []string{"Amaranta", "Rebeca"}, Lexicon: "CSW24", Variant: "classic", Challenge: "5pt"},
+		Sim:     &SimSettings{Plies: 5, Candidates: 100, Stop: "99", BestCap: 10000, Cycle: true, EndgameLeaves: true, OppRack: "QZ"},
+	}
+	is.NoErr(s.SaveSettings(want))
+	b, err := os.ReadFile(path)
+	is.NoErr(err)
+	is.True(strings.Contains(string(b), "\n  tile-color: white\n"))
+	is.True(strings.Contains(string(b), "best-cap: 10000"))
+	is.True(!strings.Contains(string(b), "QZ"))
+
+	st, err = s.Settings()
+	is.NoErr(err)
+	is.True(st.Saved)
+	is.Equal(*st.Look, *want.Look)
+	is.Equal(st.NewGame.Players, want.NewGame.Players)
+	is.Equal(st.Sim.Plies, 5)
+	is.Equal(st.Sim.OppRack, "")
+	is.Equal(st.Sim.Cycle, false)
+
+	is.NoErr(os.WriteFile(path, []byte("look: [nonsense"), 0o600))
+	_, err = s.Settings()
+	is.True(err != nil)
 }

@@ -131,6 +131,8 @@ type GameService struct {
 	engine *Engine
 	// initial is the game named on the command line, if any.
 	initial string
+	// settingsPath is the settings file's (settings.go).
+	settingsPath string
 
 	mu     sync.Mutex
 	game   *session.Session
@@ -163,12 +165,12 @@ func (s *GameService) Load(source string) (*GameView, error) {
 // NewGameOptions are what a new game is played with.
 type NewGameOptions struct {
 	// Players are the players' names, the one who goes first first.
-	Players []string `json:"players"`
-	Lexicon string   `json:"lexicon"`
+	Players []string `yaml:"players" json:"players"`
+	Lexicon string   `yaml:"lexicon" json:"lexicon"`
 	// Variant is classic, wordsmog, classic_super or wordsmog_super.
-	Variant string `json:"variant"`
+	Variant string `yaml:"variant" json:"variant"`
 	// Challenge is void, single, double, triple, 5pt or 10pt.
-	Challenge string `json:"challenge"`
+	Challenge string `yaml:"challenge" json:"challenge"`
 }
 
 // New starts a game. Its lexicon is downloaded if it isn't on disk.

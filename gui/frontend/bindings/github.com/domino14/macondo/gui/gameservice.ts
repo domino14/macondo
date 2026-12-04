@@ -133,6 +133,13 @@ export function PromoteLine(id: number): $CancellablePromise<$models.GameView | 
 }
 
 /**
+ * SaveSettings writes the settings to the file, whole.
+ */
+export function SaveSettings(st: $models.Settings): $CancellablePromise<void> {
+    return $Call.ByID(362949271, st);
+}
+
+/**
  * SetRack sets a player's rack at a turn.
  */
 export function SetRack(turn: number, player: number, rack: string): $CancellablePromise<$models.GameView | null> {
@@ -142,12 +149,22 @@ export function SetRack(turn: number, player: number, rack: string): $Cancellabl
 }
 
 /**
+ * Settings are the settings in the file; none (Saved false) if there's no
+ * file yet.
+ */
+export function Settings(): $CancellablePromise<$models.Settings | null> {
+    return $Call.ByID(2161810874).then(($result: any) => {
+        return $$createType6($result);
+    });
+}
+
+/**
  * Sim starts a sim of the position after turns of the line shown, which
  * must know the rack on turn; a sim running stops first.
  */
 export function Sim(turns: number, st: $models.SimSettings): $CancellablePromise<$models.SimUpdate | null> {
     return $Call.ByID(3038606278, turns, st).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType8($result);
     });
 }
 
@@ -156,7 +173,7 @@ export function Sim(turns: number, st: $models.SimSettings): $CancellablePromise
  */
 export function SimState(): $CancellablePromise<$models.SimUpdate | null> {
     return $Call.ByID(3391929019).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType8($result);
     });
 }
 
@@ -182,5 +199,7 @@ const $$createType1 = $Create.Nullable($$createType0);
 const $$createType2 = $Create.Array($Create.Any);
 const $$createType3 = $models.GenMove.createFrom;
 const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = $models.SimUpdate.createFrom;
+const $$createType5 = $models.Settings.createFrom;
 const $$createType6 = $Create.Nullable($$createType5);
+const $$createType7 = $models.SimUpdate.createFrom;
+const $$createType8 = $Create.Nullable($$createType7);

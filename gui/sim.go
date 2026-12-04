@@ -31,38 +31,39 @@ func init() {
 // (or none) where not said.
 type SimSettings struct {
 	// Plies are the moves each rollout plays after the play.
-	Plies int `json:"plies"`
+	Plies int `yaml:"plies" json:"plies"`
 	// Candidates are how many plays are simmed: the best by static
 	// equity (0: 100). The move the record makes there is simmed too.
-	Candidates int `json:"candidates"`
+	Candidates int `yaml:"candidates" json:"candidates"`
 	// Stop is the confidence a best-arm sim stops at, once the best play
 	// is told apart: 90, 95, 98, 99 or 99.9. "" sims until stopped.
-	Stop string `json:"stop"`
+	Stop string `yaml:"stop" json:"stop"`
 	// Cap stops a best-arm sim once it has made this many rollouts per
 	// play, on average; BestCap once the leading play has this many.
-	Cap     int `json:"cap"`
-	BestCap int `json:"bestCap"`
+	Cap     int `yaml:"cap" json:"cap"`
+	BestCap int `yaml:"best-cap" json:"bestCap"`
 	// Cycle has each of a best-arm sim's samples deal the opponent every
-	// unseen tile in turn.
-	Cycle bool `json:"cycle"`
+	// unseen tile in turn (the app always asks for it, and doesn't keep it).
+	Cycle bool `yaml:"-" json:"cycle"`
 	// MaxTime stops the sim after this many seconds.
-	MaxTime float64 `json:"maxTime"`
+	MaxTime float64 `yaml:"max-time" json:"maxTime"`
 	// Threads are the threads it runs on; 0 is every core.
-	Threads int `json:"threads"`
+	Threads int `yaml:"threads" json:"threads"`
 	// EndgameLeaves searches the endgames rollouts reach with two tiles or
 	// fewer in the bag.
-	EndgameLeaves bool `json:"endgameLeaves"`
+	EndgameLeaves bool `yaml:"endgame-leaves" json:"endgameLeaves"`
 	// Infer reads the opponent's leave from their last play first, with
 	// InferBudget mini-sims (0: the engine's 200) or for InferTime
 	// seconds, and deals their racks from the read; Carry weighs the read
 	// by the read of their play before (a two-turn read, 0 none, 1 at its
 	// word).
-	Infer       bool    `json:"infer"`
-	InferBudget int     `json:"inferBudget"`
-	InferTime   float64 `json:"inferTime"`
-	Carry       float64 `json:"carry"`
-	// OppRack are tiles known to be on the opponent's rack.
-	OppRack string `json:"oppRack"`
+	Infer       bool    `yaml:"infer" json:"infer"`
+	InferBudget int     `yaml:"infer-budget" json:"inferBudget"`
+	InferTime   float64 `yaml:"infer-time" json:"inferTime"`
+	Carry       float64 `yaml:"carry" json:"carry"`
+	// OppRack are tiles known to be on the opponent's rack (for a sim, not
+	// kept).
+	OppRack string `yaml:"-" json:"oppRack"`
 }
 
 // SimPlay is a play as the sim last reported it: its win % and equity,

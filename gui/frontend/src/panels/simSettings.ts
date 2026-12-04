@@ -1,10 +1,10 @@
 import { SimSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 
-// A sim's settings, remembered on this computer. The defaults: 5 plies,
-// the best 100 plays (and the move played), stopping once the best play is
-// told apart at 99% (best-arm identification), on every core, endgames
-// searched where rollouts reach them; no read of the opponent. A
-// best-arm sim's samples are always bag cycles.
+// A sim's settings. The defaults: 5 plies, the best 100 plays (and the
+// move played), stopping once the best play is told apart at 99%
+// (best-arm identification), on every core, endgames searched where
+// rollouts reach them; no read of the opponent. A best-arm sim's samples
+// are always bag cycles.
 export const simDefaults: SimSettings = new SimSettings({
   plies: 5,
   candidates: 100,
@@ -22,21 +22,8 @@ export const simDefaults: SimSettings = new SimSettings({
   oppRack: "",
 });
 
-const key = "macondo.sim.settings";
-
-export function loadSimSettings(): SimSettings {
-  try {
-    // Tiles known on the opponent's rack are a position's, not kept.
-    return new SimSettings({ ...simDefaults, ...JSON.parse(localStorage.getItem(key) ?? "{}"), oppRack: "", cycle: true });
-  } catch {
-    return simDefaults;
-  }
-}
-
-export function saveSimSettings(s: SimSettings) {
-  try {
-    localStorage.setItem(key, JSON.stringify({ ...s, oppRack: "" }));
-  } catch {
-    // Not remembered; the sim still uses them.
-  }
+// withSimDefaults is saved settings with the defaults where they say
+// nothing; the opponent's known tiles none, bag cycles on.
+export function withSimDefaults(s?: SimSettings | null): SimSettings {
+  return new SimSettings({ ...simDefaults, ...(s ?? {}), oppRack: "", cycle: true });
 }

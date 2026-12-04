@@ -43,7 +43,7 @@ func main() {
 	}
 	engine := &Engine{cfg: cfg}
 	defer engine.close()
-	games := &GameService{cfg: cfg, engine: engine}
+	games := &GameService{cfg: cfg, engine: engine, settingsPath: settingsFile()}
 	if len(os.Args) > 1 {
 		games.initial = os.Args[1]
 	}

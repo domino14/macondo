@@ -1,31 +1,18 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { SimSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { GameView, GenMove, NewGameOptions, SimUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
-import { loadSimSettings, saveSimSettings } from "./panels/simSettings";
+import { NewGameOptions, Settings, SimSettings } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { GameView, GenMove, SimUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
+import { simDefaults, withSimDefaults } from "./panels/simSettings";
+import { saveSettings } from "./settings";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
 
 export type View = "top" | "3d";
 export type BoardStyle = "minimal" | "classic";
 
-// The board's look, remembered on this computer.
+// The board's look.
 type Look = { style: BoardStyle; tileColor: string; boardColor: string };
-const lookKey = "macondo.board.look";
-function savedLook(): Look {
-  const d: Look = { style: "classic", tileColor: "orange", boardColor: "jade" };
-  try {
-    return { ...d, ...JSON.parse(localStorage.getItem(lookKey) ?? "{}") };
-  } catch {
-    return d;
-  }
-}
-function saveLook(l: Look) {
-  try {
-    localStorage.setItem(lookKey, JSON.stringify(l));
-  } catch {
-    // Not remembered; the look still applies.
-  }
-}
+const lookDefaults: Look = { style: "classic", tileColor: "orange", boardColor: "jade" };
+const newGameDefaults = new NewGameOptions({ players: ["Player 1", "Player 2"], lexicon: "", variant: "classic", challenge: "double" });
 
 type State = {
   game: GameView | null;
@@ -37,9 +24,11 @@ type State = {
   // shown on the board.
   selected: GenMove | null;
   // The last sim (of the position it says), and the settings sims run
-  // with, remembered on this computer.
+  // with.
   sim: SimUpdate | null;
   simSettings: SimSettings;
+  // The last new game's options.
+  newGameOptions: NewGameOptions;
   view: View;
   look: Look;
   busy: string | null;
@@ -62,6 +51,9 @@ type State = {
   stopSim: () => Promise<void>;
   onSim: (u: SimUpdate) => void;
   setSimSettings: (s: SimSettings) => void;
+  setNewGameOptions: (o: NewGameOptions) => void;
+  // applySettings takes the settings read from the settings file.
+  applySettings: (s: Settings) => void;
   toggleView: () => void;
   setLook: (l: Partial<Look>) => void;
   clearError: () => void;
@@ -95,9 +87,10 @@ export const useApp = create<State>((set, get) => ({
   movesTurn: null,
   selected: null,
   sim: null,
-  simSettings: loadSimSettings(),
+  simSettings: simDefaults,
+  newGameOptions: newGameDefaults,
   view: "top",
-  look: savedLook(),
+  look: lookDefaults,
   busy: null,
   error: null,
   arrow: null,
@@ -194,14 +187,26 @@ export const useApp = create<State>((set, get) => ({
   },
 
   setSimSettings: (s) => {
-    saveSimSettings(s);
     set({ simSettings: s });
+    persist(set, get);
+  },
+
+  setNewGameOptions: (o) => {
+    set({ newGameOptions: o });
+    persist(set, get);
+  },
+
+  applySettings: (s) => {
+    set({
+      look: { ...lookDefaults, ...(s.look ?? {}) } as Look,
+      simSettings: withSimDefaults(s.sim),
+      newGameOptions: new NewGameOptions({ ...newGameDefaults, ...(s.newGame ?? {}) }),
+    });
   },
   toggleView: () => set({ view: get().view === "top" ? "3d" : "top" }),
   setLook: (l) => {
-    const look = { ...get().look, ...l };
-    saveLook(look);
-    set({ look });
+    set({ look: { ...get().look, ...l } });
+    persist(set, get);
   },
   clearError: () => set({ error: null }),
 
@@ -293,6 +298,14 @@ export const useApp = create<State>((set, get) => ({
   deleteLine: (id) => edit(set, get, () => GameService.DeleteLine(id), get().turn),
   promoteLine: (id) => edit(set, get, () => GameService.PromoteLine(id), get().turn),
 }));
+
+// persist writes the settings to the settings file.
+function persist(set: (s: Partial<State>) => void, get: () => State) {
+  const { look, simSettings, newGameOptions } = get();
+  saveSettings(new Settings({ look, sim: simSettings, newGame: newGameOptions })).catch((e) =>
+    set({ error: "The settings weren't saved: " + message(e) }),
+  );
+}
 
 // edit makes an edit of the game and goes to the turn after it.
 async function edit(

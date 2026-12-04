@@ -295,6 +295,39 @@ export class LineView {
 }
 
 /**
+ * Look is the board's look: its style (classic or minimal), and the
+ * classic style's tile and board colors.
+ */
+export class Look {
+    "style": string;
+    "tileColor": string;
+    "boardColor": string;
+
+    /** Creates a new Look instance. */
+    constructor($$source: Partial<Look> = {}) {
+        if (!("style" in $$source)) {
+            this["style"] = "";
+        }
+        if (!("tileColor" in $$source)) {
+            this["tileColor"] = "";
+        }
+        if (!("boardColor" in $$source)) {
+            this["boardColor"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Look instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Look {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Look($$parsedSource as Partial<Look>);
+    }
+}
+
+/**
  * NewGameOptions are what a new game is played with.
  */
 export class NewGameOptions {
@@ -431,6 +464,55 @@ export class Position {
 }
 
 /**
+ * Settings are the app's settings. Saved says whether they came from the
+ * file (false: there is none yet).
+ */
+export class Settings {
+    "look": Look | null;
+    "newGame": NewGameOptions | null;
+    "sim": SimSettings | null;
+    "saved": boolean;
+
+    /** Creates a new Settings instance. */
+    constructor($$source: Partial<Settings> = {}) {
+        if (!("look" in $$source)) {
+            this["look"] = null;
+        }
+        if (!("newGame" in $$source)) {
+            this["newGame"] = null;
+        }
+        if (!("sim" in $$source)) {
+            this["sim"] = null;
+        }
+        if (!("saved" in $$source)) {
+            this["saved"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Settings instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Settings {
+        const $$createField0_0 = $$createType18;
+        const $$createField1_0 = $$createType20;
+        const $$createField2_0 = $$createType22;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("look" in $$parsedSource) {
+            $$parsedSource["look"] = $$createField0_0($$parsedSource["look"]);
+        }
+        if ("newGame" in $$parsedSource) {
+            $$parsedSource["newGame"] = $$createField1_0($$parsedSource["newGame"]);
+        }
+        if ("sim" in $$parsedSource) {
+            $$parsedSource["sim"] = $$createField2_0($$parsedSource["sim"]);
+        }
+        return new Settings($$parsedSource as Partial<Settings>);
+    }
+}
+
+/**
  * SimPlay is a play as the sim last reported it: its win % and equity,
  * with their standard errors, and its rollouts.
  */
@@ -470,7 +552,7 @@ export class SimPlay {
      * Creates a new SimPlay instance from a string or object.
      */
     static createFrom($$source: any = {}): SimPlay {
-        const $$createField0_0 = $$createType17;
+        const $$createField0_0 = $$createType23;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("move" in $$parsedSource) {
             $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
@@ -491,7 +573,7 @@ export class SimSettings {
 
     /**
      * Candidates are how many plays are simmed: the best by static
-     * equity. The move the record makes there is simmed too.
+     * equity (0: 100). The move the record makes there is simmed too.
      */
     "candidates": number;
 
@@ -510,7 +592,7 @@ export class SimSettings {
 
     /**
      * Cycle has each of a best-arm sim's samples deal the opponent every
-     * unseen tile in turn.
+     * unseen tile in turn (the app always asks for it, and doesn't keep it).
      */
     "cycle": boolean;
 
@@ -543,7 +625,8 @@ export class SimSettings {
     "carry": number;
 
     /**
-     * OppRack are tiles known to be on the opponent's rack.
+     * OppRack are tiles known to be on the opponent's rack (for a sim, not
+     * kept).
      */
     "oppRack": string;
 
@@ -665,7 +748,7 @@ export class SimUpdate {
      * Creates a new SimUpdate instance from a string or object.
      */
     static createFrom($$source: any = {}): SimUpdate {
-        const $$createField10_0 = $$createType19;
+        const $$createField10_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plays" in $$parsedSource) {
             $$parsedSource["plays"] = $$createField10_0($$parsedSource["plays"]);
@@ -784,6 +867,12 @@ const $$createType13 = $Create.Array($$createType12);
 const $$createType14 = $Create.Array($Create.Any);
 const $$createType15 = $Create.Array($Create.Any);
 const $$createType16 = $Create.Map($Create.Any, $Create.Any);
-const $$createType17 = GenMove.createFrom;
-const $$createType18 = SimPlay.createFrom;
-const $$createType19 = $Create.Array($$createType18);
+const $$createType17 = Look.createFrom;
+const $$createType18 = $Create.Nullable($$createType17);
+const $$createType19 = NewGameOptions.createFrom;
+const $$createType20 = $Create.Nullable($$createType19);
+const $$createType21 = SimSettings.createFrom;
+const $$createType22 = $Create.Nullable($$createType21);
+const $$createType23 = GenMove.createFrom;
+const $$createType24 = SimPlay.createFrom;
+const $$createType25 = $Create.Array($$createType24);
