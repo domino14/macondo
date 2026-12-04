@@ -27,7 +27,7 @@ var icon []byte
 // ApplicationID names the app to the desktop. On Linux its windows carry
 // it, and the desktop finds the app's name and icon by it, in
 // <ApplicationID>.desktop (make macondo_gui_desktop installs one).
-const ApplicationID = "io.woogles.Macondo"
+const ApplicationID = "io.github.domino14.Macondo"
 
 // GitVersion is set at build time.
 var GitVersion = "dev"
