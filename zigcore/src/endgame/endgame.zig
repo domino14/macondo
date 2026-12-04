@@ -3107,3 +3107,308 @@ test "the speed options leave endgame values as they were" {
         }
     }
 }
+
+// Go's endgame tests (endgame/negamax/solver_test.go), ported when Go's
+// engine was removed: the positions (Go's sample boards written as CGPs, as
+// its test set-up made them), the depths and the values Go asserted, and
+// whatever else each checked. The values are the engine's with its own
+// options; each also holds without the sure bounds and the forced-pass
+// bypass (Macondo's Go rules).
+
+/// TestSolveComplex: VsRoy (2011 California Open), Roy to move with WZ
+/// (America, the lexicon of the private word-game-lexica repo: skipped
+/// without it). Quackle finds +122, missing that the opponent can pass to
+/// stop the setup.
+const go_complex = "10LURID/2O11I/2U5PRICERS/OUTRATES3O2T/2V8u2E/G1I1COLONIAL2N/A1ES7T2D/N2E3UPBYE2E/J2R2M2O1R2D/AB1EN1AGAVES3/1L1NO1F1MIX4/1I1AN1I2D5/1GATEWAYs6/1H1E11/1T13 EFHIKOQ/WZ 331/427 0 lex America; ld english;";
+/// TestSolveOther3: VsJoey (Lake George 2019). It takes 13 plies to find
+/// the 7-move solution J11 (A)R, F2 DI(B), 6N (Q)I, pass, 12I E(R), pass,
+/// H12 FLAM.
+const go_other3 = "AIDER2U7/b1E1E2N1Z5/AWN1T2M1ATT3/LI1COBLE2OW3/OP2U2E2AA3/NE2CUSTARDS1Q1/ER1OH5I2U1/S2K2FOB1ERGOT/5HEXYLS2I1/4JIN6N1/2GOOP2NAIVEsT/1DIRE10/2GAY10/15/15 AEFILMR/DIV 371/412 0 lex NWL18; ld english;";
+/// TestSolveStandard2: VsJoel (Manhattan, November 2019).
+const go_standard2 = "1LEMNISCI2L1ER/7O1PAINT1/4A2L1RAVE2/WEDGE2Z1I1R3/4R1JAUNTEd2/4OXO2K5/2YOB3P6/3FAUNAE6/4T3GUY4/6BESTEaD2/7T2HIE2/7H4VUG/2CORMOID6/7O7/7NONIDEAL AAFIRTW/EIQSS 373/393 0 lex NWL18; ld english;";
+/// TestVeryDeep: an endgame of 25 plies (Go searched it with CSW21's word
+/// graph, as here).
+const go_very_deep = "14C/13QI/12FIE/10VEE1R/9KIT2G/8CIG1IDE/8UTA2AS/7ST1SYPh1/6JA5A1/5WOLD2BOBA/3PLOT1R1NU1EX/Y1VEIN1NOR1mOA1/UT1AT1N1L2FEH1/GUR2WIRER5/SNEEZED8 ADENOOO/AHIILMM 353/236 0 lex CSW21;";
+/// TestPassFirst (cross-tables 25243): the first move must be a pass, or
+/// Nigel sets up an unblockable ZA.
+const go_pass_first = "GATELEGs1POGOED/R4MOOLI3X1/AA10U2/YU4BREDRIN2/1TITULE3E1IN1/1E4N3c1BOK/1C2O4CHARD1/QI1FLAWN2E1OE1/IS2E1HIN1A1W2/1MOTIVATE1T1S2/1S2N5S4/3PERJURY5/15/15/15 FV/AADIZ 442/388 0 lex CSW19;";
+/// TestPolish and TestPolishFromGcg (polish_endgame.gcg, turn 46): N7
+/// ZG(OŃ), M1 ŻM(iI), pass, pass.
+const go_polish = "14E/13ET/11FiŚ1/11LI2/9CŁA3/9Z1N3/8HOI4/6STĘPIĆ3/5AUR1Y2ROK/1PO1SAMY2GNAŃ1/2CLE2P1JA1K2/2LARWO1SAMBIE1/CNI1WENTO1O1IWĄ/E1S4END3Y1/ZDZIAŁaJ1YARD2 BGHUWZZ/IKMÓŹŻ 304/258 0 lex OSPS49; ld polish;";
+/// TestStuckPruning (EldarVsNigel): Eldar is stuck with a V, and Nigel
+/// one-tiles him for +72.
+const go_stuck = "4EXODE6/1DOFF1KERATIN1U/1OHO8YEN/1POOJA1B3MEWS/5SQUINTY2A/4RHINO1e3V/2B4C2R3E/GOAT1D1E2ZIN1d/1URACILS2E4/1PIG1S4T4/2L2R4T4/2L2A1GENII3/2A2T1L7/5E1A7/5D1M7 AEEIRUW/V 410/409 0 lex CSW19;";
+/// TestProperIterativeDeepening (noah_vs_mishu.gcg, turn 28, then H7 T...,
+/// N5 C..., 10A .IN, 13L ...R): the player on turn must block the P spot
+/// with 6I A(I).
+const go_noah = "10WHETS/11O3/9GLUG2/11S3/9R1E1C1/9I1DAIS/7T1AG1BOA/f5VOX1ATONY/I6FIVER3/RIN2WET3E3/E3ZA2MOANED1/L2BID1QI2C3/O1JUN3MU1HOER/c2RETUNES2IF1/KNAP3OREAD1T1 AEIY/LLP 339/381 0 lex NWL18;";
+/// TestFromGCG (vs_frentz.gcg, turn 22): a bingo out.
+const go_frentz = "7D3V3/4EN1A2QUOTH/4NONVIRILE2/3ADO1Y3G3/3WOK4ZO3/3AW5I4/4E5T4/3CRAAlED5/4S1XI7/5YEP1GOR3/2JIBE1EUOI4/1SAFE6POND/2IF2ACErBER2/GUL1TUM8/2STERILE6 AILMNRS/AHNTT 446/439 0 lex CSW19;";
+/// TestZeroPtFirstPlay: the best line starts with a zero-point play, 6M
+/// (x)u.
+const go_zero_pt = "IBADAT1B7/2CAFE1OD1TRANQ/2TUT2RENIED2/3REV2YOMIM2/4RAFT1NISI2/5COR2N1x2/6LA1AGEE2/6LIAISED2/5POKY2W3/4JOWS7/V2LUZ9/ORPIN10/L1OE11/TUX12/I14 EEEEGH?/AGHNOSU 308/265 0 lex CSW19;";
+/// TestMultiThreadedSolveKeepsFixedDepthValue and its kin: AEEERRU against
+/// BGQR, worth 41 at 5 plies and 38 at 11.
+const go_bgqr = "14W/13TA/12SIG/11NOME/11ERE1/5Z5GID1/O4OD5C1V/LA1LININ4O1I/EL3ON2ULTIMO/AA2HIT4IDYl/1A2ED8i/1POUR6V2N/4B5JEFES/1TRAYF3WAXES1/PIET1ANCHO1TUSK AEEERRU/BGQR 281/428 0 lex CSW21;";
+/// TestPVReachesEndOfGame (truncated_endgame_pv.gcg, turn 23): a line that
+/// used to come back cut off mid-game, its moves adding up to +19 against a
+/// value of +27.
+const go_truncated = "5RYA7/7GEY5/3R4MAE4/2XED2QUEME3/1VIDEO1U2UH3/5BRINK3J1/1WOO1I1N5O1/REPEAT1COLANdER/7E7/4TOUSINGS3/3VAIR1TAIL3/11A2W/8CLOGS1A/8HOISTED/7ZAP4D ?FIINNT/BEFLT 393/418 0 lex CSW24;";
+
+/// Solves a position to `plies` with `opts` (on `threads` threads, by
+/// `parallel`), on a table of its own.
+fn goSolve(store: anytype, cgp: []const u8, plies: u32, opts_in: Options) !Result {
+    const testdata = @import("../testing/testdata.zig");
+    const p = try testdata.position(store, cgp);
+    var z = try zobrist_mod.Zobrist.init(testing.allocator, p.board.dim, @splat(1));
+    defer z.deinit(testing.allocator);
+    var tt: ttable.Table = .{};
+    defer tt.deinit(testing.allocator);
+    var opts = opts_in;
+    if (opts.tt_bytes == 256 << 20) opts.tt_bytes = 16 << 20;
+    const s = try Solver.init(testing.allocator, &p, &z, &tt, opts);
+    defer s.deinit();
+    if (opts.threads > 1) s.io = testing.io;
+    const r = try s.solve(plies, null, null);
+    try expectLineAddsUp(s, &r);
+    return r;
+}
+
+/// A line's moves, played out, change the solving player's spread by its
+/// value when the line reaches the game's end (as every exact line does).
+fn expectLineAddsUp(s: *Solver, r: *const Result) !void {
+    var placed: [board_mod.max_dim]MachineLetter = undefined;
+    const before = s.scores[0] - s.scores[1];
+    var n: usize = 0;
+    while (n < r.line.len and s.playing) : (n += 1) try s.play(r.line.moves[n], &placed);
+    const ended = !s.playing;
+    const change = (s.scores[0] - s.scores[1]) - before;
+    for (0..n) |_| s.unplay();
+    if (r.exact) try testing.expect(ended);
+    if (ended) try testing.expectEqual(@as(i32, r.value), change);
+}
+
+test "Go's endgames: their values at Go's depths" {
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const Case = struct { cgp: []const u8, plies: u32, value: i16 };
+    const cases = [_]Case{
+        // TestSolveOther3, TestSolveStandard, TestSolveStandard2.
+        .{ .cgp = go_other3, .plies = 14, .value = 55 },
+        .{ .cgp = standard_cgp, .plies = 4, .value = 11 },
+        .{ .cgp = go_standard2, .plies = 4, .value = 25 },
+        // TestPolish (8 plies would do: the best line is 4 moves).
+        .{ .cgp = go_polish, .plies = 14, .value = 5 },
+        // TestFromGCG: the bingo out.
+        .{ .cgp = go_frentz, .plies = 3, .value = 99 },
+        // TestZeroPtFirstPlay.
+        .{ .cgp = go_zero_pt, .plies = 11, .value = -42 },
+        // TestMultiThreadedSolveKeepsFixedDepthValue's value on one
+        // thread, and TestDeeperSolveLeavesFixedDepthValue's at 11.
+        .{ .cgp = go_bgqr, .plies = 5, .value = 41 },
+        .{ .cgp = go_bgqr, .plies = 11, .value = 38 },
+    };
+    for (cases) |c| {
+        // The deep ones on several threads; the shallow ones under Go's
+        // rules too (without the sure bounds and the forced-pass bypass;
+        // "a value proven with the sure bounds is the full solve's" checks
+        // those rules on full solves).
+        const deep = c.plies > 5;
+        const engine: Options = if (deep) .{ .threads = 4, .parallel = .pv_split } else .{};
+        const go_rules: Options = .{ .forced_pass = false, .sure_out = false, .precise_pure = false };
+        for ([_]Options{ engine, go_rules }, 0..) |opts, i| {
+            if (i == 1 and deep) continue;
+            const r = goSolve(&store, c.cgp, c.plies, opts) catch |err| switch (err) {
+                error.SkipZigTest => continue,
+                else => return err,
+            };
+            try testing.expectEqual(c.value, r.value);
+        }
+    }
+}
+
+test "Go's endgame that needs 25 plies, on one thread and several" {
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    // TestVeryDeep, and TestManySolveThreadsVeryDeep: helpers' bounds once
+    // closed a principal-variation node's window, and solves came back
+    // -115 to -118, their lines not adding up to their values.
+    const r = try goSolve(&store, go_very_deep, 25, .{});
+    try testing.expectEqual(-116, r.value);
+    try testing.expect(r.exact);
+    try testing.expect(r.line.moves[0].isPass());
+    for ([_]Parallel{ .pv_split, .abdada }) |parallel| {
+        const rt = try goSolve(&store, go_very_deep, 25, .{ .threads = 4, .parallel = parallel });
+        try testing.expectEqual(-116, rt.value);
+        try testing.expect(rt.exact);
+    }
+}
+
+test "Go's endgame whose first move must be a pass" {
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    // TestPassFirst: -63 is the true value (10 plies prove it); 8 plies
+    // don't, but the greedy playout reaches it. The line is 6 moves or more.
+    const r = try goSolve(&store, go_pass_first, 8, .{});
+    try testing.expectEqual(-63, r.value);
+    try testing.expect(r.line.moves[0].isPass());
+    try testing.expect(r.line.len >= 6);
+    const full = try goSolve(&store, go_pass_first, 10, .{});
+    try testing.expectEqual(-63, full.value);
+}
+
+test "Go's endgame in which the player on turn must block the P spot" {
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    // TestProperIterativeDeepening: 44 at 7 plies and 8, the line starting
+    // 6I A(I); anything else is a serious bug.
+    for ([_]u32{ 7, 8 }) |plies| {
+        const r = try goSolve(&store, go_noah, plies, .{});
+        try testing.expectEqual(44, r.value);
+        try testing.expect(r.line.len >= 3);
+        const first = r.line.moves[0];
+        try testing.expect(!first.isPass());
+        try testing.expectEqual(5, first.row());
+        try testing.expectEqual(8, first.col());
+        try testing.expect(!first.vertical());
+    }
+}
+
+test "Go's endgame whose line came back cut off" {
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    // TestPVReachesEndOfGame: the line plays the game out and adds up to
+    // the value (goSolve checks it), on one thread and on several, as the
+    // game analyzer runs it.
+    for ([_]Options{ .{}, .{ .threads = 4, .parallel = .pv_split } }) |opts| {
+        const r = try goSolve(&store, go_truncated, 7, opts);
+        try testing.expectEqual(27, r.value);
+        try testing.expect(r.line.len > 0);
+    }
+}
+
+test "Go's 5-ply values hold on several threads" {
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    // TestMultiThreadedSolveKeepsFixedDepthValue: deeper entries reached
+    // through passes and other threads' depths gave 36 to 43 instead of 41.
+    const repeats = @import("build_options").test_repeats;
+    for ([_]Parallel{ .pv_split, .abdada }) |parallel| {
+        for ([_]u32{ 2, 4 }) |threads| {
+            for (0..repeats) |_| {
+                const r = try goSolve(&store, go_bgqr, 5, .{ .threads = threads, .parallel = parallel });
+                try testing.expectEqual(41, r.value);
+            }
+        }
+    }
+}
+
+test "a deeper solve leaves a shallower one's value on the same table" {
+    // TestDeeperSolveLeavesFixedDepthValue: a pure entry holds from the
+    // depth its search needed, not below; solving to 11 (38) and then to 5
+    // on the same table returned 38 instead of 41.
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const p = try testdata.position(&store, go_bgqr);
+    var z = try zobrist_mod.Zobrist.init(testing.allocator, p.board.dim, @splat(1));
+    defer z.deinit(testing.allocator);
+    var tt: ttable.Table = .{};
+    defer tt.deinit(testing.allocator);
+    {
+        const s = try Solver.init(testing.allocator, &p, &z, &tt, .{ .tt_bytes = 16 << 20 });
+        defer s.deinit();
+        try testing.expectEqual(38, (try s.solve(11, null, null)).value);
+    }
+    const s = try Solver.init(testing.allocator, &p, &z, &tt, .{ .clear_tt = false });
+    defer s.deinit();
+    try testing.expectEqual(41, (try s.solve(5, null, null)).value);
+}
+
+test "a one-ply solve is the same on one thread and several" {
+    // TestOnePlySolveWithThreads: the parallel searches need two plies; a
+    // one-ply solve with several threads used to fail and return 0.
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const want = (try goSolve(&store, go_bgqr, 1, .{})).value;
+    try testing.expect(want != 0);
+    for ([_]Parallel{ .pv_split, .abdada }) |parallel| {
+        try testing.expectEqual(want, (try goSolve(&store, go_bgqr, 1, .{ .threads = 3, .parallel = parallel })).value);
+    }
+}
+
+test "solves on tables of their own at the same time" {
+    // TestConcurrentSolvesIndependentTables: autoplay runs a game a
+    // thread, each solving its endgames on its own table. Several solves at
+    // once, each on its own table, give the known values.
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const Job = struct {
+        cgp: []const u8,
+        value: i16,
+        p: position.Position = undefined,
+        got: i16 = 0,
+        failed: ?anyerror = null,
+        fn run(j: *@This()) void {
+            j.got = blk: {
+                var z = zobrist_mod.Zobrist.init(testing.allocator, j.p.board.dim, @splat(1)) catch |err| {
+                    j.failed = err;
+                    return;
+                };
+                defer z.deinit(testing.allocator);
+                var tt: ttable.Table = .{};
+                defer tt.deinit(testing.allocator);
+                const s = Solver.init(testing.allocator, &j.p, &z, &tt, .{ .tt_bytes = 4 << 20 }) catch |err| {
+                    j.failed = err;
+                    return;
+                };
+                defer s.deinit();
+                break :blk (s.solve(4, null, null) catch |err| {
+                    j.failed = err;
+                    return;
+                }).value;
+            };
+        }
+    };
+    var jobs: [8]Job = undefined;
+    for (&jobs, 0..) |*j, i| {
+        j.* = if (i % 2 == 0) .{ .cgp = standard_cgp, .value = 11 } else .{ .cgp = go_standard2, .value = 25 };
+        j.p = try testdata.position(&store, j.cgp);
+    }
+    var group: std.Io.Group = .init;
+    for (&jobs) |*j| group.concurrent(testing.io, Job.run, .{j}) catch Job.run(j);
+    group.await(testing.io) catch {};
+    for (jobs) |j| {
+        if (j.failed) |err| return err;
+        try testing.expectEqual(j.value, j.got);
+    }
+}
+
+test "Go's complex endgame (America)" {
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    // TestSolveComplex at 8 plies, on several threads.
+    const r = try goSolve(&store, go_complex, 8, .{ .threads = 4, .parallel = .pv_split });
+    try testing.expectEqual(116, r.value);
+}
+
+test "Go's endgame with a stuck tile (slow: zig build test -Dslow-tests)" {
+    // TestStuckPruning, which Go skipped: solving it exactly needs 11
+    // plies, minutes even on several threads.
+    if (!@import("build_options").slow_tests) return error.SkipZigTest;
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const r = try goSolve(&store, go_stuck, 11, .{ .threads = 4, .parallel = .pv_split });
+    try testing.expectEqual(72, r.value);
+    try testing.expect(r.exact);
+}

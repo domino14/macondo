@@ -12,9 +12,12 @@ pub fn build(b: *std.Build) void {
 
     const peg_full = b.option(bool, "peg-full", "Solve every play of the pre-endgame golden files in the tests (default: a sample of the big ones)") orelse false;
 
+    const slow_tests = b.option(bool, "slow-tests", "Run the tests that take minutes, such as Go's stuck-tile endgame (default: skip them)") orelse false;
+
     const options = b.addOptions();
     options.addOption(u32, "test_repeats", test_repeats);
     options.addOption(bool, "peg_full", peg_full);
+    options.addOption(bool, "slow_tests", slow_tests);
     options.addOption([]const u8, "version", zon.version);
     options.addOption([]const u8, "data_path", data_path);
 
