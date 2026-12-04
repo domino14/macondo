@@ -50,3 +50,7 @@ zigcore/.zig-cache/
 zigcore/zig-out-fast/
 gui/frontend/node_modules/
 gui/frontend/dist/
+
+# The GUI's icons
+!gui/build/*.png
+!gui/build/*.svg
