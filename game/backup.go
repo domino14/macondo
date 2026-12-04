@@ -116,6 +116,7 @@ func (g *Game) Copy() *Game {
 		seed:               g.seed,
 		startingPlayerIdx:  g.startingPlayerIdx,
 		letterDistribution: g.letterDistribution,
+		start:              g.start,
 	}
 	// A copy is never itself a paired game, so the copied bag must not come
 	// out of here still locked into the original's fixed tile order.

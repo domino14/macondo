@@ -82,6 +82,19 @@ type Game struct {
 	exchangeLimit int
 
 	mlLayoutCache *MLLayout // see mlLayout
+
+	// start is the position a game made from a snapshot (a CGP) starts
+	// at, which PlayToTurn goes back to; nil for a game from the empty
+	// board.
+	start *startPosition
+}
+
+// startPosition is a snapshot's: its board's rows, the players' scores,
+// and the scoreless turns before it.
+type startPosition struct {
+	rows           [][]tilemapping.MachineLetter
+	scores         []int
+	scorelessTurns int
 }
 
 func (g *Game) Config() *config.Config {
@@ -269,6 +282,10 @@ func NewFromSnapshot(rules *GameRules, players []*pb.PlayerInfo, lastKnownRacks 
 	for i, s := range scores {
 		game.players[i].resetScore()
 		game.players[i].points = s
+	}
+	game.start = &startPosition{scores: append([]int(nil), scores...)}
+	for _, row := range boardRows {
+		game.start.rows = append(game.start.rows, append([]tilemapping.MachineLetter(nil), row...))
 	}
 	// onturn is 0 by default, which is always correct in this function, as
 	// the player to go next is listed first in the players/racks/scores.
@@ -492,6 +509,10 @@ func (g *Game) SetMaxScorelessTurns(m int) {
 func (g *Game) SetScorelessTurns(n int) {
 	g.lastScorelessTurns = g.scorelessTurns
 	g.scorelessTurns = n
+	if g.start != nil && g.turnnum == 0 && (g.history == nil || len(g.history.Events) == 0) {
+		// A snapshot's own (a CGP's count): its start has it.
+		g.start.scorelessTurns = n
+	}
 }
 
 // Convert the slice of MachineWord to user-visible, using the game's lexicon.
@@ -788,9 +809,15 @@ func (g *Game) PlayToTurn(turnnum int) error {
 		return fmt.Errorf("bag has not been initialized; need to start game")
 	}
 
-	g.board.Clear()
-	g.bag.Refill()
-	g.players.resetScore()
+	if g.start != nil {
+		if err := g.resetToStart(); err != nil {
+			return err
+		}
+	} else {
+		g.board.Clear()
+		g.bag.Refill()
+		g.players.resetScore()
+	}
 	g.players.resetRacks()
 	g.turnnum = 0
 	g.onturn = 0
@@ -903,6 +930,27 @@ func (g *Game) PlayToTurn(turnnum int) error {
 			break
 		}
 	}
+	return nil
+}
+
+// resetToStart puts the board, the bag, the scores and the scoreless turns
+// back as a snapshot's start has them (the racks are the caller's).
+func (g *Game) resetToStart() error {
+	g.board.Clear()
+	g.bag.Refill()
+	var played []tilemapping.MachineLetter
+	for i, row := range g.start.rows {
+		played = append(played, g.board.SetRowMLs(i, row)...)
+	}
+	if err := g.bag.RemoveTiles(played); err != nil {
+		return err
+	}
+	g.RecalculateBoard()
+	g.players.resetScore()
+	for i, s := range g.start.scores {
+		g.players[i].points = s
+	}
+	g.scorelessTurns = g.start.scorelessTurns
 	return nil
 }
 
