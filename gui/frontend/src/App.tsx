@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import {
   ActionIcon,
   Alert,
@@ -42,6 +43,15 @@ export default function App() {
   const error = useApp((s) => s.error);
   const { load, openFile, step, setTurn, toggleView, clearError, setLook } = useApp.getState();
   const [source, setSource] = useState("");
+  // The game named on the command line.
+  useEffect(() => {
+    GameService.Initial().then((s) => {
+      if (s) {
+        setSource(s);
+        load(s);
+      }
+    });
+  }, []);
 
   const last = () => setTurn(Number.MAX_SAFE_INTEGER);
   useHotkeys([

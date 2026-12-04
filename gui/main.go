@@ -1,5 +1,10 @@
 // Macondo's desktop app: games and their analysis on the board, the
 // searches the engine's (macondo-zig, over SIU).
+//
+//	macondo-gui [game]
+//
+// opens the game given: a GCG file, a Woogles game's URL, woog:<id>,
+// xt:<id> or any URL of a GCG.
 package main
 
 import (
@@ -27,12 +32,16 @@ func main() {
 	setDataPath(cfg)
 	engine := &Engine{cfg: cfg}
 	defer engine.close()
+	games := &GameService{cfg: cfg, engine: engine}
+	if len(os.Args) > 1 {
+		games.initial = os.Args[1]
+	}
 
 	app := application.New(application.Options{
 		Name:        "Macondo",
 		Description: "Crossword game analysis",
 		Services: []application.Service{
-			application.NewService(&GameService{cfg: cfg, engine: engine}),
+			application.NewService(games),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

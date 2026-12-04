@@ -91,6 +91,8 @@ type GenMove struct {
 type GameService struct {
 	cfg    *config.Config
 	engine *Engine
+	// initial is the game named on the command line, if any.
+	initial string
 
 	mu      sync.Mutex
 	history *pb.GameHistory
@@ -295,6 +297,12 @@ func genMove(m *move.Move, b *board.GameBoard, ld *tilemapping.LetterDistributio
 		}
 	}
 	return gm
+}
+
+// Initial is the game the app was started with (its command line's
+// argument: a GCG file's path or any source Load takes), "" if none.
+func (s *GameService) Initial() string {
+	return s.initial
 }
 
 // OpenFile asks for a GCG file and returns its path, "" if none was chosen.

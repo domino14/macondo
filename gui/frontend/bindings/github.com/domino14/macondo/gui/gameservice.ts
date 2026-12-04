@@ -15,6 +15,14 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as $models from "./models.js";
 
 /**
+ * Initial is the game the app was started with (its command line's
+ * argument: a GCG file's path or any source Load takes), "" if none.
+ */
+export function Initial(): $CancellablePromise<string> {
+    return $Call.ByID(1222161765);
+}
+
+/**
  * Load loads a game: a GCG file's path, a Woogles game's URL or woog:<id>,
  * xt:<id> for cross-tables, or any URL of a GCG.
  */
