@@ -1,9 +1,15 @@
 package gameanalysis
 
 import (
+	"errors"
 	"fmt"
+	"slices"
+	"strings"
+	"unicode/utf8"
 
+	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/siuengine"
 )
 
 // SimPlayResult holds per-play statistics from Monte Carlo simulation.
@@ -188,14 +194,70 @@ type GameAnalysisResult struct {
 	Failed []*TurnFailure
 }
 
-// TurnFailure is a turn the analysis failed on: its event index, the
-// position as the player on turn saw it (a CGP, to reproduce it), and why.
+// TurnFailure is a turn the analysis failed on: its event index, who was
+// on turn and the rack the game gives them, the position as they saw it (a
+// CGP, to reproduce it), and why.
 type TurnFailure struct {
-	Turn int
-	CGP  string
-	Err  error
+	Turn   int
+	Player string
+	Rack   string
+	CGP    string
+	Err    error
 }
 
+// Error gives the turn as Woogles numbers it (from one, as TurnNumber), its
+// position and the error.
 func (f *TurnFailure) Error() string {
-	return fmt.Sprintf("turn %d (%s): %v", f.Turn, f.CGP, f.Err)
+	return fmt.Sprintf("turn %d (%s): %v", f.Turn+1, f.CGP, f.Err)
+}
+
+// Explain says what went wrong on the turn for the players who will read
+// it, and what to change in the game when they can.
+func (f *TurnFailure) Explain() string {
+	who := fmt.Sprintf("Turn %d", f.Turn+1)
+	player := "the player on turn"
+	if f.Player != "" {
+		who += " (" + f.Player + ")"
+		player = f.Player
+	}
+	var refused *siuengine.RefusedError
+	if errors.As(f.Err, &refused) && slices.Contains(strings.Fields(refused.Msg), "rack-not-full") {
+		// A pre-endgame needs the whole rack; an annotated game can give
+		// only some of it.
+		have := "no rack"
+		if f.Rack != "" {
+			have = fmt.Sprintf("the rack %s, %d tiles", f.Rack, utf8.RuneCountInString(f.Rack))
+		}
+		return fmt.Sprintf("%s: the game gives %s %s, but with tiles left in the bag %s had %d. "+
+			"Edit the game to give %s's whole rack on this turn, then request the analysis again.",
+			who, player, have, player, game.RackTileLimit, player)
+	}
+	return who + ": the engine could not analyze this turn."
+}
+
+// maxExplained is the most failed turns FailureReport explains.
+const maxExplained = 3
+
+// FailureReport says why the analysis failed, for the players who will
+// read it on Woogles: what went wrong on the first few failed turns, then
+// the first one's position and error, to reproduce it. Empty if no turn
+// failed.
+func (r *GameAnalysisResult) FailureReport() string {
+	if len(r.Failed) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	n := min(len(r.Failed), maxExplained)
+	for _, f := range r.Failed[:n] {
+		b.WriteString(f.Explain() + "\n")
+	}
+	switch more := len(r.Failed) - n; more {
+	case 0:
+	case 1:
+		b.WriteString("1 more turn failed too.\n")
+	default:
+		fmt.Fprintf(&b, "%d more turns failed too.\n", more)
+	}
+	fmt.Fprintf(&b, "\nDetails: %v", r.Failed[0])
+	return b.String()
 }

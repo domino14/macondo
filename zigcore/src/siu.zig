@@ -107,6 +107,12 @@ pub const Engine = struct {
     /// The last search, once finished: `result` queries read it. Kept
     /// until the next position, go or siunewgame.
     finished: ?*Background = null,
+    /// The last `go infer`, once finished, kept for `go sim lastread`
+    /// until the next `go infer` or siunewgame (whatever positions and
+    /// searches come between), and the position it read: a hash of its
+    /// position command, as position_key is the current position's.
+    last_read: ?*Background = null,
+    position_key: u64 = 0,
     /// The cross-set cache `play` and `position ... moves` update the
     /// board with (made on first use; its keys include the word graph, so
     /// positions can share it).
@@ -139,6 +145,7 @@ pub const Engine = struct {
     pub fn deinit(self: *Engine) void {
         self.stopSearch();
         self.dropFinished();
+        self.dropRead();
         if (self.cross_cache) |*c| c.deinit(self.gpa);
         if (self.zobrist) |*z| z.deinit(self.gpa);
         if (self.endgame_workspace) |*w| w.deinit();
@@ -172,15 +179,27 @@ pub const Engine = struct {
         const s = self.search orelse return;
         if (s.future) |*f| f.await(self.io);
         self.dropFinished();
+        if (s.kind == .infer) {
+            self.dropRead();
+            self.last_read = s;
+        }
         self.finished = s;
         self.search = null;
     }
 
-    /// Frees the last search's results.
+    /// Frees the last search's results (but for the last read's, which
+    /// last_read keeps).
     fn dropFinished(self: *Engine) void {
         const s = self.finished orelse return;
-        s.destroy(s);
         self.finished = null;
+        if (s != self.last_read) s.destroy(s);
+    }
+
+    /// Frees the last read (unless `result` queries still read it).
+    fn dropRead(self: *Engine) void {
+        const s = self.last_read orelse return;
+        self.last_read = null;
+        if (s != self.finished) s.destroy(s);
     }
 
     /// Stops the search running in the background, if any, and waits for
@@ -248,6 +267,7 @@ pub const Engine = struct {
             // Nothing else is kept from game to game that a position
             // doesn't key.
             self.dropFinished();
+            self.dropRead();
         } else if (std.mem.eql(u8, cmd, "go")) {
             self.dropFinished();
             try self.go(tokens.rest(), out);
@@ -448,6 +468,7 @@ pub const Engine = struct {
     fn setPosition(self: *Engine, args: []const u8, out: *Writer) Error!void {
         self.position = null;
         self.earlier = null;
+        self.position_key = 0;
         self.dropFinished();
         const trimmed = std.mem.trim(u8, args, " \t\r");
         if (!std.mem.startsWith(u8, trimmed, "cgp ")) return fail(out, "bad-position", "expected position cgp <cgp>");
@@ -475,6 +496,7 @@ pub const Engine = struct {
         }
         self.position = p;
         self.earlier = earlier;
+        self.position_key = std.hash.Wyhash.hash(0, trimmed) | 1;
     }
 
     /// A CGP as the engine's options read it; null (the error written) if
@@ -1357,6 +1379,7 @@ pub const Engine = struct {
         var infer_ms: u64 = 0;
         var budget_given = false;
         var use_read = false;
+        var last_read = false;
         var carry: CarryOptions = .{};
         var leaves = true;
         var summarize = true;
@@ -1385,6 +1408,8 @@ pub const Engine = struct {
                 threads = try params.int(u32, 1, threads_max) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "useinference")) {
                 use_read = true;
+            } else if (std.mem.eql(u8, key, "lastread")) {
+                last_read = true;
             } else if (std.mem.eql(u8, key, "only")) {
                 try params.moves(self.gpa, &only);
             } else if (std.mem.eql(u8, key, "also")) {
@@ -1417,6 +1442,15 @@ pub const Engine = struct {
         if (p.racks[0].num_tiles > movegen.rack_tile_limit) return fail(out, "rack-too-big", "");
         const win_table = self.store.winTable(self.options.data_path) catch |err| return self.dataError(err, out);
         if (log_path != null and self.store.source.createFn == null) return fail(out, "cannot-log", "");
+        // `lastread`: the last `go infer`'s read, of this position, dealt
+        // from instead of reading again.
+        const read_from: ?*InferSearch = if (!last_read) null else blk: {
+            const prev = self.last_read orelse return fail(out, "no-read", "");
+            const rs: *InferSearch = @alignCast(@fieldParentPtr("bg", prev));
+            if (rs.key == 0 or rs.key != self.position_key) return fail(out, "no-read", "other-position");
+            if (rs.result == null and rs.carried == null) return fail(out, "no-read", "");
+            break :blk rs;
+        };
 
         // The candidates: those given, else the best by static equity and
         // any added.
@@ -1488,7 +1522,19 @@ pub const Engine = struct {
         const timed_read = !budget_given and infer_ms > 0;
         if (!budget_given and use_read and !timed_read) infer_budget = (infer_mod.Options{}).budget;
         var reading: ?Search.Reading = null;
-        if (infer_budget > 0 or timed_read) {
+        if (read_from) |rs| {
+            // The read moves to the sim (whose `result` queries then
+            // answer from it).
+            const copy = try self.gpa.create(Position);
+            copy.* = p.*;
+            reading = .{ .pos = copy, .seed = game_seed, .turn = turn, .opts = rs.opts, .win_table = win_table, .ready = true };
+            reading.?.result = rs.result;
+            reading.?.carried = rs.carried;
+            reading.?.carry_power = rs.carry.power;
+            rs.result = null;
+            rs.carried = null;
+            self.dropRead();
+        } else if (infer_budget > 0 or timed_read) {
             const copy = try self.gpa.create(Position);
             copy.* = p.*;
             reading = .{ .pos = copy, .seed = game_seed, .turn = turn, .opts = read_opts, .win_table = win_table };
@@ -1506,9 +1552,11 @@ pub const Engine = struct {
                 if (timed_read and !CarryOptions.holds(p)) reading.?.opts.time_ms = @max(infer_ms / 2, 1);
             }
         }
-        errdefer if (reading) |r| {
+        errdefer if (reading) |*r| {
             self.gpa.destroy(r.pos);
             if (r.earlier) |ep| self.gpa.destroy(ep);
+            if (r.result) |*res| res.deinit(self.gpa);
+            if (r.carried) |*c| c.deinit(self.gpa);
         };
         const snaps = try self.gpa.alloc(sim_mod.Sim.Snapshot, moves.len);
         errdefer self.gpa.free(snaps);
@@ -1871,6 +1919,7 @@ pub const Engine = struct {
             .started = std.Io.Clock.Timestamp.now(self.io, .awake),
             .earlier = if (carry.applies(earlier, p)) earlier.?.* else null,
             .carry = carry,
+            .key = self.position_key,
         };
         search.opts.stop = &search.bg.stop;
         self.startSearch(&search.bg, InferSearch.runBg);
@@ -2967,6 +3016,8 @@ const Search = struct {
         earlier: ?*Position = null,
         carry_power: f64 = 0,
         carried: ?Carried = null,
+        /// The read made already (`lastread`): written and dealt from.
+        ready: bool = false,
     };
 
     /// How often progress lines are written.
@@ -3038,7 +3089,19 @@ const Search = struct {
         // After a pass or a phony taken back, a two-turn read holds the
         // earlier read over.
         const held = r.earlier != null and CarryOptions.holds(r.pos);
-        if (!held) {
+        if (r.ready) {
+            // The read made already: its lines, as if read now.
+            if (r.result) |*res| {
+                var w: Writer = .fixed(&line);
+                Engine.writeInferSummary(res, &w) catch return;
+                e.writeLine(std.mem.trimEnd(u8, w.buffered(), "\n")) catch {};
+            }
+            if (r.carried) |*c| {
+                var w: Writer = .fixed(&line);
+                c.write(r.carry_power, &w) catch return;
+                e.writeLine(std.mem.trimEnd(u8, w.buffered(), "\n")) catch {};
+            }
+        } else if (!held) {
             const res = infer_mod.infer(e.gpa, e.io, r.pos, r.seed, r.turn, r.win_table, opts) catch |err| {
                 if (err == error.OutOfMemory) {
                     s.err = err;
@@ -3054,7 +3117,8 @@ const Search = struct {
             Engine.writeInferSummary(&res, &w) catch return;
             e.writeLine(std.mem.trimEnd(u8, w.buffered(), "\n")) catch {};
         }
-        if (r.earlier) |ep| {
+        if (r.earlier != null and !r.ready) {
+            const ep = r.earlier.?;
             r.carried = carryRead(e.gpa, e.io, ep, r.pos, if (r.result) |*x| x else null, r.seed, r.win_table, opts, r.carry_power) catch |err| {
                 s.err = err;
                 return;
@@ -3213,6 +3277,8 @@ const InferSearch = struct {
     earlier: ?Position = null,
     carry: CarryOptions = .{},
     carried: ?Carried = null,
+    /// The position read (Engine.position_key).
+    key: u64 = 0,
 
     fn destroyBg(bg: *Background) void {
         const s: *InferSearch = @alignCast(@fieldParentPtr("bg", bg));
@@ -5673,6 +5739,65 @@ test "go infer and go sim: a read given a time and no budget" {
     try t.send("go sim depth 1 candidates 2 iterations 2 infertime 1000 inferiterations 10");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info infer leaves ") != null);
+}
+
+test "go sim lastread: a sim deals from the read already made" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    const board = "15/14R/2P11E/2FA2HOLING2C/2UN6AI1PO/2IT4DEBT1OM/3I2ADOS3OM/3R1FLAX2NIDI/3EWE1HYENA2T/3DAW3SOYUZ1/4G8O1/1JIVE6SNUB/12UKE/13S1/15";
+    var cmd: [400]u8 = undefined;
+    const position = try std.fmt.bufPrint(&cmd, "position cgp {s} AEILNRT/ 285/316 0 -lex NWL20 -lm 12B.JIVE 36", .{board});
+    try t.send(position);
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    // Nothing read yet.
+    try t.clear();
+    try t.send("go sim depth 1 candidates 2 iterations 2 lastread");
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error no-read") != null);
+
+    try t.clear();
+    try t.send("go infer budget 20 iterations 10");
+    t.engine.waitSearch();
+    const out = t.out.written();
+    const at = std.mem.indexOf(u8, out, "info infer leaves ") orelse return error.TestUnexpectedResult;
+    var summary_buf: [256]u8 = undefined;
+    const summary = summary_buf[0 .. std.mem.indexOfScalarPos(u8, out, at, '\n').? - at];
+    @memcpy(summary, out[at..][0..summary.len]);
+    // Another search, and the position again (as an app sends it before
+    // each search), keep it.
+    try t.send("go gen top 3");
+    t.engine.waitSearch();
+    try t.send(position);
+    try t.clear();
+    try t.send("go sim depth 1 candidates 2 iterations 2 lastread");
+    t.engine.waitSearch();
+    // The read's own summary line, not a new read's.
+    const sim_out = t.out.written();
+    try testing.expect(std.mem.indexOf(u8, sim_out, summary) != null);
+    try testing.expectEqual(1, std.mem.count(u8, sim_out, "info infer leaves "));
+    try testing.expect(std.mem.indexOf(u8, sim_out, "bestmove ") != null);
+    // The sim answers for the read now.
+    try t.clear();
+    try t.send("result leaves top 1");
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info infer leave ") != null);
+    // A read is dealt from once.
+    try t.clear();
+    try t.send("go sim depth 1 candidates 2 iterations 2 lastread");
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error no-read") != null);
+
+    // A read of another position isn't dealt from.
+    try t.send("go infer budget 20 iterations 10");
+    t.engine.waitSearch();
+    try t.send(try std.fmt.bufPrint(&cmd, "position cgp {s} AEILNRT/ 285/317 0 -lex NWL20 -lm 12B.JIVE 36", .{board}));
+    try t.clear();
+    try t.send("go sim depth 1 candidates 2 iterations 2 lastread");
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error no-read other-position") != null);
+    // And a new game drops it.
+    try t.send("siunewgame");
+    try t.send(position);
+    try t.clear();
+    try t.send("go sim depth 1 candidates 2 iterations 2 lastread");
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error no-read") != null);
 }
 
 test "go infer: a phony's tiles stay known until played" {

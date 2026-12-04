@@ -98,6 +98,8 @@ func TestAnalyzeGameRecordsFailedTurns(t *testing.T) {
 	for _, f := range res.Failed {
 		is.True(f.CGP != "")
 		is.True(f.Err != nil)
+		is.Equal(f.Player, h.Players[h.Events[f.Turn].PlayerIndex].Nickname)
+		is.True(f.Rack != "")
 	}
 	is.Equal(res.Failed[1].Turn, 1)
 

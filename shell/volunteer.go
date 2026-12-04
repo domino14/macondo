@@ -319,11 +319,11 @@ func (sc *ShellController) processVolunteerJob(client *worker.WooglesClient, job
 	if err != nil {
 		return fmt.Errorf("failed to analyze game: %w", err)
 	}
-	// A turn that failed twice would fail again: the job is reported, with
-	// the turn's position to reproduce it, not handed back.
+	// A turn that failed twice would fail again: the job is reported, not
+	// handed back. Woogles shows the report to the players: what went
+	// wrong, then the turn's position to reproduce it.
 	if len(result.Failed) > 0 {
-		f := result.Failed[0]
-		reason := fmt.Sprintf("analysis failed on %d turn(s); the first, %v", len(result.Failed), f)
+		reason := result.FailureReport()
 		if ferr := client.FailJob(context.Background(), job.JobID, reason); ferr != nil {
 			log.Warn().Err(ferr).Str("job-id", job.JobID).Msg("failed to report the failed analysis")
 		}

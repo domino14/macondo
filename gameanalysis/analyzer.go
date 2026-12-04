@@ -392,9 +392,10 @@ func (a *Analyzer) AnalyzeGame(ctx context.Context, history *pb.GameHistory) (*G
 		}
 		if err != nil {
 			log.Warn().Err(err).Int("turn", turnNum).Msg("failed to analyze turn")
-			f := &TurnFailure{Turn: turnNum, Err: err}
+			f := &TurnFailure{Turn: turnNum, Player: history.Players[playerIndex].Nickname, Err: err}
 			if g, gerr := game.NewFromHistory(history, rules, turnNum); gerr == nil {
 				f.CGP = g.ToCGP(true)
+				f.Rack = g.RackLettersFor(g.PlayerOnTurn())
 			}
 			result.Failed = append(result.Failed, f)
 			analyzedCount++
