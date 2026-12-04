@@ -34,6 +34,7 @@ import { Moves } from "./panels/Moves";
 import { Players } from "./panels/Players";
 import { Scorecard } from "./panels/Scorecard";
 import { NewGame } from "./panels/NewGame";
+import { SimDetails } from "./panels/SimDetails";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
 import { Unseen } from "./panels/Unseen";
@@ -253,6 +254,7 @@ export default function App() {
         </Stack>
       </AppShell.Aside>
       <NewGame opened={starting} onClose={() => setStarting(false)} />
+      <SimDetails />
     </AppShell>
   );
 }
@@ -274,6 +276,11 @@ function BoardPane() {
   const picked = !arrow ? selected : null;
   // A play picked from the sim of this position: its win %.
   const sim = useApp((s) => s.sim);
+  // The play the sim's details are of, shown with its heat map.
+  const details = useApp((s) => s.details);
+  const heat = useApp((s) => s.heat);
+  const detailsPlay =
+    details && sim && sim.line === game.line && sim.turn === turn ? (sim.plays.find((p) => p.move.siu === details.play) ?? sim.plays[0]) : undefined;
   const simmed = picked && sim && sim.line === game.line && sim.turn === turn ? sim.plays.find((p) => p.move.move === picked.move) : undefined;
   const pos = game.positions[turn];
   const scores = useMemo(() => new Map(game.alphabet.map((a) => [a.letter, a.score])), [game]);
@@ -292,18 +299,21 @@ function BoardPane() {
     const squares = new Set((next.last ?? []).map(([r, c]) => r * game.dim + c));
     return (next.tiles ?? []).filter((t) => squares.has(t.row * game.dim + t.col));
   }, [game, turn]);
-  // Shown in the play's color: the tiles being placed, else the move picked
-  // in the list, else (with no arrow out) the recorded move.
+  // Shown in the play's color: the tiles being placed, else the play the
+  // sim's details are of, else the move picked in the list, else (with no
+  // arrow out) the recorded move.
   const preview = useMemo(
     () =>
       placed.length
         ? placed.map((p) => ({ row: p.row, col: p.col, letter: p.blank ? p.letter.toLowerCase() : p.letter, blank: p.blank, score: p.blank ? 0 : (scores.get(p.letter) ?? 0) }))
-        : selected
-          ? selected.tiles
+        : detailsPlay
+          ? (detailsPlay.move.tiles ?? [])
+          : selected
+            ? selected.tiles
           : arrow
             ? []
             : recorded,
-    [placed, selected, scores, arrow, recorded],
+    [placed, selected, scores, arrow, recorded, detailsPlay],
   );
   const rack = useMemo(() => (pos.rack ? leave(pos.rack, placed) : ""), [pos.rack, placed]);
 
@@ -323,6 +333,7 @@ function BoardPane() {
         arrow={arrow}
         onSquare={pos.playing ? clickSquare : undefined}
         onRack={pos.playing ? () => editRack(true) : undefined}
+        heat={detailsPlay ? heat : null}
       />
       {editingRack && <RackBox />}
       {picked && (

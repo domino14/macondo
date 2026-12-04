@@ -115,6 +115,37 @@ const MinimalTiles = memo(function MinimalTiles({ tiles, last, dim }: { tiles: T
   );
 });
 
+// A sim's heat map over the squares: each square in a color as warm, and
+// as opaque, as the share of the rollouts' moves that put a tile there (of
+// the most on one square), under the tiles.
+export type Heat = { dim: number; counts: number[]; max: number };
+const heatRamp = [new THREE.Color("#ffe066"), new THREE.Color("#ff8c1a"), new THREE.Color("#e8222d")];
+
+function heatColor(f: number): THREE.Color {
+  const c = new THREE.Color();
+  return f < 0.5 ? c.lerpColors(heatRamp[0], heatRamp[1], f * 2) : c.lerpColors(heatRamp[1], heatRamp[2], (f - 0.5) * 2);
+}
+
+const HeatOverlay = memo(function HeatOverlay({ heat, z }: { heat: Heat; z: number }) {
+  const { dim, counts, max } = heat;
+  if (max <= 0) return null;
+  return (
+    <group>
+      {counts.map((n, i) => {
+        if (n <= 0) return null;
+        const f = n / max;
+        const [x, y] = at(Math.floor(i / dim), i % dim, dim);
+        return (
+          <mesh key={i} position={[x, y, z + 0.015]}>
+            <planeGeometry args={[0.96, 0.96]} />
+            <meshBasicMaterial color={heatColor(f)} transparent opacity={0.25 + 0.6 * f} depthWrite={false} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+});
+
 function MinimalScene({
   bonuses,
   tiles,
@@ -176,6 +207,7 @@ export function Board({
   arrow = null,
   onSquare,
   onRack,
+  heat = null,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -191,6 +223,8 @@ export function Board({
   onSquare?: (row: number, col: number) => void;
   // A click on the rack.
   onRack?: () => void;
+  // A sim's heat map, over the squares.
+  heat?: Heat | null;
 }) {
   const dim = bonuses.length;
   const z = style === "classic" ? surface(dim) : 0;
@@ -211,6 +245,7 @@ export function Board({
       )}
       {onSquare && <Picker dim={dim} z={z} onSquare={onSquare} />}
       {arrow && <ArrowMark arrow={arrow} dim={dim} z={z} />}
+      {heat && heat.dim === dim && <HeatOverlay heat={heat} z={z} />}
     </Canvas>
   );
 }

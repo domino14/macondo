@@ -12,6 +12,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as simstats$0 from "../simstats/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 /**
@@ -169,6 +173,29 @@ export function Sim(turns: number, st: $models.SimSettings): $CancellablePromise
 }
 
 /**
+ * SimHeatmap is the last sim's heat map of the moves at a ply after a play
+ * (named in the engine's notation): 0 the opponent's reply, 1 the
+ * player's next move.
+ */
+export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$models.SimHeat | null> {
+    return $Call.ByID(2533413654, siu, ply).then(($result: any) => {
+        return $$createType10($result);
+    });
+}
+
+/**
+ * SimPlayStats are the last sim's stats of what follows a play (named in
+ * the engine's notation): the opponent's likeliest and best-scoring
+ * replies, the player's likeliest next moves with the tiles they need,
+ * and how often each bingos.
+ */
+export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlayStats | null> {
+    return $Call.ByID(938338811, siu).then(($result: any) => {
+        return $$createType12($result);
+    });
+}
+
+/**
  * SimState is the last sim's state, nil if there was none.
  */
 export function SimState(): $CancellablePromise<$models.SimUpdate | null> {
@@ -203,3 +230,7 @@ const $$createType5 = $models.Settings.createFrom;
 const $$createType6 = $Create.Nullable($$createType5);
 const $$createType7 = $models.SimUpdate.createFrom;
 const $$createType8 = $Create.Nullable($$createType7);
+const $$createType9 = $models.SimHeat.createFrom;
+const $$createType10 = $Create.Nullable($$createType9);
+const $$createType11 = simstats$0.PlayStats.createFrom;
+const $$createType12 = $Create.Nullable($$createType11);

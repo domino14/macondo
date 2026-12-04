@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import { NewGameOptions, Settings, SimSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { GameView, GenMove, SimUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { GameView, GenMove, SimHeat, SimUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
 import { simDefaults, withSimDefaults } from "./panels/simSettings";
 import { saveSettings } from "./settings";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
@@ -29,6 +29,10 @@ type State = {
   simSettings: SimSettings;
   // The last new game's options.
   newGameOptions: NewGameOptions;
+  // The sim's details, open beside the board: of which play (in the
+  // engine's notation), and the heat map shown on the board, if any.
+  details: { play: string } | null;
+  heat: SimHeat | null;
   view: View;
   look: Look;
   busy: string | null;
@@ -52,6 +56,8 @@ type State = {
   onSim: (u: SimUpdate) => void;
   setSimSettings: (s: SimSettings) => void;
   setNewGameOptions: (o: NewGameOptions) => void;
+  openDetails: (play: string | null) => void;
+  setHeat: (h: SimHeat | null) => void;
   // applySettings takes the settings read from the settings file.
   applySettings: (s: Settings) => void;
   toggleView: () => void;
@@ -78,7 +84,7 @@ type State = {
 };
 
 // Nothing being placed, no moves listed: as after going to another turn.
-const fresh = { moves: [], movesTurn: null, selected: null, arrow: null, placed: [], editingRack: false };
+const fresh = { moves: [], movesTurn: null, selected: null, arrow: null, placed: [], editingRack: false, details: null, heat: null };
 
 export const useApp = create<State>((set, get) => ({
   game: null,
@@ -89,6 +95,8 @@ export const useApp = create<State>((set, get) => ({
   sim: null,
   simSettings: simDefaults,
   newGameOptions: newGameDefaults,
+  details: null,
+  heat: null,
   view: "top",
   look: lookDefaults,
   busy: null,
@@ -160,7 +168,7 @@ export const useApp = create<State>((set, get) => ({
   startSim: async () => {
     const { game, turn, simSettings } = get();
     if (!game) return;
-    set({ error: null, selected: null });
+    set({ error: null, selected: null, heat: null });
     try {
       const u = await GameService.Sim(turn, simSettings);
       if (u) set({ sim: u });
@@ -190,6 +198,10 @@ export const useApp = create<State>((set, get) => ({
     set({ simSettings: s });
     persist(set, get);
   },
+
+  // The details of a sim's play (null closes them, and the heat map goes).
+  openDetails: (play) => set(play ? { details: { play } } : { details: null, heat: null }),
+  setHeat: (h) => set({ heat: h }),
 
   setNewGameOptions: (o) => {
     set({ newGameOptions: o });

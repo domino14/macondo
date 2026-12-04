@@ -18,6 +18,7 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/session"
+	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/macondo/turnplayer"
 )
 
@@ -118,11 +119,13 @@ type GenMove struct {
 	Tiles []Tile `json:"tiles"`
 	// Kind is play, exchange or pass; a play's Coords and Word are as Play
 	// takes them ("." for a tile on the board), an exchange's Exchanged its
-	// tiles.
+	// tiles. Siu is the move in the engine's notation, which names it in
+	// the sim's results.
 	Kind      string `json:"kind"`
 	Coords    string `json:"coords"`
 	Word      string `json:"word"`
 	Exchanged string `json:"exchanged"`
+	Siu       string `json:"siu"`
 }
 
 // GameService loads games, edits them, and lists their moves.
@@ -142,6 +145,9 @@ type GameService struct {
 	sim   *sim
 	simID int
 	onSim func(SimUpdate)
+	// engineUses counts the engine's searches: a sim's results last until
+	// its next.
+	engineUses int
 }
 
 // Load loads a game: a GCG file's path, a Woogles game's URL or woog:<id>,
@@ -422,6 +428,7 @@ func (s *GameService) Moves(turns, n int) ([]GenMove, error) {
 	if s.simming() {
 		return nil, errors.New("the engine is simming: stop the sim first")
 	}
+	s.usedEngine()
 	e, err := s.engine.get()
 	if err != nil {
 		return nil, err
@@ -440,7 +447,8 @@ func (s *GameService) Moves(turns, n int) ([]GenMove, error) {
 
 func genMove(m *move.Move, b *board.GameBoard, ld *tilemapping.LetterDistribution) GenMove {
 	tm := ld.TileMapping()
-	gm := GenMove{Move: m.ShortDescription(), Score: m.Score(), Equity: m.Equity(), Leave: m.Leave().UserVisible(tm), Bingo: m.BingoPlayed()}
+	gm := GenMove{Move: m.ShortDescription(), Score: m.Score(), Equity: m.Equity(), Leave: m.Leave().UserVisible(tm), Bingo: m.BingoPlayed(),
+		Siu: siuengine.MoveToSIU(m, b, tm)}
 	switch m.Action() {
 	case move.MoveTypeExchange:
 		gm.Kind, gm.Exchanged = "exchange", m.TilesStringExchange()

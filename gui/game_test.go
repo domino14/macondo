@@ -188,6 +188,27 @@ func TestSim(t *testing.T) {
 	is.True(found)
 	is.Equal(s.SimState().Plays[0].Move.Move, last.Plays[0].Move.Move)
 
+	// Its details: each play by ply, the heat map and play stats of one.
+	top := last.Plays[0]
+	is.Equal(len(top.Plies), 2)
+	is.True(top.Plies[0].Score > 0)
+	h, err := s.SimHeatmap(top.Move.Siu, 0)
+	is.NoErr(err)
+	is.Equal(h.Dim, 15)
+	is.Equal(len(h.Counts), 225)
+	is.True(h.Max > 0)
+	ps, err := s.SimPlayStats(top.Move.Siu)
+	is.NoErr(err)
+	is.True(len(ps.OppReplies) > 0)
+	is.True(ps.TotalOppReplies > 0)
+	_, err = s.SimHeatmap(top.Move.Siu, 2)
+	is.True(err != nil) // the reply and the next move only
+	// A search since, and they're gone.
+	_, err = s.Moves(7, 10)
+	is.NoErr(err)
+	_, err = s.SimPlayStats(top.Move.Siu)
+	is.True(err != nil)
+
 	// Stopped: no time limit, no stopping rule. A progress report comes
 	// once a second.
 	_, err = s.Sim(7, SimSettings{Plies: 2, Candidates: 3})

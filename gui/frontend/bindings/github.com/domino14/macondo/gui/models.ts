@@ -167,12 +167,14 @@ export class GenMove {
     /**
      * Kind is play, exchange or pass; a play's Coords and Word are as Play
      * takes them ("." for a tile on the board), an exchange's Exchanged its
-     * tiles.
+     * tiles. Siu is the move in the engine's notation, which names it in
+     * the sim's results.
      */
     "kind": string;
     "coords": string;
     "word": string;
     "exchanged": string;
+    "siu": string;
 
     /** Creates a new GenMove instance. */
     constructor($$source: Partial<GenMove> = {}) {
@@ -205,6 +207,9 @@ export class GenMove {
         }
         if (!("exchanged" in $$source)) {
             this["exchanged"] = "";
+        }
+        if (!("siu" in $$source)) {
+            this["siu"] = "";
         }
 
         Object.assign(this, $$source);
@@ -513,8 +518,47 @@ export class Settings {
 }
 
 /**
+ * SimHeat is where the rollouts' moves at a ply after a play put tiles:
+ * row by row, how many put one on each square, and the most on one.
+ */
+export class SimHeat {
+    "dim": number;
+    "counts": number[];
+    "max": number;
+
+    /** Creates a new SimHeat instance. */
+    constructor($$source: Partial<SimHeat> = {}) {
+        if (!("dim" in $$source)) {
+            this["dim"] = 0;
+        }
+        if (!("counts" in $$source)) {
+            this["counts"] = [];
+        }
+        if (!("max" in $$source)) {
+            this["max"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SimHeat instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SimHeat {
+        const $$createField1_0 = $$createType14;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("counts" in $$parsedSource) {
+            $$parsedSource["counts"] = $$createField1_0($$parsedSource["counts"]);
+        }
+        return new SimHeat($$parsedSource as Partial<SimHeat>);
+    }
+}
+
+/**
  * SimPlay is a play as the sim last reported it: its win % and equity,
- * with their standard errors, and its rollouts.
+ * with their standard errors, its rollouts, and by ply after it (the
+ * opponent's reply first) what the rollouts' moves scored and how often
+ * they were bingos.
  */
 export class SimPlay {
     "move": GenMove;
@@ -523,6 +567,7 @@ export class SimPlay {
     "equity": number;
     "equitySE": number;
     "iters": number;
+    "plies": SimPly[];
 
     /** Creates a new SimPlay instance. */
     constructor($$source: Partial<SimPlay> = {}) {
@@ -544,6 +589,9 @@ export class SimPlay {
         if (!("iters" in $$source)) {
             this["iters"] = 0;
         }
+        if (!("plies" in $$source)) {
+            this["plies"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -553,11 +601,49 @@ export class SimPlay {
      */
     static createFrom($$source: any = {}): SimPlay {
         const $$createField0_0 = $$createType23;
+        const $$createField6_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("move" in $$parsedSource) {
             $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
         }
+        if ("plies" in $$parsedSource) {
+            $$parsedSource["plies"] = $$createField6_0($$parsedSource["plies"]);
+        }
         return new SimPlay($$parsedSource as Partial<SimPlay>);
+    }
+}
+
+/**
+ * SimPly is what the rollouts' moves at a ply after a play scored, on
+ * average and their standard deviation, and how often they were bingos
+ * (a %).
+ */
+export class SimPly {
+    "score": number;
+    "stdev": number;
+    "bingo": number;
+
+    /** Creates a new SimPly instance. */
+    constructor($$source: Partial<SimPly> = {}) {
+        if (!("score" in $$source)) {
+            this["score"] = 0;
+        }
+        if (!("stdev" in $$source)) {
+            this["stdev"] = 0;
+        }
+        if (!("bingo" in $$source)) {
+            this["bingo"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SimPly instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SimPly {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SimPly($$parsedSource as Partial<SimPly>);
     }
 }
 
@@ -748,7 +834,7 @@ export class SimUpdate {
      * Creates a new SimUpdate instance from a string or object.
      */
     static createFrom($$source: any = {}): SimUpdate {
-        const $$createField10_0 = $$createType25;
+        const $$createField10_0 = $$createType27;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plays" in $$parsedSource) {
             $$parsedSource["plays"] = $$createField10_0($$parsedSource["plays"]);
@@ -874,5 +960,7 @@ const $$createType20 = $Create.Nullable($$createType19);
 const $$createType21 = SimSettings.createFrom;
 const $$createType22 = $Create.Nullable($$createType21);
 const $$createType23 = GenMove.createFrom;
-const $$createType24 = SimPlay.createFrom;
+const $$createType24 = SimPly.createFrom;
 const $$createType25 = $Create.Array($$createType24);
+const $$createType26 = SimPlay.createFrom;
+const $$createType27 = $Create.Array($$createType26);

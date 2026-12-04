@@ -16,6 +16,7 @@ import (
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/simstats"
 	"github.com/domino14/macondo/siuengine"
 )
 
@@ -67,14 +68,26 @@ type SimSettings struct {
 }
 
 // SimPlay is a play as the sim last reported it: its win % and equity,
-// with their standard errors, and its rollouts.
+// with their standard errors, its rollouts, and by ply after it (the
+// opponent's reply first) what the rollouts' moves scored and how often
+// they were bingos.
 type SimPlay struct {
-	Move     GenMove `json:"move"`
-	Win      float64 `json:"win"`
-	WinSE    float64 `json:"winSE"`
-	Equity   float64 `json:"equity"`
-	EquitySE float64 `json:"equitySE"`
-	Iters    int     `json:"iters"`
+	Move     GenMove  `json:"move"`
+	Win      float64  `json:"win"`
+	WinSE    float64  `json:"winSE"`
+	Equity   float64  `json:"equity"`
+	EquitySE float64  `json:"equitySE"`
+	Iters    int      `json:"iters"`
+	Plies    []SimPly `json:"plies"`
+}
+
+// SimPly is what the rollouts' moves at a ply after a play scored, on
+// average and their standard deviation, and how often they were bingos
+// (a %).
+type SimPly struct {
+	Score float64 `json:"score"`
+	Stdev float64 `json:"stdev"`
+	Bingo float64 `json:"bingo"`
 }
 
 // SimUpdate is how a sim stands: of which position (a line of the game,
@@ -94,7 +107,8 @@ type SimUpdate struct {
 	Plays   []SimPlay `json:"plays"`
 }
 
-// sim is the sim running, or the last one.
+// sim is the sim running, or the last one: the position it simmed, and
+// the engine's searches before it (its results last until the next).
 type sim struct {
 	mu     sync.Mutex
 	u      SimUpdate
@@ -102,6 +116,9 @@ type sim struct {
 	moves  map[string]GenMove
 	cancel context.CancelFunc
 	done   chan struct{}
+	g      *game.Game
+	plies  map[string][]siuengine.SimPly
+	uses   int
 }
 
 // Cores is the number of cores, which a sim uses all of by default.
@@ -121,6 +138,7 @@ func (s *GameService) Sim(turns int, st SimSettings) (*SimUpdate, error) {
 		return nil, errors.New("the game is over here")
 	}
 	s.StopSim()
+	s.usedEngine()
 	e, err := s.engine.get()
 	if err != nil {
 		return nil, err
@@ -151,7 +169,7 @@ func (s *GameService) Sim(turns int, st SimSettings) (*SimUpdate, error) {
 		return nil, err
 	}
 	ld := g.Rules().LetterDistribution()
-	sm := &sim{moves: map[string]GenMove{}, done: make(chan struct{})}
+	sm := &sim{moves: map[string]GenMove{}, done: make(chan struct{}), g: g, plies: map[string][]siuengine.SimPly{}}
 	only := make([]string, len(plays))
 	for i, m := range plays {
 		only[i] = siuengine.MoveToSIU(m, g.Board(), g.Alphabet())
@@ -159,6 +177,7 @@ func (s *GameService) Sim(turns int, st SimSettings) (*SimUpdate, error) {
 	}
 	s.mu.Lock()
 	s.simID++
+	sm.uses = s.engineUses
 	sm.u = SimUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, BAI: st.Stop != "", Stop: st.Stop}
 	s.sim = sm
 	s.mu.Unlock()
@@ -250,7 +269,12 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 	case len(f) >= 4 && f[0] == "info" && f[1] == "sim" && f[2] == "move":
 		if p, ok := siuengine.ParseSimPlay(l); ok {
 			if gm, ok := sm.moves[p.Move]; ok {
-				sm.batch = append(sm.batch, SimPlay{Move: gm, Win: p.WinPct, WinSE: p.WinPctSE, Equity: p.Equity, EquitySE: p.EquitySE, Iters: p.Iters})
+				sp := SimPlay{Move: gm, Win: p.WinPct, WinSE: p.WinPctSE, Equity: p.Equity, EquitySE: p.EquitySE, Iters: p.Iters}
+				for _, pl := range p.Plies {
+					sp.Plies = append(sp.Plies, SimPly{Score: pl.Score, Stdev: pl.Stdev, Bingo: pl.BingoPct})
+				}
+				sm.batch = append(sm.batch, sp)
+				sm.plies[p.Move] = p.Plies
 			}
 			// A report lists every play: the last one ends it.
 			if len(sm.batch) == len(sm.moves) {
@@ -359,4 +383,89 @@ func slicesContainsMove(ms []*move.Move, m *move.Move) bool {
 		}
 	}
 	return false
+}
+
+// usedEngine counts a search of the engine's, which ends the last sim's
+// results.
+func (s *GameService) usedEngine() {
+	s.mu.Lock()
+	s.engineUses++
+	s.mu.Unlock()
+}
+
+// simResults reads the last sim's results, which the engine keeps until
+// its next search, once the sim is over.
+func (s *GameService) simResults() (*simstats.SimStats, *sim, error) {
+	s.mu.Lock()
+	sm, uses := s.sim, s.engineUses
+	s.mu.Unlock()
+	if sm == nil {
+		return nil, nil, errors.New("there's no sim")
+	}
+	sm.mu.Lock()
+	running := sm.u.Running
+	sm.mu.Unlock()
+	if running {
+		return nil, nil, errors.New("the sim is still running: its details come once it stops")
+	}
+	if sm.uses != uses {
+		return nil, nil, errors.New("the engine has searched since the sim, so its details are gone: sim again")
+	}
+	e, err := s.engine.get()
+	if err != nil {
+		return nil, nil, err
+	}
+	r := &siuengine.SimResults{Engine: e, Game: sm.g, Plies: func(m *move.Move) ([]siuengine.SimPly, bool) {
+		sm.mu.Lock()
+		defer sm.mu.Unlock()
+		p, ok := sm.plies[siuengine.MoveToSIU(m, sm.g.Board(), sm.g.Alphabet())]
+		return p, ok
+	}}
+	return simstats.NewEngineSimStats(r, sm.g), sm, nil
+}
+
+// SimHeat is where the rollouts' moves at a ply after a play put tiles:
+// row by row, how many put one on each square, and the most on one.
+type SimHeat struct {
+	Dim    int   `json:"dim"`
+	Counts []int `json:"counts"`
+	Max    int   `json:"max"`
+}
+
+// SimHeatmap is the last sim's heat map of the moves at a ply after a play
+// (named in the engine's notation): 0 the opponent's reply, 1 the
+// player's next move.
+func (s *GameService) SimHeatmap(siu string, ply int) (*SimHeat, error) {
+	if ply != 0 && ply != 1 {
+		return nil, errors.New("the heat maps are of the reply and the next move")
+	}
+	st, sm, err := s.simResults()
+	if err != nil {
+		return nil, err
+	}
+	h, err := st.CalculateHeatmap(siuengine.ShellDescription(siu), ply)
+	if err != nil {
+		return nil, err
+	}
+	dim := sm.g.Board().Dim()
+	out := &SimHeat{Dim: dim}
+	for _, row := range h.Squares() {
+		for _, sq := range row {
+			out.Counts = append(out.Counts, sq.Hits())
+			out.Max = max(out.Max, sq.Hits())
+		}
+	}
+	return out, nil
+}
+
+// SimPlayStats are the last sim's stats of what follows a play (named in
+// the engine's notation): the opponent's likeliest and best-scoring
+// replies, the player's likeliest next moves with the tiles they need,
+// and how often each bingos.
+func (s *GameService) SimPlayStats(siu string) (*simstats.PlayStats, error) {
+	st, _, err := s.simResults()
+	if err != nil {
+		return nil, err
+	}
+	return st.CalculatePlayStatsData(siuengine.ShellDescription(siu))
 }

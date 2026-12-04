@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ActionIcon, Button, Group, ScrollArea, Stack, Table, Text, Tooltip } from "@mantine/core";
-import { IconPlayerPlayFilled, IconPlayerStopFilled, IconSettings } from "@tabler/icons-react";
+import { IconChartBar, IconPlayerPlayFilled, IconPlayerStopFilled, IconSettings } from "@tabler/icons-react";
 import type { GenMove, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { SimSettingsModal } from "./SimSettingsModal";
@@ -16,7 +16,8 @@ export function Moves() {
   const movesTurn = useApp((s) => s.movesTurn);
   const sim = useApp((s) => s.sim);
   const busy = useApp((s) => s.busy);
-  const { genMoves, startSim, stopSim } = useApp.getState();
+  const selected = useApp((s) => s.selected);
+  const { genMoves, startSim, stopSim, openDetails } = useApp.getState();
   const [settings, setSettings] = useState(false);
   const pos = game.positions[turn];
   const shown = sim && sim.line === game.line && sim.turn === turn ? sim : null;
@@ -38,6 +39,19 @@ export function Moves() {
             <Tooltip label={canSearch ? "Sim the best plays" : "Set the rack of the player on turn to sim"}>
               <Button size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={startSim} disabled={!canSearch}>
                 Simulate
+              </Button>
+            </Tooltip>
+          )}
+          {shown && (
+            <Tooltip label="Each play by ply, the replies, the heat map">
+              <Button
+                size="compact-xs"
+                variant="default"
+                leftSection={<IconChartBar size={12} />}
+                onClick={() => openDetails(shown.plays.find((p) => p.move.move === selected?.move)?.move.siu ?? shown.plays[0]?.move.siu ?? null)}
+                disabled={!shown.plays.length}
+              >
+                Details
               </Button>
             </Tooltip>
           )}
