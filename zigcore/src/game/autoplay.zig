@@ -530,7 +530,7 @@ test "two-turn reads: a carried read and the leave the opponent really kept" {
         .read = .{ .sim_iters = 20 },
         .carry_power = 1,
     };
-    const games: u64 = 4;
+    const games: u64 = 6;
     const Stats = struct {
         reads: usize = 0,
         carried: usize = 0,

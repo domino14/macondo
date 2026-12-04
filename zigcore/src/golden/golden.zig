@@ -115,7 +115,7 @@ fn checkPositions(file: []const u8) !void {
             _ = try h.run(if (peg)
                 "setoption name PreEndgameTable value quackle_preendgame.json"
             else
-                "setoption name PreEndgameTable value <empty>");
+                "setoption name PreEndgameTable value none");
         } else if (std.mem.eql(u8, kind, "position")) {
             label = rest;
             var buf: [512]u8 = undefined;

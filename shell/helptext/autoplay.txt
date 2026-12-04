@@ -84,7 +84,8 @@ Per-player fields (player1 / player2):
     tritonModel        FAST_ML_BOT: the net it plays with, if not the
                        configured one (triton-model-name; see `help mleval`).
     leaveFile          Custom leave file (.klv2) inside data/strategy/<lexicon>/.
-    pegFile            Pre-endgame adjustment file (.json) in the same dir.
+    pegFile            Pre-endgame adjustment file (.json) in the same dir
+                       ("none": no table; default: the lexicon's preendgame.json).
     minSimPlies        Minimum Monte Carlo sim plies (default 2 for simming bots).
                        Midgame only: with 2..7 tiles in the bag the bot sims
                        `unseen` (9..14) plies whatever this says.

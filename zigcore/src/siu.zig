@@ -5146,7 +5146,8 @@ test "go turn: the opponent's hidden tiles are on their rack, not in the bag" {
     try t.send("autoplayer 1 H gen");
     try t.send("go turn 1");
     // Without full racks the hidden tiles count as the bag's (as Macondo
-    // reads a CGP), and the leaves count.
+    // reads a CGP): the leaves count, and the pre-endgame table, which
+    // values leaving 2 of the 7 in the bag.
     try t.send("setoption name FullRacks value false");
     try t.send(pos);
     try t.send("go turn 1");
@@ -5154,7 +5155,7 @@ test "go turn: the opponent's hidden tiles are on their rack, not in the bag" {
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info turn eq "));
     try testing.expectEqualStrings("bestmove 2E.ETOILE", TestEngine.nextLine(&lines));
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info turn eq "));
-    try testing.expectEqualStrings("bestmove 12G.O(Y)", TestEngine.nextLine(&lines));
+    try testing.expectEqualStrings("bestmove 2F.TELOI", TestEngine.nextLine(&lines));
 }
 
 test "the value net's string options are cleared with <empty>" {

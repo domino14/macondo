@@ -55,10 +55,12 @@ debug commands the cross-checks use.
 - `PreEndgameTable` (the engine's own): the pre-endgame table every search
   and bot values moves with, a JSON array of adjustments indexed by tiles
   in the bag less tiles played plus 7, by name from the lexicon's strategy
-  folders as `Leaves`, in place of the lexicon's `preendgame.json` (most
-  have none: an empty table); for experiments with fitted values
-  (`quackle_preendgame.json` is Quackle's). It applies to plays with tiles
-  in the bag. The provenance line adds `preendgame=<file>`.
+  folders as `Leaves`, in place of the lexicon's `preendgame.json` (found
+  as its leaves are: a lexicon without one of its own uses
+  `strategy/default/preendgame.json`, fitted on NWL23 with the engine's
+  bots, `autoplay ... pegfit`); `none` is no table, and
+  `quackle_preendgame.json` is Quackle's. It applies to tile placements
+  with tiles in the bag. The provenance line adds `preendgame=<file>`.
 - An autoplay player takes its own of either (`autoplayer ... leavefile
   <file>`, `pegfile <file>`, `noleave`: Autoplay).
 - `KWGPathPrefix` (the engine's own): the folder under `lexica/gaddag/`
@@ -459,7 +461,7 @@ sends one command and writes the lines to its logs):
   lexicon's: `leavefile <file>` and `pegfile <file>`, a leave file and a
   pre-endgame table from the lexicon's strategy folders as Macondo finds
   a player's `leaveFile` and `pegFile` (`leaves.klv2` is the lexicon's
-  own leaves), or `noleave`, neither (Macondo's NO_LEAVE_BOT: score and
+  own leaves, `pegfile none` no table), or `noleave`, neither (Macondo's NO_LEAVE_BOT: score and
   the opening and endgame adjustments alone). They value the bot's moves,
   its searches' moves for both sides, and its reads. The files are read
   when `autoplay` starts (`data-not-found`, `bad-name`).
