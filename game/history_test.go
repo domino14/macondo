@@ -244,3 +244,27 @@ func TestNewFromHistoryNoEvents(t *testing.T) {
 	is.Equal(g.Playing(), pb.PlayState_PLAYING)
 	is.Equal(g.RackFor(1).NumTiles(), uint8(7))
 }
+
+// PlayToTurn counts the scoreless turns from the record's start, whatever
+// turn the game was at before.
+func TestPlayToTurnScorelessTurns(t *testing.T) {
+	is := is.New(t)
+	rules, err := game.NewBasicGameRules(
+		DefaultConfig, "", board.CrosswordGameLayout, "english",
+		"")
+	is.NoErr(err)
+	gameHistory, err := gcgio.ParseGCGFromReader(DefaultConfig, strings.NewReader(
+		"#player1 alice Alice\n#player2 bob Bob\n"+
+			">alice: ACDEFGT 8H CAT +10 10\n"+
+			">bob: EIIOUUV - +0 0\n"+
+			">alice: DEFGIOR - +0 10\n"))
+	is.NoErr(err)
+	g, err := game.NewFromHistory(gameHistory, rules, 3)
+	is.NoErr(err)
+	is.Equal(g.ScorelessTurns(), 2)
+	is.NoErr(g.PlayToTurn(0))
+	is.Equal(g.ScorelessTurns(), 0)
+	is.NoErr(g.PlayToTurn(3))
+	is.NoErr(g.PlayToTurn(2))
+	is.Equal(g.ScorelessTurns(), 1)
+}

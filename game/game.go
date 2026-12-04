@@ -817,7 +817,9 @@ func (g *Game) PlayToTurn(turnnum int) error {
 		g.board.Clear()
 		g.bag.Refill()
 		g.players.resetScore()
+		g.scorelessTurns = 0
 	}
+	g.lastScorelessTurns = g.scorelessTurns
 	g.players.resetRacks()
 	g.turnnum = 0
 	g.onturn = 0
