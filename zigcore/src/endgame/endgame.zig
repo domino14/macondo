@@ -2480,6 +2480,19 @@ pub const Solver = struct {
 
     /// Solves to `plies` (iterativelyDeepen), calling `progress` with each
     /// depth's result.
+    /// The greedy playout's value from the root, with no search (as a
+    /// search values its leaves): what the player on turn gains on the
+    /// spread by the game's end.
+    pub fn playoutValue(self: *Solver) Error!i32 {
+        if (self.racks[1].num_tiles == 0) return error.NoOpponentTiles;
+        if (self.workspace) |w| w.newSolve();
+        try self.prepare(0, null);
+        self.current_depth = 0;
+        var pv: Line = .{};
+        const v = try self.greedyPlayout(&pv, self.rootKey());
+        return @as(i32, v) - self.initial_spread;
+    }
+
     pub fn solve(self: *Solver, plies: u32, progress: ?*const fn (ctx: ?*anyopaque, r: *const Result) void, ctx: ?*anyopaque) Error!Result {
         if (self.racks[1].num_tiles == 0) return error.NoOpponentTiles;
         if (self.opts.clear_tt) try self.tt.reset(self.gpa, self.opts.tt_bytes);
@@ -3395,4 +3408,26 @@ test "Go's endgame with a stuck tile (slow: zig build test -Dslow-tests)" {
     const r = try goSolve(&store, go_stuck, 11, .{ .threads = 4, .parallel = .pv_split });
     try testing.expectEqual(72, r.value);
     try testing.expect(r.exact);
+}
+
+test "a playout alone values the position as a search values its leaves" {
+    // The positions of the depth tests above, whose exact values are +21
+    // and -1: the greedy playouts, each side making its best-scoring play
+    // (going out counting what it earns), misjudge both.
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const start = try testdata.position(&store, "10ADDER/1BROWN3PROEM1/4I3MI2L2/3ANTIQUES1UN1/4T6AXe1/4L1G2J1NET1/3BEGET1E1T1S1/VICE2COLE1H1UP/6K4O1RE/5WOmANED1FA/HAFIZES4I2G/Y3I6A3/D3T10/R3I10/O14 LNOORVY/AAISU 400/310 0 lex NWL23;");
+    const after = try testdata.position(&store, "10ADDER/1BROWN3PROEM1/3VIOL1MI2L2/3ANTIQUES1UN1/4T6AXe1/4L1G2J1NET1/3BEGET1E1T1S1/VICE2COLE1H1UP/6K4O1RE/5WOmANED1FA/HAFIZES4I2G/Y3I6A3/D3T10/R3I10/O14 AAISU/NORY 310/420 0 lex NWL23;");
+    var z = try zobrist_mod.Zobrist.init(testing.allocator, start.board.dim, @splat(1));
+    defer z.deinit(testing.allocator);
+    var tt: ttable.Table = .{};
+    defer tt.deinit(testing.allocator);
+    for ([_]*const position.Position{ &start, &after }, [_]i32{ 36, -16 }) |p, want| {
+        const s = try Solver.init(testing.allocator, p, &z, &tt, .{ .tt_bytes = 1 << 20 });
+        defer s.deinit();
+        try testing.expectEqual(want, try s.playoutValue());
+        // Twice: the playout leaves the position as it found it.
+        try testing.expectEqual(want, try s.playoutValue());
+    }
 }

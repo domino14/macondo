@@ -446,6 +446,9 @@ pub const Sim = struct {
     /// A rollout whose last ply empties the bag searches that endgame too,
     /// rather than scoring the position its last ply left.
     leaf_last: bool = false,
+    /// How deep the searches of the endgames go (leaf_plies unless set):
+    /// 0 plays them out greedily, with no search.
+    leaf_depth: u32 = leaf_plies,
     /// Set (summarize) when the rollouts are summarized: the workers' own
     /// summaries in plain runs, this one in best-arm runs (added to as
     /// samples fold, in order). summaryOf merges them.
@@ -1403,11 +1406,18 @@ pub const Worker = struct {
                 else => break :blk leaf_failed,
             };
             defer solver.deinit();
-            const res = solver.solve(leaf_plies, null, null) catch |err| switch (err) {
+            if (sim.leaf_depth == 0) {
+                const v = solver.playoutValue() catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => break :blk leaf_failed,
+                };
+                break :blk v + spread;
+            }
+            const res = solver.solve(sim.leaf_depth, null, null) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => break :blk leaf_failed,
             };
-            break :blk if (res.depth < leaf_plies) leaf_failed else res.value + spread;
+            break :blk if (res.depth < sim.leaf_depth) leaf_failed else res.value + spread;
         };
         if (self.leaf_results.count() < leaf_cache_max) try self.leaf_results.put(sim.gpa, key, final);
         if (final == leaf_failed) return null;

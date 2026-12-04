@@ -1146,6 +1146,14 @@ pub const Engine = struct {
                 default_auto_candidates, plies, elite_sim_cap, default_sim_best_cap, turn_ms,
             });
             if (infer_budget > 0) try args.print(gpa, " inferbudget {d} infertime {d}", .{ infer_budget, infer_ms orelse @min(default_auto_infer_ms, turn_ms / 5 + 1) });
+            // The analyzer's endgame searches (gameanalysis/analyzer.go):
+            // from 7 or fewer in the bag the rollouts search, 2 plies deep,
+            // the endgames they reach, and get them right about 99 times in
+            // 100 against 94 for a greedy playout alone, but a sim takes
+            // about 17 times as long, so one with a movetime gets that many
+            // times fewer rollouts.
+            // For the bot (`go auto`, the Lambda's BestBot), uncomment:
+            // try args.appendSlice(gpa, " leafbag 7");
             try args.print(gpa, "{s}{s}", .{ sim_args.items, common.items });
         }
         try out.print("info string mode {s}\n", .{mode});
@@ -1340,7 +1348,8 @@ pub const Engine = struct {
     /// `movetime` stops it after that many milliseconds. With two tiles or
     /// fewer in the bag the rollouts search the endgames they reach
     /// (`leaves 0` plays them out instead; `leafbag <n>`: with n or fewer,
-    /// and the endgames their last plies reach too). Progress lines as it
+    /// and the endgames their last plies reach too; `leafplies <n>`: the
+    /// searches n plies deep, 0 to play them out greedily). Progress lines as it
     /// runs, then a status line, one `info sim` line per play, best first, and
     /// `bestmove`.
     fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) Error!void {
@@ -1361,6 +1370,7 @@ pub const Engine = struct {
         var carry: CarryOptions = .{};
         var leaves = true;
         var leaf_bag: ?u32 = null;
+        var leaf_depth: ?u32 = null;
         var summarize = true;
         var log_path: ?[]const u8 = null;
         var top: usize = std.math.maxInt(usize);
@@ -1410,6 +1420,8 @@ pub const Engine = struct {
                 leaves = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
             } else if (std.mem.eql(u8, key, "leafbag")) {
                 leaf_bag = try params.int(u32, 0, 100) orelse return fail(out, "bad-go", key);
+            } else if (std.mem.eql(u8, key, "leafplies")) {
+                leaf_depth = try params.int(u32, 0, endgame.max_variant) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "top")) {
                 top = try params.int(usize, 1, std.math.maxInt(usize)) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "summaries")) {
@@ -1483,6 +1495,7 @@ pub const Engine = struct {
             sim.leaf_bag = n;
             sim.leaf_last = true;
         }
+        if (leaf_depth) |d| sim.leaf_depth = d;
         if (leaves and sim.leavesApply()) {
             // The endgame leaves' searches share the engine's table, kept
             // from sim to sim as Go keeps its.
@@ -5143,6 +5156,44 @@ test "position with moves; through tiles written in parentheses" {
         if (std.mem.startsWith(u8, l, "move ") and std.mem.indexOfScalar(u8, l, '(') != null) saw_through = true;
     }
     try testing.expect(saw_through);
+}
+
+test "go sim leafbag, leafplies: rollouts from a bigger bag judge the endgames they reach" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // Five in the bag: the rollouts empty it, and their endgames are
+    // played out statically, searched, or played out greedily.
+    try t.send("position cgp UP2PERTAINS3/SOuTANE2FEWER1/3O7O3/3EH6T3/4O10/4OW9/4KA1QI5J/3VERBING3FE/3AD8AT/3L9R1/3V9C1/3E9I1/2ADDAX4CUE1/5HUE1ZOONs1/SIGLOI1MEANY3 EGILNRY/ 422/464 0 lex NWL23;");
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
+    // The final win percentages of the three plays, for each way.
+    var wps: [4][]const u8 = undefined;
+    var bufs: [4][256]u8 = undefined;
+    for ([_][]const u8{ "", " leafbag 7", " leafbag 7 leafplies 1", " leafbag 7 leafplies 0" }, 0..) |extra, k| {
+        try t.clear();
+        var cmd: [128]u8 = undefined;
+        try t.send(try std.fmt.bufPrint(&cmd, "go sim seed 3 depth 4 candidates 3 iterations 40 top 3{s}", .{extra}));
+        t.engine.waitSearch();
+        var w: std.Io.Writer = .fixed(&bufs[k]);
+        var after_status = false;
+        var lines = t.lines();
+        while (lines.next()) |l| {
+            if (std.mem.startsWith(u8, l, "info sim status ")) after_status = true;
+            if (!after_status or !std.mem.startsWith(u8, l, "info sim move ")) continue;
+            const at = std.mem.indexOf(u8, l, " wp ") orelse return error.TestUnexpectedResult;
+            const end = std.mem.indexOfScalarPos(u8, l, at + 4, ' ').?;
+            try w.print("{s} ", .{l[at + 4 .. end]});
+        }
+        wps[k] = w.buffered();
+        try testing.expect(wps[k].len > 0);
+    }
+    // Each way of judging the endgames changes what the rollouts count.
+    for (0..4) |i| {
+        for (i + 1..4) |k| try testing.expect(!std.mem.eql(u8, wps[i], wps[k]));
+    }
+    try t.clear();
+    try t.send("go sim depth 2 iterations 2 leafplies 26");
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error bad-go leafplies") != null);
 }
 
 test "go sim runs in the background" {

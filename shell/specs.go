@@ -284,6 +284,8 @@ func init() {
 				Help: "with two tiles or fewer in the bag, search the endgames rollouts reach (default true)"},
 			{Name: "endgame-leaves-bag", Type: OptInt, Engine: "leafbag",
 				Help: "search the endgames rollouts reach, on any ply, from positions with at most this many tiles in the bag (default: two, and not after a rollout's last ply)"},
+			{Name: "endgame-leaves-plies", Type: OptInt, Engine: "leafplies",
+				Help: "how deep those endgame searches go (default 2); 0 plays the endgames out greedily, with no search"},
 			{Name: "stoprule", Type: OptString, Values: []string{"bai"},
 				Help: "with -stop, how the sim stops: bai, best-arm identification (the only rule)"},
 			{Name: "maxtime", Type: OptFloat, Engine: "movetime", EngineValue: engineSecondsToMs,

@@ -162,8 +162,23 @@ Options:
     statically, as are all of them with this option set to false.
 
     With three or more tiles in the bag the sim plays its rollouts out
-    statically: searching there is too slow, and in our tests it did not
-    make the bot stronger.
+    statically unless told otherwise (-endgame-leaves-bag): the searches
+    make a sim many times slower there.
+
+    -endgame-leaves-bag 7
+
+    Searches the endgames rollouts reach from positions with at most this
+    many tiles in the bag, including those their last ply reaches. From 3
+    to 7 in the bag, against exact solves, the searches judged who wins
+    about 99 times in 100, but the sims took about 17 times as long. The
+    game analysis searches from 7.
+
+    -endgame-leaves-plies 0
+
+    How deep those endgame searches go (2 by default). With 0 they play the
+    endgames out greedily, each side making its best-scoring play, going
+    out counted: about 3 times as slow as static play from 3 to 7 in the
+    bag, but wrong about 1 time in 16 (1 in 4 from 2 in the bag).
 
     With one or two tiles in the bag and time to spare, prefer `peg`, which
     solves the pre-endgame exhaustively instead of sampling it.
