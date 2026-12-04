@@ -407,3 +407,60 @@ func TestEndgameTable(t *testing.T) {
 	is.Equal(ts.Sizes[0], 256)
 	is.Equal(ts.Default, e.tableMB())
 }
+
+func TestInfer(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	done := make(chan InferUpdate, 100)
+	s := &GameService{cfg: cfg, engine: engine, onInfer: func(u InferUpdate) {
+		if !u.Running {
+			done <- u
+		}
+	}}
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	// Turn 0: nothing to read.
+	_, err = s.Infer(0, InferSettings{})
+	is.True(err != nil)
+	// After emely's 7C GALE (turn 2), doug reads her leave.
+	st := InferSettings{Budget: 200, Threads: 2}
+	u, err := s.Infer(2, st)
+	is.NoErr(err)
+	is.True(u.Running)
+	is.Equal(u.Of, "7C GALE")
+	r := <-done
+	is.Equal(r.Error, "")
+	is.Equal(r.Kept, 3)
+	is.True(r.Leaves > 0)
+	is.True(len(r.Top) > 0)
+	is.Equal(r.Top[0].Rank, 1)
+	is.True(r.Top[0].Source == "measured" || r.Top[0].Source == "imputed")
+	is.True(len(r.Tiles) > 0)
+	is.True(r.Pairs != nil && r.Pairs.Covered > 0.5)
+	// Lookups: a leave in the read, one they can't have kept.
+	ls, err := s.InferLeave(r.Top[0].Leave + " QQQQ")
+	is.NoErr(err)
+	is.Equal(len(ls), 2)
+	is.Equal(ls[0].Rank, 1)
+	is.Equal(ls[1].Dropped, "impossible")
+	rk, err := s.InferRanks("", 5, "")
+	is.NoErr(err)
+	is.Equal(len(rk.Leaves), 5)
+	rk, err = s.InferRanks(r.Top[0].Leave[:1], 3, "measured")
+	is.NoErr(err)
+	is.True(rk.Matched > 0 && rk.Prob > 0)
+	for _, l := range rk.Leaves {
+		is.Equal(l.Source, "measured")
+		is.True(strings.Contains(l.Leave, r.Top[0].Leave[:1]))
+	}
+	// The engine's next search makes the read's leaves stale.
+	_, err = s.Moves(2, 5)
+	is.NoErr(err)
+	_, err = s.InferLeave("A")
+	is.True(err != nil)
+}

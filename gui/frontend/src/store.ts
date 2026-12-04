@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { EndgameSettings, NewGameOptions, Settings, SimExtra, SimSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { EndgameUpdate, GameView, GenMove, SimHeat, SimUpdate, Tile } from "../bindings/github.com/domino14/macondo/gui/models";
+import { EndgameSettings, InferSettings, NewGameOptions, Settings, SimExtra, SimSettings } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { EndgameUpdate, GameView, GenMove, InferUpdate, SimHeat, SimUpdate, Tile } from "../bindings/github.com/domino14/macondo/gui/models";
 import { endgameDefaults, withEndgameDefaults } from "./panels/endgameSettings";
+import { inferDefaults, withInferDefaults } from "./panels/inferSettings";
 import { simDefaults, withSimDefaults } from "./panels/simSettings";
 import { saveSettings } from "./settings";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
@@ -46,6 +47,11 @@ type State = {
   // searches run with.
   endgame: EndgameUpdate | null;
   endgameSettings: EndgameSettings;
+  // The last read of the opponent's leave (of the position it says), its
+  // settings, and whether its panel is open.
+  infer: InferUpdate | null;
+  inferSettings: InferSettings;
+  inferOpen: boolean;
   // Moves shown on the board over the position: the player on turn's and
   // the opponent's (an endgame's line, up to a move of it).
   lineShown: { mine: Tile[]; theirs: Tile[] } | null;
@@ -79,6 +85,11 @@ type State = {
   onSim: (u: SimUpdate) => void;
   setSimSettings: (s: SimSettings) => void;
   setNewGameOptions: (o: NewGameOptions) => void;
+  startInfer: () => Promise<void>;
+  stopInfer: () => Promise<void>;
+  onInfer: (u: InferUpdate) => void;
+  setInferSettings: (s: InferSettings) => void;
+  openInfer: (open: boolean) => void;
   startEndgame: () => Promise<void>;
   stopEndgame: () => Promise<void>;
   onEndgame: (u: EndgameUpdate) => void;
@@ -146,6 +157,9 @@ export const useApp = create<State>((set, get) => ({
   pinned: {},
   endgame: null,
   endgameSettings: endgameDefaults,
+  infer: null,
+  inferSettings: inferDefaults,
+  inferOpen: false,
   lineShown: null,
   view: "top",
   look: lookDefaults,
@@ -159,7 +173,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Loading " + source, error: null });
     try {
       const game = await GameService.Load(source);
-      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, pinned: {} });
+      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, infer: null, inferOpen: false, pinned: {} });
     } catch (e) {
       set({ error: message(e) });
     } finally {
@@ -171,7 +185,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Starting a game", error: null });
     try {
       const game = await GameService.New(o);
-      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, pinned: {} });
+      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, infer: null, inferOpen: false, pinned: {} });
       return null;
     } catch (e) {
       return message(e);
@@ -255,7 +269,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   // The details of a sim's play (null closes them, and the heat map goes).
-  openDetails: (play) => set(play ? { details: { play }, reply: null } : { details: null, heat: null, reply: null }),
+  openDetails: (play) => set(play ? { details: { play }, reply: null, inferOpen: false } : { details: null, heat: null, reply: null }),
   setHeat: (h) => set({ heat: h }),
   showReply: (r) => set({ reply: r }),
 
@@ -289,6 +303,37 @@ export const useApp = create<State>((set, get) => ({
       set({ error: message(e) });
     }
   },
+
+  // A read of the opponent's leave before the position shown, its panel
+  // opened; its updates come as "infer" events.
+  startInfer: async () => {
+    const { game, turn, inferSettings } = get();
+    if (!game) return;
+    set({ error: null, inferOpen: true, details: null, heat: null, reply: null });
+    try {
+      const u = await GameService.Infer(turn, inferSettings);
+      if (u) set({ infer: u });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  stopInfer: async () => {
+    try {
+      await GameService.StopInfer();
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  onInfer: (u) => {
+    const s = get().infer;
+    if (s && u.id < s.id) return;
+    set({ infer: u });
+  },
+  setInferSettings: (s) => {
+    set({ inferSettings: s });
+    persist(set, get);
+  },
+  openInfer: (open) => set(open ? { inferOpen: true, details: null, heat: null, reply: null } : { inferOpen: false }),
 
   // An endgame search of the position shown; its updates come as
   // "endgame" events.
@@ -333,6 +378,7 @@ export const useApp = create<State>((set, get) => ({
       look: { ...lookDefaults, ...(s.look ?? {}) } as Look,
       simSettings: withSimDefaults(s.sim),
       endgameSettings: withEndgameDefaults(s.endgame),
+      inferSettings: withInferDefaults(s.infer),
       newGameOptions: new NewGameOptions({ ...newGameDefaults, ...(s.newGame ?? {}) }),
     });
   },
@@ -434,8 +480,8 @@ export const useApp = create<State>((set, get) => ({
 
 // persist writes the settings to the settings file.
 function persist(set: (s: Partial<State>) => void, get: () => State) {
-  const { look, simSettings, newGameOptions, endgameSettings } = get();
-  saveSettings(new Settings({ look, sim: simSettings, newGame: newGameOptions, endgame: endgameSettings })).catch((e) =>
+  const { look, simSettings, newGameOptions, endgameSettings, inferSettings } = get();
+  saveSettings(new Settings({ look, sim: simSettings, newGame: newGameOptions, endgame: endgameSettings, infer: inferSettings })).catch((e) =>
     set({ error: "The settings weren't saved: " + message(e) }),
   );
 }

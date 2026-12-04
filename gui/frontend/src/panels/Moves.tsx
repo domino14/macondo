@@ -5,6 +5,7 @@ import {
   IconChartBar,
   IconCircleCheckFilled,
   IconEqual,
+  IconEye,
   IconPinFilled,
   IconPlayerPlayFilled,
   IconPlayerStopFilled,
@@ -28,14 +29,15 @@ export function Moves() {
   const eg = useApp((s) => s.endgame);
   const busy = useApp((s) => s.busy);
   const selected = useApp((s) => s.selected);
-  const { genMoves, startSim, stopSim, openDetails, startEndgame, stopEndgame } = useApp.getState();
+  const { genMoves, startSim, stopSim, openDetails, startEndgame, stopEndgame, openInfer, startInfer } = useApp.getState();
+  const infer = useApp((s) => s.infer);
   const [settings, setSettings] = useState(false);
   const pos = game.positions[turn];
   // With the bag empty, the endgame's searched instead of simmed.
   const endgame = pos.playing && pos.inBag === 0;
   const shown = !endgame && sim && sim.line === game.line && sim.turn === turn ? sim : null;
   const egShown = endgame && eg && eg.line === game.line && eg.turn === turn ? eg : null;
-  const running = !!sim?.running || !!eg?.running;
+  const running = !!sim?.running || !!eg?.running || !!infer?.running;
   const canSearch = !!pos.rack && pos.playing;
 
   return (
@@ -46,7 +48,12 @@ export function Moves() {
         </Text>
         <Group gap={6} wrap="nowrap">
           {running ? (
-            <Button size="compact-xs" color="red" leftSection={<IconPlayerStopFilled size={12} />} onClick={eg?.running ? stopEndgame : stopSim}>
+            <Button
+              size="compact-xs"
+              color="red"
+              leftSection={<IconPlayerStopFilled size={12} />}
+              onClick={eg?.running ? stopEndgame : infer?.running ? useApp.getState().stopInfer : stopSim}
+            >
               Stop
             </Button>
           ) : endgame ? (
@@ -72,6 +79,24 @@ export function Moves() {
                 disabled={!shown.plays.length}
               >
                 Details
+              </Button>
+            </Tooltip>
+          )}
+          {!endgame && turn > 0 && pos.playing && (
+            <Tooltip label="Read what the opponent kept from their last play">
+              <Button
+                size="compact-xs"
+                variant="default"
+                leftSection={<IconEye size={12} />}
+                onClick={() => {
+                  const r = useApp.getState().infer;
+                  // The read of this position, if there is one; else a new one.
+                  if (r && r.line === game.line && r.turn === turn) openInfer(true);
+                  else startInfer();
+                }}
+                disabled={running}
+              >
+                Infer
               </Button>
             </Tooltip>
           )}

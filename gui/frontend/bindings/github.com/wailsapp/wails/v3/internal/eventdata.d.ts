@@ -13,6 +13,7 @@ declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
             "endgame": main$0.EndgameUpdate;
+            "infer": main$0.InferUpdate;
             "sim": main$0.SimUpdate;
         }
     }

@@ -119,6 +119,7 @@ func (s *GameService) Endgame(turns int, st EndgameSettings) (*EndgameUpdate, er
 	}
 	s.StopSim()
 	s.StopEndgame()
+	s.StopInfer()
 	s.usedEngine()
 	e, err := s.engine.get()
 	if err != nil {

@@ -149,6 +149,10 @@ type GameService struct {
 	// onEndgame, in tests, takes its updates instead of the app.
 	endgame   *endgame
 	onEndgame func(EndgameUpdate)
+	// infer is the read running or the last one (infer.go); onInfer, in
+	// tests, takes its updates instead of the app.
+	infer   *inferRead
+	onInfer func(InferUpdate)
 	// engineUses counts the engine's searches: a sim's results last until
 	// its next.
 	engineUses int
@@ -446,6 +450,9 @@ func (s *GameService) Moves(turns, n int) ([]GenMove, error) {
 	}
 	if s.simming() {
 		return nil, errors.New("the engine is simming: stop the sim first")
+	}
+	if s.reading() {
+		return nil, errors.New("the engine is reading the opponent's leave: stop it first")
 	}
 	if s.solving() {
 		return nil, errors.New("the engine is solving the endgame: stop it first")

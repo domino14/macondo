@@ -5,6 +5,10 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as siuengine$0 from "../siuengine/models.js";
+
 /**
  * BranchView is where another line parts from the one shown: at a turn of
  * it, the other line's move.
@@ -475,6 +479,416 @@ export class GenMove {
 }
 
 /**
+ * InferEarlier is a two-turn read's earlier read: of how many leaves of how
+ * many tiles, and how far it moved from the tile counts.
+ */
+export class InferEarlier {
+    "leaves": number;
+    "kept": number;
+    "bits": number;
+
+    /** Creates a new InferEarlier instance. */
+    constructor($$source: Partial<InferEarlier> = {}) {
+        if (!("leaves" in $$source)) {
+            this["leaves"] = 0;
+        }
+        if (!("kept" in $$source)) {
+            this["kept"] = 0;
+        }
+        if (!("bits" in $$source)) {
+            this["bits"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new InferEarlier instance from a string or object.
+     */
+    static createFrom($$source: any = {}): InferEarlier {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new InferEarlier($$parsedSource as Partial<InferEarlier>);
+    }
+}
+
+/**
+ * InferPairs is how often the read has two tiles kept together: Tiles are
+ * the tiles they may have kept, Prob[i][j] the chance they kept both (on
+ * the diagonal, two at least of the tile), Covered the share of the read
+ * the leaves counted hold.
+ */
+export class InferPairs {
+    "tiles": string[];
+    "prob": number[][];
+    "covered": number;
+
+    /** Creates a new InferPairs instance. */
+    constructor($$source: Partial<InferPairs> = {}) {
+        if (!("tiles" in $$source)) {
+            this["tiles"] = [];
+        }
+        if (!("prob" in $$source)) {
+            this["prob"] = [];
+        }
+        if (!("covered" in $$source)) {
+            this["covered"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new InferPairs instance from a string or object.
+     */
+    static createFrom($$source: any = {}): InferPairs {
+        const $$createField0_0 = $$createType6;
+        const $$createField1_0 = $$createType21;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tiles" in $$parsedSource) {
+            $$parsedSource["tiles"] = $$createField0_0($$parsedSource["tiles"]);
+        }
+        if ("prob" in $$parsedSource) {
+            $$parsedSource["prob"] = $$createField1_0($$parsedSource["prob"]);
+        }
+        return new InferPairs($$parsedSource as Partial<InferPairs>);
+    }
+}
+
+/**
+ * InferRanks are the read's likeliest leaves holding the tiles in contains
+ * (all of them for ""), n of them (100 for 0), measured or imputed ones
+ * only for source; with the number of leaves holding those tiles and their
+ * chance in all.
+ */
+export class InferRanks {
+    "leaves": siuengine$0.InferLeave[];
+    "matched": number;
+    "prob": number;
+
+    /** Creates a new InferRanks instance. */
+    constructor($$source: Partial<InferRanks> = {}) {
+        if (!("leaves" in $$source)) {
+            this["leaves"] = [];
+        }
+        if (!("matched" in $$source)) {
+            this["matched"] = 0;
+        }
+        if (!("prob" in $$source)) {
+            this["prob"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new InferRanks instance from a string or object.
+     */
+    static createFrom($$source: any = {}): InferRanks {
+        const $$createField0_0 = $$createType23;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("leaves" in $$parsedSource) {
+            $$parsedSource["leaves"] = $$createField0_0($$parsedSource["leaves"]);
+        }
+        return new InferRanks($$parsedSource as Partial<InferRanks>);
+    }
+}
+
+/**
+ * InferSettings are what a read does. Zero values are the defaults.
+ */
+export class InferSettings {
+    /**
+     * Budget is the mini-sims it runs (0: 1,000, the elite bot's read);
+     * with ByTime, as many as fit in MaxTime.
+     */
+    "budget": number;
+    "byTime": boolean;
+
+    /**
+     * MaxTime stops the read after this many seconds, with what it
+     * measured (0: no limit; with ByTime, 10 seconds).
+     */
+    "maxTime": number;
+    "threads": number;
+
+    /**
+     * Tau pins the softmax temperature (0: by the tiles in the bag), TauCap
+     * caps it (nil: the engine's 0.1; 0: none).
+     */
+    "tau": number;
+    "tauCap": number | null;
+
+    /**
+     * A mini-sim's iterations, plays and plies (0: 200, 10, 2), and the
+     * refinement rounds drawn from the posterior (nil: 6).
+     */
+    "iterations": number;
+    "plays": number;
+    "plies": number;
+    "rounds": number | null;
+
+    /**
+     * Carry makes a two-turn read: the read of the opponent's play before
+     * weighs this one, its likelihood to this power (0: none); only with
+     * at least CarryBag tiles in the bag.
+     */
+    "carry": number;
+    "carryBag": number;
+
+    /** Creates a new InferSettings instance. */
+    constructor($$source: Partial<InferSettings> = {}) {
+        if (!("budget" in $$source)) {
+            this["budget"] = 0;
+        }
+        if (!("byTime" in $$source)) {
+            this["byTime"] = false;
+        }
+        if (!("maxTime" in $$source)) {
+            this["maxTime"] = 0;
+        }
+        if (!("threads" in $$source)) {
+            this["threads"] = 0;
+        }
+        if (!("tau" in $$source)) {
+            this["tau"] = 0;
+        }
+        if (!("tauCap" in $$source)) {
+            this["tauCap"] = null;
+        }
+        if (!("iterations" in $$source)) {
+            this["iterations"] = 0;
+        }
+        if (!("plays" in $$source)) {
+            this["plays"] = 0;
+        }
+        if (!("plies" in $$source)) {
+            this["plies"] = 0;
+        }
+        if (!("rounds" in $$source)) {
+            this["rounds"] = null;
+        }
+        if (!("carry" in $$source)) {
+            this["carry"] = 0;
+        }
+        if (!("carryBag" in $$source)) {
+            this["carryBag"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new InferSettings instance from a string or object.
+     */
+    static createFrom($$source: any = {}): InferSettings {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new InferSettings($$parsedSource as Partial<InferSettings>);
+    }
+}
+
+/**
+ * InferTile is a tile's chance in a read: HoldsPct, the chance they kept
+ * one at least, against ChancePct for a random rack; SharePct, its share
+ * of the tiles they kept on average, against PoolPct, its share of those
+ * unseen; Unseen, how many are unseen; Tiles, how many more than chance
+ * they kept on average.
+ */
+export class InferTile {
+    "tile": string;
+    "holdsPct": number;
+    "chancePct": number;
+    "sharePct": number;
+    "poolPct": number;
+    "unseen": number;
+    "tiles": number;
+
+    /** Creates a new InferTile instance. */
+    constructor($$source: Partial<InferTile> = {}) {
+        if (!("tile" in $$source)) {
+            this["tile"] = "";
+        }
+        if (!("holdsPct" in $$source)) {
+            this["holdsPct"] = 0;
+        }
+        if (!("chancePct" in $$source)) {
+            this["chancePct"] = 0;
+        }
+        if (!("sharePct" in $$source)) {
+            this["sharePct"] = 0;
+        }
+        if (!("poolPct" in $$source)) {
+            this["poolPct"] = 0;
+        }
+        if (!("unseen" in $$source)) {
+            this["unseen"] = 0;
+        }
+        if (!("tiles" in $$source)) {
+            this["tiles"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new InferTile instance from a string or object.
+     */
+    static createFrom($$source: any = {}): InferTile {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new InferTile($$parsedSource as Partial<InferTile>);
+    }
+}
+
+/**
+ * InferUpdate is how a read stands: of which position and play, whether
+ * it's running, how long it has taken, and once done what it found.
+ */
+export class InferUpdate {
+    "id": number;
+    "line": number;
+    "turn": number;
+    "running": boolean;
+    "error": string;
+    "ms": number;
+
+    /**
+     * The play read, and whose it was.
+     */
+    "of": string;
+    "by": string;
+
+    /**
+     * The summary: leaves in the read, tiles kept, the temperature, the
+     * mini-sims, the leaves measured, whether every leave was, the tiles
+     * known, and (with HasBits) how far the read moved from the tile
+     * counts, in bits.
+     */
+    "leaves": number;
+    "kept": number;
+    "tau": number;
+    "sims": number;
+    "measured": number;
+    "enumerated": boolean;
+    "known": number;
+    "bits": number;
+    "hasBits": boolean;
+
+    /**
+     * A two-turn read's: the carry's power, whether the earlier read was
+     * held over (they passed or a phony came off), and the earlier read.
+     */
+    "carry": number;
+    "held": boolean;
+    "earlier": InferEarlier | null;
+
+    /**
+     * The likeliest leaves, each tile's chance, and the tiles kept
+     * together.
+     */
+    "top": siuengine$0.InferLeave[];
+    "tiles": InferTile[];
+    "pairs": InferPairs | null;
+
+    /** Creates a new InferUpdate instance. */
+    constructor($$source: Partial<InferUpdate> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = 0;
+        }
+        if (!("line" in $$source)) {
+            this["line"] = 0;
+        }
+        if (!("turn" in $$source)) {
+            this["turn"] = 0;
+        }
+        if (!("running" in $$source)) {
+            this["running"] = false;
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("ms" in $$source)) {
+            this["ms"] = 0;
+        }
+        if (!("of" in $$source)) {
+            this["of"] = "";
+        }
+        if (!("by" in $$source)) {
+            this["by"] = "";
+        }
+        if (!("leaves" in $$source)) {
+            this["leaves"] = 0;
+        }
+        if (!("kept" in $$source)) {
+            this["kept"] = 0;
+        }
+        if (!("tau" in $$source)) {
+            this["tau"] = 0;
+        }
+        if (!("sims" in $$source)) {
+            this["sims"] = 0;
+        }
+        if (!("measured" in $$source)) {
+            this["measured"] = 0;
+        }
+        if (!("enumerated" in $$source)) {
+            this["enumerated"] = false;
+        }
+        if (!("known" in $$source)) {
+            this["known"] = 0;
+        }
+        if (!("bits" in $$source)) {
+            this["bits"] = 0;
+        }
+        if (!("hasBits" in $$source)) {
+            this["hasBits"] = false;
+        }
+        if (!("carry" in $$source)) {
+            this["carry"] = 0;
+        }
+        if (!("held" in $$source)) {
+            this["held"] = false;
+        }
+        if (!("earlier" in $$source)) {
+            this["earlier"] = null;
+        }
+        if (!("top" in $$source)) {
+            this["top"] = [];
+        }
+        if (!("tiles" in $$source)) {
+            this["tiles"] = [];
+        }
+        if (!("pairs" in $$source)) {
+            this["pairs"] = null;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new InferUpdate instance from a string or object.
+     */
+    static createFrom($$source: any = {}): InferUpdate {
+        const $$createField19_0 = $$createType25;
+        const $$createField20_0 = $$createType23;
+        const $$createField21_0 = $$createType27;
+        const $$createField22_0 = $$createType29;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("earlier" in $$parsedSource) {
+            $$parsedSource["earlier"] = $$createField19_0($$parsedSource["earlier"]);
+        }
+        if ("top" in $$parsedSource) {
+            $$parsedSource["top"] = $$createField20_0($$parsedSource["top"]);
+        }
+        if ("tiles" in $$parsedSource) {
+            $$parsedSource["tiles"] = $$createField21_0($$parsedSource["tiles"]);
+        }
+        if ("pairs" in $$parsedSource) {
+            $$parsedSource["pairs"] = $$createField22_0($$parsedSource["pairs"]);
+        }
+        return new InferUpdate($$parsedSource as Partial<InferUpdate>);
+    }
+}
+
+/**
  * Letter is one letter of the game's alphabet: as written, its score and
  * how many of it the bag starts with ("?" is the blank).
  */
@@ -693,10 +1107,10 @@ export class Position {
      * Creates a new Position instance from a string or object.
      */
     static createFrom($$source: any = {}): Position {
-        const $$createField2_0 = $$createType20;
+        const $$createField2_0 = $$createType30;
         const $$createField3_0 = $$createType19;
-        const $$createField5_0 = $$createType21;
-        const $$createField6_0 = $$createType22;
+        const $$createField5_0 = $$createType31;
+        const $$createField6_0 = $$createType32;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("scores" in $$parsedSource) {
             $$parsedSource["scores"] = $$createField2_0($$parsedSource["scores"]);
@@ -723,6 +1137,7 @@ export class Settings {
     "newGame": NewGameOptions | null;
     "sim": SimSettings | null;
     "endgame": EndgameSettings | null;
+    "infer": InferSettings | null;
     "saved": boolean;
 
     /** Creates a new Settings instance. */
@@ -739,6 +1154,9 @@ export class Settings {
         if (!("endgame" in $$source)) {
             this["endgame"] = null;
         }
+        if (!("infer" in $$source)) {
+            this["infer"] = null;
+        }
         if (!("saved" in $$source)) {
             this["saved"] = false;
         }
@@ -750,10 +1168,11 @@ export class Settings {
      * Creates a new Settings instance from a string or object.
      */
     static createFrom($$source: any = {}): Settings {
-        const $$createField0_0 = $$createType24;
-        const $$createField1_0 = $$createType26;
-        const $$createField2_0 = $$createType28;
-        const $$createField3_0 = $$createType30;
+        const $$createField0_0 = $$createType34;
+        const $$createField1_0 = $$createType36;
+        const $$createField2_0 = $$createType38;
+        const $$createField3_0 = $$createType40;
+        const $$createField4_0 = $$createType42;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("look" in $$parsedSource) {
             $$parsedSource["look"] = $$createField0_0($$parsedSource["look"]);
@@ -766,6 +1185,9 @@ export class Settings {
         }
         if ("endgame" in $$parsedSource) {
             $$parsedSource["endgame"] = $$createField3_0($$parsedSource["endgame"]);
+        }
+        if ("infer" in $$parsedSource) {
+            $$parsedSource["infer"] = $$createField4_0($$parsedSource["infer"]);
         }
         return new Settings($$parsedSource as Partial<Settings>);
     }
@@ -830,7 +1252,7 @@ export class SimHeat {
      * Creates a new SimHeat instance from a string or object.
      */
     static createFrom($$source: any = {}): SimHeat {
-        const $$createField1_0 = $$createType20;
+        const $$createField1_0 = $$createType30;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("counts" in $$parsedSource) {
             $$parsedSource["counts"] = $$createField1_0($$parsedSource["counts"]);
@@ -895,7 +1317,7 @@ export class SimPlay {
      */
     static createFrom($$source: any = {}): SimPlay {
         const $$createField0_0 = $$createType2;
-        const $$createField6_0 = $$createType32;
+        const $$createField6_0 = $$createType44;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("move" in $$parsedSource) {
             $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
@@ -1138,7 +1560,7 @@ export class SimUpdate {
      * Creates a new SimUpdate instance from a string or object.
      */
     static createFrom($$source: any = {}): SimUpdate {
-        const $$createField10_0 = $$createType34;
+        const $$createField10_0 = $$createType46;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plays" in $$parsedSource) {
             $$parsedSource["plays"] = $$createField10_0($$parsedSource["plays"]);
@@ -1172,7 +1594,7 @@ export class TableSizes {
      * Creates a new TableSizes instance from a string or object.
      */
     static createFrom($$source: any = {}): TableSizes {
-        const $$createField0_0 = $$createType20;
+        const $$createField0_0 = $$createType30;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("sizes" in $$parsedSource) {
             $$parsedSource["sizes"] = $$createField0_0($$parsedSource["sizes"]);
@@ -1295,17 +1717,29 @@ const $$createType17 = $Create.Array($$createType16);
 const $$createType18 = Tile.createFrom;
 const $$createType19 = $Create.Array($$createType18);
 const $$createType20 = $Create.Array($Create.Any);
-const $$createType21 = $Create.Array($Create.Any);
-const $$createType22 = $Create.Map($Create.Any, $Create.Any);
-const $$createType23 = Look.createFrom;
-const $$createType24 = $Create.Nullable($$createType23);
-const $$createType25 = NewGameOptions.createFrom;
-const $$createType26 = $Create.Nullable($$createType25);
-const $$createType27 = SimSettings.createFrom;
-const $$createType28 = $Create.Nullable($$createType27);
-const $$createType29 = EndgameSettings.createFrom;
-const $$createType30 = $Create.Nullable($$createType29);
-const $$createType31 = SimPly.createFrom;
-const $$createType32 = $Create.Array($$createType31);
-const $$createType33 = SimPlay.createFrom;
-const $$createType34 = $Create.Array($$createType33);
+const $$createType21 = $Create.Array($$createType20);
+const $$createType22 = siuengine$0.InferLeave.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = InferEarlier.createFrom;
+const $$createType25 = $Create.Nullable($$createType24);
+const $$createType26 = InferTile.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = InferPairs.createFrom;
+const $$createType29 = $Create.Nullable($$createType28);
+const $$createType30 = $Create.Array($Create.Any);
+const $$createType31 = $Create.Array($Create.Any);
+const $$createType32 = $Create.Map($Create.Any, $Create.Any);
+const $$createType33 = Look.createFrom;
+const $$createType34 = $Create.Nullable($$createType33);
+const $$createType35 = NewGameOptions.createFrom;
+const $$createType36 = $Create.Nullable($$createType35);
+const $$createType37 = SimSettings.createFrom;
+const $$createType38 = $Create.Nullable($$createType37);
+const $$createType39 = EndgameSettings.createFrom;
+const $$createType40 = $Create.Nullable($$createType39);
+const $$createType41 = InferSettings.createFrom;
+const $$createType42 = $Create.Nullable($$createType41);
+const $$createType43 = SimPly.createFrom;
+const $$createType44 = $Create.Array($$createType43);
+const $$createType45 = SimPlay.createFrom;
+const $$createType46 = $Create.Array($$createType45);

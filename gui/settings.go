@@ -23,6 +23,7 @@ type Settings struct {
 	NewGame *NewGameOptions  `yaml:"new-game,omitempty" json:"newGame"`
 	Sim     *SimSettings     `yaml:"sim,omitempty" json:"sim"`
 	Endgame *EndgameSettings `yaml:"endgame,omitempty" json:"endgame"`
+	Infer   *InferSettings   `yaml:"infer,omitempty" json:"infer"`
 	Saved   bool             `yaml:"-" json:"saved"`
 }
 

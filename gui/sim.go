@@ -158,6 +158,7 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	}
 	s.StopSim()
 	s.StopEndgame()
+	s.StopInfer()
 	s.usedEngine()
 	e, err := s.engine.get()
 	if err != nil {

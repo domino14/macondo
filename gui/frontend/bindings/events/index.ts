@@ -14,6 +14,11 @@ import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 export const Endgame = "endgame";
 
 /**
+ * Name of the custom event "infer".
+ */
+export const Infer = "infer";
+
+/**
  * Name of the custom event "sim".
  */
 export const Sim = "sim";
