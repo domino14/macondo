@@ -129,8 +129,8 @@ export function LeafBagInput({ value, onChange, disabled, w, size }: { value: nu
       min={1}
       max={20}
       disabled={disabled}
-      value={value > 0 ? value : 6}
-      onChange={(v) => onChange(typeof v === "number" ? Math.max(1, v) : 6)}
+      value={value > 0 ? value : 7}
+      onChange={(v) => onChange(typeof v === "number" ? Math.max(1, v) : 7)}
     />
   );
 }

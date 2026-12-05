@@ -53,7 +53,7 @@ type SimSettings struct {
 	// Threads are the threads it runs on; 0 is every core.
 	Threads int `yaml:"threads" json:"threads"`
 	// EndgameLeaves searches the endgames rollouts reach, from positions
-	// with EndgameLeavesBag tiles or fewer in the bag (0: 6) rather than
+	// with EndgameLeavesBag tiles or fewer in the bag (0: 7) rather than
 	// playing them out statically: much slower with more in the bag (a
 	// sim takes about 17 times as long from 3 to 7), and right about 99
 	// times in 100 against exact solves.
@@ -672,8 +672,8 @@ func makeMove(g *game.Game, kind, coords, word, tiles string) (*move.Move, error
 }
 
 // defaultLeafBag is how full the bag may be, by default, for a sim's
-// rollouts to search the endgames they reach.
-const defaultLeafBag = 6
+// rollouts to search the endgames they reach: 7, as the game analyzer's.
+const defaultLeafBag = 7
 
 // leafBag is a setting's bag for endgame searches, 0 the default's.
 func leafBag(n int) int {

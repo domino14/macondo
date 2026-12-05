@@ -61,7 +61,7 @@ func TestAnalyzeGame(t *testing.T) {
 	u0, err := s.AnalyzeGame(AnalysisSettings{Threads: 1})
 	is.NoErr(err)
 	is.True(u0.Running)
-	is.Equal(leafBag, 6) // endgames searched from 6 in the bag, by default
+	is.Equal(leafBag, 7) // endgames searched from 7 in the bag, by default
 	var u AnalysisUpdate
 	_, err = s.Moves(0, 5)
 	is.Equal(err, errAnalyzing)

@@ -44,7 +44,7 @@ type AnalysisSettings struct {
 	Player  string `yaml:"player" json:"player"`
 	Threads int    `yaml:"threads" json:"threads"`
 	// EndgameLeavesBag is how full the bag may be for the sims' rollouts
-	// to search the endgames they reach (0: 6).
+	// to search the endgames they reach (0: 7).
 	EndgameLeavesBag int `yaml:"endgame-leaves-bag,omitempty" json:"endgameLeavesBag"`
 }
 

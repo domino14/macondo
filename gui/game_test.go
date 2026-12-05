@@ -624,7 +624,7 @@ func TestSimRead(t *testing.T) {
 	is.True(!strings.Contains(args, "inferbudget"))
 }
 
-// A sim searches the endgames its rollouts reach from 6 in the bag, or as
+// A sim searches the endgames its rollouts reach from 7 in the bag, or as
 // many as asked, or plays them out.
 func TestSimLeafBag(t *testing.T) {
 	is := is.New(t)
@@ -635,7 +635,7 @@ func TestSimLeafBag(t *testing.T) {
 	g := s.mustAt(t, 2)
 	_, args, err := simLine(g, SimSettings{Stop: "99", EndgameLeaves: true})
 	is.NoErr(err)
-	is.True(strings.Contains(args, " leaves 1 leafbag 6"))
+	is.True(strings.Contains(args, " leaves 1 leafbag 7"))
 	_, args, err = simLine(g, SimSettings{Stop: "99", EndgameLeaves: true, EndgameLeavesBag: 3})
 	is.NoErr(err)
 	is.True(strings.Contains(args, " leaves 1 leafbag 3"))

@@ -332,7 +332,7 @@ type BatchSettings struct {
 	Threads int      `yaml:"threads" json:"threads"`
 	Again   bool     `yaml:"again" json:"again"`
 	// EndgameLeavesBag is how full the bag may be for the sims' rollouts
-	// to search the endgames they reach (0: 6).
+	// to search the endgames they reach (0: 7).
 	EndgameLeavesBag int `yaml:"endgame-leaves-bag,omitempty" json:"endgameLeavesBag"`
 }
 
