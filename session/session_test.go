@@ -115,14 +115,14 @@ func TestChallenge(t *testing.T) {
 	s := load(t)
 	n := s.Turns()
 	is.Equal(s.History().Events[6].Type, pb.GameEvent_PHONY_TILES_RETURNED)
-	is.NoErr(s.Challenge(6))
+	is.NoErr(s.Challenge(6, nil, false))
 	is.Equal(s.Turns(), n)
 	is.Equal(len(s.Lines()), 1)
-	is.True(s.Challenge(0) != nil) // nothing played yet
+	is.True(s.Challenge(0, nil, false) != nil) // nothing played yet
 
 	// WINDY is good: under DOUBLE, the challenger loses the turn.
 	s = load(t)
-	is.NoErr(s.Challenge(1))
+	is.NoErr(s.Challenge(1, nil, false))
 	is.Equal(s.Turns(), 2)
 	is.Equal(len(s.Lines()), 2)
 	is.Equal(s.History().Events[1].Type, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS)
@@ -302,4 +302,93 @@ func TestFromCGP(t *testing.T) {
 
 	_, err = Load(config.DefaultConfig(), "15/15 AB/ 0/0 0")
 	is.True(err != nil) // a board of two rows isn't a CGP of one
+}
+
+// A challenge's words, each good or not; the words challenged decide it,
+// and under the 5-point rule the bonus can be for each word challenged.
+func TestChallengeWords(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	w, err := s.Words(5)
+	is.NoErr(err)
+	is.Equal(w, []ChallengedWord{{"DONATES", true}, {"JAVELINA", true}})
+	w, err = s.Words(6) // the phony TIL..
+	is.NoErr(err)
+	is.True(slices.ContainsFunc(w, func(c ChallengedWord) bool { return !c.Valid }))
+	_, err = s.Words(0)
+	is.True(err != nil)
+
+	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_FIVE_POINT))
+	is.NoErr(s.Challenge(5, []string{"donates", "javelina"}, true))
+	e := s.History().Events[5]
+	is.Equal(e.Type, pb.GameEvent_CHALLENGE_BONUS)
+	is.Equal(e.Bonus, int32(10))
+	is.Equal(e.PlayerIndex, uint32(0)) // doug's play
+	main := s.Lines()[0]
+	is.Equal(main.History().ChallengeRule, pb.ChallengeRule_FIVE_POINT) // the game's rule
+	is.NoErr(s.Switch(main.ID))
+	is.NoErr(s.Challenge(5, []string{"DONATES"}, true))
+	is.Equal(s.History().Events[5].Bonus, int32(5))
+	is.NoErr(s.Switch(main.ID))
+	is.NoErr(s.Challenge(5, nil, false)) // per play
+	is.Equal(s.History().Events[5].Bonus, int32(5))
+	is.True(s.Challenge(5, []string{"QI"}, false) != nil)
+}
+
+// A record that doesn't say its challenge rule gets the one its challenges
+// suggest; void doesn't take a game with a phony in it.
+func TestChallengeRule(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_DOUBLE) // a phony off, nothing more
+	is.True(s.SetChallengeRule(pb.ChallengeRule_VOID) != nil)
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_DOUBLE)
+
+	gcg := `#lexicon NWL20
+#player1 doug doug
+#player2 emely emely
+>doug: DINNVWY 8D WINDY +32 32
+>doug: DINNVWY (challenge) +5 37
+>emely: ADEEGIL 7C GALE +16 16
+`
+	path := filepath.Join(t.TempDir(), "five.gcg")
+	is.NoErr(os.WriteFile(path, []byte(gcg), 0o600))
+	s, err := Load(config.DefaultConfig(), path)
+	is.NoErr(err)
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_FIVE_POINT)
+	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_VOID)) // every play good
+}
+
+// A time penalty at the game's end counts in the final scores; set again,
+// it replaces the player's; 0 takes it off; not before the game's end.
+func TestTimePenalty(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	n := s.Turns()
+	is.Equal(s.History().FinalScores, []int32{451, 345})
+	is.NoErr(s.SetTimePenalty(1, 10))
+	is.NoErr(s.SetTimePenalty(0, 120))
+	is.Equal(s.Turns(), n+2)
+	is.Equal(s.TimePenalty(0), 120)
+	is.Equal(s.TimePenalty(1), 10)
+	e := s.History().Events[n+1]
+	is.Equal(e.Type, pb.GameEvent_TIME_PENALTY)
+	is.Equal(e.Cumulative, int32(331))
+	is.Equal(s.History().FinalScores, []int32{331, 335})
+	is.Equal(s.History().Winner, int32(1))
+	is.Equal(len(s.Lines()), 1) // the record's own, no variation
+
+	is.NoErr(s.SetTimePenalty(1, 20))
+	is.Equal(s.TimePenalty(1), 20)
+	is.Equal(s.Turns(), n+2)
+	is.Equal(s.History().FinalScores, []int32{331, 325})
+	is.Equal(s.History().Winner, int32(0))
+	is.NoErr(s.SetTimePenalty(0, 0))
+	is.NoErr(s.SetTimePenalty(1, 0))
+	is.Equal(s.Turns(), n)
+	is.Equal(s.History().FinalScores, []int32{451, 345})
+
+	is.True(s.SetTimePenalty(1, -5) != nil)
+	is.NoErr(s.Pass(2, "")) // a variation, not over
+	is.True(s.SetTimePenalty(0, 10) != nil)
 }

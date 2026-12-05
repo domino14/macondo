@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/domino14/word-golib/tilemapping"
@@ -194,11 +195,12 @@ func New(cfg *config.Config, ng NewGame) (*Session, error) {
 }
 
 // FromHistory makes a session of a record, which must replay to its end.
-// A record without a challenge rule (GCG records none) gets DOUBLE, under
-// which a phony in it replays.
+// A record without a challenge rule (GCG records none) gets the one its
+// challenges suggest, DOUBLE if none do; under any of them a phony in it
+// replays.
 func FromHistory(cfg *config.Config, h *pb.GameHistory) (*Session, error) {
 	if h.ChallengeRule == pb.ChallengeRule_VOID {
-		h.ChallengeRule = pb.ChallengeRule_DOUBLE
+		h.ChallengeRule = guessRule(h)
 	}
 	g, err := gamesource.Game(cfg, h)
 	if err != nil {
@@ -337,17 +339,169 @@ func (s *Session) Pass(turn int, rack string) error {
 	})
 }
 
-// Challenge challenges the play just made, at the turn after it: a phony
-// comes off, and a good play gets its bonus or costs the challenger the
-// turn, by the game's challenge rule.
-func (s *Session) Challenge(turn int) error {
+// ChallengedWord is a word a play formed, and whether the lexicon has it.
+type ChallengedWord struct {
+	Word  string
+	Valid bool
+}
+
+// Words are the words the play before a turn formed, for a challenge
+// there, each with whether the lexicon has it.
+func (s *Session) Words(turn int) ([]ChallengedWord, error) {
+	if turn <= 0 || turn > s.Turns() || s.lines.cur.history.Events[turn-1].Type != pb.GameEvent_TILE_PLACEMENT_MOVE {
+		return nil, errors.New("there's no play to challenge")
+	}
+	g, err := s.At(turn)
+	if err != nil {
+		return nil, err
+	}
+	var out []ChallengedWord
+	for _, w := range g.LastWordsFormed() {
+		out = append(out, ChallengedWord{Word: w.UserVisible(g.Alphabet()),
+			Valid: g.ValidateWords(g.Lexicon(), []tilemapping.MachineWord{w}) == nil})
+	}
+	return out, nil
+}
+
+// Challenge challenges the play just made, at the turn after it: words
+// are the words challenged (nil for all the play formed). A phony comes
+// off, and a good play gets its bonus or costs the challenger the turn, by
+// the game's challenge rule; under a 5- or 10-point rule perWord gives
+// the bonus for each word challenged, not once for the play.
+func (s *Session) Challenge(turn int, words []string, perWord bool) error {
 	return s.edit(turn, func(g *game.Game) (string, error) {
 		if turn == 0 || s.lines.cur.history.Events[turn-1].Type != pb.GameEvent_TILE_PLACEMENT_MOVE {
 			return "", errors.New("there's no play to challenge")
 		}
-		_, err := g.ChallengeEvent(0, 0)
+		formed := g.LastWordsFormed()
+		challenged := formed
+		if len(words) > 0 {
+			challenged = nil
+			for _, w := range words {
+				i := slices.IndexFunc(formed, func(f tilemapping.MachineWord) bool {
+					return strings.EqualFold(f.UserVisible(g.Alphabet()), strings.TrimSpace(w))
+				})
+				if i < 0 {
+					return "", fmt.Errorf("the play didn't form %s", strings.ToUpper(w))
+				}
+				if !slices.ContainsFunc(challenged, func(c tilemapping.MachineWord) bool { return slices.Equal(c, formed[i]) }) {
+					challenged = append(challenged, formed[i])
+				}
+			}
+		}
+		bonus := 0
+		if perWord && len(challenged) > 1 {
+			switch g.History().ChallengeRule {
+			case pb.ChallengeRule_FIVE_POINT:
+				bonus = 5 * (len(challenged) - 1)
+			case pb.ChallengeRule_TEN_POINT:
+				bonus = 10 * (len(challenged) - 1)
+			}
+		}
+		_, err := g.ChallengeWords(challenged, bonus, 0)
 		return "", err
 	})
+}
+
+// SetChallengeRule sets the challenge rule the game is played under, for
+// the challenges made from now on (those in the record stay as they were).
+// Void takes only a game whose every play is good.
+func (s *Session) SetChallengeRule(rule pb.ChallengeRule) error {
+	if rule == pb.ChallengeRule_VOID {
+		for _, l := range s.lines.lines {
+			h := clone(l.history)
+			h.ChallengeRule = rule
+			if _, err := s.newGame(h, len(h.Events)); err != nil {
+				return fmt.Errorf("the game can't be void: %w", err)
+			}
+		}
+	}
+	for _, l := range s.lines.lines {
+		l.history.ChallengeRule = rule
+	}
+	return nil
+}
+
+// guessRule is the challenge rule a record that doesn't say played under,
+// by its challenges: a 5- or 10-point bonus, or a challenge that cost the
+// turn; double where it has none.
+func guessRule(h *pb.GameHistory) pb.ChallengeRule {
+	for _, e := range h.Events {
+		switch {
+		case e.Type == pb.GameEvent_CHALLENGE_BONUS && e.Bonus == 5:
+			return pb.ChallengeRule_FIVE_POINT
+		case e.Type == pb.GameEvent_CHALLENGE_BONUS && e.Bonus == 10:
+			return pb.ChallengeRule_TEN_POINT
+		case e.Type == pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS:
+			return pb.ChallengeRule_DOUBLE
+		}
+	}
+	return pb.ChallengeRule_DOUBLE
+}
+
+// TimePenalty is the points a player lost on time at the game's end, 0 if
+// none.
+func (s *Session) TimePenalty(player int) int {
+	for _, e := range slices.Backward(s.lines.cur.history.Events) {
+		if e.Type != pb.GameEvent_TIME_PENALTY {
+			break
+		}
+		if int(e.PlayerIndex) == player {
+			return int(e.LostScore)
+		}
+	}
+	return 0
+}
+
+// SetTimePenalty sets the points a player lost on time (0: none): the
+// record keeps it after the game's last move, and the final scores count
+// it. The game must be over.
+func (s *Session) SetTimePenalty(player, points int) error {
+	if player != 0 && player != 1 {
+		return fmt.Errorf("no player %d", player)
+	}
+	if points < 0 {
+		return errors.New("a time penalty is the points lost: 0 or more")
+	}
+	h := clone(s.lines.cur.history)
+	end := len(h.Events)
+	for end > 0 && h.Events[end-1].Type == pb.GameEvent_TIME_PENALTY {
+		end--
+	}
+	penalties := slices.DeleteFunc(slices.Clone(h.Events[end:]), func(e *pb.GameEvent) bool { return int(e.PlayerIndex) == player })
+	h.Events = h.Events[:end]
+	g, err := s.newGame(clone(h), end)
+	if err != nil {
+		return err
+	}
+	if g.Playing() != pb.PlayState_GAME_OVER {
+		return errors.New("a time penalty comes at the game's end: the game isn't over")
+	}
+	h.Events = append(h.Events, penalties...)
+	if points > 0 {
+		h.Events = append(h.Events, &pb.GameEvent{
+			PlayerIndex: uint32(player),
+			Type:        pb.GameEvent_TIME_PENALTY,
+			LostScore:   int32(points),
+			Cumulative:  int32(g.PointsFor(player) - points),
+			Rack:        g.RackLettersFor(player),
+		})
+	}
+	g, err = s.newGame(clone(h), len(h.Events))
+	if err != nil {
+		return err
+	}
+	h.FinalScores = []int32{int32(g.PointsFor(0)), int32(g.PointsFor(1))}
+	switch {
+	case h.FinalScores[0] > h.FinalScores[1]:
+		h.Winner = 0
+	case h.FinalScores[0] < h.FinalScores[1]:
+		h.Winner = 1
+	default:
+		h.Winner = -1
+	}
+	s.lines.cur.history = h
+	return nil
 }
 
 // SetRack sets the rack a player holds at a turn. The record keeps the

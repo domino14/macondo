@@ -169,8 +169,8 @@ func Common(a, b *Line) int { return commonMoves(a.history.Events, b.history.Eve
 
 // commonMoves is the number of moves two records start with in common: the
 // same kind of move by the same player, at the same place with the same
-// tiles (their racks may differ, where one record knows a rack the other
-// doesn't).
+// tiles, or the same challenge bonus (their racks may differ, where one
+// record knows a rack the other doesn't).
 func commonMoves(a, b []*pb.GameEvent) int {
 	n := 0
 	for n < len(a) && n < len(b) && sameMove(a[n], b[n]) {
@@ -181,5 +181,5 @@ func commonMoves(a, b []*pb.GameEvent) int {
 
 func sameMove(a, b *pb.GameEvent) bool {
 	return a.Type == b.Type && a.PlayerIndex == b.PlayerIndex && a.Position == b.Position &&
-		a.PlayedTiles == b.PlayedTiles && a.Exchanged == b.Exchanged
+		a.PlayedTiles == b.PlayedTiles && a.Exchanged == b.Exchanged && a.Bonus == b.Bonus
 }
