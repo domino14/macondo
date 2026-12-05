@@ -132,14 +132,11 @@ pub const Options = struct {
     skip_loss: bool = false,
     /// Solve only these plays (whatever they leave in the bag).
     only: []const Move = &.{},
-    /// Plays the cutoffs never stop, and that the tiebreak always solves if
-    /// they are tied for first and empty the bag.
-    avoid_prune: []const Move = &.{},
-    /// Plays solved whatever they leave in the bag, as well as the plays
-    /// max_tiles_left lets through (an interface's `also`: the move made in
-    /// a game being annotated), solved even if the move generator doesn't
-    /// make them (a phony that stood). Give them in avoid_prune too for the
-    /// cutoffs to spare them.
+    /// Plays always solved and reported (an interface's `also`: the move
+    /// made in a game being annotated): whatever they leave in the bag,
+    /// even if the move generator doesn't make them (a phony that stood),
+    /// never stopped by the cutoffs, and solved by the tiebreak if tied for
+    /// first and emptying the bag.
     also: []const Move = &.{},
     /// Tiles known to be on the opponent's rack (some or all of it).
     known_opp: []const MachineLetter = &.{},
@@ -750,8 +747,9 @@ pub const Solver = struct {
         self.cache.clearRetainingCapacity();
     }
 
-    fn avoidPrune(self: *const Solver, m: *const Move) bool {
-        for (self.opts.avoid_prune) |*a| {
+    /// Whether `m` is one of the plays given with `also`.
+    fn isAlso(self: *const Solver, m: *const Move) bool {
+        for (self.opts.also) |*a| {
             if (sameMove(a, m)) return true;
         }
         return false;
@@ -1135,10 +1133,7 @@ pub const Solver = struct {
         const tp = if (p.move.kind == .play) p.move.tiles_played else 0;
         const left = @as(i32, self.num_in_bag) - @as(i32, tp);
         if (self.opts.max_tiles_left < 0 or left <= self.opts.max_tiles_left or self.opts.only.len > 0) return false;
-        for (self.opts.also) |*a| {
-            if (sameMove(a, &p.move)) return false;
-        }
-        return true;
+        return !self.isAlso(&p.move);
     }
 
     const SortCtx = struct {
@@ -1155,7 +1150,7 @@ pub const Solver = struct {
 
     /// Whether the cutoffs stop play `p` now.
     fn cutNow(self: *const Solver, p: *const Play) bool {
-        if (self.avoidPrune(&p.move)) return false;
+        if (self.isAlso(&p.move)) return false;
         if (self.opts.skip_loss and p.acc.losses() > 0) return true;
         return self.opts.early_cutoff and p.acc.losses() > self.min_potential2.load(.monotonic);
     }
@@ -1170,7 +1165,7 @@ pub const Solver = struct {
         const empties = self.emptiesBag(&p.move);
         const k = self.drawn(&p.move);
         for (self.perms.items, 0..) |*perm, idx| {
-            if (self.opts.early_cutoff and !self.avoidPrune(&p.move) and p.acc.losses() > self.min_potential2.load(.monotonic)) {
+            if (self.opts.early_cutoff and !self.isAlso(&p.move) and p.acc.losses() > self.min_potential2.load(.monotonic)) {
                 p.cut.store(true, .monotonic);
                 return;
             }
@@ -1566,7 +1561,7 @@ pub const Solver = struct {
         }.lt);
         top.shrinkRetainingCapacity(@min(top.items.len, tiebreak_plays));
         for (0..num_winners) |k| {
-            if (self.avoidPrune(&plays[k].move) and self.emptiesBag(&plays[k].move) and
+            if (self.isAlso(&plays[k].move) and self.emptiesBag(&plays[k].move) and
                 std.mem.indexOfScalar(usize, top.items, k) == null) try top.append(self.gpa, k);
         }
         var jobs: Jobs = .{

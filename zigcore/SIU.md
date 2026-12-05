@@ -215,7 +215,7 @@ own parameters, by mode:
 | peg | `maxtilesleft <n>` | 1 | Only plays leaving at most n tiles in the bag (-1: all) |
 | peg | `nested <n>` | 1 | Levels of our later turns with tiles in the bag that are solved (-1: all) |
 | peg | `notiebreak`, `cutoff`, `skiploss`, `noid` | | No spread tiebreak; stop a play that can't be best; stop at its first loss; no iterative deepening |
-| peg | `avoid <m> ...` | | Plays the cutoffs never stop (Macondo's avoid-prune) |
+| peg | `also <m> ...` | | Plays solved and reported whatever `top` and `maxtilesleft` say, never stopped by the cutoffs, and solved by the tiebreak if tied for first and emptying the bag (Macondo's avoid-prune) |
 | peg | `outcomes` | | Each play's orderings with its line |
 | peg | `eventuality <tiles>` | | Solve one ordering and explain it |
 

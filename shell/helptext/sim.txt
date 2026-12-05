@@ -168,9 +168,9 @@ Options:
     With one or two tiles in the bag and time to spare, prefer `peg`, which
     solves the pre-endgame exhaustively instead of sampling it.
 
-    -avoid-prune "F5 FOO"
+    -also "F5 FOO"
 
-    Any plays you specify with potentially repeated `-avoid-prune` options
+    Any plays you specify with potentially repeated `-also` options
     are added to the sim if they are not in it, and always shown. This is
     good for comparing plays you made to the top plays. With -stop, once
     the sim has stopped, each such play is rolled out until it has as many

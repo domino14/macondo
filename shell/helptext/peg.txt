@@ -127,11 +127,12 @@ Options:
     is good if you want to just examine one move. You can specify this option
     multiple times to specify multiple moves.
 
-    -avoid-prune "B4 DIEH.RD"
+    -also "B4 DIEH.RD"
 
-    If you use the early-cutoff function, any plays you specify with potentially repeated
-    `-avoid-prune` options never get cut off. This is good for comparing plays you
-    made to the top plays.
+    Plays you name with (repeatable) -also options are solved whatever they
+    leave in the bag, never get cut off by -early-cutoff or -skip-loss, and
+    are always shown. A phony that stood is solved as played. This is good
+    for comparing plays you made to the top plays.
 
     -max-nested-depth 1 (default)
 

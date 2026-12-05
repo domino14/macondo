@@ -1453,7 +1453,7 @@ pub const Engine = struct {
         for (also.items) |text| {
             const m = findMove(p, ranked, text).?;
             for (sim.plays) |*play| {
-                if (peg.sameMove(&play.move, &m)) play.unignorable = true;
+                if (peg.sameMove(&play.move, &m)) play.also = true;
             }
         }
         if (summarize) try sim.summarizeRollouts();
@@ -1649,8 +1649,6 @@ pub const Engine = struct {
         var opts: peg.Options = .{ .threads = self.options.threads };
         var only: std.ArrayList([]const u8) = .empty;
         defer only.deinit(gpa);
-        var avoid: std.ArrayList([]const u8) = .empty;
-        defer avoid.deinit(gpa);
         var also: std.ArrayList([]const u8) = .empty;
         defer also.deinit(gpa);
         var outcomes = false;
@@ -1681,8 +1679,6 @@ pub const Engine = struct {
                 opts.threads = try params.int(u32, 1, threads_max) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "only")) {
                 try params.moves(gpa, &only);
-            } else if (std.mem.eql(u8, key, "avoid")) {
-                try params.moves(gpa, &avoid);
             } else if (std.mem.eql(u8, key, "also")) {
                 // Solved whatever they leave, never cut, always reported.
                 try params.moves(gpa, &also);
@@ -1702,20 +1698,9 @@ pub const Engine = struct {
         // The search owns these once it starts.
         var started = false;
         defer if (!started) gpa.free(only_moves);
-        // The cutoffs spare `also` moves as they spare `avoid` ones.
-        const num_avoid = avoid.items.len;
-        try avoid.appendSlice(gpa, also.items);
-        const avoid_moves = try gpa.alloc(Move, avoid.items.len);
-        defer if (!started) gpa.free(avoid_moves);
-        {
-            const listed = peg.findMoves(gpa, p, avoid.items[0..num_avoid]) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => return fail(out, "bad-move", "avoid"),
-            };
-            defer gpa.free(listed);
-            @memcpy(avoid_moves[0..num_avoid], listed);
-        }
-        for (also.items, avoid_moves[num_avoid..]) |text, *m| m.* = try givenPegMove(gpa, p, text) orelse return fail(out, "bad-move", text);
+        const also_moves = try gpa.alloc(Move, also.items.len);
+        defer if (!started) gpa.free(also_moves);
+        for (also.items, also_moves) |text, *m| m.* = try givenPegMove(gpa, p, text) orelse return fail(out, "bad-move", text);
 
         try self.ensureZobrist(p.board.dim);
         try self.tt.reset(gpa, @as(u64, self.options.hash_mb) << 20);
@@ -1727,8 +1712,7 @@ pub const Engine = struct {
             .board = p.board,
             .solver = undefined,
             .only = only_moves,
-            .avoid = avoid_moves,
-            .num_also = also.items.len,
+            .also = also_moves,
             .known = undefined,
             .outcomes = outcomes,
             .max_plays = max_plays,
@@ -1737,8 +1721,7 @@ pub const Engine = struct {
         };
         const num_known = p.racks[1].tiles(&search.known);
         opts.only = search.only;
-        opts.avoid_prune = search.avoid;
-        opts.also = search.avoid[search.avoid.len - search.num_also ..];
+        opts.also = search.also;
         opts.known_opp = search.known[0..num_known];
         opts.progress = .{ .ctx = search, .report = PegSearch.report };
         search.solver = peg.Solver.init(gpa, p, &self.zobrist.?, &self.tt, opts) catch |err| switch (err) {
@@ -3744,9 +3727,7 @@ const PegSearch = struct {
     solver: peg.Solver,
     /// The solver's options point into these.
     only: []Move,
-    /// The `avoid` moves, then the `also` ones (the last num_also).
-    avoid: []Move,
-    num_also: usize,
+    also: []Move,
     known: [movegen.rack_tile_limit]tiles.MachineLetter,
     outcomes: bool,
     max_plays: usize,
@@ -3773,7 +3754,7 @@ const PegSearch = struct {
         if (s.result) |*r| r.deinit(gpa);
         s.solver.deinit();
         gpa.free(s.only);
-        gpa.free(s.avoid);
+        gpa.free(s.also);
         gpa.destroy(s);
     }
 
@@ -3928,9 +3909,8 @@ const PegSearch = struct {
         for (s.solver.perms.items) |perm| total += perm.count;
         const status = if (!res.stopped) "done" else if (s.timed_out) "movetime" else "stopped";
         try out.print("info peg status {s} depth {d} endgames {d} time {d} orderings {d}\n", .{ status, res.plies, res.endgames, s.solve_ms, total });
-        const also = s.avoid[s.avoid.len - s.num_also ..];
         for (res.plays, 0..) |*r, i| {
-            if (i >= s.max_plays and !isAlso(also, &r.move)) continue;
+            if (i >= s.max_plays and !isAlso(s.also, &r.move)) continue;
             try out.writeAll("info peg move ");
             try r.move.formatOn(&s.board, s.dist, out);
             if (r.cut) {
@@ -5356,6 +5336,10 @@ test "go peg also: a phony that stood is solved" {
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info peg move 2D.(Q)X ") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "bestmove ") != null);
+    // `also` is the one way to keep a play; `avoid` is gone.
+    try t.clear();
+    try t.send("go peg depth 1 noid avoid 2D.(Q)X");
+    try testing.expectEqualStrings("info string error bad-go avoid\n", t.out.written());
 }
 
 test "go peg with a known opponent rack" {

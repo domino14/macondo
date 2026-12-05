@@ -183,7 +183,7 @@ func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
 				strings.TrimSpace(sc.describe(compare.Move))))
 		}
 		// Simmed whatever it ranks, and topped up to the leader's rollouts
-		// when the sim stops (kept with -avoid-prune).
+		// when the sim stops (kept with -also).
 		if !slices.ContainsFunc(sc.curPlayList, func(m2 *move.Move) bool { return m2.Equals(compare.Move, false, true) }) {
 			if err := sc.assignEquity(compare.Move); err != nil {
 				return nil, err

@@ -75,7 +75,7 @@ from `endgame-hash`).
 | `-useinferences weightedrandomtiles` | drop | Deprecated in Go (it warns), and drawn in a Go map's order, so it never replays. |
 | `-endgame-leaves` | wire | `leaves`. |
 | `-collect-heatmap` | drop | The engine always keeps summaries (`summaries`). |
-| `-avoid-prune` | wire | `also`: the play is kept, and a best-arm sim tops it up to the leader's samples when it stops (Go's baiTopUp). |
+| `-also` (was `-avoid-prune`) | wire | `also`: the play is kept, and a best-arm sim tops it up to the leader's samples when it stops (Go's baiTopUp). |
 | `-autostopcheckinterval`, `-stop-ppscaling`, `-stop-itercutoff` | drop | Classic auto-stop knobs. |
 | `-fixedsimiters`, `-fixedsimplies`, `-fixedsimcount` | drop | Experiment mode. |
 | `stop` | wire | `stop`. |
@@ -102,7 +102,7 @@ from `endgame-hash`).
 | `-plies` | wire | `depth`. |
 | `-maxtime`, `-threads` | wire | `movetime`, `threads`. |
 | `-multiple-vars` | wire | `top`. |
-| `-also-solve-var` | wire | `also`. |
+| `-also` (was `-also-solve-var`) | wire | `also`, repeatable. |
 | `-disable-id` | wire | `noid`. |
 | `-first-win-optim` | wire | `firstwin`. |
 | `-heuristics false` | wire | `noheur`. |
@@ -123,7 +123,7 @@ from `endgame-hash`).
 | `-max-tiles-left` | wire | `maxtilesleft`. |
 | `-max-nested-depth` | wire | `nested`. |
 | `-opprack` | wire | Known tiles, in the CGP. |
-| `-only-solve`, `-avoid-prune` | wire | `only`, `avoid`. |
+| `-only-solve`, `-also` (was `-avoid-prune`) | wire | `only`, `also` (the engine's `avoid` folded into `also`). |
 | `-skip-loss`, `-early-cutoff`, `-skip-tiebreaker`, `-disable-id` | wire | `skiploss`, `cutoff`, `notiebreak`, `noid`. |
 | `-eventuality`, `-trace-file` | wire | `eventuality`; Go writes its explanation to the file. |
 | `-skip-deep-pass` | drop | |

@@ -379,7 +379,7 @@ func (sc *ShellController) pegResult(s *engineSearch, shown int, cmd *shellcmd) 
 }
 
 // pegOutput is the pre-endgame's table, the best n plays (and those given
-// with -avoid-prune); short: the best play's line alone.
+// with -also); short: the best play's line alone.
 func (sc *ShellController) pegOutput(n int, short bool) (string, error) {
 	plays, err := sc.pegPlays()
 	if err != nil {
