@@ -59,7 +59,7 @@ export function Scorecard() {
       {(game.lines ?? []).length > 1 && <Lines game={game} turn={turn} />}
       {game.misscored > 0 && <Misscored game={game} />}
       <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-        <Table highlightOnHover verticalSpacing={4} fz="sm">
+        <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm">
           <Table.Thead>
             <Table.Tr>
               <Table.Th>#</Table.Th>
@@ -75,12 +75,12 @@ export function Scorecard() {
               <Fragment key={i}>
                 <Row i={i} shown={turn === i} rowRef={current} onClick={() => setTurn(i)}>
                   <Table.Td>
-                    <Text size="sm" truncate maw={90}>
+                    <Text size="sm" truncate maw={72}>
                       {game.players[t.player]}
                     </Text>
                   </Table.Td>
                   <Table.Td ff="monospace">{t.rack}</Table.Td>
-                  <Table.Td ff="monospace" fw={t.bingo ? 700 : undefined}>
+                  <Table.Td ff="monospace" fw={t.bingo ? 700 : undefined} style={{ whiteSpace: "nowrap" }}>
                     <Group gap={4} wrap="nowrap">
                       {t.move}
                       {t.note && (
@@ -121,7 +121,7 @@ export function Scorecard() {
               {end.playing ? (
                 <>
                   <Table.Td>
-                    <Text size="sm" truncate maw={90}>
+                    <Text size="sm" truncate maw={72}>
                       {game.players[end.onTurn]}
                     </Text>
                   </Table.Td>
