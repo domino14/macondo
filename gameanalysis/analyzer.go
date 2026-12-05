@@ -73,6 +73,12 @@ type AnalysisConfig struct {
 	// time on plays that are nearly as good as each other.
 	SimBestPlayCap int
 
+	// SimLeafBag is how full the bag may be for a sim's rollouts to search
+	// the endgames they reach (2 plies, then greedy playouts) instead of
+	// playing them out statically: right about 99 times in 100 against
+	// exact solves, at about 17 times the sim's time. 0: the engine's (2).
+	SimLeafBag int
+
 	// Pre-endgame (1 tile in bag) - uses PEG solver
 	PEGEarlyCutoff bool
 	// PEGPlies is the depth of each endgame the pre-endgame solves (0:
@@ -100,6 +106,7 @@ func DefaultAnalysisConfig() *AnalysisConfig {
 		SimPliesEarlyPreEndgame: 10,
 		SimStopEarlyPreEndgame:  99,
 		SimBestPlayCap:          10000,
+		SimLeafBag:              7,
 		PEGEarlyCutoff:          true,
 		Threads:                 0, // 0 means use default
 		OnlyPlayer:              -1,
@@ -867,11 +874,11 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 	// the analysis compares are equally good.
 	args := fmt.Sprintf("sim seed %d depth %d candidates %d stopcondition %s cap 1500 bestcap %d cycle 1 top 100000 also %s",
 		seed, plies, numPlays, stop, a.analysisCfg.SimBestPlayCap, siuengine.MoveToSIU(analysis.PlayedMove, g.Board(), g.Alphabet()))
-	// From 7 or fewer in the bag, the rollouts search the endgames they
-	// reach (2 plies, then greedy playouts) instead of playing them out
-	// statically: right about 99 times in 100 against exact solves, at
-	// about 17 times the sim's time. With more in the bag it does nothing.
-	args += " leafbag 7"
+	// With SimLeafBag or fewer in the bag, the rollouts search the endgames
+	// they reach.
+	if a.analysisCfg.SimLeafBag > 0 {
+		args += fmt.Sprintf(" leafbag %d", a.analysisCfg.SimLeafBag)
+	}
 	if a.analysisCfg.Threads > 0 {
 		args += fmt.Sprintf(" threads %d", a.analysisCfg.Threads)
 	}
