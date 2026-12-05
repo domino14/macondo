@@ -204,7 +204,7 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	}
 	var readCGP string
 	if st.LastRead {
-		if readCGP, err = s.readToSim(turns, sess.Line().ID); err != nil {
+		if readCGP, err = s.readToSim(turns, sess.Line().ID, readPosition(g, sess, turns)); err != nil {
 			return nil, err
 		}
 		if u := s.InferState(); u != nil {

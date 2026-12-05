@@ -45,6 +45,17 @@ export function Inference() {
   const [tab, setTab] = useState<string | null>("tiles");
   const shown = infer && game && infer.line === game.line && infer.turn === turn ? infer : null;
   const pos = game?.positions[turn];
+  // Whether the read is of the position as it stands (a rack set since
+  // makes it stale).
+  const [fresh, setFresh] = useState(true);
+  useEffect(() => {
+    if (!shown || shown.running) return setFresh(true);
+    let live = true;
+    GameService.InferFresh(turn).then((f) => live && setFresh(f));
+    return () => {
+      live = false;
+    };
+  }, [game, turn, shown?.id, shown?.running]);
   const canRead = !!pos && pos.playing && turn > 0;
 
   return (
@@ -101,7 +112,7 @@ export function Inference() {
                 <Button
                   size="compact-xs"
                   variant="default"
-                  disabled={!pos?.rack || shown.simmed}
+                  disabled={!pos?.rack || shown.simmed || !fresh}
                   onClick={() => {
                     openInfer(false);
                     startSim({ lastRead: true });
@@ -120,6 +131,11 @@ export function Inference() {
         </Group>
         <InferSettingsModal opened={settings} onClose={() => setSettings(false)} />
         {shown && <Status r={shown} />}
+        {shown && !shown.running && !fresh && (
+          <Alert p="xs" color="orange">
+            <Text size="xs">The position has changed since this read (a rack set or changed): read again.</Text>
+          </Alert>
+        )}
         {shown && !shown.running && !shown.error && (shown.read?.kept ?? 0) > 0 && (
           <Tabs value={tab} onChange={setTab} keepMounted={false} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
             <Tabs.List>

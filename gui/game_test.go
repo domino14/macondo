@@ -584,3 +584,71 @@ func TestSimFromRead(t *testing.T) {
 	_, err = s.Sim(2, st, nil)
 	is.True(err != nil)
 }
+
+// A read made before the rack on turn is set leaves that rack out (the
+// game would deal one at random), and can't be simmed from once the rack
+// is set: the position has changed.
+func TestReadThenRackSet(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	reads := make(chan InferUpdate, 100)
+	sims := make(chan SimUpdate, 1000)
+	s := &GameService{cfg: cfg, engine: engine,
+		onInfer: func(u InferUpdate) {
+			if !u.Running {
+				reads <- u
+			}
+		},
+		onSim: func(u SimUpdate) {
+			if !u.Running {
+				sims <- u
+			}
+		}}
+	_, err := s.New(NewGameOptions{Players: []string{"a", "b"}, Lexicon: "NWL23", Variant: "classic", Challenge: "double"})
+	if err != nil {
+		t.Skipf("no lexicon: %v", err)
+	}
+	_, err = s.SetRack(0, 0, "II")
+	is.NoErr(err)
+	_, err = s.Exchange(0, "", "II")
+	is.NoErr(err)
+
+	// Their rack unknown: none in the read's position, the same each time.
+	g, sess, err := s.at(1)
+	is.NoErr(err)
+	pos := readPosition(g, sess, 1)
+	is.True(strings.HasPrefix(strings.Fields(pos)[1], "/"))
+	g2, _, _ := s.at(1)
+	is.Equal(readPosition(g2, sess, 1), pos)
+	_, err = s.Infer(1, InferSettings{Budget: 50, Threads: 2})
+	is.NoErr(err)
+	r := <-reads
+	is.True(r.Read != nil)
+	is.True(s.InferFresh(1))
+
+	// The rack set: the read is stale, and a sim from it is refused here,
+	// not by the engine.
+	_, err = s.SetRack(1, 1, "AELNOQT")
+	is.NoErr(err)
+	is.True(!s.InferFresh(1))
+	st := SimSettings{Plies: 2, Candidates: 10, Stop: "99", BestCap: 50, Threads: 2, LastRead: true}
+	_, err = s.Sim(1, st, nil)
+	is.True(err != nil && strings.Contains(err.Error(), "read again"))
+
+	// Read again: fresh, and simmed from.
+	_, err = s.Infer(1, InferSettings{Budget: 50, Threads: 2})
+	is.NoErr(err)
+	<-reads
+	is.True(s.InferFresh(1))
+	_, err = s.Sim(1, st, nil)
+	is.NoErr(err)
+	<-reads // marked simmed
+	u := <-sims
+	is.Equal(u.Error, "")
+	is.True(u.Read != nil && len(u.Plays) > 0)
+}

@@ -96,6 +96,14 @@ export function Infer(turns: number, st: $models.InferSettings): $CancellablePro
 }
 
 /**
+ * InferFresh is whether the panel's read is of the position after turns
+ * of the line shown as it stands (no rack set or changed since).
+ */
+export function InferFresh(turns: number): $CancellablePromise<boolean> {
+    return $Call.ByID(2075949035, turns);
+}
+
+/**
  * InferLeave is the read's view of each leave given (a blank as ?):
  * its chance and rank, or why it isn't in the read.
  */

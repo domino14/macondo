@@ -11,6 +11,7 @@ import {
   IconPlayerStopFilled,
   IconSettings,
 } from "@tabler/icons-react";
+import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { GenMove, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { posKey, useApp } from "../store";
 import { EndgameSettingsModal, EndgameView } from "./Endgame";
@@ -88,10 +89,10 @@ export function Moves() {
                 size="compact-xs"
                 variant="default"
                 leftSection={<IconEye size={12} />}
-                onClick={() => {
-                  const r = useApp.getState().infer;
-                  // The read of this position, if there is one; else a new one.
-                  if (r && r.line === game.line && r.turn === turn) openInfer(true);
+                onClick={async () => {
+                  // The read of this position as it stands, if there is one;
+                  // else a new one.
+                  if (await GameService.InferFresh(turn)) openInfer(true);
                   else startInfer();
                 }}
                 disabled={running}

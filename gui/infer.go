@@ -15,6 +15,7 @@ import (
 
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+	"github.com/domino14/macondo/session"
 	"github.com/domino14/macondo/siuengine"
 )
 
@@ -173,9 +174,11 @@ type inferRead struct {
 	u    InferUpdate
 	g    *game.Game
 	uses int
-	// cgp is the position it read, as the engine was given it; simmed,
-	// whether a sim has dealt from it (the engine's read moving to it).
+	// cgp is the position it read, as the engine was given it (pos, with
+	// any earlier position); simmed, whether a sim has dealt from it (the
+	// engine's read moving to it).
 	cgp    string
+	pos    string
 	simmed bool
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -200,7 +203,8 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 	if err != nil {
 		return nil, err
 	}
-	cgp := g.ToCGP(true)
+	pos := readPosition(g, sess, turns)
+	cgp := pos
 	if st.Carry > 0 {
 		earlier, err := g.EarlierReadCGP()
 		if err != nil {
@@ -218,7 +222,7 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 	if err != nil {
 		return nil, err
 	}
-	rd := &inferRead{g: g, done: make(chan struct{}), cgp: cgp}
+	rd := &inferRead{g: g, done: make(chan struct{}), cgp: cgp, pos: pos}
 	last := evts[turns-1]
 	rd.u.Of = turnOf(last).Move
 	if before, err := sess.At(turns - 1); err == nil {
@@ -296,10 +300,45 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 	return &u, nil
 }
 
+// readPosition is the position a read of the position after turns is
+// made of: the game's, but for the rack on turn when the record doesn't
+// say it (the game deals one at random, a different one each time; the
+// read's leaves can't hold its tiles), which it leaves out.
+func readPosition(g *game.Game, sess *session.Session, turns int) string {
+	cgp := g.ToCGP(true)
+	if sess.RecordedRack(turns, g.PlayerOnTurn()) != "" {
+		return cgp
+	}
+	f := strings.SplitN(cgp, " ", 3)
+	if len(f) < 3 {
+		return cgp
+	}
+	_, theirs, _ := strings.Cut(f[1], "/")
+	return f[0] + " /" + theirs + " " + f[2]
+}
+
+// InferFresh is whether the panel's read is of the position after turns
+// of the line shown as it stands (no rack set or changed since).
+func (s *GameService) InferFresh(turns int) bool {
+	g, sess, err := s.at(turns)
+	if err != nil {
+		return false
+	}
+	s.mu.Lock()
+	rd := s.infer
+	s.mu.Unlock()
+	if rd == nil {
+		return false
+	}
+	rd.mu.Lock()
+	defer rd.mu.Unlock()
+	return rd.u.Turn == turns && rd.u.Line == sess.Line().ID && rd.pos == readPosition(g, sess, turns)
+}
+
 // readToSim is the position of the panel's read of the position after
 // turns of line, for a sim to deal from it, marked as simmed: an error
-// if there's none to deal from.
-func (s *GameService) readToSim(turns, line int) (string, error) {
+// if there's none to deal from. pos is the position as it stands.
+func (s *GameService) readToSim(turns, line int, pos string) (string, error) {
 	s.mu.Lock()
 	rd := s.infer
 	s.mu.Unlock()
@@ -311,6 +350,8 @@ func (s *GameService) readToSim(turns, line int) (string, error) {
 	switch {
 	case rd.u.Turn != turns || rd.u.Line != line:
 		return "", errors.New("the read is of another position: read this one first")
+	case rd.pos != pos:
+		return "", errors.New("the position has changed since the read (a rack set or changed): read again")
 	case rd.u.Running:
 		return "", errors.New("the read is still running")
 	case rd.u.Read == nil:
