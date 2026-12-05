@@ -15,9 +15,13 @@ import (
 )
 
 // Each provider's default is one of its models, and the cheapest it
-// lists, and the config's default model for it is the same.
+// lists, and the config's default model for it is the same (the config's
+// own default: a config file may choose another).
 func TestProvidersDefaultToTheirCheapestModel(t *testing.T) {
 	is := is.New(t)
+	// The config's defaults, not the user's config file.
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
 	cfg := config.DefaultConfig()
 	is.NoErr(cfg.Load())
 	configured := map[string]string{
