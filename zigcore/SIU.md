@@ -363,6 +363,11 @@ tiles known than were kept (`known-not-kept`) can't be.
 - **`top` and `also`**: each further best move from a solve of its own
   that leaves out the moves found (Macondo's `-multiple-vars`), each move
   given from a solve of it alone (`-also-solve-var`).
+- **Moves given** (`only`, `also`): a one-tile play matches the move
+  generator's however it is written (the line has the generator's), and a
+  tile play the player can place but the generator doesn't make (a phony
+  that stood) is solved as given; one the player can't place is a
+  `bad-move`.
 - **`winout`** is for bots that play to win: a move that goes out and wins
   is a sure win, which a search can only better by spread.
 - Two scoreless turns end the game, as in Macondo's endgame mode.
@@ -373,6 +378,9 @@ tiles known than were kept (`known-not-kept`) can't be.
   <n>` (the endgames' positions, and the endgames solved), with the best
   play of the last depth finished (`depth <d> points <p> best <m>`) once
   there is one; and after each depth but the last, its line.
+- **`also`**: as for the endgame, a one-tile play matches however it is
+  written, and a tile play the generator doesn't make (a phony that
+  stood) is solved as given.
 
 Macondo's pessimistic model: each play valued over every ordering of the
 unseen tiles, the opponent knowing the bag and trying every reply; at our

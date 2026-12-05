@@ -80,15 +80,19 @@ func (m *Move) Equals(o *Move, alsoCheckTransposition, ignoreLeave bool) bool {
 	if m.tilesPlayed != o.tilesPlayed {
 		return false
 	}
+	// A one-tile play is the same play written along either line through
+	// its tile; the engine's move generator writes it one way only.
+	if m.action == MoveTypePlay && m.tilesPlayed == 1 {
+		r, c, t := m.loneTile()
+		or, oc, ot := o.loneTile()
+		return r == or && c == oc && t == ot && (ignoreLeave || m.sameLeave(o))
+	}
 	// Only a tile play has a place on the board: an exchange or a pass
 	// keeps whatever coordinates its move was last given.
 	if m.action == MoveTypePlay && !m.equalPositions(o, alsoCheckTransposition) {
 		return false
 	}
 	if len(m.tiles) != len(o.tiles) {
-		return false
-	}
-	if !ignoreLeave && len(m.leave) != len(o.leave) {
 		return false
 	}
 	// For exchange moves, compare tiles as multiset (order doesn't matter)
@@ -111,14 +115,33 @@ func (m *Move) Equals(o *Move, alsoCheckTransposition, ignoreLeave bool) bool {
 			}
 		}
 	}
-	if !ignoreLeave {
-		for idx, i := range m.leave {
-			if o.leave[idx] != i {
-				return false
-			}
+	return ignoreLeave || m.sameLeave(o)
+}
+
+func (m *Move) sameLeave(o *Move) bool {
+	if len(m.leave) != len(o.leave) {
+		return false
+	}
+	for idx, i := range m.leave {
+		if o.leave[idx] != i {
+			return false
 		}
 	}
 	return true
+}
+
+// loneTile is the square and tile of a play's first placed tile.
+func (m *Move) loneTile() (row, col int, tile tilemapping.MachineLetter) {
+	for i, t := range m.tiles {
+		if t == 0 {
+			continue
+		}
+		if m.vertical {
+			return m.rowStart + i, m.colStart, t
+		}
+		return m.rowStart, m.colStart + i, t
+	}
+	return m.rowStart, m.colStart, 0
 }
 
 func (m *Move) Set(tiles tilemapping.MachineWord, leave tilemapping.MachineWord, score int,

@@ -1597,8 +1597,13 @@ pub const Engine = struct {
         const given = try self.gpa.alloc(Move, only.items.len + also.items.len);
         var given_owned = true;
         defer if (given_owned) self.gpa.free(given);
-        for (only.items, given[0..only.items.len]) |text, *m| m.* = moveOn(&p.board, p.dist, text) orelse return fail(out, "bad-move", text);
-        for (also.items, given[only.items.len..]) |text, *m| m.* = moveOn(&p.board, p.dist, text) orelse return fail(out, "bad-move", text);
+        // A tile play is taken if the player can place it (placedPlay), a
+        // phony that stood included.
+        for (given, 0..) |*m, i| {
+            const text = if (i < only.items.len) only.items[i] else also.items[i - only.items.len];
+            m.* = moveOn(&p.board, p.dist, text) orelse return fail(out, "bad-move", text);
+            if (m.kind == .play) m.* = placedPlay(p, m.*) orelse return fail(out, "bad-move", text);
+        }
         try self.ensureZobrist(p.board.dim);
         if (self.endgame_workspace == null) self.endgame_workspace = .init(self.gpa);
         // The solver keeps a pointer to its position: the search owns it.
@@ -1698,12 +1703,19 @@ pub const Engine = struct {
         var started = false;
         defer if (!started) gpa.free(only_moves);
         // The cutoffs spare `also` moves as they spare `avoid` ones.
+        const num_avoid = avoid.items.len;
         try avoid.appendSlice(gpa, also.items);
-        const avoid_moves = peg.findMoves(gpa, p, avoid.items) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return fail(out, "bad-move", "avoid"),
-        };
+        const avoid_moves = try gpa.alloc(Move, avoid.items.len);
         defer if (!started) gpa.free(avoid_moves);
+        {
+            const listed = peg.findMoves(gpa, p, avoid.items[0..num_avoid]) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return fail(out, "bad-move", "avoid"),
+            };
+            defer gpa.free(listed);
+            @memcpy(avoid_moves[0..num_avoid], listed);
+        }
+        for (also.items, avoid_moves[num_avoid..]) |text, *m| m.* = try givenPegMove(gpa, p, text) orelse return fail(out, "bad-move", text);
 
         try self.ensureZobrist(p.board.dim);
         try self.tt.reset(gpa, @as(u64, self.options.hash_mb) << 20);
@@ -4012,6 +4024,21 @@ fn findMove(p: *const Position, ranked: []const Ranked, text: []const u8) ?Move 
     };
 }
 
+/// A pre-endgame's `also` move: as the move generator has it, or, a tile
+/// play it doesn't find, as placedPlay takes it (a phony that stood).
+fn givenPegMove(gpa: std.mem.Allocator, p: *const Position, text: []const u8) error{OutOfMemory}!?Move {
+    const found = peg.findMoves(gpa, p, &.{text}) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.MoveNotFound => {
+            const m = moveOn(&p.board, p.dist, text) orelse return null;
+            return if (m.kind == .play) placedPlay(p, m) else null;
+        },
+        else => return null,
+    };
+    defer gpa.free(found);
+    return found[0];
+}
+
 /// `m` (its tiles resolved on the board) with its score if the player on
 /// turn can place it: its tiles on the rack, on empty squares, joined to
 /// the tiles on the board (through one, or beside one; on an empty board
@@ -5282,6 +5309,52 @@ test "go endgame runs in the background: depth, movetime and stop" {
     try t.send("stop");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "readyok\n") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "bestmove ") != null);
+}
+
+test "go endgame also: a one-tile play written either way" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // A Woogles game whose analysis failed: the move generator writes a
+    // one-tile play once (an O on G9 is 9G.O(OF), not G8.(S)O; one on D9
+    // is 9C.(N)O, not D8.(T)O(O)), and a move given the other way was
+    // matched with none of the moves the endgame searched.
+    try t.send("position cgp 15/8AVERTS1/2e9R2/2XU7HIT1/2U7C1V2/2LI5JA1I2/2T4LOUP1ADO/GLITZ1SOFTEN1EE/2N4OF4C1/2GOOP1N5O1/4RiDEABLE1R1/BEMEAN1Y3AUA1/IWI10T1/D1GREW1ADMAN1E1/I6HEIRESS1 OQ/ 448/384 0 lex CSW24;");
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
+    // The best move, given down: solved once, as the best.
+    try t.clear();
+    try t.send("go endgame depth 3 also G8.(S)O");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 1 depth 3 move 9G.O(OF) ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 2 ") == null);
+    // Another, given down: solved, and written as generated.
+    try t.clear();
+    try t.send("go endgame depth 3 also D8.(T)O(O)");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 1 depth 3 move 9G.O(OF) ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 2 depth 3 move 9C.(N)O ") != null);
+    // A phony that stood (NQ, TQO) is solved as given, as Go's
+    // -also-solve-var did; a move the player can't make is refused.
+    try t.clear();
+    try t.send("go endgame depth 3 also 9C.(N)Q");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 2 depth 3 move 9C.(N)Q ") != null);
+    try t.clear();
+    try t.send("go endgame depth 3 also 9C.(N)Z");
+    try testing.expectEqualStrings("info string error bad-move 9C.(N)Z\n", t.out.written());
+}
+
+test "go peg also: a phony that stood is solved" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("position cgp 15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/AACEISU 356/378 0 lex NWL20;");
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
+    // QX isn't a word: the move generator doesn't make it.
+    try t.send("go peg depth 1 noid also 2D.(Q)X");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info peg move 2D.(Q)X ") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "bestmove ") != null);
 }
 

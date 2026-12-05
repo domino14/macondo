@@ -137,7 +137,8 @@ pub const Options = struct {
     avoid_prune: []const Move = &.{},
     /// Plays solved whatever they leave in the bag, as well as the plays
     /// max_tiles_left lets through (an interface's `also`: the move made in
-    /// a game being annotated). Give them in avoid_prune too for the
+    /// a game being annotated), solved even if the move generator doesn't
+    /// make them (a phony that stood). Give them in avoid_prune too for the
     /// cutoffs to spare them.
     also: []const Move = &.{},
     /// Tiles known to be on the opponent's rack (some or all of it).
@@ -525,13 +526,10 @@ fn play(parent: *const Node, child: *Node, m: *const Move) void {
     child.us = !parent.us;
 }
 
-/// Whether `a` and `b` are the same move (placement and tiles; scores
-/// aside).
+/// Whether `a` and `b` are the same move (Move.same: placement and
+/// tiles, a one-tile play however written; scores aside).
 pub fn sameMove(a: *const Move, b: *const Move) bool {
-    if (a.kind != b.kind) return false;
-    if (a.kind == .pass) return true;
-    return a.row == b.row and a.col == b.col and a.vertical == b.vertical and
-        std.mem.eql(MachineLetter, a.tileSlice(), b.tileSlice());
+    return a.same(b);
 }
 
 /// A candidate play being solved.
@@ -808,6 +806,14 @@ pub const Solver = struct {
         } else {
             t.nodes[0].pos = self.root;
             try moves.appendSlice(gpa, try t.genAll(&t.nodes[0], 0));
+            // A play given with `also` that the generator doesn't make (a
+            // phony that stood) is solved as given.
+            for (self.opts.also) |*a| {
+                if (a.kind != .play) continue;
+                for (moves.items) |*m| {
+                    if (sameMove(m, a)) break;
+                } else try moves.append(gpa, a.*);
+            }
         }
         const eqs = try gpa.alloc(f64, moves.items.len);
         defer gpa.free(eqs);
