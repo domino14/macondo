@@ -165,6 +165,9 @@ pub const Rollout = struct {
     /// Spread gained over the rollout plus the leftover leave values.
     equity: f64 = 0,
     leftover: f64 = 0,
+    /// Whether an endgame search scored it (endgame leaves): its win and
+    /// equity are the search's result.
+    leaf: bool = false,
     /// Plies played, and by ply the score of the play made and whether it
     /// was a bingo (bit `ply`).
     plies: u8 = 0,
@@ -398,6 +401,11 @@ pub const EndgameLeaves = struct {
 const LeafKey = struct { hash: u64, spread: i32 };
 /// A cached leaf whose search gave up.
 const leaf_failed = std.math.minInt(i32);
+
+/// An endgame leaf's result for the sim's player: 1 for a win, 0 for a
+/// loss, 0.5 for a tie, and the final spread the search reached (exact in
+/// sign; its size, from a search for who wins, a close estimate).
+const Leaf = struct { win: f64, final: i32 };
 
 pub const Sim = struct {
     gpa: Allocator,
@@ -1309,7 +1317,7 @@ pub const Worker = struct {
         }
         g.play(&sim.plays[index].move);
         _ = self.nodes.fetchAdd(1, .monotonic);
-        var leaf_win: ?f64 = null;
+        var leaf: ?Leaf = null;
         for (0..sim.plies) |ply| {
             const on_turn = g.on_turn;
             if (!g.playing) break;
@@ -1318,8 +1326,8 @@ pub const Worker = struct {
                 // out with static moves.
                 const sp = g.pos.scores[on_turn] - g.pos.scores[1 - on_turn];
                 if (sp <= leaf_margin and sp >= -leaf_margin) {
-                    leaf_win = try self.endgameLeaf(g);
-                    if (leaf_win != null) break;
+                    leaf = try self.endgameLeaf(g);
+                    if (leaf != null) break;
                 }
             }
             const rack = g.pos.racks[on_turn];
@@ -1343,19 +1351,22 @@ pub const Worker = struct {
             if (best.move.kind == .play and best.move.tiles_played == game_mod.rack_tile_limit) r.bingos |= @as(u32, 1) << @intCast(ply);
             r.plies += 1;
         }
-        if (leaf_win == null and sim.leaf_last and sim.leaves != null and g.playing and g.tilesInBag() == 0) {
+        if (leaf == null and sim.leaf_last and sim.leaves != null and g.playing and g.tilesInBag() == 0) {
             // The last ply emptied the bag: search that endgame too.
             const sp = g.pos.scores[g.on_turn] - g.pos.scores[1 - g.on_turn];
-            if (sp <= leaf_margin and sp >= -leaf_margin) leaf_win = try self.endgameLeaf(g);
+            if (sp <= leaf_margin and sp >= -leaf_margin) leaf = try self.endgameLeaf(g);
         }
         const ip = sim.initial_player;
         const spread = g.pos.scores[ip] - g.pos.scores[1 - ip];
-        if (leaf_win) |w| {
-            // Scored at the empty bag: the searched result, and the spread
-            // the endgame starts from with no leftover.
+        if (leaf) |l| {
+            // Scored at the empty bag by the search: who wins, and the
+            // final spread it reaches (not the spread the endgame starts
+            // from, which leaves out what moving first in it is worth, and
+            // so flatters the play that empties the bag), no leftover.
             r.leftover = 0;
-            r.equity = @floatFromInt(spread - sim.initial_spread);
-            r.win = w;
+            r.equity = @floatFromInt(l.final - sim.initial_spread);
+            r.win = l.win;
+            r.leaf = true;
             if (logging) try self.logPlay(r.plies, r.win);
             return r;
         }
@@ -1367,10 +1378,9 @@ pub const Worker = struct {
     }
 
     /// The empty-bag position of `g` scored for the sim's player by a
-    /// result-only search (see leaf_max_bag): 1 for a win, 0 for a loss,
-    /// 0.5 for a tie; null if the search gave up, the rollout then playing
-    /// on. `g` is left as it was.
-    fn endgameLeaf(self: *Worker, g: *const Game) Allocator.Error!?f64 {
+    /// result-only search (see leaf_max_bag); null if the search gave up,
+    /// the rollout then playing on. `g` is left as it was.
+    fn endgameLeaf(self: *Worker, g: *const Game) Allocator.Error!?Leaf {
         const sim = self.sim;
         const lv = sim.leaves.?;
         const on = g.on_turn;
@@ -1421,9 +1431,9 @@ pub const Worker = struct {
         };
         if (self.leaf_results.count() < leaf_cache_max) try self.leaf_results.put(sim.gpa, key, final);
         if (final == leaf_failed) return null;
-        var win: f64 = if (final > 0) 1 else if (final < 0) 0 else 0.5;
-        if (on != sim.initial_player) win = 1 - win;
-        return win;
+        const win: f64 = if (final > 0) 1 else if (final < 0) 0 else 0.5;
+        if (on != sim.initial_player) return .{ .win = 1 - win, .final = -final };
+        return .{ .win = win, .final = final };
     }
 
     /// The best static move for the player on turn (GenBestStaticTurn).
@@ -1788,4 +1798,69 @@ test "a progress report after a best-arm run leaves its statistics" {
     for (want) |w| total += w;
     try testing.expectEqual(total, pr.rollouts);
     for (&snaps) |*sn| try testing.expect(sn.win.n > 0);
+}
+
+test "an endgame leaf's equity is the searched final spread, not the spread the endgame starts from" {
+    var store = testdata.store();
+    defer store.deinit();
+    // Five in the bag, 42 behind: some plays empty it, and the rollouts of
+    // the others empty it soon after.
+    var pos = try testdata.position(&store,
+        \\UP2PERTAINS3/SOuTANE2FEWER1/3O7O3/3EH6T3/4O10/4OW9/4KA1QI5J/3VERBING3FE/3AD8AT/3L9R1/3V9C1/3E9I1/2ADDAX4CUE1/5HUE1ZOONs1/SIGLOI1MEANY3 EGILNRY/ 422/464 0 lex NWL23;
+    );
+    const wt = try testing.allocator.create(WinTable);
+    defer testing.allocator.destroy(wt);
+    const csv = try testdata.loadFile("strategy/default/winpct.csv");
+    defer testing.allocator.free(csv);
+    try wt.parse(csv);
+    var z = try zobrist_mod.Zobrist.init(testing.allocator, pos.board.dim, @splat(0x5a));
+    defer z.deinit(testing.allocator);
+    var tt: ttable.Table = .{};
+    defer tt.deinit(testing.allocator);
+    try tt.resetPower(testing.allocator, 16);
+
+    var g = try Game.fromPosition(&pos, @splat(5));
+    var gen = movegen.Generator.init(testing.allocator, &pos.board, pos.lexicon.kwg, pos.dist);
+    defer gen.deinit();
+    var rack = pos.racks[0];
+    try gen.genAll(&rack, false);
+    // Two plays that empty the bag and two that don't.
+    var moves: [4]Move = undefined;
+    var emptying: usize = 0;
+    var keeping: usize = 0;
+    for (gen.plays.items) |m| {
+        if (m.kind != .play) continue;
+        if (m.tiles_played >= 5 and emptying < 2) {
+            moves[emptying] = m;
+            emptying += 1;
+        } else if (m.tiles_played < 5 and keeping < 2) {
+            moves[2 + keeping] = m;
+            keeping += 1;
+        }
+    }
+    try testing.expectEqual(2, emptying);
+    try testing.expectEqual(2, keeping);
+
+    var sim = try Sim.create(testing.allocator, &g, @splat(5), 0, &moves, 4, wt, 1);
+    defer sim.destroy();
+    sim.leaf_bag = 7;
+    sim.setEndgameLeaves(.{ .tt = &tt, .zobrist = &z });
+    try testing.expect(sim.leaves != null);
+    const w = &sim.workers[0];
+    var leaves: usize = 0;
+    for (0..30) |_| {
+        w.dealOpponent();
+        for (0..moves.len) |i| {
+            const r = try w.rollout(i);
+            if (!r.leaf) continue;
+            leaves += 1;
+            // Who wins and the final spread agree: the equity is the
+            // search's final spread less the sim's starting one.
+            const final = r.equity + @as(f64, @floatFromInt(sim.initial_spread));
+            const want: f64 = if (final > 0) 1 else if (final < 0) 0 else 0.5;
+            try testing.expectEqual(want, r.win);
+            try testing.expectEqual(0, r.leftover);
+        }
+    }
+    try testing.expect(leaves > 0);
 }
