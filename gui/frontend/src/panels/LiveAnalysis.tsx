@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Badge, Group, Table, Text } from "@mantine/core";
+import { Badge, Group, NumberInput, Table, Text } from "@mantine/core";
 import type { AnalyzedTurn, GameView, LivePlay } from "../../bindings/github.com/domino14/macondo/gui/models";
 
 // A game's analysis as it goes, as the volunteer screen and the game's
@@ -112,5 +112,25 @@ export function AnalyzedTurns({ turns, game, onClick }: { turns: AnalyzedTurn[];
         ))}
       </Table.Tbody>
     </Table>
+  );
+}
+
+// How full the bag may be for a sim's rollouts to search the endgames they
+// reach, rather than play them out statically.
+export function LeafBagInput({ value, onChange, disabled, w, size }: { value: number; onChange: (n: number) => void; disabled?: boolean; w?: number; size?: "xs" | "sm" }) {
+  return (
+    <NumberInput
+      size={size}
+      w={w}
+      label="Search endgames from"
+      description="Tiles in the bag or fewer: rollouts from there search the endgames they reach (more is slower: about 17 times from 7)"
+      rightSection={<Text size="xs" c="dimmed">in the bag</Text>}
+      rightSectionWidth={70}
+      min={1}
+      max={20}
+      disabled={disabled}
+      value={value > 0 ? value : 6}
+      onChange={(v) => onChange(typeof v === "number" ? Math.max(1, v) : 6)}
+    />
   );
 }

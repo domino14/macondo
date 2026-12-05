@@ -331,6 +331,9 @@ type BatchSettings struct {
 	Player  string   `yaml:"player" json:"player"`
 	Threads int      `yaml:"threads" json:"threads"`
 	Again   bool     `yaml:"again" json:"again"`
+	// EndgameLeavesBag is how full the bag may be for the sims' rollouts
+	// to search the endgames they reach (0: 6).
+	EndgameLeavesBag int `yaml:"endgame-leaves-bag,omitempty" json:"endgameLeavesBag"`
 }
 
 // BatchGame is a game of a batch done: where it came from, its name in the
@@ -429,6 +432,7 @@ func (s *GameService) StartBatch(st BatchSettings) (*BatchUpdate, error) {
 		ac.OnlyPlayerByName = p
 	}
 	ac.Threads = max(st.Threads, 0)
+	ac.SimLeafBag = leafBag(st.EndgameLeavesBag)
 	if s.tuneAnalysis != nil {
 		s.tuneAnalysis(ac)
 	}

@@ -29,8 +29,10 @@ func TestAnalyzeGame(t *testing.T) {
 	engine := &Engine{cfg: cfg}
 	defer engine.close()
 	updates := make(chan AnalysisUpdate, 10000)
+	leafBag := -1
 	quick := func(ac *gameanalysis.AnalysisConfig) {
 		ac.SimPlaysEarlyMid, ac.SimPliesEarlyMid, ac.SimStopEarlyMid, ac.SimBestPlayCap = 3, 1, 90, 50
+		leafBag = ac.SimLeafBag
 	}
 	s := &GameService{cfg: cfg, engine: engine, storeDir: dir, tuneAnalysis: quick,
 		onAnalysis: func(u AnalysisUpdate) { updates <- u }, onSim: func(SimUpdate) {}}
@@ -59,6 +61,7 @@ func TestAnalyzeGame(t *testing.T) {
 	u0, err := s.AnalyzeGame(AnalysisSettings{Threads: 1})
 	is.NoErr(err)
 	is.True(u0.Running)
+	is.Equal(leafBag, 6) // endgames searched from 6 in the bag, by default
 	var u AnalysisUpdate
 	_, err = s.Moves(0, 5)
 	is.Equal(err, errAnalyzing)

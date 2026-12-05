@@ -43,6 +43,9 @@ func init() {
 type AnalysisSettings struct {
 	Player  string `yaml:"player" json:"player"`
 	Threads int    `yaml:"threads" json:"threads"`
+	// EndgameLeavesBag is how full the bag may be for the sims' rollouts
+	// to search the endgames they reach (0: 6).
+	EndgameLeavesBag int `yaml:"endgame-leaves-bag,omitempty" json:"endgameLeavesBag"`
 }
 
 // AnalysisUpdate is how a game's analysis stands: of which line, running
@@ -184,6 +187,7 @@ func (s *GameService) AnalyzeGame(st AnalysisSettings) (*AnalysisUpdate, error) 
 		return nil, fmt.Errorf("no player %q to analyze", st.Player)
 	}
 	ac.Threads = max(st.Threads, 0)
+	ac.SimLeafBag = leafBag(st.EndgameLeavesBag)
 	if s.tuneAnalysis != nil {
 		s.tuneAnalysis(ac)
 	}

@@ -15,6 +15,7 @@ import {
 } from "@mantine/core";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { SimSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { LeafBagInput } from "./LiveAnalysis";
 import { useApp } from "../store";
 import { simDefaults } from "./simSettings";
 
@@ -67,10 +68,11 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
               />
               <Switch
                 label="Search endgames"
-                description="Score rollouts that reach two tiles or fewer in the bag by searching the endgame"
+                description="Score rollouts that reach the endgame by searching it, not playing it out"
                 checked={st.endgameLeaves}
                 onChange={(e) => set({ endgameLeaves: e.currentTarget.checked })}
               />
+              <LeafBagInput value={st.endgameLeavesBag} onChange={(n) => set({ endgameLeavesBag: n })} disabled={!st.endgameLeaves} />
             </Stack>
           </Fieldset>
 

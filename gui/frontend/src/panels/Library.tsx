@@ -27,7 +27,7 @@ import { IconBooks, IconFilePlus, IconFolderPlus, IconPlayerPlayFilled, IconPlay
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { BatchSettings, LibraryQuery, type BatchUpdate, type LibraryGame, type LibraryPage, type PlayerHistory } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
-import { count, duration, useNow } from "./LiveAnalysis";
+import { LeafBagInput, count, duration, useNow } from "./LiveAnalysis";
 
 // The library: the games analyzed, kept in Macondo's analysis store (the
 // shell's too); batches of games analyzed one after another; and each
@@ -436,6 +436,7 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
             onChange={(v) => update({ threads: typeof v === "number" ? Math.max(v, 1) : 0 })}
             w={110}
           />
+          <LeafBagInput size="xs" w={220} value={st.endgameLeavesBag} onChange={(n) => update({ endgameLeavesBag: n })} />
         </Group>
         <Checkbox
           size="xs"

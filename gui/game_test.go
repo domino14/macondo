@@ -623,6 +623,27 @@ func TestSimRead(t *testing.T) {
 	is.True(!strings.Contains(args, "inferbudget"))
 }
 
+// A sim searches the endgames its rollouts reach from 6 in the bag, or as
+// many as asked, or plays them out.
+func TestSimLeafBag(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	if _, err := s.Load("../gcgio/testdata/doug_v_emely.gcg"); err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	g := s.mustAt(t, 2)
+	_, args, err := simLine(g, SimSettings{Stop: "99", EndgameLeaves: true})
+	is.NoErr(err)
+	is.True(strings.Contains(args, " leaves 1 leafbag 6"))
+	_, args, err = simLine(g, SimSettings{Stop: "99", EndgameLeaves: true, EndgameLeavesBag: 3})
+	is.NoErr(err)
+	is.True(strings.Contains(args, " leaves 1 leafbag 3"))
+	_, args, err = simLine(g, SimSettings{Stop: "99"})
+	is.NoErr(err)
+	is.True(strings.Contains(args, " leaves 0"))
+	is.True(!strings.Contains(args, "leafbag"))
+}
+
 func (s *GameService) mustAt(t *testing.T, turn int) *game.Game {
 	g, _, err := s.at(turn)
 	if err != nil {

@@ -20,7 +20,7 @@ import {
 import { IconPlayerStopFilled, IconReportAnalytics } from "@tabler/icons-react";
 import { AnalysisSettings, type GameReport, type GameView, type TurnReport } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
-import { AnalyzedTurns, Cost, LivePlays, count, duration, mistakeColors, searchNames, useNow } from "./LiveAnalysis";
+import { AnalyzedTurns, Cost, LeafBagInput, LivePlays, count, duration, mistakeColors, searchNames, useNow } from "./LiveAnalysis";
 
 // The game's analysis: every move of the line shown graded against the
 // best the engine finds, as Woogles' analyses are. It runs here, the board
@@ -133,6 +133,7 @@ function Start({ game, onStart }: { game: GameView; onStart: () => void }) {
         onChange={(v) => setAnalysisSettings(new AnalysisSettings({ ...st, threads: typeof v === "number" ? Math.max(v, 1) : 0 }))}
         w={240}
       />
+      <LeafBagInput w={320} value={st.endgameLeavesBag} onChange={(n) => setAnalysisSettings(new AnalysisSettings({ ...st, endgameLeavesBag: n }))} />
       <Group justify="flex-end">
         <Button
           leftSection={<IconReportAnalytics size={16} />}

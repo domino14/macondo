@@ -80,6 +80,12 @@ export class AnalysisSettings {
     "player": string;
     "threads": number;
 
+    /**
+     * EndgameLeavesBag is how full the bag may be for the sims' rollouts
+     * to search the endgames they reach (0: 6).
+     */
+    "endgameLeavesBag": number;
+
     /** Creates a new AnalysisSettings instance. */
     constructor($$source: Partial<AnalysisSettings> = {}) {
         if (!("player" in $$source)) {
@@ -87,6 +93,9 @@ export class AnalysisSettings {
         }
         if (!("threads" in $$source)) {
             this["threads"] = 0;
+        }
+        if (!("endgameLeavesBag" in $$source)) {
+            this["endgameLeavesBag"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -332,6 +341,12 @@ export class BatchSettings {
     "threads": number;
     "again": boolean;
 
+    /**
+     * EndgameLeavesBag is how full the bag may be for the sims' rollouts
+     * to search the endgames they reach (0: 6).
+     */
+    "endgameLeavesBag": number;
+
     /** Creates a new BatchSettings instance. */
     constructor($$source: Partial<BatchSettings> = {}) {
         if (!("name" in $$source)) {
@@ -348,6 +363,9 @@ export class BatchSettings {
         }
         if (!("again" in $$source)) {
             this["again"] = false;
+        }
+        if (!("endgameLeavesBag" in $$source)) {
+            this["endgameLeavesBag"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -3556,10 +3574,14 @@ export class SimSettings {
     "threads": number;
 
     /**
-     * EndgameLeaves searches the endgames rollouts reach with two tiles or
-     * fewer in the bag.
+     * EndgameLeaves searches the endgames rollouts reach, from positions
+     * with EndgameLeavesBag tiles or fewer in the bag (0: 6) rather than
+     * playing them out statically: much slower with more in the bag (a
+     * sim takes about 17 times as long from 3 to 7), and right about 99
+     * times in 100 against exact solves.
      */
     "endgameLeaves": boolean;
+    "endgameLeavesBag": number;
 
     /**
      * Infer reads the opponent's leave from their last play first, with
@@ -3628,6 +3650,9 @@ export class SimSettings {
         }
         if (!("endgameLeaves" in $$source)) {
             this["endgameLeaves"] = false;
+        }
+        if (!("endgameLeavesBag" in $$source)) {
+            this["endgameLeavesBag"] = 0;
         }
         if (!("infer" in $$source)) {
             this["infer"] = false;
