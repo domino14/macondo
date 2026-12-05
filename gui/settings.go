@@ -14,8 +14,9 @@ import (
 // The app's settings are kept in gui.yaml, beside Macondo's config.yaml
 // (in ~/.config/macondo on Linux): the board's look, the last new game's
 // options, how sims, reads, endgame and pre-endgame searches run, and
-// who explains a position (the providers' keys are in config.yaml). A setting the file doesn't have is the
-// app's default.
+// who explains a position (the providers' keys are in config.yaml), and
+// how the app volunteers. A setting the file doesn't have is the app's
+// default. The volunteer's history is a file beside it (volunteer.go).
 
 // Settings are the app's settings. Saved says whether they came from the
 // file (false: there is none yet).
@@ -27,7 +28,9 @@ type Settings struct {
 	Infer   *InferSettings   `yaml:"infer,omitempty" json:"infer"`
 	Peg     *PegSettings     `yaml:"peg,omitempty" json:"peg"`
 	Explain *ExplainSettings `yaml:"explain,omitempty" json:"explain"`
-	Saved   bool             `yaml:"-" json:"saved"`
+	// Volunteer is how the app analyzes games for Woogles.
+	Volunteer *VolunteerSettings `yaml:"volunteer,omitempty" json:"volunteer"`
+	Saved     bool               `yaml:"-" json:"saved"`
 }
 
 // Look is the board's look: its style (classic or minimal), and the

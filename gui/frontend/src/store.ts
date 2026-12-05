@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { EndgameSettings, ExplainSettings, InferSettings, NewGameOptions, PegSettings, Settings, SimExtra, SimSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { EndgameUpdate, ExplainUpdate, GameView, GenMove, InferUpdate, PegExplanation, PegOutcome, PegPlay, PegUpdate, SimHeat, SimUpdate, Tile } from "../bindings/github.com/domino14/macondo/gui/models";
+import { EndgameSettings, ExplainSettings, InferSettings, NewGameOptions, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { EndgameUpdate, ExplainUpdate, GameView, GenMove, InferUpdate, PegExplanation, PegOutcome, PegPlay, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
 import { endgameDefaults, withEndgameDefaults } from "./panels/endgameSettings";
 import { explainDefaults, withExplainDefaults } from "./panels/explainSettings";
 import { inferDefaults, withInferDefaults } from "./panels/inferSettings";
@@ -78,6 +78,13 @@ type State = {
   // A move that follows the details' play (a reply, a next move of the
   // player's), shown on the board on top of it: as written, and its tiles.
   reply: { play: string; tiles: Tile[] } | null;
+  // Volunteering: how it stands (null before the app has volunteered),
+  // the game being analyzed (sent once a job, kept here), its settings,
+  // and whether the volunteer page is open.
+  volunteer: VolunteerUpdate | null;
+  volunteerGame: GameView | null;
+  volunteerSettings: VolunteerSettings;
+  volunteerOpen: boolean;
   view: View;
   look: Look;
   busy: string | null;
@@ -133,6 +140,15 @@ type State = {
   setMatch: (siu: string, match: boolean) => void;
   // pinPlay pins the play being placed, and puts its tiles back.
   pinPlay: () => Promise<void>;
+  openVolunteer: (open: boolean) => void;
+  setVolunteerSettings: (s: VolunteerSettings) => void;
+  // startVolunteer starts volunteering; it returns why it couldn't, or
+  // null.
+  startVolunteer: () => Promise<string | null>;
+  // stopVolunteer stops at once (now), or after the game under way.
+  stopVolunteer: (now: boolean) => Promise<void>;
+  keepVolunteering: () => Promise<void>;
+  onVolunteer: (u: VolunteerUpdate) => void;
   // applySettings takes the settings read from the settings file.
   applySettings: (s: Settings) => void;
   toggleView: () => void;
@@ -195,6 +211,10 @@ export const useApp = create<State>((set, get) => ({
   explain: null,
   explainOpen: false,
   explainSettings: explainDefaults,
+  volunteer: null,
+  volunteerGame: null,
+  volunteerSettings: new VolunteerSettings({ threads: 0 }),
+  volunteerOpen: false,
   infer: null,
   inferSettings: inferDefaults,
   inferOpen: false,
@@ -504,6 +524,55 @@ export const useApp = create<State>((set, get) => ({
     persist(set, get);
   },
 
+  openVolunteer: (open) => set({ volunteerOpen: open }),
+  setVolunteerSettings: (v) => {
+    set({ volunteerSettings: v });
+    persist(set, get);
+  },
+  startVolunteer: async () => {
+    try {
+      const u = await GameService.StartVolunteer(get().volunteerSettings.threads);
+      // The panels beside the board close: the app is the volunteer's
+      // until it stops.
+      set({
+        volunteer: u,
+        volunteerGame: null,
+        volunteerOpen: false,
+        explainOpen: false,
+        inferOpen: false,
+        details: null,
+        heat: null,
+        reply: null,
+        eventuality: null,
+        arrow: null,
+        placed: [],
+        editingRack: false,
+        selected: null,
+      });
+      return null;
+    } catch (e) {
+      return message(e);
+    }
+  },
+  stopVolunteer: async (now) => {
+    try {
+      await GameService.StopVolunteer(now);
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  keepVolunteering: async () => {
+    await GameService.KeepVolunteering();
+  },
+  onVolunteer: (u) => {
+    const game = u.job?.game;
+    if (game) set({ volunteerGame: game });
+    else if (!u.job) set({ volunteerGame: null });
+    set({ volunteer: u });
+    // Stopped: the history has a new game, maybe; the page shows it.
+    if (!u.running) set({ volunteerOpen: true });
+  },
+
   applySettings: (s) => {
     set({
       look: { ...lookDefaults, ...(s.look ?? {}) } as Look,
@@ -512,6 +581,7 @@ export const useApp = create<State>((set, get) => ({
       inferSettings: withInferDefaults(s.infer),
       pegSettings: withPegDefaults(s.peg),
       explainSettings: withExplainDefaults(s.explain),
+      volunteerSettings: new VolunteerSettings({ threads: 0, ...(s.volunteer ?? {}) }),
       newGameOptions: new NewGameOptions({ ...newGameDefaults, ...(s.newGame ?? {}) }),
     });
   },
@@ -613,9 +683,18 @@ export const useApp = create<State>((set, get) => ({
 
 // persist writes the settings to the settings file.
 function persist(set: (s: Partial<State>) => void, get: () => State) {
-  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings } = get();
+  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings } = get();
   saveSettings(
-    new Settings({ look, sim: simSettings, newGame: newGameOptions, endgame: endgameSettings, infer: inferSettings, peg: pegSettings, explain: explainSettings }),
+    new Settings({
+      look,
+      sim: simSettings,
+      newGame: newGameOptions,
+      endgame: endgameSettings,
+      infer: inferSettings,
+      peg: pegSettings,
+      explain: explainSettings,
+      volunteer: volunteerSettings,
+    }),
   ).catch((e) =>
     set({ error: "The settings weren't saved: " + message(e) }),
   );

@@ -173,6 +173,13 @@ export function Initial(): $CancellablePromise<string> {
 }
 
 /**
+ * KeepVolunteering takes back a stop asked for after the game under way.
+ */
+export function KeepVolunteering(): $CancellablePromise<void> {
+    return $Call.ByID(3477619732);
+}
+
+/**
  * Lexica are the lexica a new game can be played with: those Woogles
  * plays and those on disk, the default one first.
  */
@@ -331,6 +338,14 @@ export function SetRack(turn: number, player: number, rack: string): $Cancellabl
 }
 
 /**
+ * SetWooglesKey keeps the volunteer's Woogles API key in config.yaml, as
+ * `setconfig woogles-api-key` does.
+ */
+export function SetWooglesKey(key: string): $CancellablePromise<void> {
+    return $Call.ByID(1650533038, key);
+}
+
+/**
  * Settings are the settings in the file; none (Saved false) if there's no
  * file yet.
  */
@@ -383,6 +398,26 @@ export function SimState(): $CancellablePromise<$models.SimUpdate | null> {
 }
 
 /**
+ * SpeedTest sims for five seconds on threads (0: every core) to see how
+ * fast the computer is; any search running stops first.
+ */
+export function SpeedTest(threads: number): $CancellablePromise<$models.SpeedResult | null> {
+    return $Call.ByID(3153332914, threads).then(($result: any) => {
+        return $$createType34($result);
+    });
+}
+
+/**
+ * StartVolunteer starts analyzing Woogles' games on threads (0: every
+ * core): the app's searches stop, and wait until volunteering does.
+ */
+export function StartVolunteer(threads: number): $CancellablePromise<$models.VolunteerUpdate | null> {
+    return $Call.ByID(2687119097, threads).then(($result: any) => {
+        return $$createType36($result);
+    });
+}
+
+/**
  * StopEndgame stops the endgame search running, if any, and waits for it
  * to end: it answers with the best it found.
  */
@@ -423,11 +458,49 @@ export function StopSim(): $CancellablePromise<void> {
 }
 
 /**
+ * StopVolunteer stops volunteering: at once (now, or when no game is under
+ * way), the game under way handed back to Woogles for another volunteer;
+ * else once the game under way is analyzed and sent.
+ */
+export function StopVolunteer(now: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2056882231, now);
+}
+
+/**
  * SwitchLine shows another line of the game.
  */
 export function SwitchLine(id: number): $CancellablePromise<$models.GameView | null> {
     return $Call.ByID(2319530741, id).then(($result: any) => {
         return $$createType1($result);
+    });
+}
+
+/**
+ * VolunteerHistory is a page (from 1) of the volunteer's history, size
+ * games to a page, the latest first.
+ */
+export function VolunteerHistory(page: number, size: number): $CancellablePromise<$models.HistoryPage | null> {
+    return $Call.ByID(3409585089, page, size).then(($result: any) => {
+        return $$createType38($result);
+    });
+}
+
+/**
+ * VolunteerSetup is what the volunteer page shows before volunteering.
+ */
+export function VolunteerSetup(): $CancellablePromise<$models.VolunteerSetup> {
+    return $Call.ByID(2143627936).then(($result: any) => {
+        return $$createType39($result);
+    });
+}
+
+/**
+ * VolunteerState is how volunteering stands, the game under way with it;
+ * nil if the app hasn't volunteered.
+ */
+export function VolunteerState(): $CancellablePromise<$models.VolunteerUpdate | null> {
+    return $Call.ByID(3424317360).then(($result: any) => {
+        return $$createType36($result);
     });
 }
 
@@ -465,3 +538,10 @@ const $$createType29 = $models.SimHeat.createFrom;
 const $$createType30 = $Create.Nullable($$createType29);
 const $$createType31 = simstats$0.PlayStats.createFrom;
 const $$createType32 = $Create.Nullable($$createType31);
+const $$createType33 = $models.SpeedResult.createFrom;
+const $$createType34 = $Create.Nullable($$createType33);
+const $$createType35 = $models.VolunteerUpdate.createFrom;
+const $$createType36 = $Create.Nullable($$createType35);
+const $$createType37 = $models.HistoryPage.createFrom;
+const $$createType38 = $Create.Nullable($$createType37);
+const $$createType39 = $models.VolunteerSetup.createFrom;

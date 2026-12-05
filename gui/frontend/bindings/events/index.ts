@@ -33,3 +33,8 @@ export const Peg = "peg";
  */
 export const Sim = "sim";
 
+/**
+ * Name of the custom event "volunteer".
+ */
+export const Volunteer = "volunteer";
+

@@ -21,3 +21,4 @@ Below we have some more specific manuals for various topics.
 - [Preendgame](/macondo/manual/preendgame.html)
 - [AI Explainability](/macondo/manual/ai-explainability.html)
 - [Value nets: on your CPU or on Triton](/macondo/manual/value-nets.html)
+- [Volunteering: analyzing Woogles games](/macondo/manual/volunteering.html)

@@ -13,6 +13,61 @@ import * as explainer$0 from "../explainer/models.js";
 import * as siuengine$0 from "../siuengine/models.js";
 
 /**
+ * AnalyzedTurn is a turn's analysis: the turn (an event index), who
+ * played, the best play found, what the move made cost (in win % or, in
+ * an endgame or between plays as likely to win, points), and how big a
+ * mistake that is (Small, Medium or Large; "" for none).
+ */
+export class AnalyzedTurn {
+    "turn": number;
+    "player": string;
+    "best": string;
+    "winLoss": number;
+    "spreadLoss": number;
+    "mistake": string;
+    "optimal": boolean;
+    "phase": string;
+
+    /** Creates a new AnalyzedTurn instance. */
+    constructor($$source: Partial<AnalyzedTurn> = {}) {
+        if (!("turn" in $$source)) {
+            this["turn"] = 0;
+        }
+        if (!("player" in $$source)) {
+            this["player"] = "";
+        }
+        if (!("best" in $$source)) {
+            this["best"] = "";
+        }
+        if (!("winLoss" in $$source)) {
+            this["winLoss"] = 0;
+        }
+        if (!("spreadLoss" in $$source)) {
+            this["spreadLoss"] = 0;
+        }
+        if (!("mistake" in $$source)) {
+            this["mistake"] = "";
+        }
+        if (!("optimal" in $$source)) {
+            this["optimal"] = false;
+        }
+        if (!("phase" in $$source)) {
+            this["phase"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AnalyzedTurn instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AnalyzedTurn {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AnalyzedTurn($$parsedSource as Partial<AnalyzedTurn>);
+    }
+}
+
+/**
  * BranchView is where another line parts from the one shown: at a turn of
  * it, the other line's move.
  */
@@ -713,6 +768,114 @@ export class GenMove {
 }
 
 /**
+ * HistoryEntry is a game analyzed: its Woogles ID, when it was claimed
+ * (Unix ms) and the time its analysis took, its turns analyzed, lexicon
+ * and players, and what came of it: submitted, or reported to Woogles as
+ * a game that can't be analyzed (with why). URL is the page of its
+ * analysis on Woogles (not kept).
+ */
+export class HistoryEntry {
+    "gameID": string;
+    "claimed": number;
+    "ms": number;
+    "turns": number;
+    "lexicon": string;
+    "players": string[];
+    "outcome": string;
+    "error"?: string;
+    "url"?: string;
+
+    /** Creates a new HistoryEntry instance. */
+    constructor($$source: Partial<HistoryEntry> = {}) {
+        if (!("gameID" in $$source)) {
+            this["gameID"] = "";
+        }
+        if (!("claimed" in $$source)) {
+            this["claimed"] = 0;
+        }
+        if (!("ms" in $$source)) {
+            this["ms"] = 0;
+        }
+        if (!("turns" in $$source)) {
+            this["turns"] = 0;
+        }
+        if (!("lexicon" in $$source)) {
+            this["lexicon"] = "";
+        }
+        if (!("players" in $$source)) {
+            this["players"] = [];
+        }
+        if (!("outcome" in $$source)) {
+            this["outcome"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new HistoryEntry instance from a string or object.
+     */
+    static createFrom($$source: any = {}): HistoryEntry {
+        const $$createField5_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("players" in $$parsedSource) {
+            $$parsedSource["players"] = $$createField5_0($$parsedSource["players"]);
+        }
+        return new HistoryEntry($$parsedSource as Partial<HistoryEntry>);
+    }
+}
+
+/**
+ * HistoryPage is a page of the volunteer's history, the latest first, and
+ * the whole history's totals: the games, those analyzed and sent, and the
+ * time spent on them.
+ */
+export class HistoryPage {
+    "entries": HistoryEntry[];
+    "page": number;
+    "pages": number;
+    "total": number;
+    "analyzed": number;
+    "ms": number;
+
+    /** Creates a new HistoryPage instance. */
+    constructor($$source: Partial<HistoryPage> = {}) {
+        if (!("entries" in $$source)) {
+            this["entries"] = [];
+        }
+        if (!("page" in $$source)) {
+            this["page"] = 0;
+        }
+        if (!("pages" in $$source)) {
+            this["pages"] = 0;
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("analyzed" in $$source)) {
+            this["analyzed"] = 0;
+        }
+        if (!("ms" in $$source)) {
+            this["ms"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new HistoryPage instance from a string or object.
+     */
+    static createFrom($$source: any = {}): HistoryPage {
+        const $$createField0_0 = $$createType23;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("entries" in $$parsedSource) {
+            $$parsedSource["entries"] = $$createField0_0($$parsedSource["entries"]);
+        }
+        return new HistoryPage($$parsedSource as Partial<HistoryPage>);
+    }
+}
+
+/**
  * InferEarlier is a two-turn read's earlier read: of how many leaves of how
  * many tiles, and how far it moved from the tile counts.
  */
@@ -776,7 +939,7 @@ export class InferPairs {
      */
     static createFrom($$source: any = {}): InferPairs {
         const $$createField0_0 = $$createType8;
-        const $$createField1_0 = $$createType23;
+        const $$createField1_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tiles" in $$parsedSource) {
             $$parsedSource["tiles"] = $$createField0_0($$parsedSource["tiles"]);
@@ -818,7 +981,7 @@ export class InferRanks {
      * Creates a new InferRanks instance from a string or object.
      */
     static createFrom($$source: any = {}): InferRanks {
-        const $$createField0_0 = $$createType25;
+        const $$createField0_0 = $$createType27;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("leaves" in $$parsedSource) {
             $$parsedSource["leaves"] = $$createField0_0($$parsedSource["leaves"]);
@@ -1053,10 +1216,10 @@ export class InferUpdate {
      * Creates a new InferUpdate instance from a string or object.
      */
     static createFrom($$source: any = {}): InferUpdate {
-        const $$createField8_0 = $$createType27;
-        const $$createField10_0 = $$createType25;
-        const $$createField11_0 = $$createType29;
-        const $$createField12_0 = $$createType31;
+        const $$createField8_0 = $$createType29;
+        const $$createField10_0 = $$createType27;
+        const $$createField11_0 = $$createType31;
+        const $$createField12_0 = $$createType33;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("read" in $$parsedSource) {
             $$parsedSource["read"] = $$createField8_0($$parsedSource["read"]);
@@ -1314,9 +1477,9 @@ export class PegExplanation {
      * Creates a new PegExplanation instance from a string or object.
      */
     static createFrom($$source: any = {}): PegExplanation {
-        const $$createField1_0 = $$createType32;
-        const $$createField8_0 = $$createType33;
-        const $$createField12_0 = $$createType35;
+        const $$createField1_0 = $$createType34;
+        const $$createField8_0 = $$createType35;
+        const $$createField12_0 = $$createType37;
         const $$createField13_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("play" in $$parsedSource) {
@@ -1390,9 +1553,9 @@ export class PegLater {
      * Creates a new PegLater instance from a string or object.
      */
     static createFrom($$source: any = {}): PegLater {
-        const $$createField5_0 = $$createType32;
-        const $$createField7_0 = $$createType37;
-        const $$createField8_0 = $$createType33;
+        const $$createField5_0 = $$createType34;
+        const $$createField7_0 = $$createType39;
+        const $$createField8_0 = $$createType35;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("best" in $$parsedSource) {
             $$parsedSource["best"] = $$createField5_0($$parsedSource["best"]);
@@ -1551,8 +1714,8 @@ export class PegPlay {
      */
     static createFrom($$source: any = {}): PegPlay {
         const $$createField0_0 = $$createType2;
-        const $$createField9_0 = $$createType39;
-        const $$createField10_0 = $$createType41;
+        const $$createField9_0 = $$createType41;
+        const $$createField10_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("move" in $$parsedSource) {
             $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
@@ -1826,7 +1989,7 @@ export class PegUpdate {
      * Creates a new PegUpdate instance from a string or object.
      */
     static createFrom($$source: any = {}): PegUpdate {
-        const $$createField14_0 = $$createType43;
+        const $$createField14_0 = $$createType45;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plays" in $$parsedSource) {
             $$parsedSource["plays"] = $$createField14_0($$parsedSource["plays"]);
@@ -1899,10 +2062,10 @@ export class Position {
      * Creates a new Position instance from a string or object.
      */
     static createFrom($$source: any = {}): Position {
-        const $$createField2_0 = $$createType44;
+        const $$createField2_0 = $$createType46;
         const $$createField3_0 = $$createType21;
-        const $$createField5_0 = $$createType45;
-        const $$createField6_0 = $$createType46;
+        const $$createField5_0 = $$createType47;
+        const $$createField6_0 = $$createType48;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("scores" in $$parsedSource) {
             $$parsedSource["scores"] = $$createField2_0($$parsedSource["scores"]);
@@ -1989,7 +2152,7 @@ export class ReadSummary {
      * Creates a new ReadSummary instance from a string or object.
      */
     static createFrom($$source: any = {}): ReadSummary {
-        const $$createField11_0 = $$createType48;
+        const $$createField11_0 = $$createType50;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("earlier" in $$parsedSource) {
             $$parsedSource["earlier"] = $$createField11_0($$parsedSource["earlier"]);
@@ -2010,6 +2173,11 @@ export class Settings {
     "infer": InferSettings | null;
     "peg": PegSettings | null;
     "explain": ExplainSettings | null;
+
+    /**
+     * Volunteer is how the app analyzes games for Woogles.
+     */
+    "volunteer": VolunteerSettings | null;
     "saved": boolean;
 
     /** Creates a new Settings instance. */
@@ -2035,6 +2203,9 @@ export class Settings {
         if (!("explain" in $$source)) {
             this["explain"] = null;
         }
+        if (!("volunteer" in $$source)) {
+            this["volunteer"] = null;
+        }
         if (!("saved" in $$source)) {
             this["saved"] = false;
         }
@@ -2046,13 +2217,14 @@ export class Settings {
      * Creates a new Settings instance from a string or object.
      */
     static createFrom($$source: any = {}): Settings {
-        const $$createField0_0 = $$createType50;
-        const $$createField1_0 = $$createType52;
-        const $$createField2_0 = $$createType54;
-        const $$createField3_0 = $$createType56;
-        const $$createField4_0 = $$createType58;
-        const $$createField5_0 = $$createType60;
-        const $$createField6_0 = $$createType62;
+        const $$createField0_0 = $$createType52;
+        const $$createField1_0 = $$createType54;
+        const $$createField2_0 = $$createType56;
+        const $$createField3_0 = $$createType58;
+        const $$createField4_0 = $$createType60;
+        const $$createField5_0 = $$createType62;
+        const $$createField6_0 = $$createType64;
+        const $$createField7_0 = $$createType66;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("look" in $$parsedSource) {
             $$parsedSource["look"] = $$createField0_0($$parsedSource["look"]);
@@ -2074,6 +2246,9 @@ export class Settings {
         }
         if ("explain" in $$parsedSource) {
             $$parsedSource["explain"] = $$createField6_0($$parsedSource["explain"]);
+        }
+        if ("volunteer" in $$parsedSource) {
+            $$parsedSource["volunteer"] = $$createField7_0($$parsedSource["volunteer"]);
         }
         return new Settings($$parsedSource as Partial<Settings>);
     }
@@ -2138,7 +2313,7 @@ export class SimHeat {
      * Creates a new SimHeat instance from a string or object.
      */
     static createFrom($$source: any = {}): SimHeat {
-        const $$createField1_0 = $$createType44;
+        const $$createField1_0 = $$createType46;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("counts" in $$parsedSource) {
             $$parsedSource["counts"] = $$createField1_0($$parsedSource["counts"]);
@@ -2203,7 +2378,7 @@ export class SimPlay {
      */
     static createFrom($$source: any = {}): SimPlay {
         const $$createField0_0 = $$createType2;
-        const $$createField6_0 = $$createType64;
+        const $$createField6_0 = $$createType68;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("move" in $$parsedSource) {
             $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
@@ -2497,8 +2672,8 @@ export class SimUpdate {
      * Creates a new SimUpdate instance from a string or object.
      */
     static createFrom($$source: any = {}): SimUpdate {
-        const $$createField10_0 = $$createType66;
-        const $$createField13_0 = $$createType27;
+        const $$createField10_0 = $$createType70;
+        const $$createField13_0 = $$createType29;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plays" in $$parsedSource) {
             $$parsedSource["plays"] = $$createField10_0($$parsedSource["plays"]);
@@ -2507,6 +2682,43 @@ export class SimUpdate {
             $$parsedSource["read"] = $$createField13_0($$parsedSource["read"]);
         }
         return new SimUpdate($$parsedSource as Partial<SimUpdate>);
+    }
+}
+
+/**
+ * SpeedResult is a speed test's: moves a second on the threads it ran on,
+ * and whether that is as fast as volunteering wants.
+ */
+export class SpeedResult {
+    "nps": number;
+    "threads": number;
+    "recommended": number;
+    "fast": boolean;
+
+    /** Creates a new SpeedResult instance. */
+    constructor($$source: Partial<SpeedResult> = {}) {
+        if (!("nps" in $$source)) {
+            this["nps"] = 0;
+        }
+        if (!("threads" in $$source)) {
+            this["threads"] = 0;
+        }
+        if (!("recommended" in $$source)) {
+            this["recommended"] = 0;
+        }
+        if (!("fast" in $$source)) {
+            this["fast"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SpeedResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SpeedResult {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SpeedResult($$parsedSource as Partial<SpeedResult>);
     }
 }
 
@@ -2535,7 +2747,7 @@ export class TableSizes {
      * Creates a new TableSizes instance from a string or object.
      */
     static createFrom($$source: any = {}): TableSizes {
-        const $$createField0_0 = $$createType44;
+        const $$createField0_0 = $$createType46;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("sizes" in $$parsedSource) {
             $$parsedSource["sizes"] = $$createField0_0($$parsedSource["sizes"]);
@@ -2636,6 +2848,296 @@ export class Turn {
     }
 }
 
+/**
+ * VolunteerJob is the game being analyzed: its Woogles ID and the page of
+ * its analysis there, when it was claimed, the game itself (sent once,
+ * when fetched; VolunteerState always has it), the turn under way (an
+ * event index; -1 before the first), the turns analyzed so far of the
+ * turns to analyze, the search under way (sim, peg or endgame) and when it
+ * started, a sim's leading plays, and the turns analyzed.
+ */
+export class VolunteerJob {
+    "gameID": string;
+    "url": string;
+    "claimed": number;
+    "game": GameView | null;
+    "turn": number;
+    "done": number;
+    "total": number;
+    "search": string;
+    "searchStart": number;
+    "plays": VolunteerPlay[];
+    "turns": AnalyzedTurn[];
+
+    /** Creates a new VolunteerJob instance. */
+    constructor($$source: Partial<VolunteerJob> = {}) {
+        if (!("gameID" in $$source)) {
+            this["gameID"] = "";
+        }
+        if (!("url" in $$source)) {
+            this["url"] = "";
+        }
+        if (!("claimed" in $$source)) {
+            this["claimed"] = 0;
+        }
+        if (!("game" in $$source)) {
+            this["game"] = null;
+        }
+        if (!("turn" in $$source)) {
+            this["turn"] = 0;
+        }
+        if (!("done" in $$source)) {
+            this["done"] = 0;
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("search" in $$source)) {
+            this["search"] = "";
+        }
+        if (!("searchStart" in $$source)) {
+            this["searchStart"] = 0;
+        }
+        if (!("plays" in $$source)) {
+            this["plays"] = [];
+        }
+        if (!("turns" in $$source)) {
+            this["turns"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VolunteerJob instance from a string or object.
+     */
+    static createFrom($$source: any = {}): VolunteerJob {
+        const $$createField3_0 = $$createType72;
+        const $$createField9_0 = $$createType74;
+        const $$createField10_0 = $$createType76;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("game" in $$parsedSource) {
+            $$parsedSource["game"] = $$createField3_0($$parsedSource["game"]);
+        }
+        if ("plays" in $$parsedSource) {
+            $$parsedSource["plays"] = $$createField9_0($$parsedSource["plays"]);
+        }
+        if ("turns" in $$parsedSource) {
+            $$parsedSource["turns"] = $$createField10_0($$parsedSource["turns"]);
+        }
+        return new VolunteerJob($$parsedSource as Partial<VolunteerJob>);
+    }
+}
+
+/**
+ * VolunteerPlay is a play of the sim under way: as the sim last reported
+ * it, and whether it is the move made there.
+ */
+export class VolunteerPlay {
+    "move": GenMove;
+    "win": number;
+    "equity": number;
+    "iters": number;
+    "played": boolean;
+
+    /** Creates a new VolunteerPlay instance. */
+    constructor($$source: Partial<VolunteerPlay> = {}) {
+        if (!("move" in $$source)) {
+            this["move"] = (new GenMove());
+        }
+        if (!("win" in $$source)) {
+            this["win"] = 0;
+        }
+        if (!("equity" in $$source)) {
+            this["equity"] = 0;
+        }
+        if (!("iters" in $$source)) {
+            this["iters"] = 0;
+        }
+        if (!("played" in $$source)) {
+            this["played"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VolunteerPlay instance from a string or object.
+     */
+    static createFrom($$source: any = {}): VolunteerPlay {
+        const $$createField0_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("move" in $$parsedSource) {
+            $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
+        }
+        return new VolunteerPlay($$parsedSource as Partial<VolunteerPlay>);
+    }
+}
+
+/**
+ * VolunteerSettings are how the app volunteers: on how many threads (0:
+ * every core).
+ */
+export class VolunteerSettings {
+    "threads": number;
+
+    /** Creates a new VolunteerSettings instance. */
+    constructor($$source: Partial<VolunteerSettings> = {}) {
+        if (!("threads" in $$source)) {
+            this["threads"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VolunteerSettings instance from a string or object.
+     */
+    static createFrom($$source: any = {}): VolunteerSettings {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new VolunteerSettings($$parsedSource as Partial<VolunteerSettings>);
+    }
+}
+
+/**
+ * VolunteerSetup is what the volunteer page needs to know: whether a
+ * Woogles API key is set and where to get one, the cores, the speed test's
+ * last result and the speed recommended, and whether Woogles takes this
+ * build's analyses (it wants a release's version).
+ */
+export class VolunteerSetup {
+    "hasKey": boolean;
+    "keyURL": string;
+    "cores": number;
+    "recommended": number;
+    "speed": SpeedResult | null;
+    "version": string;
+    "released": boolean;
+
+    /** Creates a new VolunteerSetup instance. */
+    constructor($$source: Partial<VolunteerSetup> = {}) {
+        if (!("hasKey" in $$source)) {
+            this["hasKey"] = false;
+        }
+        if (!("keyURL" in $$source)) {
+            this["keyURL"] = "";
+        }
+        if (!("cores" in $$source)) {
+            this["cores"] = 0;
+        }
+        if (!("recommended" in $$source)) {
+            this["recommended"] = 0;
+        }
+        if (!("speed" in $$source)) {
+            this["speed"] = null;
+        }
+        if (!("version" in $$source)) {
+            this["version"] = "";
+        }
+        if (!("released" in $$source)) {
+            this["released"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VolunteerSetup instance from a string or object.
+     */
+    static createFrom($$source: any = {}): VolunteerSetup {
+        const $$createField4_0 = $$createType78;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("speed" in $$parsedSource) {
+            $$parsedSource["speed"] = $$createField4_0($$parsedSource["speed"]);
+        }
+        return new VolunteerSetup($$parsedSource as Partial<VolunteerSetup>);
+    }
+}
+
+/**
+ * VolunteerUpdate is how volunteering stands: whether it's on, and
+ * stopping after the game under way; waiting for a game (and when it asks
+ * again), with the error the last ask met; the games analyzed since it
+ * started; and the game under way.
+ */
+export class VolunteerUpdate {
+    "running": boolean;
+    "stopping": boolean;
+
+    /**
+     * starting, waiting, fetching, analyzing, stopped
+     */
+    "state": string;
+    "error": string;
+
+    /**
+     * Unix ms
+     */
+    "nextAsk": number;
+
+    /**
+     * Unix ms
+     */
+    "started": number;
+    "analyzed": number;
+
+    /**
+     * Last is what came of the last game: submitted, reported or handed
+     * back, with its error.
+     */
+    "last": string;
+    "lastError": string;
+    "job": VolunteerJob | null;
+
+    /** Creates a new VolunteerUpdate instance. */
+    constructor($$source: Partial<VolunteerUpdate> = {}) {
+        if (!("running" in $$source)) {
+            this["running"] = false;
+        }
+        if (!("stopping" in $$source)) {
+            this["stopping"] = false;
+        }
+        if (!("state" in $$source)) {
+            this["state"] = "";
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("nextAsk" in $$source)) {
+            this["nextAsk"] = 0;
+        }
+        if (!("started" in $$source)) {
+            this["started"] = 0;
+        }
+        if (!("analyzed" in $$source)) {
+            this["analyzed"] = 0;
+        }
+        if (!("last" in $$source)) {
+            this["last"] = "";
+        }
+        if (!("lastError" in $$source)) {
+            this["lastError"] = "";
+        }
+        if (!("job" in $$source)) {
+            this["job"] = null;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VolunteerUpdate instance from a string or object.
+     */
+    static createFrom($$source: any = {}): VolunteerUpdate {
+        const $$createField9_0 = $$createType80;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("job" in $$parsedSource) {
+            $$parsedSource["job"] = $$createField9_0($$parsedSource["job"]);
+        }
+        return new VolunteerUpdate($$parsedSource as Partial<VolunteerUpdate>);
+    }
+}
+
 // Private type creation functions
 const $$createType0 = EndgameStep.createFrom;
 const $$createType1 = $Create.Array($$createType0);
@@ -2659,48 +3161,62 @@ const $$createType18 = BranchView.createFrom;
 const $$createType19 = $Create.Array($$createType18);
 const $$createType20 = Tile.createFrom;
 const $$createType21 = $Create.Array($$createType20);
-const $$createType22 = $Create.Array($Create.Any);
+const $$createType22 = HistoryEntry.createFrom;
 const $$createType23 = $Create.Array($$createType22);
-const $$createType24 = siuengine$0.InferLeave.createFrom;
+const $$createType24 = $Create.Array($Create.Any);
 const $$createType25 = $Create.Array($$createType24);
-const $$createType26 = ReadSummary.createFrom;
-const $$createType27 = $Create.Nullable($$createType26);
-const $$createType28 = InferTile.createFrom;
-const $$createType29 = $Create.Array($$createType28);
-const $$createType30 = InferPairs.createFrom;
-const $$createType31 = $Create.Nullable($$createType30);
-const $$createType32 = PegStep.createFrom;
+const $$createType26 = siuengine$0.InferLeave.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = ReadSummary.createFrom;
+const $$createType29 = $Create.Nullable($$createType28);
+const $$createType30 = InferTile.createFrom;
+const $$createType31 = $Create.Array($$createType30);
+const $$createType32 = InferPairs.createFrom;
 const $$createType33 = $Create.Nullable($$createType32);
-const $$createType34 = PegLater.createFrom;
-const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = PegLaterOutcome.createFrom;
+const $$createType34 = PegStep.createFrom;
+const $$createType35 = $Create.Nullable($$createType34);
+const $$createType36 = PegLater.createFrom;
 const $$createType37 = $Create.Array($$createType36);
-const $$createType38 = PegOutcome.createFrom;
+const $$createType38 = PegLaterOutcome.createFrom;
 const $$createType39 = $Create.Array($$createType38);
-const $$createType40 = PegTile.createFrom;
+const $$createType40 = PegOutcome.createFrom;
 const $$createType41 = $Create.Array($$createType40);
-const $$createType42 = PegPlay.createFrom;
+const $$createType42 = PegTile.createFrom;
 const $$createType43 = $Create.Array($$createType42);
-const $$createType44 = $Create.Array($Create.Any);
-const $$createType45 = $Create.Array($Create.Any);
-const $$createType46 = $Create.Map($Create.Any, $Create.Any);
-const $$createType47 = InferEarlier.createFrom;
-const $$createType48 = $Create.Nullable($$createType47);
-const $$createType49 = Look.createFrom;
+const $$createType44 = PegPlay.createFrom;
+const $$createType45 = $Create.Array($$createType44);
+const $$createType46 = $Create.Array($Create.Any);
+const $$createType47 = $Create.Array($Create.Any);
+const $$createType48 = $Create.Map($Create.Any, $Create.Any);
+const $$createType49 = InferEarlier.createFrom;
 const $$createType50 = $Create.Nullable($$createType49);
-const $$createType51 = NewGameOptions.createFrom;
+const $$createType51 = Look.createFrom;
 const $$createType52 = $Create.Nullable($$createType51);
-const $$createType53 = SimSettings.createFrom;
+const $$createType53 = NewGameOptions.createFrom;
 const $$createType54 = $Create.Nullable($$createType53);
-const $$createType55 = EndgameSettings.createFrom;
+const $$createType55 = SimSettings.createFrom;
 const $$createType56 = $Create.Nullable($$createType55);
-const $$createType57 = InferSettings.createFrom;
+const $$createType57 = EndgameSettings.createFrom;
 const $$createType58 = $Create.Nullable($$createType57);
-const $$createType59 = PegSettings.createFrom;
+const $$createType59 = InferSettings.createFrom;
 const $$createType60 = $Create.Nullable($$createType59);
-const $$createType61 = ExplainSettings.createFrom;
+const $$createType61 = PegSettings.createFrom;
 const $$createType62 = $Create.Nullable($$createType61);
-const $$createType63 = SimPly.createFrom;
-const $$createType64 = $Create.Array($$createType63);
-const $$createType65 = SimPlay.createFrom;
-const $$createType66 = $Create.Array($$createType65);
+const $$createType63 = ExplainSettings.createFrom;
+const $$createType64 = $Create.Nullable($$createType63);
+const $$createType65 = VolunteerSettings.createFrom;
+const $$createType66 = $Create.Nullable($$createType65);
+const $$createType67 = SimPly.createFrom;
+const $$createType68 = $Create.Array($$createType67);
+const $$createType69 = SimPlay.createFrom;
+const $$createType70 = $Create.Array($$createType69);
+const $$createType71 = GameView.createFrom;
+const $$createType72 = $Create.Nullable($$createType71);
+const $$createType73 = VolunteerPlay.createFrom;
+const $$createType74 = $Create.Array($$createType73);
+const $$createType75 = AnalyzedTurn.createFrom;
+const $$createType76 = $Create.Array($$createType75);
+const $$createType77 = SpeedResult.createFrom;
+const $$createType78 = $Create.Nullable($$createType77);
+const $$createType79 = VolunteerJob.createFrom;
+const $$createType80 = $Create.Nullable($$createType79);

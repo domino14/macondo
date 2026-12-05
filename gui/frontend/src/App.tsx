@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { Endgame, Explain, Infer, Peg, Sim } from "../bindings/events";
+import { Endgame, Explain, Infer, Peg, Sim, Volunteer } from "../bindings/events";
 import { Events } from "@wailsio/runtime";
 import {
   ActionIcon,
@@ -27,6 +27,7 @@ import {
   IconChevronsLeft,
   IconChevronsRight,
   IconFolderOpen,
+  IconHeartHandshake,
   IconPin,
   IconPlus,
 } from "@tabler/icons-react";
@@ -40,28 +41,26 @@ import { SimDetails } from "./panels/SimDetails";
 import { Inference } from "./panels/Inference";
 import { Eventuality } from "./panels/Peg";
 import { Explanation } from "./panels/Explain";
+import { VolunteerModal, VolunteerScreen } from "./panels/Volunteer";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
 import { Unseen } from "./panels/Unseen";
 import { useApp } from "./store";
 
 export default function App() {
-  const game = useApp((s) => s.game);
-  const turn = useApp((s) => s.turn);
-  const view = useApp((s) => s.view);
-  const look = useApp((s) => s.look);
-  const busy = useApp((s) => s.busy);
-  const error = useApp((s) => s.error);
-  const { load, openFile, step, setTurn, toggleView, clearError, setLook } = useApp.getState();
+  const volunteering = useApp((s) => !!s.volunteer?.running);
   const [source, setSource] = useState("");
-  const [starting, setStarting] = useState(false);
-  // The game named on the command line.
+  // The game named on the command line; volunteering, if it is under way
+  // (the page reloaded).
   useEffect(() => {
     GameService.Initial().then((s) => {
       if (s) {
         setSource(s);
-        load(s);
+        useApp.getState().load(s);
       }
+    });
+    GameService.VolunteerState().then((u) => {
+      if (u?.running) useApp.getState().onVolunteer(u);
     });
   }, []);
 
@@ -73,6 +72,23 @@ export default function App() {
   useEffect(() => Events.On(Infer, (e) => useApp.getState().onInfer(e.data)), []);
   useEffect(() => Events.On(Peg, (e) => useApp.getState().onPeg(e.data)), []);
   useEffect(() => Events.On(Explain, (e) => useApp.getState().onExplain(e.data)), []);
+  useEffect(() => Events.On(Volunteer, (e) => useApp.getState().onVolunteer(e.data)), []);
+
+  // While volunteering, the app is the volunteer's: the rest (and its
+  // keys) comes back when it stops.
+  return volunteering ? <VolunteerScreen /> : <Workbench source={source} setSource={setSource} />;
+}
+
+// The app: a game on the board, and its analysis.
+function Workbench({ source, setSource }: { source: string; setSource: (s: string) => void }) {
+  const game = useApp((s) => s.game);
+  const turn = useApp((s) => s.turn);
+  const view = useApp((s) => s.view);
+  const look = useApp((s) => s.look);
+  const busy = useApp((s) => s.busy);
+  const error = useApp((s) => s.error);
+  const { load, openFile, step, setTurn, toggleView, clearError, setLook, openVolunteer } = useApp.getState();
+  const [starting, setStarting] = useState(false);
 
   // While the arrow is out, letters go to the board (before the hotkeys,
   // so that typing V doesn't change the view).
@@ -154,6 +170,11 @@ export default function App() {
               <ActionIcon variant="default" onClick={() => setStarting(true)} aria-label="New game">
                 <IconPlus size={18} />
               </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Analyze Woogles players' games on this computer">
+              <Button size="xs" variant="default" leftSection={<IconHeartHandshake size={16} />} onClick={() => openVolunteer(true)}>
+                Volunteer
+              </Button>
             </Tooltip>
           </Group>
           <Group gap="xs" wrap="nowrap">
@@ -276,6 +297,7 @@ export default function App() {
       <Inference />
       <Eventuality />
       <Explanation />
+      <VolunteerModal />
     </AppShell>
   );
 }

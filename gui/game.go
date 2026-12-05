@@ -170,6 +170,14 @@ type GameService struct {
 	// engineUses counts the engine's searches: a sim's results last until
 	// its next.
 	engineUses int
+	// volunteer is the volunteering under way or the last (volunteer.go),
+	// speed the last speed test's result; onVolunteer, in tests, takes its
+	// updates instead of the app. historyMu guards the volunteer's history
+	// file.
+	volunteer   *volunteering
+	speed       *SpeedResult
+	onVolunteer func(VolunteerUpdate)
+	historyMu   sync.Mutex
 }
 
 // Load loads a game: a GCG file's path, a Woogles game's URL or woog:<id>,
@@ -306,10 +314,15 @@ func (s *GameService) at(turns int) (*game.Game, *session.Session, error) {
 
 // view is the game as the frontend shows it; s.mu is held.
 func (s *GameService) view() (*GameView, error) {
-	h, rules := s.game.History(), s.game.Rules()
+	return viewOf(s.game, s.source)
+}
+
+// viewOf is a game as the frontend shows it, loaded from source.
+func viewOf(sess *session.Session, source string) (*GameView, error) {
+	h, rules := sess.History(), sess.Rules()
 	ld := rules.LetterDistribution()
 	tm := ld.TileMapping()
-	v := &GameView{Source: s.source, Lexicon: h.Lexicon, Challenge: turnplayer.ShowChallengeRule(h.ChallengeRule)}
+	v := &GameView{Source: source, Lexicon: h.Lexicon, Challenge: turnplayer.ShowChallengeRule(h.ChallengeRule)}
 	for _, p := range h.Players {
 		name := p.RealName
 		if name == "" {
@@ -325,28 +338,28 @@ func (s *GameService) view() (*GameView, error) {
 	for _, e := range h.Events {
 		v.Turns = append(v.Turns, turnOf(e))
 	}
-	v.Line = s.game.Line().ID
-	for _, l := range s.game.Lines() {
-		lv := LineView{ID: l.ID, Turns: len(l.History().Events), Parts: s.game.Parts(l)}
+	v.Line = sess.Line().ID
+	for _, l := range sess.Lines() {
+		lv := LineView{ID: l.ID, Turns: len(l.History().Events), Parts: sess.Parts(l)}
 		if evts := l.History().Events; lv.Parts < len(evts) && l.ID != 0 {
 			lv.Move = turnOf(evts[lv.Parts]).Move
-			if g, err := s.game.LineAt(l, lv.Parts); err == nil {
+			if g, err := sess.LineAt(l, lv.Parts); err == nil {
 				lv.Move = eventMove(evts[lv.Parts], g, lv.Move)
 			}
 		}
 		v.Lines = append(v.Lines, lv)
 	}
-	for _, b := range s.game.Branches() {
+	for _, b := range sess.Branches() {
 		t := turnOf(b.Event)
 		// The other line's move, its tiles on the board then shown.
-		if g, err := s.game.At(b.Turn); err == nil {
+		if g, err := sess.At(b.Turn); err == nil {
 			t.Move = eventMove(b.Event, g, t.Move)
 		}
 		v.Branches = append(v.Branches, BranchView{Turn: b.Turn, Line: b.Line, Move: t.Move, Score: t.Score})
 	}
 	var prev map[[2]int]bool
 	for t := 0; t <= len(h.Events); t++ {
-		g, err := s.game.At(t)
+		g, err := sess.At(t)
 		if err != nil {
 			return nil, fmt.Errorf("turn %d: %w", t, err)
 		}
@@ -366,7 +379,7 @@ func (s *GameService) view() (*GameView, error) {
 			// through shown, as the shell writes moves.
 			v.Turns[t].Move = eventMove(h.Events[t], g, v.Turns[t].Move)
 		}
-		pos := position(g, ld, t, s.game.RecordedRack(t, g.PlayerOnTurn()))
+		pos := position(g, ld, t, sess.RecordedRack(t, g.PlayerOnTurn()))
 		now := map[[2]int]bool{}
 		for _, tl := range pos.Tiles {
 			sq := [2]int{tl.Row, tl.Col}

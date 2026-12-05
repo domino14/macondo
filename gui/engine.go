@@ -21,7 +21,14 @@ type Engine struct {
 	// hashMB is the size of the engine's table for endgame searches (and
 	// sims' endgame leaves).
 	hashMB int
+	// held: a Woogles game is being analyzed on it (volunteer.go), and
+	// nothing else may use it meanwhile.
+	held bool
 }
+
+// errVolunteering is any search's error while the engine analyzes a
+// Woogles game.
+var errVolunteering = errors.New("the engine is analyzing a game for Woogles: stop volunteering first")
 
 // defaultTableMB is the app's table for endgame searches: the engine
 // clears the whole table before each search (on one thread), which for
@@ -61,9 +68,55 @@ func (e *Engine) setTableMB(eng *siuengine.Engine, mb int) error {
 	return nil
 }
 
+// get is the engine, started if it isn't, for a search of the app's.
 func (e *Engine) get() (*siuengine.Engine, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.held {
+		return nil, errVolunteering
+	}
+	return e.start()
+}
+
+// hold keeps the engine for a volunteer's analysis: until release, get
+// refuses the app's searches.
+func (e *Engine) hold() error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.held {
+		return errors.New("the engine is held already")
+	}
+	e.held = true
+	return nil
+}
+
+func (e *Engine) release() {
+	e.mu.Lock()
+	e.held = false
+	e.mu.Unlock()
+}
+
+// getHeld is the engine for the analysis that holds it.
+func (e *Engine) getHeld() (*siuengine.Engine, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.start()
+}
+
+// restart closes the engine and starts a fresh one (after a search
+// failed on it).
+func (e *Engine) restart() (*siuengine.Engine, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.eng != nil {
+		e.eng.Close()
+		e.eng = nil
+	}
+	return e.start()
+}
+
+// start starts the engine if it isn't running; e.mu is held.
+func (e *Engine) start() (*siuengine.Engine, error) {
 	if e.eng != nil {
 		return e.eng, nil
 	}

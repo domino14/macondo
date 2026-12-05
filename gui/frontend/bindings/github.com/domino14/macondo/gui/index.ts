@@ -7,6 +7,7 @@ export {
 };
 
 export {
+    AnalyzedTurn,
     BranchView,
     EndgameLine,
     EndgameSettings,
@@ -17,6 +18,8 @@ export {
     ExplainUpdate,
     GameView,
     GenMove,
+    HistoryEntry,
+    HistoryPage,
     InferEarlier,
     InferPairs,
     InferRanks,
@@ -45,7 +48,13 @@ export {
     SimPly,
     SimSettings,
     SimUpdate,
+    SpeedResult,
     TableSizes,
     Tile,
-    Turn
+    Turn,
+    VolunteerJob,
+    VolunteerPlay,
+    VolunteerSettings,
+    VolunteerSetup,
+    VolunteerUpdate
 } from "./models.js";

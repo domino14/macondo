@@ -152,9 +152,11 @@ Each maps to what the engine and Go already give.
   it ends.
 - **Volunteer:** the app analyzes Woogles games, full screen: the game
   being analyzed plays out on the board turn by turn as the analysis
-  reaches it, its sim table and lines stream beside it, with the jobs done
-  and the time each took. Everything else waits; one key stops it (after
-  the current job, or at once, handing the job back).
+  reaches it, its sim's plays stream beside it, with the turns analyzed.
+  Everything else waits; one button stops it (after the current job, or
+  at once, handing the job back). Before it, a speed test and the API key;
+  after, a history of the games analyzed (the time each took, a link to
+  its analysis on Woogles).
 - **Library:** games analyzed (`analysis.db`), batches, a player's mistake
   index over time; import from Woogles (a URL, a username), cross-tables,
   GCG files, a folder.
@@ -188,7 +190,7 @@ shell.
 | Draw odds | New |
 | An engine session with its busy state, stop, and typed events | New, over `siuengine` |
 | Analysis of a game, with progress events | `gameanalysis` (has a progress callback) |
-| Volunteer loop with events (job claimed, turn analyzed, done) | `shell/volunteer.go`: move into a library |
+| Volunteer loop with events (job claimed, turn analyzed, done) | `volunteer`, shared with the shell; the analysis's events through `gameanalysis.Watch` |
 | Install, update, data downloads with progress | `installer`, `lexicon`, `game` (nets, ONNX Runtime) |
 | Settings | `config` |
 
