@@ -201,3 +201,27 @@ func TestZigEnginePreload(t *testing.T) {
 		}
 	}
 }
+
+// A searching bot's turn, its sims' endgame searches from the bag
+// MACONDO_SIM_LEAF_BAG says (none set: the engine's own).
+func TestZigGoArgsLeafBag(t *testing.T) {
+	t.Setenv("MACONDO_SIM_LEAF_BAG", "")
+	args, ok := zigGoArgs(pb.BotRequest_SIMMING_INFER_BOT)
+	if !ok || args != "auto" {
+		t.Fatalf("got %q %v", args, ok)
+	}
+	t.Setenv("MACONDO_SIM_LEAF_BAG", "7")
+	if args, _ := zigGoArgs(pb.BotRequest_SIMMING_INFER_BOT); args != "auto leafbag 7" {
+		t.Fatalf("got %q", args)
+	}
+	if args, _ := zigGoArgs(pb.BotRequest_SIMMING_BOT); args != "auto inferbudget 0 leafbag 7" {
+		t.Fatalf("got %q", args)
+	}
+	t.Setenv("MACONDO_SIM_LEAF_BAG", "x")
+	if args, _ := zigGoArgs(pb.BotRequest_SIMMING_BOT); args != "auto inferbudget 0" {
+		t.Fatalf("got %q", args)
+	}
+	if _, ok := zigGoArgs(pb.BotRequest_HASTY_BOT); ok {
+		t.Fatal("HastyBot searches")
+	}
+}

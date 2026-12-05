@@ -207,6 +207,7 @@ func playerFromProto(p *pb.AutoplayPlayerConfig) AutomaticRunnerPlayer {
 		QuickEndgamePlies:  int(p.QuickEndgamePlies),
 		QuickEndgameMargin: int(p.QuickEndgameMargin),
 		NoSimEndgameLeaves: p.NoSimEndgameLeaves,
+		SimLeafBag:         int(p.SimLeafBag),
 		EngineSpec:         p.Engine,
 	}
 	if p.BotCode == pb.BotRequest_CUSTOM_BOT && p.ExternalEngineBinary != "" {

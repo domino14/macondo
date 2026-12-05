@@ -100,6 +100,9 @@ Per-player fields (player1 / player2):
     simPlayCap         Rollouts of the leading play after which a sim settles
                        for it (default 10000; negative for none).
     noSimEndgameLeaves The sims play the endgames they reach out statically.
+    simLeafBag         The sims search the endgames their rollouts reach from
+                       this many tiles in the bag or fewer (default 2; game
+                       analysis uses 7, about 17 times slower there).
     inferenceBudget    Mini-sims in a read (default 200).
     inferenceTau       Softmax temperature for rack inference (0 = the schedule
                        by tiles in the bag). Lower = assume opponent plays more

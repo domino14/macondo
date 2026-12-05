@@ -58,15 +58,25 @@ func envOr(name, def string) string {
 	return def
 }
 
-// zigGoArgs is the search the engine makes for a bot type.
+// zigGoArgs is the search the engine makes for a bot type. With
+// MACONDO_SIM_LEAF_BAG set to n > 0, its sims search the endgames their
+// rollouts reach from n tiles in the bag or fewer (the engine's leafbag;
+// unset, its 2): 7 is what game analysis uses, about 17 times slower there,
+// which a timed turn pays for in rollouts.
 func zigGoArgs(bt pb.BotRequest_BotCode) (string, bool) {
+	var args string
 	switch bt {
 	case pb.BotRequest_SIMMING_INFER_BOT:
-		return "auto", true
+		args = "auto"
 	case pb.BotRequest_SIMMING_BOT:
-		return "auto inferbudget 0", true
+		args = "auto inferbudget 0"
+	default:
+		return "", false
 	}
-	return "", false
+	if n, err := strconv.Atoi(os.Getenv("MACONDO_SIM_LEAF_BAG")); err == nil && n > 0 {
+		args += fmt.Sprintf(" leafbag %d", n)
+	}
+	return args, true
 }
 
 // startZigEngine starts the engine if it is configured and not running.

@@ -538,6 +538,12 @@ message AutoplayPlayerConfig {
   // bag searches each endgame its rollouts reach (a quick 2-ply result-only
   // search, cached per sim) instead.
   bool no_sim_endgame_leaves = 26;
+  // sim_leaf_bag, when positive, is how full the bag may be for a simming
+  // bot's sims to search the endgames their rollouts reach (the engine's
+  // leafbag; 0 = the engine's 2). 7 is what game analysis uses: right about
+  // 99 times in 100 against exact solves, but each sim there takes about 17
+  // times as long.
+  int32 sim_leaf_bag = 31;
   // engine is the player as the Zig engine's `autoplayer` takes it ("gen
   // random 1 60", "auto sim 1 depth 3 cap 500"), passed on as written for the
   // engine to check; bot_code and the other fields are then not read.

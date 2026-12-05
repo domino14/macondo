@@ -2913,6 +2913,12 @@ type AutoplayPlayerConfig struct {
 	// bag searches each endgame its rollouts reach (a quick 2-ply result-only
 	// search, cached per sim) instead.
 	NoSimEndgameLeaves bool `protobuf:"varint,26,opt,name=no_sim_endgame_leaves,json=noSimEndgameLeaves,proto3" json:"no_sim_endgame_leaves,omitempty"`
+	// sim_leaf_bag, when positive, is how full the bag may be for a simming
+	// bot's sims to search the endgames their rollouts reach (the engine's
+	// leafbag; 0 = the engine's 2). 7 is what game analysis uses: right about
+	// 99 times in 100 against exact solves, but each sim there takes about 17
+	// times as long.
+	SimLeafBag int32 `protobuf:"varint,31,opt,name=sim_leaf_bag,json=simLeafBag,proto3" json:"sim_leaf_bag,omitempty"`
 	// engine is the player as the Zig engine's `autoplayer` takes it ("gen
 	// random 1 60", "auto sim 1 depth 3 cap 500"), passed on as written for the
 	// engine to check; bot_code and the other fields are then not read.
@@ -3082,6 +3088,13 @@ func (x *AutoplayPlayerConfig) GetNoSimEndgameLeaves() bool {
 		return x.NoSimEndgameLeaves
 	}
 	return false
+}
+
+func (x *AutoplayPlayerConfig) GetSimLeafBag() int32 {
+	if x != nil {
+		return x.SimLeafBag
+	}
+	return 0
 }
 
 func (x *AutoplayPlayerConfig) GetEngine() string {
@@ -3570,7 +3583,7 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\restimated_elo\x18\n" +
 	" \x01(\x01R\festimatedElo\x12)\n" +
 	"\x10available_bingos\x18\v \x01(\x05R\x0favailableBingos\x12#\n" +
-	"\rmissed_bingos\x18\f \x01(\x05R\fmissedBingos\"\xcb\b\n" +
+	"\rmissed_bingos\x18\f \x01(\x05R\fmissedBingos\"\xed\b\n" +
 	"\x14AutoplayPlayerConfig\x126\n" +
 	"\bbot_code\x18\x01 \x01(\x0e2\x1b.macondo.BotRequest.BotCodeR\abotCode\x12\x1d\n" +
 	"\n" +
@@ -3594,7 +3607,9 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\fsim_play_cap\x18\x1d \x01(\x05R\n" +
 	"simPlayCap\x12*\n" +
 	"\x11inference_tau_cap\x18\x19 \x01(\x01R\x0finferenceTauCap\x121\n" +
-	"\x15no_sim_endgame_leaves\x18\x1a \x01(\bR\x12noSimEndgameLeaves\x12\x16\n" +
+	"\x15no_sim_endgame_leaves\x18\x1a \x01(\bR\x12noSimEndgameLeaves\x12 \n" +
+	"\fsim_leaf_bag\x18\x1f \x01(\x05R\n" +
+	"simLeafBag\x12\x16\n" +
 	"\x06engine\x18\x1e \x01(\tR\x06engineJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\b\x10\tJ\x04\b\v\x10\fJ\x04\b\x16\x10\x17J\x04\b\x17\x10\x18J\x04\b\x1b\x10\x1cJ\x04\b\x0f\x10\x10J\x04\b\x13\x10\x14J\x04\b\x12\x10\x13R\vsim_threadsR\x16stochastic_static_evalR\x13inference_time_secsR\x1finference_max_enumerated_leavesR\x0fendgame_threadsR\x12preendgame_threadsR\rsim_stop_ruleR\x14quick_endgame_cap_msR\x16quick_endgame_no_pruneR\fsim_leaf_win\"\xcc\x05\n" +
 	"\x0eAutoplayConfig\x12 \n" +
 	"\vdescription\x18\x01 \x01(\tR\vdescription\x12#\n" +
