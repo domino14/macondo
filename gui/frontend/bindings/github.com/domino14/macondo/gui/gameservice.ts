@@ -165,6 +165,14 @@ export function ExplainState(): $CancellablePromise<$models.ExplainUpdate | null
 }
 
 /**
+ * ExportGCG writes the line shown as a GCG, to a file the user picks; the
+ * file's path, "" if they cancelled.
+ */
+export function ExportGCG(): $CancellablePromise<string> {
+    return $Call.ByID(283447160);
+}
+
+/**
  * FixScores gives the plays the record scores wrong the score they're
  * worth, noting the score they had as what they were scored as. A game as
  * loaded stays so: its analysis is kept and shown as before.
@@ -173,6 +181,14 @@ export function FixScores(): $CancellablePromise<$models.GameView | null> {
     return $Call.ByID(736252449).then(($result: any) => {
         return $$createType5($result);
     });
+}
+
+/**
+ * GCG is the line shown written as a GCG: the lexicon, the players, the
+ * moves with their notes, and the racks known at its end.
+ */
+export function GCG(): $CancellablePromise<string> {
+    return $Call.ByID(2059131930);
 }
 
 /**
@@ -439,6 +455,26 @@ export function SetChallengeRule(rule: string): $CancellablePromise<$models.Game
  */
 export function SetExplainKey(provider: string, key: string): $CancellablePromise<void> {
     return $Call.ByID(4106756323, provider, key);
+}
+
+/**
+ * SetNote sets the note on the move at a turn ("" for none). A game as
+ * loaded stays so.
+ */
+export function SetNote(turn: number, text: string): $CancellablePromise<$models.GameView | null> {
+    return $Call.ByID(2266217877, turn, text).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+/**
+ * SetPlayers names the players, the one who went first first. A game as
+ * loaded stays so.
+ */
+export function SetPlayers(names: string[]): $CancellablePromise<$models.GameView | null> {
+    return $Call.ByID(1020606129, names).then(($result: any) => {
+        return $$createType5($result);
+    });
 }
 
 /**

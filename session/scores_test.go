@@ -110,3 +110,28 @@ func TestSetScoredAs(t *testing.T) {
 	is.True(s.SetScoredAs(6, 10) != nil) // the phony taken off
 	is.Equal(s.History().Events[6].Type, pb.GameEvent_PHONY_TILES_RETURNED)
 }
+
+// A note on a move, the lines sharing it too; a play's "scored as" line
+// stays; players renamed.
+func TestNotesAndPlayers(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	is.NoErr(s.SetScoredAs(0, 30))
+	is.NoErr(s.SetNote(0, "  a fine\r\nopening "))
+	is.Equal(s.History().Events[0].Note, "a fine\nopening\nscored as 30")
+	is.NoErr(s.Pass(2, "")) // a variation sharing move 1
+	is.Equal(s.Line().ID, 1)
+	is.NoErr(s.SetNote(0, ""))
+	is.Equal(s.History().Events[0].Note, "scored as 30")
+	is.Equal(s.Lines()[0].History().Events[0].Note, "scored as 30")
+	is.True(s.SetNote(0, "scored as 5") != nil)
+	is.True(s.SetNote(99, "x") != nil)
+
+	is.NoErr(s.SetPlayers([2]string{" Doug  Smith ", "Emely"}))
+	p := s.Lines()[0].History().Players
+	is.Equal(p[0].RealName, "Doug Smith")
+	is.Equal(p[0].Nickname, "Doug_Smith")
+	is.Equal(s.History().Players[1].Nickname, "Emely")
+	is.True(s.SetPlayers([2]string{"a", "A"}) != nil)
+	is.True(s.SetPlayers([2]string{"a", " "}) != nil)
+}

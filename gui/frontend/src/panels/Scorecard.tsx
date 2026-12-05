@@ -1,5 +1,5 @@
 import { ActionIcon, Alert, Button, Group, Menu, NumberInput, Popover, ScrollArea, Select, Stack, Table, Text, Tooltip } from "@mantine/core";
-import { IconCornerDownRight, IconDots } from "@tabler/icons-react";
+import { IconCornerDownRight, IconDots, IconNote } from "@tabler/icons-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { GameView, Turn } from "../../bindings/github.com/domino14/macondo/gui/models";
@@ -83,6 +83,11 @@ export function Scorecard() {
                   <Table.Td ff="monospace" fw={t.bingo ? 700 : undefined}>
                     <Group gap={4} wrap="nowrap">
                       {t.move}
+                      {t.note && (
+                        <Tooltip label={<span style={{ whiteSpace: "pre-wrap" }}>{t.note}</span>} multiline maw={300}>
+                          <IconNote size={14} color="var(--mantine-color-dimmed)" style={{ flex: "none" }} />
+                        </Tooltip>
+                      )}
                       {mistakes.has(i) && (
                         <Tooltip label={`A ${mistakes.get(i)!.toLowerCase()} mistake`}>
                           <span style={{ width: 8, height: 8, borderRadius: 4, flex: "none", background: `var(--mantine-color-${mistakeColors[mistakes.get(i)!]}-6)` }} />

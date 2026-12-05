@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Group, Paper, Text, TextInput } from "@mantine/core";
+import { Button, Group, Paper, Text, TextInput, Textarea } from "@mantine/core";
 import { useApp } from "../store";
 import { ChallengeDialog, TimePenalties } from "./Challenge";
 
@@ -45,6 +45,7 @@ export function Turn() {
           {here.score}). Another move here starts a variation; this line stays{after > 0 ? `, with the ${after} turn${after > 1 ? "s" : ""} after it` : ""}.
         </Text>
       )}
+      {here && <Note turn={turn} note={here.note} />}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -125,4 +126,40 @@ function word(coords: string, tiles: { row: number; col: number; letter: string 
     else row++;
   }
   return w;
+}
+
+// The note on the move made from here, to write or change; saved with
+// the game (a GCG keeps it).
+function Note({ turn, note }: { turn: number; note: string }) {
+  const setNote = useApp((s) => s.setNote);
+  const busy = useApp((s) => s.busy);
+  const [text, setText] = useState(note);
+  useEffect(() => setText(note), [note, turn]);
+  const changed = text.trim() !== note.trim();
+  return (
+    <Group gap="xs" align="flex-end" wrap="nowrap" mb={6}>
+      <Textarea
+        size="xs"
+        style={{ flex: 1 }}
+        autosize
+        minRows={1}
+        maxRows={6}
+        aria-label="Note on this move"
+        placeholder="A note on this move"
+        value={text}
+        onChange={(e) => setText(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          // Ctrl+Enter saves; Enter alone makes a new line.
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && changed) setNote(turn, text);
+          if (e.key === "Escape") setText(note);
+          e.stopPropagation();
+        }}
+      />
+      {changed && (
+        <Button size="xs" variant="default" onClick={() => setNote(turn, text)} disabled={!!busy}>
+          Save note
+        </Button>
+      )}
+    </Group>
+  );
 }

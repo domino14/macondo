@@ -1,4 +1,5 @@
-import { Group, Paper, Stack, Switch, Text, Tooltip } from "@mantine/core";
+import { useState } from "react";
+import { Button, Group, Paper, Popover, Stack, Switch, Text, TextInput, Tooltip } from "@mantine/core";
 import { useApp } from "../store";
 
 // The players and their totals here; where a play was written down wrong
@@ -10,7 +11,8 @@ export function Players() {
   const asWritten = useApp((s) => s.scoresAsWritten);
   const setScoresAsWritten = useApp((s) => s.setScoresAsWritten);
   const pos = game.positions[turn];
-  const written = pos.written;
+  // The bindings make a missing list an empty one.
+  const written = pos.written?.length ? pos.written : null;
   return (
     <Stack gap={4}>
       <Group grow gap="xs">
@@ -20,9 +22,7 @@ export function Players() {
           return (
             <Paper key={i} p="xs" withBorder style={{ borderColor: onTurn ? "var(--mantine-color-teal-6)" : undefined }}>
               <Stack gap={0}>
-                <Text size="sm" fw={onTurn ? 700 : 400} truncate>
-                  {name}
-                </Text>
+                <Name i={i} onTurn={onTurn} />
                 <Group gap={6} align="baseline" wrap="nowrap">
                   <Text size="xl" fw={700}>
                     {pos.scores[i]}
@@ -53,5 +53,55 @@ export function Players() {
         </Tooltip>
       )}
     </Stack>
+  );
+}
+
+// A player's name; clicked, it can be changed.
+function Name({ i, onTurn }: { i: number; onTurn: boolean }) {
+  const game = useApp((s) => s.game)!;
+  const setPlayers = useApp((s) => s.setPlayers);
+  const busy = useApp((s) => s.busy);
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const save = async () => {
+    const names = [...game.players];
+    names[i] = name;
+    await setPlayers(names);
+    setOpen(false);
+  };
+  return (
+    <Popover opened={open} onChange={setOpen} position="bottom-start" withArrow>
+      <Popover.Target>
+        <Tooltip label="Click to rename" openDelay={600}>
+          <Text
+            size="sm"
+            fw={onTurn ? 700 : 400}
+            truncate
+            style={{ cursor: "pointer" }}
+            onClick={() => {
+              setName(game.players[i]);
+              setOpen((o) => !o);
+            }}
+          >
+            {game.players[i]}
+          </Text>
+        </Tooltip>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim()) save();
+          }}
+        >
+          <Group gap={6} wrap="nowrap">
+            <TextInput size="xs" w={180} autoFocus aria-label="Name" value={name} onChange={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => e.stopPropagation()} />
+            <Button size="xs" type="submit" disabled={!!busy || !name.trim() || name.trim() === game.players[i]}>
+              Rename
+            </Button>
+          </Group>
+        </form>
+      </Popover.Dropdown>
+    </Popover>
   );
 }

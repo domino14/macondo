@@ -248,7 +248,7 @@ Checked off in the commit that finishes each item.
       which a position's searches can start from
 - [x] Editing the past (amendment); variations
 - [x] New games
-- [ ] Notes on moves, players' names, export to GCG
+- [x] Notes on moves, players' names, export to GCG
 
 **3. Analysis views**
 

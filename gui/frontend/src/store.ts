@@ -206,6 +206,13 @@ type State = {
   // their results, from the other totals, go.
   scoresAsWritten: boolean;
   setScoresAsWritten: (on: boolean) => Promise<void>;
+  // Notes on moves, the players' names, the game saved as a GCG; notice
+  // says what was done (a file saved), until closed.
+  setNote: (turn: number, text: string) => Promise<void>;
+  setPlayers: (names: string[]) => Promise<void>;
+  exportGCG: () => Promise<void>;
+  notice: string | null;
+  clearNotice: () => void;
   setScoredAs: (turn: number, points: number) => Promise<void>;
   // setTimePenalty sets the points a player lost on time; the board goes
   // to the game's end.
@@ -263,6 +270,7 @@ export const useApp = create<State>((set, get) => ({
   volunteerSettings: new VolunteerSettings({ threads: 0 }),
   volunteerOpen: false,
   libraryOpen: false,
+  notice: null,
   scoresAsWritten: false,
   batch: null,
   batchSettings: new BatchSettings({ player: "", threads: 0, again: false }),
@@ -800,6 +808,19 @@ export const useApp = create<State>((set, get) => ({
   challenge: (words, perWord) => edit(set, get, () => GameService.Challenge(get().turn, words, perWord), get().turn + 1),
   setChallengeRule: (rule) => edit(set, get, () => GameService.SetChallengeRule(rule), get().turn),
   fixScores: () => edit(set, get, () => GameService.FixScores(), get().turn),
+  setNote: (turn, text) => edit(set, get, () => GameService.SetNote(turn, text), get().turn),
+  setPlayers: (names) => edit(set, get, () => GameService.SetPlayers(names), get().turn),
+  exportGCG: async () => {
+    if (!get().game) return;
+    set({ error: null, notice: null });
+    try {
+      const path = await GameService.ExportGCG();
+      if (path) set({ notice: `Saved as ${path}` });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  clearNotice: () => set({ notice: null }),
   setScoresAsWritten: async (on) => {
     await Promise.all([GameService.StopSim(), GameService.StopInfer(), GameService.StopEndgame(), GameService.StopPeg(), GameService.StopExplain()]);
     await GameService.SetScoresAsWritten(on);

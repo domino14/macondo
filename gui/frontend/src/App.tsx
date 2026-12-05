@@ -25,6 +25,7 @@ import {
   IconChevronRight,
   IconChevronsLeft,
   IconChevronsRight,
+  IconDeviceFloppy,
   IconFolderOpen,
   IconHeartHandshake,
   IconPin,
@@ -94,7 +95,8 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   const look = useApp((s) => s.look);
   const busy = useApp((s) => s.busy);
   const error = useApp((s) => s.error);
-  const { load, openFile, step, setTurn, toggleView, clearError, setLook, openVolunteer } = useApp.getState();
+  const { load, openFile, step, setTurn, toggleView, clearError, setLook, openVolunteer, exportGCG, clearNotice } = useApp.getState();
+  const notice = useApp((s) => s.notice);
   const [starting, setStarting] = useState(false);
 
   // While the arrow is out, letters go to the board (before the hotkeys,
@@ -141,6 +143,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
     ["End", last],
     ["v", toggleView],
     ["mod+o", () => openFile()],
+    ["mod+s", () => exportGCG()],
     ["mod+n", () => setStarting(true)],
   ]);
 
@@ -172,6 +175,11 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
             <Tooltip label="Open a GCG or CGP file (Ctrl+O)">
               <ActionIcon variant="default" onClick={openFile}>
                 <IconFolderOpen size={18} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Save the game (the line shown) as a GCG file (Ctrl+S)">
+              <ActionIcon variant="default" onClick={exportGCG} disabled={!game} aria-label="Save as GCG">
+                <IconDeviceFloppy size={18} />
               </ActionIcon>
             </Tooltip>
             <Tooltip label="New game (Ctrl+N)">
@@ -270,6 +278,13 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
 
       <AppShell.Aside p="sm">
         <Stack h="100%" gap="sm">
+          {notice && (
+            <Alert color="teal" withCloseButton onClose={clearNotice} py={6}>
+              <Text size="sm" style={{ wordBreak: "break-all" }}>
+                {notice}
+              </Text>
+            </Alert>
+          )}
           {error && (
             <Alert color="red" withCloseButton onClose={clearError} title="Error">
               {error}
