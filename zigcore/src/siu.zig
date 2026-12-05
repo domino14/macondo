@@ -187,7 +187,7 @@ pub const Engine = struct {
     /// it to write its bestmove.
     pub fn stopSearch(self: *Engine) void {
         const s = self.search orelse return;
-        s.stop.store(true, .monotonic);
+        s.requestStop();
         self.waitSearch();
     }
 
@@ -216,7 +216,7 @@ pub const Engine = struct {
             return .quit;
         }
         if (std.mem.eql(u8, cmd, "stop")) {
-            if (self.search) |s| s.stop.store(true, .monotonic);
+            if (self.search) |s| s.requestStop();
             return .@"continue";
         }
         self.out_mutex.lockUncancelable(self.io);
@@ -1453,7 +1453,7 @@ pub const Engine = struct {
         for (also.items) |text| {
             const m = findMove(p, ranked, text).?;
             for (sim.plays) |*play| {
-                if (peg.sameMove(&play.move, &m)) play.unignorable = true;
+                if (peg.sameMove(&play.move, &m)) play.also = true;
             }
         }
         if (summarize) try sim.summarizeRollouts();
@@ -1597,8 +1597,13 @@ pub const Engine = struct {
         const given = try self.gpa.alloc(Move, only.items.len + also.items.len);
         var given_owned = true;
         defer if (given_owned) self.gpa.free(given);
-        for (only.items, given[0..only.items.len]) |text, *m| m.* = moveOn(&p.board, p.dist, text) orelse return fail(out, "bad-move", text);
-        for (also.items, given[only.items.len..]) |text, *m| m.* = moveOn(&p.board, p.dist, text) orelse return fail(out, "bad-move", text);
+        // A tile play is taken if the player can place it (placedPlay), a
+        // phony that stood included.
+        for (given, 0..) |*m, i| {
+            const text = if (i < only.items.len) only.items[i] else also.items[i - only.items.len];
+            m.* = moveOn(&p.board, p.dist, text) orelse return fail(out, "bad-move", text);
+            if (m.kind == .play) m.* = placedPlay(p, m.*) orelse return fail(out, "bad-move", text);
+        }
         try self.ensureZobrist(p.board.dim);
         if (self.endgame_workspace == null) self.endgame_workspace = .init(self.gpa);
         // The solver keeps a pointer to its position: the search owns it.
@@ -1644,8 +1649,6 @@ pub const Engine = struct {
         var opts: peg.Options = .{ .threads = self.options.threads };
         var only: std.ArrayList([]const u8) = .empty;
         defer only.deinit(gpa);
-        var avoid: std.ArrayList([]const u8) = .empty;
-        defer avoid.deinit(gpa);
         var also: std.ArrayList([]const u8) = .empty;
         defer also.deinit(gpa);
         var outcomes = false;
@@ -1676,8 +1679,6 @@ pub const Engine = struct {
                 opts.threads = try params.int(u32, 1, threads_max) orelse return fail(out, "bad-go", key);
             } else if (std.mem.eql(u8, key, "only")) {
                 try params.moves(gpa, &only);
-            } else if (std.mem.eql(u8, key, "avoid")) {
-                try params.moves(gpa, &avoid);
             } else if (std.mem.eql(u8, key, "also")) {
                 // Solved whatever they leave, never cut, always reported.
                 try params.moves(gpa, &also);
@@ -1697,13 +1698,9 @@ pub const Engine = struct {
         // The search owns these once it starts.
         var started = false;
         defer if (!started) gpa.free(only_moves);
-        // The cutoffs spare `also` moves as they spare `avoid` ones.
-        try avoid.appendSlice(gpa, also.items);
-        const avoid_moves = peg.findMoves(gpa, p, avoid.items) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return fail(out, "bad-move", "avoid"),
-        };
-        defer if (!started) gpa.free(avoid_moves);
+        const also_moves = try gpa.alloc(Move, also.items.len);
+        defer if (!started) gpa.free(also_moves);
+        for (also.items, also_moves) |text, *m| m.* = try givenPegMove(gpa, p, text) orelse return fail(out, "bad-move", text);
 
         try self.ensureZobrist(p.board.dim);
         try self.tt.reset(gpa, @as(u64, self.options.hash_mb) << 20);
@@ -1715,8 +1712,7 @@ pub const Engine = struct {
             .board = p.board,
             .solver = undefined,
             .only = only_moves,
-            .avoid = avoid_moves,
-            .num_also = also.items.len,
+            .also = also_moves,
             .known = undefined,
             .outcomes = outcomes,
             .max_plays = max_plays,
@@ -1725,8 +1721,7 @@ pub const Engine = struct {
         };
         const num_known = p.racks[1].tiles(&search.known);
         opts.only = search.only;
-        opts.avoid_prune = search.avoid;
-        opts.also = search.avoid[search.avoid.len - search.num_also ..];
+        opts.also = search.also;
         opts.known_opp = search.known[0..num_known];
         opts.progress = .{ .ctx = search, .report = PegSearch.report };
         search.solver = peg.Solver.init(gpa, p, &self.zobrist.?, &self.tt, opts) catch |err| switch (err) {
@@ -2556,6 +2551,9 @@ fn stdErr(s: *const sim_mod.Stat) f64 {
 /// stops it, waits for it and frees it through this.
 const Background = struct {
     stop: std.atomic.Value(bool) = .init(false),
+    /// `stop` or `quit` asked for the stop (a search's own stops, such as
+    /// its time running out, leave it unset).
+    requested: std.atomic.Value(bool) = .init(false),
     /// Set once the bestmove is written, before the output lock is let go.
     done: std.atomic.Value(bool) = .init(false),
     future: ?std.Io.Future(void) = null,
@@ -2563,6 +2561,11 @@ const Background = struct {
     kind: Kind,
 
     const Kind = enum { sim, endgame, peg, infer, autoplay };
+
+    fn requestStop(bg: *Background) void {
+        bg.requested.store(true, .seq_cst);
+        bg.stop.store(true, .seq_cst);
+    }
 };
 
 /// A bot for `autoplay ... log`.
@@ -3497,7 +3500,8 @@ const EndgameSearch = struct {
     plies: u32,
     time_ms: u64,
     started: std.Io.Clock.Timestamp,
-    computed: std.Io.Event = .unset,
+    /// When the next progress line is due, in ms from `started`.
+    next_progress_ms: i64 = progress_ms,
     /// The first move of the last depth reported (null before the first),
     /// that depth and its value (under the output lock).
     best: ?Move = null,
@@ -3547,29 +3551,10 @@ const EndgameSearch = struct {
 
     fn runBg(bg: *Background) void {
         const s: *EndgameSearch = @alignCast(@fieldParentPtr("bg", bg));
-        const io = s.engine.io;
         s.solver.progress = &s.progress;
-        var computing = io.concurrent(compute, .{s}) catch null;
-        if (computing == null) compute(s);
-        var next_progress: i64 = progress_ms;
-        while (!s.computed.isSet()) {
-            const now = s.elapsedMs();
-            var wait_ms: i64 = @max(next_progress - now, 1);
-            if (s.time_ms > 0) {
-                const left = @as(i64, @intCast(s.time_ms)) - now;
-                if (left <= 0) {
-                    s.bg.stop.store(true, .monotonic);
-                } else wait_ms = @min(wait_ms, left);
-            }
-            if (s.bg.stop.load(.monotonic)) break;
-            s.computed.waitTimeout(io, .{ .duration = .{ .raw = .fromMilliseconds(wait_ms), .clock = .awake } }) catch {};
-            if (s.computed.isSet()) break;
-            if (s.elapsedMs() >= next_progress) {
-                next_progress += progress_ms;
-                s.writeProgress();
-            }
-        }
-        if (computing) |*f| f.await(io);
+        s.solveAll() catch |err| {
+            if (err != error.Stopped) s.err = err;
+        };
         s.writeResult();
     }
 
@@ -3600,26 +3585,27 @@ const EndgameSearch = struct {
         return s.started.durationTo(std.Io.Clock.Timestamp.now(s.engine.io, .awake)).raw.toMilliseconds();
     }
 
-    fn compute(s: *EndgameSearch) void {
-        defer s.computed.set(s.engine.io);
-        s.solveAll() catch |err| {
-            if (err != error.Stopped) s.err = err;
-        };
-    }
-
     /// The best line, the next best leaving it out, and so on (each line
-    /// reported as it deepens only for the best); then the moves given.
+    /// reported as it deepens only for the best), within `time_ms` in all;
+    /// then each move of `also` not found, alone, as deep as the best line
+    /// was, with `time_ms` of its own (Go's -also-solve-var), whatever
+    /// stopped the solves before it but `stop`. A solve stopped before its
+    /// first depth gives no line.
     fn solveAll(s: *EndgameSearch) !void {
         const gpa = s.engine.gpa;
         var found: std.ArrayList(Move) = .empty;
         defer found.deinit(gpa);
         s.solver.root_only = s.given[0..s.num_only];
+        const deadline = s.deadlineFromNow();
+        var also_plies = s.plies;
         for (0..s.top) |k| {
             s.solver.root_skip = found.items;
-            const res = s.solver.solve(s.plies, if (k == 0) report else null, s) catch |err| switch (err) {
+            const res = s.timedSolve(s.plies, k == 0, deadline) catch |err| switch (err) {
                 error.NoRootMoves => if (k == 0) return err else break,
                 else => return err,
             };
+            if (res.depth == 0) break;
+            if (k == 0) also_plies = @min(res.depth, s.plies);
             const v = try s.keep(&res);
             try found.append(gpa, if (v.len > 0) v.moves[0] else Move.pass());
             // The table holds good for the next solve.
@@ -3628,16 +3614,70 @@ const EndgameSearch = struct {
         s.solver.root_skip = &.{};
         for (s.given[s.num_only..]) |*m| {
             if (inList(found.items, m)) continue;
+            // The time, or `stable`, stopped the solves before; a `stop`
+            // (now or while the flag is let down) stops the search.
+            if (s.bg.requested.load(.seq_cst)) return error.Stopped;
+            s.bg.stop.store(false, .seq_cst);
+            if (s.bg.requested.load(.seq_cst)) return error.Stopped;
             s.solver.root_only = m[0..1];
-            const res = s.solver.solve(s.plies, null, s) catch |err| switch (err) {
+            const res = s.timedSolve(also_plies, false, s.deadlineFromNow()) catch |err| switch (err) {
                 // Not a move the player can make.
                 error.NoRootMoves => continue,
                 else => return err,
             };
+            if (res.depth == 0) continue;
             _ = try s.keep(&res);
             s.solver.opts.clear_tt = false;
         }
     }
+
+    /// `time_ms` from now, in ms from `started` (null: no limit).
+    fn deadlineFromNow(s: *const EndgameSearch) ?i64 {
+        return if (s.time_ms > 0) s.elapsedMs() + @as(i64, @intCast(s.time_ms)) else null;
+    }
+
+    /// A solve to `plies` (reported as it deepens if `reporting`) on a task
+    /// of its own, while this one writes a progress line each second and,
+    /// at `deadline` (ms from `started`), stops it: the deepest depth it
+    /// finished is its result. Without concurrency the solve runs here,
+    /// with no time limit.
+    fn timedSolve(s: *EndgameSearch, plies: u32, reporting: bool, deadline: ?i64) endgame.Error!endgame.Result {
+        const io = s.engine.io;
+        var job: Job = .{ .s = s, .plies = plies, .reporting = reporting };
+        var future = io.concurrent(Job.run, .{&job}) catch {
+            Job.run(&job);
+            return job.result;
+        };
+        while (!job.done.isSet()) {
+            const now = s.elapsedMs();
+            var wait_ms: i64 = @max(s.next_progress_ms - now, 1);
+            if (deadline) |d| {
+                if (now >= d) s.bg.stop.store(true, .seq_cst) else wait_ms = @min(wait_ms, d - now);
+            }
+            job.done.waitTimeout(io, .{ .duration = .{ .raw = .fromMilliseconds(wait_ms), .clock = .awake } }) catch {};
+            if (job.done.isSet()) break;
+            if (s.elapsedMs() >= s.next_progress_ms) {
+                s.next_progress_ms += progress_ms;
+                s.writeProgress();
+            }
+        }
+        future.await(io);
+        return job.result;
+    }
+
+    /// One solve, run by timedSolve.
+    const Job = struct {
+        s: *EndgameSearch,
+        plies: u32,
+        reporting: bool,
+        result: endgame.Error!endgame.Result = error.Stopped,
+        done: std.Io.Event = .unset,
+
+        fn run(j: *Job) void {
+            defer j.done.set(j.s.engine.io);
+            j.result = j.s.solver.solve(j.plies, if (j.reporting) report else null, j.s);
+        }
+    };
 
     fn inList(list: []const Move, m: *const Move) bool {
         for (list) |*x| {
@@ -3732,9 +3772,7 @@ const PegSearch = struct {
     solver: peg.Solver,
     /// The solver's options point into these.
     only: []Move,
-    /// The `avoid` moves, then the `also` ones (the last num_also).
-    avoid: []Move,
-    num_also: usize,
+    also: []Move,
     known: [movegen.rack_tile_limit]tiles.MachineLetter,
     outcomes: bool,
     max_plays: usize,
@@ -3761,7 +3799,7 @@ const PegSearch = struct {
         if (s.result) |*r| r.deinit(gpa);
         s.solver.deinit();
         gpa.free(s.only);
-        gpa.free(s.avoid);
+        gpa.free(s.also);
         gpa.destroy(s);
     }
 
@@ -3916,9 +3954,8 @@ const PegSearch = struct {
         for (s.solver.perms.items) |perm| total += perm.count;
         const status = if (!res.stopped) "done" else if (s.timed_out) "movetime" else "stopped";
         try out.print("info peg status {s} depth {d} endgames {d} time {d} orderings {d}\n", .{ status, res.plies, res.endgames, s.solve_ms, total });
-        const also = s.avoid[s.avoid.len - s.num_also ..];
         for (res.plays, 0..) |*r, i| {
-            if (i >= s.max_plays and !isAlso(also, &r.move)) continue;
+            if (i >= s.max_plays and !isAlso(s.also, &r.move)) continue;
             try out.writeAll("info peg move ");
             try r.move.formatOn(&s.board, s.dist, out);
             if (r.cut) {
@@ -4010,6 +4047,21 @@ fn findMove(p: *const Position, ranked: []const Ranked, text: []const u8) ?Move 
         .play => placedPlay(p, want),
         .exchange => null,
     };
+}
+
+/// A pre-endgame's `also` move: as the move generator has it, or, a tile
+/// play it doesn't find, as placedPlay takes it (a phony that stood).
+fn givenPegMove(gpa: std.mem.Allocator, p: *const Position, text: []const u8) error{OutOfMemory}!?Move {
+    const found = peg.findMoves(gpa, p, &.{text}) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.MoveNotFound => {
+            const m = moveOn(&p.board, p.dist, text) orelse return null;
+            return if (m.kind == .play) placedPlay(p, m) else null;
+        },
+        else => return null,
+    };
+    defer gpa.free(found);
+    return found[0];
 }
 
 /// `m` (its tiles resolved on the board) with its score if the player on
@@ -5271,6 +5323,24 @@ test "go endgame runs in the background: depth, movetime and stop" {
     try testing.expectEqual(4, n);
     try testing.expect(values[0] >= values[1] and values[1] >= values[2]);
 
+    // The time running out on the best line, a move of `also` is solved
+    // after it, as deep, with a time of its own (never a line of depth 0).
+    try t.clear();
+    try t.send("go endgame depth 25 movetime 100 also pass");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 2 depth ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " move pass spread ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " depth 0 ") == null);
+    // A `stop` stops it all: no move of `also` after it, and no line of
+    // depth 0 for a solve stopped before its first depth.
+    try t.clear();
+    try t.send("go endgame noheur also pass");
+    try t.send("stop");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "bestmove ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " move pass spread ") == null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " depth 0 ") == null);
+
     // A time limit, and stop, end a search to the longest line.
     try t.clear();
     try t.send("go endgame movetime 200 noheur");
@@ -5283,6 +5353,56 @@ test "go endgame runs in the background: depth, movetime and stop" {
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "readyok\n") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "bestmove ") != null);
+}
+
+test "go endgame also: a one-tile play written either way" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // A Woogles game whose analysis failed: the move generator writes a
+    // one-tile play once (an O on G9 is 9G.O(OF), not G8.(S)O; one on D9
+    // is 9C.(N)O, not D8.(T)O(O)), and a move given the other way was
+    // matched with none of the moves the endgame searched.
+    try t.send("position cgp 15/8AVERTS1/2e9R2/2XU7HIT1/2U7C1V2/2LI5JA1I2/2T4LOUP1ADO/GLITZ1SOFTEN1EE/2N4OF4C1/2GOOP1N5O1/4RiDEABLE1R1/BEMEAN1Y3AUA1/IWI10T1/D1GREW1ADMAN1E1/I6HEIRESS1 OQ/ 448/384 0 lex CSW24;");
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
+    // The best move, given down: solved once, as the best.
+    try t.clear();
+    try t.send("go endgame depth 3 also G8.(S)O");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 1 depth 3 move 9G.O(OF) ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 2 ") == null);
+    // Another, given down: solved, and written as generated.
+    try t.clear();
+    try t.send("go endgame depth 3 also D8.(T)O(O)");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 1 depth 3 move 9G.O(OF) ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 2 depth 3 move 9C.(N)O ") != null);
+    // A phony that stood (NQ, TQO) is solved as given, as Go's
+    // -also-solve-var did; a move the player can't make is refused.
+    try t.clear();
+    try t.send("go endgame depth 3 also 9C.(N)Q");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 2 depth 3 move 9C.(N)Q ") != null);
+    try t.clear();
+    try t.send("go endgame depth 3 also 9C.(N)Z");
+    try testing.expectEqualStrings("info string error bad-move 9C.(N)Z\n", t.out.written());
+}
+
+test "go peg also: a phony that stood is solved" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("position cgp 15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/AACEISU 356/378 0 lex NWL20;");
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
+    // QX isn't a word: the move generator doesn't make it.
+    try t.send("go peg depth 1 noid also 2D.(Q)X");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info peg move 2D.(Q)X ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "bestmove ") != null);
+    // `also` is the one way to keep a play; `avoid` is gone.
+    try t.clear();
+    try t.send("go peg depth 1 noid avoid 2D.(Q)X");
+    try testing.expectEqualStrings("info string error bad-go avoid\n", t.out.written());
 }
 
 test "go peg with a known opponent rack" {

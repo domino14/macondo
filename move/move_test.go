@@ -68,6 +68,26 @@ func TestEqualsWithTransposition(t *testing.T) {
 
 }
 
+func TestEqualsOneTilePlay(t *testing.T) {
+	is := is.New(t)
+	alph := testhelpers.EnglishAlphabet()
+	// An O on G9 below an S and before OF: SO down, OOF across.
+	down := NewScoringMoveSimple(10, "G8", ".O", "Q", alph)
+	across := NewScoringMoveSimple(10, "9G", "O..", "Q", alph)
+	is.True(down.Equals(across, false, false))
+	is.True(across.Equals(down, false, true))
+	// Another tile, or another square, is another play.
+	is.True(!down.Equals(NewScoringMoveSimple(10, "9G", "Q..", "O", alph), false, true))
+	is.True(!down.Equals(NewScoringMoveSimple(10, "9F", "O...", "Q", alph), false, true))
+	// The leave still counts unless ignored.
+	other := NewScoringMoveSimple(10, "9G", "O..", "Z", alph)
+	is.True(!down.Equals(other, false, false))
+	is.True(down.Equals(other, false, true))
+	// Two tiles are never matched this way.
+	is.True(!NewScoringMoveSimple(12, "G8", ".OO", "", alph).Equals(
+		NewScoringMoveSimple(12, "9G", "OO.", "", alph), false, true))
+}
+
 func TestEqualsWithLeaveIgnore(t *testing.T) {
 	is := is.New(t)
 	m1 := NewScoringMoveSimple(66, "H8", "WHAT", "ABC", testhelpers.EnglishAlphabet())

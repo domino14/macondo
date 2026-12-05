@@ -215,7 +215,7 @@ own parameters, by mode:
 | peg | `maxtilesleft <n>` | 1 | Only plays leaving at most n tiles in the bag (-1: all) |
 | peg | `nested <n>` | 1 | Levels of our later turns with tiles in the bag that are solved (-1: all) |
 | peg | `notiebreak`, `cutoff`, `skiploss`, `noid` | | No spread tiebreak; stop a play that can't be best; stop at its first loss; no iterative deepening |
-| peg | `avoid <m> ...` | | Plays the cutoffs never stop (Macondo's avoid-prune) |
+| peg | `also <m> ...` | | Plays solved and reported whatever `top` and `maxtilesleft` say, never stopped by the cutoffs, and solved by the tiebreak if tied for first and emptying the bag (Macondo's avoid-prune) |
 | peg | `outcomes` | | Each play's orderings with its line |
 | peg | `eventuality <tiles>` | | Solve one ordering and explain it |
 
@@ -362,7 +362,16 @@ tiles known than were kept (`known-not-kept`) can't be.
   asked for (`alldepths`: every depth).
 - **`top` and `also`**: each further best move from a solve of its own
   that leaves out the moves found (Macondo's `-multiple-vars`), each move
-  given from a solve of it alone (`-also-solve-var`).
+  given from a solve of it alone (`-also-solve-var`). A move of `also` is
+  solved as deep as the best line was, with a `movetime` of its own once
+  the solves before it are over, however they ended but for `stop` (a
+  `stop` ends the search). A solve stopped before its first depth gives no
+  line.
+- **Moves given** (`only`, `also`): a one-tile play matches the move
+  generator's however it is written (the line has the generator's), and a
+  tile play the player can place but the generator doesn't make (a phony
+  that stood) is solved as given; one the player can't place is a
+  `bad-move`.
 - **`winout`** is for bots that play to win: a move that goes out and wins
   is a sure win, which a search can only better by spread.
 - Two scoreless turns end the game, as in Macondo's endgame mode.
@@ -373,6 +382,9 @@ tiles known than were kept (`known-not-kept`) can't be.
   <n>` (the endgames' positions, and the endgames solved), with the best
   play of the last depth finished (`depth <d> points <p> best <m>`) once
   there is one; and after each depth but the last, its line.
+- **`also`**: as for the endgame, a one-tile play matches however it is
+  written, and a tile play the generator doesn't make (a phony that
+  stood) is solved as given.
 
 Macondo's pessimistic model: each play valued over every ordering of the
 unseen tiles, the opponent knowing the bag and trying every reply; at our

@@ -219,8 +219,10 @@ pub const Play = struct {
     move: Move,
     stats: PlayStats,
     ignored: bool = false,
-    /// The classic stopping rule never drops it (AvoidPruningMoves).
-    unignorable: bool = false,
+    /// Given with `also`: the classic stopping rule never drops it, a
+    /// best-arm run never merges it with a similar play, and it is topped
+    /// up to the leader's samples when the run stops (AvoidPruningMoves).
+    also: bool = false,
 };
 
 /// `n` plays' statistics, `plies` plies each, in one allocation.
@@ -803,10 +805,10 @@ pub const Sim = struct {
         return res;
     }
 
-    /// Gives every play the caller asked to keep (`unignorable`) as many
-    /// samples as the most sampled play has, once the run has stopped, so
-    /// that its numbers are as good as the leaders' (Go's baiTopUp, after
-    /// MAGPIE's sim_unpruned_to_winner). The samples are the play's next
+    /// Gives every play given with `also` as many samples as the most
+    /// sampled play has, once the run has stopped, so that its numbers are
+    /// as good as the leaders' (Go's baiTopUp, after MAGPIE's
+    /// sim_unpruned_to_winner). The samples are the play's next
     /// ones, on the same luck as the others' at the same ordinals, drawn
     /// ordinal by ordinal across the kept plays (a top-up cut short by
     /// `stop` leaves each a whole prefix) and committed in that order,
@@ -826,7 +828,7 @@ pub const Sim = struct {
         var open: usize = 0;
         for (self.plays, 0..) |*p, i| {
             next[i] = runner.count(i);
-            if (p.unignorable and next[i] < target) open += 1 else next[i] = target;
+            if (p.also and next[i] < target) open += 1 else next[i] = target;
         }
         while (open > 0) {
             for (0..n) |i| {
@@ -908,7 +910,7 @@ pub const Sim = struct {
         var best = best_in;
         var best_mean = runner.mean(best_in);
         for (self.plays, 0..) |*p, i| {
-            if (!p.unignorable or counts[i] == 0) continue;
+            if (!p.also or counts[i] == 0) continue;
             const c: f64 = @floatFromInt(runner.count(i));
             const mean = (runner.mean(i) * c + sums[i]) / (c + @as(f64, @floatFromInt(counts[i])));
             if (mean > best_mean) {
@@ -999,7 +1001,7 @@ pub const Sim = struct {
 
     fn baiSimilar(self: *Sim, a: usize, b: usize) bool {
         // A play the caller asked to keep has to be beaten on its own.
-        if (self.plays[a].unignorable or self.plays[b].unignorable) return false;
+        if (self.plays[a].also or self.plays[b].also) return false;
         return similarPlays(&self.plays[a].move, &self.plays[b].move);
     }
 

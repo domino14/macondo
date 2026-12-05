@@ -59,9 +59,10 @@ Options:
     iterative deepening by default, so a good enough solution should be found
     rapidly, and this solution will be improved upon.
 
-    Note: When using -also-solve-var (see below), if the main solve times out,
-    the specified variant will be solved with a fresh 60-second timeout. This
-    means the total solve time could be up to maxtime + 60 seconds.
+    Note: each move given with -also (see below) is solved after the main
+    solve, as deep as the main solve got, with a -maxtime of its own. The
+    whole solve can so take up to maxtime times one more than the number
+    of -also moves.
 
     -quick true
 
@@ -141,11 +142,12 @@ Options:
     sequences as well. The number argument is the number of variations to show.
     Note that searching for more variations is slower.
 
-    -also-solve-var "F5 FOO"
+    -also "F5 FOO"
 
-    This mode will always solve the variant you specify, in addition to also finding
-    the top play. This mode will tell you how far the optimal sequence beginning
-    with the specified move is from the optimal sequence.
+    This mode will always solve the move you specify (repeatable), in
+    addition to finding the top play. It will tell you how far the optimal
+    sequence beginning with the specified move is from the optimal sequence.
+    A phony that stood is solved as played.
 
     The variant is solved by a search of its own, to the same depth.
 

@@ -120,7 +120,7 @@ pub fn shouldStop(sim: *Sim, iteration_count: u64, opts: Options) bool {
 
     var new_ignored: usize = 0;
     for (seen[1..]) |s| {
-        if (s.ignore or s.play.unignorable) continue;
+        if (s.ignore or s.play.also) continue;
         const st = statOf(s.play, by_equity);
         if (st.n < min_iterations_for_pruning) continue;
         const ucb = st.mean() + c * st.stdErr();
@@ -140,7 +140,7 @@ pub fn shouldStop(sim: *Sim, iteration_count: u64, opts: Options) bool {
     var beats_all = true;
     for (seen[1..]) |s| {
         if (s.ignore) continue;
-        if (!s.play.unignorable) {
+        if (!s.play.also) {
             remaining_ignorable += 1;
             continue;
         }

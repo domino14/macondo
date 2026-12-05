@@ -75,6 +75,9 @@ type AnalysisConfig struct {
 
 	// Pre-endgame (1 tile in bag) - uses PEG solver
 	PEGEarlyCutoff bool
+	// PEGPlies is the depth of each endgame the pre-endgame solves (0:
+	// analyzerPEGEndgamePlies).
+	PEGPlies int
 
 	Threads int
 
@@ -875,9 +878,10 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 			break
 		}
 	}
+	// The played move is simmed (`also`) whatever it ranks: missing, it
+	// would be graded as a 0% play.
 	if !playedFound {
-		log.Warn().Msg("played move not found in sim results")
-		analysis.PlayedWinProb = 0
+		return errors.New("played move not found in sim results")
 	}
 
 	analysis.WinProbLoss = analysis.OptimalWinProb - analysis.PlayedWinProb
@@ -1007,9 +1011,13 @@ func (a *Analyzer) analyzeWithPEG(ctx context.Context, g *game.Game, analysis *T
 		return err
 	}
 	played := siuengine.MoveToSIU(analysis.PlayedMove, g.Board(), g.Alphabet())
-	// The played move is never cut off (`avoid`), and the search ends after
-	// 5 minutes with what it has.
-	args := fmt.Sprintf("peg depth %d movetime %d avoid %s", analyzerPEGEndgamePlies, (5 * time.Minute).Milliseconds(), played)
+	// The played move is solved and never cut off (`also`), a phony that
+	// stood included, and the search ends after 5 minutes with what it has.
+	plies := a.analysisCfg.PEGPlies
+	if plies <= 0 {
+		plies = analyzerPEGEndgamePlies
+	}
+	args := fmt.Sprintf("peg depth %d movetime %d also %s", plies, (5 * time.Minute).Milliseconds(), played)
 	if a.analysisCfg.PEGEarlyCutoff {
 		args += " cutoff"
 	}
@@ -1147,7 +1155,8 @@ func (a *Analyzer) analyzeWithEndgame(ctx context.Context, g *game.Game, analysi
 	analysis.CurrentSpread = g.SpreadFor(g.PlayerOnTurn())
 
 	// The opponent holds what is unseen; the played move is solved too
-	// (`also`), and the search ends after 3 minutes with what it has.
+	// (`also`). The best line stops after 3 minutes with what it has, and
+	// the played move is then solved as deep, with 3 minutes of its own.
 	cgp, err := siuengine.SetRackField(g.ToCGP(false), "")
 	if err != nil {
 		return err

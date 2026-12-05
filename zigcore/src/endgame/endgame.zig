@@ -2745,29 +2745,46 @@ pub const Solver = struct {
     }
 
     /// The root moves to search: `root`, less root_skip's and, if root_only
-    /// has any, only those (owned by the caller).
+    /// has any, only those (owned by the caller). A tile play of root_only
+    /// that isn't in `root` (a phony that stood) is searched as given: the
+    /// search plays tiles without looking words up.
     fn filterRoot(self: *Solver, root: []const SmallMove) Error![]SmallMove {
         if (self.root_skip.len == 0 and self.root_only.len == 0) return self.gpa.dupe(SmallMove, root);
         var kept: std.ArrayList(SmallMove) = .empty;
         errdefer kept.deinit(self.gpa);
+        const only_found = try self.gpa.alloc(bool, self.root_only.len);
+        defer self.gpa.free(only_found);
+        @memset(only_found, false);
+        const same = struct {
+            fn in(list: []const Move, x: *const Move) bool {
+                for (list) |*y| {
+                    if (x.same(y)) return true;
+                }
+                return false;
+            }
+        }.in;
         for (root) |m| {
             var line: Line = .{};
             line.moves[0] = m;
             line.len = 1;
             var as_move: [1]Move = undefined;
             _ = try self.lineMoves(&line, &as_move);
-            const same = struct {
-                fn in(list: []const Move, x: *const Move) bool {
-                    for (list) |*y| {
-                        if (x.kind == y.kind and (x.kind == .pass or (x.row == y.row and x.col == y.col and x.vertical == y.vertical and
-                            std.mem.eql(MachineLetter, x.tileSlice(), y.tileSlice())))) return true;
-                    }
-                    return false;
-                }
-            }.in;
             if (same(self.root_skip, &as_move[0])) continue;
-            if (self.root_only.len > 0 and !same(self.root_only, &as_move[0])) continue;
+            if (self.root_only.len > 0) {
+                var hit = false;
+                for (self.root_only, 0..) |*y, i| {
+                    if (!as_move[0].same(y)) continue;
+                    hit = true;
+                    only_found[i] = true;
+                }
+                if (!hit) continue;
+            }
             try kept.append(self.gpa, m);
+        }
+        for (self.root_only, 0..) |*y, i| {
+            if (only_found[i] or y.kind != .play) continue;
+            if (same(self.root_skip, y)) continue;
+            try kept.append(self.gpa, .fromMove(y));
         }
         return kept.toOwnedSlice(self.gpa);
     }
