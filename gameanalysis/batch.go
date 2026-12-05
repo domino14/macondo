@@ -104,3 +104,7 @@ func (b *BatchAnalysisResult) CalculateAverages() {
 		}
 	}
 }
+
+// EstimateELO is the rating a mistake index suggests (as a game's
+// analysis estimates it), for an average over games.
+func EstimateELO(mistakeIndex float64) float64 { return estimateELO(mistakeIndex) }
