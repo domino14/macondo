@@ -217,6 +217,7 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 	s.StopSim()
 	s.StopEndgame()
 	s.StopInfer()
+	s.StopPeg()
 	s.usedEngine()
 	e, err := s.engine.get()
 	if err != nil {

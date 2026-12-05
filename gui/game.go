@@ -153,6 +153,12 @@ type GameService struct {
 	// tests, takes its updates instead of the app.
 	infer   *inferRead
 	onInfer func(InferUpdate)
+	// peg is the pre-endgame running or the last one (peg.go), pegExplain
+	// stops an eventuality being explained; onPeg, in tests, takes its
+	// updates instead of the app.
+	peg        *pegSearch
+	pegExplain func()
+	onPeg      func(PegUpdate)
 	// engineUses counts the engine's searches: a sim's results last until
 	// its next.
 	engineUses int
@@ -172,6 +178,7 @@ func (s *GameService) Load(source string) (*GameView, error) {
 	}
 	s.StopSim()
 	s.StopEndgame()
+	s.StopPeg()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.game, s.source = sess, source
@@ -204,6 +211,7 @@ func (s *GameService) New(o NewGameOptions) (*GameView, error) {
 	}
 	s.StopSim()
 	s.StopEndgame()
+	s.StopPeg()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.game, s.source = sess, ""
@@ -456,6 +464,9 @@ func (s *GameService) Moves(turns, n int) ([]GenMove, error) {
 	}
 	if s.solving() {
 		return nil, errors.New("the engine is solving the endgame: stop it first")
+	}
+	if s.pegging() {
+		return nil, errors.New("the engine is solving the pre-endgame: stop it first")
 	}
 	s.usedEngine()
 	e, err := s.engine.get()

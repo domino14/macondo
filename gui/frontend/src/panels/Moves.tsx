@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ActionIcon, Button, Checkbox, CloseButton, Group, Loader, ScrollArea, Stack, Table, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Button, Checkbox, CloseButton, Group, Loader, Menu, ScrollArea, SegmentedControl, Stack, Table, Text, Tooltip } from "@mantine/core";
 import {
   IconAlertTriangle,
   IconChartBar,
@@ -10,12 +10,19 @@ import {
   IconPlayerPlayFilled,
   IconPlayerStopFilled,
   IconSettings,
+  IconTopologyRing2,
 } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
-import type { GenMove, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
+import type { GenMove, PegUpdate, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { posKey, useApp } from "../store";
 import { EndgameSettingsModal, EndgameView } from "./Endgame";
+import { PegSettingsModal, PegView, pegRank, usePegShown } from "./Peg";
 import { SimSettingsModal } from "./SimSettingsModal";
+
+// The pre-endgame is offered with at most this many tiles in the bag (past
+// that it is very slow), and before a sim with at most pegFirst.
+const pegMaxBag = 6;
+const pegFirst = 2;
 
 // The position's moves: the engine's, best first by static equity, or a
 // sim's plays, best first by win %, as it goes (an update a second).
@@ -30,15 +37,56 @@ export function Moves() {
   const eg = useApp((s) => s.endgame);
   const busy = useApp((s) => s.busy);
   const selected = useApp((s) => s.selected);
-  const { genMoves, startSim, stopSim, openDetails, startEndgame, stopEndgame, openInfer, startInfer } = useApp.getState();
+  const { genMoves, startSim, stopSim, openDetails, startEndgame, stopEndgame, openInfer, startInfer, startPeg, stopPeg, showSearch } = useApp.getState();
   const infer = useApp((s) => s.infer);
-  const [settings, setSettings] = useState(false);
+  const peg = useApp((s) => s.peg);
+  const searchShown = useApp((s) => s.searchShown);
+  const [settings, setSettings] = useState<"sim" | "endgame" | "peg" | null>(null);
   const pos = game.positions[turn];
-  // With the bag empty, the endgame's searched instead of simmed.
+  // With the bag empty, the endgame's searched instead of simmed; with a
+  // few tiles in it, the pre-endgame can be solved too (first, with one or
+  // two).
   const endgame = pos.playing && pos.inBag === 0;
-  const shown = !endgame && sim && sim.line === game.line && sim.turn === turn ? sim : null;
+  const pegOK = pos.playing && pos.inBag > 0 && pos.inBag <= pegMaxBag;
+  const pegPromoted = pegOK && pos.inBag <= pegFirst;
+  const simHere = !endgame && sim && sim.line === game.line && sim.turn === turn ? sim : null;
+  const pegHere = usePegShown();
+  const pegShownNow = pegOK && pegHere && (!simHere || searchShown === "peg") ? pegHere : null;
+  const shown = pegShownNow ? null : simHere;
   const egShown = endgame && eg && eg.line === game.line && eg.turn === turn ? eg : null;
-  const running = !!sim?.running || !!eg?.running || !!infer?.running;
+  const running = !!sim?.running || !!eg?.running || !!infer?.running || !!peg?.running;
+  const simButton = (primary: boolean) => (
+    <Tooltip label={canSearch ? "Sim the best plays" : "Set the rack of the player on turn to sim"}>
+      <Button
+        size="compact-xs"
+        variant={primary ? "filled" : "default"}
+        leftSection={<IconPlayerPlayFilled size={12} />}
+        onClick={() => startSim()}
+        disabled={!canSearch}
+      >
+        Simulate
+      </Button>
+    </Tooltip>
+  );
+  const pegButton = (primary: boolean) => (
+    <Tooltip
+      label={
+        canSearch
+          ? `${pos.inBag} tile${pos.inBag === 1 ? "" : "s"} in the bag: solve every order ${pos.inBag === 1 ? "it" : "they"} could come out in`
+          : "Set the rack of the player on turn to solve"
+      }
+    >
+      <Button
+        size="compact-xs"
+        variant={primary ? "filled" : "default"}
+        leftSection={<IconTopologyRing2 size={12} />}
+        onClick={startPeg}
+        disabled={!canSearch}
+      >
+        Pre-endgame
+      </Button>
+    </Tooltip>
+  );
   const canSearch = !!pos.rack && pos.playing;
 
   return (
@@ -53,7 +101,7 @@ export function Moves() {
               size="compact-xs"
               color="red"
               leftSection={<IconPlayerStopFilled size={12} />}
-              onClick={eg?.running ? stopEndgame : infer?.running ? useApp.getState().stopInfer : stopSim}
+              onClick={eg?.running ? stopEndgame : peg?.running ? stopPeg : infer?.running ? useApp.getState().stopInfer : stopSim}
             >
               Stop
             </Button>
@@ -63,12 +111,18 @@ export function Moves() {
                 Solve endgame
               </Button>
             </Tooltip>
+          ) : pegPromoted ? (
+            <>
+              {pegButton(true)}
+              {simButton(false)}
+            </>
+          ) : pegOK ? (
+            <>
+              {simButton(true)}
+              {pegButton(false)}
+            </>
           ) : (
-            <Tooltip label={canSearch ? "Sim the best plays" : "Set the rack of the player on turn to sim"}>
-              <Button size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={() => startSim()} disabled={!canSearch}>
-                Simulate
-              </Button>
-            </Tooltip>
+            simButton(true)
           )}
           {shown && (
             <Tooltip label="Each play by ply, the replies, the heat map">
@@ -101,21 +155,52 @@ export function Moves() {
               </Button>
             </Tooltip>
           )}
-          <Tooltip label={endgame ? "Endgame settings" : "Simulation settings"}>
-            <ActionIcon size="sm" variant="default" onClick={() => setSettings(true)} aria-label={endgame ? "Endgame settings" : "Simulation settings"}>
-              <IconSettings size={14} />
-            </ActionIcon>
-          </Tooltip>
+          {pegOK ? (
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target>
+                <ActionIcon size="sm" variant="default" aria-label="Settings">
+                  <IconSettings size={14} />
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                {pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
+                <Menu.Item onClick={() => setSettings("sim")}>Simulation settings</Menu.Item>
+                {!pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
+              </Menu.Dropdown>
+            </Menu>
+          ) : (
+            <Tooltip label={endgame ? "Endgame settings" : "Simulation settings"}>
+              <ActionIcon
+                size="sm"
+                variant="default"
+                onClick={() => setSettings(endgame ? "endgame" : "sim")}
+                aria-label={endgame ? "Endgame settings" : "Simulation settings"}
+              >
+                <IconSettings size={14} />
+              </ActionIcon>
+            </Tooltip>
+          )}
         </Group>
       </Group>
-      {endgame ? (
-        <EndgameSettingsModal opened={settings} onClose={() => setSettings(false)} />
-      ) : (
-        <SimSettingsModal opened={settings} onClose={() => setSettings(false)} />
+      <EndgameSettingsModal opened={settings === "endgame"} onClose={() => setSettings(null)} />
+      <SimSettingsModal opened={settings === "sim"} onClose={() => setSettings(null)} />
+      <PegSettingsModal opened={settings === "peg"} onClose={() => setSettings(null)} />
+      {pegOK && simHere && pegHere && (
+        <SegmentedControl
+          size="xs"
+          value={pegShownNow ? "peg" : "sim"}
+          onChange={(v) => showSearch(v as "sim" | "peg")}
+          data={[
+            { value: "peg", label: "Pre-endgame" },
+            { value: "sim", label: "Sim" },
+          ]}
+        />
       )}
-      {!endgame && <Pinned />}
+      {!endgame && <Pinned peg={pegShownNow} />}
       {egShown ? (
         <EndgameView eg={egShown} />
+      ) : pegShownNow ? (
+        <PegView peg={pegShownNow} />
       ) : shown ? (
         <SimTable sim={shown} />
       ) : movesTurn === turn ? (
@@ -370,7 +455,7 @@ function normalize(m: string): string {
 // and its rollouts (as many as the leader's, once topped up). A sim of the
 // position before they were pinned doesn't have them. Clicking one shows
 // it on the board.
-function Pinned() {
+function Pinned({ peg }: { peg: PegUpdate | null }) {
   const pins = useApp((s) => s.pinned[posKey(s)]);
   const sim = useApp((s) => s.sim);
   const game = useApp((s) => s.game)!;
@@ -378,7 +463,7 @@ function Pinned() {
   const selected = useApp((s) => s.selected);
   const { unpin, setMatch, select } = useApp.getState();
   if (!pins?.length) return null;
-  const shown = sim && sim.line === game.line && sim.turn === turn ? sim : null;
+  const shown = !peg && sim && sim.line === game.line && sim.turn === turn ? sim : null;
   const most = shown ? Math.max(0, ...shown.plays.map((p) => p.iters)) : 0;
   const missing = shown && pins.some((p) => !shown.plays.some((x) => x.move.siu === p.move.siu));
   return (
@@ -413,11 +498,18 @@ function Pinned() {
                   {p.move.score}
                 </Text>
               </Text>
-              <Tooltip label="Sim it as much as the leading play, on the same luck, to compare them fairly">
-                <Checkbox size="xs" label="Match the leader" checked={p.match} onChange={(e) => setMatch(p.move.siu, e.currentTarget.checked)} />
-              </Tooltip>
+              {!peg && (
+                <Tooltip label="Sim it as much as the leading play, on the same luck, to compare them fairly">
+                  <Checkbox size="xs" label="Match the leader" checked={p.match} onChange={(e) => setMatch(p.move.siu, e.currentTarget.checked)} />
+                </Tooltip>
+              )}
               <CloseButton size="sm" aria-label="Unpin" onClick={() => unpin(p.move.siu)} />
             </Group>
+            {peg && pegRank(peg, p.move.siu) && (
+              <Text size="xs" c="dimmed" pl={20}>
+                {pegRank(peg, p.move.siu)}
+              </Text>
+            )}
             {r && shown && (
               <Text size="xs" c="dimmed" pl={20}>
                 #{rank + 1} of {shown.plays.length} · {r.win.toFixed(1)}% ±{(z99 * r.winSE).toFixed(1)} · equity {r.equity.toFixed(1)} ·{" "}

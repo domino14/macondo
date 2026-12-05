@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { Endgame, Infer, Sim } from "../bindings/events";
+import { Endgame, Infer, Peg, Sim } from "../bindings/events";
 import { Events } from "@wailsio/runtime";
 import {
   ActionIcon,
@@ -38,6 +38,7 @@ import { Scorecard } from "./panels/Scorecard";
 import { NewGame } from "./panels/NewGame";
 import { SimDetails } from "./panels/SimDetails";
 import { Inference } from "./panels/Inference";
+import { Eventuality } from "./panels/Peg";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
 import { Unseen } from "./panels/Unseen";
@@ -69,6 +70,7 @@ export default function App() {
   // finishes.
   useEffect(() => Events.On(Endgame, (e) => useApp.getState().onEndgame(e.data)), []);
   useEffect(() => Events.On(Infer, (e) => useApp.getState().onInfer(e.data)), []);
+  useEffect(() => Events.On(Peg, (e) => useApp.getState().onPeg(e.data)), []);
 
   // While the arrow is out, letters go to the board (before the hotkeys,
   // so that typing V doesn't change the view).
@@ -270,6 +272,7 @@ export default function App() {
       <NewGame opened={starting} onClose={() => setStarting(false)} />
       <SimDetails />
       <Inference />
+      <Eventuality />
     </AppShell>
   );
 }
@@ -368,9 +371,9 @@ function BoardPane() {
               Submit
             </Button>
             {pos.rack && (
-              <Tooltip label="Sim it with the best plays, as much as the leader">
+              <Tooltip label="Keep it among the plays the sim and the pre-endgame always look at">
                 <Button size="xs" variant="default" leftSection={<IconPin size={14} />} onClick={() => pin(picked)}>
-                  Pin for sim
+                  Pin
                 </Button>
               </Tooltip>
             )}
@@ -406,9 +409,9 @@ function BoardPane() {
               Submit
             </Button>
             {pos.rack && (
-              <Tooltip label="Sim it with the best plays, as much as the leader">
+              <Tooltip label="Keep it among the plays the sim and the pre-endgame always look at">
                 <Button size="xs" variant="default" leftSection={<IconPin size={14} />} onClick={pinPlay} disabled={!placing?.play}>
-                  Pin for sim
+                  Pin
                 </Button>
               </Tooltip>
             )}

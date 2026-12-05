@@ -120,6 +120,7 @@ func (s *GameService) Endgame(turns int, st EndgameSettings) (*EndgameUpdate, er
 	s.StopSim()
 	s.StopEndgame()
 	s.StopInfer()
+	s.StopPeg()
 	s.usedEngine()
 	e, err := s.engine.get()
 	if err != nil {
@@ -265,7 +266,14 @@ func (eg *endgame) result() {
 // line is an engine's line as the app shows it: each move read on the
 // board as it stands then.
 func (eg *endgame) line(el siuengine.EndgameLine) (EndgameLine, bool) {
-	c := eg.g.Copy()
+	return endgameLine(eg.g, el, 0)
+}
+
+// endgameLine is an engine's endgame line from g's position, each move read
+// on the board as it stands then; first is whose the first move is (0 or
+// 1), the players alternating.
+func endgameLine(g *game.Game, el siuengine.EndgameLine, first int) (EndgameLine, bool) {
+	c := g.Copy()
 	ld := c.Rules().LetterDistribution()
 	out := EndgameLine{Spread: el.Spread, Exact: el.Exact, Depth: el.Depth}
 	for i, text := range el.Line {
@@ -273,7 +281,7 @@ func (eg *endgame) line(el siuengine.EndgameLine) (EndgameLine, bool) {
 		if err != nil {
 			return out, len(out.Steps) > 0
 		}
-		out.Steps = append(out.Steps, EndgameStep{Move: genMove(m, c.Board(), ld), Player: i % 2, Searched: i < el.Searched})
+		out.Steps = append(out.Steps, EndgameStep{Move: genMove(m, c.Board(), ld), Player: (first + i) % 2, Searched: i < el.Searched})
 		if err := c.PlayMove(m, false, 0); err != nil {
 			break
 		}

@@ -210,6 +210,39 @@ export function Pass(turn: number, rack: string): $CancellablePromise<$models.Ga
 }
 
 /**
+ * Peg starts a pre-endgame search of the position after turns of the line
+ * shown: 1 to 6 tiles in the bag, the rack on turn known. pins are the
+ * user's plays (the engine's notation): always solved and shown, never cut
+ * off. A search running stops first.
+ */
+export function Peg(turns: number, st: $models.PegSettings, pins: string[]): $CancellablePromise<$models.PegUpdate | null> {
+    return $Call.ByID(319989813, turns, st, pins).then(($result: any) => {
+        return $$createType16($result);
+    });
+}
+
+/**
+ * PegEventuality explains how a play of the last pre-endgame does when the
+ * bag's tiles come out in the order draw: the engine solves that one
+ * ordering, with the search's settings. It waits for the answer; StopPeg
+ * stops it.
+ */
+export function PegEventuality(siu: string, draw: string): $CancellablePromise<$models.PegExplanation | null> {
+    return $Call.ByID(1634991077, siu, draw).then(($result: any) => {
+        return $$createType18($result);
+    });
+}
+
+/**
+ * PegState is the last pre-endgame search's state, nil if there was none.
+ */
+export function PegState(): $CancellablePromise<$models.PegUpdate | null> {
+    return $Call.ByID(2860674566).then(($result: any) => {
+        return $$createType16($result);
+    });
+}
+
+/**
  * Play plays a word at a turn: coords as in a GCG ("8D" across, "D8"
  * down), word its letters (lower case for a blank, "." or the letter for a
  * tile on the board). rack is the player's rack, "" for the record's or,
@@ -252,7 +285,7 @@ export function SetRack(turn: number, player: number, rack: string): $Cancellabl
  */
 export function Settings(): $CancellablePromise<$models.Settings | null> {
     return $Call.ByID(2161810874).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType20($result);
     });
 }
 
@@ -262,7 +295,7 @@ export function Settings(): $CancellablePromise<$models.Settings | null> {
  */
 export function Sim(turns: number, st: $models.SimSettings, extra: $models.SimExtra[]): $CancellablePromise<$models.SimUpdate | null> {
     return $Call.ByID(3038606278, turns, st, extra).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType22($result);
     });
 }
 
@@ -273,7 +306,7 @@ export function Sim(turns: number, st: $models.SimSettings, extra: $models.SimEx
  */
 export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$models.SimHeat | null> {
     return $Call.ByID(2533413654, siu, ply).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType24($result);
     });
 }
 
@@ -285,7 +318,7 @@ export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$model
  */
 export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlayStats | null> {
     return $Call.ByID(938338811, siu).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType26($result);
     });
 }
 
@@ -294,7 +327,7 @@ export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlaySt
  */
 export function SimState(): $CancellablePromise<$models.SimUpdate | null> {
     return $Call.ByID(3391929019).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType22($result);
     });
 }
 
@@ -312,6 +345,15 @@ export function StopEndgame(): $CancellablePromise<void> {
  */
 export function StopInfer(): $CancellablePromise<void> {
     return $Call.ByID(3815574833);
+}
+
+/**
+ * StopPeg stops the pre-endgame running (or an eventuality being
+ * explained), if any, and waits for it to end: it answers with what it
+ * solved.
+ */
+export function StopPeg(): $CancellablePromise<void> {
+    return $Call.ByID(3089991101);
 }
 
 /**
@@ -346,11 +388,15 @@ const $$createType11 = $Create.Array($Create.Any);
 const $$createType12 = $models.GenMove.createFrom;
 const $$createType13 = $Create.Nullable($$createType12);
 const $$createType14 = $Create.Array($$createType12);
-const $$createType15 = $models.Settings.createFrom;
+const $$createType15 = $models.PegUpdate.createFrom;
 const $$createType16 = $Create.Nullable($$createType15);
-const $$createType17 = $models.SimUpdate.createFrom;
+const $$createType17 = $models.PegExplanation.createFrom;
 const $$createType18 = $Create.Nullable($$createType17);
-const $$createType19 = $models.SimHeat.createFrom;
+const $$createType19 = $models.Settings.createFrom;
 const $$createType20 = $Create.Nullable($$createType19);
-const $$createType21 = simstats$0.PlayStats.createFrom;
+const $$createType21 = $models.SimUpdate.createFrom;
 const $$createType22 = $Create.Nullable($$createType21);
+const $$createType23 = $models.SimHeat.createFrom;
+const $$createType24 = $Create.Nullable($$createType23);
+const $$createType25 = simstats$0.PlayStats.createFrom;
+const $$createType26 = $Create.Nullable($$createType25);

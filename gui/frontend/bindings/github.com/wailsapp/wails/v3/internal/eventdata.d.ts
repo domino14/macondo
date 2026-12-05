@@ -14,6 +14,7 @@ declare module "@wailsio/runtime" {
         interface CustomEvents {
             "endgame": main$0.EndgameUpdate;
             "infer": main$0.InferUpdate;
+            "peg": main$0.PegUpdate;
             "sim": main$0.SimUpdate;
         }
     }

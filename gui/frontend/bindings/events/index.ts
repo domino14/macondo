@@ -19,6 +19,11 @@ export const Endgame = "endgame";
 export const Infer = "infer";
 
 /**
+ * Name of the custom event "peg".
+ */
+export const Peg = "peg";
+
+/**
  * Name of the custom event "sim".
  */
 export const Sim = "sim";
