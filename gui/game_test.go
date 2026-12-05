@@ -10,6 +10,7 @@ import (
 
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
+	"github.com/domino14/macondo/siuengine"
 )
 
 // A GCG loads with every position, and the engine lists the moves of one.
@@ -770,4 +771,34 @@ func TestReadThenRackSet(t *testing.T) {
 	u := <-sims
 	is.Equal(u.Error, "")
 	is.True(u.Read != nil && len(u.Plays) > 0)
+}
+
+// A sim's report with the engine's counts of rollouts, endgames and time
+// (open-protocols' siu.md, all optional): carried to the app's update.
+func TestSimReportCounts(t *testing.T) {
+	is := is.New(t)
+	sm := &sim{moves: map[string]GenMove{"8D.WINDY": {Siu: "8D.WINDY"}}, plies: map[string][]siuengine.SimPly{}, matched: map[string]bool{}}
+	_, ok := sm.read("info sim status threshold iters 3000 rollouts 6000 time 2000 threads 8")
+	is.True(!ok)
+	u, ok := sm.read("info sim move 8D.WINDY score 32 leave NV wp 61.25 wpse 0.40 eq 31.5 eqse 0.2 iters 3000 " +
+		"endgames 412 endgamewp 63.2 rollouttime 5120 ply1score 30.1 ply1sd 12.3 ply1bingo 8.5 ply1iters 2990")
+	is.True(ok)
+	is.Equal(u.Status, "threshold")
+	is.Equal(u.Rollouts, 6000)
+	is.Equal(u.Threads, 8)
+	is.Equal(u.Ms, 2000)
+	p := u.Plays[0]
+	is.Equal(p.Endgames, 412)
+	is.Equal(p.EndgameWin, 63.2)
+	is.Equal(p.RolloutMs, 5120.0)
+	is.Equal(p.Plies[0].Iters, 2990)
+
+	// An engine that doesn't say.
+	sm = &sim{moves: map[string]GenMove{"8D.WINDY": {Siu: "8D.WINDY"}}, plies: map[string][]siuengine.SimPly{}, matched: map[string]bool{}}
+	sm.read("info sim status threshold iters 3000")
+	u, ok = sm.read("info sim move 8D.WINDY score 32 leave NV wp 61.25 wpse 0.40 eq 31.5 eqse 0.2 iters 3000 ply1score 30.1 ply1sd 12.3 ply1bingo 8.5")
+	is.True(ok)
+	is.Equal(u.Rollouts, 0)
+	is.Equal(u.Plays[0].Endgames, -1)
+	is.Equal(u.Plays[0].Plies[0].Iters, -1)
 }

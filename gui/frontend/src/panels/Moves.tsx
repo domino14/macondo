@@ -393,10 +393,19 @@ function SimTable({ sim }: { sim: SimUpdate }) {
 // rollouts, speed, what stops it), done (green, a check: why it stopped),
 // stopped (gray), or failed (red).
 function SimStatus({ sim }: { sim: SimUpdate }) {
-  const rollouts = sim.plays.reduce((n, p) => n + p.iters, 0);
+  // The engine's count of rollouts once done, if it gives one (a sample
+  // may be several rollouts), else the plays' own.
+  const rollouts = sim.rollouts > 0 ? sim.rollouts : sim.plays.reduce((n, p) => n + p.iters, 0);
   const secs = sim.ms / 1000;
   const speed = sim.ms > 0 && sim.nodes > 0 ? `${Math.round((sim.nodes * 1000) / sim.ms / 1000).toLocaleString()}k moves/s` : "";
-  const facts = [secs > 0 ? `${secs.toFixed(0)} s` : "", rollouts ? `${rollouts.toLocaleString()} rollouts` : "", speed].filter(Boolean).join(" · ");
+  const facts = [
+    secs > 0 ? `${secs.toFixed(0)} s` : "",
+    rollouts ? `${rollouts.toLocaleString()} rollouts` : "",
+    sim.threads > 0 ? `${sim.threads} thread${sim.threads === 1 ? "" : "s"}` : "",
+    speed,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   let color: string, icon: React.ReactNode, text: string;
   if (sim.error) {
     [color, icon, text] = ["red", <IconAlertTriangle size={14} />, `The sim failed: ${sim.error}`];

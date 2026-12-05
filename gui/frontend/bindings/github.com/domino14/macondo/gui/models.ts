@@ -3447,6 +3447,16 @@ export class SimPlay {
      */
     "matched": boolean;
 
+    /**
+     * Endgames are the rollouts that reached an empty bag and were scored
+     * by an endgame search, EndgameWin their win %; RolloutMs the time
+     * the play's rollouts took, added up over threads. -1 where the
+     * engine doesn't say.
+     */
+    "endgames": number;
+    "endgameWin": number;
+    "rolloutMs": number;
+
     /** Creates a new SimPlay instance. */
     constructor($$source: Partial<SimPlay> = {}) {
         if (!("move" in $$source)) {
@@ -3472,6 +3482,15 @@ export class SimPlay {
         }
         if (!("matched" in $$source)) {
             this["matched"] = false;
+        }
+        if (!("endgames" in $$source)) {
+            this["endgames"] = 0;
+        }
+        if (!("endgameWin" in $$source)) {
+            this["endgameWin"] = 0;
+        }
+        if (!("rolloutMs" in $$source)) {
+            this["rolloutMs"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -3504,6 +3523,13 @@ export class SimPly {
     "stdev": number;
     "bingo": number;
 
+    /**
+     * Iters are the rollouts that reached the ply (-1: the engine doesn't
+     * say): fewer than the play's when rollouts end early, at the game's
+     * end or at an endgame search.
+     */
+    "iters": number;
+
     /** Creates a new SimPly instance. */
     constructor($$source: Partial<SimPly> = {}) {
         if (!("score" in $$source)) {
@@ -3514,6 +3540,9 @@ export class SimPly {
         }
         if (!("bingo" in $$source)) {
             this["bingo"] = 0;
+        }
+        if (!("iters" in $$source)) {
+            this["iters"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -3719,6 +3748,13 @@ export class SimUpdate {
     "plays": SimPlay[];
 
     /**
+     * Rollouts are every play's rollouts, and Threads the threads the sim
+     * ran on, once it's done (0: the engine doesn't say).
+     */
+    "rollouts": number;
+    "threads": number;
+
+    /**
      * A sim that reads the opponent's leave first: Infer, and Reading
      * while it does; then what it read (Read), or why it didn't (NoRead),
      * its racks then dealt at random.
@@ -3763,6 +3799,12 @@ export class SimUpdate {
         if (!("plays" in $$source)) {
             this["plays"] = [];
         }
+        if (!("rollouts" in $$source)) {
+            this["rollouts"] = 0;
+        }
+        if (!("threads" in $$source)) {
+            this["threads"] = 0;
+        }
         if (!("infer" in $$source)) {
             this["infer"] = false;
         }
@@ -3784,13 +3826,13 @@ export class SimUpdate {
      */
     static createFrom($$source: any = {}): SimUpdate {
         const $$createField10_0 = $$createType100;
-        const $$createField13_0 = $$createType43;
+        const $$createField15_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plays" in $$parsedSource) {
             $$parsedSource["plays"] = $$createField10_0($$parsedSource["plays"]);
         }
         if ("read" in $$parsedSource) {
-            $$parsedSource["read"] = $$createField13_0($$parsedSource["read"]);
+            $$parsedSource["read"] = $$createField15_0($$parsedSource["read"]);
         }
         return new SimUpdate($$parsedSource as Partial<SimUpdate>);
     }

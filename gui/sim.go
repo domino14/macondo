@@ -103,6 +103,13 @@ type SimPlay struct {
 	// Matched: simmed as much as the leader, on the same luck (the
 	// engine's `also`).
 	Matched bool `json:"matched"`
+	// Endgames are the rollouts that reached an empty bag and were scored
+	// by an endgame search, EndgameWin their win %; RolloutMs the time
+	// the play's rollouts took, added up over threads. -1 where the
+	// engine doesn't say.
+	Endgames   int     `json:"endgames"`
+	EndgameWin float64 `json:"endgameWin"`
+	RolloutMs  float64 `json:"rolloutMs"`
 }
 
 // SimExtra is a play of the user's to sim besides the best (in the
@@ -121,6 +128,10 @@ type SimPly struct {
 	Score float64 `json:"score"`
 	Stdev float64 `json:"stdev"`
 	Bingo float64 `json:"bingo"`
+	// Iters are the rollouts that reached the ply (-1: the engine doesn't
+	// say): fewer than the play's when rollouts end early, at the game's
+	// end or at an endgame search.
+	Iters int `json:"iters"`
 }
 
 // SimUpdate is how a sim stands: of which position (a line of the game,
@@ -138,6 +149,10 @@ type SimUpdate struct {
 	Ms      int       `json:"ms"`
 	Nodes   int       `json:"nodes"`
 	Plays   []SimPlay `json:"plays"`
+	// Rollouts are every play's rollouts, and Threads the threads the sim
+	// ran on, once it's done (0: the engine doesn't say).
+	Rollouts int `json:"rollouts"`
+	Threads  int `json:"threads"`
 	// A sim that reads the opponent's leave first: Infer, and Reading
 	// while it does; then what it read (Read), or why it didn't (NoRead),
 	// its racks then dealt at random.
@@ -388,12 +403,19 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 		sm.flush()
 		sm.u.Reading = false
 		sm.u.Status = f[3]
+		if st, ok := siuengine.ParseSimStatus(l); ok {
+			sm.u.Rollouts, sm.u.Threads = max(st.Rollouts, 0), max(st.Threads, 0)
+			if st.Ms > 0 {
+				sm.u.Ms = st.Ms
+			}
+		}
 	case len(f) >= 4 && f[0] == "info" && f[1] == "sim" && f[2] == "move":
 		if p, ok := siuengine.ParseSimPlay(l); ok {
 			if gm, ok := sm.moves[p.Move]; ok {
-				sp := SimPlay{Move: gm, Win: p.WinPct, WinSE: p.WinPctSE, Equity: p.Equity, EquitySE: p.EquitySE, Iters: p.Iters, Matched: sm.matched[p.Move]}
+				sp := SimPlay{Move: gm, Win: p.WinPct, WinSE: p.WinPctSE, Equity: p.Equity, EquitySE: p.EquitySE, Iters: p.Iters, Matched: sm.matched[p.Move],
+					Endgames: p.Endgames, EndgameWin: p.EndgameWinPct, RolloutMs: p.RolloutMs}
 				for _, pl := range p.Plies {
-					sp.Plies = append(sp.Plies, SimPly{Score: pl.Score, Stdev: pl.Stdev, Bingo: pl.BingoPct})
+					sp.Plies = append(sp.Plies, SimPly{Score: pl.Score, Stdev: pl.Stdev, Bingo: pl.BingoPct, Iters: pl.Iters})
 				}
 				sm.batch = append(sm.batch, sp)
 				sm.plies[p.Move] = p.Plies

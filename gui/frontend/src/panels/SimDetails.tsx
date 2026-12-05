@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Badge, Button, Drawer, Group, Loader, ScrollArea, SegmentedControl, Select, Stack, Table, Tabs, Text } from "@mantine/core";
+import { Alert, Badge, Button, Drawer, Group, Loader, ScrollArea, SegmentedControl, Select, Stack, Table, Tabs, Text, Tooltip } from "@mantine/core";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { SimPlay, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { FollowupFamily, PlayStats } from "../../bindings/github.com/domino14/macondo/simstats/models";
@@ -64,6 +64,24 @@ export function SimDetails() {
             <Badge variant="light" color="gray">
               leave {play.move.leave || "–"}
             </Badge>
+            {play.endgames > 0 && (
+              <Tooltip
+                multiline
+                w={280}
+                label={`${play.endgames.toLocaleString()} of the play's rollouts reached an empty bag and were scored by searching the endgame rather than played on; this player won ${play.endgameWin.toFixed(1)}% of them.`}
+              >
+                <Badge variant="light" color="grape">
+                  {play.endgames.toLocaleString()} endgames searched · {play.endgameWin.toFixed(1)}% won
+                </Badge>
+              </Tooltip>
+            )}
+            {play.rolloutMs >= 0 && (
+              <Tooltip label="The time the play's rollouts took, added up over the threads">
+                <Badge variant="light" color="gray">
+                  {seconds(play.rolloutMs)} of rollouts
+                </Badge>
+              </Tooltip>
+            )}
           </Group>
           {shown.running && (
             <Alert p="xs" color="blue">
@@ -121,6 +139,8 @@ function playOptions(sim: SimUpdate, pinned: Pin[]) {
 const who = (ply: number) => (ply % 2 === 0 ? "Opponent" : "You");
 
 function ByPly({ play }: { play: SimPlay }) {
+  // How many rollouts reached each ply, if the engine says.
+  const reached = (play.plies ?? []).some((p) => p.iters >= 0);
   return (
     <ScrollArea h="100%">
       <Table verticalSpacing={4} fz="sm" style={{ whiteSpace: "nowrap" }}>
@@ -131,6 +151,7 @@ function ByPly({ play }: { play: SimPlay }) {
             <Table.Th ta="right">Mean score</Table.Th>
             <Table.Th ta="right">Std. dev.</Table.Th>
             <Table.Th ta="right">Bingo %</Table.Th>
+            {reached && <Table.Th ta="right">Rollouts</Table.Th>}
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -141,12 +162,14 @@ function ByPly({ play }: { play: SimPlay }) {
               <Table.Td ta="right">{p.score.toFixed(2)}</Table.Td>
               <Table.Td ta="right">{p.stdev.toFixed(2)}</Table.Td>
               <Table.Td ta="right">{p.bingo.toFixed(2)}</Table.Td>
+              {reached && <Table.Td ta="right">{p.iters >= 0 ? p.iters.toLocaleString() : ""}</Table.Td>}
             </Table.Tr>
           ))}
         </Table.Tbody>
       </Table>
       <Text size="xs" c="dimmed" mt="xs">
-        What the rollouts' moves scored at each ply after the play, the opponent's reply first, and how often they were bingos.
+        What the rollouts' moves scored at each ply after the play, the opponent's reply first, and how often they were bingos
+        {reached ? "; and how many rollouts reached the ply (fewer once some end early, at the game's end or at an endgame search)" : ""}.
       </Text>
     </ScrollArea>
   );
@@ -392,4 +415,12 @@ function HeatMap({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
       )}
     </Stack>
   );
+}
+
+// seconds writes a time in ms: 850 ms, 4.2 s, 3 min 05 s.
+function seconds(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)} s`;
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
 }
