@@ -13,8 +13,9 @@ import (
 // and pre-endgames).
 
 // SimPlay is a play of a sim as the engine reports it: `info sim move <m>
-// score <n> leave <l> wp <x> wpse <x> eq <x> eqse <x> iters <n> [pruned 1]
-// [ply<k>score <x> ply<k>sd <x> ply<k>bingo <x> ...]`.
+// score <n> leave <l> wp <x> wpse <x> eq <x> eqse <x> iters <n> [endgames
+// <n> endgamewp <x>] [rollouttime <ms>] [pruned 1] [ply<k>score <x>
+// ply<k>sd <x> ply<k>bingo <x> [ply<k>iters <n>] ...]`.
 type SimPlay struct {
 	Move string
 	// Win % and its standard error, equity and its standard error.
@@ -22,12 +23,57 @@ type SimPlay struct {
 	Iters                              int
 	Pruned                             bool
 	Plies                              []SimPly
+	// Endgames are the rollouts that reached an empty bag and were scored
+	// by an endgame search, EndgameWinPct their win %; RolloutMs the time
+	// the rollouts took, added up over threads. -1 where the engine
+	// doesn't say (the keys are optional).
+	Endgames      int
+	EndgameWinPct float64
+	RolloutMs     float64
 }
 
 // SimPly is what the rollouts made at a ply after the play: the mean and
-// standard deviation of their scores, and the share of bingos (a %).
+// standard deviation of their scores, the share of bingos (a %), and how
+// many rollouts reached it (-1 if the engine doesn't say).
 type SimPly struct {
 	Score, Stdev, BingoPct float64
+	Iters                  int
+}
+
+// SimStatus is a sim's status line: `info sim status <reason> iters <n>
+// [rollouts <n>] [time <ms>] [threads <n>]`, -1 for what it doesn't say.
+type SimStatus struct {
+	Reason   string
+	Iters    int
+	Rollouts int
+	Ms       int
+	Threads  int
+}
+
+// ParseSimStatus reads an `info sim status` line.
+func ParseSimStatus(line string) (SimStatus, bool) {
+	f := strings.Fields(line)
+	if len(f) < 4 || f[0] != "info" || f[1] != "sim" || f[2] != "status" {
+		return SimStatus{}, false
+	}
+	st := SimStatus{Reason: f[3], Iters: -1, Rollouts: -1, Ms: -1, Threads: -1}
+	for i := 4; i+1 < len(f); i += 2 {
+		n, err := strconv.Atoi(f[i+1])
+		if err != nil {
+			continue
+		}
+		switch f[i] {
+		case "iters":
+			st.Iters = n
+		case "rollouts":
+			st.Rollouts = n
+		case "time":
+			st.Ms = n
+		case "threads":
+			st.Threads = n
+		}
+	}
+	return st, true
 }
 
 // ParseSimPlay reads an `info sim move` line.
@@ -36,7 +82,7 @@ func ParseSimPlay(line string) (SimPlay, bool) {
 	if len(f) < 4 || f[0] != "info" || f[1] != "sim" || f[2] != "move" {
 		return SimPlay{}, false
 	}
-	p := SimPlay{Move: f[3]}
+	p := SimPlay{Move: f[3], Endgames: -1, EndgameWinPct: -1, RolloutMs: -1}
 	for i := 4; i+1 < len(f); i += 2 {
 		key, v := f[i], f[i+1]
 		x, _ := strconv.ParseFloat(v, 64)
@@ -53,12 +99,18 @@ func ParseSimPlay(line string) (SimPlay, bool) {
 			p.Iters = int(x)
 		case "pruned":
 			p.Pruned = v == "1"
+		case "endgames":
+			p.Endgames = int(x)
+		case "endgamewp":
+			p.EndgameWinPct = x
+		case "rollouttime":
+			p.RolloutMs = x
 		default:
 			var k int
 			var what string
 			if n, _ := fmt.Sscanf(key, "ply%d%s", &k, &what); n == 2 && k >= 1 {
 				for len(p.Plies) < k {
-					p.Plies = append(p.Plies, SimPly{})
+					p.Plies = append(p.Plies, SimPly{Iters: -1})
 				}
 				switch what {
 				case "score":
@@ -67,6 +119,8 @@ func ParseSimPlay(line string) (SimPlay, bool) {
 					p.Plies[k-1].Stdev = x
 				case "bingo":
 					p.Plies[k-1].BingoPct = x
+				case "iters":
+					p.Plies[k-1].Iters = int(x)
 				}
 			}
 		}
