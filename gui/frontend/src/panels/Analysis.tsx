@@ -1,0 +1,528 @@
+import { Fragment, useMemo, useState } from "react";
+import {
+  Alert,
+  Badge,
+  Button,
+  Drawer,
+  Group,
+  NumberInput,
+  Paper,
+  Progress,
+  ScrollArea,
+  SegmentedControl,
+  SimpleGrid,
+  Stack,
+  Switch,
+  Table,
+  Text,
+  Tooltip,
+} from "@mantine/core";
+import { IconPlayerStopFilled, IconReportAnalytics } from "@tabler/icons-react";
+import { AnalysisSettings, type GameReport, type GameView, type TurnReport } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { useApp } from "../store";
+import { AnalyzedTurns, Cost, LivePlays, count, duration, mistakeColors, searchNames, useNow } from "./LiveAnalysis";
+
+// The game's analysis: every move of the line shown graded against the
+// best the engine finds, as Woogles' analyses are. It runs here, the board
+// following the turn being analyzed; then its report: each player's
+// mistakes, their chances across the game, and each turn with its best
+// plays. An analysis saved for the game loaded is shown again.
+
+// The button that opens the analysis's panel, saying how it stands.
+export function AnalysisButton() {
+  const a = useApp((s) => s.analysis);
+  const game = useApp((s) => s.game);
+  const openAnalysis = useApp((s) => s.openAnalysis);
+  let label = "Analyze game";
+  if (a?.running) label = a.progress.total ? `Analyzing: ${a.progress.done} of ${a.progress.total}` : "Analyzing…";
+  else if (a?.report && game && a.line === game.line) label = "Game analysis";
+  return (
+    <Button size="compact-xs" variant={a?.running ? "light" : "subtle"} leftSection={<IconReportAnalytics size={14} />} onClick={() => openAnalysis(true)}>
+      {label}
+    </Button>
+  );
+}
+
+export function GameAnalysis() {
+  const open = useApp((s) => s.analysisOpen);
+  const game = useApp((s) => s.game);
+  const a = useApp((s) => s.analysis);
+  const { openAnalysis } = useApp.getState();
+  const [again, setAgain] = useState(false);
+  const shown = a && game && a.line === game.line ? a : null;
+  const starting = !shown || (again && !shown.running);
+  return (
+    <Drawer
+      opened={open && !!game}
+      onClose={() => {
+        openAnalysis(false);
+        setAgain(false);
+      }}
+      position="right"
+      size={600}
+      withOverlay={false}
+      lockScroll={false}
+      title={
+        <Group gap={6}>
+          <IconReportAnalytics size={16} />
+          <Text fw={700}>Game analysis</Text>
+        </Group>
+      }
+      styles={{ body: { height: "calc(100% - 60px)" } }}
+    >
+      {game &&
+        (starting ? (
+          <Start game={game} onStart={() => setAgain(false)} />
+        ) : shown!.running ? (
+          <Running game={game} />
+        ) : shown!.report ? (
+          <Report game={game} report={shown!.report} saved={shown!.saved} saveError={shown!.saveError} ms={shown!.ms} onAgain={() => setAgain(true)} />
+        ) : (
+          <Stack>
+            <Alert color={shown!.stopped ? "gray" : "red"} title={shown!.stopped ? "Stopped" : "The analysis failed"}>
+              {shown!.stopped ? `The analysis was stopped after ${shown!.progress.done} turns.` : shown!.error}
+            </Alert>
+            {(shown!.progress.turns ?? []).length > 0 && <AnalyzedTurns turns={shown!.progress.turns} game={game} onClick={(t) => useApp.getState().setTurn(t)} />}
+            <Group>
+              <Button onClick={() => setAgain(true)}>Analyze again</Button>
+            </Group>
+          </Stack>
+        ))}
+    </Drawer>
+  );
+}
+
+// Before an analysis: whose moves, on how many threads.
+function Start({ game, onStart }: { game: GameView; onStart: () => void }) {
+  const st = useApp((s) => s.analysisSettings);
+  const { setAnalysisSettings, startAnalysis } = useApp.getState();
+  const cores = navigator.hardwareConcurrency || 0;
+  return (
+    <Stack gap="md">
+      <Text size="sm">
+        Every move of the {game.line === 0 ? "game" : "variation shown"} is compared with the best the engine finds: a sim
+        while there are more than seven tiles in the bag, a longer one down to two, the pre-endgame with one, the endgame
+        with none. The report gives each player's mistakes and the rating they suggest, their chances across the game, and
+        each turn's best plays. A game takes a few minutes; nothing else can be searched meanwhile.
+      </Text>
+      <Text size="sm" c="dimmed">
+        A game loaded from Woogles, cross-tables, a web address or a GCG file, unedited, keeps its analysis in Macondo's
+        analysis store (the shell's too), and shows it whenever it's loaded again.
+      </Text>
+      <Stack gap={4}>
+        <Text size="sm" fw={500}>
+          Whose moves
+        </Text>
+        <SegmentedControl
+          value={st.player}
+          onChange={(v) => setAnalysisSettings(new AnalysisSettings({ ...st, player: v }))}
+          data={[
+            { label: "Both players'", value: "" },
+            { label: game.players[0] ?? "Player 1", value: "0" },
+            { label: game.players[1] ?? "Player 2", value: "1" },
+          ]}
+        />
+      </Stack>
+      <NumberInput
+        label="Threads"
+        description="How many of this computer's cores the analysis uses."
+        placeholder={cores ? `All ${cores}` : "All"}
+        min={1}
+        max={cores || undefined}
+        value={st.threads > 0 ? st.threads : ""}
+        onChange={(v) => setAnalysisSettings(new AnalysisSettings({ ...st, threads: typeof v === "number" ? Math.max(v, 1) : 0 }))}
+        w={240}
+      />
+      <Group justify="flex-end">
+        <Button
+          leftSection={<IconReportAnalytics size={16} />}
+          onClick={() => {
+            onStart();
+            startAnalysis();
+          }}
+          disabled={game.turns.length === 0}
+        >
+          Analyze
+        </Button>
+      </Group>
+    </Stack>
+  );
+}
+
+// An analysis under way.
+function Running({ game }: { game: GameView }) {
+  const a = useApp((s) => s.analysis)!;
+  const follow = useApp((s) => s.analysisFollow);
+  const { stopAnalysis, setAnalysisFollow, setTurn, select } = useApp.getState();
+  const now = useNow();
+  const p = a.progress;
+  const turn = p.turn >= 0 ? game.turns[p.turn] : null;
+  return (
+    <Stack h="100%" gap="sm">
+      <Paper withBorder p="sm">
+        <Group justify="space-between" wrap="nowrap">
+          <Text size="sm" fw={600}>
+            {p.total ? `${p.done} of ${p.total} turns analyzed` : "Starting…"}
+          </Text>
+          <Group gap="xs" wrap="nowrap">
+            <Text size="xs" c="dimmed">
+              {duration(now - a.started)}
+            </Text>
+            <Button size="compact-sm" color="red" variant="light" leftSection={<IconPlayerStopFilled size={14} />} onClick={() => stopAnalysis()}>
+              Stop
+            </Button>
+          </Group>
+        </Group>
+        <Progress mt="xs" value={p.total ? (p.done / p.total) * 100 : 0} size="sm" animated />
+      </Paper>
+      <Switch size="xs" label="The board follows the turn being analyzed" checked={follow} onChange={(e) => setAnalysisFollow(e.currentTarget.checked)} />
+      {turn && (
+        <Stack gap={4}>
+          <Text size="sm">
+            Move {p.turn + 1}: <b>{game.players[turn.player]}</b>, with <span style={{ fontFamily: "monospace" }}>{turn.rack}</span>, played{" "}
+            <b style={{ fontFamily: "monospace" }}>{turn.move.trim()}</b> for {turn.score}
+          </Text>
+          {p.search && (
+            <Text size="xs" c="dimmed">
+              {searchNames[p.search] ?? "Searching"} · {duration(now - p.searchStart)}
+            </Text>
+          )}
+          {(p.plays ?? []).length > 0 && (
+            <LivePlays
+              plays={p.plays}
+              onHover={(lp) => {
+                // A play pointed at is shown on the board, at its turn.
+                if (lp && useApp.getState().turn === p.turn) select(lp.move);
+                else if (!lp) select(null);
+              }}
+            />
+          )}
+        </Stack>
+      )}
+      <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: 0.5 }}>
+        Turns analyzed
+      </Text>
+      <ScrollArea style={{ flex: 1 }} type="auto">
+        <AnalyzedTurns turns={p.turns ?? []} game={game} onClick={setTurn} />
+      </ScrollArea>
+    </Stack>
+  );
+}
+
+// An analysis's report.
+function Report({ game, report, saved, saveError, ms, onAgain }: { game: GameView; report: GameReport; saved: string; saveError: string; ms: number; onAgain: () => void }) {
+  const turn = useApp((s) => s.turn);
+  const { setTurn } = useApp.getState();
+  const players = report.players ?? [];
+  return (
+    <Stack h="100%" gap="sm">
+      <SimpleGrid cols={2} spacing="sm">
+        {players.map((p, i) => (
+          <PlayerCard key={i} p={p} name={game.players[i] ?? p.name} />
+        ))}
+      </SimpleGrid>
+      <WinGraph game={game} report={report} turn={turn} onTurn={setTurn} />
+      {(report.failed ?? []).length > 0 && (
+        <Alert color="orange" title="Turns that couldn't be analyzed">
+          {report.failed.map((f, i) => (
+            <Text key={i} size="xs">
+              {f}
+            </Text>
+          ))}
+        </Alert>
+      )}
+      <ScrollArea style={{ flex: 1 }} type="auto">
+        <ReportTurns game={game} report={report} turn={turn} onTurn={setTurn} />
+      </ScrollArea>
+      <Group justify="space-between" wrap="nowrap">
+        <Text size="xs" c="dimmed" style={{ flex: 1 }}>
+          {saved ? `Saved in the analysis store as ${saved}. ` : saveError ? `Not saved: ${saveError}. ` : ""}
+          By Macondo {report.analyzer}
+          {report.when ? `, ${new Date(report.when).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : ""}
+          {ms ? ` in ${duration(ms)}` : ""}.
+        </Text>
+        <Button size="xs" variant="default" onClick={onAgain}>
+          Analyze again
+        </Button>
+      </Group>
+    </Stack>
+  );
+}
+
+// A player's game: the mistake index first (lower is better), the rating
+// it suggests, and what it's made of.
+function PlayerCard({ p, name }: { p: GameReport["players"][number]; name: string }) {
+  if (p.turns === 0) {
+    return (
+      <Paper withBorder p="sm">
+        <Text fw={600}>{name}</Text>
+        <Text size="xs" c="dimmed">
+          Not analyzed
+        </Text>
+      </Paper>
+    );
+  }
+  return (
+    <Paper withBorder p="sm">
+      <Text fw={600} truncate>
+        {name}
+      </Text>
+      <Group gap="lg" mt={4} align="flex-end">
+        <Tooltip label="0.2 for each small mistake, 0.5 for each medium one, 1 for each large one: lower is better" multiline w={260}>
+          <Stack gap={0}>
+            <Text size="xl" fw={700} lh={1.1}>
+              {p.mistakeIndex.toFixed(1)}
+            </Text>
+            <Text size="xs" c="dimmed">
+              mistake index
+            </Text>
+          </Stack>
+        </Tooltip>
+        <Stack gap={0}>
+          <Text size="xl" fw={700} lh={1.1}>
+            {count(p.rating)}
+          </Text>
+          <Text size="xs" c="dimmed">
+            rating it suggests
+          </Text>
+        </Stack>
+      </Group>
+      <Text size="xs" mt={6}>
+        Best move {p.optimal} of {p.turns} times · avg {p.avgWinLoss.toFixed(1)}% lost
+      </Text>
+      <Group gap={4} mt={4}>
+        {(
+          [
+            ["Large", p.large],
+            ["Medium", p.medium],
+            ["Small", p.small],
+          ] as const
+        ).map(([k, n]) => (
+          <Badge key={k} size="sm" variant="light" color={n ? mistakeColors[k] : "gray"}>
+            {n} {k.toLowerCase()}
+          </Badge>
+        ))}
+        {p.availableBingos > 0 && (
+          <Badge size="sm" variant="light" color={p.missedBingos ? "grape" : "gray"}>
+            {p.missedBingos} of {p.availableBingos} bingos missed
+          </Badge>
+        )}
+      </Group>
+    </Paper>
+  );
+}
+
+const graphW = 560;
+const graphH = 120;
+const pad = { l: 28, r: 8, t: 8, b: 16 };
+
+// The first player's chances after each move analyzed (from the other's
+// moves too), a dot per move colored by its mistake; clicked, the turn.
+function WinGraph({ game, report, turn, onTurn }: { game: GameView; report: GameReport; turn: number; onTurn: (t: number) => void }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const points = useMemo(
+    () =>
+      (report.turns ?? [])
+        .filter((t) => t.win >= 0)
+        .map((t) => ({ t, y: t.player === 0 ? t.win : 100 - t.win })),
+    [report],
+  );
+  if (points.length < 2) return null;
+  const n = game.turns.length;
+  const x = (turn: number) => pad.l + ((graphW - pad.l - pad.r) * turn) / Math.max(1, n - 1);
+  const y = (v: number) => pad.t + ((graphH - pad.t - pad.b) * (100 - v)) / 100;
+  const path = points.map((p, i) => `${i ? "L" : "M"}${x(p.t.turn).toFixed(1)},${y(p.y).toFixed(1)}`).join(" ");
+  const h = hover !== null ? points[hover] : null;
+  const first = game.players[0] ?? "Player 1";
+  return (
+    <Stack gap={2}>
+      <Text size="xs" c="dimmed">
+        {first}'s chances to win after each move
+      </Text>
+      <div style={{ position: "relative" }}>
+        <svg width="100%" viewBox={`0 0 ${graphW} ${graphH}`} style={{ display: "block" }} onMouseLeave={() => setHover(null)}>
+          {[0, 50, 100].map((v) => (
+            <g key={v}>
+              <line x1={pad.l} x2={graphW - pad.r} y1={y(v)} y2={y(v)} stroke="var(--mantine-color-default-border)" strokeDasharray={v === 50 ? "3 3" : undefined} strokeWidth={1} />
+              <text x={pad.l - 4} y={y(v) + 3} textAnchor="end" fontSize={9} fill="var(--mantine-color-dimmed)">
+                {v}%
+              </text>
+            </g>
+          ))}
+          {turn < n && <line x1={x(turn)} x2={x(turn)} y1={pad.t} y2={graphH - pad.b} stroke="var(--mantine-color-teal-6)" strokeWidth={1} opacity={0.6} />}
+          <path d={path} fill="none" stroke="var(--mantine-color-blue-5)" strokeWidth={2} strokeLinejoin="round" />
+          {points.map((p, i) => (
+            <circle
+              key={p.t.turn}
+              cx={x(p.t.turn)}
+              cy={y(p.y)}
+              r={p.t.mistake ? 4.5 : 3}
+              fill={p.t.mistake ? `var(--mantine-color-${mistakeColors[p.t.mistake]}-6)` : "var(--mantine-color-blue-5)"}
+              stroke="var(--mantine-color-body)"
+              strokeWidth={2}
+            />
+          ))}
+          {/* Hit targets wider than the dots. */}
+          {points.map((p, i) => (
+            <rect
+              key={`h${p.t.turn}`}
+              x={x(p.t.turn) - 8}
+              y={pad.t}
+              width={16}
+              height={graphH - pad.t - pad.b}
+              fill="transparent"
+              style={{ cursor: "pointer" }}
+              onMouseEnter={() => setHover(i)}
+              onClick={() => onTurn(p.t.turn)}
+            />
+          ))}
+        </svg>
+        {h && (
+          <Paper
+            withBorder
+            shadow="sm"
+            px={8}
+            py={4}
+            style={{ position: "absolute", top: 0, left: `${(x(h.t.turn) / graphW) * 100}%`, transform: `translateX(${x(h.t.turn) > graphW / 2 ? "-105%" : "5%"})`, pointerEvents: "none" }}
+          >
+            <Text size="xs">
+              Move {h.t.turn + 1}: {game.players[h.t.player]} <span style={{ fontFamily: "monospace" }}>{made(game, h.t)}</span>
+            </Text>
+            <Text size="xs" c="dimmed">
+              {first} {h.y.toFixed(0)}%{h.t.mistake ? ` · ${h.t.mistake.toLowerCase()} mistake` : ""}
+            </Text>
+          </Paper>
+        )}
+      </div>
+    </Stack>
+  );
+}
+
+// The turns analyzed: clicked, the board goes there, and the turn opens to
+// its best plays (pointed at, shown on the board) or its endgame's line.
+function ReportTurns({ game, report, turn, onTurn }: { game: GameView; report: GameReport; turn: number; onTurn: (t: number) => void }) {
+  const select = useApp((s) => s.select);
+  return (
+    <Table fz="xs" verticalSpacing={3} highlightOnHover>
+      <Table.Thead>
+        <Table.Tr>
+          <Table.Th>#</Table.Th>
+          <Table.Th>Player</Table.Th>
+          <Table.Th>Played</Table.Th>
+          <Table.Th>Best</Table.Th>
+          <Table.Th ta="right">Cost</Table.Th>
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody>
+        {(report.turns ?? []).map((t) => (
+          <Fragment key={t.turn}>
+            <Table.Tr onClick={() => onTurn(t.turn)} bg={turn === t.turn ? "var(--mantine-color-teal-light)" : undefined} style={{ cursor: "pointer" }}>
+              <Table.Td>{t.turn + 1}</Table.Td>
+              <Table.Td>
+                <Text size="xs" truncate maw={90}>
+                  {game.players[t.player]}
+                </Text>
+              </Table.Td>
+              <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>
+                {made(game, t)}
+                <Notes t={t} />
+              </Table.Td>
+              <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>{t.optimal ? "" : t.best.move.trim()}</Table.Td>
+              <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                <Cost optimal={t.optimal} winLoss={t.winLoss} spreadLoss={t.spreadLoss} mistake={t.mistake} />
+              </Table.Td>
+            </Table.Tr>
+            {turn === t.turn && (
+              <Table.Tr>
+                <Table.Td />
+                <Table.Td colSpan={4}>
+                  <TurnDetail t={t} onPlay={(m) => select(m)} />
+                </Table.Td>
+              </Table.Tr>
+            )}
+          </Fragment>
+        ))}
+      </Table.Tbody>
+    </Table>
+  );
+}
+
+// The move made, as the record writes it (the analysis takes a phony
+// challenged off for the pass it came to).
+function made(game: GameView, t: TurnReport): string {
+  return (game.turns[t.turn]?.move ?? t.played.move).trim();
+}
+
+// What else is to say of a move.
+function Notes({ t }: { t: TurnReport }) {
+  const notes: [string, string, string][] = [];
+  if (t.phony) notes.push([t.phonyChallenged ? "phony, off" : "phony", "red", t.phonyChallenged ? "A phony, challenged off" : "A phony that stayed on the board"]);
+  if (t.missedChallenge) notes.push(["no challenge", "orange", "The opponent's phony before it wasn't challenged"]);
+  if (t.missedBingo) notes.push(["missed bingo", "grape", "The best play was a bingo"]);
+  if (t.blownEndgame) notes.push(["blown", "red", "A won (or tied) endgame given away"]);
+  return (
+    <>
+      {notes.map(([label, color, tip]) => (
+        <Tooltip key={label} label={tip}>
+          <Badge ml={4} size="xs" variant="light" color={color}>
+            {label}
+          </Badge>
+        </Tooltip>
+      ))}
+    </>
+  );
+}
+
+// A turn's best plays as its search compared them, or its endgame's line.
+function TurnDetail({ t, onPlay }: { t: TurnReport; onPlay: (m: TurnReport["best"] | null) => void }) {
+  const peg = t.phase === "pre-endgame";
+  return (
+    <Stack gap={4} py={4}>
+      <Text size="xs" c="dimmed">
+        {t.phase === "endgame" ? "Endgame" : peg ? "Pre-endgame" : "Sim"}, {t.bag} in the bag, rack <span style={{ fontFamily: "monospace" }}>{t.rack}</span>
+        {t.knownOppRack ? `, the opponent known to hold ${t.knownOppRack}` : ""}
+        {t.win >= 0 ? ` · ${t.name} ${t.win.toFixed(0)}% after the move made${t.optimal ? "" : `, ${t.bestWin.toFixed(0)}% after the best`}` : ""}
+      </Text>
+      {(t.plays ?? []).length > 0 && (
+        <Table fz="xs" verticalSpacing={1} highlightOnHover withRowBorders={false}>
+          <Table.Tbody onMouseLeave={() => onPlay(null)}>
+            {t.plays.map((p, i) => (
+              <Table.Tr key={i} onMouseEnter={() => p.move.tiles?.length && onPlay(p.move)} bg={p.played ? "var(--mantine-color-blue-light)" : undefined}>
+                <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>
+                  {p.move.move.trim()}{" "}
+                  {p.played && (
+                    <Badge size="xs" variant="light">
+                      played
+                    </Badge>
+                  )}
+                </Table.Td>
+                <Table.Td ta="right">{p.win.toFixed(1)}%</Table.Td>
+                <Table.Td ta="right" c="dimmed">
+                  {peg ? `${p.spread >= 0 ? "+" : ""}${p.spread.toFixed(1)}` : `${p.equity.toFixed(1)} eq`}
+                </Table.Td>
+                <Table.Td ta="right" c="dimmed">
+                  {peg ? "" : `${count(p.iters)} rollouts`}
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      )}
+      {(t.line ?? []).length > 0 && (
+        <Text size="xs">
+          {t.line.map((m, i) => (
+            <span key={i} style={{ fontFamily: "monospace", opacity: m.estimated ? 0.6 : 1 }}>
+              {i ? " · " : ""}
+              {m.move} {m.score}
+            </span>
+          ))}{" "}
+          <Text span size="xs" c="dimmed">
+            ({t.lineSpread >= 0 ? "+" : ""}
+            {t.lineSpread}
+            {t.line.some((m) => m.estimated) ? "; faded moves are a playout past the search" : ""})
+          </Text>
+        </Text>
+      )}
+    </Stack>
+  );
+}

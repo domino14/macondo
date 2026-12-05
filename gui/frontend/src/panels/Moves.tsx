@@ -44,6 +44,7 @@ export function Moves() {
   const peg = useApp((s) => s.peg);
   const searchShown = useApp((s) => s.searchShown);
   const explain = useApp((s) => s.explain);
+  const analyzing = useApp((s) => !!s.analysis?.running);
   const [settings, setSettings] = useState<"sim" | "endgame" | "peg" | "explain" | null>(null);
   const pos = game.positions[turn];
   // With the bag empty, the endgame's searched instead of simmed; with a
@@ -90,7 +91,8 @@ export function Moves() {
       </Button>
     </Tooltip>
   );
-  const canSearch = !!pos.rack && pos.playing;
+  // The engine is the game's analysis's while it runs.
+  const canSearch = !!pos.rack && pos.playing && !analyzing;
   // A language model explains the sim's best play, with two tiles or more
   // in the bag; the explanation of the position, if there is one, is
   // opened again rather than paid for again.

@@ -28,6 +28,8 @@ type Settings struct {
 	Infer   *InferSettings   `yaml:"infer,omitempty" json:"infer"`
 	Peg     *PegSettings     `yaml:"peg,omitempty" json:"peg"`
 	Explain *ExplainSettings `yaml:"explain,omitempty" json:"explain"`
+	// Analysis is how the game loaded is analyzed.
+	Analysis *AnalysisSettings `yaml:"analysis,omitempty" json:"analysis"`
 	// Volunteer is how the app analyzes games for Woogles.
 	Volunteer *VolunteerSettings `yaml:"volunteer,omitempty" json:"volunteer"`
 	Saved     bool               `yaml:"-" json:"saved"`

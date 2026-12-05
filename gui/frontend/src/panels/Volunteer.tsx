@@ -31,13 +31,14 @@ import {
   type HistoryPage,
   type SpeedResult,
   type Tile,
+  type LivePlay,
   type VolunteerJob,
-  type VolunteerPlay,
   type VolunteerSetup,
 } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { Board } from "../board/Board";
 import { useApp } from "../store";
 import icon from "../../../build/appicon.svg";
+import { AnalyzedTurns, LivePlays, count, duration, searchNames, useNow } from "./LiveAnalysis";
 
 // Volunteering: the app analyzes Woogles' games, one after another, and
 // sends each analysis back. The volunteer page sets it up (the API key,
@@ -46,28 +47,6 @@ import icon from "../../../build/appicon.svg";
 // else can be done but stop.
 
 const historyPageSize = 10;
-
-// now is the time, every second.
-function useNow(): number {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-  return now;
-}
-
-// duration writes a time: 42 s, 3 min 05 s, 2 h 14 min.
-export function duration(ms: number): string {
-  const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return `${s} s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m} min ${String(s % 60).padStart(2, "0")} s`;
-  const h = Math.floor(m / 60);
-  return `${h} h ${String(m % 60).padStart(2, "0")} min`;
-}
-
-const count = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 0 });
 
 function open(url: string) {
   Browser.OpenURL(url).catch(() => window.open(url, "_blank"));
@@ -414,8 +393,8 @@ export function VolunteerScreen() {
   const { stopVolunteer, keepVolunteering } = useApp.getState();
   const now = useNow();
   const job = v.job;
-  const [hover, setHover] = useState<VolunteerPlay | null>(null);
-  useEffect(() => setHover(null), [job?.turn]);
+  const [hover, setHover] = useState<LivePlay | null>(null);
+  useEffect(() => setHover(null), [job?.progress.turn]);
 
   let status: string;
   switch (v.state) {
@@ -489,8 +468,8 @@ export function VolunteerScreen() {
       </Group>
       <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
         <div style={{ flex: 1, minWidth: 0, position: "relative" }}>
-          {job && game && job.turn >= 0 ? (
-            <JobBoard game={game} turn={job.turn} hover={hover} />
+          {job && game && job.progress.turn >= 0 ? (
+            <JobBoard game={game} turn={job.progress.turn} hover={hover} />
           ) : (
             <Center h="100%">
               <Stack align="center" gap="xs" maw={480}>
@@ -522,7 +501,7 @@ export function VolunteerScreen() {
 
 // The board at the turn being analyzed: the move made there in the play
 // color, or the sim's play the pointer is on.
-function JobBoard({ game, turn, hover }: { game: GameView; turn: number; hover: VolunteerPlay | null }) {
+function JobBoard({ game, turn, hover }: { game: GameView; turn: number; hover: LivePlay | null }) {
   const view = useApp((s) => s.view);
   const look = useApp((s) => s.look);
   const pos = game.positions[turn];
@@ -549,13 +528,11 @@ function JobBoard({ game, turn, hover }: { game: GameView; turn: number; hover: 
   );
 }
 
-const searchNames: Record<string, string> = { sim: "Simming", peg: "Solving the pre-endgame", endgame: "Solving the endgame" };
-const mistakeColors: Record<string, string> = { Small: "yellow", Medium: "orange", Large: "red" };
-
 // The game being analyzed: who, how far along, the turn under way and its
 // sim, and the turns analyzed.
-function JobPanel({ job, game, now, setHover }: { job: VolunteerJob; game: GameView | null; now: number; setHover: (p: VolunteerPlay | null) => void }) {
-  const turn = game && job.turn >= 0 ? game.turns[job.turn] : null;
+function JobPanel({ job, game, now, setHover }: { job: VolunteerJob; game: GameView | null; now: number; setHover: (p: LivePlay | null) => void }) {
+  const p = job.progress;
+  const turn = game && p.turn >= 0 ? game.turns[p.turn] : null;
   const mover = turn ? (game!.players[turn.player] ?? `Player ${turn.player + 1}`) : "";
   return (
     <Stack h="100%" gap="sm">
@@ -569,47 +546,24 @@ function JobPanel({ job, game, now, setHover }: { job: VolunteerJob; game: GameV
             </Text>
           </Stack>
           <Text size="sm" fw={600} style={{ whiteSpace: "nowrap" }}>
-            {job.total ? `${job.done} of ${job.total}` : ""}
+            {p.total ? `${p.done} of ${p.total}` : ""}
           </Text>
         </Group>
-        {job.total > 0 && <Progress mt="xs" value={(job.done / job.total) * 100} size="sm" />}
+        {p.total > 0 && <Progress mt="xs" value={(p.done / p.total) * 100} size="sm" />}
       </Paper>
 
       {turn && (
         <Stack gap={4}>
           <Text size="sm">
-            Move {job.turn + 1}: <b>{mover}</b>, with <span style={{ fontFamily: "monospace" }}>{turn.rack}</span>, played{" "}
+            Move {p.turn + 1}: <b>{mover}</b>, with <span style={{ fontFamily: "monospace" }}>{turn.rack}</span>, played{" "}
             <b style={{ fontFamily: "monospace" }}>{turn.move.trim()}</b> for {turn.score}
           </Text>
-          {job.search && (
+          {p.search && (
             <Text size="xs" c="dimmed">
-              {searchNames[job.search] ?? "Searching"} · {duration(now - job.searchStart)}
+              {searchNames[p.search] ?? "Searching"} · {duration(now - p.searchStart)}
             </Text>
           )}
-          {(job.plays ?? []).length > 0 && (
-            <Table fz="xs" verticalSpacing={2} highlightOnHover>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Play</Table.Th>
-                  <Table.Th ta="right">Win %</Table.Th>
-                  <Table.Th ta="right">Equity</Table.Th>
-                  <Table.Th ta="right">Rollouts</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody onMouseLeave={() => setHover(null)}>
-                {job.plays.map((p) => (
-                  <Table.Tr key={p.move.siu} onMouseEnter={() => setHover(p)} bg={p.played ? "var(--mantine-color-blue-light)" : undefined}>
-                    <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>
-                      {p.move.move.trim()} {p.played && <Badge size="xs" variant="light">played</Badge>}
-                    </Table.Td>
-                    <Table.Td ta="right">{p.win.toFixed(1)}</Table.Td>
-                    <Table.Td ta="right">{p.equity.toFixed(1)}</Table.Td>
-                    <Table.Td ta="right">{count(p.iters)}</Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          )}
+          {(p.plays ?? []).length > 0 && <LivePlays plays={p.plays} onHover={setHover} />}
         </Stack>
       )}
 
@@ -617,41 +571,7 @@ function JobPanel({ job, game, now, setHover }: { job: VolunteerJob; game: GameV
         Turns analyzed
       </Text>
       <ScrollArea style={{ flex: 1 }} type="auto">
-        <Table fz="xs" verticalSpacing={2}>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>#</Table.Th>
-              <Table.Th>Played</Table.Th>
-              <Table.Th>Best</Table.Th>
-              <Table.Th ta="right">Cost</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {[...(job.turns ?? [])].reverse().map((t) => (
-              <Table.Tr key={t.turn}>
-                <Table.Td>{t.turn + 1}</Table.Td>
-                <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>{game?.turns[t.turn]?.move.trim() ?? ""}</Table.Td>
-                <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>{t.optimal ? "" : t.best.trim()}</Table.Td>
-                <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                  {t.optimal ? (
-                    <Text size="xs" c="green">
-                      best
-                    </Text>
-                  ) : (
-                    <Group gap={4} justify="flex-end" wrap="nowrap">
-                      <span>{t.spreadLoss > 0 ? `${t.spreadLoss} pts` : `${t.winLoss.toFixed(1)}%`}</span>
-                      {t.mistake && (
-                        <Badge size="xs" color={mistakeColors[t.mistake] ?? "gray"} variant="light">
-                          {t.mistake}
-                        </Badge>
-                      )}
-                    </Group>
-                  )}
-                </Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
+        <AnalyzedTurns turns={p.turns ?? []} game={game} />
       </ScrollArea>
     </Stack>
   );

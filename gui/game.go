@@ -16,6 +16,7 @@ import (
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/explainer"
 	"github.com/domino14/macondo/game"
+	"github.com/domino14/macondo/gameanalysis"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/session"
@@ -178,6 +179,18 @@ type GameService struct {
 	speed       *SpeedResult
 	onVolunteer func(VolunteerUpdate)
 	historyMu   sync.Mutex
+	// analysis is the game's analysis under way or the last (analysis.go),
+	// analysisID the last one's; onAnalysis, in tests, takes its updates
+	// instead of the app. loaded names the moves of the game as loaded
+	// (eventsKey), to tell it unedited; storeDir is the analysis store's
+	// folder in tests (else the data folder).
+	analysis   *gameAnalysis
+	analysisID int
+	onAnalysis func(AnalysisUpdate)
+	loaded     string
+	storeDir   string
+	// tuneAnalysis, in tests, changes how games are analyzed.
+	tuneAnalysis func(*gameanalysis.AnalysisConfig)
 }
 
 // Load loads a game: a GCG file's path, a Woogles game's URL or woog:<id>,
@@ -196,9 +209,10 @@ func (s *GameService) Load(source string) (*GameView, error) {
 	s.StopEndgame()
 	s.StopPeg()
 	s.StopExplain()
+	s.StopAnalysis()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.game, s.source = sess, source
+	s.game, s.source, s.loaded = sess, source, eventsKey(sess.History())
 	return s.view()
 }
 
@@ -230,9 +244,10 @@ func (s *GameService) New(o NewGameOptions) (*GameView, error) {
 	s.StopEndgame()
 	s.StopPeg()
 	s.StopExplain()
+	s.StopAnalysis()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.game, s.source = sess, ""
+	s.game, s.source, s.loaded = sess, "", ""
 	return s.view()
 }
 

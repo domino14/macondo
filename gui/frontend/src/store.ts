@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { EndgameSettings, ExplainSettings, InferSettings, NewGameOptions, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { EndgameUpdate, ExplainUpdate, GameView, GenMove, InferUpdate, PegExplanation, PegOutcome, PegPlay, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
+import { AnalysisSettings, EndgameSettings, ExplainSettings, InferSettings, NewGameOptions, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { AnalysisUpdate, EndgameUpdate, ExplainUpdate, GameView, GenMove, InferUpdate, PegExplanation, PegOutcome, PegPlay, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
 import { endgameDefaults, withEndgameDefaults } from "./panels/endgameSettings";
 import { explainDefaults, withExplainDefaults } from "./panels/explainSettings";
 import { inferDefaults, withInferDefaults } from "./panels/inferSettings";
@@ -78,6 +78,13 @@ type State = {
   // A move that follows the details' play (a reply, a next move of the
   // player's), shown on the board on top of it: as written, and its tiles.
   reply: { play: string; tiles: Tile[] } | null;
+  // The game's analysis (running, or its report: of the line it says),
+  // whether its panel is open, its settings, and whether the board follows
+  // the turn being analyzed.
+  analysis: AnalysisUpdate | null;
+  analysisOpen: boolean;
+  analysisSettings: AnalysisSettings;
+  analysisFollow: boolean;
   // Volunteering: how it stands (null before the app has volunteered),
   // the game being analyzed (sent once a job, kept here), its settings,
   // and whether the volunteer page is open.
@@ -140,6 +147,12 @@ type State = {
   setMatch: (siu: string, match: boolean) => void;
   // pinPlay pins the play being placed, and puts its tiles back.
   pinPlay: () => Promise<void>;
+  openAnalysis: (open: boolean) => void;
+  startAnalysis: () => Promise<void>;
+  stopAnalysis: () => Promise<void>;
+  onAnalysis: (u: AnalysisUpdate) => void;
+  setAnalysisSettings: (s: AnalysisSettings) => void;
+  setAnalysisFollow: (follow: boolean) => void;
   openVolunteer: (open: boolean) => void;
   setVolunteerSettings: (s: VolunteerSettings) => void;
   // startVolunteer starts volunteering; it returns why it couldn't, or
@@ -211,6 +224,10 @@ export const useApp = create<State>((set, get) => ({
   explain: null,
   explainOpen: false,
   explainSettings: explainDefaults,
+  analysis: null,
+  analysisOpen: false,
+  analysisSettings: new AnalysisSettings({ player: "", threads: 0 }),
+  analysisFollow: true,
   volunteer: null,
   volunteerGame: null,
   volunteerSettings: new VolunteerSettings({ threads: 0 }),
@@ -231,7 +248,13 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Loading " + source, error: null });
     try {
       const game = await GameService.Load(source);
-      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, pinned: {} });
+      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {} });
+      // Its analysis, if one was saved.
+      GameService.SavedAnalysis()
+        .then((a) => {
+          if (a && !get().analysis) set({ analysis: a });
+        })
+        .catch(() => {});
     } catch (e) {
       set({ error: message(e) });
     } finally {
@@ -243,7 +266,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Starting a game", error: null });
     try {
       const game = await GameService.New(o);
-      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, pinned: {} });
+      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {} });
       return null;
     } catch (e) {
       return message(e);
@@ -328,7 +351,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   // The details of a sim's play (null closes them, and the heat map goes).
-  openDetails: (play) => set(play ? { details: { play }, reply: null, inferOpen: false, eventuality: null, explainOpen: false } : { details: null, heat: null, reply: null }),
+  openDetails: (play) => set(play ? { details: { play }, reply: null, inferOpen: false, eventuality: null, explainOpen: false, analysisOpen: false } : { details: null, heat: null, reply: null }),
   setHeat: (h) => set({ heat: h }),
   showReply: (r) => set({ reply: r }),
 
@@ -368,7 +391,7 @@ export const useApp = create<State>((set, get) => ({
   startInfer: async () => {
     const { game, turn, inferSettings } = get();
     if (!game) return;
-    set({ error: null, inferOpen: true, details: null, heat: null, reply: null, eventuality: null, explainOpen: false });
+    set({ error: null, inferOpen: true, details: null, heat: null, reply: null, eventuality: null, explainOpen: false, analysisOpen: false });
     try {
       const u = await GameService.Infer(turn, inferSettings);
       if (u) set({ infer: u });
@@ -392,7 +415,7 @@ export const useApp = create<State>((set, get) => ({
     set({ inferSettings: s });
     persist(set, get);
   },
-  openInfer: (open) => set(open ? { inferOpen: true, details: null, heat: null, reply: null, eventuality: null, explainOpen: false } : { inferOpen: false }),
+  openInfer: (open) => set(open ? { inferOpen: true, details: null, heat: null, reply: null, eventuality: null, explainOpen: false, analysisOpen: false } : { inferOpen: false }),
 
   // An endgame search of the position shown; its updates come as
   // "endgame" events.
@@ -467,7 +490,7 @@ export const useApp = create<State>((set, get) => ({
   // Explains how a play of the pre-endgame does for an order of the bag,
   // in a panel beside the board.
   explainOrder: async (play, o) => {
-    set({ eventuality: { play, draw: o.draw, x: null, error: null }, inferOpen: false, details: null, heat: null, reply: null, lineShown: null, explainOpen: false });
+    set({ eventuality: { play, draw: o.draw, x: null, error: null }, inferOpen: false, details: null, heat: null, reply: null, lineShown: null, explainOpen: false, analysisOpen: false });
     const mine = () => get().eventuality?.play.move.siu === play.move.siu && get().eventuality?.draw === o.draw;
     try {
       const x = await GameService.PegEventuality(play.move.siu, o.draw);
@@ -509,7 +532,7 @@ export const useApp = create<State>((set, get) => ({
     set({ explain: u });
   },
   openExplain: (open) =>
-    set(open ? { explainOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null } : { explainOpen: false }),
+    set(open ? { explainOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null, analysisOpen: false } : { explainOpen: false }),
   setExplainSettings: (s) => {
     set({ explainSettings: new ExplainSettings({ ...s, vs: "" }) });
     persist(set, get);
@@ -524,6 +547,34 @@ export const useApp = create<State>((set, get) => ({
     persist(set, get);
   },
 
+  openAnalysis: (open) =>
+    set(open ? { analysisOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null, explainOpen: false } : { analysisOpen: false }),
+  startAnalysis: async () => {
+    set({ error: null });
+    try {
+      const u = await GameService.AnalyzeGame(get().analysisSettings);
+      if (u) set({ analysis: u });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  stopAnalysis: async () => {
+    await GameService.StopAnalysis();
+  },
+  onAnalysis: (u) => {
+    const a = get().analysis;
+    if (a && a.id > u.id) return;
+    set({ analysis: u });
+    // The board follows the turn being analyzed, on the line analyzed.
+    const { game, analysisFollow } = get();
+    const t = u.progress.turn;
+    if (u.running && analysisFollow && game && game.line === u.line && t >= 0 && t !== a?.progress.turn) get().setTurn(t);
+  },
+  setAnalysisSettings: (a) => {
+    set({ analysisSettings: a });
+    persist(set, get);
+  },
+  setAnalysisFollow: (follow) => set({ analysisFollow: follow }),
   openVolunteer: (open) => set({ volunteerOpen: open }),
   setVolunteerSettings: (v) => {
     set({ volunteerSettings: v });
@@ -539,6 +590,7 @@ export const useApp = create<State>((set, get) => ({
         volunteerGame: null,
         volunteerOpen: false,
         explainOpen: false,
+        analysisOpen: false,
         inferOpen: false,
         details: null,
         heat: null,
@@ -582,6 +634,7 @@ export const useApp = create<State>((set, get) => ({
       pegSettings: withPegDefaults(s.peg),
       explainSettings: withExplainDefaults(s.explain),
       volunteerSettings: new VolunteerSettings({ threads: 0, ...(s.volunteer ?? {}) }),
+      analysisSettings: new AnalysisSettings({ player: "", threads: 0, ...(s.analysis ?? {}) }),
       newGameOptions: new NewGameOptions({ ...newGameDefaults, ...(s.newGame ?? {}) }),
     });
   },
@@ -683,7 +736,7 @@ export const useApp = create<State>((set, get) => ({
 
 // persist writes the settings to the settings file.
 function persist(set: (s: Partial<State>) => void, get: () => State) {
-  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings } = get();
+  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings, analysisSettings } = get();
   saveSettings(
     new Settings({
       look,
@@ -694,6 +747,7 @@ function persist(set: (s: Partial<State>) => void, get: () => State) {
       peg: pegSettings,
       explain: explainSettings,
       volunteer: volunteerSettings,
+      analysis: analysisSettings,
     }),
   ).catch((e) =>
     set({ error: "The settings weren't saved: " + message(e) }),

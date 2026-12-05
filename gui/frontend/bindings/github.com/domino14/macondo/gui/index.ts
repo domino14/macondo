@@ -7,6 +7,9 @@ export {
 };
 
 export {
+    AnalysisProgress,
+    AnalysisSettings,
+    AnalysisUpdate,
     AnalyzedTurn,
     BranchView,
     EndgameLine,
@@ -16,6 +19,7 @@ export {
     ExplainProvider,
     ExplainSettings,
     ExplainUpdate,
+    GameReport,
     GameView,
     GenMove,
     HistoryEntry,
@@ -27,7 +31,9 @@ export {
     InferTile,
     InferUpdate,
     Letter,
+    LineMove,
     LineView,
+    LivePlay,
     Look,
     NewGameOptions,
     PegExplanation,
@@ -39,8 +45,10 @@ export {
     PegStep,
     PegTile,
     PegUpdate,
+    PlayerReport,
     Position,
     ReadSummary,
+    ReportPlay,
     Settings,
     SimExtra,
     SimHeat,
@@ -52,8 +60,8 @@ export {
     TableSizes,
     Tile,
     Turn,
+    TurnReport,
     VolunteerJob,
-    VolunteerPlay,
     VolunteerSettings,
     VolunteerSetup,
     VolunteerUpdate

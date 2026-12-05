@@ -1,0 +1,592 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rs/zerolog/log"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/game"
+	"github.com/domino14/macondo/gameanalysis"
+	"github.com/domino14/macondo/gamesource"
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/session"
+)
+
+// A game's analysis: every move of the line shown graded against the best
+// the engine finds (a sim, a pre-endgame or an endgame, by the bag), as the
+// shell's `analyze` does, followed live as it goes and then reported: each
+// player's mistakes, a win % across the game, each turn's best plays. The
+// engine is the analysis's meanwhile. An analysis of a game loaded from a
+// source, unedited, is kept in the analysis store (analysis.db in the data
+// folder, the shell's), under the name the shell gives the game, and shown
+// again when the game is loaded.
+
+func init() {
+	application.RegisterEvent[AnalysisUpdate]("analysis")
+}
+
+// AnalysisSettings are how a game is analyzed: whose moves ("" both, "0"
+// the first player's, "1" the second's), on how many threads (0: every
+// core).
+type AnalysisSettings struct {
+	Player  string `yaml:"player" json:"player"`
+	Threads int    `yaml:"threads" json:"threads"`
+}
+
+// AnalysisUpdate is how a game's analysis stands: of which line, running
+// or not (stopped by the user, or ended by an error), since when, how far
+// it has got, and once done its report. Saved is the name it is kept under
+// in the analysis store ("" if it isn't: a game with no source, edited,
+// or a variation), SaveError why it couldn't be.
+type AnalysisUpdate struct {
+	ID        int              `json:"id"`
+	Line      int              `json:"line"`
+	Running   bool             `json:"running"`
+	Stopped   bool             `json:"stopped"`
+	Error     string           `json:"error"`
+	Started   int64            `json:"started"`
+	Ms        int64            `json:"ms"`
+	Progress  AnalysisProgress `json:"progress"`
+	Report    *GameReport      `json:"report"`
+	Saved     string           `json:"saved"`
+	SaveError string           `json:"saveError"`
+}
+
+// GameReport is a game's analysis: each player's summary, each turn
+// analyzed, the turns it failed on, and when and by which Macondo it was
+// made.
+type GameReport struct {
+	Players  []PlayerReport `json:"players"`
+	Turns    []TurnReport   `json:"turns"`
+	Failed   []string       `json:"failed"`
+	Analyzer string         `json:"analyzer"`
+	When     int64          `json:"when"`
+}
+
+// PlayerReport is a player's game: their turns analyzed, the best moves
+// among them, their mistakes by size and the mistake index they make (0.2
+// a small one, 0.5 a medium, 1 a large), the rating it suggests, the
+// average win % a move cost, and the bingos they had and missed.
+type PlayerReport struct {
+	Name            string  `json:"name"`
+	Turns           int     `json:"turns"`
+	Optimal         int     `json:"optimal"`
+	Small           int     `json:"small"`
+	Medium          int     `json:"medium"`
+	Large           int     `json:"large"`
+	MistakeIndex    float64 `json:"mistakeIndex"`
+	Rating          float64 `json:"rating"`
+	AvgWinLoss      float64 `json:"avgWinLoss"`
+	AvailableBingos int     `json:"availableBingos"`
+	MissedBingos    int     `json:"missedBingos"`
+}
+
+// TurnReport is a turn analyzed: the turn (an event index), the player
+// (0 or 1) and their name and rack, the phase and the tiles in the bag;
+// the move made and the best (with their tiles, to show on the board);
+// what the move cost and the mistake's size; what else is to say of it;
+// the player's chances (win %, from their side) after the move made and
+// after the best (-1 if not known); the best plays the search compared
+// (a sim's or a pre-endgame's), or the endgame's line.
+type TurnReport struct {
+	Turn            int          `json:"turn"`
+	Player          int          `json:"player"`
+	Name            string       `json:"name"`
+	Rack            string       `json:"rack"`
+	Phase           string       `json:"phase"`
+	Bag             int          `json:"bag"`
+	Played          GenMove      `json:"played"`
+	Best            GenMove      `json:"best"`
+	Optimal         bool         `json:"optimal"`
+	WinLoss         float64      `json:"winLoss"`
+	SpreadLoss      int          `json:"spreadLoss"`
+	Mistake         string       `json:"mistake"`
+	Phony           bool         `json:"phony"`
+	PhonyChallenged bool         `json:"phonyChallenged"`
+	MissedChallenge bool         `json:"missedChallenge"`
+	MissedBingo     bool         `json:"missedBingo"`
+	BlownEndgame    bool         `json:"blownEndgame"`
+	KnownOppRack    string       `json:"knownOppRack"`
+	Win             float64      `json:"win"`
+	BestWin         float64      `json:"bestWin"`
+	Plays           []ReportPlay `json:"plays"`
+	Line            []LineMove   `json:"line"`
+	LineSpread      int          `json:"lineSpread"`
+}
+
+// ReportPlay is a play the turn's search compared: its win % (± its
+// standard error, for a sim), a sim's equity and rollouts, a pre-endgame's
+// average spread, and whether it's the move made, or was ignored (not
+// told apart from the rest).
+type ReportPlay struct {
+	Move    GenMove `json:"move"`
+	Win     float64 `json:"win"`
+	WinSE   float64 `json:"winSE"`
+	Equity  float64 `json:"equity"`
+	Iters   int     `json:"iters"`
+	Spread  float64 `json:"spread"`
+	Played  bool    `json:"played"`
+	Ignored bool    `json:"ignored"`
+}
+
+// LineMove is a move of an endgame's line: as written, its score, and
+// whether it is past what the search proved (a plausible playout).
+type LineMove struct {
+	Move      string `json:"move"`
+	Score     int    `json:"score"`
+	Estimated bool   `json:"estimated"`
+}
+
+// gameAnalysis is the game's analysis under way, or the last.
+type gameAnalysis struct {
+	mu     sync.Mutex
+	u      AnalysisUpdate
+	w      *watcher
+	cancel context.CancelFunc
+	done   chan struct{}
+	dirty  bool
+}
+
+// AnalyzeGame analyzes the line shown of the game: its searches stop
+// first, and the app's wait until it's done.
+func (s *GameService) AnalyzeGame(st AnalysisSettings) (*AnalysisUpdate, error) {
+	s.mu.Lock()
+	sess, source, loaded := s.game, s.source, s.loaded
+	s.mu.Unlock()
+	if sess == nil {
+		return nil, errors.New("no game loaded")
+	}
+	h := proto.Clone(sess.History()).(*pb.GameHistory)
+	if len(h.Events) == 0 {
+		return nil, errors.New("the game has no moves to analyze")
+	}
+	if err := gameanalysis.ValidateHistory(h, sess.Rules().LetterDistribution().TileMapping()); err != nil {
+		return nil, fmt.Errorf("the game's record is corrupt: %w", err)
+	}
+	ac := gameanalysis.DefaultAnalysisConfig()
+	switch st.Player {
+	case "":
+	case "0", "1":
+		ac.OnlyPlayer = int(st.Player[0] - '0')
+	default:
+		return nil, fmt.Errorf("no player %q to analyze", st.Player)
+	}
+	ac.Threads = max(st.Threads, 0)
+	if s.tuneAnalysis != nil {
+		s.tuneAnalysis(ac)
+	}
+	// The watcher's own copy of the game: the one shown may be edited
+	// meanwhile.
+	shown, err := session.FromHistory(s.cfg, proto.Clone(h).(*pb.GameHistory))
+	if err != nil {
+		return nil, err
+	}
+	line := sess.Line().ID
+	name := ""
+	if line == 0 && loaded != "" && eventsKey(h) == loaded {
+		name = gamesource.Name(source)
+	}
+
+	s.stopSearches()
+	s.StopAnalysis()
+	if err := s.engine.hold(errAnalyzing); err != nil {
+		return nil, err
+	}
+	s.usedEngine()
+	ctx, cancel := context.WithCancel(context.Background())
+	ga := &gameAnalysis{cancel: cancel, done: make(chan struct{}), w: newWatcher(shown), dirty: true}
+	s.mu.Lock()
+	s.analysisID++
+	ga.u = AnalysisUpdate{ID: s.analysisID, Line: line, Running: true, Started: time.Now().UnixMilli()}
+	s.analysis = ga
+	s.mu.Unlock()
+
+	a := gameanalysis.New(s.cfg, ac, GitVersion)
+	a.SetRestart(s.engine.restart)
+	a.SetWatch(gameanalysis.Watch{
+		Turn: func(done, total, turn int) {
+			ga.mu.Lock()
+			ga.w.turn(done, total, turn)
+			ga.dirty = true
+			ga.mu.Unlock()
+		},
+		Search: func(_, line string) {
+			ga.mu.Lock()
+			ga.w.search(line)
+			ga.dirty = true
+			ga.mu.Unlock()
+		},
+		Line: func(l string) {
+			// A sim's report goes out once it's whole.
+			ga.mu.Lock()
+			var u AnalysisUpdate
+			ok := ga.w.read(l)
+			if ok {
+				ga.dirty = true
+				u, ok = ga.news()
+			}
+			ga.mu.Unlock()
+			if ok {
+				s.emitAnalysis(u)
+			}
+		},
+		Analyzed: func(t *gameanalysis.TurnAnalysis) {
+			ga.mu.Lock()
+			ga.w.analyzed(t)
+			ga.dirty = true
+			ga.mu.Unlock()
+		},
+	})
+	// The updates go out at most every 300 ms, the sim's report once it
+	// has stopped coming in.
+	go func() {
+		tick := time.NewTicker(300 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ga.done:
+				return
+			case <-tick.C:
+				ga.mu.Lock()
+				if ga.w.stale() && ga.w.flush() {
+					ga.dirty = true
+				}
+				u, ok := ga.news()
+				ga.mu.Unlock()
+				if ok {
+					s.emitAnalysis(u)
+				}
+			}
+		}
+	}()
+	go func() {
+		eng, err := s.engine.getHeld()
+		var result *gameanalysis.GameAnalysisResult
+		if err == nil {
+			a.SetEngine(eng)
+			result, err = a.AnalyzeGame(ctx, h)
+		}
+		s.engine.release()
+		ga.mu.Lock()
+		ga.u.Running = false
+		ga.u.Ms = time.Now().UnixMilli() - ga.u.Started
+		ga.w.flush()
+		switch {
+		case ctx.Err() != nil:
+			ga.u.Stopped = true
+		case err != nil:
+			ga.u.Error = err.Error()
+		default:
+			p := result.ToProto()
+			ga.u.Report = report(p, shown, result.Failed, time.Now())
+			if name != "" {
+				if err := s.saveAnalysis(name, h, p); err != nil {
+					ga.u.SaveError = err.Error()
+				} else {
+					ga.u.Saved = name
+				}
+			}
+		}
+		u := ga.update()
+		ga.mu.Unlock()
+		close(ga.done)
+		s.emitAnalysis(u)
+	}()
+	ga.mu.Lock()
+	u := ga.update()
+	ga.mu.Unlock()
+	return &u, nil
+}
+
+// StopAnalysis stops the game's analysis running, if any, and waits for
+// it to end.
+func (s *GameService) StopAnalysis() {
+	s.mu.Lock()
+	ga := s.analysis
+	s.mu.Unlock()
+	if ga == nil {
+		return
+	}
+	ga.cancel()
+	<-ga.done
+}
+
+// AnalysisState is the game's last analysis, nil if there was none.
+func (s *GameService) AnalysisState() *AnalysisUpdate {
+	s.mu.Lock()
+	ga := s.analysis
+	s.mu.Unlock()
+	if ga == nil {
+		return nil
+	}
+	ga.mu.Lock()
+	defer ga.mu.Unlock()
+	u := ga.update()
+	return &u
+}
+
+// SavedAnalysis is the analysis kept in the store of the game loaded, nil
+// if there's none (or the game was edited since it was loaded, or a
+// variation is shown).
+func (s *GameService) SavedAnalysis() (*AnalysisUpdate, error) {
+	s.mu.Lock()
+	sess, source, loaded := s.game, s.source, s.loaded
+	s.mu.Unlock()
+	if sess == nil || sess.Line().ID != 0 || loaded == "" || eventsKey(sess.History()) != loaded {
+		return nil, nil
+	}
+	name := gamesource.Name(source)
+	if name == "" {
+		return nil, nil
+	}
+	store, err := s.analysisStore()
+	if err != nil {
+		return nil, err
+	}
+	defer store.Close()
+	sa, err := store.Get(name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	p := &pb.GameAnalysisResult{}
+	if err := protojson.Unmarshal(sa.ResultJSON, p); err != nil {
+		return nil, fmt.Errorf("the saved analysis of %s: %w", name, err)
+	}
+	shown, err := session.FromHistory(s.cfg, proto.Clone(sess.History()).(*pb.GameHistory))
+	if err != nil {
+		return nil, err
+	}
+	return &AnalysisUpdate{Report: report(p, shown, nil, sa.UpdatedAt), Saved: name}, nil
+}
+
+// analysisStore opens the analysis store: analysis.db in the data folder
+// (storeDir, in tests).
+func (s *GameService) analysisStore() (*gameanalysis.AnalysisStore, error) {
+	dir := s.storeDir
+	if dir == "" {
+		dir = s.cfg.GetString(config.ConfigDataPath)
+	}
+	return gameanalysis.OpenStore(dir)
+}
+
+// saveAnalysis keeps a game's analysis in the store under name, as the
+// shell's `analyze` does.
+func (s *GameService) saveAnalysis(name string, h *pb.GameHistory, p *pb.GameAnalysisResult) error {
+	b, err := protojson.Marshal(p)
+	if err != nil {
+		return err
+	}
+	store, err := s.analysisStore()
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	players := fmt.Sprintf("%s vs %s", h.Players[0].Nickname, h.Players[1].Nickname)
+	return store.Save(name, "", players, h.Lexicon, int(p.AnalysisVersion), p.AnalyzerVersion, b)
+}
+
+// eventsKey names a record's moves: the same for the same moves.
+func eventsKey(h *pb.GameHistory) string {
+	sum := sha256.New()
+	opts := proto.MarshalOptions{Deterministic: true}
+	for _, e := range h.Events {
+		b, _ := opts.Marshal(e)
+		fmt.Fprintf(sum, "%d:", len(b))
+		sum.Write(b)
+	}
+	return fmt.Sprintf("%x", sum.Sum(nil))
+}
+
+func (s *GameService) emitAnalysis(u AnalysisUpdate) {
+	if s.onAnalysis != nil {
+		s.onAnalysis(u)
+		return
+	}
+	if app := application.Get(); app != nil {
+		app.Event.Emit("analysis", u)
+	}
+}
+
+// news is the update to send, if there is news; ga.mu is held.
+func (ga *gameAnalysis) news() (AnalysisUpdate, bool) {
+	if !ga.dirty {
+		return AnalysisUpdate{}, false
+	}
+	ga.dirty = false
+	return ga.update(), true
+}
+
+// update is a copy of how the analysis stands; ga.mu is held.
+func (ga *gameAnalysis) update() AnalysisUpdate {
+	u := ga.u
+	u.Progress = ga.w.progress()
+	return u
+}
+
+// report is an analysis's report, its moves read on the game analyzed.
+func report(p *pb.GameAnalysisResult, sess *session.Session, failed []*gameanalysis.TurnFailure, when time.Time) *GameReport {
+	r := &GameReport{Analyzer: p.AnalyzerVersion, When: when.UnixMilli()}
+	for _, ps := range p.PlayerSummaries {
+		r.Players = append(r.Players, PlayerReport{
+			Name:            ps.PlayerName,
+			Turns:           int(ps.TurnsPlayed),
+			Optimal:         int(ps.OptimalMoves),
+			Small:           int(ps.SmallMistakes),
+			Medium:          int(ps.MediumMistakes),
+			Large:           int(ps.LargeMistakes),
+			MistakeIndex:    ps.MistakeIndex,
+			Rating:          ps.EstimatedElo,
+			AvgWinLoss:      ps.AvgWinProbLoss * 100,
+			AvailableBingos: int(ps.AvailableBingos),
+			MissedBingos:    int(ps.MissedBingos),
+		})
+	}
+	for _, t := range p.Turns {
+		r.Turns = append(r.Turns, turnReport(t, sess))
+	}
+	for _, f := range failed {
+		r.Failed = append(r.Failed, f.Explain())
+	}
+	return r
+}
+
+var phaseNames = map[pb.GamePhase]string{
+	pb.GamePhase_PHASE_EARLY_MID:        "sim",
+	pb.GamePhase_PHASE_EARLY_PREENDGAME: "early pre-endgame",
+	pb.GamePhase_PHASE_PREENDGAME:       "pre-endgame",
+	pb.GamePhase_PHASE_ENDGAME:          "endgame",
+}
+
+var mistakeNames = map[pb.MistakeSize]string{
+	pb.MistakeSize_SMALL:  "Small",
+	pb.MistakeSize_MEDIUM: "Medium",
+	pb.MistakeSize_LARGE:  "Large",
+}
+
+// turnReport is a turn's report; its moves are read on the game at the
+// turn, where they can be.
+func turnReport(t *pb.TurnAnalysis, sess *session.Session) TurnReport {
+	tr := TurnReport{
+		Turn:            int(t.TurnNumber) - 1,
+		Player:          int(t.PlayerIndex),
+		Name:            t.PlayerName,
+		Rack:            t.Rack,
+		Phase:           phaseNames[t.Phase],
+		Bag:             int(t.TilesInBag),
+		Optimal:         t.WasOptimal,
+		WinLoss:         t.WinProbLoss * 100,
+		SpreadLoss:      int(t.SpreadLoss),
+		Mistake:         mistakeNames[t.MistakeSize],
+		Phony:           t.IsPhony,
+		PhonyChallenged: t.PhonyChallenged,
+		MissedChallenge: t.MissedChallenge,
+		MissedBingo:     t.MissedBingo,
+		BlownEndgame:    t.BlownEndgame,
+		KnownOppRack:    t.KnownOppRack,
+		Win:             -1,
+		BestWin:         -1,
+	}
+	var g *game.Game
+	if sess != nil {
+		g, _ = sess.At(tr.Turn)
+	}
+	read := func(desc string, score int32) GenMove {
+		if g != nil {
+			if m := moveOf(g, desc); m != nil {
+				return genMove(m, g.Board(), g.Rules().LetterDistribution())
+			}
+		}
+		return GenMove{Move: desc, Score: int(score)}
+	}
+	tr.Played = read(t.PlayedMove, t.PlayedScore)
+	tr.Best = read(t.OptimalMove, t.OptimalScore)
+	for i, sp := range t.TopSimPlays {
+		tr.Plays = append(tr.Plays, ReportPlay{Move: read(sp.MoveDescription, sp.Score), Win: sp.WinProb * 100, WinSE: sp.WinProbStderr * 100,
+			Equity: sp.Equity, Iters: int(sp.Iterations), Played: sp.IsPlayedMove, Ignored: sp.IsIgnored})
+		if i == 0 {
+			tr.BestWin = sp.WinProb * 100
+		}
+		if sp.IsPlayedMove {
+			tr.Win = sp.WinProb * 100
+		}
+	}
+	for i, pp := range t.TopPegPlays {
+		tr.Plays = append(tr.Plays, ReportPlay{Move: read(pp.MoveDescription, pp.Score), Win: pp.WinProb * 100, Spread: pp.AvgSpread,
+			Played: pp.IsPlayedMove, Ignored: pp.IsIgnored})
+		if i == 0 {
+			tr.BestWin = pp.WinProb * 100
+		}
+		if pp.IsPlayedMove {
+			tr.Win = pp.WinProb * 100
+		}
+	}
+	if pv := t.PrincipalVariation; pv != nil {
+		for _, m := range pv.Moves {
+			tr.Line = append(tr.Line, LineMove{Move: m.MoveDescription, Score: int(m.Score), Estimated: m.IsEstimated})
+		}
+		tr.LineSpread = int(pv.FinalSpread)
+		// An endgame's chances are its outcome: the spread now and what
+		// the rest of the game adds to it, with the best and the move made.
+		if g != nil {
+			now := g.PointsFor(tr.Player) - g.PointsFor(1-tr.Player)
+			tr.BestWin = outcome(now + int(pv.FinalSpread))
+			tr.Win = outcome(now + int(pv.FinalSpread) - tr.SpreadLoss)
+		}
+	}
+	if tr.Optimal && tr.Win < 0 {
+		tr.Win = tr.BestWin
+	}
+	return tr
+}
+
+// outcome is a final spread's win %: 100 a win, 50 a tie, 0 a loss.
+func outcome(spread int) float64 {
+	switch {
+	case spread > 0:
+		return 100
+	case spread == 0:
+		return 50
+	}
+	return 0
+}
+
+// moveOf is a move as the analysis writes it ("8D WINDY", "E3 JAVE..N",
+// "(exch ABC)", "(Pass)"), of the player on turn in g; nil if it isn't
+// one of theirs.
+func moveOf(g *game.Game, desc string) *move.Move {
+	desc = strings.TrimSpace(desc)
+	var kind, coords, word, tiles string
+	switch {
+	case desc == "(Pass)":
+		kind = "pass"
+	case strings.HasPrefix(desc, "(exch ") && strings.HasSuffix(desc, ")"):
+		kind, tiles = "exchange", strings.TrimSuffix(strings.TrimPrefix(desc, "(exch "), ")")
+	default:
+		f := strings.Fields(desc)
+		if len(f) != 2 {
+			return nil
+		}
+		kind, coords, word = "play", f[0], f[1]
+	}
+	mv, err := makeMove(g, kind, coords, word, tiles)
+	if err != nil {
+		log.Debug().Err(err).Str("move", desc).Msg("can't read the analysis's move")
+		return nil
+	}
+	return mv
+}

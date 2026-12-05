@@ -610,14 +610,22 @@ func (s *GameService) MoveAt(turns int, kind, coords, word, tiles string) (*GenM
 	if sess.RecordedRack(turns, p) == "" {
 		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
 	}
+	m, err := makeMove(g, kind, coords, word, tiles)
+	if err != nil {
+		return nil, err
+	}
+	gm := genMove(m, g.Board(), g.Rules().LetterDistribution())
+	return &gm, nil
+}
+
+// makeMove is a move of the player on turn in g, from their rack: a play
+// at coords of word, an exchange of tiles, or a pass (as MoveAt's).
+func makeMove(g *game.Game, kind, coords, word, tiles string) (*move.Move, error) {
+	p := g.PlayerOnTurn()
 	rack := g.RackFor(p)
-	var m *move.Move
 	switch kind {
 	case "play":
-		m, err = g.CreateAndScorePlacementMove(strings.ToUpper(coords), word, g.RackLettersFor(p), false)
-		if err != nil {
-			return nil, err
-		}
+		return g.CreateAndScorePlacementMove(strings.ToUpper(coords), word, g.RackLettersFor(p), false)
 	case "exchange":
 		mw, err := tilemapping.ToMachineWord(strings.ToUpper(tiles), g.Alphabet())
 		if err != nil {
@@ -627,12 +635,9 @@ func (s *GameService) MoveAt(turns int, kind, coords, word, tiles string) (*GenM
 		if err != nil {
 			return nil, fmt.Errorf("the rack doesn't hold %s", strings.ToUpper(tiles))
 		}
-		m = move.NewExchangeMove(mw, leave, g.Alphabet())
+		return move.NewExchangeMove(mw, leave, g.Alphabet()), nil
 	case "pass":
-		m = move.NewPassMove(rack.TilesOn(), g.Alphabet())
-	default:
-		return nil, fmt.Errorf("no kind of move %q", kind)
+		return move.NewPassMove(rack.TilesOn(), g.Alphabet()), nil
 	}
-	gm := genMove(m, g.Board(), g.Rules().LetterDistribution())
-	return &gm, nil
+	return nil, fmt.Errorf("no kind of move %q", kind)
 }

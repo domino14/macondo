@@ -12,21 +12,23 @@ import * as main$0 from "../../../../domino14/macondo/gui/models.js";
 
 function configure() {
     Object.freeze(Object.assign($Create.Events, {
-        "endgame": $$createType0,
-        "explain": $$createType1,
-        "infer": $$createType2,
-        "peg": $$createType3,
-        "sim": $$createType4,
-        "volunteer": $$createType5,
+        "analysis": $$createType0,
+        "endgame": $$createType1,
+        "explain": $$createType2,
+        "infer": $$createType3,
+        "peg": $$createType4,
+        "sim": $$createType5,
+        "volunteer": $$createType6,
     }));
 }
 
 // Private type creation functions
-const $$createType0 = main$0.EndgameUpdate.createFrom;
-const $$createType1 = main$0.ExplainUpdate.createFrom;
-const $$createType2 = main$0.InferUpdate.createFrom;
-const $$createType3 = main$0.PegUpdate.createFrom;
-const $$createType4 = main$0.SimUpdate.createFrom;
-const $$createType5 = main$0.VolunteerUpdate.createFrom;
+const $$createType0 = main$0.AnalysisUpdate.createFrom;
+const $$createType1 = main$0.EndgameUpdate.createFrom;
+const $$createType2 = main$0.ExplainUpdate.createFrom;
+const $$createType3 = main$0.InferUpdate.createFrom;
+const $$createType4 = main$0.PegUpdate.createFrom;
+const $$createType5 = main$0.SimUpdate.createFrom;
+const $$createType6 = main$0.VolunteerUpdate.createFrom;
 
 configure();

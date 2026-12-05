@@ -21,14 +21,17 @@ type Engine struct {
 	// hashMB is the size of the engine's table for endgame searches (and
 	// sims' endgame leaves).
 	hashMB int
-	// held: a Woogles game is being analyzed on it (volunteer.go), and
-	// nothing else may use it meanwhile.
-	held bool
+	// held: a game is being analyzed on it (a Woogles game, volunteer.go,
+	// or the game loaded, analysis.go), and nothing else may use it
+	// meanwhile; it is the error the app's searches get then.
+	held error
 }
 
-// errVolunteering is any search's error while the engine analyzes a
-// Woogles game.
-var errVolunteering = errors.New("the engine is analyzing a game for Woogles: stop volunteering first")
+// The app's searches' errors while the engine analyzes a game.
+var (
+	errVolunteering = errors.New("the engine is analyzing a game for Woogles: stop volunteering first")
+	errAnalyzing    = errors.New("the engine is analyzing the game: stop the game's analysis first")
+)
 
 // defaultTableMB is the app's table for endgame searches: the engine
 // clears the whole table before each search (on one thread), which for
@@ -72,27 +75,27 @@ func (e *Engine) setTableMB(eng *siuengine.Engine, mb int) error {
 func (e *Engine) get() (*siuengine.Engine, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.held {
-		return nil, errVolunteering
+	if e.held != nil {
+		return nil, e.held
 	}
 	return e.start()
 }
 
-// hold keeps the engine for a volunteer's analysis: until release, get
-// refuses the app's searches.
-func (e *Engine) hold() error {
+// hold keeps the engine for a game's analysis: until release, get refuses
+// the app's searches with why.
+func (e *Engine) hold(why error) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.held {
-		return errors.New("the engine is held already")
+	if e.held != nil {
+		return e.held
 	}
-	e.held = true
+	e.held = why
 	return nil
 }
 
 func (e *Engine) release() {
 	e.mu.Lock()
-	e.held = false
+	e.held = nil
 	e.mu.Unlock()
 }
 

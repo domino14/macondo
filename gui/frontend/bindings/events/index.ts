@@ -9,6 +9,11 @@ import type {} from "../github.com/wailsapp/wails/v3/internal/eventdata.js";
 import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 
 /**
+ * Name of the custom event "analysis".
+ */
+export const Analysis = "analysis";
+
+/**
  * Name of the custom event "endgame".
  */
 export const Endgame = "endgame";

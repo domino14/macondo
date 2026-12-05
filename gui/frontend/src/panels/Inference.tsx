@@ -56,7 +56,8 @@ export function Inference() {
       live = false;
     };
   }, [game, turn, shown?.id, shown?.running]);
-  const canRead = !!pos && pos.playing && turn > 0;
+  const analyzing = useApp((s) => !!s.analysis?.running);
+  const canRead = !!pos && pos.playing && turn > 0 && !analyzing;
 
   return (
     <Drawer

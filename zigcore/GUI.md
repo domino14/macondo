@@ -268,13 +268,15 @@ Checked off in the commit that finishes each item.
 
 **5. Game analysis, volunteer mode, the library**
 
-- [ ] Game analysis: live while it runs; a per-turn table (played against
+- [x] Game analysis: live while it runs; a per-turn table (played against
       best, the cost, the mistake's size), each player's mistake index and
       estimated rating, a win % graph, a turn clicked to go there
+- [x] An analysis kept in `analysis.db` (as the shell keeps it) and shown
+      again when its game is loaded
 - [x] Volunteer mode: the API key, a speed test, the game shown as it is
       analyzed, stop after the game or at once, a history
-- [ ] The library: analyses kept (`analysis.db`), browsed, batches, a
-      player's mistake index over time
+- [ ] The library: the analyses kept, browsed; batches; a player's mistake
+      index over time
 - [ ] Imports: a Woogles username, cross-tables, a folder of GCGs
 
 **6. Settings, data and updates; packaging (1.0)**

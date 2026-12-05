@@ -1,9 +1,10 @@
-import { ActionIcon, Group, Menu, ScrollArea, Select, Stack, Table, Text } from "@mantine/core";
+import { ActionIcon, Group, Menu, ScrollArea, Select, Stack, Table, Text, Tooltip } from "@mantine/core";
 import { IconCornerDownRight, IconDots } from "@tabler/icons-react";
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 import type { GameView } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
+import { mistakeColors } from "./LiveAnalysis";
 
 // The game's turns. Clicking one goes to the position before it: its
 // board, the rack it was played from, and the move shown on the board, to
@@ -16,6 +17,13 @@ export function Scorecard() {
   const setTurn = useApp((s) => s.setTurn);
   const switchLine = useApp((s) => s.switchLine);
   const current = useRef<HTMLTableRowElement>(null);
+  // The game's analysis, if it's of this line: each turn's mistake.
+  const analysis = useApp((s) => s.analysis);
+  const mistakes = useMemo(() => {
+    const m = new Map<number, string>();
+    if (analysis?.report && analysis.line === game.line) for (const t of analysis.report.turns ?? []) if (t.mistake) m.set(t.turn, t.mistake);
+    return m;
+  }, [analysis, game.line]);
   const n = game.turns.length;
   const end = game.positions[n];
   // In braces: scrollIntoView may return a promise, which React would take
@@ -72,7 +80,14 @@ export function Scorecard() {
                   </Table.Td>
                   <Table.Td ff="monospace">{t.rack}</Table.Td>
                   <Table.Td ff="monospace" fw={t.bingo ? 700 : undefined}>
-                    {t.move}
+                    <Group gap={4} wrap="nowrap">
+                      {t.move}
+                      {mistakes.has(i) && (
+                        <Tooltip label={`A ${mistakes.get(i)!.toLowerCase()} mistake`}>
+                          <span style={{ width: 8, height: 8, borderRadius: 4, flex: "none", background: `var(--mantine-color-${mistakeColors[mistakes.get(i)!]}-6)` }} />
+                        </Tooltip>
+                      )}
+                    </Group>
                   </Table.Td>
                   <Table.Td ta="right">{t.score}</Table.Td>
                   <Table.Td ta="right">{t.cumulative}</Table.Td>

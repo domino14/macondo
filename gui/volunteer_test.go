@@ -123,7 +123,7 @@ func TestVolunteer(t *testing.T) {
 	u = until("the game's end", func(u VolunteerUpdate) bool {
 		if u.Job != nil {
 			is.True(u.Job.Game == nil) // sent once
-			for _, p := range u.Job.Plays {
+			for _, p := range u.Job.Progress.Plays {
 				sawPlays = true
 				is.True(p.Move.Move != "")
 				is.True(p.Iters > 0)
@@ -169,7 +169,7 @@ func TestVolunteer(t *testing.T) {
 	q.add(1)
 	_, err = s.StartVolunteer(1)
 	is.NoErr(err)
-	until("a turn", func(u VolunteerUpdate) bool { return u.Job != nil && u.Job.Turn >= 0 })
+	until("a turn", func(u VolunteerUpdate) bool { return u.Job != nil && u.Job.Progress.Turn >= 0 })
 	s.StopVolunteer(false)
 	u = until("stopping", func(u VolunteerUpdate) bool { return u.Stopping })
 	is.True(u0.Running)
@@ -180,7 +180,7 @@ func TestVolunteer(t *testing.T) {
 	q.add(1)
 	_, err = s.StartVolunteer(1)
 	is.NoErr(err)
-	until("a turn", func(u VolunteerUpdate) bool { return u.Job != nil && u.Job.Turn >= 0 })
+	until("a turn", func(u VolunteerUpdate) bool { return u.Job != nil && u.Job.Progress.Turn >= 0 })
 	s.StopVolunteer(true)
 	u = until("stopped", func(u VolunteerUpdate) bool { return !u.Running })
 	is.Equal(u.Last, "handed back")

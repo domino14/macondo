@@ -20,11 +20,9 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/domino14/macondo/config"
-	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gameanalysis"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/session"
-	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/macondo/volunteer"
 	"github.com/domino14/macondo/worker"
 )
@@ -89,51 +87,15 @@ type VolunteerUpdate struct {
 
 // VolunteerJob is the game being analyzed: its Woogles ID and the page of
 // its analysis there, when it was claimed, the game itself (sent once,
-// when fetched; VolunteerState always has it), the turn under way (an
-// event index; -1 before the first), the turns analyzed so far of the
-// turns to analyze, the search under way (sim, peg or endgame) and when it
-// started, a sim's leading plays, and the turns analyzed.
+// when fetched; VolunteerState always has it), and how its analysis
+// stands.
 type VolunteerJob struct {
-	GameID      string          `json:"gameID"`
-	URL         string          `json:"url"`
-	Claimed     int64           `json:"claimed"`
-	Game        *GameView       `json:"game"`
-	Turn        int             `json:"turn"`
-	Done        int             `json:"done"`
-	Total       int             `json:"total"`
-	Search      string          `json:"search"`
-	SearchStart int64           `json:"searchStart"`
-	Plays       []VolunteerPlay `json:"plays"`
-	Turns       []AnalyzedTurn  `json:"turns"`
+	GameID   string           `json:"gameID"`
+	URL      string           `json:"url"`
+	Claimed  int64            `json:"claimed"`
+	Game     *GameView        `json:"game"`
+	Progress AnalysisProgress `json:"progress"`
 }
-
-// VolunteerPlay is a play of the sim under way: as the sim last reported
-// it, and whether it is the move made there.
-type VolunteerPlay struct {
-	Move   GenMove `json:"move"`
-	Win    float64 `json:"win"`
-	Equity float64 `json:"equity"`
-	Iters  int     `json:"iters"`
-	Played bool    `json:"played"`
-}
-
-// AnalyzedTurn is a turn's analysis: the turn (an event index), who
-// played, the best play found, what the move made cost (in win % or, in
-// an endgame or between plays as likely to win, points), and how big a
-// mistake that is (Small, Medium or Large; "" for none).
-type AnalyzedTurn struct {
-	Turn       int     `json:"turn"`
-	Player     string  `json:"player"`
-	Best       string  `json:"best"`
-	WinLoss    float64 `json:"winLoss"`
-	SpreadLoss int     `json:"spreadLoss"`
-	Mistake    string  `json:"mistake"`
-	Optimal    bool    `json:"optimal"`
-	Phase      string  `json:"phase"`
-}
-
-// maxVolunteerPlays: the sim's plays sent, best first.
-const maxVolunteerPlays = 12
 
 // volunteering is the volunteering under way, or the last.
 type volunteering struct {
@@ -142,18 +104,11 @@ type volunteering struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	stop   atomic.Bool
-	// The game under way: its session, the turn's position and the move
-	// made there (in the engine's notation), the plays the sim has named,
-	// the sim's report being read, and whether the update has news to send
-	// (gameNew: the game itself).
-	sess     *session.Session
-	g        *game.Game
-	played   string
-	moves    map[string]GenMove
-	batch    []VolunteerPlay
-	lastLine time.Time
-	dirty    bool
-	gameNew  bool
+	// w follows the game under way's analysis (nil before it's fetched);
+	// dirty says the update has news to send, gameNew the game itself.
+	w       *watcher
+	dirty   bool
+	gameNew bool
 }
 
 // VolunteerSetup is what the volunteer page shows before volunteering.
@@ -222,7 +177,7 @@ func (s *GameService) StartVolunteer(threads int) (*VolunteerUpdate, error) {
 		return nil, errors.New("volunteering already")
 	}
 	s.stopSearches()
-	if err := s.engine.hold(); err != nil {
+	if err := s.engine.hold(errVolunteering); err != nil {
 		return nil, err
 	}
 	s.usedEngine()
@@ -253,8 +208,8 @@ func (s *GameService) StartVolunteer(threads int) (*VolunteerUpdate, error) {
 				return
 			case <-tick.C:
 				vg.mu.Lock()
-				if len(vg.batch) > 0 && time.Since(vg.lastLine) > 150*time.Millisecond {
-					vg.flush()
+				if vg.w != nil && vg.w.stale() && vg.w.flush() {
+					vg.dirty = true
 				}
 				u, ok := vg.news()
 				vg.mu.Unlock()
@@ -300,8 +255,8 @@ func (s *GameService) volunteerEvents(vg *volunteering, base string) volunteer.E
 		Claimed: func(job *worker.Job) {
 			lock(func() {
 				vg.u.State, vg.u.Error = "fetching", ""
-				vg.u.Job = &VolunteerJob{GameID: job.GameID, URL: analysisURL(base, job.GameID), Claimed: time.Now().UnixMilli(), Turn: -1}
-				vg.sess, vg.g, vg.played, vg.moves, vg.batch = nil, nil, "", nil, nil
+				vg.u.Job = &VolunteerJob{GameID: job.GameID, URL: analysisURL(base, job.GameID), Claimed: time.Now().UnixMilli()}
+				vg.w = nil
 			})
 		},
 		Game: func(job *worker.Job, h *pb.GameHistory) {
@@ -317,7 +272,7 @@ func (s *GameService) volunteerEvents(vg *volunteering, base string) volunteer.E
 			}
 			lock(func() {
 				vg.u.State = "analyzing"
-				vg.sess = sess
+				vg.w = newWatcher(sess)
 				if vg.u.Job != nil && view != nil {
 					vg.u.Job.Game = view
 					vg.gameNew = true
@@ -326,25 +281,26 @@ func (s *GameService) volunteerEvents(vg *volunteering, base string) volunteer.E
 		},
 		Watch: gameanalysis.Watch{
 			Turn: func(done, total, turn int) {
-				lock(func() { vg.turn(done, total, turn) })
+				lock(func() {
+					if vg.w != nil {
+						vg.w.turn(done, total, turn)
+					}
+				})
 			},
 			Search: func(_, line string) {
 				lock(func() {
-					if j := vg.u.Job; j != nil {
-						j.Search, j.SearchStart, j.Plays = "", time.Now().UnixMilli(), nil
-						if f := strings.Fields(line); len(f) > 1 {
-							j.Search = f[1]
-						}
+					if vg.w != nil {
+						vg.w.search(line)
 					}
-					vg.batch = nil
 				})
 			},
 			Line: func(l string) {
 				// A sim's report goes out once it's whole.
 				vg.mu.Lock()
 				var u VolunteerUpdate
-				ok := vg.read(l)
+				ok := vg.w != nil && vg.w.read(l)
 				if ok {
+					vg.dirty = true
 					u, ok = vg.news()
 				}
 				vg.mu.Unlock()
@@ -353,7 +309,11 @@ func (s *GameService) volunteerEvents(vg *volunteering, base string) volunteer.E
 				}
 			},
 			Analyzed: func(t *gameanalysis.TurnAnalysis) {
-				lock(func() { vg.analyzed(t) })
+				lock(func() {
+					if vg.w != nil {
+						vg.w.analyzed(t)
+					}
+				})
 			},
 		},
 		Done: func(job *worker.Job, o volunteer.Outcome, err error) {
@@ -364,12 +324,14 @@ func (s *GameService) volunteerEvents(vg *volunteering, base string) volunteer.E
 			lock(func() {
 				if j := vg.u.Job; j != nil {
 					claimed = j.Claimed
-					turns = j.Total
+					if vg.w != nil {
+						turns = vg.w.p.Total
+					}
 					if j.Game != nil {
 						players, lexicon = j.Game.Players, j.Game.Lexicon
 					}
 				}
-				vg.u.Job = nil
+				vg.u.Job, vg.w = nil, nil
 				vg.u.State = "waiting"
 				vg.u.Last, vg.u.LastError = o.String(), ""
 				if err != nil {
@@ -393,117 +355,6 @@ func (s *GameService) volunteerEvents(vg *volunteering, base string) volunteer.E
 	}
 }
 
-// turn: the analysis reaches a turn; vg.mu is held.
-func (vg *volunteering) turn(done, total, turn int) {
-	j := vg.u.Job
-	if j == nil {
-		return
-	}
-	j.Turn, j.Done, j.Total, j.Search, j.Plays = turn, done, total, "", nil
-	vg.g, vg.played, vg.moves, vg.batch = nil, "", map[string]GenMove{}, nil
-	if vg.sess == nil {
-		return
-	}
-	g, err := vg.sess.At(turn)
-	if err != nil {
-		return
-	}
-	vg.g = g
-	if m := playedMove(vg.sess.History().Events, g, turn); m != nil {
-		vg.played = siuengine.MoveToSIU(m, g.Board(), g.Alphabet())
-	}
-}
-
-// read takes one of the engine's lines, and says whether it ended a
-// sim's report; vg.mu is held.
-func (vg *volunteering) read(l string) bool {
-	vg.lastLine = time.Now()
-	f := strings.Fields(l)
-	switch {
-	case len(f) >= 2 && f[0] == "info" && f[1] == "progress",
-		len(f) >= 3 && f[0] == "info" && f[1] == "sim" && f[2] == "status",
-		len(f) >= 1 && f[0] == "bestmove":
-		// A report starts or the search ends: the report read is whole.
-		return vg.flush()
-	case len(f) >= 4 && f[0] == "info" && f[1] == "sim" && f[2] == "move":
-		p, ok := siuengine.ParseSimPlay(l)
-		if !ok || vg.g == nil {
-			return false
-		}
-		gm, ok := vg.moves[p.Move]
-		if !ok {
-			m, err := siuengine.MoveFromSIU(vg.g, p.Move)
-			if err != nil {
-				return false
-			}
-			gm = genMove(m, vg.g.Board(), vg.g.Rules().LetterDistribution())
-			vg.moves[p.Move] = gm
-		}
-		vg.batch = append(vg.batch, VolunteerPlay{Move: gm, Win: p.WinPct, Equity: p.Equity, Iters: p.Iters, Played: p.Move == vg.played})
-	}
-	return false
-}
-
-// flush makes the sim's report read so far the one shown: its best plays,
-// and the move made if it isn't among them. It says whether there was a
-// report; vg.mu is held.
-func (vg *volunteering) flush() bool {
-	if len(vg.batch) == 0 || vg.u.Job == nil {
-		return false
-	}
-	plays := vg.batch
-	vg.batch = nil
-	if len(plays) > maxVolunteerPlays {
-		top := slices.Clone(plays[:maxVolunteerPlays])
-		if i := slices.IndexFunc(plays, func(p VolunteerPlay) bool { return p.Played }); i >= maxVolunteerPlays {
-			top = append(top, plays[i])
-		}
-		plays = top
-	}
-	vg.u.Job.Plays = plays
-	vg.dirty = true
-	return true
-}
-
-// analyzed: a turn's analysis is done; vg.mu is held.
-func (vg *volunteering) analyzed(t *gameanalysis.TurnAnalysis) {
-	j := vg.u.Job
-	if j == nil {
-		return
-	}
-	at := AnalyzedTurn{
-		Turn:       t.TurnNumber - 1,
-		Player:     t.PlayerName,
-		WinLoss:    t.WinProbLoss * 100,
-		SpreadLoss: int(t.SpreadLoss),
-		Mistake:    t.MistakeCategory,
-		Optimal:    t.WasOptimal,
-		Phase:      phaseName(t.Phase),
-	}
-	if t.OptimalMove != nil {
-		at.Best = t.OptimalMove.ShortDescription()
-		if vg.sess != nil {
-			if g, err := vg.sess.At(at.Turn); err == nil {
-				at.Best = describe(t.OptimalMove, g.Board())
-			}
-		}
-	}
-	j.Turns = append(j.Turns, at)
-}
-
-func phaseName(p gameanalysis.GamePhase) string {
-	switch p {
-	case gameanalysis.PhaseEndgame:
-		return "endgame"
-	case gameanalysis.PhasePreEndgame:
-		return "pre-endgame"
-	case gameanalysis.PhaseEarlyPreEndgame:
-		return "early pre-endgame"
-	default:
-		return "sim"
-	}
-}
-
 // news is the update to send, if there is news; vg.mu is held.
 func (vg *volunteering) news() (VolunteerUpdate, bool) {
 	if !vg.dirty {
@@ -521,8 +372,11 @@ func (vg *volunteering) update(withGame bool) VolunteerUpdate {
 	u := vg.u
 	if j := vg.u.Job; j != nil {
 		c := *j
-		c.Plays = slices.Clone(j.Plays)
-		c.Turns = slices.Clone(j.Turns)
+		if vg.w != nil {
+			c.Progress = vg.w.progress()
+		} else {
+			c.Progress = AnalysisProgress{Turn: -1}
+		}
 		if !withGame {
 			c.Game = nil
 		}
