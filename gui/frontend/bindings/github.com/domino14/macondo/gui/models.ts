@@ -2995,6 +2995,12 @@ export class Position {
     "turns": number;
     "onTurn": number;
     "scores": number[];
+
+    /**
+     * Written are the totals as written down, where a play was written
+     * down wrong before here (nil if they're the scores).
+     */
+    "written": number[];
     "tiles": Tile[];
 
     /**
@@ -3026,6 +3032,9 @@ export class Position {
         if (!("scores" in $$source)) {
             this["scores"] = [];
         }
+        if (!("written" in $$source)) {
+            this["written"] = [];
+        }
         if (!("tiles" in $$source)) {
             this["tiles"] = [];
         }
@@ -3053,21 +3062,25 @@ export class Position {
      */
     static createFrom($$source: any = {}): Position {
         const $$createField2_0 = $$createType72;
-        const $$createField3_0 = $$createType35;
-        const $$createField5_0 = $$createType73;
-        const $$createField6_0 = $$createType74;
+        const $$createField3_0 = $$createType72;
+        const $$createField4_0 = $$createType35;
+        const $$createField6_0 = $$createType73;
+        const $$createField7_0 = $$createType74;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("scores" in $$parsedSource) {
             $$parsedSource["scores"] = $$createField2_0($$parsedSource["scores"]);
         }
+        if ("written" in $$parsedSource) {
+            $$parsedSource["written"] = $$createField3_0($$parsedSource["written"]);
+        }
         if ("tiles" in $$parsedSource) {
-            $$parsedSource["tiles"] = $$createField3_0($$parsedSource["tiles"]);
+            $$parsedSource["tiles"] = $$createField4_0($$parsedSource["tiles"]);
         }
         if ("last" in $$parsedSource) {
-            $$parsedSource["last"] = $$createField5_0($$parsedSource["last"]);
+            $$parsedSource["last"] = $$createField6_0($$parsedSource["last"]);
         }
         if ("unseen" in $$parsedSource) {
-            $$parsedSource["unseen"] = $$createField6_0($$parsedSource["unseen"]);
+            $$parsedSource["unseen"] = $$createField7_0($$parsedSource["unseen"]);
         }
         return new Position($$parsedSource as Partial<Position>);
     }

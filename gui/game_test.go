@@ -177,6 +177,24 @@ func TestScores(t *testing.T) {
 	is.Equal(*v.Turns[0].Sheet, 30)
 	is.Equal(*v.Turns[2].Sheet, 68) // 30 + 38
 	is.Equal(eventsKey(s.game.History()), s.loaded)
+
+	// Searches from the totals as written down, when asked.
+	is.True(v.Positions[0].Written == nil)
+	is.Equal(v.Positions[3].Scores, []int{66, 16})
+	is.Equal(v.Positions[3].Written, []int{68, 16})
+	g, _, err := s.at(3)
+	is.NoErr(err)
+	is.Equal(g.PointsFor(0), 66)
+	s.SetScoresAsWritten(true)
+	g, _, err = s.at(3)
+	is.NoErr(err)
+	is.Equal(g.PointsFor(0), 68)
+	is.Equal(g.PointsFor(1), 16)
+	is.True(strings.Contains(g.ToCGP(false), " 68/16 ") || strings.Contains(g.ToCGP(false), " 16/68 "))
+	s.SetScoresAsWritten(false)
+	g, _, err = s.at(3)
+	is.NoErr(err)
+	is.Equal(g.PointsFor(0), 66)
 }
 
 // A new game starts with no turns, being played, no rack known.

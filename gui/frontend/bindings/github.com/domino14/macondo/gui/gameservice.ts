@@ -461,6 +461,16 @@ export function SetScoredAs(turn: number, points: number): $CancellablePromise<$
 }
 
 /**
+ * SetScoresAsWritten makes the searches of a position (sims, reads,
+ * explanations, pre-endgames, endgames) start from the players' totals as
+ * written down, where a play was written down wrong before it, or from
+ * the scores (the record's) again. A game's analysis keeps the scores.
+ */
+export function SetScoresAsWritten(on: boolean): $CancellablePromise<void> {
+    return $Call.ByID(4164718701, on);
+}
+
+/**
  * SetTimePenalty sets the points a player lost on time at the game's end
  * (0: none).
  */

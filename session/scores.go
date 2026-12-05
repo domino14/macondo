@@ -49,6 +49,22 @@ func withScoredAs(note string, points int, ok bool) string {
 	return note + "\n" + line
 }
 
+// Written is how far each player's total as written down is from the
+// record's after some turns of the current line: the sum of what their
+// plays were scored as less what they're worth, by their notes.
+func (s *Session) Written(turns int) [2]int {
+	var off [2]int
+	for i, e := range s.lines.cur.history.Events {
+		if i >= turns {
+			break
+		}
+		if n, ok := ScoredAs(e.Note); ok && e.Type == pb.GameEvent_TILE_PLACEMENT_MOVE {
+			off[e.PlayerIndex%2] += n - int(e.Score)
+		}
+	}
+	return off
+}
+
 // Misscore is a play the record scores other than the board does: its
 // turn, the score the record gives it and the score it's worth.
 type Misscore struct {

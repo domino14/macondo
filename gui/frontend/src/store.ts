@@ -201,6 +201,11 @@ type State = {
   // fixScores gives the plays the record scores wrong the board's scores;
   // setScoredAs notes a play was written down as another score.
   fixScores: () => Promise<void>;
+  // scoresAsWritten: the searches start from the totals as written down
+  // (where a play was written down wrong); set, the searches stop and
+  // their results, from the other totals, go.
+  scoresAsWritten: boolean;
+  setScoresAsWritten: (on: boolean) => Promise<void>;
   setScoredAs: (turn: number, points: number) => Promise<void>;
   // setTimePenalty sets the points a player lost on time; the board goes
   // to the game's end.
@@ -258,6 +263,7 @@ export const useApp = create<State>((set, get) => ({
   volunteerSettings: new VolunteerSettings({ threads: 0 }),
   volunteerOpen: false,
   libraryOpen: false,
+  scoresAsWritten: false,
   batch: null,
   batchSettings: new BatchSettings({ player: "", threads: 0, again: false }),
   infer: null,
@@ -794,6 +800,11 @@ export const useApp = create<State>((set, get) => ({
   challenge: (words, perWord) => edit(set, get, () => GameService.Challenge(get().turn, words, perWord), get().turn + 1),
   setChallengeRule: (rule) => edit(set, get, () => GameService.SetChallengeRule(rule), get().turn),
   fixScores: () => edit(set, get, () => GameService.FixScores(), get().turn),
+  setScoresAsWritten: async (on) => {
+    await Promise.all([GameService.StopSim(), GameService.StopInfer(), GameService.StopEndgame(), GameService.StopPeg(), GameService.StopExplain()]);
+    await GameService.SetScoresAsWritten(on);
+    set({ scoresAsWritten: on, sim: null, infer: null, endgame: null, peg: null, explain: null, eventuality: null, lineShown: null, details: null, heat: null, reply: null });
+  },
   setScoredAs: (turn, points) => edit(set, get, () => GameService.SetScoredAs(turn, points), get().turn),
   setTimePenalty: (player, points) => edit(set, get, () => GameService.SetTimePenalty(player, points), Number.MAX_SAFE_INTEGER),
   setRack: (player, rack) => edit(set, get, () => GameService.SetRack(get().turn, player, rack), get().turn),

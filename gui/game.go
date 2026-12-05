@@ -62,10 +62,13 @@ type Turn struct {
 
 // Position is the game after a number of its turns.
 type Position struct {
-	Turns  int    `json:"turns"`
-	OnTurn int    `json:"onTurn"`
-	Scores []int  `json:"scores"`
-	Tiles  []Tile `json:"tiles"`
+	Turns  int   `json:"turns"`
+	OnTurn int   `json:"onTurn"`
+	Scores []int `json:"scores"`
+	// Written are the totals as written down, where a play was written
+	// down wrong before here (nil if they're the scores).
+	Written []int  `json:"written"`
+	Tiles   []Tile `json:"tiles"`
 	// Rack is the rack of the player on turn, "" when the record doesn't
 	// say.
 	Rack string `json:"rack"`
@@ -208,6 +211,9 @@ type GameService struct {
 	storeDir   string
 	// tuneAnalysis, in tests, changes how games are analyzed.
 	tuneAnalysis func(*gameanalysis.AnalysisConfig)
+	// written is whether searches start from the totals as written down
+	// (SetScoresAsWritten).
+	written bool
 	// batch is the batch of games under way or the last (library.go),
 	// batchID the last one's; onBatch, in tests, takes its updates.
 	batch   *batchRun
@@ -414,13 +420,30 @@ func (s *GameService) edit(f func(*session.Session) error) (*GameView, error) {
 
 func (s *GameService) at(turns int) (*game.Game, *session.Session, error) {
 	s.mu.Lock()
-	sess := s.game
+	sess, written := s.game, s.written
 	s.mu.Unlock()
 	if sess == nil {
 		return nil, nil, errors.New("no game loaded")
 	}
 	g, err := sess.At(turns)
+	if err == nil && written {
+		// The searches start from the totals as written down.
+		off := sess.Written(turns)
+		for p := range off {
+			g.SetPointsFor(p, g.PointsFor(p)+off[p])
+		}
+	}
 	return g, sess, err
+}
+
+// SetScoresAsWritten makes the searches of a position (sims, reads,
+// explanations, pre-endgames, endgames) start from the players' totals as
+// written down, where a play was written down wrong before it, or from
+// the scores (the record's) again. A game's analysis keeps the scores.
+func (s *GameService) SetScoresAsWritten(on bool) {
+	s.mu.Lock()
+	s.written = on
+	s.mu.Unlock()
 }
 
 // view is the game as the frontend shows it; s.mu is held.
@@ -514,6 +537,9 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 			v.Turns[t].Move = eventMove(h.Events[t], g, v.Turns[t].Move)
 		}
 		pos := position(g, ld, t, sess.RecordedRack(t, g.PlayerOnTurn()))
+		if off := sess.Written(t); off != [2]int{} {
+			pos.Written = []int{pos.Scores[0] + off[0], pos.Scores[1] + off[1]}
+		}
 		now := map[[2]int]bool{}
 		for _, tl := range pos.Tiles {
 			sq := [2]int{tl.Row, tl.Col}
