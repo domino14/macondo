@@ -346,7 +346,19 @@ func (p *parser) addEventOrPragma(cfg *config.Config, token Token, match []strin
 		if lastEvtIdx < 0 {
 			log.Warn().Msg("note pragma may not precede events")
 		} else {
-			p.history.Events[lastEvtIdx].Note += strings.TrimSpace(match[1])
+			evt := p.history.Events[lastEvtIdx]
+			note := strings.TrimSpace(match[1])
+			switch {
+			case note == unsuccessfulChallengeNote && evt.Type == pb.GameEvent_PASS:
+				// A challenge that cost the turn, as written: a pass and
+				// this note.
+				evt.Type = pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS
+			case evt.Note != "":
+				// Another note on the move, on a line of its own.
+				evt.Note += "\n" + note
+			default:
+				evt.Note = note
+			}
 		}
 		return nil
 	case LexiconToken:
@@ -819,7 +831,7 @@ func writeEvent(s *strings.Builder, h *pb.GameHistory, evt *pb.GameEvent) error 
 		// Treat exactly like a pass, but append a note. The GCG format
 		// does not distinguish between these two cases.
 		fmt.Fprintf(s, ">%v: %v - +0 %d\n", nick, rack, evt.Cumulative)
-		fmt.Fprint(s, "#note #unsuccessful-challenge\n")
+		fmt.Fprint(s, "#note "+unsuccessfulChallengeNote+"\n")
 
 	default:
 		return fmt.Errorf("event type %v not supported", evtType)
@@ -840,6 +852,10 @@ func writePlayer(s *strings.Builder, pn int, p *pb.PlayerInfo) {
 	}
 	fmt.Fprintf(s, "#player%d %v %v\n", pn, p.Nickname, realname)
 }
+
+// unsuccessfulChallengeNote marks a pass as a challenge that cost the
+// turn, which GCG writes as a pass.
+const unsuccessfulChallengeNote = "#unsuccessful-challenge"
 
 func writePlayers(s *strings.Builder, players []*pb.PlayerInfo) {
 	writePlayer(s, 1, players[0])

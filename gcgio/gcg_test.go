@@ -479,3 +479,30 @@ func TestRoundTripWithoutRacks(t *testing.T) {
 		is.NoErr(g.PlayToTurn(turn))
 	}
 }
+
+// A challenge that cost the turn, written as a pass and a note, reads back
+// as one; notes on separate lines stay on separate lines.
+func TestRoundTripNotesAndLostTurn(t *testing.T) {
+	is := is.New(t)
+	history, err := ParseGCGFromReader(DefaultConfig, strings.NewReader(`#player1 alice Alice
+#player2 bob Bob
+>alice: ACDEFGT 8H CAT +10 10
+#note a good start
+#note scored as 12
+>bob: ADEIRST - +0 0
+#note #unsuccessful-challenge
+>alice: DEFGIOR 9G DOG +11 21
+`))
+	is.NoErr(err)
+	is.Equal(history.Events[0].Note, "a good start\nscored as 12")
+	is.Equal(history.Events[1].Type, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS)
+	is.Equal(history.Events[1].Note, "")
+
+	gcg, err := GameHistoryToGCG(history, false)
+	is.NoErr(err)
+	reparsed, err := ParseGCGFromReader(DefaultConfig, strings.NewReader(gcg))
+	is.NoErr(err)
+	is.Equal(len(reparsed.Events), 3)
+	is.Equal(reparsed.Events[0].Note, "a good start\nscored as 12")
+	is.Equal(reparsed.Events[1].Type, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS)
+}
