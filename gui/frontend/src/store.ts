@@ -198,6 +198,10 @@ type State = {
   // once.
   challenge: (words: string[], perWord: boolean) => Promise<void>;
   setChallengeRule: (rule: string) => Promise<void>;
+  // fixScores gives the plays the record scores wrong the board's scores;
+  // setScoredAs notes a play was written down as another score.
+  fixScores: () => Promise<void>;
+  setScoredAs: (turn: number, points: number) => Promise<void>;
   // setTimePenalty sets the points a player lost on time; the board goes
   // to the game's end.
   setTimePenalty: (player: number, points: number) => Promise<void>;
@@ -789,6 +793,8 @@ export const useApp = create<State>((set, get) => ({
   exchange: (tiles) => edit(set, get, () => GameService.Exchange(get().turn, "", tiles), get().turn + 1),
   challenge: (words, perWord) => edit(set, get, () => GameService.Challenge(get().turn, words, perWord), get().turn + 1),
   setChallengeRule: (rule) => edit(set, get, () => GameService.SetChallengeRule(rule), get().turn),
+  fixScores: () => edit(set, get, () => GameService.FixScores(), get().turn),
+  setScoredAs: (turn, points) => edit(set, get, () => GameService.SetScoredAs(turn, points), get().turn),
   setTimePenalty: (player, points) => edit(set, get, () => GameService.SetTimePenalty(player, points), Number.MAX_SAFE_INTEGER),
   setRack: (player, rack) => edit(set, get, () => GameService.SetRack(get().turn, player, rack), get().turn),
   switchLine: (id, turn) => edit(set, get, () => GameService.SwitchLine(id), turn),

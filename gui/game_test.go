@@ -134,6 +134,47 @@ func TestChallengeAndPenalty(t *testing.T) {
 	is.Equal(v.Turns[n].Cumulative, 335)
 }
 
+// A play the record scores as written down, not as the board does: found,
+// fixed with the score it had noted, the totals as written down beside
+// the record's; a game as loaded stays so.
+func TestScores(t *testing.T) {
+	is := is.New(t)
+	b, err := os.ReadFile("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	gcg := strings.Replace(string(b), "JAVE..N +34 66", "JAVE..N +38 70", 1)
+	gcg = strings.Replace(gcg, "DONATES +82 148", "DONATES +82 152", 1)
+	path := filepath.Join(t.TempDir(), "misscored.gcg")
+	is.NoErr(os.WriteFile(path, []byte(gcg), 0o600))
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.Load(path)
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(v.Misscored, 1)
+	is.Equal(*v.Turns[2].Worth, 34)
+	is.Equal(v.Turns[2].Score, 38)
+
+	v, err = s.FixScores()
+	is.NoErr(err)
+	is.Equal(v.Misscored, 0)
+	is.True(v.Turns[2].Worth == nil)
+	is.Equal(v.Turns[2].Score, 34)
+	is.Equal(*v.Turns[2].ScoredAs, 38)
+	is.Equal(v.Turns[2].Cumulative, 66)
+	is.Equal(*v.Turns[2].Sheet, 70)
+	is.Equal(v.Turns[4].Cumulative, 148)
+	is.Equal(*v.Turns[4].Sheet, 152)
+	is.True(v.Turns[3].Sheet == nil) // emely's totals are as written
+	is.Equal(eventsKey(s.game.History()), s.loaded)
+
+	v, err = s.SetScoredAs(0, 30)
+	is.NoErr(err)
+	is.Equal(*v.Turns[0].ScoredAs, 30)
+	is.Equal(*v.Turns[0].Sheet, 30)
+	is.Equal(*v.Turns[2].Sheet, 68) // 30 + 38
+	is.Equal(eventsKey(s.game.History()), s.loaded)
+}
+
 // A new game starts with no turns, being played, no rack known.
 func TestNew(t *testing.T) {
 	is := is.New(t)

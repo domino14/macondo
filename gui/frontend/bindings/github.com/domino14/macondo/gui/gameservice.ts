@@ -165,6 +165,17 @@ export function ExplainState(): $CancellablePromise<$models.ExplainUpdate | null
 }
 
 /**
+ * FixScores gives the plays the record scores wrong the score they're
+ * worth, noting the score they had as what they were scored as. A game as
+ * loaded stays so: its analysis is kept and shown as before.
+ */
+export function FixScores(): $CancellablePromise<$models.GameView | null> {
+    return $Call.ByID(736252449).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+/**
  * Infer starts a read of what the opponent kept from their last play,
  * before the move after turns of the line shown. A sim, endgame or read
  * running stops first.
@@ -435,6 +446,16 @@ export function SetExplainKey(provider: string, key: string): $CancellablePromis
  */
 export function SetRack(turn: number, player: number, rack: string): $CancellablePromise<$models.GameView | null> {
     return $Call.ByID(1239792666, turn, player, rack).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+/**
+ * SetScoredAs notes that the play at a turn was written down as scoring
+ * points (its worth: no note). A game as loaded stays so.
+ */
+export function SetScoredAs(turn: number, points: number): $CancellablePromise<$models.GameView | null> {
+    return $Call.ByID(2084477719, turn, points).then(($result: any) => {
         return $$createType5($result);
     });
 }

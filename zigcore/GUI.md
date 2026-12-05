@@ -243,6 +243,8 @@ Checked off in the commit that finishes each item.
 - [ ] The rack editor picks from the unseen tiles
 - [x] Exchanges, passes, challenges
 - [x] The challenge dialog (the words challenged); time penalties
+- [x] Scores written down wrong: a record's found and fixed, a play noted
+      "scored as N" (a note a GCG carries), the totals as written down
 - [x] Editing the past (amendment); variations
 - [x] New games
 - [ ] Notes on moves, players' names, export to GCG

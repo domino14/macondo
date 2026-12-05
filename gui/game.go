@@ -51,6 +51,13 @@ type Turn struct {
 	Cumulative int    `json:"cumulative"`
 	Bingo      bool   `json:"bingo"`
 	Note       string `json:"note"`
+	// ScoredAs is the score a play was written down with, where that
+	// isn't its worth (its note says so); Sheet the player's total as
+	// written down then, where it isn't Cumulative. Worth is what a play
+	// the record scores wrong is worth on the board.
+	ScoredAs *int `json:"scoredAs"`
+	Sheet    *int `json:"sheet"`
+	Worth    *int `json:"worth"`
 }
 
 // Position is the game after a number of its turns.
@@ -93,6 +100,9 @@ type GameView struct {
 	Line     int          `json:"line"`
 	Lines    []LineView   `json:"lines"`
 	Branches []BranchView `json:"branches"`
+	// Misscored is how many plays the record scores other than the board
+	// does (see Turn.Worth).
+	Misscored int `json:"misscored"`
 }
 
 // LineView is a line of the game: the main line (ID 0) or a variation, how
@@ -345,6 +355,37 @@ func (s *GameService) SetChallengeRule(rule string) (*GameView, error) {
 	return s.edit(func(g *session.Session) error { return g.SetChallengeRule(r) })
 }
 
+// FixScores gives the plays the record scores wrong the score they're
+// worth, noting the score they had as what they were scored as. A game as
+// loaded stays so: its analysis is kept and shown as before.
+func (s *GameService) FixScores() (*GameView, error) {
+	return s.annotate(func(g *session.Session) error { return g.FixScores() })
+}
+
+// SetScoredAs notes that the play at a turn was written down as scoring
+// points (its worth: no note). A game as loaded stays so.
+func (s *GameService) SetScoredAs(turn, points int) (*GameView, error) {
+	return s.annotate(func(g *session.Session) error { return g.SetScoredAs(turn, points) })
+}
+
+// annotate is an edit that leaves the game's moves as they were: a game as
+// loaded stays so.
+func (s *GameService) annotate(f func(*session.Session) error) (*GameView, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.game == nil {
+		return nil, errors.New("no game loaded")
+	}
+	unedited := s.loaded != "" && eventsKey(s.game.History()) == s.loaded
+	if err := f(s.game); err != nil {
+		return nil, err
+	}
+	if unedited {
+		s.loaded = eventsKey(s.game.History())
+	}
+	return s.view()
+}
+
 // SetTimePenalty sets the points a player lost on time at the game's end
 // (0: none).
 func (s *GameService) SetTimePenalty(player, points int) (*GameView, error) {
@@ -403,8 +444,22 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 		ml := tilemapping.MachineLetter(i)
 		v.Alphabet = append(v.Alphabet, Letter{Letter: ml.UserVisible(tm, false), Score: ld.Score(ml), Count: int(dist[i])})
 	}
+	off := [2]int{} // the totals written down, less the record's
 	for _, e := range h.Events {
-		v.Turns = append(v.Turns, turnOf(e))
+		t := turnOf(e)
+		if t.ScoredAs != nil {
+			off[t.Player%2] += *t.ScoredAs - t.Score
+		}
+		if o := off[t.Player%2]; o != 0 {
+			t.Sheet = ptr(t.Cumulative + o)
+		}
+		v.Turns = append(v.Turns, t)
+	}
+	if bad, err := sess.Misscored(); err == nil {
+		for _, b := range bad {
+			v.Turns[b.Turn].Worth = ptr(b.Worth)
+		}
+		v.Misscored = len(bad)
 	}
 	v.Line = sess.Line().ID
 	for _, l := range sess.Lines() {
@@ -506,7 +561,10 @@ func tileOf(r, c int, ml tilemapping.MachineLetter, ld *tilemapping.LetterDistri
 }
 
 func turnOf(e *pb.GameEvent) Turn {
-	t := Turn{Player: int(e.PlayerIndex), Rack: e.Rack, Score: int(e.Score), Cumulative: int(e.Cumulative), Bingo: e.IsBingo, Note: e.Note}
+	t := Turn{Player: int(e.PlayerIndex), Rack: e.Rack, Score: int(e.Score), Cumulative: int(e.Cumulative), Bingo: e.IsBingo, Note: session.NoteText(e.Note)}
+	if n, ok := session.ScoredAs(e.Note); ok && e.Type == pb.GameEvent_TILE_PLACEMENT_MOVE {
+		t.ScoredAs = &n
+	}
 	switch e.Type {
 	case pb.GameEvent_TILE_PLACEMENT_MOVE:
 		t.Kind, t.Move = "play", e.Position+" "+e.PlayedTiles
@@ -657,3 +715,5 @@ func eventMove(e *pb.GameEvent, g *game.Game, written string) string {
 	}
 	return describe(m, g.Board())
 }
+
+func ptr[T any](v T) *T { return &v }

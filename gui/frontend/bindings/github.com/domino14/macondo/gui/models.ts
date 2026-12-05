@@ -1071,6 +1071,12 @@ export class GameView {
     "lines": LineView[];
     "branches": BranchView[];
 
+    /**
+     * Misscored is how many plays the record scores other than the board
+     * does (see Turn.Worth).
+     */
+    "misscored": number;
+
     /** Creates a new GameView instance. */
     constructor($$source: Partial<GameView> = {}) {
         if (!("source" in $$source)) {
@@ -1111,6 +1117,9 @@ export class GameView {
         }
         if (!("branches" in $$source)) {
             this["branches"] = [];
+        }
+        if (!("misscored" in $$source)) {
+            this["misscored"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -3860,6 +3869,16 @@ export class Turn {
     "bingo": boolean;
     "note": string;
 
+    /**
+     * ScoredAs is the score a play was written down with, where that
+     * isn't its worth (its note says so); Sheet the player's total as
+     * written down then, where it isn't Cumulative. Worth is what a play
+     * the record scores wrong is worth on the board.
+     */
+    "scoredAs": number | null;
+    "sheet": number | null;
+    "worth": number | null;
+
     /** Creates a new Turn instance. */
     constructor($$source: Partial<Turn> = {}) {
         if (!("player" in $$source)) {
@@ -3885,6 +3904,15 @@ export class Turn {
         }
         if (!("note" in $$source)) {
             this["note"] = "";
+        }
+        if (!("scoredAs" in $$source)) {
+            this["scoredAs"] = null;
+        }
+        if (!("sheet" in $$source)) {
+            this["sheet"] = null;
+        }
+        if (!("worth" in $$source)) {
+            this["worth"] = null;
         }
 
         Object.assign(this, $$source);

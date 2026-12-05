@@ -1,8 +1,8 @@
-import { ActionIcon, Group, Menu, ScrollArea, Select, Stack, Table, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Alert, Button, Group, Menu, NumberInput, Popover, ScrollArea, Select, Stack, Table, Text, Tooltip } from "@mantine/core";
 import { IconCornerDownRight, IconDots } from "@tabler/icons-react";
-import { Fragment, useEffect, useMemo, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { GameView } from "../../bindings/github.com/domino14/macondo/gui/models";
+import type { GameView, Turn } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { mistakeColors } from "./LiveAnalysis";
 
@@ -57,6 +57,7 @@ export function Scorecard() {
   return (
     <Stack h="100%" gap={4}>
       {(game.lines ?? []).length > 1 && <Lines game={game} turn={turn} />}
+      {game.misscored > 0 && <Misscored game={game} />}
       <ScrollArea style={{ flex: 1, minHeight: 0 }}>
         <Table highlightOnHover verticalSpacing={4} fz="sm">
           <Table.Thead>
@@ -89,8 +90,24 @@ export function Scorecard() {
                       )}
                     </Group>
                   </Table.Td>
-                  <Table.Td ta="right">{t.score}</Table.Td>
-                  <Table.Td ta="right">{t.cumulative}</Table.Td>
+                  <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                    <Score t={t} i={i} />
+                  </Table.Td>
+                  <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                    {t.sheet != null ? (
+                      <Tooltip label={`${t.sheet} as written down`}>
+                        <span>
+                          {t.cumulative}
+                          <Text span size="xs" c="dimmed">
+                            {" "}
+                            ({t.sheet})
+                          </Text>
+                        </span>
+                      </Tooltip>
+                    ) : (
+                      t.cumulative
+                    )}
+                  </Table.Td>
                 </Row>
                 {branches(i)}
               </Fragment>
@@ -123,6 +140,118 @@ export function Scorecard() {
         </Table>
       </ScrollArea>
     </Stack>
+  );
+}
+
+// The plays the record scores other than the board does: the board's
+// scores, once asked for, with those written down kept in the notes.
+function Misscored({ game }: { game: GameView }) {
+  const fixScores = useApp((s) => s.fixScores);
+  const busy = useApp((s) => s.busy);
+  const n = game.misscored;
+  return (
+    <Alert color="orange" variant="light" p="xs" mt={4}>
+      <Group gap="xs" wrap="nowrap" justify="space-between">
+        <Text size="xs">
+          {n === 1 ? "A play is" : `${n} plays are`} scored here other than the board scores {n === 1 ? "it" : "them"} (in orange).
+          The board's scores can replace them; the scores written down stay in the notes.
+        </Text>
+        <Button size="compact-xs" color="orange" variant="light" onClick={fixScores} disabled={!!busy} style={{ flex: "none" }}>
+          Use the board's
+        </Button>
+      </Group>
+    </Alert>
+  );
+}
+
+// A move's score. A play's, clicked, can be noted as written down as
+// another score (a scoresheet's mistake); one written down so shows it,
+// and one the record scores wrong is in orange.
+function Score({ t, i }: { t: Turn; i: number }) {
+  const setScoredAs = useApp((s) => s.setScoredAs);
+  const busy = useApp((s) => s.busy);
+  const [open, setOpen] = useState(false);
+  const [points, setPoints] = useState<number | string>("");
+  if (t.kind !== "play") return <>{t.score}</>;
+  const shown =
+    t.worth != null ? (
+      <Text span size="sm" c="orange">
+        {t.score}
+      </Text>
+    ) : t.scoredAs != null ? (
+      <>
+        {t.score}
+        <Text span size="xs" c="dimmed">
+          {" "}
+          ({t.scoredAs})
+        </Text>
+      </>
+    ) : (
+      t.score
+    );
+  const label =
+    t.worth != null
+      ? `Scored ${t.score} here; the board makes it ${t.worth}`
+      : t.scoredAs != null
+        ? `Written down as ${t.scoredAs}; worth ${t.score}`
+        : "Click to note it was written down as another score";
+  return (
+    <Popover
+      opened={open}
+      onChange={setOpen}
+      position="left"
+      withArrow
+      onOpen={() => setPoints(t.scoredAs ?? t.score)}
+    >
+      <Popover.Target>
+        <Tooltip label={label} openDelay={t.worth != null || t.scoredAs != null ? 0 : 700}>
+          <span
+            style={{ cursor: "pointer" }}
+            onClick={(e) => {
+              e.stopPropagation();
+              setPoints(t.scoredAs ?? t.score);
+              setOpen((o) => !o);
+            }}
+          >
+            {shown}
+          </span>
+        </Tooltip>
+      </Popover.Target>
+      <Popover.Dropdown onClick={(e) => e.stopPropagation()}>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (typeof points !== "number") return;
+            await setScoredAs(i, points);
+            setOpen(false);
+          }}
+        >
+          <Stack gap={6} maw={230}>
+            <Text size="xs">
+              Written down as (the play is worth {t.worth ?? t.score}; analyses use what it's worth):
+            </Text>
+            <Group gap={6} wrap="nowrap">
+              <NumberInput size="xs" w={90} min={0} value={points} onChange={setPoints} autoFocus aria-label="Written down as" />
+              <Button size="xs" type="submit" disabled={!!busy || typeof points !== "number"}>
+                Set
+              </Button>
+            </Group>
+            {t.scoredAs != null && (
+              <Button
+                size="compact-xs"
+                variant="subtle"
+                onClick={async () => {
+                  await setScoredAs(i, t.score);
+                  setOpen(false);
+                }}
+              >
+                It was written down right
+              </Button>
+            )}
+          </Stack>
+        </form>
+      </Popover.Dropdown>
+    </Popover>
   );
 }
 
