@@ -75,7 +75,7 @@ func cgpOf(source string) (string, bool) {
 // FromCGP makes a session of a position: a game with no moves yet, at the
 // CGP's position (its board, racks, scores and scoreless turns), the
 // player to move first. Moves made from it go on from there; its
-// challenge rule is DOUBLE.
+// challenge rule is its lexicon's usual one (LexiconRule).
 func FromCGP(cfg *config.Config, text string) (*Session, error) {
 	f := strings.Fields(text)
 	if len(f) >= 5 {
@@ -90,7 +90,7 @@ func FromCGP(cfg *config.Config, text string) (*Session, error) {
 		return nil, fmt.Errorf("the CGP: %w", err)
 	}
 	h := parsed.History()
-	h.ChallengeRule = pb.ChallengeRule_DOUBLE
+	h.ChallengeRule, _ = LexiconRule(h.Lexicon)
 	for i, p := range h.Players {
 		if p.RealName == "" {
 			p.RealName = fmt.Sprintf("Player %d", i+1)
@@ -195,16 +195,15 @@ func New(cfg *config.Config, ng NewGame) (*Session, error) {
 }
 
 // FromHistory makes a session of a record, which must replay to its end.
-// A record without a challenge rule (GCG records none) gets the one its
-// challenges suggest, DOUBLE if none do; under any of them a phony in it
-// replays.
+// A record without a challenge rule (GCG records none) gets its lexicon's
+// usual one (LexiconRule), under any of which a phony in it replays.
 func FromHistory(cfg *config.Config, h *pb.GameHistory) (*Session, error) {
-	if h.ChallengeRule == pb.ChallengeRule_VOID {
-		h.ChallengeRule = guessRule(h)
-	}
-	g, err := gamesource.Game(cfg, h)
+	g, err := gamesource.Game(cfg, h) // names the lexicon, if the record doesn't
 	if err != nil {
 		return nil, err
+	}
+	if h.ChallengeRule == pb.ChallengeRule_VOID {
+		h.ChallengeRule, _ = LexiconRule(h.Lexicon)
 	}
 	s := newSession(g.Rules(), h)
 	if _, err := s.At(s.Turns()); err != nil {
@@ -422,21 +421,21 @@ func (s *Session) SetChallengeRule(rule pb.ChallengeRule) error {
 	return nil
 }
 
-// guessRule is the challenge rule a record that doesn't say played under,
-// by its challenges: a 5- or 10-point bonus, or a challenge that cost the
-// turn; double where it has none.
-func guessRule(h *pb.GameHistory) pb.ChallengeRule {
-	for _, e := range h.Events {
-		switch {
-		case e.Type == pb.GameEvent_CHALLENGE_BONUS && e.Bonus == 5:
-			return pb.ChallengeRule_FIVE_POINT
-		case e.Type == pb.GameEvent_CHALLENGE_BONUS && e.Bonus == 10:
-			return pb.ChallengeRule_TEN_POINT
-		case e.Type == pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS:
-			return pb.ChallengeRule_DOUBLE
-		}
+// LexiconRule is the challenge rule games in a lexicon are usually played
+// under, for a record that doesn't say: the CSW family's 5 points for each
+// word challenged, NWL's (and TWL's, its earlier name) double, and 10
+// points for the play in any other. perWord is whether a 5- or 10-point
+// bonus is for each word challenged.
+func LexiconRule(lexicon string) (rule pb.ChallengeRule, perWord bool) {
+	lex := strings.ToUpper(strings.TrimSpace(lexicon))
+	switch {
+	case strings.HasPrefix(lex, "CSW"):
+		return pb.ChallengeRule_FIVE_POINT, true
+	case strings.HasPrefix(lex, "NWL"), strings.HasPrefix(lex, "TWL"):
+		return pb.ChallengeRule_DOUBLE, false
+	default:
+		return pb.ChallengeRule_TEN_POINT, false
 	}
-	return pb.ChallengeRule_DOUBLE
 }
 
 // TimePenalty is the points a player lost on time at the game's end, 0 if

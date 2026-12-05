@@ -335,28 +335,48 @@ func TestChallengeWords(t *testing.T) {
 	is.True(s.Challenge(5, []string{"QI"}, false) != nil)
 }
 
-// A record that doesn't say its challenge rule gets the one its challenges
-// suggest; void doesn't take a game with a phony in it.
+// A record that doesn't say its challenge rule gets its lexicon's usual
+// one; void doesn't take a game with a phony in it.
 func TestChallengeRule(t *testing.T) {
 	is := is.New(t)
-	s := load(t)
-	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_DOUBLE) // a phony off, nothing more
+	for _, c := range []struct {
+		lexicon string
+		rule    pb.ChallengeRule
+		perWord bool
+	}{
+		{"CSW24", pb.ChallengeRule_FIVE_POINT, true},
+		{"csw19", pb.ChallengeRule_FIVE_POINT, true},
+		{"NWL23", pb.ChallengeRule_DOUBLE, false},
+		{"TWL06", pb.ChallengeRule_DOUBLE, false},
+		{"ECWL", pb.ChallengeRule_TEN_POINT, false},
+		{"FRA24", pb.ChallengeRule_TEN_POINT, false},
+	} {
+		rule, perWord := LexiconRule(c.lexicon)
+		is.Equal(rule, c.rule)
+		is.Equal(perWord, c.perWord)
+	}
+
+	s := load(t) // NWL20
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_DOUBLE)
 	is.True(s.SetChallengeRule(pb.ChallengeRule_VOID) != nil)
 	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_DOUBLE)
 
-	gcg := `#lexicon NWL20
+	gcg := `#lexicon CSW21
 #player1 doug doug
 #player2 emely emely
 >doug: DINNVWY 8D WINDY +32 32
->doug: DINNVWY (challenge) +5 37
 >emely: ADEEGIL 7C GALE +16 16
 `
-	path := filepath.Join(t.TempDir(), "five.gcg")
+	path := filepath.Join(t.TempDir(), "csw.gcg")
 	is.NoErr(os.WriteFile(path, []byte(gcg), 0o600))
 	s, err := Load(config.DefaultConfig(), path)
 	is.NoErr(err)
 	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_FIVE_POINT)
 	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_VOID)) // every play good
+
+	s, err = Load(config.DefaultConfig(), "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AEINRST/ 0/0 0 lex CSW21;")
+	is.NoErr(err)
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_FIVE_POINT)
 }
 
 // A time penalty at the game's end counts in the final scores; set again,

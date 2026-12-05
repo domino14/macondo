@@ -108,7 +108,8 @@ func TestChallengeAndPenalty(t *testing.T) {
 	if err != nil {
 		t.Skipf("no lexicon data: %v", err)
 	}
-	is.Equal(v.Challenge, "double")
+	is.Equal(v.Challenge, "double") // NWL20's usual rule
+	is.True(!v.PerWord)
 	n := len(v.Turns)
 	words, err := s.ChallengeWords(5)
 	is.NoErr(err)

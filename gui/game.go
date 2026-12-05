@@ -77,7 +77,11 @@ type GameView struct {
 	Lexicon string `json:"lexicon"`
 	// Challenge is the challenge rule: void, single, double, triple, 5pt
 	// or 10pt.
-	Challenge string     `json:"challenge"`
+	Challenge string `json:"challenge"`
+	// PerWord is whether a 5- or 10-point bonus is usually for each word
+	// challenged in the game's lexicon (the CSW family's), not once for
+	// the play: the challenge dialog's first choice.
+	PerWord   bool       `json:"perWord"`
 	Players   []string   `json:"players"`
 	Dim       int        `json:"dim"`
 	Bonuses   [][]string `json:"bonuses"`
@@ -386,6 +390,7 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 	ld := rules.LetterDistribution()
 	tm := ld.TileMapping()
 	v := &GameView{Source: source, Lexicon: h.Lexicon, Challenge: turnplayer.ShowChallengeRule(h.ChallengeRule)}
+	_, v.PerWord = session.LexiconRule(h.Lexicon)
 	for _, p := range h.Players {
 		name := p.RealName
 		if name == "" {

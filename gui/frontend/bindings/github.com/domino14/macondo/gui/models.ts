@@ -1049,6 +1049,13 @@ export class GameView {
      * or 10pt.
      */
     "challenge": string;
+
+    /**
+     * PerWord is whether a 5- or 10-point bonus is usually for each word
+     * challenged in the game's lexicon (the CSW family's), not once for
+     * the play: the challenge dialog's first choice.
+     */
+    "perWord": boolean;
     "players": string[];
     "dim": number;
     "bonuses": string[][];
@@ -1074,6 +1081,9 @@ export class GameView {
         }
         if (!("challenge" in $$source)) {
             this["challenge"] = "";
+        }
+        if (!("perWord" in $$source)) {
+            this["perWord"] = false;
         }
         if (!("players" in $$source)) {
             this["players"] = [];
@@ -1110,34 +1120,34 @@ export class GameView {
      * Creates a new GameView instance from a string or object.
      */
     static createFrom($$source: any = {}): GameView {
-        const $$createField3_0 = $$createType7;
-        const $$createField5_0 = $$createType22;
-        const $$createField6_0 = $$createType24;
-        const $$createField7_0 = $$createType26;
-        const $$createField8_0 = $$createType28;
-        const $$createField10_0 = $$createType30;
-        const $$createField11_0 = $$createType32;
+        const $$createField4_0 = $$createType7;
+        const $$createField6_0 = $$createType22;
+        const $$createField7_0 = $$createType24;
+        const $$createField8_0 = $$createType26;
+        const $$createField9_0 = $$createType28;
+        const $$createField11_0 = $$createType30;
+        const $$createField12_0 = $$createType32;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("players" in $$parsedSource) {
-            $$parsedSource["players"] = $$createField3_0($$parsedSource["players"]);
+            $$parsedSource["players"] = $$createField4_0($$parsedSource["players"]);
         }
         if ("bonuses" in $$parsedSource) {
-            $$parsedSource["bonuses"] = $$createField5_0($$parsedSource["bonuses"]);
+            $$parsedSource["bonuses"] = $$createField6_0($$parsedSource["bonuses"]);
         }
         if ("alphabet" in $$parsedSource) {
-            $$parsedSource["alphabet"] = $$createField6_0($$parsedSource["alphabet"]);
+            $$parsedSource["alphabet"] = $$createField7_0($$parsedSource["alphabet"]);
         }
         if ("turns" in $$parsedSource) {
-            $$parsedSource["turns"] = $$createField7_0($$parsedSource["turns"]);
+            $$parsedSource["turns"] = $$createField8_0($$parsedSource["turns"]);
         }
         if ("positions" in $$parsedSource) {
-            $$parsedSource["positions"] = $$createField8_0($$parsedSource["positions"]);
+            $$parsedSource["positions"] = $$createField9_0($$parsedSource["positions"]);
         }
         if ("lines" in $$parsedSource) {
-            $$parsedSource["lines"] = $$createField10_0($$parsedSource["lines"]);
+            $$parsedSource["lines"] = $$createField11_0($$parsedSource["lines"]);
         }
         if ("branches" in $$parsedSource) {
-            $$parsedSource["branches"] = $$createField11_0($$parsedSource["branches"]);
+            $$parsedSource["branches"] = $$createField12_0($$parsedSource["branches"]);
         }
         return new GameView($$parsedSource as Partial<GameView>);
     }

@@ -79,6 +79,7 @@ export function ChallengeDialog({ opened, onClose }: { opened: boolean; onClose:
     if (!opened) return;
     setWords(null);
     setError(null);
+    setPerWord(!!game?.perWord); // as the lexicon's games usually have it
     GameService.ChallengeWords(turn)
       .then((w) => {
         setWords(w);
