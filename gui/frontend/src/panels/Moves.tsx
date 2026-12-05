@@ -10,12 +10,14 @@ import {
   IconPlayerPlayFilled,
   IconPlayerStopFilled,
   IconSettings,
+  IconSparkles,
   IconTopologyRing2,
 } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { GenMove, PegUpdate, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { posKey, useApp } from "../store";
 import { EndgameSettingsModal, EndgameView } from "./Endgame";
+import { ExplainSettingsModal } from "./Explain";
 import { PegSettingsModal, PegView, pegRank, usePegShown } from "./Peg";
 import { SimSettingsModal } from "./SimSettingsModal";
 
@@ -41,7 +43,8 @@ export function Moves() {
   const infer = useApp((s) => s.infer);
   const peg = useApp((s) => s.peg);
   const searchShown = useApp((s) => s.searchShown);
-  const [settings, setSettings] = useState<"sim" | "endgame" | "peg" | null>(null);
+  const explain = useApp((s) => s.explain);
+  const [settings, setSettings] = useState<"sim" | "endgame" | "peg" | "explain" | null>(null);
   const pos = game.positions[turn];
   // With the bag empty, the endgame's searched instead of simmed; with a
   // few tiles in it, the pre-endgame can be solved too (first, with one or
@@ -88,6 +91,36 @@ export function Moves() {
     </Tooltip>
   );
   const canSearch = !!pos.rack && pos.playing;
+  // A language model explains the sim's best play, with two tiles or more
+  // in the bag; the explanation of the position, if there is one, is
+  // opened again rather than paid for again.
+  const explainOK = pos.playing && pos.inBag >= 2;
+  const explainHere = explain && explain.line === game.line && explain.turn === turn ? explain : null;
+  const explainButton = (
+    <Tooltip
+      label={
+        !canSearch
+          ? "Set the rack of the player on turn to explain"
+          : explainHere && (explainHere.running || explainHere.stage === "done")
+            ? "Show the explanation"
+            : simHere && !simHere.running && simHere.plays.length
+              ? "Have a language model explain why the sim's best play is best"
+              : "Sim, then have a language model explain why the best play is best"
+      }
+    >
+      <Button
+        size="compact-xs"
+        variant="default"
+        leftSection={explainHere?.running ? <Loader size={10} /> : <IconSparkles size={12} />}
+        onClick={() =>
+          explainHere && (explainHere.running || explainHere.stage === "done") ? useApp.getState().openExplain(true) : useApp.getState().startExplain()
+        }
+        disabled={!canSearch || (running && !explainHere?.running)}
+      >
+        Explain
+      </Button>
+    </Tooltip>
+  );
 
   return (
     <Stack h="100%" gap={4}>
@@ -155,7 +188,8 @@ export function Moves() {
               </Button>
             </Tooltip>
           )}
-          {pegOK ? (
+          {!endgame && explainOK && explainButton}
+          {!endgame ? (
             <Menu position="bottom-end" withinPortal>
               <Menu.Target>
                 <ActionIcon size="sm" variant="default" aria-label="Settings">
@@ -165,7 +199,8 @@ export function Moves() {
               <Menu.Dropdown>
                 {pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
                 <Menu.Item onClick={() => setSettings("sim")}>Simulation settings</Menu.Item>
-                {!pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
+                {pegOK && !pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
+                <Menu.Item onClick={() => setSettings("explain")}>Explanation settings</Menu.Item>
               </Menu.Dropdown>
             </Menu>
           ) : (
@@ -185,6 +220,7 @@ export function Moves() {
       <EndgameSettingsModal opened={settings === "endgame"} onClose={() => setSettings(null)} />
       <SimSettingsModal opened={settings === "sim"} onClose={() => setSettings(null)} />
       <PegSettingsModal opened={settings === "peg"} onClose={() => setSettings(null)} />
+      <ExplainSettingsModal opened={settings === "explain"} onClose={() => setSettings(null)} />
       {pegOK && simHere && pegHere && (
         <SegmentedControl
           size="xs"

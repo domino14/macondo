@@ -14,6 +14,7 @@ import (
 
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/explainer"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
@@ -159,6 +160,13 @@ type GameService struct {
 	peg        *pegSearch
 	pegExplain func()
 	onPeg      func(PegUpdate)
+	// explain is the explanation under way or the last one (explain.go),
+	// explainID the last one's, explainer the service that asks the model;
+	// onExplain, in tests, takes its updates instead of the app.
+	explain   *explanation
+	explainID int
+	explainer *explainer.Service
+	onExplain func(ExplainUpdate)
 	// engineUses counts the engine's searches: a sim's results last until
 	// its next.
 	engineUses int
@@ -179,6 +187,7 @@ func (s *GameService) Load(source string) (*GameView, error) {
 	s.StopSim()
 	s.StopEndgame()
 	s.StopPeg()
+	s.StopExplain()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.game, s.source = sess, source
@@ -212,6 +221,7 @@ func (s *GameService) New(o NewGameOptions) (*GameView, error) {
 	s.StopSim()
 	s.StopEndgame()
 	s.StopPeg()
+	s.StopExplain()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.game, s.source = sess, ""

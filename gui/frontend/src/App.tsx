@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { Endgame, Infer, Peg, Sim } from "../bindings/events";
+import { Endgame, Explain, Infer, Peg, Sim } from "../bindings/events";
 import { Events } from "@wailsio/runtime";
 import {
   ActionIcon,
@@ -39,6 +39,7 @@ import { NewGame } from "./panels/NewGame";
 import { SimDetails } from "./panels/SimDetails";
 import { Inference } from "./panels/Inference";
 import { Eventuality } from "./panels/Peg";
+import { Explanation } from "./panels/Explain";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
 import { Unseen } from "./panels/Unseen";
@@ -71,6 +72,7 @@ export default function App() {
   useEffect(() => Events.On(Endgame, (e) => useApp.getState().onEndgame(e.data)), []);
   useEffect(() => Events.On(Infer, (e) => useApp.getState().onInfer(e.data)), []);
   useEffect(() => Events.On(Peg, (e) => useApp.getState().onPeg(e.data)), []);
+  useEffect(() => Events.On(Explain, (e) => useApp.getState().onExplain(e.data)), []);
 
   // While the arrow is out, letters go to the board (before the hotkeys,
   // so that typing V doesn't change the view).
@@ -273,6 +275,7 @@ export default function App() {
       <SimDetails />
       <Inference />
       <Eventuality />
+      <Explanation />
     </AppShell>
   );
 }

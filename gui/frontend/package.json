@@ -17,6 +17,8 @@
     "@wailsio/runtime": "3.1.0",
     "react": "19.2.0",
     "react-dom": "19.2.0",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
     "three": "0.181.2",
     "zustand": "5.0.8"
   },

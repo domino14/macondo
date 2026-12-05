@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { EndgameSettings, InferSettings, NewGameOptions, PegSettings, Settings, SimExtra, SimSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { EndgameUpdate, GameView, GenMove, InferUpdate, PegExplanation, PegOutcome, PegPlay, PegUpdate, SimHeat, SimUpdate, Tile } from "../bindings/github.com/domino14/macondo/gui/models";
+import { EndgameSettings, ExplainSettings, InferSettings, NewGameOptions, PegSettings, Settings, SimExtra, SimSettings } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { EndgameUpdate, ExplainUpdate, GameView, GenMove, InferUpdate, PegExplanation, PegOutcome, PegPlay, PegUpdate, SimHeat, SimUpdate, Tile } from "../bindings/github.com/domino14/macondo/gui/models";
 import { endgameDefaults, withEndgameDefaults } from "./panels/endgameSettings";
+import { explainDefaults, withExplainDefaults } from "./panels/explainSettings";
 import { inferDefaults, withInferDefaults } from "./panels/inferSettings";
 import { pegDefaults, withPegDefaults } from "./panels/pegSettings";
 import { simDefaults, withSimDefaults } from "./panels/simSettings";
@@ -57,6 +58,11 @@ type State = {
   // An order of the bag being explained for a pre-endgame's play, in a
   // panel beside the board: the explanation once it comes, or why not.
   eventuality: { play: PegPlay; draw: string; x: PegExplanation | null; error: string | null } | null;
+  // The last explanation by a language model (of the position it says),
+  // whether its panel beside the board is open, and who explains.
+  explain: ExplainUpdate | null;
+  explainOpen: boolean;
+  explainSettings: ExplainSettings;
   // The last read of the opponent's leave (of the position it says), its
   // settings, and whether its panel is open.
   infer: InferUpdate | null;
@@ -112,6 +118,11 @@ type State = {
   setPegSettings: (s: PegSettings) => void;
   showSearch: (k: "sim" | "peg") => void;
   explainOrder: (play: PegPlay, o: PegOutcome) => Promise<void>;
+  startExplain: (vs?: string) => Promise<void>;
+  stopExplain: () => Promise<void>;
+  onExplain: (u: ExplainUpdate) => void;
+  openExplain: (open: boolean) => void;
+  setExplainSettings: (s: ExplainSettings) => void;
   closeEventuality: () => void;
   showLine: (l: { mine: Tile[]; theirs: Tile[] } | null) => void;
   openDetails: (play: string | null) => void;
@@ -181,6 +192,9 @@ export const useApp = create<State>((set, get) => ({
   pegSettings: pegDefaults,
   searchShown: "sim",
   eventuality: null,
+  explain: null,
+  explainOpen: false,
+  explainSettings: explainDefaults,
   infer: null,
   inferSettings: inferDefaults,
   inferOpen: false,
@@ -197,7 +211,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Loading " + source, error: null });
     try {
       const game = await GameService.Load(source);
-      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, pinned: {} });
+      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, pinned: {} });
     } catch (e) {
       set({ error: message(e) });
     } finally {
@@ -209,7 +223,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Starting a game", error: null });
     try {
       const game = await GameService.New(o);
-      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, pinned: {} });
+      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, pinned: {} });
       return null;
     } catch (e) {
       return message(e);
@@ -294,7 +308,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   // The details of a sim's play (null closes them, and the heat map goes).
-  openDetails: (play) => set(play ? { details: { play }, reply: null, inferOpen: false, eventuality: null } : { details: null, heat: null, reply: null }),
+  openDetails: (play) => set(play ? { details: { play }, reply: null, inferOpen: false, eventuality: null, explainOpen: false } : { details: null, heat: null, reply: null }),
   setHeat: (h) => set({ heat: h }),
   showReply: (r) => set({ reply: r }),
 
@@ -334,7 +348,7 @@ export const useApp = create<State>((set, get) => ({
   startInfer: async () => {
     const { game, turn, inferSettings } = get();
     if (!game) return;
-    set({ error: null, inferOpen: true, details: null, heat: null, reply: null, eventuality: null });
+    set({ error: null, inferOpen: true, details: null, heat: null, reply: null, eventuality: null, explainOpen: false });
     try {
       const u = await GameService.Infer(turn, inferSettings);
       if (u) set({ infer: u });
@@ -358,7 +372,7 @@ export const useApp = create<State>((set, get) => ({
     set({ inferSettings: s });
     persist(set, get);
   },
-  openInfer: (open) => set(open ? { inferOpen: true, details: null, heat: null, reply: null, eventuality: null } : { inferOpen: false }),
+  openInfer: (open) => set(open ? { inferOpen: true, details: null, heat: null, reply: null, eventuality: null, explainOpen: false } : { inferOpen: false }),
 
   // An endgame search of the position shown; its updates come as
   // "endgame" events.
@@ -433,7 +447,7 @@ export const useApp = create<State>((set, get) => ({
   // Explains how a play of the pre-endgame does for an order of the bag,
   // in a panel beside the board.
   explainOrder: async (play, o) => {
-    set({ eventuality: { play, draw: o.draw, x: null, error: null }, inferOpen: false, details: null, heat: null, reply: null, lineShown: null });
+    set({ eventuality: { play, draw: o.draw, x: null, error: null }, inferOpen: false, details: null, heat: null, reply: null, lineShown: null, explainOpen: false });
     const mine = () => get().eventuality?.play.move.siu === play.move.siu && get().eventuality?.draw === o.draw;
     try {
       const x = await GameService.PegEventuality(play.move.siu, o.draw);
@@ -441,6 +455,44 @@ export const useApp = create<State>((set, get) => ({
     } catch (e) {
       if (mine()) set({ eventuality: { play, draw: o.draw, x: null, error: message(e) } });
     }
+  },
+  // An explanation of the position shown by a language model, of the sim
+  // shown if it's finished (else of a sim first), compared with vs (a play
+  // of the sim's) if given; its updates come as "explain" events.
+  startExplain: async (vs) => {
+    const { game, turn, explainSettings, simSettings } = get();
+    if (!game) return;
+    set({ error: null, explainOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null, searchShown: "sim" });
+    try {
+      const pins = get().pinned[posKey(get())] ?? [];
+      const u = await GameService.Explain(
+        turn,
+        new ExplainSettings({ ...explainSettings, vs: vs ?? "" }),
+        simSettings,
+        pins.map((p) => new SimExtra({ siu: p.move.siu, match: p.match })),
+      );
+      if (u) set({ explain: u });
+    } catch (e) {
+      set({ error: message(e), explainOpen: !!get().explain });
+    }
+  },
+  stopExplain: async () => {
+    try {
+      await GameService.StopExplain();
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  onExplain: (u) => {
+    const s = get().explain;
+    if (s && u.id < s.id) return;
+    set({ explain: u });
+  },
+  openExplain: (open) =>
+    set(open ? { explainOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null } : { explainOpen: false }),
+  setExplainSettings: (s) => {
+    set({ explainSettings: new ExplainSettings({ ...s, vs: "" }) });
+    persist(set, get);
   },
   closeEventuality: () => {
     if (get().eventuality && !get().eventuality!.x && !get().eventuality!.error) GameService.StopPeg();
@@ -459,6 +511,7 @@ export const useApp = create<State>((set, get) => ({
       endgameSettings: withEndgameDefaults(s.endgame),
       inferSettings: withInferDefaults(s.infer),
       pegSettings: withPegDefaults(s.peg),
+      explainSettings: withExplainDefaults(s.explain),
       newGameOptions: new NewGameOptions({ ...newGameDefaults, ...(s.newGame ?? {}) }),
     });
   },
@@ -560,9 +613,9 @@ export const useApp = create<State>((set, get) => ({
 
 // persist writes the settings to the settings file.
 function persist(set: (s: Partial<State>) => void, get: () => State) {
-  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings } = get();
+  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings } = get();
   saveSettings(
-    new Settings({ look, sim: simSettings, newGame: newGameOptions, endgame: endgameSettings, infer: inferSettings, peg: pegSettings }),
+    new Settings({ look, sim: simSettings, newGame: newGameOptions, endgame: endgameSettings, infer: inferSettings, peg: pegSettings, explain: explainSettings }),
   ).catch((e) =>
     set({ error: "The settings weren't saved: " + message(e) }),
   );

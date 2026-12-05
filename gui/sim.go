@@ -186,15 +186,7 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	if err != nil {
 		return nil, err
 	}
-	var made *move.Move
-	if evts := sess.History().Events; turns < len(evts) && int(evts[turns].PlayerIndex) == g.PlayerOnTurn() {
-		switch evts[turns].Type {
-		case pb.GameEvent_TILE_PLACEMENT_MOVE, pb.GameEvent_EXCHANGE, pb.GameEvent_PASS:
-			if m, err := game.MoveFromEvent(evts[turns], g.Alphabet(), g.Board()); err == nil {
-				made = m
-			}
-		}
-	}
+	made := playedMove(sess.History().Events, g, turns)
 	all, err := e.ListMoves(g, made)
 	if err != nil {
 		return nil, err

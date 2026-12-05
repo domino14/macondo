@@ -207,15 +207,15 @@ opponent's, which the engine can make (`go gen` for the other side).
    challenges, amendments, variations; the Go game session library that
    edits a game's record, shared with the shell.
 3. **Analysis views:** sim with its details and overlays, read, endgame,
-   pre-endgame with the eventuality explorer, the net column; the engine
-   session (busy state, stop).
+   pre-endgame with the eventuality explorer, the AI explainer, the net
+   column; the engine session (busy state, stop).
 4. **Play the computer.**
 5. **Game analysis and volunteer mode;** the library.
 6. **Settings, data downloads and updates in the app;** packaging (signed
    and notarized on macOS, an installer on Windows): this is 1.0.
 
-Later: puzzles, autoplay, explainer panel, word tools, draw odds, multiple
-windows, translations.
+Later: puzzles, autoplay, word tools, draw odds, multiple windows,
+translations.
 
 ## Open decisions
 

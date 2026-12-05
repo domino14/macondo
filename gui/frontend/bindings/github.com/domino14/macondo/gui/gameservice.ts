@@ -12,6 +12,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as explainer$0 from "../explainer/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as simstats$0 from "../simstats/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -85,13 +88,43 @@ export function Exchange(turn: number, rack: string, tiles: string): $Cancellabl
 }
 
 /**
+ * Explain explains the position after turns of the line shown, which must
+ * know the rack on turn; an explanation under way stops first. sim are the
+ * sim settings, for a sim of its own, and extra the user's plays to sim
+ * besides the best (as Sim's).
+ */
+export function Explain(turns: number, st: $models.ExplainSettings, sim: $models.SimSettings, extra: $models.SimExtra[]): $CancellablePromise<$models.ExplainUpdate | null> {
+    return $Call.ByID(1326683502, turns, st, sim, extra).then(($result: any) => {
+        return $$createType6($result);
+    });
+}
+
+/**
+ * ExplainProviders are the providers an explanation can come from.
+ */
+export function ExplainProviders(): $CancellablePromise<$models.ExplainProvider[]> {
+    return $Call.ByID(1495019752).then(($result: any) => {
+        return $$createType8($result);
+    });
+}
+
+/**
+ * ExplainState is the last explanation's state, nil if there was none.
+ */
+export function ExplainState(): $CancellablePromise<$models.ExplainUpdate | null> {
+    return $Call.ByID(4069685843).then(($result: any) => {
+        return $$createType6($result);
+    });
+}
+
+/**
  * Infer starts a read of what the opponent kept from their last play,
  * before the move after turns of the line shown. A sim, endgame or read
  * running stops first.
  */
 export function Infer(turns: number, st: $models.InferSettings): $CancellablePromise<$models.InferUpdate | null> {
     return $Call.ByID(778549577, turns, st).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType10($result);
     });
 }
 
@@ -109,7 +142,7 @@ export function InferFresh(turns: number): $CancellablePromise<boolean> {
  */
 export function InferLeave(leaves: string): $CancellablePromise<siuengine$0.InferLeave[]> {
     return $Call.ByID(4012232156, leaves).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType12($result);
     });
 }
 
@@ -118,7 +151,7 @@ export function InferLeave(leaves: string): $CancellablePromise<siuengine$0.Infe
  */
 export function InferRanks(contains: string, n: number, source: string): $CancellablePromise<$models.InferRanks | null> {
     return $Call.ByID(3295595392, contains, n, source).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType14($result);
     });
 }
 
@@ -127,7 +160,7 @@ export function InferRanks(contains: string, n: number, source: string): $Cancel
  */
 export function InferState(): $CancellablePromise<$models.InferUpdate | null> {
     return $Call.ByID(2129208298).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType10($result);
     });
 }
 
@@ -145,7 +178,7 @@ export function Initial(): $CancellablePromise<string> {
  */
 export function Lexica(): $CancellablePromise<string[]> {
     return $Call.ByID(3107279823).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType15($result);
     });
 }
 
@@ -169,7 +202,7 @@ export function Load(source: string): $CancellablePromise<$models.GameView | nul
  */
 export function MoveAt(turns: number, kind: string, coords: string, word: string, tiles: string): $CancellablePromise<$models.GenMove | null> {
     return $Call.ByID(2565443995, turns, kind, coords, word, tiles).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType17($result);
     });
 }
 
@@ -179,7 +212,7 @@ export function MoveAt(turns: number, kind: string, coords: string, word: string
  */
 export function Moves(turns: number, n: number): $CancellablePromise<$models.GenMove[]> {
     return $Call.ByID(1066141175, turns, n).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType18($result);
     });
 }
 
@@ -201,6 +234,16 @@ export function OpenFile(): $CancellablePromise<string> {
 }
 
 /**
+ * OpenRouterModels are the models OpenRouter serves that can explain (they
+ * call the explainer's tools), with their prices.
+ */
+export function OpenRouterModels(): $CancellablePromise<explainer$0.Model[]> {
+    return $Call.ByID(1018585160).then(($result: any) => {
+        return $$createType20($result);
+    });
+}
+
+/**
  * Pass passes at a turn; rack as for Play.
  */
 export function Pass(turn: number, rack: string): $CancellablePromise<$models.GameView | null> {
@@ -217,7 +260,7 @@ export function Pass(turn: number, rack: string): $CancellablePromise<$models.Ga
  */
 export function Peg(turns: number, st: $models.PegSettings, pins: string[]): $CancellablePromise<$models.PegUpdate | null> {
     return $Call.ByID(319989813, turns, st, pins).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType22($result);
     });
 }
 
@@ -229,7 +272,7 @@ export function Peg(turns: number, st: $models.PegSettings, pins: string[]): $Ca
  */
 export function PegEventuality(siu: string, draw: string): $CancellablePromise<$models.PegExplanation | null> {
     return $Call.ByID(1634991077, siu, draw).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType24($result);
     });
 }
 
@@ -238,7 +281,7 @@ export function PegEventuality(siu: string, draw: string): $CancellablePromise<$
  */
 export function PegState(): $CancellablePromise<$models.PegUpdate | null> {
     return $Call.ByID(2860674566).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType22($result);
     });
 }
 
@@ -271,6 +314,14 @@ export function SaveSettings(st: $models.Settings): $CancellablePromise<void> {
 }
 
 /**
+ * SetExplainKey keeps a provider's API key in Macondo's config.yaml ("" to
+ * forget it).
+ */
+export function SetExplainKey(provider: string, key: string): $CancellablePromise<void> {
+    return $Call.ByID(4106756323, provider, key);
+}
+
+/**
  * SetRack sets a player's rack at a turn.
  */
 export function SetRack(turn: number, player: number, rack: string): $CancellablePromise<$models.GameView | null> {
@@ -285,7 +336,7 @@ export function SetRack(turn: number, player: number, rack: string): $Cancellabl
  */
 export function Settings(): $CancellablePromise<$models.Settings | null> {
     return $Call.ByID(2161810874).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType26($result);
     });
 }
 
@@ -295,7 +346,7 @@ export function Settings(): $CancellablePromise<$models.Settings | null> {
  */
 export function Sim(turns: number, st: $models.SimSettings, extra: $models.SimExtra[]): $CancellablePromise<$models.SimUpdate | null> {
     return $Call.ByID(3038606278, turns, st, extra).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType28($result);
     });
 }
 
@@ -306,7 +357,7 @@ export function Sim(turns: number, st: $models.SimSettings, extra: $models.SimEx
  */
 export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$models.SimHeat | null> {
     return $Call.ByID(2533413654, siu, ply).then(($result: any) => {
-        return $$createType24($result);
+        return $$createType30($result);
     });
 }
 
@@ -318,7 +369,7 @@ export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$model
  */
 export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlayStats | null> {
     return $Call.ByID(938338811, siu).then(($result: any) => {
-        return $$createType26($result);
+        return $$createType32($result);
     });
 }
 
@@ -327,7 +378,7 @@ export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlaySt
  */
 export function SimState(): $CancellablePromise<$models.SimUpdate | null> {
     return $Call.ByID(3391929019).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType28($result);
     });
 }
 
@@ -337,6 +388,14 @@ export function SimState(): $CancellablePromise<$models.SimUpdate | null> {
  */
 export function StopEndgame(): $CancellablePromise<void> {
     return $Call.ByID(2822192934);
+}
+
+/**
+ * StopExplain stops the explanation under way, if any (and its sim), and
+ * waits for it to end.
+ */
+export function StopExplain(): $CancellablePromise<void> {
+    return $Call.ByID(3938433974);
 }
 
 /**
@@ -378,25 +437,31 @@ const $$createType1 = $Create.Nullable($$createType0);
 const $$createType2 = $models.EndgameUpdate.createFrom;
 const $$createType3 = $Create.Nullable($$createType2);
 const $$createType4 = $models.TableSizes.createFrom;
-const $$createType5 = $models.InferUpdate.createFrom;
+const $$createType5 = $models.ExplainUpdate.createFrom;
 const $$createType6 = $Create.Nullable($$createType5);
-const $$createType7 = siuengine$0.InferLeave.createFrom;
+const $$createType7 = $models.ExplainProvider.createFrom;
 const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = $models.InferRanks.createFrom;
+const $$createType9 = $models.InferUpdate.createFrom;
 const $$createType10 = $Create.Nullable($$createType9);
-const $$createType11 = $Create.Array($Create.Any);
-const $$createType12 = $models.GenMove.createFrom;
-const $$createType13 = $Create.Nullable($$createType12);
-const $$createType14 = $Create.Array($$createType12);
-const $$createType15 = $models.PegUpdate.createFrom;
-const $$createType16 = $Create.Nullable($$createType15);
-const $$createType17 = $models.PegExplanation.createFrom;
-const $$createType18 = $Create.Nullable($$createType17);
-const $$createType19 = $models.Settings.createFrom;
-const $$createType20 = $Create.Nullable($$createType19);
-const $$createType21 = $models.SimUpdate.createFrom;
+const $$createType11 = siuengine$0.InferLeave.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = $models.InferRanks.createFrom;
+const $$createType14 = $Create.Nullable($$createType13);
+const $$createType15 = $Create.Array($Create.Any);
+const $$createType16 = $models.GenMove.createFrom;
+const $$createType17 = $Create.Nullable($$createType16);
+const $$createType18 = $Create.Array($$createType16);
+const $$createType19 = explainer$0.Model.createFrom;
+const $$createType20 = $Create.Array($$createType19);
+const $$createType21 = $models.PegUpdate.createFrom;
 const $$createType22 = $Create.Nullable($$createType21);
-const $$createType23 = $models.SimHeat.createFrom;
+const $$createType23 = $models.PegExplanation.createFrom;
 const $$createType24 = $Create.Nullable($$createType23);
-const $$createType25 = simstats$0.PlayStats.createFrom;
+const $$createType25 = $models.Settings.createFrom;
 const $$createType26 = $Create.Nullable($$createType25);
+const $$createType27 = $models.SimUpdate.createFrom;
+const $$createType28 = $Create.Nullable($$createType27);
+const $$createType29 = $models.SimHeat.createFrom;
+const $$createType30 = $Create.Nullable($$createType29);
+const $$createType31 = simstats$0.PlayStats.createFrom;
+const $$createType32 = $Create.Nullable($$createType31);

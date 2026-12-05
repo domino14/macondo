@@ -13,7 +13,8 @@ import (
 
 // The app's settings are kept in gui.yaml, beside Macondo's config.yaml
 // (in ~/.config/macondo on Linux): the board's look, the last new game's
-// options, and how sims, reads, endgame and pre-endgame searches run. A setting the file doesn't have is the
+// options, how sims, reads, endgame and pre-endgame searches run, and
+// who explains a position (the providers' keys are in config.yaml). A setting the file doesn't have is the
 // app's default.
 
 // Settings are the app's settings. Saved says whether they came from the
@@ -25,6 +26,7 @@ type Settings struct {
 	Endgame *EndgameSettings `yaml:"endgame,omitempty" json:"endgame"`
 	Infer   *InferSettings   `yaml:"infer,omitempty" json:"infer"`
 	Peg     *PegSettings     `yaml:"peg,omitempty" json:"peg"`
+	Explain *ExplainSettings `yaml:"explain,omitempty" json:"explain"`
 	Saved   bool             `yaml:"-" json:"saved"`
 }
 
