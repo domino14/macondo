@@ -264,7 +264,8 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 	}()
 	go func() {
 		var lines []string
-		err := e.Stream(ctx, fmt.Sprintf("go infer top %d%s", inferShown, args), "bestmove", func(l string) {
+		// Kept (`keep 1`), for a sim to deal from it ("Sim with this read").
+		err := e.Stream(ctx, fmt.Sprintf("go infer top %d keep 1%s", inferShown, args), "bestmove", func(l string) {
 			lines = append(lines, l)
 		})
 		if err == nil {
