@@ -115,6 +115,26 @@ type Analyzer struct {
 	restart func() (*siuengine.Engine, error)
 	// progress is told of each turn done (SetProgress).
 	progress func(done, total, turn int)
+	// watch is told of the analysis as it goes (SetWatch).
+	watch Watch
+}
+
+// Watch is told of a game's analysis as it goes, for a front end to show
+// it: each turn as its analysis starts (the turns done before it, the
+// turns to analyze in all, and its event index), each of its searches as
+// it starts (the engine's go line, the position's CGP) and each line the
+// engine answers it with, and each turn analyzed. Any of them may be nil;
+// they are called on the analysis's goroutine.
+type Watch struct {
+	Turn     func(done, total, turn int)
+	Search   func(cgp, goLine string)
+	Line     func(line string)
+	Analyzed func(t *TurnAnalysis)
+}
+
+// SetWatch has AnalyzeGame tell w of the analysis as it goes.
+func (a *Analyzer) SetWatch(w Watch) {
+	a.watch = w
 }
 
 // SetRestart has a turn whose analysis fails tried once more on the engine
@@ -376,6 +396,9 @@ func (a *Analyzer) AnalyzeGame(ctx context.Context, history *pb.GameHistory) (*G
 			continue
 		}
 
+		if a.watch.Turn != nil {
+			a.watch.Turn(analyzedCount, totalTurns, turnNum)
+		}
 		// Analyze this turn using the shared helper function
 		analysis, err := a.AnalyzeSingleTurn(ctx, history, rules, turnNum)
 		if err != nil && ctx.Err() == nil && a.restart != nil {
@@ -406,6 +429,9 @@ func (a *Analyzer) AnalyzeGame(ctx context.Context, history *pb.GameHistory) (*G
 		}
 
 		result.Turns = append(result.Turns, analysis)
+		if a.watch.Analyzed != nil {
+			a.watch.Analyzed(analysis)
+		}
 		if a.progress != nil {
 			a.progress(analyzedCount+1, totalTurns, turnNum)
 		}
@@ -923,8 +949,16 @@ func (a *Analyzer) search(ctx context.Context, cgp, args string) ([]string, erro
 	if _, err := a.engine.SetPosition(cgp); err != nil {
 		return nil, err
 	}
+	if a.watch.Search != nil {
+		a.watch.Search(cgp, "go "+args)
+	}
 	var lines []string
-	err := a.engine.Stream(ctx, "go "+args, "bestmove", func(l string) { lines = append(lines, l) })
+	err := a.engine.Stream(ctx, "go "+args, "bestmove", func(l string) {
+		lines = append(lines, l)
+		if a.watch.Line != nil {
+			a.watch.Line(l)
+		}
+	})
 	if err == nil && ctx.Err() != nil {
 		err = ctx.Err()
 	}
