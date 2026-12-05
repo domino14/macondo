@@ -5,7 +5,6 @@ import { Events } from "@wailsio/runtime";
 import {
   ActionIcon,
   Alert,
-  Badge,
   AppShell,
   Button,
   Center,
@@ -44,6 +43,7 @@ import { Explanation } from "./panels/Explain";
 import { VolunteerModal, VolunteerScreen } from "./panels/Volunteer";
 import { AnalysisButton, GameAnalysis } from "./panels/Analysis";
 import { LibraryButton, LibraryModal } from "./panels/Library";
+import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
 import { Unseen } from "./panels/Unseen";
@@ -148,17 +148,18 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
     <AppShell header={{ height: 56 }} aside={{ width: 460, breakpoint: 0 }} padding={0}>
       <AppShell.Header px="md">
         <Group h="100%" justify="space-between" wrap="nowrap">
-          <Group gap="xs" wrap="nowrap">
+          {/* The source box gives way when the header is short of room. */}
+          <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
             <img src={icon} alt="" width={30} height={30} />
             <Title order={4}>Macondo</Title>
             <form
+              style={{ flex: 1, minWidth: 140, maxWidth: 420 }}
               onSubmit={(e) => {
                 e.preventDefault();
                 if (source.trim()) load(source.trim());
               }}
             >
               <TextInput
-                w={420}
                 size="xs"
                 placeholder="A Woogles game URL, woog:<id>, xt:<id>, a GCG's URL or path, or a CGP"
                 value={source}
@@ -185,16 +186,10 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
             </Tooltip>
             <LibraryButton />
           </Group>
-          <Group gap="xs" wrap="nowrap">
+          <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+            {game && <LexiconBadge game={game} />}
             {game && (
-              <Tooltip label={`The lexicon the game is played with; ${challengeName(game.challenge)}`}>
-                <Badge size="lg" variant="light" radius="sm" style={{ fontFamily: "monospace", letterSpacing: 0.5 }}>
-                  {game.lexicon}
-                </Badge>
-              </Tooltip>
-            )}
-            {game && (
-              <Group gap={2}>
+              <Group gap={2} wrap="nowrap">
                 <ActionIcon variant="subtle" onClick={() => setTurn(0)}>
                   <IconChevronsLeft size={18} />
                 </ActionIcon>
@@ -518,22 +513,3 @@ function Section({ children }: { children: string }) {
   );
 }
 
-// A challenge rule, as the header's lexicon says it.
-function challengeName(rule: string): string {
-  switch (rule) {
-    case "void":
-      return "phonies can't be played (void)";
-    case "single":
-      return "single challenge";
-    case "double":
-      return "double challenge";
-    case "triple":
-      return "triple challenge";
-    case "5pt":
-      return "5-point challenge";
-    case "10pt":
-      return "10-point challenge";
-    default:
-      return `${rule} challenge`;
-  }
-}

@@ -99,6 +99,40 @@ func TestEdit(t *testing.T) {
 	is.Equal(unseen, 100-4-7)
 }
 
+// A challenge's words; the words challenged, a bonus for each under the
+// 5-point rule; a time penalty at the end, shown as a turn.
+func TestChallengeAndPenalty(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(v.Challenge, "double")
+	n := len(v.Turns)
+	words, err := s.ChallengeWords(5)
+	is.NoErr(err)
+	is.Equal(words, []ChallengeWord{{"DONATES", true}, {"JAVELINA", true}})
+	v, err = s.SetChallengeRule("5pt")
+	is.NoErr(err)
+	is.Equal(v.Challenge, "5pt")
+	_, err = s.SetChallengeRule("void") // a phony in the game
+	is.True(err != nil)
+	v, err = s.Challenge(5, []string{"DONATES", "JAVELINA"}, true)
+	is.NoErr(err)
+	is.Equal(v.Turns[5].Kind, "bonus")
+	is.Equal(v.Turns[5].Score, 10)
+
+	is.NoErr(func() error { _, err := s.SwitchLine(0); return err }())
+	v, err = s.SetTimePenalty(1, 10)
+	is.NoErr(err)
+	is.Equal(len(v.Turns), n+1)
+	is.Equal(v.Turns[n].Kind, "time")
+	is.Equal(v.Turns[n].Player, 1)
+	is.Equal(v.Turns[n].Score, -10)
+	is.Equal(v.Turns[n].Cumulative, 335)
+}
+
 // A new game starts with no turns, being played, no rack known.
 func TestNew(t *testing.T) {
 	is := is.New(t)

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Group, Paper, Text, TextInput } from "@mantine/core";
 import { useApp } from "../store";
+import { ChallengeDialog, TimePenalties } from "./Challenge";
 
 // The turn shown, to edit: the rack of the player on turn, and the moves
 // other than a play (a play is typed on the board).
@@ -8,10 +9,11 @@ export function Turn() {
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
   const busy = useApp((s) => s.busy);
-  const { setRack, pass, exchange, challenge } = useApp.getState();
+  const { setRack, pass, exchange } = useApp.getState();
   const pos = game?.positions[turn];
   const [rack, setRackText] = useState("");
   const [swap, setSwap] = useState<string | null>(null);
+  const [challenging, setChallenging] = useState(false);
   useEffect(() => {
     setRackText(pos?.rack ?? "");
     setSwap(null);
@@ -24,6 +26,7 @@ export function Turn() {
         <Text size="sm" c="dimmed">
           The game is over here. Go back to a turn to play something else from it.
         </Text>
+        <TimePenalties game={game} />
       </Paper>
     );
   }
@@ -96,11 +99,12 @@ export function Turn() {
           </form>
         )}
         {game.challenge !== "void" && (
-          <Button size="xs" variant="default" onClick={challenge} disabled={!!busy || prev?.kind !== "play"}>
-            Challenge {challenged}
+          <Button size="xs" variant="default" onClick={() => setChallenging(true)} disabled={!!busy || prev?.kind !== "play"}>
+            Challenge {challenged}…
           </Button>
         )}
       </Group>
+      <ChallengeDialog opened={challenging} onClose={() => setChallenging(false)} />
     </Paper>
   );
 }

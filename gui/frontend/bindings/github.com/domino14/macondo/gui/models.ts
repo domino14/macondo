@@ -478,6 +478,34 @@ export class BranchView {
 }
 
 /**
+ * ChallengeWord is a word a play formed, and whether the lexicon has it.
+ */
+export class ChallengeWord {
+    "word": string;
+    "valid": boolean;
+
+    /** Creates a new ChallengeWord instance. */
+    constructor($$source: Partial<ChallengeWord> = {}) {
+        if (!("word" in $$source)) {
+            this["word"] = "";
+        }
+        if (!("valid" in $$source)) {
+            this["valid"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ChallengeWord instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ChallengeWord {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ChallengeWord($$parsedSource as Partial<ChallengeWord>);
+    }
+}
+
+/**
  * EndgameLine is a line the search found: its first move's value (the
  * spread it makes for the player on turn, from here to the end), whether
  * it's exact, the depth it was found at, and its moves.

@@ -242,7 +242,7 @@ Checked off in the commit that finishes each item.
 - [x] Racks set or unknown (a play by an unknown rack draws from the pool)
 - [ ] The rack editor picks from the unseen tiles
 - [x] Exchanges, passes, challenges
-- [ ] The challenge dialog (the words challenged); time penalties
+- [x] The challenge dialog (the words challenged); time penalties
 - [x] Editing the past (amendment); variations
 - [x] New games
 - [ ] Notes on moves, players' names, export to GCG

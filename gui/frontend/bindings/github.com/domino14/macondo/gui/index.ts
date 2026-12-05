@@ -16,6 +16,7 @@ export {
     BatchSettings,
     BatchUpdate,
     BranchView,
+    ChallengeWord,
     EndgameLine,
     EndgameSettings,
     EndgameStep,

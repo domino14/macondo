@@ -299,9 +299,52 @@ func (s *GameService) Pass(turn int, rack string) (*GameView, error) {
 	return s.edit(func(g *session.Session) error { return g.Pass(turn, rack) })
 }
 
-// Challenge challenges the play before a turn.
-func (s *GameService) Challenge(turn int) (*GameView, error) {
-	return s.edit(func(g *session.Session) error { return g.Challenge(turn) })
+// ChallengeWord is a word a play formed, and whether the lexicon has it.
+type ChallengeWord struct {
+	Word  string `json:"word"`
+	Valid bool   `json:"valid"`
+}
+
+// ChallengeWords are the words the play before a turn formed, to
+// challenge there.
+func (s *GameService) ChallengeWords(turn int) ([]ChallengeWord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.game == nil {
+		return nil, errors.New("no game loaded")
+	}
+	ws, err := s.game.Words(turn)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ChallengeWord, len(ws))
+	for i, w := range ws {
+		out[i] = ChallengeWord{Word: w.Word, Valid: w.Valid}
+	}
+	return out, nil
+}
+
+// Challenge challenges the play before a turn: words are the words
+// challenged (none: all it formed); perWord gives a 5- or 10-point bonus
+// for each word challenged, not once for the play.
+func (s *GameService) Challenge(turn int, words []string, perWord bool) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Challenge(turn, words, perWord) })
+}
+
+// SetChallengeRule sets the game's challenge rule: void, single, double,
+// triple, 5pt or 10pt.
+func (s *GameService) SetChallengeRule(rule string) (*GameView, error) {
+	r, err := turnplayer.ParseChallengeRule(rule)
+	if err != nil {
+		return nil, err
+	}
+	return s.edit(func(g *session.Session) error { return g.SetChallengeRule(r) })
+}
+
+// SetTimePenalty sets the points a player lost on time at the game's end
+// (0: none).
+func (s *GameService) SetTimePenalty(player, points int) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.SetTimePenalty(player, points) })
 }
 
 // SetRack sets a player's rack at a turn.
