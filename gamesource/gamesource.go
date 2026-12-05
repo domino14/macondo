@@ -47,6 +47,29 @@ func History(cfg *config.Config, source string) (*pb.GameHistory, error) {
 	}
 }
 
+// Name is the name a game loaded from source is kept under in the
+// analysis store, as the shell names it: woog:<id> for a Woogles game,
+// xt:<id> for a cross-tables one, a web address as it is, a GCG file's
+// absolute path; "" for anything else (a CGP is a position, not a game).
+func Name(source string) string {
+	source = strings.TrimSpace(source)
+	switch {
+	case strings.HasPrefix(source, "woog:"), strings.HasPrefix(source, "xt:"):
+		return source
+	case WooglesID(source) != "":
+		return "woog:" + WooglesID(source)
+	case CrossTablesID(source) != "":
+		return "xt:" + CrossTablesID(source)
+	case strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://"):
+		return source
+	case strings.EqualFold(filepath.Ext(source), ".gcg"):
+		if p, err := filepath.Abs(ExpandHome(source)); err == nil {
+			return p
+		}
+	}
+	return ""
+}
+
 // WooglesID is the game ID in a Woogles game URL
 // (https://woogles.io/game/<id>), "" if source isn't one.
 func WooglesID(source string) string {

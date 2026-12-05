@@ -1,6 +1,8 @@
 package gamesource
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/matryer/is"
@@ -83,4 +85,20 @@ func TestCrossTablesID(t *testing.T) {
 	is.Equal(CrossTablesID("cross-tables.com/annotated.php?x=1&u=77"), "77")
 	is.Equal(CrossTablesID("https://www.cross-tables.com/results.php?p=1"), "")
 	is.Equal(CrossTablesID("xt:32680"), "")
+}
+
+// A game's name in the analysis store.
+func TestName(t *testing.T) {
+	is := is.New(t)
+	is.Equal(Name("woog:abc"), "woog:abc")
+	is.Equal(Name("https://woogles.io/game/abc?turn=3"), "woog:abc")
+	is.Equal(Name("xt:123"), "xt:123")
+	is.Equal(Name("https://www.cross-tables.com/annotated.php?u=123#0"), "xt:123")
+	is.Equal(Name("https://example.com/g.gcg"), "https://example.com/g.gcg")
+	is.Equal(Name("/tmp/a.GCG"), "/tmp/a.GCG")
+	wd, _ := os.Getwd()
+	is.Equal(Name("a.gcg"), filepath.Join(wd, "a.gcg"))
+	is.Equal(Name("15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 A/B 0/0 0"), "")
+	is.Equal(Name("pos.cgp"), "")
+	is.Equal(Name(""), "")
 }
