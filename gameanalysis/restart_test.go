@@ -109,3 +109,32 @@ func TestAnalyzeGameRecordsFailedTurns(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(len(res.Failed), 3)
 }
+
+// A sim's turn reports the sim: its rollouts, time and threads, and each
+// play's rollout time and the rollouts at each ply (all of them at ply 1,
+// with the bag too full for endgame searches).
+func TestAnalyzeGameReportsTheSim(t *testing.T) {
+	is := is.New(t)
+	h, a, start := restartSetup(t)
+	a.SetEngine(start())
+	res, err := a.AnalyzeGame(context.Background(), h)
+	is.NoErr(err)
+	is.Equal(len(res.Turns), 3)
+	for _, turn := range res.Turns {
+		is.True(turn.SimRollouts > 0)
+		is.Equal(turn.SimThreads, 1)
+		is.Equal(turn.SimEndgamePlies, 0)
+		var sum int64
+		for _, p := range turn.TopSimPlays {
+			sum += int64(p.Iterations)
+			is.True(p.RolloutMs > 0)
+			is.Equal(p.EndgameRollouts, 0)
+			is.Equal(len(p.PlyStats), 1)
+			is.Equal(p.PlyStats[0].Rollouts, p.Iterations)
+		}
+		is.True(sum <= turn.SimRollouts)
+		pt := turn.ToProto()
+		is.Equal(pt.SimRollouts, turn.SimRollouts)
+		is.Equal(pt.TopSimPlays[0].PlyStats[0].Rollouts, int32(turn.TopSimPlays[0].Iterations))
+	}
+}
