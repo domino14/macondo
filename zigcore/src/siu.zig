@@ -828,9 +828,10 @@ pub const Engine = struct {
     /// instead), `depth <n>` every sim that deep, `minplies <n>` sims before
     /// the late game at least that deep (default 2), and the sim's
     /// `candidates`, `stopcondition`, `cap`, `bestcap`, `cycle 0|1`,
-    /// `leaves 0|1` and `inferbudget <n>` (a read first; default none), as
-    /// `go sim` takes them; and quick endgames (PlayerOptions) for a bot
-    /// without the endgame. Null after writing an error.
+    /// `leaves 0|1`, `leafbag <n>`, `leafplies <n>` and `inferbudget <n>`
+    /// (a read first; default none), as `go sim` takes them; and quick
+    /// endgames (PlayerOptions) for a bot without the endgame. Null after
+    /// writing an error.
     fn autoSearcher(params: *Params, quick: *PlayerOptions, out: *Writer) Error!?elite.Options {
         var o: elite.Options = .{};
         while (params.it.next()) |key| {
@@ -860,6 +861,10 @@ pub const Engine = struct {
                 o.best_cap = try params.int(u64, 0, std.math.maxInt(u64)) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
             } else if (std.mem.eql(u8, key, "inferbudget")) {
                 o.infer_budget = try params.int(u32, 0, 1_000_000) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
+            } else if (std.mem.eql(u8, key, "leafbag")) {
+                o.leaf_bag = try params.int(u32, 0, 100) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
+            } else if (std.mem.eql(u8, key, "leafplies")) {
+                o.leaf_depth = try params.int(u32, 0, endgame.max_variant) orelse return failNull(elite.Options, out, "bad-autoplayer", key);
             } else if (try readOption(params, key, &o.read)) |ok| {
                 if (!ok) return failNull(elite.Options, out, "bad-autoplayer", key);
             } else if (std.mem.eql(u8, key, "oracle")) {
@@ -1157,7 +1162,7 @@ pub const Engine = struct {
                 std.mem.eql(u8, key, "stopcondition") or std.mem.eql(u8, key, "leaves") or std.mem.eql(u8, key, "cap") or
                 std.mem.eql(u8, key, "bestcap") or std.mem.eql(u8, key, "summaries") or std.mem.eql(u8, key, "infertau") or
                 std.mem.eql(u8, key, "infertaucap") or std.mem.eql(u8, key, "inferiterations") or std.mem.eql(u8, key, "carry") or
-                std.mem.eql(u8, key, "carrybag"))
+                std.mem.eql(u8, key, "carrybag") or std.mem.eql(u8, key, "leafbag") or std.mem.eql(u8, key, "leafplies"))
             {
                 const v = params.it.next() orelse return fail(out, "bad-go", key);
                 try sim_args.print(gpa, " {s} {s}", .{ key, v });
@@ -4665,12 +4670,15 @@ test "autoplay log: a searching bot's games are the same on any number of worker
         if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
         try t.send("autoplayer 1 HastyBot gen");
         try t.send("autoplayer 2 SimBot auto depth 1 candidates 3 cap 8 bestcap 16 endgame 0 peg 0 leaves 0 bogus");
+        try t.send("autoplayer 2 SimBot auto depth 1 leafbag 101");
+        try t.send("autoplayer 2 SimBot auto depth 1 leafbag 7 leafplies 1");
         try t.send("autoplayer 2 SimBot auto depth 1 candidates 3 cap 8 bestcap 16 endgame 0 peg 0 leaves 0");
         var buf: [64]u8 = undefined;
         try t.send(try std.fmt.bufPrint(&buf, "autoplay games 2 seed 3 pairs log threads {s}", .{threads}));
         t.engine.waitSearch();
         var lines = t.lines();
         try testing.expectEqualStrings("info string error bad-autoplayer bogus", TestEngine.nextLine(&lines));
+        try testing.expectEqualStrings("info string error bad-autoplayer leafbag", TestEngine.nextLine(&lines));
         var games: usize = 0;
         while (lines.next()) |l| {
             if (std.mem.startsWith(u8, l, "loggame ")) games += 1;
@@ -5878,8 +5886,18 @@ test "go auto: the elite bot's search for the position" {
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info endgame depth 1 move A13.AIL spread 33 exact 0 nodes 0 "));
     try testing.expectEqualStrings("bestmove A13.AIL", TestEngine.nextLine(&lines));
 
+    // The sim's endgame searches, from a bag of 7: taken on.
+    try t.clear();
+    try t.send("position cgp UP2PERTAINS3/SOuTANE2FEWER1/3O7O3/3EH6T3/4O10/4OW9/4KA1QI5J/3VERBING3FE/3AD8AT/3L9R1/3V9C1/3E9I1/2ADDAX4CUE1/5HUE1ZOONs1/SIGLOI1MEANY3 EGILNRY/ 422/464 0 lex NWL23;");
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") == null) {
+        try t.send("go auto candidates 3 cap 20 bestcap 40 inferbudget 0 seed 3 leafbag 7 leafplies 1");
+        t.engine.waitSearch();
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error") == null);
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), "\nbestmove ") != null);
+    }
+
     // Refused: a parameter go auto doesn't take, or one without its value.
-    for ([_][]const u8{ "go auto winout", "go auto cap" }) |cmd| {
+    for ([_][]const u8{ "go auto winout", "go auto cap", "go auto leafbag" }) |cmd| {
         try t.clear();
         try t.send(cmd);
         try testing.expect(t.engine.search == null);

@@ -431,8 +431,9 @@ turn, at most 20000) with the posterior from what it measured, and the
 sim has the rest. `inferbudget <n>` (0: no read), `depth`, `top`, `only`,
 `also`, `threads`, `firstwin` (endgame), and the sim's `seed`,
 `candidates`, `iterations`, `stopcondition`, `cap`, `bestcap`, `leaves`,
-`summaries`, `infertau`, `infertaucap`, `inferiterations`, `carry` and
-`carrybag` are passed on; any other parameter refuses the `go`.
+`leafbag`, `leafplies`, `summaries`, `infertau`, `infertaucap`,
+`inferiterations`, `carry` and `carrybag` are passed on; any other
+parameter refuses the `go`.
 
 ## Autoplay
 
@@ -455,7 +456,8 @@ sends one command and writes the lines to its logs):
   The sim: `depth <n>` every sim that deep (without it, as deep as the
   tiles left in the late game, else `minplies <n>`, default 2),
   `candidates <n>` (100), `stopcondition <c>` (99), `cap <n>` (1000),
-  `bestcap <n>` (10000), `cycle 0|1` (1), `leaves 0|1` (1), and
+  `bestcap <n>` (10000), `cycle 0|1` (1), `leaves 0|1` (1), `leafbag
+  <n>` and `leafplies <n>` (as `go sim`'s: 2 and 2), and
   `inferbudget <n>`, an inference read of that many mini-sims first
   (default none), with `infertau`, `infertaucap` and `inferiterations`
   as `go sim` takes them. `oracle` deals the opponent the leave they
