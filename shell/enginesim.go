@@ -27,6 +27,11 @@ import (
 // z99 is the 99% confidence interval's half-width in standard errors.
 const z99 = 2.576
 
+// simLeafBag is how full the bag may be, by default, for a sim's rollouts
+// to search the endgames they reach (the engine's leafbag): 7, as the game
+// analyzer's and the app's.
+const simLeafBag = 7
+
 // simDefaultStopCap is the shell's rollout budget per play for a sim with
 // a stopping condition (the engine's own is unlimited).
 const simDefaultStopCap = 1500
@@ -132,6 +137,9 @@ func (sc *ShellController) startEngineSim(options CmdOptions) error {
 	plies := 2
 	if v, ok := options["plies"]; ok {
 		plies, _ = strconv.Atoi(v[0])
+	}
+	if _, ok := options["endgame-leaves-bag"]; !ok {
+		args += fmt.Sprintf(" leafbag %d", simLeafBag)
 	}
 	_, bai := options["stop"]
 	if bai {
