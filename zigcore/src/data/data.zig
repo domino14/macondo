@@ -732,9 +732,10 @@ pub const Store = struct {
 
     /// A pre-endgame table a player chose by file name, from the
     /// lexicon's strategy folders as Macondo's StratFileForLexicon finds
-    /// it. Error.FileNotFound if there is none.
+    /// it, or `none`, no table. Error.FileNotFound if there is none.
     pub fn namedPreEndgame(self: *Store, data_path: []const u8, name: []const u8, file: []const u8) Error![]const f64 {
         if (!validName(name) or !validFileName(file)) return error.InvalidName;
+        if (std.mem.eql(u8, file, "none")) return &.{};
         var buf: [128]u8 = undefined;
         for (strategyDirs(name)) |dir| {
             if (self.pegFile(data_path, try strategyPath(&buf, dir, file))) |v| {
@@ -1062,6 +1063,7 @@ test "pre-endgame values" {
     var mem: MemSource = .{ .files = &.{
         .{ "strategy/NWL23/preendgame.json", "[0, -8, 0.5]" },
         .{ "strategy/default/preendgame.json", "[]" },
+        .{ "strategy/default/other_preendgame.json", "[0, 4]" },
         .{ "strategy/CSW24/preendgame.json", "[1, oops]" },
     } };
     defer mem.asked.deinit(testing.allocator);
@@ -1074,4 +1076,8 @@ test "pre-endgame values" {
     // The default folder's.
     try testing.expectEqual(0, (try store.preEndgameValues("d", "FRA20")).len);
     try testing.expectError(error.InvalidData, store.preEndgameValues("d", "CSW21"));
+    // By name, or none at all.
+    try testing.expectEqualSlices(f64, &.{ 0, 4 }, try store.namedPreEndgame("d", "FRA20", "other_preendgame.json"));
+    try testing.expectEqual(0, (try store.namedPreEndgame("d", "NWL23", "none")).len);
+    try testing.expectError(error.FileNotFound, store.namedPreEndgame("d", "NWL23", "other.json"));
 }

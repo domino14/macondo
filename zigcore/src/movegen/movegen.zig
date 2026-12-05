@@ -103,9 +103,6 @@ pub const Generator = struct {
     small_best: SmallBest = .{},
     small_out_bonus: i32 = 0,
     small_rack_tiles: u8 = 0,
-    /// Of an anchor's plays tied on value, keep the first found rather
-    /// than the larger move code (see recordSmallBest).
-    small_first: bool = false,
     /// Where genLanes puts its plays.
     small_out: *std.ArrayList(SmallMove) = undefined,
 
@@ -353,11 +350,14 @@ pub const Generator = struct {
 
     /// The exchange of everything but `leave`, recorded at the leave
     /// map's subset `leave` with its value.
-    fn visitExchange(ctx: *anyopaque, leave: *const Rack, value: f64) void {
+    fn visitExchange(ctx: *anyopaque, leave: *const Rack, leave_value: f64) void {
         const self: *Generator = @ptrCast(@alignCast(ctx));
         const n = self.full_rack.num_tiles - leave.num_tiles;
         if (n == 0 or n > self.max_can_exchange) return;
         const fast = !self.ctx.board_empty;
+        // The map's value is a placement's: an exchange's leaves out the
+        // pre-endgame adjustment.
+        const value = leave_value - self.ctx.pegAdjustment(@intCast(n));
         if (fast and self.have_best and value < self.best_eq) return;
         var m: Move = .{ .kind = .exchange, .len = @intCast(n), .tiles_played = @intCast(n) };
         var k: usize = 0;
@@ -542,15 +542,13 @@ pub const Generator = struct {
 
     /// Keeps the play if it beats the best so far: by value (the score,
     /// plus the out bonus for a play of the whole rack), ties to the
-    /// larger move code, or with small_first to the first found (the
-    /// first in the order a full generation lists them). The code is built
-    /// only for a play that can win.
+    /// larger move code. The code is built only for a play that can win.
     fn recordSmallBest(self: *Generator, leftstrip: usize, rightstrip: usize, score: i32) void {
         const len = rightstrip - leftstrip + 1;
         if (len < 2) return;
         const v = score + if (self.tiles_played == self.small_rack_tiles) self.small_out_bonus else 0;
         const sb = &self.small_best;
-        if (sb.tm != 0 and (v < sb.value or (self.small_first and v == sb.value))) return;
+        if (sb.tm != 0 and v < sb.value) return;
         const code = self.smallCode(leftstrip, rightstrip);
         if (sb.tm != 0 and v == sb.value and code <= sb.tm) return;
         sb.* = .{ .tm = code, .value = v, .score = score, .tiles_played = @intCast(self.tiles_played), .len = @intCast(len) };
@@ -912,8 +910,9 @@ pub const Generator = struct {
             if (strip_idx == 0 or strip_idx > self.max_can_exchange) return;
             var fast_eq: ?f64 = null;
             if (self.best_only and self.leave_map.initialized and !self.ctx.board_empty) {
-                // An exchange scores nothing: its equity is the leave's.
-                fast_eq = self.leave_map.currentValue();
+                // An exchange scores nothing: its equity is the leave's,
+                // without a placement's pre-endgame adjustment.
+                fast_eq = self.leave_map.currentValue() - self.ctx.pegAdjustment(@intCast(strip_idx));
                 if (self.have_best and fast_eq.? < self.best_eq) return;
             }
             var m: Move = .{ .kind = .exchange, .len = @intCast(strip_idx), .tiles_played = @intCast(strip_idx) };
@@ -1041,6 +1040,56 @@ test "exchanges" {
     defer gen.deinit();
     gen.genExchanges(&rack, 0, 0);
     try testing.expectEqual(127, gen.plays.items.len);
+}
+
+test "pre-endgame adjustments are for placements: an exchange gets none" {
+    // Nine in the bag, Quackle's table: a placement of n tiles gets the
+    // value at 9 - n + 7. An exchange leaves the bag as it is, so it is
+    // worth its leave alone (Go adjusted it as if it emptied the bag by
+    // the tiles thrown back: +7 for throwing back all seven).
+    var f = try testdata.Fixture.load("NWL20");
+    defer f.deinit();
+    const klv_bytes = try testdata.loadFile("lexica/gaddag/NWL20.klv2");
+    defer testing.allocator.free(klv_bytes);
+    var klv = try kwg_mod.Klv.init(testing.allocator, klv_bytes);
+    defer klv.deinit(testing.allocator);
+    const peg_bytes = try testdata.loadFile("strategy/default/quackle_preendgame.json");
+    defer testing.allocator.free(peg_bytes);
+    const peg = try std.json.parseFromSlice([]f64, testing.allocator, peg_bytes, .{});
+    defer peg.deinit();
+    var b = try f.boardFromFen(testdata.vs_matt);
+    cross_set.generateAll(&b, f.kwg, &f.ld);
+    b.updateAllAnchors();
+    const ctx: equity.Context = .{ .ld = &f.ld, .klv = &klv, .peg = peg.value, .board_dim = 15, .board_empty = false, .tiles_in_bag = 9, .opp_rack_score = 0 };
+    var mls: [8]MachineLetter = undefined;
+    var rack = Rack.fromLetters(mls[0..try f.ld.toMachineLetters("AEIQRST", &mls)]);
+    var gen = Generator.init(testing.allocator, &b, f.kwg, &f.ld);
+    defer gen.deinit();
+    gen.max_can_exchange = 7;
+    const top = try gen.genTop(&rack, true, &ctx, 2000);
+    var exchanges: usize = 0;
+    var adjusted: usize = 0;
+    for (top) |t| {
+        const leave = t.move.leave(&rack);
+        var buf: [tiles.max_alphabet_size]MachineLetter = undefined;
+        const leave_value = ctx.leaveValue(buf[0..leave.tiles(&buf)]);
+        switch (t.move.kind) {
+            .exchange => {
+                exchanges += 1;
+                try testing.expectEqual(leave_value, t.equity);
+                try testing.expectEqual(leave_value, ctx.equity(&t.move, &leave));
+            },
+            .play => {
+                try testing.expectEqual(ctx.equity(&t.move, &leave), t.equity);
+                if (ctx.pegAdjustment(t.move.tiles_played) != 0) adjusted += 1;
+            },
+            .pass => try testing.expectEqual(leave_value, ctx.equity(&t.move, &leave)),
+        }
+    }
+    // The rack's every exchange (its seven tiles' subsets less the empty
+    // one), and placements that got their adjustment.
+    try testing.expectEqual(127, exchanges);
+    try testing.expect(adjusted > 0);
 }
 
 test "blanks (America)" {

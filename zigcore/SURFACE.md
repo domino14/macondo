@@ -75,7 +75,7 @@ from `endgame-hash`).
 | `-useinferences weightedrandomtiles` | drop | Deprecated in Go (it warns), and drawn in a Go map's order, so it never replays. |
 | `-endgame-leaves` | wire | `leaves`. |
 | `-collect-heatmap` | drop | The engine always keeps summaries (`summaries`). |
-| `-avoid-prune` | wire | `also`: the play is kept, and a best-arm sim tops it up to the leader's samples when it stops (Go's baiTopUp). |
+| `-also` (was `-avoid-prune`) | wire | `also`: the play is kept, and a best-arm sim tops it up to the leader's samples when it stops (Go's baiTopUp). |
 | `-autostopcheckinterval`, `-stop-ppscaling`, `-stop-itercutoff` | drop | Classic auto-stop knobs. |
 | `-fixedsimiters`, `-fixedsimplies`, `-fixedsimcount` | drop | Experiment mode. |
 | `stop` | wire | `stop`. |
@@ -102,7 +102,7 @@ from `endgame-hash`).
 | `-plies` | wire | `depth`. |
 | `-maxtime`, `-threads` | wire | `movetime`, `threads`. |
 | `-multiple-vars` | wire | `top`. |
-| `-also-solve-var` | wire | `also`. |
+| `-also` (was `-also-solve-var`) | wire | `also`, repeatable. |
 | `-disable-id` | wire | `noid`. |
 | `-first-win-optim` | wire | `firstwin`. |
 | `-heuristics false` | wire | `noheur`. |
@@ -123,7 +123,7 @@ from `endgame-hash`).
 | `-max-tiles-left` | wire | `maxtilesleft`. |
 | `-max-nested-depth` | wire | `nested`. |
 | `-opprack` | wire | Known tiles, in the CGP. |
-| `-only-solve`, `-avoid-prune` | wire | `only`, `avoid`. |
+| `-only-solve`, `-also` (was `-avoid-prune`) | wire | `only`, `also` (the engine's `avoid` folded into `also`). |
 | `-skip-loss`, `-early-cutoff`, `-skip-tiebreaker`, `-disable-id` | wire | `skiploss`, `cutoff`, `notiebreak`, `noid`. |
 | `-eventuality`, `-trace-file` | wire | `eventuality`; Go writes its explanation to the file. |
 | `-skip-deep-pass` | drop | |
@@ -209,7 +209,7 @@ engine bot: **port** this mixed path, since Go's own bots go).
 | `inferenceMaxEnumeratedLeaves` | drop | As `infer -maxleaves`. |
 | `oracleInference` | port | `autoplayer ... auto ... oracle`: the sim deals the leave the opponent kept (the engine knows it in its own games). |
 | `leaveFile` | port | `autoplayer ... leavefile <file>`, from the lexicon's strategy folders; for every search, the `Leaves` option. |
-| `pegFile` | port | The engine already applies a lexicon's `preendgame.json` (static equity, the shadow's bounds, the leave map); it takes a table chosen per player (`autoplayer ... pegfile <file>`) or for every search (the `PreEndgameTable` option), for experiments with fitted values. Quackle's table is a real gain: HastyBot with it against HastyBot without, both with quick endgames (2 plies, margin 60), NWL23, wins 50.38% ± 0.08 (95%) over 100,000 pairs, +0.6 points a game, measured before two fixes that both cost the table's player (its table applied with the bag empty, and left out of the best-play search's bound), so likely an understatement. |
+| `pegFile` | port | The engine applies a lexicon's `preendgame.json`, else the default folder's (static equity, the shadow's bounds, the leave map: every bot and search); it takes a table chosen per player (`autoplayer ... pegfile <file>`, `none` for no table) or for every search (the `PreEndgameTable` option). The default table is fitted on NWL23 with the engine's own bots (`autoplay ... pegfit`): HastyBot with it against HastyBot with none, both with quick endgames (2 plies, margin 60), NWL23, wins 50.89% ± 0.08 (95%) over 100,000 pairs; MAGPIE's NWL23 table does as well (50.86%, and 50.03% head to head), Quackle's a little less (50.73%). |
 | `stochasticStaticEval` | drop | |
 | Infer columns in the turn log | port | The engine's rows carry Macondo's read columns when a bot reads: each read graded on the leave the opponent kept. |
 | The per-key flags (`-botcode1`, `-quickendgame`, `-openingplies`, ...) | drop | JSON and `-set` only: no flag resets a JSON value or fails to turn one off. |

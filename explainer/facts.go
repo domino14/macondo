@@ -622,7 +622,7 @@ type InferenceInput struct {
 // simulation, and keeps it as what the tools answer from. It must be called
 // after the sim has stopped. A non-nil req asks for a head-to-head against
 // that play; the simulation must already have evaluated it, which is what
-// Simmer.AvoidPruningMoves is for. A non-nil inf adds what a read on the
+// the sim's `also` is for. A non-nil inf adds what a read on the
 // opponent's rack changed, if anything.
 // SimResult is a finished simulation as the facts read it: its candidates,
 // best first, and its iterations (the engine's sim).
@@ -696,7 +696,7 @@ func (a *Analyzer) findCandidate(candidates []simstats.CandidateStats, req *Comp
 			return i
 		}
 	}
-	// AvoidPruningMoves should have put it in the sim, so this means the
+	// The sim's `also` should have put it in the sim, so this means the
 	// caller didn't ask for it, or the play doesn't fit this position.
 	log.Warn().Str("play", req.Move.ShortDescription()).
 		Msg("play to compare against was not simulated; skipping the comparison")

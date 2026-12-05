@@ -114,7 +114,7 @@ type ExplainInput struct {
 	SimStats *simstats.SimStats
 	// Compare asks for a head-to-head against a particular play, usually the
 	// one the player actually made. The simulation must already have
-	// evaluated it - see Simmer.AvoidPruningMoves.
+	// evaluated it: give it to the sim with `also`.
 	Compare *ComparisonRequest
 	// Inference is the read on the opponent's rack that Simmer was run with,
 	// plus the same plays simmed without it. Nil when no read was taken.

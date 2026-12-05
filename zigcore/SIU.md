@@ -55,10 +55,12 @@ debug commands the cross-checks use.
 - `PreEndgameTable` (the engine's own): the pre-endgame table every search
   and bot values moves with, a JSON array of adjustments indexed by tiles
   in the bag less tiles played plus 7, by name from the lexicon's strategy
-  folders as `Leaves`, in place of the lexicon's `preendgame.json` (most
-  have none: an empty table); for experiments with fitted values
-  (`quackle_preendgame.json` is Quackle's). It applies to plays with tiles
-  in the bag. The provenance line adds `preendgame=<file>`.
+  folders as `Leaves`, in place of the lexicon's `preendgame.json` (found
+  as its leaves are: a lexicon without one of its own uses
+  `strategy/default/preendgame.json`, fitted on NWL23 with the engine's
+  bots, `autoplay ... pegfit`); `none` is no table, and
+  `quackle_preendgame.json` is Quackle's. It applies to tile placements
+  with tiles in the bag. The provenance line adds `preendgame=<file>`.
 - An autoplay player takes its own of either (`autoplayer ... leavefile
   <file>`, `pegfile <file>`, `noleave`: Autoplay).
 - `KWGPathPrefix` (the engine's own): the folder under `lexica/gaddag/`
@@ -195,7 +197,9 @@ own parameters, by mode:
 | sim | `log <path>` | | Writes Macondo's rollout log to the file at `path` (emptied first) as the sim goes: its YAML records (as Macondo's Go sims wrote them), a record per iteration with every play, or per best-arm sample with its play (a bag cycle's first rollout), the same bytes as Macondo's Go sims on one thread. Closed before `bestmove`. `cannot-log` if the engine can't write files, `log-failed <path>` if it couldn't write |
 | sim | `cycle 0\|1` | 0 | Best-arm runs: each sample a bag cycle (every unseen tile on the opponent's rack once), the elite bot's setting |
 | sim | `leaves 0\|1` | 1 | With two tiles or fewer in the bag, search the endgames rollouts reach |
-| sim | `inferbudget <n>` | | Read the opponent's leave first, with n mini-sims (`useinference`: 200; 0: no read) |
+| sim | `leafbag <n>` | 2 | Search the endgames rollouts reach from positions with n tiles or fewer in the bag, those their last plies reach too |
+| sim | `leafplies <n>` | 2 | How deep those endgame searches go; 0 plays the endgames out greedily, with no search |
+| sim | `inferbudget <n>` | | Read the opponent's leave first, with n mini-sims (`useinference`: 200; 0: no read, even with `useinference` or `infertime`) |
 | sim | `infertime <ms>` | | With `inferbudget`, stop the read this long after the start, the sim going on from what it measured; without it, read first for that long (as many mini-sims as fit: see Infer) |
 | sim | `infertau <x>`, `infertaucap <x>`, `inferiterations <n>` | by bag, 0.1, 200 | The read's temperature pinned, its cap (0: none), a mini-sim's iterations (`go infer`'s `tau`, `taucap`, `iterations`) |
 | sim | `lastread` | | Deal from the read the last `go infer` kept (`keep 1`) instead of reading (see Infer); the read options are then ignored |
@@ -212,12 +216,12 @@ own parameters, by mode:
 | endgame | `stable <n>` | | Stop once the best move has been the same for n depths in a row |
 | endgame | `noid`, `noheur`, `nolists`, `alldepths` | | No iterative deepening; no greedy playout at the horizon; no incremental move lists; every depth |
 | endgame | `noforcedpass`, `nosureout`, `noprecisepure` | | Value searches short of the game's end as Macondo does |
-| endgame | `goorder`, `magpieorder`, `goplayout`, `checklists`, `abdada`, `pvsplit`, ... | | For the cross-checks (`endgameFlag` in `src/siu.zig`) |
+| endgame | `goorder`, `magpieorder`, `checklists`, `abdada`, `pvsplit`, ... | | For the cross-checks (`endgameFlag` in `src/siu.zig`) |
 | peg | `depth <n>`, `top <n>` | 3, all | Plies of each endgame |
 | peg | `maxtilesleft <n>` | 1 | Only plays leaving at most n tiles in the bag (-1: all) |
 | peg | `nested <n>` | 1 | Levels of our later turns with tiles in the bag that are solved (-1: all) |
 | peg | `notiebreak`, `cutoff`, `skiploss`, `noid` | | No spread tiebreak; stop a play that can't be best; stop at its first loss; no iterative deepening |
-| peg | `avoid <m> ...` | | Plays the cutoffs never stop (Macondo's avoid-prune) |
+| peg | `also <m> ...` | | Plays solved and reported whatever `top` and `maxtilesleft` say, never stopped by the cutoffs, and solved by the tiebreak if tied for first and emptying the bag (Macondo's avoid-prune) |
 | peg | `outcomes` | | Each play's orderings with its line |
 | peg | `eventuality <tiles>` | | Solve one ordering and explain it |
 
@@ -375,7 +379,16 @@ tiles known than were kept (`known-not-kept`) can't be.
   asked for (`alldepths`: every depth).
 - **`top` and `also`**: each further best move from a solve of its own
   that leaves out the moves found (Macondo's `-multiple-vars`), each move
-  given from a solve of it alone (`-also-solve-var`).
+  given from a solve of it alone (`-also-solve-var`). A move of `also` is
+  solved as deep as the best line was, with a `movetime` of its own once
+  the solves before it are over, however they ended but for `stop` (a
+  `stop` ends the search). A solve stopped before its first depth gives no
+  line.
+- **Moves given** (`only`, `also`): a one-tile play matches the move
+  generator's however it is written (the line has the generator's), and a
+  tile play the player can place but the generator doesn't make (a phony
+  that stood) is solved as given; one the player can't place is a
+  `bad-move`.
 - **`winout`** is for bots that play to win: a move that goes out and wins
   is a sure win, which a search can only better by spread.
 - Two scoreless turns end the game, as in Macondo's endgame mode.
@@ -386,6 +399,9 @@ tiles known than were kept (`known-not-kept`) can't be.
   <n>` (the endgames' positions, and the endgames solved), with the best
   play of the last depth finished (`depth <d> points <p> best <m>`) once
   there is one; and after each depth but the last, its line.
+- **`also`**: as for the endgame, a one-tile play matches however it is
+  written, and a tile play the generator doesn't make (a phony that
+  stood) is solved as given.
 
 Macondo's pessimistic model: each play valued over every ordering of the
 unseen tiles, the opponent knowing the bag and trying every reply; at our
@@ -472,7 +488,7 @@ sends one command and writes the lines to its logs):
   lexicon's: `leavefile <file>` and `pegfile <file>`, a leave file and a
   pre-endgame table from the lexicon's strategy folders as Macondo finds
   a player's `leaveFile` and `pegFile` (`leaves.klv2` is the lexicon's
-  own leaves), or `noleave`, neither (Macondo's NO_LEAVE_BOT: score and
+  own leaves, `pegfile none` no table), or `noleave`, neither (Macondo's NO_LEAVE_BOT: score and
   the opening and endgame adjustments alone). They value the bot's moves,
   its searches' moves for both sides, and its reads. The files are read
   when `autoplay` starts (`data-not-found`, `bad-name`).
@@ -514,6 +530,17 @@ sends one command and writes the lines to its logs):
   points; the best move below 1e-6) across the best `topn` (0 for 50).
   The draws are seeded from the game's seed, so a pair's two games sample
   the same opening.
+- `autoplay games <n> seed <s> log ... pegfit <rollouts> <values>` fits a
+  pre-endgame table (game/pegfit.zig, as MAGPIE's pegfit): in each
+  position with 1 to `values - 1` tiles in the bag, the best play of each
+  class (each table index a tile placement reaches; the base class, index
+  `values`, for the rest and the exchanges) is played to the game's end
+  `rollouts` times by the autoplayers, the opponent's rack and the bag
+  dealt afresh, alike for every class. Each position writes `pegfit
+  <game> <turn> <bag> <spread> <rollouts>` and ` <class>:<equity>:<spread
+  change sum>:<win sum>` per class (the equity without the players'
+  table), in place of the turn rows; `zigcore/bench/pegfit.py` fits them.
+  Not with `pairs` or `openings`.
 - Each game's lines come together, games in the order they finish:
   `logturn <row>` per turn and `loggame <row>` per game, Macondo's autoplay
   log rows (`playerID,gameID,turn,rack,play,score,totalscore,tilesplayed,leave,equity,tilesremaining,oppscore`;

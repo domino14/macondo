@@ -41,6 +41,31 @@ pub const Move = struct {
         return r;
     }
 
+    /// Whether `a` and `b` are the same move: the same tiles from the same
+    /// square along the same line, or, for a play of one tile, that tile
+    /// on the same square however written (the move generator writes it
+    /// one way only, a game record either way).
+    pub fn same(a: *const Move, b: *const Move) bool {
+        if (a.kind != b.kind) return false;
+        if (a.kind == .pass) return true;
+        if (a.kind == .play and a.tiles_played == 1 and b.tiles_played == 1) {
+            const x = a.loneTile();
+            const y = b.loneTile();
+            return x.row == y.row and x.col == y.col and x.tile == y.tile;
+        }
+        return a.row == b.row and a.col == b.col and a.vertical == b.vertical and
+            std.mem.eql(MachineLetter, a.tileSlice(), b.tileSlice());
+    }
+
+    /// The square and tile of a play's first placed tile.
+    fn loneTile(m: *const Move) struct { row: usize, col: usize, tile: MachineLetter } {
+        for (m.tileSlice(), 0..) |t, i| {
+            if (t == 0) continue;
+            return if (m.vertical) .{ .row = m.row + i, .col = m.col, .tile = t } else .{ .row = m.row, .col = m.col + i, .tile = t };
+        }
+        return .{ .row = m.row, .col = m.col, .tile = 0 };
+    }
+
     /// The score of play `m` on board `b`, which doesn't hold its tiles yet
     /// and whose cross-scores are up to date: the main word (multipliers
     /// on the new squares only), each cross word a new tile makes, and the

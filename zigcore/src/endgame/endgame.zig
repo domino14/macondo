@@ -263,12 +263,6 @@ pub const Options = struct {
     /// caller pruned for a pool of tiles holding this endgame's (the
     /// pre-endgame's, made once for all its endgames; speed only).
     kwg: ?@import("../data/kwg.zig").Kwg = null,
-    /// The greedy playout picks plays by score plus, for a play that goes
-    /// out, twice the opponent's rack (MAGPIE's pick; Go's is the score
-    /// alone, of tied plays the first in its move list). It changes the
-    /// values of searches that stop short of the end of the game. Both
-    /// picks are found best first (bestsmall), without the move list.
-    playout_out_bonus: bool = true,
     /// One ply above the leaves, search the best play by score first and
     /// make the move list only if it does not cut off (MAGPIE's; speed
     /// only, but the search's order changes, and with it the positions
@@ -1522,7 +1516,7 @@ pub const Solver = struct {
             if (self.lists) |*l| {
                 const found = if (alone) try l.aloneBest(self.frames.items.len, player, out_bonus) else try l.siblingBest(self.frames.items.len, player, out_bonus);
                 if (found) |sb| {
-                    return bestsmall.bestIn(&self.gen, rack, out_bonus, self.best_cache, &self.lane_keys, sb.own, sb.best, sb.value, .larger_code);
+                    return bestsmall.bestIn(&self.gen, rack, out_bonus, self.best_cache, &self.lane_keys, sb.own, sb.best, sb.value);
                 }
             }
         }
@@ -1699,8 +1693,8 @@ pub const Solver = struct {
     }
 
     /// Checks a best play against the best of the full move list, ties
-    /// as `ties` has them (tests).
-    fn checkBestPlay(self: *Solver, found: ?SmallMove, rack: *Rack, out_bonus: i32, ties: bestsmall.Ties) Allocator.Error!void {
+    /// to the larger move code (tests).
+    fn checkBestPlay(self: *Solver, found: ?SmallMove, rack: *Rack, out_bonus: i32) Allocator.Error!void {
         for (0..2 * self.board.dim) |lane| {
             if (self.lane_keys[lane] != bestsmall.laneKey(&self.board, lane)) std.debug.panic("lane {d}'s key is stale", .{lane});
         }
@@ -1711,7 +1705,7 @@ pub const Solver = struct {
             if (mv.kind != .play) continue;
             const m: SmallMove = .fromMove(mv);
             const v: i32 = m.score + (if (m.tiles_played == rack.num_tiles) out_bonus else 0);
-            if (want == null or v > want_v or (v == want_v and ties == .larger_code and m.tm > want.?.tm)) {
+            if (want == null or v > want_v or (v == want_v and m.tm > want.?.tm)) {
                 want = m;
                 want_v = v;
             }
@@ -1756,31 +1750,23 @@ pub const Solver = struct {
                     buf[n] = m;
                     n += 1;
                 }
-                // MAGPIE's pick goes out with the last tile wherever it
-                // can, conserving or not; Go's weighs the pass.
-                if (n == 0 or !self.opts.playout_out_bonus) {
+                // The playout goes out with the last tile wherever it can,
+                // conserving or not (MAGPIE's pick).
+                if (n == 0) {
                     buf[n] = .{};
                     n += 1;
                 }
                 plays = buf[0..n];
             } else if (!(frac > 0 and on == 0)) {
-                // Either pick wants only the best play: a best-first
-                // search for it, with MAGPIE's caches of lane bounds and
-                // anchors' best plays. Go's is by score alone, of tied
-                // plays the first its move list has.
+                // Only the best play is wanted: a best-first search for it,
+                // with MAGPIE's caches of lane bounds and anchors' best
+                // plays.
                 var n: usize = 0;
-                const found = if (!self.opts.playout_out_bonus)
-                    try bestsmall.bestFirstGenerated(&self.gen, rack, 0, self.best_cache, &self.lane_keys)
-                else if (played == 0)
+                const found = if (played == 0)
                     try self.bestPlay(on, 2 * rack_scores[1 - on], self.under_first_reply)
                 else
                     try bestsmall.best(&self.gen, rack, 2 * rack_scores[1 - on], self.best_cache, &self.lane_keys);
-                if (self.opts.check_lists) {
-                    if (self.opts.playout_out_bonus)
-                        try self.checkBestPlay(found, rack, 2 * rack_scores[1 - on], .larger_code)
-                    else
-                        try self.checkBestPlay(found, rack, 0, .first_generated);
-                }
+                if (self.opts.check_lists) try self.checkBestPlay(found, rack, 2 * rack_scores[1 - on]);
                 if (found) |m| {
                     buf[n] = m;
                     n += 1;
@@ -1797,9 +1783,9 @@ pub const Solver = struct {
             if (conserve) pass_penalty = @intFromFloat(@as(f32, @floatFromInt(rack_scores[0] + rack_scores[1])) * frac);
             var best_idx: usize = 0;
             var best_adj: i32 = std.math.minInt(i32);
-            // MAGPIE's pick counts what going out earns (Go's, the score
-            // alone); not under conservation, which has its own valuation.
-            const out_bonus: i32 = if (self.opts.playout_out_bonus and !conserve) 2 * rack_scores[1 - on] else 0;
+            // The pick counts what going out earns (MAGPIE's), but not
+            // under conservation, which has its own valuation.
+            const out_bonus: i32 = if (!conserve) 2 * rack_scores[1 - on] else 0;
             for (plays, 0..) |m, idx| {
                 var adj: i32 = m.score;
                 if (out_bonus > 0 and !m.isPass() and m.tiles_played == rack.num_tiles) adj += out_bonus;
@@ -1998,7 +1984,7 @@ pub const Solver = struct {
             self.scoreless == 0 and self.racks[on].num_tiles >= 2 and try self.oppStuckFraction(node_key) == 0)
         {
             const found = try self.bestPlay(on, first_reply_out_priority, false);
-            if (self.opts.check_lists) try self.checkBestPlay(found, &self.racks[on], first_reply_out_priority, .larger_code);
+            if (self.opts.check_lists) try self.checkBestPlay(found, &self.racks[on], first_reply_out_priority);
             if (found) |fr| {
                 try self.play(fr, &placed);
                 self.nodes += 1;
@@ -2048,14 +2034,12 @@ pub const Solver = struct {
         var keep_one: KeepOne = if (keep_one_active) .init(self, on, our_spread) else undefined;
         // Go's only with the move lists (it reads them); MAGPIE's also one
         // ply above the leaves when the opponent holds one tile, which the
-        // leaf's playout then plays out with its best drop. The opponent's
-        // playout never conserves tiles; the solving player's goes out with
-        // its last tile only with MAGPIE's picks (see greedyPlayout).
+        // leaf's playout then plays out with its best drop (the playout
+        // goes out with a last tile wherever it can; see greedyPlayout).
         const out_reply_active = self.opts.out_reply and !at_root and (if (self.opts.go_out_reply)
             self.lists != null and depth >= 2
         else
-            depth >= 2 or (depth == 1 and self.opts.heuristics and self.racks[1 - on].num_tiles == 1 and
-                (on == 0 or self.opts.playout_out_bonus)));
+            depth >= 2 or (depth == 1 and self.opts.heuristics and self.racks[1 - on].num_tiles == 1));
         var leaves_played: usize = 0;
         var out_reply: OutReply = .{};
         // ABDADA (threads > 1): a younger move whose position another
@@ -2496,6 +2480,19 @@ pub const Solver = struct {
 
     /// Solves to `plies` (iterativelyDeepen), calling `progress` with each
     /// depth's result.
+    /// The greedy playout's value from the root, with no search (as a
+    /// search values its leaves): what the player on turn gains on the
+    /// spread by the game's end.
+    pub fn playoutValue(self: *Solver) Error!i32 {
+        if (self.racks[1].num_tiles == 0) return error.NoOpponentTiles;
+        if (self.workspace) |w| w.newSolve();
+        try self.prepare(0, null);
+        self.current_depth = 0;
+        var pv: Line = .{};
+        const v = try self.greedyPlayout(&pv, self.rootKey());
+        return @as(i32, v) - self.initial_spread;
+    }
+
     pub fn solve(self: *Solver, plies: u32, progress: ?*const fn (ctx: ?*anyopaque, r: *const Result) void, ctx: ?*anyopaque) Error!Result {
         if (self.racks[1].num_tiles == 0) return error.NoOpponentTiles;
         if (self.opts.clear_tt) try self.tt.reset(self.gpa, self.opts.tt_bytes);
@@ -2745,29 +2742,46 @@ pub const Solver = struct {
     }
 
     /// The root moves to search: `root`, less root_skip's and, if root_only
-    /// has any, only those (owned by the caller).
+    /// has any, only those (owned by the caller). A tile play of root_only
+    /// that isn't in `root` (a phony that stood) is searched as given: the
+    /// search plays tiles without looking words up.
     fn filterRoot(self: *Solver, root: []const SmallMove) Error![]SmallMove {
         if (self.root_skip.len == 0 and self.root_only.len == 0) return self.gpa.dupe(SmallMove, root);
         var kept: std.ArrayList(SmallMove) = .empty;
         errdefer kept.deinit(self.gpa);
+        const only_found = try self.gpa.alloc(bool, self.root_only.len);
+        defer self.gpa.free(only_found);
+        @memset(only_found, false);
+        const same = struct {
+            fn in(list: []const Move, x: *const Move) bool {
+                for (list) |*y| {
+                    if (x.same(y)) return true;
+                }
+                return false;
+            }
+        }.in;
         for (root) |m| {
             var line: Line = .{};
             line.moves[0] = m;
             line.len = 1;
             var as_move: [1]Move = undefined;
             _ = try self.lineMoves(&line, &as_move);
-            const same = struct {
-                fn in(list: []const Move, x: *const Move) bool {
-                    for (list) |*y| {
-                        if (x.kind == y.kind and (x.kind == .pass or (x.row == y.row and x.col == y.col and x.vertical == y.vertical and
-                            std.mem.eql(MachineLetter, x.tileSlice(), y.tileSlice())))) return true;
-                    }
-                    return false;
-                }
-            }.in;
             if (same(self.root_skip, &as_move[0])) continue;
-            if (self.root_only.len > 0 and !same(self.root_only, &as_move[0])) continue;
+            if (self.root_only.len > 0) {
+                var hit = false;
+                for (self.root_only, 0..) |*y, i| {
+                    if (!as_move[0].same(y)) continue;
+                    hit = true;
+                    only_found[i] = true;
+                }
+                if (!hit) continue;
+            }
             try kept.append(self.gpa, m);
+        }
+        for (self.root_only, 0..) |*y, i| {
+            if (only_found[i] or y.kind != .play) continue;
+            if (same(self.root_skip, y)) continue;
+            try kept.append(self.gpa, .fromMove(y));
         }
         return kept.toOwnedSlice(self.gpa);
     }
@@ -3411,4 +3425,26 @@ test "Go's endgame with a stuck tile (slow: zig build test -Dslow-tests)" {
     const r = try goSolve(&store, go_stuck, 11, .{ .threads = 4, .parallel = .pv_split });
     try testing.expectEqual(72, r.value);
     try testing.expect(r.exact);
+}
+
+test "a playout alone values the position as a search values its leaves" {
+    // The positions of the depth tests above, whose exact values are +21
+    // and -1: the greedy playouts, each side making its best-scoring play
+    // (going out counting what it earns), misjudge both.
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const start = try testdata.position(&store, "10ADDER/1BROWN3PROEM1/4I3MI2L2/3ANTIQUES1UN1/4T6AXe1/4L1G2J1NET1/3BEGET1E1T1S1/VICE2COLE1H1UP/6K4O1RE/5WOmANED1FA/HAFIZES4I2G/Y3I6A3/D3T10/R3I10/O14 LNOORVY/AAISU 400/310 0 lex NWL23;");
+    const after = try testdata.position(&store, "10ADDER/1BROWN3PROEM1/3VIOL1MI2L2/3ANTIQUES1UN1/4T6AXe1/4L1G2J1NET1/3BEGET1E1T1S1/VICE2COLE1H1UP/6K4O1RE/5WOmANED1FA/HAFIZES4I2G/Y3I6A3/D3T10/R3I10/O14 AAISU/NORY 310/420 0 lex NWL23;");
+    var z = try zobrist_mod.Zobrist.init(testing.allocator, start.board.dim, @splat(1));
+    defer z.deinit(testing.allocator);
+    var tt: ttable.Table = .{};
+    defer tt.deinit(testing.allocator);
+    for ([_]*const position.Position{ &start, &after }, [_]i32{ 36, -16 }) |p, want| {
+        const s = try Solver.init(testing.allocator, p, &z, &tt, .{ .tt_bytes = 1 << 20 });
+        defer s.deinit();
+        try testing.expectEqual(want, try s.playoutValue());
+        // Twice: the playout leaves the position as it found it.
+        try testing.expectEqual(want, try s.playoutValue());
+    }
 }

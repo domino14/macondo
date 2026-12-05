@@ -106,6 +106,9 @@ func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
 			simOptions[k] = v
 		}
 	}
+	// From 7 or fewer in the bag the rollouts search the endgames they
+	// reach, as the analyzer's do.
+	simOptions["endgame-leaves-bag"] = []string{"7"}
 	// The play compared against, kept (` also <m>`).
 	keep := ""
 	compare, err := sc.comparisonPlay(cmd.options.String("vs"))
@@ -118,7 +121,7 @@ func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
 				strings.TrimSpace(sc.describe(compare.Move))))
 		}
 		// Simmed whatever it ranks, and topped up to the leader's rollouts
-		// when the sim stops (kept with -avoid-prune).
+		// when the sim stops (kept with -also).
 		if !slices.ContainsFunc(sc.curPlayList, func(m2 *move.Move) bool { return m2.Equals(compare.Move, false, true) }) {
 			if err := sc.assignEquity(compare.Move); err != nil {
 				return nil, err
