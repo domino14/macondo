@@ -4,13 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
-	"sort"
-	"strconv"
 	"strings"
 
-	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
 
 	"github.com/domino14/macondo/explainer"
@@ -196,8 +192,19 @@ func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
 		sc.showMessage(fmt.Sprintf("Answered by %s (%s)", result.Model, result.Provider))
 	}
 	if result.InputTokens > 0 {
-		sc.showMessage(fmt.Sprintf("Input tokens: %d", result.InputTokens))
-		sc.showMessage(fmt.Sprintf("Output tokens: %d", result.OutputTokens))
+		about := ""
+		if result.TokensEstimated {
+			about = "about "
+		}
+		sc.showMessage(fmt.Sprintf("Input tokens: %s%d", about, result.InputTokens))
+		sc.showMessage(fmt.Sprintf("Output tokens: %s%d", about, result.OutputTokens))
+		if result.CostKnown {
+			note := "at list prices"
+			if result.TokensEstimated {
+				note += "; at least, as the provider didn't report its tokens"
+			}
+			sc.showMessage(fmt.Sprintf("Estimated cost: %s (%s)", explainer.FormatUSD(result.CostUSD), note))
+		}
 	}
 	out := ""
 	if cmd.options.Bool("show-prompt") {
@@ -238,80 +245,11 @@ func (sc *ShellController) simReadSummary() (*inference.Summary, error) {
 	if err != nil {
 		return nil, err
 	}
-	lines, err := e.Command("result leaves top 1000000")
-	if err != nil {
-		return nil, sc.engineFailed(err)
-	}
-	tl, err := e.Command("result leavetiles")
-	if err != nil {
-		return nil, sc.engineFailed(err)
-	}
-	pool := sc.unseenPool()
-	// The sim's read summary, then each tile's chance.
-	head := []string{"info", "infer", "leaves", summary["leaves"]}
-	for k, v := range summary {
-		if k != "leaves" {
-			head = append(head, k, v)
-		}
-	}
-	r := &inferRead{lines: append([]string{strings.Join(head, " ")}, tl...)}
-	r.parse(sc, pool)
-	kept, _ := strconv.Atoi(summary["kept"])
-	tau, _ := strconv.ParseFloat(summary["tau"], 64)
-	alph := sc.game.Alphabet()
-	var leaves []inferLeave
-	var racks []inference.WeightedLeave
-	sumP2 := 0.0
-	for _, l := range lines {
-		il, ok := parseInferLeave(strings.Fields(l))
-		if !ok || il.Dropped != "" {
-			continue
-		}
-		leaves = append(leaves, il)
-		sumP2 += il.Prob * il.Prob
-		mls, err := tilemapping.ToMachineLetters(il.Leave, alph)
+	return explainer.EngineRead(sc.game.Game, summary, func(q string) ([]string, error) {
+		lines, err := e.Command(q)
 		if err != nil {
-			return nil, err
+			return nil, sc.engineFailed(err)
 		}
-		racks = append(racks, inference.WeightedLeave{Leave: mls, Weight: il.Prob})
-	}
-	if len(leaves) == 0 || len(r.Tiles) == 0 {
-		return nil, nil
-	}
-	out := &inference.Summary{
-		NumRacks:   len(leaves),
-		RackLength: kept,
-		Complete:   true,
-		Tau:        tau,
-	}
-	if sumP2 > 0 {
-		out.ESS = 1 / sumP2
-	}
-	for i, il := range leaves {
-		if i < 3 {
-			out.TopWeightPct += 100 * il.Prob
-		}
-		if i < explainer.InferredRacksShown {
-			out.Racks = append(out.Racks, inference.RackSummary{
-				Leave: il.Leave, Weight: il.Weight, Pct: 100 * il.Prob, Measured: il.Source == "measured",
-			})
-		}
-	}
-	for _, t := range r.Tiles {
-		if t.Unseen > 0 || t.FoundPct > 0 {
-			out.Tiles = append(out.Tiles, t)
-		}
-	}
-	sort.Slice(out.Tiles, func(i, j int) bool {
-		return math.Abs(out.Tiles[i].HoldsPct-out.Tiles[i].ChanceHoldsPct) >
-			math.Abs(out.Tiles[j].HoldsPct-out.Tiles[j].ChanceHoldsPct)
+		return lines, nil
 	})
-	bag := make([]uint8, alph.NumLetters())
-	for ml, n := range pool {
-		if int(ml) < len(bag) {
-			bag[ml] = uint8(n)
-		}
-	}
-	out.Shape = inference.RackShapeOf(racks, kept, bag, sc.game.Bag().LetterDistribution())
-	return out, nil
 }

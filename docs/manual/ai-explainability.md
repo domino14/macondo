@@ -38,31 +38,31 @@ macondo> load cgp COXA2B2ROPING/3T1DINGY5/3t2ZO1AINEE1/3A3V2FOWTH/3S3A2FOE1U/1LE
 
 ### Running AI Explainability
 
-To get started, you'll need an API key from either Gemini or OpenAI:
+To get started, you'll need an API key from one of the providers Macondo
+supports:
 
-**For Gemini:** Create an API key at [https://ai.google.dev/gemini-api/docs](https://ai.google.dev/gemini-api/docs)
+- **DeepSeek** (`deepseek`): [platform.deepseek.com](https://platform.deepseek.com/api_keys)
+- **Google Gemini** (`gemini`): [ai.google.dev](https://ai.google.dev/gemini-api/docs)
+- **OpenAI** (`openai`): [platform.openai.com](https://platform.openai.com/api-keys)
+- **OpenRouter** (`openrouter`), which serves most vendors' models behind one
+  key: [openrouter.ai](https://openrouter.ai/keys)
+- **llama.cpp** (`llamacpp`), a model on your own computer: no key (see
+  [Using a local model](#using-a-local-model))
 
-**For OpenAI:** Get an API key from [https://platform.openai.com/api-keys](https://platform.openai.com/api-keys)
-
-Configure Macondo with your preferred AI provider and API key:
-
-```
-macondo> setconfig genai-provider gemini
-macondo> setconfig gemini-api-key your-api-key-here
-```
-
-Or for OpenAI:
+Configure Macondo with your provider and API key:
 
 ```
-macondo> setconfig genai-provider openai
-macondo> setconfig openai-api-key your-api-key-here
+macondo> setconfig genai-provider deepseek
+macondo> setconfig deepseek-api-key your-api-key-here
 ```
 
-You can also customize the AI model used:
+Each provider defaults to a cheap model that explains well: `deepseek-flash`,
+`gemini-3.1-flash-lite`, `gpt-6-luna`, and a free model on OpenRouter. You can
+pick another:
 
 ```
-macondo> setconfig gemini-model gemini-1.5-flash
-macondo> setconfig openai-model gpt-4o-mini
+macondo> setconfig deepseek-model deepseek-v4-pro
+macondo> setconfig openai-model gpt-6.1-terra
 ```
 
 Once configured, load a position and run:
@@ -70,6 +70,34 @@ Once configured, load a position and run:
 ```
 macondo> explain
 ```
+
+After the explanation, Macondo says which model answered, the tokens it
+used, and an estimate of what it cost at the provider's list prices. An
+explanation typically sends about 12,000 tokens (the prompt is sent again
+each time the model looks something up) and gets about 1,200 back, which
+costs well under a cent with the default models. The cost is only an
+estimate: providers discount prompts they have seen recently, and DeepSeek
+charges half outside its peak hours (which the estimate does count). Gemini
+doesn't report its tokens when the model uses tools, so for Gemini the
+estimate is reckoned from the prompt's length and is a floor.
+
+### In the app
+
+In the Macondo app, the **Explain** button above the moves explains the
+position shown. If a sim of the position has finished (or you stopped it),
+that sim is explained; otherwise the app sims first, by the simulation
+settings, and when those read the opponent's rack it also sims once without
+the read, as `explain -infer` does. The explanation opens beside the board,
+with the model, its tokens and the estimated cost at the end. Under it you
+can explain again, compared with another play the sim simmed, and see
+exactly what was sent to the model.
+
+The gear's **Explanation settings** pick the provider and model, each with
+its price and what a typical explanation costs at it (OpenRouter's prices
+come from its live list of models, every one of which that can use tools can
+be picked). A provider's API key can be entered there; it is kept in the
+same `config.yaml` that `setconfig` writes. The settings also say whether to
+compare the best play with the move made there.
 
 #### Additional Options
 
@@ -197,15 +225,9 @@ Model response: Okay, let's break down this position. The simulation identifies 
 
 ### Models
 
-**Updated Sep 24, 2025**
-It seems you can use gemini-2.5-pro for free again (or still?).
-
-**Updated Jul 2, 2025**:
-Gemini 2.5 Pro is no longer available for free, so we now default to Gemini 2.5 Flash, which is available for free and with a response quality that is almost as good.
-
-~~At the moment of writing this (April 14, 2025) the model we are using, Gemini 2.5 Pro, is perhaps the strongest AI model out there. An experimental version of it is available for free. You should be able to run around 25 explanations per day. Normally, an explanation with this model would cost around $0.04.~~
-
-~~You can check the Lua script above (`in the scripts/lua/genai_explain.lua`) to update the model. The default value is `gemini-2.5-pro-exp-03-25`. When the model becomes generally available, this default value is likely to change.~~ You can also change the model used by modifying the `GEMINI_MODEL` API key. For example, `gemini-2.0-flash` is 1-2 orders of magnitude cheaper, and the quality of the response is almost as good:
+Bigger models explain a little better and cost many times more. A cheaper
+model's response is usually almost as good, as in this one from a Flash
+model:
 
 #### Gemini 2.0 Flash response:
 
@@ -224,10 +246,7 @@ You can easily switch to OpenAI by updating your configuration:
 ```
 macondo> setconfig genai-provider openai
 macondo> setconfig openai-api-key your-openai-key-here
-macondo> setconfig openai-model gpt-4o-mini
 ```
-
-The OpenAI models use fewer output tokens than Gemini models since they don't "think out loud", and provide excellent results. The cost is typically lower per explanation compared to Gemini.
 
 #### gpt-4.1 response
 
@@ -244,9 +263,11 @@ In short, QU(ID) at 12K wins because it keeps your comeback options open: it giv
 You can use different models by updating your configuration:
 
 ```
-macondo> setconfig openai-model gpt-4-turbo
-macondo> setconfig gemini-model gemini-2.0-flash
+macondo> setconfig openai-model gpt-6.2-sol
+macondo> setconfig gemini-model gemini-3.8-flash
 ```
+
+Or, for one explanation only, `explain -model <name>`.
 
 ### Using a local model
 

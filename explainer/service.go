@@ -123,6 +123,10 @@ type ExplainInput struct {
 	// several can be tried on the same position without editing any config.
 	// Empty means whatever the provider is configured to use.
 	Model string
+	// Provider overrides the configured provider for this one explanation
+	// (its key, model and base URL then the config's for it). Empty means
+	// the configured one.
+	Provider string
 	// LeaveValue is a leave's value in the game's lexicon (the engine's
 	// leave values), for the prompt's leave comparisons and the model's
 	// evaluate_leave tool.
@@ -143,6 +147,16 @@ type ExplainResult struct {
 	// Prompt is exactly what was sent. Also kept on the service, so it can be
 	// read back after the fact.
 	Prompt *Prompt
+	// TokensEstimated says the provider didn't report the tokens (Gemini
+	// doesn't when the model calls tools): InputTokens and OutputTokens
+	// are then the prompt's and the explanation's lengths in tokens, about
+	// four characters each, and the input a floor, since every call of a
+	// tool sends the prompt again.
+	TokensEstimated bool
+	// CostUSD is what the explanation cost, at the model's list price,
+	// when CostKnown (Cost).
+	CostUSD   float64
+	CostKnown bool
 }
 
 // Explain generates an explanation for a finished simulation.
@@ -152,7 +166,7 @@ func (s *Service) Explain(ctx context.Context, in *ExplainInput) (*ExplainResult
 	}
 	s.analyzer.SetGame(in.Game)
 	s.analyzer.SetLeaveValue(in.LeaveValue)
-	s.refreshConfig(in.Model)
+	s.refreshConfig(in.Provider, in.Model)
 
 	facts, err := s.analyzer.BuildFacts(in.Simmer, in.SimStats, in.Compare, in.Inference)
 	if err != nil {
@@ -201,7 +215,13 @@ func (s *Service) Explain(ctx context.Context, in *ExplainInput) (*ExplainResult
 		if resp.Usage != nil {
 			result.InputTokens = resp.Usage.InputTokens
 			result.OutputTokens = resp.Usage.OutputTokens
+		} else {
+			result.TokensEstimated = true
+			result.InputTokens = (len(prompt.String()) + 3) / 4
+			result.OutputTokens = (len(resp.Content) + 3) / 4
 		}
+		result.CostUSD, result.CostKnown = Cost(result.Provider, result.Model,
+			result.InputTokens, result.OutputTokens, time.Now())
 	}
 
 	s.last = &Exchange{
@@ -321,12 +341,21 @@ func comparisonLabel(f *PositionFacts) string {
 // effect on the next explanation rather than on the next shell. model, when
 // given, replaces the configured one for this call alone - the re-read is what
 // makes that temporary, since the next call derives everything again.
-func (s *Service) refreshConfig(model string) {
+func (s *Service) refreshConfig(provider, model string) {
 	if s.macondoConfig != nil {
-		s.config = DefaultConfig(s.macondoConfig)
+		if provider != "" {
+			s.config = ConfigFor(s.macondoConfig, provider)
+		} else {
+			s.config = DefaultConfig(s.macondoConfig)
+		}
 	}
 	if model != "" {
 		s.config.Model = model
+	}
+	// The provider's default, named, so the result says which model
+	// answered and what it cost.
+	if p := ProviderNamed(s.config.Provider); s.config.Model == "" && p != nil {
+		s.config.Model = p.Default
 	}
 }
 
@@ -357,7 +386,7 @@ func (s *Service) createGeminiClient(ctx context.Context) (interfaces.LLM, error
 
 	model := s.config.Model
 	if model == "" {
-		model = "gemini-2.5-flash"
+		model = ProviderNamed("gemini").Default
 	}
 	log.Info().Str("model", model).Msg("Using Gemini model")
 	return gemini.NewClient(ctx, authOption, backendOption, gemini.WithModel(model))
@@ -368,7 +397,7 @@ func (s *Service) createOpenAIClient() (interfaces.LLM, error) {
 	logger := logging.New()
 
 	if model == "" {
-		model = "gpt-4.1"
+		model = ProviderNamed("openai").Default
 	}
 	opts := []openai.Option{
 		openai.WithModel(model),
@@ -413,7 +442,7 @@ func (s *Service) createDeepSeekClient() (interfaces.LLM, error) {
 	logger := logging.New()
 
 	if model == "" {
-		model = "deepseek-chat"
+		model = ProviderNamed("deepseek").Default
 	}
 	modelOption := deepseek.WithModel(model)
 	log.Info().Str("model", model).Msg("Using DeepSeek model")
@@ -426,8 +455,12 @@ func (s *Service) createDeepSeekClient() (interfaces.LLM, error) {
 
 // DefaultConfig returns a default configuration from macondo config
 func DefaultConfig(macondoConfig *macondo.Config) *Config {
-	provider := macondoConfig.GetString(macondo.ConfigGenaiProvider)
+	return ConfigFor(macondoConfig, macondoConfig.GetString(macondo.ConfigGenaiProvider))
+}
 
+// ConfigFor is the configuration of a provider from Macondo's config: its
+// key, model and base URL.
+func ConfigFor(macondoConfig *macondo.Config, provider string) *Config {
 	var apiKey, model, baseURL string
 	switch provider {
 	case "openai":
