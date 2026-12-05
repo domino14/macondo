@@ -82,8 +82,9 @@ func TestSimPhonyPlayedLate(t *testing.T) {
 
 // A phony that stood in a pre-endgame (UOHT, keeping the Q): solved, and,
 // every play losing every ordering, graded on the spread tiebreak. How much
-// it loses is the engine's (its pre-endgame table moves it), so only that
-// it loses some is checked.
+// it loses comes from 2-ply endgames whose lines are played out past the
+// search, so it moves with the engine's playout; only that it loses some
+// is checked.
 func TestPEGPhonyPlayed(t *testing.T) {
 	is := is.New(t)
 	ta, err := analyzeTurn(t, "testdata/phony_peg.gcg", "NWL23", 24)
