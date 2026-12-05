@@ -37,7 +37,7 @@ func TestNotesAndGCG(t *testing.T) {
 	is.NoErr(err)
 	is.True(strings.Contains(gcg, "#player1 Doug_Smith Doug Smith\n"))
 	is.True(strings.Contains(gcg, "#lexicon NWL23\n")) // the default: the file names none
-	is.True(strings.Contains(gcg, "#note WINDY or WIDEN?\nscored as 30\n"))
+	is.True(strings.Contains(gcg, "#note WINDY or WIDEN?\n#note scored as 30\n"))
 
 	// Read back.
 	path := t.TempDir() + "/out.gcg"

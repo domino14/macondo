@@ -498,11 +498,17 @@ func TestRoundTripNotesAndLostTurn(t *testing.T) {
 	is.Equal(history.Events[1].Type, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS)
 	is.Equal(history.Events[1].Note, "")
 
+	// A note's lines each on a #note line, one that looks like a move
+	// too; blank lines go.
+	history.Events[2].Note = ">bob: ADEIRST 8A STAIRED +70 70\n\n  indented"
 	gcg, err := GameHistoryToGCG(history, false)
 	is.NoErr(err)
+	is.True(strings.Contains(gcg, "#note a good start\n#note scored as 12\n"))
+	is.True(strings.Contains(gcg, "#note >bob: ADEIRST 8A STAIRED +70 70\n#note indented\n"))
 	reparsed, err := ParseGCGFromReader(DefaultConfig, strings.NewReader(gcg))
 	is.NoErr(err)
 	is.Equal(len(reparsed.Events), 3)
+	is.Equal(reparsed.Events[2].Note, ">bob: ADEIRST 8A STAIRED +70 70\nindented")
 	is.Equal(reparsed.Events[0].Note, "a good start\nscored as 12")
 	is.Equal(reparsed.Events[1].Type, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS)
 }

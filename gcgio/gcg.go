@@ -129,6 +129,9 @@ func init() {
 	compiledEncodingRegexp = regexp.MustCompile(CharacterEncodingRegex)
 
 	GCGRegexes = []gcgdatum{
+		// A note first: the move regexes aren't anchored, so a note
+		// quoting a move would otherwise read as one.
+		{NoteToken, regexp.MustCompile(NoteRegex)},
 		{PlayerToken, regexp.MustCompile(PlayerRegex)},
 		{TitleToken, regexp.MustCompile(TitleRegex)},
 		{DescriptionToken, regexp.MustCompile(DescriptionRegex)},
@@ -137,7 +140,6 @@ func init() {
 		{Rack2Token, regexp.MustCompile(Rack2Regex)},
 		{EncodingToken, compiledEncodingRegexp},
 		{MoveToken, regexp.MustCompile(MoveRegex)},
-		{NoteToken, regexp.MustCompile(NoteRegex)},
 		{LexiconToken, regexp.MustCompile(LexiconRegex)},
 		{PhonyTilesReturnedToken, regexp.MustCompile(PhonyTilesReturnedRegex)},
 		{PassToken, regexp.MustCompile(PassRegex)},
@@ -837,9 +839,13 @@ func writeEvent(s *strings.Builder, h *pb.GameHistory, evt *pb.GameEvent) error 
 		return fmt.Errorf("event type %v not supported", evtType)
 
 	}
-	if note != "" {
-		// Note that the note can have line breaks within it ...
-		fmt.Fprintf(s, "#note %v\n", note)
+	// Each line of a note on a #note line of its own, which reads back as
+	// one note (blank lines go): a line of it can't then be read as a
+	// move or a pragma.
+	for _, line := range strings.Split(note, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			fmt.Fprintf(s, "#note %v\n", line)
+		}
 	}
 	return nil
 
