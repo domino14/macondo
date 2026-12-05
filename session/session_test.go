@@ -379,6 +379,55 @@ func TestChallengeRule(t *testing.T) {
 	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_FIVE_POINT)
 }
 
+// The rule can change only to one the challenges already ruled fit: a
+// bonus of 5 (for the play or each word), 10, 0, or a lost turn. A record
+// whose challenges its lexicon's rule doesn't fit gets one they do.
+func TestChallengeRuleLocked(t *testing.T) {
+	is := is.New(t)
+	gcg := func(lexicon, bonus string) *Session {
+		t.Helper()
+		text := "#lexicon " + lexicon + `
+#player1 doug doug
+#player2 emely emely
+>doug: DINNVWY 8D WINDY +32 32
+>doug: DINNVWY (challenge) ` + bonus + `
+>emely: ADEEGIL 7C GALE +16 16
+`
+		path := filepath.Join(t.TempDir(), "game.gcg")
+		is.NoErr(os.WriteFile(path, []byte(text), 0o600))
+		s, err := Load(config.DefaultConfig(), path)
+		is.NoErr(err)
+		return s
+	}
+	s := gcg("NWL20", "+5 37") // not double: 5 points
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_FIVE_POINT)
+	err := s.SetChallengeRule(pb.ChallengeRule_DOUBLE)
+	is.True(err != nil)
+	is.True(strings.Contains(err.Error(), "move 2 gave a good play a 5-point bonus"))
+	is.True(s.SetChallengeRule(pb.ChallengeRule_TEN_POINT) != nil)
+	is.True(s.SetChallengeRule(pb.ChallengeRule_SINGLE) != nil)
+	is.True(s.SetChallengeRule(pb.ChallengeRule_VOID) != nil)
+	is.True(s.SetChallengeRule(pb.ChallengeRule_TRIPLE) != nil)
+	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_FIVE_POINT))
+
+	s = gcg("CSW21", "+10 42") // 5 for each of two words, or 10
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_FIVE_POINT)
+	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_TEN_POINT))
+	s = gcg("CSW21", "+0 32") // single
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_SINGLE)
+
+	// A challenge ruled here, in a variation, locks it too.
+	s = load(t)
+	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_SINGLE)) // only a phony off so far
+	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_DOUBLE))
+	is.NoErr(s.Challenge(1, nil, false)) // WINDY is good: emely loses her turn
+	is.NoErr(s.Switch(0))
+	err = s.SetChallengeRule(pb.ChallengeRule_FIVE_POINT)
+	is.True(err != nil)
+	is.True(strings.Contains(err.Error(), "move 2 cost a challenger of a good play their turn"))
+	is.Equal(s.RuleFits(pb.ChallengeRule_DOUBLE), nil)
+}
+
 // A time penalty at the game's end counts in the final scores; set again,
 // it replaces the player's; 0 takes it off; not before the game's end.
 func TestTimePenalty(t *testing.T) {

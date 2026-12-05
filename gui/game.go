@@ -88,13 +88,16 @@ type GameView struct {
 	// PerWord is whether a 5- or 10-point bonus is usually for each word
 	// challenged in the game's lexicon (the CSW family's), not once for
 	// the play: the challenge dialog's first choice.
-	PerWord   bool       `json:"perWord"`
-	Players   []string   `json:"players"`
-	Dim       int        `json:"dim"`
-	Bonuses   [][]string `json:"bonuses"`
-	Alphabet  []Letter   `json:"alphabet"`
-	Turns     []Turn     `json:"turns"`
-	Positions []Position `json:"positions"`
+	PerWord bool `json:"perWord"`
+	// RuleLocks says, of each challenge rule the game can't change to,
+	// why: the challenges already ruled don't fit it.
+	RuleLocks map[string]string `json:"ruleLocks"`
+	Players   []string          `json:"players"`
+	Dim       int               `json:"dim"`
+	Bonuses   [][]string        `json:"bonuses"`
+	Alphabet  []Letter          `json:"alphabet"`
+	Turns     []Turn            `json:"turns"`
+	Positions []Position        `json:"positions"`
 	// Line is the ID of the line shown (0 is the main line), Lines all the
 	// game's lines, and Branches where the others part from the one shown.
 	Line     int          `json:"line"`
@@ -432,6 +435,14 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 	tm := ld.TileMapping()
 	v := &GameView{Source: source, Lexicon: h.Lexicon, Challenge: turnplayer.ShowChallengeRule(h.ChallengeRule)}
 	_, v.PerWord = session.LexiconRule(h.Lexicon)
+	v.RuleLocks = map[string]string{}
+	for _, name := range []string{"void", "single", "double", "triple", "5pt", "10pt"} {
+		if r, err := turnplayer.ParseChallengeRule(name); err == nil && r != h.ChallengeRule {
+			if err := sess.RuleFits(r); err != nil {
+				v.RuleLocks[name] = err.Error()
+			}
+		}
+	}
 	for _, p := range h.Players {
 		name := p.RealName
 		if name == "" {

@@ -119,10 +119,14 @@ func TestChallengeAndPenalty(t *testing.T) {
 	is.Equal(v.Challenge, "5pt")
 	_, err = s.SetChallengeRule("void") // a phony in the game
 	is.True(err != nil)
+	is.True(v.RuleLocks["void"] != "")
+	is.Equal(v.RuleLocks["double"], "")
 	v, err = s.Challenge(5, []string{"DONATES", "JAVELINA"}, true)
 	is.NoErr(err)
 	is.Equal(v.Turns[5].Kind, "bonus")
 	is.Equal(v.Turns[5].Score, 10)
+	is.True(strings.Contains(v.RuleLocks["double"], "move 6 gave a good play a 10-point bonus"))
+	is.Equal(v.RuleLocks["10pt"], "")
 
 	is.NoErr(func() error { _, err := s.SwitchLine(0); return err }())
 	v, err = s.SetTimePenalty(1, 10)

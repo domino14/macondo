@@ -36,7 +36,7 @@ export function challengeName(rule: string): string {
 export function LexiconBadge({ game }: { game: GameView }) {
   const setChallengeRule = useApp((s) => s.setChallengeRule);
   return (
-    <Menu position="bottom-end" withArrow width={330}>
+    <Menu position="bottom-end" withArrow width={360}>
       <Menu.Target>
         <Tooltip label={`The lexicon the game is played with; ${challengeName(game.challenge)}. Click to change the rule.`}>
           <Badge size="lg" variant="light" radius="sm" style={{ fontFamily: "monospace", letterSpacing: 0.5, cursor: "pointer" }}>
@@ -46,18 +46,23 @@ export function LexiconBadge({ game }: { game: GameView }) {
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>Challenge rule (for the challenges from now on)</Menu.Label>
-        {challengeRules.map((r) => (
-          <Menu.Item
-            key={r.value}
-            onClick={() => r.value !== game.challenge && setChallengeRule(r.value)}
-            rightSection={r.value === game.challenge ? <IconCheck size={14} /> : undefined}
-          >
-            <Text size="sm">{r.label}</Text>
-            <Text size="xs" c="dimmed">
-              {r.detail}
-            </Text>
-          </Menu.Item>
-        ))}
+        {challengeRules.map((r) => {
+          // A rule the challenges already ruled don't fit, and why.
+          const locked = game.ruleLocks?.[r.value];
+          return (
+            <Menu.Item
+              key={r.value}
+              disabled={!!locked}
+              onClick={() => r.value !== game.challenge && setChallengeRule(r.value)}
+              rightSection={r.value === game.challenge ? <IconCheck size={14} /> : undefined}
+            >
+              <Text size="sm">{r.label}</Text>
+              <Text size="xs" c={locked ? "orange" : "dimmed"} style={{ whiteSpace: "normal" }}>
+                {locked ? locked.replace(/^the game's challenges were ruled otherwise: /, "Not now: ") : r.detail}
+              </Text>
+            </Menu.Item>
+          );
+        })}
       </Menu.Dropdown>
     </Menu>
   );

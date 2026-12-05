@@ -90,7 +90,7 @@ func FromCGP(cfg *config.Config, text string) (*Session, error) {
 		return nil, fmt.Errorf("the CGP: %w", err)
 	}
 	h := parsed.History()
-	h.ChallengeRule, _ = LexiconRule(h.Lexicon)
+	h.ChallengeRule = guessRule(h)
 	for i, p := range h.Players {
 		if p.RealName == "" {
 			p.RealName = fmt.Sprintf("Player %d", i+1)
@@ -196,14 +196,15 @@ func New(cfg *config.Config, ng NewGame) (*Session, error) {
 
 // FromHistory makes a session of a record, which must replay to its end.
 // A record without a challenge rule (GCG records none) gets its lexicon's
-// usual one (LexiconRule), under any of which a phony in it replays.
+// usual one, unless its challenges were ruled otherwise (guessRule); under
+// any of them a phony in it replays.
 func FromHistory(cfg *config.Config, h *pb.GameHistory) (*Session, error) {
 	g, err := gamesource.Game(cfg, h) // names the lexicon, if the record doesn't
 	if err != nil {
 		return nil, err
 	}
 	if h.ChallengeRule == pb.ChallengeRule_VOID {
-		h.ChallengeRule, _ = LexiconRule(h.Lexicon)
+		h.ChallengeRule = guessRule(h)
 	}
 	s := newSession(g.Rules(), h)
 	if _, err := s.At(s.Turns()); err != nil {
@@ -403,11 +404,29 @@ func (s *Session) Challenge(turn int, words []string, perWord bool) error {
 }
 
 // SetChallengeRule sets the challenge rule the game is played under, for
-// the challenges made from now on (those in the record stay as they were).
-// Void takes only a game whose every play is good.
+// the challenges made from now on. The challenges already ruled must fit
+// it (see RuleFits).
 func (s *Session) SetChallengeRule(rule pb.ChallengeRule) error {
-	if rule == pb.ChallengeRule_VOID {
-		for _, l := range s.lines.lines {
+	if err := s.RuleFits(rule); err != nil {
+		return err
+	}
+	for _, l := range s.lines.lines {
+		l.history.ChallengeRule = rule
+	}
+	return nil
+}
+
+// RuleFits says why the game can't be played under a challenge rule, nil
+// if it can: a challenge of a good play in one of its lines was ruled
+// otherwise (its bonus, or the challenger's lost turn, is the rule's
+// doing; a phony comes off under any rule), or, for void, a phony was
+// played.
+func (s *Session) RuleFits(rule pb.ChallengeRule) error {
+	for _, l := range s.lines.lines {
+		if why := ruledOtherwise(l.history, rule); why != "" {
+			return fmt.Errorf("the game's challenges were ruled otherwise: %s", why)
+		}
+		if rule == pb.ChallengeRule_VOID {
 			h := clone(l.history)
 			h.ChallengeRule = rule
 			if _, err := s.newGame(h, len(h.Events)); err != nil {
@@ -415,10 +434,50 @@ func (s *Session) SetChallengeRule(rule pb.ChallengeRule) error {
 			}
 		}
 	}
-	for _, l := range s.lines.lines {
-		l.history.ChallengeRule = rule
-	}
 	return nil
+}
+
+// ruledOtherwise is a record's first challenge of a good play that a rule
+// would have ruled otherwise, as words; "" if there's none. A bonus of 0
+// is single's, of 5s the 5-point rule's (for the play or each word), of
+// 10s the 10-point rule's; a lost turn is double's.
+func ruledOtherwise(h *pb.GameHistory, rule pb.ChallengeRule) string {
+	for i, e := range h.Events {
+		switch e.Type {
+		case pb.GameEvent_CHALLENGE_BONUS:
+			b, ok := e.Bonus, false
+			switch rule {
+			case pb.ChallengeRule_SINGLE:
+				ok = b == 0
+			case pb.ChallengeRule_FIVE_POINT:
+				ok = b > 0 && b%5 == 0
+			case pb.ChallengeRule_TEN_POINT:
+				ok = b > 0 && b%10 == 0
+			}
+			if !ok {
+				return fmt.Sprintf("move %d gave a good play a %d-point bonus", i+1, b)
+			}
+		case pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS:
+			if rule != pb.ChallengeRule_DOUBLE {
+				return fmt.Sprintf("move %d cost a challenger of a good play their turn", i+1)
+			}
+		}
+	}
+	return ""
+}
+
+// guessRule is the challenge rule of a record that doesn't say: its
+// lexicon's usual one (LexiconRule), unless the record's challenges were
+// ruled otherwise, then the first rule they fit.
+func guessRule(h *pb.GameHistory) pb.ChallengeRule {
+	usual, _ := LexiconRule(h.Lexicon)
+	for _, r := range []pb.ChallengeRule{usual, pb.ChallengeRule_DOUBLE, pb.ChallengeRule_FIVE_POINT,
+		pb.ChallengeRule_TEN_POINT, pb.ChallengeRule_SINGLE} {
+		if ruledOtherwise(h, r) == "" {
+			return r
+		}
+	}
+	return usual
 }
 
 // LexiconRule is the challenge rule games in a lexicon are usually played
