@@ -14,10 +14,13 @@ pub fn build(b: *std.Build) void {
 
     const slow_tests = b.option(bool, "slow-tests", "Run the tests that take minutes, such as Go's stuck-tile endgame (default: skip them)") orelse false;
 
+    const peg_write = b.option(bool, "peg-write", "Rewrite the pre-endgame golden files from the engine's results (with -Dpeg-full=true)") orelse false;
+
     const options = b.addOptions();
     options.addOption(u32, "test_repeats", test_repeats);
     options.addOption(bool, "peg_full", peg_full);
     options.addOption(bool, "slow_tests", slow_tests);
+    options.addOption(bool, "peg_write", peg_write);
     options.addOption([]const u8, "version", zon.version);
     options.addOption([]const u8, "data_path", data_path);
 

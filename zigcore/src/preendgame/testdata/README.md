@@ -1,11 +1,20 @@
 # Pre-endgame golden files
 
-The Go engine's pre-endgame results on a fixed set of positions, which the
-Zig pre-endgame's tests (`zig build test`) check without Go.
+Pre-endgame results on a fixed set of positions, which the pre-endgame's
+tests (`zig build test`) check.
 
-They were written by `TestWritePEGGoldens` in `zigcore/crosscheck`
-(`peg_golden_test.go`, which lists the cases), before the Go engine was
-removed; it is in git history. Moves are in SIU's notation.
+The cases (positions and options) are the Go engine's, written by
+`TestWritePEGGoldens` in `zigcore/crosscheck` (`peg_golden_test.go`, in git
+history) before the Go engine was removed. The results are the engine's
+own since its endgame searches stopped copying two of Go's choices, which
+changed some of them: a forced pass took a ply, and the greedy playouts
+picked by score alone, without what going out earns. To rewrite them from
+the engine's results:
+
+    zig build test -Doptimize=ReleaseFast -Dpeg-full=true -Dpeg-write=true -Dtest-filter=golden
+
+A change that alters them says why in its commit. Moves are in SIU's
+notation.
 
 The `manual-` cases are the examples of the pre-endgame manual
 (`docs/manual/preendgame.md`). Most cases are small enough for every test
@@ -34,4 +43,4 @@ One file a case, line by line:
 - `outcome <tiles> <win|draw|loss> <count>`: the play's result when the
   bag holds these tiles, in the order they are drawn, and how many of the
   orderings of the unseen tiles that is.
-- `best <move>`: the first play of the Go engine's result.
+- `best <move>`: the first play of the result.
