@@ -1155,7 +1155,8 @@ func (a *Analyzer) analyzeWithEndgame(ctx context.Context, g *game.Game, analysi
 	analysis.CurrentSpread = g.SpreadFor(g.PlayerOnTurn())
 
 	// The opponent holds what is unseen; the played move is solved too
-	// (`also`), and the search ends after 3 minutes with what it has.
+	// (`also`). The best line stops after 3 minutes with what it has, and
+	// the played move is then solved as deep, with 3 minutes of its own.
 	cgp, err := siuengine.SetRackField(g.ToCGP(false), "")
 	if err != nil {
 		return err

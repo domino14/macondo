@@ -362,7 +362,11 @@ tiles known than were kept (`known-not-kept`) can't be.
   asked for (`alldepths`: every depth).
 - **`top` and `also`**: each further best move from a solve of its own
   that leaves out the moves found (Macondo's `-multiple-vars`), each move
-  given from a solve of it alone (`-also-solve-var`).
+  given from a solve of it alone (`-also-solve-var`). A move of `also` is
+  solved as deep as the best line was, with a `movetime` of its own once
+  the solves before it are over, however they ended but for `stop` (a
+  `stop` ends the search). A solve stopped before its first depth gives no
+  line.
 - **Moves given** (`only`, `also`): a one-tile play matches the move
   generator's however it is written (the line has the generator's), and a
   tile play the player can place but the generator doesn't make (a phony

@@ -187,7 +187,7 @@ pub const Engine = struct {
     /// it to write its bestmove.
     pub fn stopSearch(self: *Engine) void {
         const s = self.search orelse return;
-        s.stop.store(true, .monotonic);
+        s.requestStop();
         self.waitSearch();
     }
 
@@ -216,7 +216,7 @@ pub const Engine = struct {
             return .quit;
         }
         if (std.mem.eql(u8, cmd, "stop")) {
-            if (self.search) |s| s.stop.store(true, .monotonic);
+            if (self.search) |s| s.requestStop();
             return .@"continue";
         }
         self.out_mutex.lockUncancelable(self.io);
@@ -1617,6 +1617,7 @@ pub const Engine = struct {
             .plies = plies,
             .time_ms = time_ms,
             .started = undefined,
+            .deadline_ms = .init(if (time_ms > 0) @intCast(time_ms) else -1),
             .top = top,
             .given = given,
             .num_only = only.items.len,
@@ -2551,6 +2552,9 @@ fn stdErr(s: *const sim_mod.Stat) f64 {
 /// stops it, waits for it and frees it through this.
 const Background = struct {
     stop: std.atomic.Value(bool) = .init(false),
+    /// `stop` or `quit` asked for the stop (a search's own stops, such as
+    /// its time running out, leave it unset).
+    requested: std.atomic.Value(bool) = .init(false),
     /// Set once the bestmove is written, before the output lock is let go.
     done: std.atomic.Value(bool) = .init(false),
     future: ?std.Io.Future(void) = null,
@@ -2558,6 +2562,11 @@ const Background = struct {
     kind: Kind,
 
     const Kind = enum { sim, endgame, peg, infer, autoplay };
+
+    fn requestStop(bg: *Background) void {
+        bg.requested.store(true, .seq_cst);
+        bg.stop.store(true, .seq_cst);
+    }
 };
 
 /// A bot for `autoplay ... log`.
@@ -3492,6 +3501,10 @@ const EndgameSearch = struct {
     plies: u32,
     time_ms: u64,
     started: std.Io.Clock.Timestamp,
+    /// When the solve running now has to stop, in ms from `started` (-1:
+    /// never): `time_ms` for the best lines, and as much again for each
+    /// move of `also`, from when its solve starts.
+    deadline_ms: std.atomic.Value(i64) = .init(-1),
     computed: std.Io.Event = .unset,
     /// The first move of the last depth reported (null before the first),
     /// that depth and its value (under the output lock).
@@ -3547,16 +3560,21 @@ const EndgameSearch = struct {
         var computing = io.concurrent(compute, .{s}) catch null;
         if (computing == null) compute(s);
         var next_progress: i64 = progress_ms;
+        // Not over at a stop: the moves of `also` are solved after the
+        // best lines, each with a time of its own (see solveAlso).
         while (!s.computed.isSet()) {
             const now = s.elapsedMs();
             var wait_ms: i64 = @max(next_progress - now, 1);
-            if (s.time_ms > 0) {
-                const left = @as(i64, @intCast(s.time_ms)) - now;
-                if (left <= 0) {
-                    s.bg.stop.store(true, .monotonic);
-                } else wait_ms = @min(wait_ms, left);
+            const deadline = s.deadline_ms.load(.seq_cst);
+            if (deadline >= 0) {
+                if (now >= deadline) {
+                    s.bg.stop.store(true, .seq_cst);
+                    // A deadline moved meanwhile is the next solve's.
+                    if (s.deadline_ms.load(.seq_cst) != deadline and !s.bg.requested.load(.seq_cst)) s.bg.stop.store(false, .seq_cst);
+                    // Soon back for the next solve's deadline, if any.
+                    wait_ms = @min(wait_ms, rearm_poll_ms);
+                } else wait_ms = @min(wait_ms, deadline - now);
             }
-            if (s.bg.stop.load(.monotonic)) break;
             s.computed.waitTimeout(io, .{ .duration = .{ .raw = .fromMilliseconds(wait_ms), .clock = .awake } }) catch {};
             if (s.computed.isSet()) break;
             if (s.elapsedMs() >= next_progress) {
@@ -3591,6 +3609,9 @@ const EndgameSearch = struct {
     /// How often progress lines are written.
     const progress_ms = 1000;
 
+    /// How often the timer looks for a new deadline once one has passed.
+    const rearm_poll_ms = 5;
+
     fn elapsedMs(s: *const EndgameSearch) i64 {
         return s.started.durationTo(std.Io.Clock.Timestamp.now(s.engine.io, .awake)).raw.toMilliseconds();
     }
@@ -3609,12 +3630,17 @@ const EndgameSearch = struct {
         var found: std.ArrayList(Move) = .empty;
         defer found.deinit(gpa);
         s.solver.root_only = s.given[0..s.num_only];
+        // The moves of `also` are solved as deep as the best line was.
+        var also_plies = s.plies;
         for (0..s.top) |k| {
             s.solver.root_skip = found.items;
             const res = s.solver.solve(s.plies, if (k == 0) report else null, s) catch |err| switch (err) {
                 error.NoRootMoves => if (k == 0) return err else break,
                 else => return err,
             };
+            // Stopped before a depth was done: no line.
+            if (res.depth == 0) break;
+            if (k == 0) also_plies = @min(res.depth, s.plies);
             const v = try s.keep(&res);
             try found.append(gpa, if (v.len > 0) v.moves[0] else Move.pass());
             // The table holds good for the next solve.
@@ -3623,15 +3649,29 @@ const EndgameSearch = struct {
         s.solver.root_skip = &.{};
         for (s.given[s.num_only..]) |*m| {
             if (inList(found.items, m)) continue;
-            s.solver.root_only = m[0..1];
-            const res = s.solver.solve(s.plies, null, s) catch |err| switch (err) {
-                // Not a move the player can make.
-                error.NoRootMoves => continue,
-                else => return err,
-            };
-            _ = try s.keep(&res);
-            s.solver.opts.clear_tt = false;
+            try s.solveAlso(m, also_plies);
         }
+    }
+
+    /// The value of a move given with `also`, from a solve of it alone to
+    /// `plies` with `time_ms` of its own (Go's -also-solve-var), whatever
+    /// stopped the solves before it but `stop`. A solve stopped before its
+    /// first depth gives no line.
+    fn solveAlso(s: *EndgameSearch, m: *const Move, plies: u32) !void {
+        if (s.bg.requested.load(.seq_cst)) return error.Stopped;
+        s.deadline_ms.store(if (s.time_ms > 0) s.elapsedMs() + @as(i64, @intCast(s.time_ms)) else -1, .seq_cst);
+        s.bg.stop.store(false, .seq_cst);
+        // A `stop` meanwhile holds.
+        if (s.bg.requested.load(.seq_cst)) return error.Stopped;
+        s.solver.root_only = m[0..1];
+        const res = s.solver.solve(plies, null, s) catch |err| switch (err) {
+            // Not a move the player can make.
+            error.NoRootMoves => return,
+            else => return err,
+        };
+        if (res.depth == 0) return;
+        _ = try s.keep(&res);
+        s.solver.opts.clear_tt = false;
     }
 
     fn inList(list: []const Move, m: *const Move) bool {
@@ -5277,6 +5317,24 @@ test "go endgame runs in the background: depth, movetime and stop" {
     }
     try testing.expectEqual(4, n);
     try testing.expect(values[0] >= values[1] and values[1] >= values[2]);
+
+    // The time running out on the best line, a move of `also` is solved
+    // after it, as deep, with a time of its own (never a line of depth 0).
+    try t.clear();
+    try t.send("go endgame depth 25 movetime 100 also pass");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 2 depth ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " move pass spread ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " depth 0 ") == null);
+    // A `stop` stops it all: no move of `also` after it, and no line of
+    // depth 0 for a solve stopped before its first depth.
+    try t.clear();
+    try t.send("go endgame noheur also pass");
+    try t.send("stop");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "bestmove ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " move pass spread ") == null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " depth 0 ") == null);
 
     // A time limit, and stop, end a search to the longest line.
     try t.clear();
