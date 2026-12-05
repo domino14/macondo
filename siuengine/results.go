@@ -13,21 +13,29 @@ import (
 // and pre-endgames).
 
 // SimPlay is a play of a sim as the engine reports it: `info sim move <m>
-// score <n> leave <l> wp <x> wpse <x> eq <x> eqse <x> iters <n> [pruned 1]
-// [ply<k>score <x> ply<k>sd <x> ply<k>bingo <x> ...]`.
+// score <n> leave <l> wp <x> wpse <x> eq <x> eqse <x> iters <n> [endgames
+// <n> endgamewp <x>] [rollouttime <ms>] [pruned 1] [ply<k>score <x>
+// ply<k>sd <x> ply<k>bingo <x> ply<k>iters <n> ...]`.
 type SimPlay struct {
 	Move string
 	// Win % and its standard error, equity and its standard error.
 	WinPct, WinPctSE, Equity, EquitySE float64
 	Iters                              int
-	Pruned                             bool
-	Plies                              []SimPly
+	// The rollouts an endgame search scored, and their win %.
+	EndgameRollouts int
+	EndgameWinPct   float64
+	// The time the play's rollouts took, in milliseconds, over all threads.
+	RolloutMs float64
+	Pruned    bool
+	Plies     []SimPly
 }
 
 // SimPly is what the rollouts made at a ply after the play: the mean and
-// standard deviation of their scores, and the share of bingos (a %).
+// standard deviation of their scores, the share of bingos (a %), and how
+// many rollouts reached it.
 type SimPly struct {
 	Score, Stdev, BingoPct float64
+	Iters                  int
 }
 
 // ParseSimPlay reads an `info sim move` line.
@@ -51,6 +59,12 @@ func ParseSimPlay(line string) (SimPlay, bool) {
 			p.EquitySE = x
 		case "iters":
 			p.Iters = int(x)
+		case "endgames":
+			p.EndgameRollouts = int(x)
+		case "endgamewp":
+			p.EndgameWinPct = x
+		case "rollouttime":
+			p.RolloutMs = x
 		case "pruned":
 			p.Pruned = v == "1"
 		default:
@@ -67,11 +81,49 @@ func ParseSimPlay(line string) (SimPlay, bool) {
 					p.Plies[k-1].Stdev = x
 				case "bingo":
 					p.Plies[k-1].BingoPct = x
+				case "iters":
+					p.Plies[k-1].Iters = int(x)
 				}
 			}
 		}
 	}
 	return p, true
+}
+
+// SimStatus is a sim's status line: `info sim status <reason> iters <n>
+// [rollouts <n> time <ms> threads <n>]`. Iters counts a best-arm run's
+// samples (a bag cycle is one), Rollouts every rollout, TimeMs the time
+// since the sim began (a read first included).
+type SimStatus struct {
+	Reason                  string
+	Iters, Rollouts, TimeMs int64
+	Threads                 int
+}
+
+// FinalSimStatus is the last status line of a sim's lines.
+func FinalSimStatus(lines []string) (SimStatus, bool) {
+	for i := len(lines) - 1; i >= 0; i-- {
+		f := strings.Fields(lines[i])
+		if len(f) < 4 || f[0] != "info" || f[1] != "sim" || f[2] != "status" {
+			continue
+		}
+		st := SimStatus{Reason: f[3]}
+		for j := 4; j+1 < len(f); j += 2 {
+			n, _ := strconv.ParseInt(f[j+1], 10, 64)
+			switch f[j] {
+			case "iters":
+				st.Iters = n
+			case "rollouts":
+				st.Rollouts = n
+			case "time":
+				st.TimeMs = n
+			case "threads":
+				st.Threads = int(n)
+			}
+		}
+		return st, true
+	}
+	return SimStatus{}, false
 }
 
 // FinalSimPlays are a sim's final report of its plays, best first: the

@@ -23,9 +23,15 @@ type SimPlayResult struct {
 	Equity          float64
 	EquityStdErr    float64
 	Iterations      int
-	PlyStats        []*PlyStatResult
-	IsPlayedMove    bool
-	IsIgnored       bool
+	// The rollouts whose bag emptied and whose endgame a search scored, and
+	// the play's win probability (0-1) over them alone.
+	EndgameRollouts int
+	EndgameWinProb  float64
+	// The time its rollouts took, in milliseconds, over all threads.
+	RolloutMs    float64
+	PlyStats     []*PlyStatResult
+	IsPlayedMove bool
+	IsIgnored    bool
 }
 
 // PlyStatResult holds per-ply score and bingo statistics for a simmed play.
@@ -34,6 +40,8 @@ type PlyStatResult struct {
 	ScoreMean  float64
 	ScoreStdev float64
 	BingoPct   float64
+	// The rollouts that reached this ply.
+	Rollouts int
 }
 
 // PEGPlayResult holds per-play statistics from the pre-endgame solver.
@@ -155,6 +163,13 @@ type TurnAnalysis struct {
 	// KnownOppRack contains the known opponent tiles (if any) used in analysis.
 	// This is populated when the opponent's phony was challenged off, exposing their rack.
 	KnownOppRack string
+
+	// The sim (sim phases): its rollouts, wall time in milliseconds, threads,
+	// and the depth of its endgame searches (0 if it searched none).
+	SimRollouts     int64
+	SimMs           int64
+	SimThreads      int
+	SimEndgamePlies int
 
 	// Enriched data (v2+)
 	TopSimPlays        []*SimPlayResult

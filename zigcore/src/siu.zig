@@ -2556,21 +2556,25 @@ fn writeDraw(d: peg.Draw, ld: *const tiles.LetterDistribution, out: *Writer) Wri
     return writeLetters(d.slice(), ld, out);
 }
 
-/// `info sim move <m> wp <x> wpse <x> eq <x> eqse <x> iters <n> [pruned 1]
-/// ply<k>score <x> ply<k>sd <x> ply<k>bingo <pct> ...`.
 /// `info sim move <m> score <n> leave <tiles> wp <x> wpse <x> eq <x> eqse
-/// <x> iters <n> [pruned 1] ply<k>score <x> ply<k>sd <x> ply<k>bingo <pct>
-/// ...`, `rack` the rack the move is made from.
+/// <x> iters <n> [endgames <n> endgamewp <pct>] [rollouttime <ms>] [pruned
+/// 1] ply<k>score <x> ply<k>sd <x> ply<k>bingo <pct> ply<k>iters <n> ...`,
+/// `rack` the rack the move is made from: `endgames` the rollouts an
+/// endgame search scored and their win %, `rollouttime` the time its
+/// rollouts took (on any thread), `ply<k>iters` the rollouts that reached
+/// ply k.
 fn writeSimLine(sn: *const sim_mod.Sim.Snapshot, rack: *const tiles.Rack, b: *const board_mod.Board, ld: *const tiles.LetterDistribution, out: *Writer) Writer.Error!void {
     try out.writeAll("info sim move ");
     try sn.move.formatOn(b, ld, out);
     try out.print(" score {d} leave ", .{sn.move.score});
     try writeRack(sn.move.leave(rack), ld, out);
     try out.print(" wp {d} wpse {d} eq {d} eqse {d} iters {d}", .{ sn.win.mean() * 100, stdErr(&sn.win) * 100, sn.equity.mean(), stdErr(&sn.equity), sn.win.n });
+    if (sn.endgame.n > 0) try out.print(" endgames {d} endgamewp {d}", .{ sn.endgame.n, sn.endgame.mean() * 100 });
+    if (sn.ns > 0) try out.print(" rollouttime {d}", .{@as(f64, @floatFromInt(sn.ns)) / 1e6});
     if (sn.ignored) try out.writeAll(" pruned 1");
     for (sn.scores[0..sn.plies], sn.bingos[0..sn.plies], 1..) |*sc, *bi, k| {
         if (sc.n == 0) break;
-        try out.print(" ply{d}score {d} ply{d}sd {d} ply{d}bingo {d}", .{ k, sc.mean(), k, @sqrt(sc.variance()), k, bi.mean() * 100 });
+        try out.print(" ply{d}score {d} ply{d}sd {d} ply{d}bingo {d} ply{d}iters {d}", .{ k, sc.mean(), k, @sqrt(sc.variance()), k, bi.mean() * 100, k, sc.n });
     }
     try out.writeAll("\n");
 }
@@ -3242,10 +3246,10 @@ const Search = struct {
             return;
         };
         s.sim.ranked(order);
-        var iters: u64 = 0;
-        for (order) |play| iters += play.stats.win.n;
-        if (s.bai_result) |res| iters = res.samples;
-        out.print("info sim status {s} iters {d}\n", .{ s.status(), iters }) catch return;
+        var rollouts: u64 = 0;
+        for (order) |play| rollouts += play.stats.win.n;
+        const iters = if (s.bai_result) |res| res.samples else rollouts;
+        out.print("info sim status {s} iters {d} rollouts {d} time {d} threads {d}\n", .{ s.status(), iters, rollouts, s.elapsedMs(), s.sim.workers.len }) catch return;
         for (order, 0..) |play, i| {
             if (i < s.top or isAlso(s.also, &play.move)) writeSimLine(&.of(play), &s.rack, &s.board, s.dist, out) catch return;
         }
@@ -5336,6 +5340,16 @@ test "position with moves; through tiles written in parentheses" {
     try testing.expect(saw_through);
 }
 
+/// The number after `key` in a result line's `key value` pairs.
+fn simToken(line: []const u8, key: []const u8) !f64 {
+    var it = std.mem.tokenizeScalar(u8, line, ' ');
+    while (it.next()) |tok| {
+        if (!std.mem.eql(u8, tok, key)) continue;
+        return std.fmt.parseFloat(f64, it.next() orelse return error.TestUnexpectedResult);
+    }
+    return error.TestUnexpectedResult;
+}
+
 test "go sim leafbag, leafplies: rollouts from a bigger bag judge the endgames they reach" {
     var t: TestEngine = undefined;
     try t.init();
@@ -5354,6 +5368,7 @@ test "go sim leafbag, leafplies: rollouts from a bigger bag judge the endgames t
         t.engine.waitSearch();
         var w: std.Io.Writer = .fixed(&bufs[k]);
         var after_status = false;
+        var rollouts: f64 = 0;
         var lines = t.lines();
         while (lines.next()) |l| {
             if (std.mem.startsWith(u8, l, "info sim status ")) after_status = true;
@@ -5361,9 +5376,36 @@ test "go sim leafbag, leafplies: rollouts from a bigger bag judge the endgames t
             const at = std.mem.indexOf(u8, l, " wp ") orelse return error.TestUnexpectedResult;
             const end = std.mem.indexOfScalarPos(u8, l, at + 4, ' ').?;
             try w.print("{s} ", .{l[at + 4 .. end]});
+            // The rollouts that reached each ply: fewer or as many each ply
+            // after the last (a rollout whose bag the play empties may go
+            // straight to its endgame search, reaching none).
+            const iters = try simToken(l, "iters");
+            var last = iters;
+            for (1..5) |ply| {
+                var key: [16]u8 = undefined;
+                const n = simToken(l, try std.fmt.bufPrint(&key, "ply{d}iters", .{ply})) catch break;
+                try testing.expect(n <= last);
+                last = n;
+            }
+            try testing.expect(try simToken(l, "rollouttime") > 0);
+            // The rollouts an endgame search scored: none when the
+            // endgames are played out statically.
+            const endgames = simToken(l, "endgames") catch 0;
+            try testing.expect(endgames <= iters);
+            if (k == 0) try testing.expectEqual(0, endgames);
+            if (k == 1) try testing.expect(endgames > 0);
+            if (endgames > 0) {
+                const ewp = try simToken(l, "endgamewp");
+                try testing.expect(ewp >= 0 and ewp <= 100);
+            }
+            rollouts += iters;
         }
         wps[k] = w.buffered();
         try testing.expect(wps[k].len > 0);
+        // The status line's rollouts are the plays'.
+        const st = std.mem.indexOf(u8, t.out.written(), "info sim status ") orelse return error.TestUnexpectedResult;
+        const st_end = std.mem.indexOfScalarPos(u8, t.out.written(), st, '\n').?;
+        try testing.expectEqual(rollouts, try simToken(t.out.written()[st..st_end], "rollouts"));
     }
     // Each way of judging the endgames changes what the rollouts count.
     for (0..4) |i| {
@@ -5452,7 +5494,8 @@ test "go sim runs in the background" {
     try t.clear();
     try t.send("go sim depth 2 candidates 4 iterations 30 also ex.BEIMOQS");
     t.engine.waitSearch();
-    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info sim status iterations iters 150\n") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info sim status iterations iters 150 rollouts 150 time ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " threads 2\n") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "iters 30 ") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), " ply1score ") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), " ply2bingo ") != null);

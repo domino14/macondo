@@ -76,6 +76,15 @@ func TestToProto(t *testing.T) {
 				OptimalIsBingo:  true,
 				PlayedIsBingo:   false,
 				MissedBingo:     true,
+				SimRollouts:     10944,
+				SimMs:           8851,
+				SimThreads:      16,
+				SimEndgamePlies: 2,
+				TopSimPlays: []*SimPlayResult{{
+					MoveDescription: "8D PLAYING", Iterations: 1090,
+					EndgameRollouts: 1012, EndgameWinProb: 0.259, RolloutMs: 812.5,
+					PlyStats: []*PlyStatResult{{Ply: 1, ScoreMean: 38.2, Rollouts: 78}},
+				}},
 			},
 		},
 		PlayerSummaries: [2]*PlayerSummary{
@@ -126,6 +135,15 @@ func TestToProto(t *testing.T) {
 	assert.True(t, turn.OptimalIsBingo)
 	assert.False(t, turn.PlayedIsBingo)
 	assert.True(t, turn.MissedBingo)
+	assert.Equal(t, int64(10944), turn.SimRollouts)
+	assert.Equal(t, int64(8851), turn.SimMs)
+	assert.Equal(t, int32(16), turn.SimThreads)
+	assert.Equal(t, int32(2), turn.SimEndgamePlies)
+	sp := turn.TopSimPlays[0]
+	assert.Equal(t, int32(1012), sp.EndgameRollouts)
+	assert.Equal(t, 0.259, sp.EndgameWinProb)
+	assert.Equal(t, 812.5, sp.RolloutMs)
+	assert.Equal(t, int32(78), sp.PlyStats[0].Rollouts)
 
 	// Check summary
 	summary := protoResult.PlayerSummaries[0]

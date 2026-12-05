@@ -154,6 +154,12 @@ pub const WinTable = struct {
 /// The most plies a rollout can have.
 pub const max_plies = 32;
 
+/// The nanoseconds since `start` (0 if the clock went back).
+fn elapsedNs(io: std.Io, start: std.Io.Timestamp) u64 {
+    const d = start.durationTo(std.Io.Timestamp.now(io, .awake)).nanoseconds;
+    return if (d > 0) @intCast(d) else 0;
+}
+
 /// An inferred leave of the opponent's, with its weight.
 pub const Leave = @import("../rangefinder/infer.zig").Leave;
 
@@ -168,6 +174,9 @@ pub const Rollout = struct {
     /// Whether an endgame search scored it (endgame leaves): its win and
     /// equity are the search's result.
     leaf: bool = false,
+    /// How long it took, in nanoseconds, when the sim has a clock (a run
+    /// on workers); 0 otherwise.
+    ns: u64 = 0,
     /// Plies played, and by ply the score of the play made and whether it
     /// was a bingo (bit `ply`).
     plies: u8 = 0,
@@ -188,7 +197,13 @@ pub const PlayStats = struct {
     equity: Stat = .{},
     leftover: Stat = .{},
     win: Stat = .{},
+    /// The wins of the rollouts an endgame search scored (Rollout.leaf):
+    /// how many there were, and how they came out.
+    endgame: Stat = .{},
+    /// The time its rollouts took, in nanoseconds (Rollout.ns).
+    ns: u64 = 0,
     /// By ply: the score of the play made and whether it was a bingo.
+    /// A ply's count is the rollouts that reached it.
     scores: []Stat,
     bingos: []Stat,
 
@@ -200,12 +215,16 @@ pub const PlayStats = struct {
         self.equity.push(r.equity);
         self.leftover.push(r.leftover);
         self.win.push(r.win);
+        if (r.leaf) self.endgame.push(r.win);
+        self.ns += r.ns;
     }
 
     fn reset(self: *PlayStats) void {
         self.equity = .{};
         self.leftover = .{};
         self.win = .{};
+        self.endgame = .{};
+        self.ns = 0;
         @memset(self.scores, .{});
         @memset(self.bingos, .{});
     }
@@ -214,6 +233,8 @@ pub const PlayStats = struct {
         self.equity.merge(&o.equity);
         self.leftover.merge(&o.leftover);
         self.win.merge(&o.win);
+        self.endgame.merge(&o.endgame);
+        self.ns += o.ns;
         for (self.scores, o.scores) |*a, *b| a.merge(b);
         for (self.bingos, o.bingos) |*a, *b| a.merge(b);
     }
@@ -717,12 +738,14 @@ pub const Sim = struct {
         ignored: bool,
         win: Stat,
         equity: Stat,
+        endgame: Stat,
+        ns: u64,
         plies: usize,
         scores: [max_plies]Stat,
         bingos: [max_plies]Stat,
 
         pub fn of(p: *const Play) Snapshot {
-            var s: Snapshot = .{ .move = p.move, .ignored = p.ignored, .win = p.stats.win, .equity = p.stats.equity, .plies = p.stats.scores.len, .scores = undefined, .bingos = undefined };
+            var s: Snapshot = .{ .move = p.move, .ignored = p.ignored, .win = p.stats.win, .equity = p.stats.equity, .endgame = p.stats.endgame, .ns = p.stats.ns, .plies = p.stats.scores.len, .scores = undefined, .bingos = undefined };
             @memcpy(s.scores[0..s.plies], p.stats.scores);
             @memcpy(s.bingos[0..s.plies], p.stats.bingos);
             return s;
@@ -971,7 +994,9 @@ pub const Sim = struct {
             const known: []const MachineLetter = if (self.posterior) |*p| p.draw(&rng) else self.knownOpp();
             w.dealSeeded(rng, rotation, known);
             w.log_plays.clearRetainingCapacity();
-            const r = try w.rollout(arm);
+            const start = if (self.bai_io) |io| std.Io.Timestamp.now(io, .awake) else null;
+            var r = try w.rollout(arm);
+            if (start) |t| r.ns = elapsedNs(self.bai_io.?, t);
             held.rollouts[rotation] = r;
             // A cycle's first rollout is its record (and says nothing of
             // the opponent's rack, which a cycle deals at random).
@@ -1196,7 +1221,9 @@ pub const Worker = struct {
         };
         for (self.sim.plays, self.stats, 0..) |*p, *ws, i| {
             if (p.ignored) continue;
-            const r = try self.rollout(i);
+            const start = if (io) |x| std.Io.Timestamp.now(x, .awake) else null;
+            var r = try self.rollout(i);
+            if (start) |t| r.ns = elapsedNs(io.?, t);
             if (io) |x| self.mutex.lockUncancelable(x);
             defer if (io) |x| self.mutex.unlock(x);
             ws.add(&r);
