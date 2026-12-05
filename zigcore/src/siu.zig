@@ -1396,7 +1396,7 @@ pub const Engine = struct {
             } else if (std.mem.eql(u8, key, "cycle")) {
                 cycle = (try params.int(u32, 0, 1) orelse return fail(out, "bad-go", key)) == 1;
             } else if (std.mem.eql(u8, key, "inferbudget")) {
-                infer_budget = try params.int(u32, 1, 1_000_000) orelse return fail(out, "bad-go", key);
+                infer_budget = try params.int(u32, 0, 1_000_000) orelse return fail(out, "bad-go", key);
                 budget_given = true;
             } else if (std.mem.eql(u8, key, "infertime")) {
                 infer_ms = try params.int(u64, 1, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
@@ -5673,6 +5673,16 @@ test "go infer and go sim: a read given a time and no budget" {
     try t.send("go sim depth 1 candidates 2 iterations 2 infertime 1000 inferiterations 10");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info infer leaves ") != null);
+    // `inferbudget 0`: no read, whatever else asks for one.
+    for ([_][]const u8{ "inferbudget 0", "useinference inferbudget 0", "inferbudget 0 infertime 1000" }) |args| {
+        try t.clear();
+        var buf: [128]u8 = undefined;
+        try t.send(try std.fmt.bufPrint(&buf, "go sim depth 1 candidates 2 iterations 2 {s}", .{args}));
+        t.engine.waitSearch();
+        const w = t.out.written();
+        try testing.expect(std.mem.indexOf(u8, w, "bestmove ") != null);
+        try testing.expect(std.mem.indexOf(u8, w, "info infer") == null);
+    }
 }
 
 test "go infer: a phony's tiles stay known until played" {
