@@ -91,7 +91,9 @@ func TestPEGPhonyPlayed(t *testing.T) {
 	is.Equal(strings.TrimSpace(ta.OptimalMove.ShortDescription()), "M2 QUOTH")
 	is.Equal(ta.OptimalWinProb, 0.0)
 	is.Equal(ta.WinProbLoss, 0.0)
-	is.Equal(ta.SpreadLoss, int16(16)) // 2 plies
+	// The spread tiebreak: 21 since the pre-endgame's endgame playouts
+	// count what going out earns (16 before).
+	is.Equal(ta.SpreadLoss, int16(21))
 	is.Equal(ta.MistakeCategory, "Large")
 	played := 0
 	for _, p := range ta.TopPEGPlays {

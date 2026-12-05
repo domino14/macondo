@@ -75,7 +75,7 @@ export function SimDetails() {
                 </Badge>
               </Tooltip>
             )}
-            {play.rolloutMs >= 0 && (
+            {play.rolloutMs > 0 && (
               <Tooltip label="The time the play's rollouts took, added up over the threads">
                 <Badge variant="light" color="gray">
                   {seconds(play.rolloutMs)} of rollouts
@@ -140,7 +140,7 @@ const who = (ply: number) => (ply % 2 === 0 ? "Opponent" : "You");
 
 function ByPly({ play }: { play: SimPlay }) {
   // How many rollouts reached each ply, if the engine says.
-  const reached = (play.plies ?? []).some((p) => p.iters >= 0);
+  const reached = (play.plies ?? []).some((p) => p.iters > 0);
   return (
     <ScrollArea h="100%">
       <Table verticalSpacing={4} fz="sm" style={{ whiteSpace: "nowrap" }}>
@@ -162,7 +162,7 @@ function ByPly({ play }: { play: SimPlay }) {
               <Table.Td ta="right">{p.score.toFixed(2)}</Table.Td>
               <Table.Td ta="right">{p.stdev.toFixed(2)}</Table.Td>
               <Table.Td ta="right">{p.bingo.toFixed(2)}</Table.Td>
-              {reached && <Table.Td ta="right">{p.iters >= 0 ? p.iters.toLocaleString() : ""}</Table.Td>}
+              {reached && <Table.Td ta="right">{p.iters.toLocaleString()}</Table.Td>}
             </Table.Tr>
           ))}
         </Table.Tbody>

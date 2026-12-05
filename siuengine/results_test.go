@@ -1,41 +1,46 @@
 package siuengine
 
 import (
+	"reflect"
 	"testing"
-
-	"github.com/matryer/is"
 )
 
-// A sim's lines with the optional counts of rollouts, endgames and time
-// (open-protocols' siu.md), and without them.
-func TestParseSimLines(t *testing.T) {
-	is := is.New(t)
-	p, ok := ParseSimPlay("info sim move 8D.WINDY score 32 leave NV wp 61.25 wpse 0.40 eq 31.5 eqse 0.2 iters 3000 " +
-		"endgames 412 endgamewp 63.2 rollouttime 5120 ply1score 30.1 ply1sd 12.3 ply1bingo 8.5 ply1iters 3000 " +
-		"ply2score 28.0 ply2sd 11.0 ply2bingo 7.0 ply2iters 2950")
-	is.True(ok)
-	is.Equal(p.Move, "8D.WINDY")
-	is.Equal(p.Iters, 3000)
-	is.Equal(p.Endgames, 412)
-	is.Equal(p.EndgameWinPct, 63.2)
-	is.Equal(p.RolloutMs, 5120.0)
-	is.Equal(len(p.Plies), 2)
-	is.Equal(p.Plies[0], SimPly{Score: 30.1, Stdev: 12.3, BingoPct: 8.5, Iters: 3000})
-	is.Equal(p.Plies[1].Iters, 2950)
+func TestParseSimPlay(t *testing.T) {
+	// A play whose rollouts reached searched endgames: the endgame counts,
+	// the rollout time and the rollouts at each ply.
+	p, ok := ParseSimPlay("info sim move 15H.VER(G)E score 30 leave EIT wp 26.3 wpse 1.1 eq 8.6 eqse 0.4 iters 1090 endgames 1012 endgamewp 25.9 rollouttime 812.5 ply1score 38.2 ply1sd 21 ply1bingo 3.5 ply1iters 1090 ply2score 12 ply2sd 9.5 ply2bingo 0 ply2iters 78")
+	if !ok {
+		t.Fatal("not read")
+	}
+	want := SimPlay{
+		Move: "15H.VER(G)E", WinPct: 26.3, WinPctSE: 1.1, Equity: 8.6, EquitySE: 0.4, Iters: 1090,
+		EndgameRollouts: 1012, EndgameWinPct: 25.9, RolloutMs: 812.5,
+		Plies: []SimPly{{Score: 38.2, Stdev: 21, BingoPct: 3.5, Iters: 1090}, {Score: 12, Stdev: 9.5, BingoPct: 0, Iters: 78}},
+	}
+	if !reflect.DeepEqual(p, want) {
+		t.Errorf("got %+v, want %+v", p, want)
+	}
+	// Without them (an engine before them, or no endgames searched).
+	p, _ = ParseSimPlay("info sim move 8D.RETAINS score 76 leave - wp 61.2 wpse 0.9 eq 74.1 eqse 1.1 iters 400 pruned 1 ply1score 30 ply1sd 10 ply1bingo 12")
+	if p.EndgameRollouts != 0 || p.RolloutMs != 0 || !p.Pruned || len(p.Plies) != 1 || p.Plies[0].Iters != 0 {
+		t.Errorf("got %+v", p)
+	}
+}
 
-	p, ok = ParseSimPlay("info sim move 8D.WINDY score 32 leave NV wp 61.25 wpse 0.40 eq 31.5 eqse 0.2 iters 3000 ply1score 30.1 ply1sd 12.3 ply1bingo 8.5")
-	is.True(ok)
-	is.Equal(p.Endgames, -1) // not said
-	is.Equal(p.EndgameWinPct, -1.0)
-	is.Equal(p.RolloutMs, -1.0)
-	is.Equal(p.Plies[0].Iters, -1)
-
-	st, ok := ParseSimStatus("info sim status threshold iters 12000 rollouts 48000 time 3210 threads 16")
-	is.True(ok)
-	is.Equal(st, SimStatus{Reason: "threshold", Iters: 12000, Rollouts: 48000, Ms: 3210, Threads: 16})
-	st, ok = ParseSimStatus("info sim status stop iters 500")
-	is.True(ok)
-	is.Equal(st, SimStatus{Reason: "stop", Iters: 500, Rollouts: -1, Ms: -1, Threads: -1})
-	_, ok = ParseSimStatus("info sim move x")
-	is.True(!ok)
+func TestFinalSimStatus(t *testing.T) {
+	lines := []string{
+		"info sim status stop iters 10",
+		"info sim move 8D.RETAINS score 76 leave - wp 61.2 wpse 0.9 eq 74.1 eqse 1.1 iters 400",
+		"info sim status threshold iters 5120 rollouts 10944 time 8851 threads 16",
+		"info sim move 8D.RETAINS score 76 leave - wp 61.4 wpse 0.4 eq 74.3 eqse 0.5 iters 3300",
+		"bestmove 8D.RETAINS",
+	}
+	st, ok := FinalSimStatus(lines)
+	want := SimStatus{Reason: "threshold", Iters: 5120, Rollouts: 10944, TimeMs: 8851, Threads: 16}
+	if !ok || st != want {
+		t.Errorf("got %+v %v, want %+v", st, ok, want)
+	}
+	if _, ok := FinalSimStatus(lines[1:2]); ok {
+		t.Error("read a status from no status line")
+	}
 }

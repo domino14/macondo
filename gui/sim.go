@@ -105,8 +105,8 @@ type SimPlay struct {
 	Matched bool `json:"matched"`
 	// Endgames are the rollouts that reached an empty bag and were scored
 	// by an endgame search, EndgameWin their win %; RolloutMs the time
-	// the play's rollouts took, added up over threads. -1 where the
-	// engine doesn't say.
+	// the play's rollouts took, added up over threads. 0 where the engine
+	// doesn't say.
 	Endgames   int     `json:"endgames"`
 	EndgameWin float64 `json:"endgameWin"`
 	RolloutMs  float64 `json:"rolloutMs"`
@@ -128,7 +128,7 @@ type SimPly struct {
 	Score float64 `json:"score"`
 	Stdev float64 `json:"stdev"`
 	Bingo float64 `json:"bingo"`
-	// Iters are the rollouts that reached the ply (-1: the engine doesn't
+	// Iters are the rollouts that reached the ply (0: the engine doesn't
 	// say): fewer than the play's when rollouts end early, at the game's
 	// end or at an endgame search.
 	Iters int `json:"iters"`
@@ -403,17 +403,17 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 		sm.flush()
 		sm.u.Reading = false
 		sm.u.Status = f[3]
-		if st, ok := siuengine.ParseSimStatus(l); ok {
-			sm.u.Rollouts, sm.u.Threads = max(st.Rollouts, 0), max(st.Threads, 0)
-			if st.Ms > 0 {
-				sm.u.Ms = st.Ms
+		if st, ok := siuengine.FinalSimStatus([]string{l}); ok {
+			sm.u.Rollouts, sm.u.Threads = int(st.Rollouts), st.Threads
+			if st.TimeMs > 0 {
+				sm.u.Ms = int(st.TimeMs)
 			}
 		}
 	case len(f) >= 4 && f[0] == "info" && f[1] == "sim" && f[2] == "move":
 		if p, ok := siuengine.ParseSimPlay(l); ok {
 			if gm, ok := sm.moves[p.Move]; ok {
 				sp := SimPlay{Move: gm, Win: p.WinPct, WinSE: p.WinPctSE, Equity: p.Equity, EquitySE: p.EquitySE, Iters: p.Iters, Matched: sm.matched[p.Move],
-					Endgames: p.Endgames, EndgameWin: p.EndgameWinPct, RolloutMs: p.RolloutMs}
+					Endgames: p.EndgameRollouts, EndgameWin: p.EndgameWinPct, RolloutMs: p.RolloutMs}
 				for _, pl := range p.Plies {
 					sp.Plies = append(sp.Plies, SimPly{Score: pl.Score, Stdev: pl.Stdev, Bingo: pl.BingoPct, Iters: pl.Iters})
 				}

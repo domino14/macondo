@@ -53,6 +53,10 @@ const (
 	// pre-endgame. The pre-endgame runs one per candidate play per tile draw,
 	// so this multiplies out quickly.
 	analyzerPEGEndgamePlies = 4
+
+	// analyzerLeafPlies is the depth of the endgame searches that score the
+	// sim's rollouts whose bag empties (then greedy playouts).
+	analyzerLeafPlies = 2
 )
 
 // AnalysisConfig holds configuration for game analysis
@@ -874,10 +878,12 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 	// the analysis compares are equally good.
 	args := fmt.Sprintf("sim seed %d depth %d candidates %d stopcondition %s cap 1500 bestcap %d cycle 1 top 100000 also %s",
 		seed, plies, numPlays, stop, a.analysisCfg.SimBestPlayCap, siuengine.MoveToSIU(analysis.PlayedMove, g.Board(), g.Alphabet()))
-	// With SimLeafBag or fewer in the bag, the rollouts search the endgames
-	// they reach.
+	// With SimLeafBag or fewer in the bag (7 by default), the rollouts
+	// search the endgames they reach (analyzerLeafPlies deep, then greedy
+	// playouts) instead of playing them out statically: right about 99 times
+	// in 100 against exact solves, at about 17 times the sim's time.
 	if a.analysisCfg.SimLeafBag > 0 {
-		args += fmt.Sprintf(" leafbag %d", a.analysisCfg.SimLeafBag)
+		args += fmt.Sprintf(" leafbag %d leafplies %d", a.analysisCfg.SimLeafBag, analyzerLeafPlies)
 	}
 	if a.analysisCfg.Threads > 0 {
 		args += fmt.Sprintf(" threads %d", a.analysisCfg.Threads)
@@ -943,6 +949,19 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 	// Enriched data: top 5 plays + played move (pruned plays included with a
 	// flag).
 	analysis.TopSimPlays = extractTopSimPlays(plays, moves, analysis.PlayedMove, checkTrans, 5)
+
+	// The sim as a whole: what the report's header shows.
+	if st, ok := siuengine.FinalSimStatus(lines); ok {
+		analysis.SimRollouts = st.Rollouts
+		analysis.SimMs = st.TimeMs
+		analysis.SimThreads = st.Threads
+	}
+	for _, p := range plays {
+		if p.EndgameRollouts > 0 {
+			analysis.SimEndgamePlies = analyzerLeafPlies
+			break
+		}
+	}
 	return nil
 }
 
@@ -1028,6 +1047,7 @@ func simPlayToResult(p *siuengine.SimPlay, m *move.Move, isPlayed bool) *SimPlay
 			ScoreMean:  pl.Score,
 			ScoreStdev: pl.Stdev,
 			BingoPct:   pl.BingoPct / 100,
+			Rollouts:   pl.Iters,
 		}
 	}
 	return &SimPlayResult{
@@ -1040,6 +1060,9 @@ func simPlayToResult(p *siuengine.SimPlay, m *move.Move, isPlayed bool) *SimPlay
 		Equity:          p.Equity,
 		EquityStdErr:    p.EquitySE,
 		Iterations:      p.Iters,
+		EndgameRollouts: p.EndgameRollouts,
+		EndgameWinProb:  p.EndgameWinPct / 100,
+		RolloutMs:       p.RolloutMs,
 		PlyStats:        plyResults,
 		IsPlayedMove:    isPlayed,
 		IsIgnored:       p.Pruned,

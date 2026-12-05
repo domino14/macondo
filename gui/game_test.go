@@ -793,12 +793,13 @@ func TestSimReportCounts(t *testing.T) {
 	is.Equal(p.RolloutMs, 5120.0)
 	is.Equal(p.Plies[0].Iters, 2990)
 
-	// An engine that doesn't say.
+	// An engine that doesn't say: none.
 	sm = &sim{moves: map[string]GenMove{"8D.WINDY": {Siu: "8D.WINDY"}}, plies: map[string][]siuengine.SimPly{}, matched: map[string]bool{}}
 	sm.read("info sim status threshold iters 3000")
 	u, ok = sm.read("info sim move 8D.WINDY score 32 leave NV wp 61.25 wpse 0.40 eq 31.5 eqse 0.2 iters 3000 ply1score 30.1 ply1sd 12.3 ply1bingo 8.5")
 	is.True(ok)
 	is.Equal(u.Rollouts, 0)
-	is.Equal(u.Plays[0].Endgames, -1)
-	is.Equal(u.Plays[0].Plies[0].Iters, -1)
+	is.Equal(u.Plays[0].Endgames, 0)
+	is.Equal(u.Plays[0].RolloutMs, 0.0)
+	is.Equal(u.Plays[0].Plies[0].Iters, 0)
 }

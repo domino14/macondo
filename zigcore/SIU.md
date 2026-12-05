@@ -266,6 +266,17 @@ sends their numbers.
   in it) is scored by a 2-ply result-only search, as Macondo's sims do;
   only endgames within 60 points, each once a sim, giving up after a
   million positions (Macondo: 100 ms).
+- **What the result lines add** to the spec's:
+  - `info sim move ... iters <n> [endgames <n> endgamewp <pct>]
+    [rollouttime <ms>] ... ply<k>iters <n>`: how many of the play's
+    rollouts an endgame search scored (endgame leaves) and their win %;
+    the time its rollouts took, added up over the threads; and the
+    rollouts that reached ply k (fewer each ply once rollouts stop at
+    endgame searches).
+  - `info sim status <reason> iters <n> rollouts <n> time <ms> threads
+    <n>`: `iters` is a best-arm run's samples (a bag cycle's rollouts are
+    one sample), `rollouts` every rollout, `time` the milliseconds since `go`
+    (a read first included).
 - **Status reasons**: `threshold`, `cutoff` (decided), `sample-limit`,
   `best-arm-limit`, `iterations`, `movetime`, `stop`, `decided` (the game
   was over).
