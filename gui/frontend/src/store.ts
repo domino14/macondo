@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { AnalysisSettings, EndgameSettings, ExplainSettings, InferSettings, NewGameOptions, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { AnalysisUpdate, EndgameUpdate, ExplainUpdate, GameView, GenMove, InferUpdate, PegExplanation, PegOutcome, PegPlay, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
+import { AnalysisSettings, BatchSettings, EndgameSettings, ExplainSettings, InferSettings, NewGameOptions, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, GenMove, InferUpdate, PegExplanation, PegOutcome, PegPlay, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
 import { endgameDefaults, withEndgameDefaults } from "./panels/endgameSettings";
 import { explainDefaults, withExplainDefaults } from "./panels/explainSettings";
 import { inferDefaults, withInferDefaults } from "./panels/inferSettings";
@@ -92,6 +92,11 @@ type State = {
   volunteerGame: GameView | null;
   volunteerSettings: VolunteerSettings;
   volunteerOpen: boolean;
+  // The library: whether it's open, the last batch (null before one ran)
+  // and how batches are analyzed.
+  libraryOpen: boolean;
+  batch: BatchUpdate | null;
+  batchSettings: BatchSettings;
   view: View;
   look: Look;
   busy: string | null;
@@ -162,6 +167,15 @@ type State = {
   stopVolunteer: (now: boolean) => Promise<void>;
   keepVolunteering: () => Promise<void>;
   onVolunteer: (u: VolunteerUpdate) => void;
+  openLibrary: (open: boolean) => void;
+  // openLibraryGame loads a game of the library and shows its analysis.
+  openLibraryGame: (name: string) => Promise<void>;
+  setBatchSettings: (b: BatchSettings) => void;
+  // startBatch analyzes a batch of games; it returns why it couldn't, or
+  // null.
+  startBatch: (name: string, sources: string[]) => Promise<string | null>;
+  stopBatch: () => Promise<void>;
+  onBatch: (u: BatchUpdate) => void;
   // applySettings takes the settings read from the settings file.
   applySettings: (s: Settings) => void;
   toggleView: () => void;
@@ -232,6 +246,9 @@ export const useApp = create<State>((set, get) => ({
   volunteerGame: null,
   volunteerSettings: new VolunteerSettings({ threads: 0 }),
   volunteerOpen: false,
+  libraryOpen: false,
+  batch: null,
+  batchSettings: new BatchSettings({ player: "", threads: 0, again: false }),
   infer: null,
   inferSettings: inferDefaults,
   inferOpen: false,
@@ -625,6 +642,41 @@ export const useApp = create<State>((set, get) => ({
     if (!u.running) set({ volunteerOpen: true });
   },
 
+  openLibrary: (open) => set({ libraryOpen: open }),
+  openLibraryGame: async (name) => {
+    set({ libraryOpen: false });
+    await get().load(name);
+    if (get().error || !get().game) return;
+    try {
+      const a = await GameService.SavedAnalysis();
+      if (a) set({ analysis: a });
+    } catch {
+      // The analysis drawer offers to analyze it.
+    }
+    get().openAnalysis(true);
+  },
+  setBatchSettings: (b) => {
+    set({ batchSettings: b });
+    persist(set, get);
+  },
+  startBatch: async (name, sources) => {
+    try {
+      const u = await GameService.StartBatch(new BatchSettings({ ...get().batchSettings, name, sources }));
+      if (u) set({ batch: u });
+      return null;
+    } catch (e) {
+      return message(e);
+    }
+  },
+  stopBatch: async () => {
+    await GameService.StopBatch();
+  },
+  onBatch: (u) => {
+    const b = get().batch;
+    if (b && b.id > u.id) return;
+    set({ batch: u });
+  },
+
   applySettings: (s) => {
     set({
       look: { ...lookDefaults, ...(s.look ?? {}) } as Look,
@@ -635,6 +687,7 @@ export const useApp = create<State>((set, get) => ({
       explainSettings: withExplainDefaults(s.explain),
       volunteerSettings: new VolunteerSettings({ threads: 0, ...(s.volunteer ?? {}) }),
       analysisSettings: new AnalysisSettings({ player: "", threads: 0, ...(s.analysis ?? {}) }),
+      batchSettings: new BatchSettings({ player: "", threads: 0, again: false, ...(s.batch ?? {}), name: "", sources: [] }),
       newGameOptions: new NewGameOptions({ ...newGameDefaults, ...(s.newGame ?? {}) }),
     });
   },
@@ -736,7 +789,7 @@ export const useApp = create<State>((set, get) => ({
 
 // persist writes the settings to the settings file.
 function persist(set: (s: Partial<State>) => void, get: () => State) {
-  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings, analysisSettings } = get();
+  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings, analysisSettings, batchSettings } = get();
   saveSettings(
     new Settings({
       look,
@@ -748,6 +801,7 @@ function persist(set: (s: Partial<State>) => void, get: () => State) {
       explain: explainSettings,
       volunteer: volunteerSettings,
       analysis: analysisSettings,
+      batch: new BatchSettings({ player: batchSettings.player, threads: batchSettings.threads, again: batchSettings.again }),
     }),
   ).catch((e) =>
     set({ error: "The settings weren't saved: " + message(e) }),

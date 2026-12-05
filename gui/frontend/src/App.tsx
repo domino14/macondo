@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { Analysis, Endgame, Explain, Infer, Peg, Sim, Volunteer } from "../bindings/events";
+import { Analysis, Batch, Endgame, Explain, Infer, Peg, Sim, Volunteer } from "../bindings/events";
 import { Events } from "@wailsio/runtime";
 import {
   ActionIcon,
@@ -43,6 +43,7 @@ import { Eventuality } from "./panels/Peg";
 import { Explanation } from "./panels/Explain";
 import { VolunteerModal, VolunteerScreen } from "./panels/Volunteer";
 import { AnalysisButton, GameAnalysis } from "./panels/Analysis";
+import { LibraryButton, LibraryModal } from "./panels/Library";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
 import { Unseen } from "./panels/Unseen";
@@ -75,6 +76,10 @@ export default function App() {
   useEffect(() => Events.On(Explain, (e) => useApp.getState().onExplain(e.data)), []);
   useEffect(() => Events.On(Volunteer, (e) => useApp.getState().onVolunteer(e.data)), []);
   useEffect(() => Events.On(Analysis, (e) => useApp.getState().onAnalysis(e.data)), []);
+  useEffect(() => Events.On(Batch, (e) => useApp.getState().onBatch(e.data)), []);
+  useEffect(() => {
+    GameService.BatchState().then((u) => u && useApp.getState().onBatch(u));
+  }, []);
 
   // While volunteering, the app is the volunteer's: the rest (and its
   // keys) comes back when it stops.
@@ -178,6 +183,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 Volunteer
               </Button>
             </Tooltip>
+            <LibraryButton />
           </Group>
           <Group gap="xs" wrap="nowrap">
             {game && (
@@ -304,6 +310,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <Explanation />
       <GameAnalysis />
       <VolunteerModal />
+      <LibraryModal />
     </AppShell>
   );
 }

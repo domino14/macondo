@@ -14,6 +14,11 @@ import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 export const Analysis = "analysis";
 
 /**
+ * Name of the custom event "batch".
+ */
+export const Batch = "batch";
+
+/**
  * Name of the custom event "endgame".
  */
 export const Endgame = "endgame";

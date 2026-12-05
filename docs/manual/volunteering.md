@@ -43,7 +43,8 @@ game under way, which is finished and sent first, or at once, which hands
 the game back to Woogles for another volunteer. If nothing is being
 analyzed, it stops at once.
 
-The page's **History** lists the games you've analyzed, the latest first:
+The analyses are kept on Woogles, not on your computer: the page's
+**History** notes only which games you analyzed. It lists them the latest first:
 when, the players, the lexicon, the turns and the time each took, with the
 total of games and time. A game's ID opens its analysis on Woogles. A game
 that couldn't be analyzed (a corrupt record, or a turn that failed twice)

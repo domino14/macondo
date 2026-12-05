@@ -275,7 +275,7 @@ Checked off in the commit that finishes each item.
       again when its game is loaded
 - [x] Volunteer mode: the API key, a speed test, the game shown as it is
       analyzed, stop after the game or at once, a history
-- [ ] The library: the analyses kept, browsed; batches; a player's mistake
+- [x] The library: the analyses kept, browsed; batches; a player's mistake
       index over time
 - [ ] Imports: a Woogles username, cross-tables, a folder of GCGs
 

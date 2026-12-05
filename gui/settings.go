@@ -32,7 +32,9 @@ type Settings struct {
 	Analysis *AnalysisSettings `yaml:"analysis,omitempty" json:"analysis"`
 	// Volunteer is how the app analyzes games for Woogles.
 	Volunteer *VolunteerSettings `yaml:"volunteer,omitempty" json:"volunteer"`
-	Saved     bool               `yaml:"-" json:"saved"`
+	// Batch is how the library's batches are analyzed (their games aside).
+	Batch *BatchSettings `yaml:"batch,omitempty" json:"batch"`
+	Saved bool           `yaml:"-" json:"saved"`
 }
 
 // Look is the board's look: its style (classic or minimal), and the

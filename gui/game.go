@@ -191,6 +191,11 @@ type GameService struct {
 	storeDir   string
 	// tuneAnalysis, in tests, changes how games are analyzed.
 	tuneAnalysis func(*gameanalysis.AnalysisConfig)
+	// batch is the batch of games under way or the last (library.go),
+	// batchID the last one's; onBatch, in tests, takes its updates.
+	batch   *batchRun
+	batchID int
+	onBatch func(BatchUpdate)
 }
 
 // Load loads a game: a GCG file's path, a Woogles game's URL or woog:<id>,

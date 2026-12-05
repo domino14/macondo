@@ -364,7 +364,7 @@ func (s *GameService) SavedAnalysis() (*AnalysisUpdate, error) {
 		return nil, err
 	}
 	p := &pb.GameAnalysisResult{}
-	if err := protojson.Unmarshal(sa.ResultJSON, p); err != nil {
+	if err := gameanalysis.ReadJSON.Unmarshal(sa.ResultJSON, p); err != nil {
 		return nil, fmt.Errorf("the saved analysis of %s: %w", name, err)
 	}
 	shown, err := session.FromHistory(s.cfg, proto.Clone(sess.History()).(*pb.GameHistory))

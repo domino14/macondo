@@ -142,6 +142,10 @@ export function VolunteerModal() {
               back to Woogles, where the players see it. While it volunteers the app shows the game being analyzed, and
               nothing else can be done in it until you stop.
             </Text>
+            <Text size="sm" c="dimmed">
+              The analyses are kept on Woogles, not on this computer: the history here notes only which games you analyzed
+              and how long each took.
+            </Text>
             {last && !last.running && last.last && (
               <Text size="sm" c="dimmed">
                 You stopped volunteering. {last.analyzed > 0 ? `Thank you: you analyzed ${count(last.analyzed)} game${last.analyzed === 1 ? "" : "s"} for Woogles that time.` : ""}
@@ -296,7 +300,7 @@ function History({ h, page, setPage }: { h: HistoryPage | null; page: number; se
   if (h.total === 0) {
     return (
       <Text size="sm" c="dimmed">
-        No games analyzed yet. Each game you analyze for Woogles is noted here.
+        No games analyzed yet. Each game you analyze for Woogles is noted here; its analysis is kept on Woogles.
       </Text>
     );
   }
