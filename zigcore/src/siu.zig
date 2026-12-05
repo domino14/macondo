@@ -22,6 +22,7 @@ const equity = @import("equity/equity.zig");
 const game_mod = @import("game/game.zig");
 const filter_mod = @import("game/filter.zig");
 const autoplay_mod = @import("game/autoplay.zig");
+const pegfit_mod = @import("game/pegfit.zig");
 const ranked_mod = @import("game/ranked.zig");
 const elite = @import("game/elite.zig");
 const sim_mod = @import("montecarlo/sim.zig");
@@ -692,6 +693,7 @@ pub const Engine = struct {
         var threads: u32 = self.options.threads;
         var game_hash_mb: u64 = default_game_hash_mb;
         var openings: ?autoplay_mod.Openings = null;
+        var pegfit: ?pegfit_mod.Settings = null;
         var tokens = std.mem.tokenizeAny(u8, args, " \t\r");
         while (tokens.next()) |key| {
             if (std.mem.eql(u8, key, "openings")) {
@@ -703,6 +705,13 @@ pub const Engine = struct {
                 }
                 if (v[2] != @trunc(v[2]) or v[2] > 100_000 or v[3] > 1) return fail(out, "bad-autoplay", key);
                 openings = .{ .mean = v[0], .temperature = v[1], .top_n = @intFromFloat(v[2]), .uniform = v[3] };
+            } else if (std.mem.eql(u8, key, "pegfit")) {
+                const rollouts = tokens.next() orelse return fail(out, "bad-autoplay", key);
+                const values = tokens.next() orelse return fail(out, "bad-autoplay", key);
+                const ro = std.fmt.parseInt(u32, rollouts, 10) catch return fail(out, "bad-autoplay", key);
+                const va = std.fmt.parseInt(usize, values, 10) catch return fail(out, "bad-autoplay", key);
+                if (ro == 0 or ro > 100_000 or va <= movegen.rack_tile_limit or va > pegfit_mod.max_values) return fail(out, "bad-autoplay", key);
+                pegfit = .{ .rollouts = ro, .values = va };
             } else if (std.mem.eql(u8, key, "pairs")) {
                 pairs = true;
             } else if (std.mem.eql(u8, key, "moves")) {
@@ -725,9 +734,11 @@ pub const Engine = struct {
         }
         if (log) {
             if (pairs and games % 2 != 0) return fail(out, "bad-autoplay", "odd-pairs");
-            return self.startAutoplay(p, games, master, pairs, threads, game_hash_mb, openings, out);
+            if (pegfit != null and (pairs or openings != null)) return fail(out, "bad-autoplay", "pegfit");
+            return self.startAutoplay(p, games, master, pairs, threads, game_hash_mb, openings, pegfit, out);
         }
         if (openings != null) return fail(out, "bad-autoplay", "openings");
+        if (pegfit != null) return fail(out, "bad-autoplay", "pegfit");
 
         const gen = try self.gpa.create(movegen.Generator);
         defer self.gpa.destroy(gen);
@@ -913,7 +924,7 @@ pub const Engine = struct {
         return if (filt.active()) .{ .filter = filt } else .static;
     }
 
-    fn startAutoplay(self: *Engine, p: *const Position, games: u64, master: u64, pairs: bool, threads: u32, game_hash_mb: u64, openings: ?autoplay_mod.Openings, out: *Writer) Error!void {
+    fn startAutoplay(self: *Engine, p: *const Position, games: u64, master: u64, pairs: bool, threads: u32, game_hash_mb: u64, openings: ?autoplay_mod.Openings, pegfit: ?pegfit_mod.Settings, out: *Writer) Error!void {
         const run = try self.gpa.create(AutoplayRun);
         run.* = .{
             .engine = self,
@@ -925,6 +936,7 @@ pub const Engine = struct {
             .pairs = pairs,
             .threads = threads,
             .openings = openings,
+            .pegfit = pegfit,
         };
         var searching = false;
         for (0..2) |i| {
@@ -2689,6 +2701,9 @@ const AutoplayRun = struct {
     quick: [2]?elite.QuickEndgame = .{ null, null },
     values: [2]?autoplay_mod.Values = .{ null, null },
     openings: ?autoplay_mod.Openings = null,
+    /// Fits a pre-endgame table (game/pegfit.zig): each game's positions'
+    /// `pegfit` lines in place of its turns' rows.
+    pegfit: ?pegfit_mod.Settings = null,
     /// A bot reads: each row has Macondo's read columns.
     log_reads: bool = false,
     /// A bot carries its reads: each row also has `carryBits`.
@@ -2741,6 +2756,17 @@ const AutoplayRun = struct {
         runner.quick = r.quick;
         runner.values = r.values;
         runner.openings = r.openings;
+        // A fit's rollouts: bots of their own, set up as the games' are.
+        var fit_runner: ?autoplay_mod.Runner = null;
+        defer if (fit_runner) |*fr| fr.deinit();
+        var fitter: ?pegfit_mod.Fitter = null;
+        if (r.pegfit) |settings| {
+            fit_runner = try .init(gpa, &r.base, r.players);
+            if (r.search) |sh| fit_runner.?.setSearch(sh, r.tt_bytes);
+            fit_runner.?.quick = r.quick;
+            fit_runner.?.values = r.values;
+            fitter = .init(gpa, &fit_runner.?, settings, r.master);
+        }
         var buf: std.Io.Writer.Allocating = .init(gpa);
         defer buf.deinit();
         var moves: [2]std.ArrayList(Move) = .{ .empty, .empty };
@@ -2764,6 +2790,11 @@ const AutoplayRun = struct {
                     try r.writeGame(&buf.writer, &seed, end);
                     try buf.writer.print(",{d},{}\n", .{ u, divergent });
                 }
+            } else if (fitter) |*f| {
+                var fit_log: FitLog = .{ .fitter = f, .out = &buf.writer };
+                const end = try runner.play(u, seed, false, &fit_log, null);
+                try r.writeGame(&buf.writer, &seed, end);
+                try buf.writer.writeAll("\n");
             } else {
                 const end = try runner.play(u, seed, false, &log, null);
                 if (log.err) |err| return err;
@@ -2788,6 +2819,19 @@ const AutoplayRun = struct {
             end.scores[0], end.scores[1], end.bingos[0], end.bingos[1], end.turns[0], end.turns[1], r.names[end.first],
         });
     }
+
+    /// A fit's game: each position's `pegfit` line (Fitter.position), no
+    /// turn rows.
+    const FitLog = struct {
+        fitter: *pegfit_mod.Fitter,
+        out: *Writer,
+
+        pub fn before(self: *FitLog, g: *const game_mod.Game, gidx: u64) !void {
+            try self.fitter.position(g, gidx, self.out);
+        }
+
+        pub fn turn(_: *FitLog, _: autoplay_mod.Turn) void {}
+    };
 
     /// Writes each turn's `logturn` row: Macondo's
     /// `playerID,gameID,turn,rack,play,score,totalscore,tilesplayed,leave,equity,tilesremaining,oppscore`.
@@ -4603,6 +4647,86 @@ test "autoplay log: quick endgames, the same on any number of workers" {
     try testing.expectEqualStrings("info string error bad-autoplayer quickprune", TestEngine.nextLine(&lines));
 }
 
+/// The `pegfit` lines of an `autoplay ... pegfit` run, sorted.
+fn pegfitRows(games: u32, threads: u32, rows: *std.ArrayList([]const u8)) !void {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex NWL23;");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    try t.send("autoplayer 1 A gen quick 2 quickmargin 60 pegfile quackle_preendgame.json");
+    try t.send("autoplayer 2 B gen quick 2 quickmargin 60 pegfile quackle_preendgame.json");
+    var buf: [96]u8 = undefined;
+    try t.send(try std.fmt.bufPrint(&buf, "autoplay games {d} seed 5 log threads {d} pegfit 3 13", .{ games, threads }));
+    t.engine.waitSearch();
+    var lines = t.lines();
+    while (lines.next()) |l| {
+        if (std.mem.startsWith(u8, l, "info string error")) return error.TestUnexpectedResult;
+        if (std.mem.startsWith(u8, l, "pegfit ")) try rows.append(testing.allocator, try testing.allocator.dupe(u8, l));
+    }
+    std.mem.sort([]const u8, rows.items, {}, struct {
+        fn lt(_: void, a: []const u8, b: []const u8) bool {
+            return std.mem.order(u8, a, b) == .lt;
+        }
+    }.lt);
+}
+
+test "autoplay pegfit: each position's classes rolled out, the same on any number of workers" {
+    var rows: [2]std.ArrayList([]const u8) = .{ .empty, .empty };
+    defer for (&rows) |*r| {
+        for (r.items) |l| testing.allocator.free(l);
+        r.deinit(testing.allocator);
+    };
+    try pegfitRows(6, 1, &rows[0]);
+    try pegfitRows(6, 3, &rows[1]);
+    try testing.expect(rows[0].items.len > 0);
+    try testing.expectEqual(rows[0].items.len, rows[1].items.len);
+    for (rows[0].items, rows[1].items) |a, b| try testing.expectEqualStrings(a, b);
+    // `pegfit <game> <turn> <bag> <spread> <rollouts>`, then two classes or
+    // more, in order, each one a placement's index from the bag (the bag
+    // less 7 to 1 tiles, plus 7) or the base class, 13.
+    for (rows[0].items) |l| {
+        var f = std.mem.tokenizeScalar(u8, l, ' ');
+        _ = f.next();
+        _ = f.next();
+        _ = f.next();
+        const bag = try std.fmt.parseInt(i32, f.next().?, 10);
+        _ = f.next();
+        try testing.expectEqualStrings("3", f.next().?);
+        try testing.expect(bag >= 1 and bag <= 12);
+        var classes: usize = 0;
+        var last: i32 = -1;
+        while (f.next()) |c| {
+            var parts = std.mem.splitScalar(u8, c, ':');
+            const k = try std.fmt.parseInt(i32, parts.next().?, 10);
+            try testing.expect(k > last);
+            try testing.expect(k == 13 or (k >= bag and k <= bag + 6));
+            _ = try std.fmt.parseFloat(f64, parts.next().?);
+            _ = try std.fmt.parseInt(i32, parts.next().?, 10);
+            const wins = try std.fmt.parseFloat(f64, parts.next().?);
+            try testing.expect(wins >= 0 and wins <= 3);
+            last = k;
+            classes += 1;
+        }
+        try testing.expect(classes >= 2);
+    }
+    // Not for pairs, nor sampled openings, nor without a log.
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex NWL23;");
+    for ([_][]const u8{
+        "autoplay games 2 seed 1 log pairs pegfit 3 13",
+        "autoplay games 2 seed 1 pegfit 3 13",
+        "autoplay games 2 seed 1 log pegfit 0 13",
+        "autoplay games 2 seed 1 log pegfit 3 7",
+    }) |cmd| {
+        try t.clear();
+        try t.send(cmd);
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error bad-autoplay") != null);
+    }
+}
+
 test "autoplay log: a player's own leave values and pre-endgame table" {
     var rows: [4]std.ArrayList([]const u8) = .{ .empty, .empty, .empty, .empty };
     defer for (&rows) |*r| {
@@ -5074,8 +5198,10 @@ test "go turn: the opponent's hidden tiles are on their rack, not in the bag" {
     try t.send("autoplayer 1 H gen");
     try t.send("go turn 1");
     // Without full racks the hidden tiles count as the bag's (as Macondo
-    // reads a CGP), and the leaves count.
+    // reads a CGP), and the leaves count (and a pre-endgame table would:
+    // none here, whatever the default's values).
     try t.send("setoption name FullRacks value false");
+    try t.send("setoption name PreEndgameTable value none");
     try t.send(pos);
     try t.send("go turn 1");
     var lines = t.lines();

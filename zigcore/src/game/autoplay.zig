@@ -236,6 +236,9 @@ pub const Runner = struct {
                 chosen = r.m;
                 eq = r.eq;
             } else {
+                // An observer that looks at each position before its move
+                // (game/pegfit.zig's) gets it here.
+                if (@TypeOf(observer) != @TypeOf(null) and @hasDecl(@TypeOf(observer.*), "before")) try observer.before(&g, gidx);
                 const truth: ?[]const tiles.MachineLetter = if (kept[1 - seat]) |*k| k.slice() else null;
                 const c = try self.chooseMove(&g, bot, last, truth, prngs[seat].random(), turnSeed(seed, g.turn), since_bingo[1 - seat]);
                 chosen = c.move;
@@ -527,7 +530,7 @@ test "two-turn reads: a carried read and the leave the opponent really kept" {
         .read = .{ .sim_iters = 20 },
         .carry_power = 1,
     };
-    const games: u64 = 4;
+    const games: u64 = 6;
     const Stats = struct {
         reads: usize = 0,
         carried: usize = 0,
