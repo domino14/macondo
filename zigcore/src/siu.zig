@@ -1617,7 +1617,6 @@ pub const Engine = struct {
             .plies = plies,
             .time_ms = time_ms,
             .started = undefined,
-            .deadline_ms = .init(if (time_ms > 0) @intCast(time_ms) else -1),
             .top = top,
             .given = given,
             .num_only = only.items.len,
@@ -3501,11 +3500,8 @@ const EndgameSearch = struct {
     plies: u32,
     time_ms: u64,
     started: std.Io.Clock.Timestamp,
-    /// When the solve running now has to stop, in ms from `started` (-1:
-    /// never): `time_ms` for the best lines, and as much again for each
-    /// move of `also`, from when its solve starts.
-    deadline_ms: std.atomic.Value(i64) = .init(-1),
-    computed: std.Io.Event = .unset,
+    /// When the next progress line is due, in ms from `started`.
+    next_progress_ms: i64 = progress_ms,
     /// The first move of the last depth reported (null before the first),
     /// that depth and its value (under the output lock).
     best: ?Move = null,
@@ -3555,34 +3551,10 @@ const EndgameSearch = struct {
 
     fn runBg(bg: *Background) void {
         const s: *EndgameSearch = @alignCast(@fieldParentPtr("bg", bg));
-        const io = s.engine.io;
         s.solver.progress = &s.progress;
-        var computing = io.concurrent(compute, .{s}) catch null;
-        if (computing == null) compute(s);
-        var next_progress: i64 = progress_ms;
-        // Not over at a stop: the moves of `also` are solved after the
-        // best lines, each with a time of its own (see solveAlso).
-        while (!s.computed.isSet()) {
-            const now = s.elapsedMs();
-            var wait_ms: i64 = @max(next_progress - now, 1);
-            const deadline = s.deadline_ms.load(.seq_cst);
-            if (deadline >= 0) {
-                if (now >= deadline) {
-                    s.bg.stop.store(true, .seq_cst);
-                    // A deadline moved meanwhile is the next solve's.
-                    if (s.deadline_ms.load(.seq_cst) != deadline and !s.bg.requested.load(.seq_cst)) s.bg.stop.store(false, .seq_cst);
-                    // Soon back for the next solve's deadline, if any.
-                    wait_ms = @min(wait_ms, rearm_poll_ms);
-                } else wait_ms = @min(wait_ms, deadline - now);
-            }
-            s.computed.waitTimeout(io, .{ .duration = .{ .raw = .fromMilliseconds(wait_ms), .clock = .awake } }) catch {};
-            if (s.computed.isSet()) break;
-            if (s.elapsedMs() >= next_progress) {
-                next_progress += progress_ms;
-                s.writeProgress();
-            }
-        }
-        if (computing) |*f| f.await(io);
+        s.solveAll() catch |err| {
+            if (err != error.Stopped) s.err = err;
+        };
         s.writeResult();
     }
 
@@ -3609,36 +3581,29 @@ const EndgameSearch = struct {
     /// How often progress lines are written.
     const progress_ms = 1000;
 
-    /// How often the timer looks for a new deadline once one has passed.
-    const rearm_poll_ms = 5;
-
     fn elapsedMs(s: *const EndgameSearch) i64 {
         return s.started.durationTo(std.Io.Clock.Timestamp.now(s.engine.io, .awake)).raw.toMilliseconds();
     }
 
-    fn compute(s: *EndgameSearch) void {
-        defer s.computed.set(s.engine.io);
-        s.solveAll() catch |err| {
-            if (err != error.Stopped) s.err = err;
-        };
-    }
-
     /// The best line, the next best leaving it out, and so on (each line
-    /// reported as it deepens only for the best); then the moves given.
+    /// reported as it deepens only for the best), within `time_ms` in all;
+    /// then each move of `also` not found, alone, as deep as the best line
+    /// was, with `time_ms` of its own (Go's -also-solve-var), whatever
+    /// stopped the solves before it but `stop`. A solve stopped before its
+    /// first depth gives no line.
     fn solveAll(s: *EndgameSearch) !void {
         const gpa = s.engine.gpa;
         var found: std.ArrayList(Move) = .empty;
         defer found.deinit(gpa);
         s.solver.root_only = s.given[0..s.num_only];
-        // The moves of `also` are solved as deep as the best line was.
+        const deadline = s.deadlineFromNow();
         var also_plies = s.plies;
         for (0..s.top) |k| {
             s.solver.root_skip = found.items;
-            const res = s.solver.solve(s.plies, if (k == 0) report else null, s) catch |err| switch (err) {
+            const res = s.timedSolve(s.plies, k == 0, deadline) catch |err| switch (err) {
                 error.NoRootMoves => if (k == 0) return err else break,
                 else => return err,
             };
-            // Stopped before a depth was done: no line.
             if (res.depth == 0) break;
             if (k == 0) also_plies = @min(res.depth, s.plies);
             const v = try s.keep(&res);
@@ -3649,30 +3614,70 @@ const EndgameSearch = struct {
         s.solver.root_skip = &.{};
         for (s.given[s.num_only..]) |*m| {
             if (inList(found.items, m)) continue;
-            try s.solveAlso(m, also_plies);
+            // The time, or `stable`, stopped the solves before; a `stop`
+            // (now or while the flag is let down) stops the search.
+            if (s.bg.requested.load(.seq_cst)) return error.Stopped;
+            s.bg.stop.store(false, .seq_cst);
+            if (s.bg.requested.load(.seq_cst)) return error.Stopped;
+            s.solver.root_only = m[0..1];
+            const res = s.timedSolve(also_plies, false, s.deadlineFromNow()) catch |err| switch (err) {
+                // Not a move the player can make.
+                error.NoRootMoves => continue,
+                else => return err,
+            };
+            if (res.depth == 0) continue;
+            _ = try s.keep(&res);
+            s.solver.opts.clear_tt = false;
         }
     }
 
-    /// The value of a move given with `also`, from a solve of it alone to
-    /// `plies` with `time_ms` of its own (Go's -also-solve-var), whatever
-    /// stopped the solves before it but `stop`. A solve stopped before its
-    /// first depth gives no line.
-    fn solveAlso(s: *EndgameSearch, m: *const Move, plies: u32) !void {
-        if (s.bg.requested.load(.seq_cst)) return error.Stopped;
-        s.deadline_ms.store(if (s.time_ms > 0) s.elapsedMs() + @as(i64, @intCast(s.time_ms)) else -1, .seq_cst);
-        s.bg.stop.store(false, .seq_cst);
-        // A `stop` meanwhile holds.
-        if (s.bg.requested.load(.seq_cst)) return error.Stopped;
-        s.solver.root_only = m[0..1];
-        const res = s.solver.solve(plies, null, s) catch |err| switch (err) {
-            // Not a move the player can make.
-            error.NoRootMoves => return,
-            else => return err,
-        };
-        if (res.depth == 0) return;
-        _ = try s.keep(&res);
-        s.solver.opts.clear_tt = false;
+    /// `time_ms` from now, in ms from `started` (null: no limit).
+    fn deadlineFromNow(s: *const EndgameSearch) ?i64 {
+        return if (s.time_ms > 0) s.elapsedMs() + @as(i64, @intCast(s.time_ms)) else null;
     }
+
+    /// A solve to `plies` (reported as it deepens if `reporting`) on a task
+    /// of its own, while this one writes a progress line each second and,
+    /// at `deadline` (ms from `started`), stops it: the deepest depth it
+    /// finished is its result. Without concurrency the solve runs here,
+    /// with no time limit.
+    fn timedSolve(s: *EndgameSearch, plies: u32, reporting: bool, deadline: ?i64) endgame.Error!endgame.Result {
+        const io = s.engine.io;
+        var job: Job = .{ .s = s, .plies = plies, .reporting = reporting };
+        var future = io.concurrent(Job.run, .{&job}) catch {
+            Job.run(&job);
+            return job.result;
+        };
+        while (!job.done.isSet()) {
+            const now = s.elapsedMs();
+            var wait_ms: i64 = @max(s.next_progress_ms - now, 1);
+            if (deadline) |d| {
+                if (now >= d) s.bg.stop.store(true, .seq_cst) else wait_ms = @min(wait_ms, d - now);
+            }
+            job.done.waitTimeout(io, .{ .duration = .{ .raw = .fromMilliseconds(wait_ms), .clock = .awake } }) catch {};
+            if (job.done.isSet()) break;
+            if (s.elapsedMs() >= s.next_progress_ms) {
+                s.next_progress_ms += progress_ms;
+                s.writeProgress();
+            }
+        }
+        future.await(io);
+        return job.result;
+    }
+
+    /// One solve, run by timedSolve.
+    const Job = struct {
+        s: *EndgameSearch,
+        plies: u32,
+        reporting: bool,
+        result: endgame.Error!endgame.Result = error.Stopped,
+        done: std.Io.Event = .unset,
+
+        fn run(j: *Job) void {
+            defer j.done.set(j.s.engine.io);
+            j.result = j.s.solver.solve(j.plies, if (j.reporting) report else null, j.s);
+        }
+    };
 
     fn inList(list: []const Move, m: *const Move) bool {
         for (list) |*x| {
