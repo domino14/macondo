@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
-import { ActionIcon, Badge, Button, Drawer, Group, ScrollArea, SegmentedControl, Stack, Switch, Table, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Badge, Button, Divider, Drawer, Group, ScrollArea, SegmentedControl, Stack, Switch, Table, Text, Tooltip } from "@mantine/core";
 import { IconArrowLeft, IconChevronLeft, IconChevronRight, IconPinFilled, IconScissors } from "@tabler/icons-react";
 import type { PegOutcome, PegPlay, PegUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { ByTile, Explanation, Order, PegStatus, pct, results, usePegShown } from "./Peg";
 
 // The pre-endgame's panel beside the board, opened with Explore: the plays
-// down the left, the play picked on the right with the orders of the bag
-// it wins, draws and loses, and, for an order clicked, how it plays out
-// (the panel then narrows to show the board).
+// on top, the play picked below with the orders of the bag it wins, draws
+// and loses, and, for an order clicked, how it plays out.
 
 // orderKey is an order as the panel names it: the tiles the play draws in
 // brackets, then those it leaves in the bag.
@@ -51,7 +50,7 @@ export function PegExplorer() {
       opened={shown}
       onClose={closeExplore}
       position="right"
-      size={ev ? 520 : "min(940px, 64vw)"}
+      size={520}
       withOverlay={false}
       lockScroll={false}
       title={
@@ -91,7 +90,7 @@ export function PegExplorer() {
   );
 }
 
-// The plays and the one picked, side by side.
+// The plays, and below them the one picked.
 function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
   const { openExplore, select } = useApp.getState();
   const [cut, setCut] = useState(false);
@@ -101,78 +100,84 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
   return (
     <>
       <PegStatus peg={peg} />
-      <Group align="stretch" wrap="nowrap" gap="md" style={{ flex: 1, minHeight: 0 }}>
-        <Stack gap={4} w={330} style={{ flexShrink: 0, minHeight: 0 }}>
-          {nCut > 0 && (
-            <Switch
-              size="xs"
-              checked={cut}
-              onChange={(e) => setCut(e.currentTarget.checked)}
-              label={`Show the ${nCut} play${nCut === 1 ? "" : "s"} cut off (stopped once they couldn't be best)`}
-            />
-          )}
-          <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-            <Table highlightOnHover verticalSpacing={3} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
-              <Table.Tbody>
-                {listed.map((p) => {
-                  const n = p.wins + p.draws + p.losses;
-                  const on = p.move.siu === play?.move.siu;
-                  return (
-                    <Table.Tr
-                      key={p.move.siu}
-                      onClick={() => {
-                        openExplore(p.move.siu);
-                        select(p.move);
-                      }}
-                      bg={on ? "var(--mantine-color-teal-light)" : undefined}
-                      style={{ cursor: "pointer", opacity: p.cut ? 0.55 : 1 }}
-                    >
-                      <Table.Td ff="monospace" fw={p.move.bingo ? 700 : undefined}>
-                        <Group gap={4} wrap="nowrap">
-                          {p.pinned && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
-                          {p.move.move.trim()}
-                          <Text span size="xs" c="dimmed">
-                            {p.move.score}
-                          </Text>
+      <Stack gap={4} style={{ flex: "0 0 36%", minHeight: 120 }}>
+        {nCut > 0 && (
+          <Switch
+            size="xs"
+            checked={cut}
+            onChange={(e) => setCut(e.currentTarget.checked)}
+            label={`Show the ${nCut} play${nCut === 1 ? "" : "s"} cut off (stopped once they couldn't be best)`}
+          />
+        )}
+        <ScrollArea style={{ flex: 1, minHeight: 0 }}>
+          <Table highlightOnHover verticalSpacing={3} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Play</Table.Th>
+                <Table.Th ta="right">Wins</Table.Th>
+                <Table.Th>Won · drawn · lost</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {listed.map((p) => {
+                const n = p.wins + p.draws + p.losses;
+                const on = p.move.siu === play?.move.siu;
+                return (
+                  <Table.Tr
+                    key={p.move.siu}
+                    onClick={() => {
+                      openExplore(p.move.siu);
+                      select(p.move);
+                    }}
+                    bg={on ? "var(--mantine-color-teal-light)" : undefined}
+                    style={{ cursor: "pointer", opacity: p.cut ? 0.55 : 1 }}
+                  >
+                    <Table.Td ff="monospace" fw={p.move.bingo ? 700 : undefined}>
+                      <Group gap={4} wrap="nowrap">
+                        {p.pinned && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
+                        {p.move.move.trim()}
+                        <Text span size="xs" c="dimmed">
+                          {p.move.score}
+                        </Text>
+                      </Group>
+                    </Table.Td>
+                    {p.cut ? (
+                      <Table.Td colSpan={2} ta="right">
+                        <Group gap={4} justify="flex-end" wrap="nowrap">
+                          <IconScissors size={12} />
+                          <Text size="xs">cut off</Text>
                         </Group>
                       </Table.Td>
-                      {p.cut ? (
-                        <Table.Td colSpan={2} ta="right">
-                          <Group gap={4} justify="flex-end" wrap="nowrap">
-                            <IconScissors size={12} />
-                            <Text size="xs">cut off</Text>
-                          </Group>
+                    ) : n === 0 ? (
+                      <Table.Td colSpan={2} ta="right">
+                        <Tooltip label="It leaves more tiles in the bag than the pre-endgame settings solve plays for">
+                          <Text size="xs" c="dimmed">
+                            not solved
+                          </Text>
+                        </Tooltip>
+                      </Table.Td>
+                    ) : (
+                      <>
+                        <Table.Td ta="right">
+                          {p.points}
+                          <Text span size="xs" c="dimmed">
+                            /{n}
+                          </Text>
                         </Table.Td>
-                      ) : n === 0 ? (
-                        <Table.Td colSpan={2} ta="right">
-                          <Tooltip label="It leaves more tiles in the bag than the pre-endgame settings solve plays for">
-                            <Text size="xs" c="dimmed">
-                              not solved
-                            </Text>
-                          </Tooltip>
+                        <Table.Td>
+                          <Record p={p} w={90} />
                         </Table.Td>
-                      ) : (
-                        <>
-                          <Table.Td ta="right">
-                            {p.points}
-                            <Text span size="xs" c="dimmed">
-                              /{n}
-                            </Text>
-                          </Table.Td>
-                          <Table.Td>
-                            <Record p={p} w={56} />
-                          </Table.Td>
-                        </>
-                      )}
-                    </Table.Tr>
-                  );
-                })}
-              </Table.Tbody>
-            </Table>
-          </ScrollArea>
-        </Stack>
-        <ScrollArea style={{ flex: 1, minWidth: 0, minHeight: 0 }}>{play && <PlayView key={play.move.siu} play={play} inBag={peg.inBag} />}</ScrollArea>
-      </Group>
+                      </>
+                    )}
+                  </Table.Tr>
+                );
+              })}
+            </Table.Tbody>
+          </Table>
+        </ScrollArea>
+      </Stack>
+      <Divider />
+      <ScrollArea style={{ flex: 1, minHeight: 0 }}>{play && <PlayView key={play.move.siu} play={play} inBag={peg.inBag} />}</ScrollArea>
     </>
   );
 }
@@ -215,7 +220,7 @@ function PlayView({ play, inBag }: { play: PegPlay; inBag: number }) {
       ) : (
         <>
           <Group gap="sm" wrap="nowrap">
-            <Record p={play} w={260} />
+            <Record p={play} w={160} />
             <Text size="sm">
               <b>
                 {play.points}/{n}
@@ -286,7 +291,7 @@ function PlayView({ play, inBag }: { play: PegPlay; inBag: number }) {
                   {[...groups.entries()].map(([k, os]) => (
                     <Group key={k} gap={6} align="flex-start" wrap="nowrap">
                       {group !== "all" && (
-                        <Text size="xs" c="dimmed" w={120} style={{ flexShrink: 0, paddingTop: 3 }}>
+                        <Text size="xs" c="dimmed" w={96} style={{ flexShrink: 0, paddingTop: 3 }}>
                           {group === "ours" ? `You draw ${k || "nothing"}` : k ? `${k} stays in the bag` : "Nothing stays"}
                         </Text>
                       )}
