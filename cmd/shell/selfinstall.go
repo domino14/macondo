@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -20,10 +19,10 @@ import (
 // installedVersion is the installed shell's version ("" if unknown).
 func offerInstall(src, version string, l installer.Layout, installedVersion func() string,
 	ask func(string) string, out io.Writer) string {
-	if !installer.IsRelease(version) || l.Runs() || fromCheckout(src) {
+	if !installer.IsRelease(version) || l.Runs() || installer.FromCheckout(src) {
 		return ""
 	}
-	shell := filepath.Join(l.App, installer.Exe("macondo"))
+	shell := l.Shell()
 	installed := l.Installed()
 	if ask == nil {
 		if !installed {
@@ -60,21 +59,9 @@ func offerInstall(src, version string, l installer.Layout, installedVersion func
 	return shell
 }
 
-// fromCheckout reports whether a program in dir was built in a git
-// checkout (its bin/, or the checkout itself): a developer's build, which
-// names a release when the checkout is at its tag, and is never installed.
-func fromCheckout(dir string) bool {
-	for _, d := range []string{dir, filepath.Dir(dir)} {
-		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
-			return true
-		}
-	}
-	return false
-}
-
 // nextTime says how to start the installed Macondo later.
 func nextTime(src string, l installer.Layout) string {
-	shell := filepath.Join(l.App, installer.Exe("macondo"))
+	shell := l.Shell()
 	here := filepath.Join(src, installer.Exe("macondo"))
 	switch runtime.GOOS {
 	case "linux":

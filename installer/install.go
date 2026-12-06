@@ -8,24 +8,53 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // ErrInstalled means Macondo is already installed there: update it, or
 // install with replace.
 var ErrInstalled = errors.New("macondo is already installed")
 
-// Install copies a release, unpacked in src (the binaries, scripts/ and
-// data/), into the layout: the program into l.App, the
-// shipped data files into l.Data (the downloads and the user's own files
-// there are left alone), and on Linux a link to the shell in ~/.local/bin.
-// Without replace an existing installation is an error (ErrInstalled).
-// Binaries are replaced by renaming, never written over, so a running copy
-// keeps working; on Windows the running one is moved aside (.old, removed
-// by CleanOld on a later start). Progress goes to out.
+// Install copies a release, unpacked in src (the binaries, the app if it
+// has one, scripts/ and data/; on macOS the app bundle Macondo.app, which
+// holds them all), into the layout: the program into l.App, the shipped
+// data files into l.Data (the downloads and the user's own files there are
+// left alone), and on Linux a link to the shell in ~/.local/bin. Without
+// replace an existing installation is an error (ErrInstalled). Binaries
+// are replaced by renaming, never written over, so a running copy keeps
+// working; on Windows the running one is moved aside (.old, removed by
+// CleanOld on a later start). Progress goes to out.
 func Install(src string, l Layout, replace bool, out io.Writer) error {
 	if l.Installed() && !replace {
 		return ErrInstalled
 	}
+	var err error
+	if goos == "darwin" {
+		err = installBundle(src, l, out)
+	} else {
+		err = installProgram(src, l, out)
+	}
+	if err != nil {
+		return err
+	}
+	if err := syncDir(ShippedData(src), l.Data); err != nil {
+		return fmt.Errorf("installing the data: %w", err)
+	}
+	markData(l.Data)
+	fmt.Fprintf(out, "Installed the shipped data in %s\n", l.Data)
+	if l.Link != "" {
+		if err := linkShell(l); err != nil {
+			fmt.Fprintf(out, "Could not link %s: %v\n", l.Link, err)
+		} else {
+			fmt.Fprintf(out, "Linked %s (make sure %s is on your PATH)\n", l.Link, filepath.Dir(l.Link))
+		}
+	}
+	return nil
+}
+
+// installProgram installs the binaries, the shipped scripts and the app
+// (Linux, Windows).
+func installProgram(src string, l Layout, out io.Writer) error {
 	for _, b := range Binaries() {
 		if _, err := os.Stat(filepath.Join(src, b)); err != nil {
 			return fmt.Errorf("%s is not a Macondo release: no %s", src, b)
@@ -48,18 +77,119 @@ func Install(src string, l Layout, replace bool, out io.Writer) error {
 		os.RemoveAll(filepath.Join(l.App, d))
 	}
 	fmt.Fprintf(out, "Installed the program in %s\n", l.App)
-	if err := syncDir(filepath.Join(src, "data"), l.Data); err != nil {
-		return fmt.Errorf("installing the data: %w", err)
-	}
-	fmt.Fprintf(out, "Installed the shipped data in %s\n", l.Data)
-	if l.Link != "" {
-		if err := linkShell(l); err != nil {
-			fmt.Fprintf(out, "Could not link %s: %v\n", l.Link, err)
-		} else {
-			fmt.Fprintf(out, "Linked %s (make sure %s is on your PATH)\n", l.Link, filepath.Dir(l.Link))
+	return installGUI(src, l, out)
+}
+
+// installBundle puts the release's Macondo.app in the layout's
+// Applications folder (macOS), in place of an older one, unless it is
+// that one. The copy has none of the download's quarantine, so macOS
+// opens it without asking again and doesn't run it from a temporary
+// copy. Older releases installed the shell and the engine in
+// ~/Library/Application Support/Macondo/app; they are retired.
+func installBundle(src string, l Layout, out io.Writer) error {
+	from := filepath.Join(src, "Macondo.app")
+	for _, b := range Binaries() {
+		if _, err := os.Stat(filepath.Join(from, "Contents", "MacOS", b)); err != nil {
+			return fmt.Errorf("%s is not a Macondo release: no Macondo.app with %s", src, b)
 		}
 	}
+	to := filepath.Join(l.App, "Macondo.app")
+	a, _ := filepath.EvalSymlinks(from)
+	b, _ := filepath.EvalSymlinks(to)
+	if a == "" || a != b {
+		if err := os.MkdirAll(l.App, 0o755); err != nil {
+			return err
+		}
+		if err := replaceDir(from, to); err != nil {
+			return fmt.Errorf("installing Macondo.app: %w", err)
+		}
+	}
+	fmt.Fprintf(out, "Installed Macondo in %s\n", to)
+	retireOldProgram(l, out)
 	return nil
+}
+
+// retireOldProgram retires the program folder older releases installed on
+// macOS (beside the data): its engine, scripts and app go, and its shell
+// becomes a link to the installed one, for those who start it by that
+// path (and for an older release's update, which restarts it there). A
+// link to its app in ~/Applications goes too.
+func retireOldProgram(l Layout, out io.Writer) {
+	old := filepath.Join(filepath.Dir(l.Data), "app")
+	shell := filepath.Join(old, "macondo")
+	fi, err := os.Lstat(shell)
+	if err != nil || fi.Mode()&fs.ModeSymlink != 0 {
+		return
+	}
+	for _, f := range []string{"macondo-zig", "Macondo.app", "scripts"} {
+		os.RemoveAll(filepath.Join(old, f))
+	}
+	if err := os.Remove(shell); err == nil {
+		os.Symlink(l.Shell(), shell)
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		link := filepath.Join(home, "Applications", "Macondo.app")
+		if target, err := os.Readlink(link); err == nil && strings.HasPrefix(target, old) {
+			os.Remove(link)
+		}
+	}
+	fmt.Fprintf(out, "Retired the older installation in %s\n", old)
+}
+
+// ShippedData is the data folder of a release unpacked in src: data/, or
+// on macOS the app bundle's Contents/Resources/data.
+func ShippedData(src string) string {
+	bundled := filepath.Join(src, "Macondo.app", "Contents", "Resources", "data")
+	if fi, err := os.Stat(bundled); err == nil && fi.IsDir() {
+		return bundled
+	}
+	return filepath.Join(src, "data")
+}
+
+// The file in the data directory that names the release whose shipped
+// data it has.
+const dataMark = ".macondo-version"
+
+// markData notes in the data directory that it has the running
+// version's shipped data.
+func markData(data string) {
+	if Version != "" {
+		os.WriteFile(filepath.Join(data, dataMark), []byte(Version+"\n"), 0o644)
+	}
+}
+
+// SyncData copies the shipped data of the release unpacked in src (the
+// running one) into the data directory when that doesn't have this
+// version's: an app that runs without being installed (from the disk
+// image, or where it was unpacked) has its letter distributions and
+// strategy files too. A release never copies over a newer release's; a
+// test build (a CI build between releases) copies whenever its version
+// differs; a build in a git checkout copies nothing (it uses the
+// checkout's data). It says whether it copied.
+func SyncData(src string, l Layout) (bool, error) {
+	shipped := ShippedData(src)
+	if Version == "" || FromCheckout(src) {
+		return false, nil
+	}
+	if fi, err := os.Stat(shipped); err != nil || !fi.IsDir() {
+		return false, nil
+	}
+	if b, err := os.ReadFile(filepath.Join(l.Data, dataMark)); err == nil {
+		had := strings.TrimSpace(string(b))
+		if had == Version {
+			return false, nil
+		}
+		if IsRelease(Version) && IsRelease(had) {
+			if newer, err := Newer(Version, had); err == nil && !newer {
+				return false, nil
+			}
+		}
+	}
+	if err := syncDir(shipped, l.Data); err != nil {
+		return false, err
+	}
+	markData(l.Data)
+	return true, nil
 }
 
 // placeFile copies src to dst through a temporary file beside dst, then
@@ -134,7 +264,7 @@ func linkShell(l Layout) error {
 	if err := os.MkdirAll(filepath.Dir(l.Link), 0o755); err != nil {
 		return err
 	}
-	target := filepath.Join(l.App, Exe("macondo"))
+	target := l.Shell()
 	if fi, err := os.Lstat(l.Link); err == nil {
 		if fi.Mode()&fs.ModeSymlink == 0 {
 			return fmt.Errorf("%s exists and isn't a link", l.Link)
@@ -149,8 +279,8 @@ func linkShell(l Layout) error {
 // CleanOld removes binaries a Windows update moved aside (.old), once
 // they no longer run.
 func CleanOld(l Layout) {
-	for _, b := range Binaries() {
-		os.Remove(filepath.Join(l.App, b+".old"))
+	for _, b := range append(Binaries(), GUIFile()) {
+		os.RemoveAll(filepath.Join(l.App, b+".old"))
 	}
 }
 

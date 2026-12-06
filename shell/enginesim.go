@@ -169,6 +169,9 @@ func (sc *ShellController) startEngineSim(options CmdOptions) error {
 	if err != nil {
 		return err
 	}
+	if err := sc.useTable(e, true); err != nil {
+		return err
+	}
 	if _, err := e.SetPosition(cgp); err != nil {
 		return sc.engineFailed(err)
 	}

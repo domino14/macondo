@@ -1,21 +1,28 @@
 Macondo for Linux
 =================
 
-1. In a terminal, in this folder, run:
+Macondo is an app (macondo-gui) and a shell for the terminal (macondo),
+with its engine (macondo-zig). The app needs GTK 4 and WebKitGTK 6.0,
+which most current desktops have (Debian and Ubuntu: libgtk-4-1 and
+libwebkitgtk-6.0-4; Fedora: gtk4 and webkitgtk6.0).
 
-       ./macondo
+The app
+-------
 
-   (Or double-click "macondo" if your file manager runs programs in a
-   terminal.)
+1. Double-click "macondo-gui" in this folder (or run ./macondo-gui in a
+   terminal here).
 
-2. Macondo asks:
+2. It offers to install Macondo for your user: click "Install". Macondo
+   installs itself in ~/.local/share/macondo (no root needed), adds itself
+   to your desktop's applications, and starts from there.
 
-       Install Macondo ... for your user ...? [Y/n]
+Next time, start Macondo from your applications. It tells you when a new
+release is out, and updates itself (the app, the engine and the shell).
 
-   Press Enter. Macondo installs itself in ~/.local/share/macondo (no
-   root needed), links ~/.local/bin/macondo, and starts.
+The shell
+---------
 
-3. Type "help" for Macondo's commands, and "exit" to quit.
-
-Next time, type "macondo" in a terminal (~/.local/bin must be on your
-PATH). To update Macondo later, type "update" in it.
+In a terminal, in this folder, run ./macondo. It asks whether to install
+Macondo for your user, as above, and links ~/.local/bin/macondo. Type
+"help" for its commands, and "exit" to quit. Next time, type "macondo" in
+a terminal (~/.local/bin must be on your PATH); "update" updates it.

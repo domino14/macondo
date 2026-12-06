@@ -328,7 +328,7 @@ export class BatchPlayer {
 
 /**
  * BatchSettings are a batch to analyze: its name, its games (each a GCG's
- * path, a folder of them, woog:<id> or a Woogles game's URL, xt:<id>, or a
+ * path, a folder of them, woog:<id> or a Woogles game's or annotated game's URL, xt:<id>, or a
  * GCG's URL), whose moves ("" both players', or only those of the player
  * of this name), on how many threads (0: every core), and whether the
  * games already in the library are analyzed again (else they join the
@@ -766,6 +766,103 @@ export class EndgameUpdate {
             $$parsedSource["others"] = $$createField9_0($$parsedSource["others"]);
         }
         return new EndgameUpdate($$parsedSource as Partial<EndgameUpdate>);
+    }
+}
+
+/**
+ * EngineInfo is what the app knows of its engine: whether it is running
+ * (it starts with the first search), and if so, what it calls itself and
+ * how the app runs it.
+ */
+export class EngineInfo {
+    "running": boolean;
+
+    /**
+     * Name is the engine's name and version (its `id name`), Author and
+     * Protocol its `id author` and `id protocol`, Capabilities the
+     * searches it offers.
+     */
+    "name": string;
+    "author": string;
+    "protocol": string;
+    "capabilities": string[];
+    "path": string;
+    "pid": number;
+    "threads": number;
+
+    /**
+     * TableMB is the size the engine's endgame table is set to.
+     */
+    "tableMB": number;
+
+    /**
+     * Started is when it started, in Unix milliseconds.
+     */
+    "started": number;
+
+    /**
+     * Busy says why the app's searches can't use it now, if they can't
+     * (a game's analysis holds it).
+     */
+    "busy": string;
+
+    /**
+     * App is the app's own version.
+     */
+    "app": string;
+
+    /** Creates a new EngineInfo instance. */
+    constructor($$source: Partial<EngineInfo> = {}) {
+        if (!("running" in $$source)) {
+            this["running"] = false;
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("author" in $$source)) {
+            this["author"] = "";
+        }
+        if (!("protocol" in $$source)) {
+            this["protocol"] = "";
+        }
+        if (!("capabilities" in $$source)) {
+            this["capabilities"] = [];
+        }
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("pid" in $$source)) {
+            this["pid"] = 0;
+        }
+        if (!("threads" in $$source)) {
+            this["threads"] = 0;
+        }
+        if (!("tableMB" in $$source)) {
+            this["tableMB"] = 0;
+        }
+        if (!("started" in $$source)) {
+            this["started"] = 0;
+        }
+        if (!("busy" in $$source)) {
+            this["busy"] = "";
+        }
+        if (!("app" in $$source)) {
+            this["app"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new EngineInfo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): EngineInfo {
+        const $$createField4_0 = $$createType7;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("capabilities" in $$parsedSource) {
+            $$parsedSource["capabilities"] = $$createField4_0($$parsedSource["capabilities"]);
+        }
+        return new EngineInfo($$parsedSource as Partial<EngineInfo>);
     }
 }
 
@@ -4201,6 +4298,109 @@ export class TurnReport {
             $$parsedSource["line"] = $$createField21_0($$parsedSource["line"]);
         }
         return new TurnReport($$parsedSource as Partial<TurnReport>);
+    }
+}
+
+/**
+ * UpdateProgress is a download's or an install's progress: the bytes so
+ * far and in all (-1 unknown), and once it is done, whether it went well.
+ */
+export class UpdateProgress {
+    "tag": string;
+    "done": number;
+    "total": number;
+
+    /**
+     * Stage: "download", "install", "ready" (installed: restart into it)
+     * or "failed" (Error says why).
+     */
+    "stage": string;
+    "error": string;
+
+    /** Creates a new UpdateProgress instance. */
+    constructor($$source: Partial<UpdateProgress> = {}) {
+        if (!("tag" in $$source)) {
+            this["tag"] = "";
+        }
+        if (!("done" in $$source)) {
+            this["done"] = 0;
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("stage" in $$source)) {
+            this["stage"] = "";
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new UpdateProgress instance from a string or object.
+     */
+    static createFrom($$source: any = {}): UpdateProgress {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new UpdateProgress($$parsedSource as Partial<UpdateProgress>);
+    }
+}
+
+/**
+ * UpdateStatus is where the app stands: its version, whether it is a
+ * release run from where it was unpacked (CanInstall: then it offers to
+ * install itself), what is installed, and a newer release if one was
+ * found.
+ */
+export class UpdateStatus {
+    "version": string;
+    "release": boolean;
+    "canInstall": boolean;
+
+    /**
+     * Installed is the installed version ("" if none, or unknown) and
+     * InstallDir where it goes.
+     */
+    "installed": string;
+    "installDir": string;
+
+    /**
+     * Latest is a newer release's tag, "" when there is none (or it
+     * wasn't looked for).
+     */
+    "latest": string;
+
+    /** Creates a new UpdateStatus instance. */
+    constructor($$source: Partial<UpdateStatus> = {}) {
+        if (!("version" in $$source)) {
+            this["version"] = "";
+        }
+        if (!("release" in $$source)) {
+            this["release"] = false;
+        }
+        if (!("canInstall" in $$source)) {
+            this["canInstall"] = false;
+        }
+        if (!("installed" in $$source)) {
+            this["installed"] = "";
+        }
+        if (!("installDir" in $$source)) {
+            this["installDir"] = "";
+        }
+        if (!("latest" in $$source)) {
+            this["latest"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new UpdateStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): UpdateStatus {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new UpdateStatus($$parsedSource as Partial<UpdateStatus>);
     }
 }
 

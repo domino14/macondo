@@ -13,6 +13,8 @@ on:
       - "**"
     paths:
       - "tasks.py"
+      - "release/**"
+      - "gui/build/**"
       - ".github/workflows/build-and-upload-binaries.yml"
   workflow_dispatch:
 
@@ -52,6 +54,21 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The app's frontend (gui/frontend), which the app embeds.
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gui/frontend/package-lock.json
+
+      # The app's web view on Linux.
+      - name: Install GTK 4 and WebKitGTK 6.0
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev
+
       # Exactly the version pinned in zigcore/build.zig.zon.
       - name: Setup Zig
         uses: mlugg/setup-zig@v2
@@ -73,7 +90,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: macondo-${{ matrix.target }}
-          path: macondo-*.zip
+          path: |
+            macondo-*.zip
+            macondo-*.dmg
           if-no-files-found: error
 
   release:
@@ -88,7 +107,7 @@ jobs:
           merge-multiple: true
 
       - name: Checksums
-        run: cd dist && sha256sum macondo-*.zip > SHA256SUMS && cat SHA256SUMS
+        run: cd dist && sha256sum macondo-*.zip macondo-*.dmg > SHA256SUMS && cat SHA256SUMS
 
       # A tag with a suffix (v0.15.0-rc.1) is a preview: a pre-release,
       # which GitHub's latest release (what `update` offers) skips.
@@ -100,4 +119,5 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             dist/macondo-*.zip
+            dist/macondo-*.dmg
             dist/SHA256SUMS

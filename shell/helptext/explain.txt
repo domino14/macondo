@@ -105,9 +105,9 @@ explain [options] - Generate AI explanation for the current position
 
   Configuration:
   Use `setconfig` to configure AI settings:
-  - setconfig genai-provider gemini     (or openai, or deepseek)
-  - setconfig gemini-api-key <key>      (or openai-api-key, or deepseek-api-key)
-  - setconfig gemini-model <model>      (or openai-model, or deepseek-model)
+  - setconfig genai-provider gemini     (or openai, deepseek or anthropic)
+  - setconfig gemini-api-key <key>      (or openai-api-key, deepseek-api-key or anthropic-api-key)
+  - setconfig gemini-model <model>      (or openai-model, deepseek-model or anthropic-model)
 
   Explaining for free (OpenRouter):
 

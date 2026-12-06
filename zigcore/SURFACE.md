@@ -27,7 +27,7 @@ is undecided or a **wire**, **port** or **fix** row is open.
 
 | What | Decision | Note |
 | --- | --- | --- |
-| Install location | port | Per user, no admin rights. Program (binaries, shipped files, Lua scripts): Linux `~/.local/share/macondo/app` with a link in `~/.local/bin`; macOS `~/Library/Application Support/Macondo/app`; Windows `%LOCALAPPDATA%\Programs\Macondo`. |
+| Install location | port | Per user, no admin rights. Program (binaries, shipped files, Lua scripts): Linux `~/.local/share/macondo/app` with a link in `~/.local/bin`; macOS `Macondo.app` (the app bundle, which holds the shell, the engine and the shipped files) in Applications, the system's if the user can write it, else `~/Applications`; Windows `%LOCALAPPDATA%\Programs\Macondo`. |
 | Data directory | port | Per user: Linux `~/.local/share/macondo/data`, macOS `~/Library/Application Support/Macondo/data`, Windows `%LOCALAPPDATA%\Macondo\data`: downloads (lexica, nets) and the user's own (`analysis.db`). `data-path` and `MACONDO_DATA_PATH` override it. The settings stay in the OS config directory (`config.yaml`). |
 | Walking up from the executable to a `data` folder (`FindBasePath`) | drop | It can find any `data` folder above the install; a checkout sets `data-path` once. |
 | A missing `data-path` falling back to `./data` | drop | The migration below handles a moved or deleted folder. |
@@ -37,7 +37,7 @@ is undecided or a **wire**, **port** or **fix** row is open.
 | Install and update code | port | One library (check, download with progress, install, restart) that the shell and the GUI both call. |
 | Migration | port | Once, on the first start of a version with the new layout: if the per-user data directory doesn't exist but old data does (`data/` beside the executable, as releases unpacked), an interactive shell offers to move it there (a rename on the same disk, else a copy); declined, the old path becomes `data-path` in the config; run from a script, it uses the old folder and says so. A `data-path` that is there is used as it is, without asking; a git checkout's `data/` (the shell beside it or in its `bin/`) is used where it is, never moved. Only a folder that looks like Macondo's data counts (a `data/` further up could be anything). |
 | Release checksums | port | A SHA-256 file with each release. |
-| Installers (`.dmg`, `.msi`) and macOS notarization | drop | Until the GUI: a Mac user opens the first download with right-click, Open. `macondo install` offers itself only on release builds run from outside the install location. |
+| Installers and macOS notarization | port | A macOS disk image (`.dmg`) with the app bundle, beside the zips; unsigned and not notarized, so a Mac user opens the first download with "Open Anyway" in Privacy & Security. `macondo install` and the app offer themselves only on release builds run from outside the install location. |
 
 ## Shell: searches
 

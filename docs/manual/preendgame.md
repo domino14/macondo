@@ -242,9 +242,9 @@ guaranteed win in 99.55 % of all possible bag draws.
 
 It is prohibitive to examine many shorter plays fully. Look at the writeup on shortcuts below for reasons why and for various things you can try.
 
-However, `peg` by default tries to have sensible shortcuts. One of the ones you should use often is `-early-cutoff true`. This stops analyzing pre-endgame lines that can't do better than the best one you've found so far.
+However, `peg` by default tries to have sensible shortcuts. One of them is the early cutoff, on unless you give `-early-cutoff false`: it stops analyzing pre-endgame lines that can't do better than the best one you've found so far.
 
-For this particular 4-in-the-bag preendgame, if you run `peg -early-cutoff true` this will automatically examine all plays that _empty the bag or leave at most 1 tile in the bag_, cutting off plays that can't win. Use this if you want to find the winningest play for which this condition is true.
+For this particular 4-in-the-bag preendgame, `peg` examines all plays that _empty the bag or leave at most 1 tile in the bag_, cutting off plays that can't win. Use it as it is if you want to find the winningest play for which this condition is true; `peg -early-cutoff false` gives every one of those plays' results in full.
 
 You will need to set `-max-tiles-left -1` in order to examine all plays. This will take an exceedingly long time.
 

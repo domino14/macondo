@@ -18,6 +18,5 @@ development build is updated by hand (git pull, make).
 
 To install a release you unpacked: `macondo install` (in a terminal, from
 the unpacked folder). It goes, for your user only, to
-~/.local/share/macondo (Linux, with a link in ~/.local/bin), ~/Library/
-Application Support/Macondo (macOS) or %LOCALAPPDATA%\Programs\Macondo
-(Windows).
+~/.local/share/macondo (Linux, with a link in ~/.local/bin), Macondo.app
+in Applications (macOS) or %LOCALAPPDATA%\Programs\Macondo (Windows).

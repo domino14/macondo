@@ -3,13 +3,14 @@
 //
 //	macondo-gui [game]
 //
-// opens the game given: a GCG file, a Woogles game's URL, woog:<id>,
-// xt:<id> or any URL of a GCG.
+// opens the game given: a GCG file, a Woogles game's or annotated game's
+// URL, woog:<id>, xt:<id> or any URL of a GCG.
 package main
 
 import (
 	"embed"
 	"os"
+	"path/filepath"
 
 	"github.com/rs/zerolog/log"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -37,7 +38,16 @@ func main() {
 	if err := cfg.Load(); err != nil {
 		log.Fatal().Err(err).Msg("config")
 	}
+	installer.Version = GitVersion
 	setDataPath(cfg)
+	if l, err := installer.DefaultLayout(); err == nil {
+		installer.CleanOld(l)
+	}
+	// A release run from where it was unpacked, with this version or a
+	// newer one installed: the installed app runs instead.
+	if handOver() {
+		return
+	}
 	if err := installDesktopEntry(); err != nil {
 		log.Warn().Err(err).Msg("could not add the app to the desktop's menus")
 	}
@@ -78,16 +88,26 @@ func main() {
 }
 
 // setDataPath uses data-path (the config or MACONDO_DATA_PATH) when it
-// names a folder that is there, else the per-user data directory.
+// names a folder that is there, else the per-user data directory, which
+// gets a release's shipped data if it hasn't had it (an app run before it
+// is installed, as from the macOS disk image).
 func setDataPath(cfg *config.Config) {
 	if p := cfg.GetString(config.ConfigDataPath); p != "" {
 		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
 			return
 		}
 	}
-	if l, err := installer.DefaultLayout(); err == nil {
-		if err := os.MkdirAll(l.Data, 0o755); err == nil {
-			cfg.Set(config.ConfigDataPath, l.Data)
+	l, err := installer.DefaultLayout()
+	if err != nil || os.MkdirAll(l.Data, 0o755) != nil {
+		return
+	}
+	cfg.Set(config.ConfigDataPath, l.Data)
+	if exe, err := os.Executable(); err == nil {
+		if p, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = p
+		}
+		if _, err := installer.SyncData(installer.ReleaseDir(exe), l); err != nil {
+			log.Warn().Err(err).Msg("could not copy the shipped data")
 		}
 	}
 }

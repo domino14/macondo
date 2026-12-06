@@ -23,6 +23,13 @@ as well:
 
     load woogles RSwBsyCj
 
+Or the link to a Woogles game, an annotated game on Woogles, or an annotated
+cross-tables game:
+
+    load https://woogles.io/game/RSwBsyCj
+    load https://woogles.io/anno/Mg9vSnGMGruBgKpYgduU56
+    load https://www.cross-tables.com/annotated.php?u=19009
+
 If you would like to load a CGP file, use it as follows:
 
     load cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AELNOQT/ 0/0 0 lex NWL18; lm -2;

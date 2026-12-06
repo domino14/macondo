@@ -812,3 +812,39 @@ func TestSimReportCounts(t *testing.T) {
 	is.Equal(u.Plays[0].RolloutMs, 0.0)
 	is.Equal(u.Plays[0].Plies[0].Iters, 0)
 }
+
+// The engine's info: nothing while it isn't running; once it is, what it
+// calls itself and how the app runs it.
+func TestEngineInfo(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	e := &Engine{cfg: cfg}
+	s := &GameService{cfg: cfg, engine: e}
+	info := s.EngineInfo()
+	is.True(!info.Running)
+	is.Equal(info.Name, "")
+	is.Equal(info.App, GitVersion)
+
+	_, err := e.get()
+	is.NoErr(err)
+	defer e.close()
+	info = s.EngineInfo()
+	is.True(info.Running)
+	is.True(strings.HasPrefix(info.Name, "MacondoZig "))
+	is.True(strings.HasPrefix(info.Protocol, "siu "))
+	is.True(slices.Contains(info.Capabilities, "peg"))
+	is.Equal(info.Path, cfg.ZigEnginePath())
+	is.True(info.Pid > 0)
+	is.Equal(info.TableMB, e.tableMB())
+	is.True(info.Started > 0)
+	is.Equal(info.Busy, "")
+
+	is.NoErr(e.hold(errAnalyzing))
+	is.Equal(s.EngineInfo().Busy, errAnalyzing.Error())
+	e.release()
+	e.close()
+	is.True(!s.EngineInfo().Running)
+}

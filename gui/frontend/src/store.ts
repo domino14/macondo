@@ -102,6 +102,10 @@ type State = {
   batch: BatchUpdate | null;
   batchSettings: BatchSettings;
   view: View;
+  // The 3D board's camera let loose (moved with the mouse), and a count
+  // bumped to put it back where it was.
+  freeCamera: boolean;
+  cameraReset: number;
   look: Look;
   busy: string | null;
   error: string | null;
@@ -187,6 +191,8 @@ type State = {
   // applySettings takes the settings read from the settings file.
   applySettings: (s: Settings) => void;
   toggleView: () => void;
+  setFreeCamera: (on: boolean) => void;
+  resetCamera: () => void;
   setLook: (l: Partial<Look>) => void;
   clearError: () => void;
 
@@ -290,6 +296,8 @@ export const useApp = create<State>((set, get) => ({
   inferOpen: false,
   lineShown: null,
   view: "top",
+  freeCamera: false,
+  cameraReset: 0,
   look: lookDefaults,
   busy: null,
   error: null,
@@ -732,7 +740,9 @@ export const useApp = create<State>((set, get) => ({
       newGameOptions: new NewGameOptions({ ...newGameDefaults, ...(s.newGame ?? {}) }),
     });
   },
-  toggleView: () => set({ view: get().view === "top" ? "3d" : "top" }),
+  toggleView: () => set({ view: get().view === "top" ? "3d" : "top", freeCamera: false }),
+  setFreeCamera: (on) => set({ freeCamera: on }),
+  resetCamera: () => set({ cameraReset: get().cameraReset + 1 }),
   setLook: (l) => {
     set({ look: { ...get().look, ...l } });
     persist(set, get);

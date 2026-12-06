@@ -32,6 +32,9 @@ func TestParseGameSource_Folder(t *testing.T) {
 		{"xt:12345", "xt"},
 		{"woogcollection:UUID", "collection"},
 		{"https://example.com/game.gcg", "web"},
+		{"https://woogles.io/game/gxqK7xHQTC", "woogles"},
+		{"https://woogles.io/anno/Mg9vSnGMGruBgKpY", "woogles"},
+		{"https://www.cross-tables.com/annotated.php?u=19009", "xt"},
 	}
 
 	for _, tt := range tests {

@@ -188,6 +188,8 @@ type GameService struct {
 	explainID int
 	explainer *explainer.Service
 	onExplain func(ExplainUpdate)
+	// updater installs and updates the app (update.go).
+	updater updater
 	// engineUses counts the engine's searches: a sim's results last until
 	// its next.
 	engineUses int
@@ -221,9 +223,9 @@ type GameService struct {
 	onBatch func(BatchUpdate)
 }
 
-// Load loads a game: a GCG file's path, a Woogles game's URL or woog:<id>,
-// xt:<id> for cross-tables, or any URL of a GCG; or a position to go on
-// from: a CGP, or a .cgp file's path.
+// Load loads a game: a GCG file's path, a Woogles game's or annotated
+// game's URL or woog:<id>, xt:<id> for cross-tables, or any URL of a GCG;
+// or a position to go on from: a CGP, or a .cgp file's path.
 func (s *GameService) Load(source string) (*GameView, error) {
 	source = strings.TrimSpace(source)
 	if source == "" {

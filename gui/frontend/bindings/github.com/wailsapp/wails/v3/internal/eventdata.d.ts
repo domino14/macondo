@@ -19,6 +19,7 @@ declare module "@wailsio/runtime" {
             "infer": main$0.InferUpdate;
             "peg": main$0.PegUpdate;
             "sim": main$0.SimUpdate;
+            "update": main$0.UpdateProgress;
             "volunteer": main$0.VolunteerUpdate;
         }
     }

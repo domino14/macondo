@@ -8,6 +8,8 @@ export function Clickable({ onClick, children }: { onClick?: () => void; childre
     <group
       onClick={(e) => {
         e.stopPropagation();
+        // A drag (the loose camera's) isn't a click.
+        if (e.delta > 4) return;
         onClick();
       }}
       onPointerOver={(e) => {

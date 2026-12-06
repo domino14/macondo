@@ -151,6 +151,8 @@ type ShellController struct {
 
 	// eng is the engine session the searches run in (engine.go).
 	eng *siuengine.Engine
+	// tableMB is the size the engine's endgame table is set to.
+	tableMB int
 	// esim is the engine's last sim for the shell (enginesim.go), and
 	// simLogNext has the next one write its rollout log.
 	esim       *engineSim
@@ -639,6 +641,17 @@ func (sc *ShellController) IsPlaying() bool {
 func (sc *ShellController) loadGCG(args []string) error {
 	var err error
 	var history *pb.GameHistory
+	// A Woogles game's or annotated game's link, or an annotated
+	// cross-tables game's, loads as its ID does.
+	link := args[0]
+	if link == "web" && len(args) > 1 {
+		link = args[1]
+	}
+	if id := gamesource.WooglesID(link); id != "" {
+		args = []string{"woogles", id}
+	} else if id := gamesource.CrossTablesID(link); id != "" {
+		args = []string{"xt", id}
+	}
 	// Try to parse filepath as a network path.
 	if args[0] == "xt" {
 		if len(args) < 2 {

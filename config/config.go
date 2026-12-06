@@ -483,7 +483,8 @@ func engineFile(goos string) string {
 
 // ZigEnginePath is the Zig engine's binary: the zig-engine setting
 // (MACONDO_ZIG_ENGINE), or macondo-zig (macondo-zig.exe on Windows) beside
-// the running program. Empty when there is none.
+// the running program (in the app bundle on macOS). Empty when there is
+// none.
 func (c *Config) ZigEnginePath() string {
 	if p := c.GetString(ConfigZigEngine); p != "" {
 		return p
@@ -492,9 +493,10 @@ func (c *Config) ZigEnginePath() string {
 	if err != nil {
 		return ""
 	}
-	p := filepath.Join(filepath.Dir(exe), engineFile(runtime.GOOS))
-	if _, err := os.Stat(p); err != nil {
-		return ""
+	dir := filepath.Dir(exe)
+	p := filepath.Join(dir, engineFile(runtime.GOOS))
+	if _, err := os.Stat(p); err == nil {
+		return p
 	}
-	return p
+	return ""
 }

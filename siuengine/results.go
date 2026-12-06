@@ -272,6 +272,28 @@ func PegPlays(lines []string) []PegPlay {
 	return out
 }
 
+// PegPrelim is a running pre-endgame's last finished depth and its plays'
+// results then (`info pegplay depth <d> move <m> ...`, ended by the depth's
+// `info peg depth <d> ...` line), best first as the engine sends them;
+// depth 0 and no plays before the first depth ends.
+func PegPrelim(lines []string) (depth int, plays []PegPlay) {
+	var cur []string
+	for _, l := range lines {
+		f := strings.Fields(l)
+		switch {
+		case len(f) >= 6 && f[0] == "info" && f[1] == "pegplay" && f[2] == "depth":
+			// As `info peg move <m> ...`: the move and what follows.
+			cur = append(cur, "info peg "+strings.Join(f[4:], " "))
+		case len(f) >= 4 && f[0] == "info" && f[1] == "peg" && f[2] == "depth":
+			if d, err := strconv.Atoi(f[3]); err == nil && len(cur) > 0 {
+				depth, plays = d, PegPlays(cur)
+			}
+			cur = nil
+		}
+	}
+	return depth, plays
+}
+
 // PegOutcome is an ordering of a pre-endgame's unseen tiles and its
 // result for a play: `info outcome move <m> bag <tiles> outcome
 // <win|draw|loss> count <n>`, the tiles in the order they are drawn.

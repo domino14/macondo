@@ -53,8 +53,13 @@ type Engine struct {
 	cmd   *exec.Cmd
 	stdin io.WriteCloser
 	lines chan string
-	// Name is the engine's `id name`.
-	Name string
+	// Name is the engine's `id name` (its name and version), Author its
+	// `id author`, Protocol its `id protocol` (siu and the version), and
+	// Capabilities the words of its `capability` line.
+	Name         string
+	Author       string
+	Protocol     string
+	Capabilities []string
 	// StopGrace: see DefaultStopGrace.
 	StopGrace time.Duration
 	// calls is held by the call reading the engine's answers: one at a
@@ -112,6 +117,12 @@ func (e *Engine) handshake(opts Options) error {
 	for _, l := range lines {
 		if name, ok := strings.CutPrefix(l, "id name "); ok {
 			e.Name = name
+		} else if author, ok := strings.CutPrefix(l, "id author "); ok {
+			e.Author = author
+		} else if protocol, ok := strings.CutPrefix(l, "id protocol "); ok {
+			e.Protocol = protocol
+		} else if caps, ok := strings.CutPrefix(l, "capability "); ok {
+			e.Capabilities = strings.Fields(caps)
 		}
 	}
 	set := func(name, value string) error {

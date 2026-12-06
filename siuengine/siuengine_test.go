@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -74,7 +75,11 @@ func TestEngineSearch(t *testing.T) {
 	e, err := Start(path, Options{DataPath: dataPath, Threads: 2})
 	is.NoErr(err)
 	defer e.Close()
-	is.True(e.Name != "")
+	is.True(strings.HasPrefix(e.Name, "MacondoZig "))
+	is.Equal(e.Author, "the Macondo authors")
+	is.True(strings.HasPrefix(e.Protocol, "siu "))
+	is.True(slices.Contains(e.Capabilities, "sim"))
+	is.True(e.Pid() > 0)
 
 	const opening = "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AEINRST/ 0/0 0 lex NWL20;"
 	best, lines, err := e.Search(opening, "gen", time.Second)

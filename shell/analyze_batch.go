@@ -50,6 +50,19 @@ func parseGameSource(source string) (*GameSource, error) {
 			Identifier: strings.TrimPrefix(source, "xt:"),
 			Original:   source,
 		}, nil
+	} else if id := gamesource.WooglesID(source); id != "" {
+		// A Woogles game's or annotated game's link.
+		return &GameSource{
+			Type:       "woogles",
+			Identifier: id,
+			Original:   source,
+		}, nil
+	} else if id := gamesource.CrossTablesID(source); id != "" {
+		return &GameSource{
+			Type:       "xt",
+			Identifier: id,
+			Original:   source,
+		}, nil
 	} else if strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://") {
 		return &GameSource{
 			Type:       "web",

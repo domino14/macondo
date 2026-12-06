@@ -27,9 +27,9 @@ import (
 var UserAgent = "Macondo"
 
 // History fetches a game's record from source: a GCG file's path (a
-// leading ~ is the home directory), woog:<id> or a Woogles game's URL,
-// xt:<id> or an annotated cross-tables game's URL, or any other http(s)
-// URL of a GCG.
+// leading ~ is the home directory), woog:<id> or a Woogles game's or
+// annotated game's URL, xt:<id> or an annotated cross-tables game's URL,
+// or any other http(s) URL of a GCG.
 func History(cfg *config.Config, source string) (*pb.GameHistory, error) {
 	switch {
 	case strings.HasPrefix(source, "woog:"):
@@ -70,20 +70,21 @@ func Name(source string) string {
 	return ""
 }
 
-// WooglesID is the game ID in a Woogles game URL
-// (https://woogles.io/game/<id>), "" if source isn't one.
+// WooglesID is the game ID in a Woogles game's URL
+// (https://woogles.io/game/<id>) or an annotated game's
+// (https://woogles.io/anno/<id>), "" if source isn't one. Woogles gives
+// both kinds' records the same way.
 func WooglesID(source string) string {
-	for _, prefix := range []string{"https://woogles.io/game/", "https://www.woogles.io/game/"} {
-		if id, ok := strings.CutPrefix(source, prefix); ok {
-			id, _, _ = strings.Cut(id, "?")
-			id, _, _ = strings.Cut(id, "#")
-			return strings.Trim(id, "/")
-		}
+	if m := wooglesURLRe.FindStringSubmatch(strings.TrimSpace(source)); m != nil {
+		return m[1]
 	}
 	return ""
 }
 
-// Woogles fetches a Woogles game's record by its ID.
+var wooglesURLRe = regexp.MustCompile(`^(?:https?://)?(?:www\.)?woogles\.io/(?:game|anno)/([^/?#]+)/?(?:[?#].*)?$`)
+
+// Woogles fetches a Woogles game's record by its ID: a game played there,
+// once it is over, or an annotated one, as far as it goes.
 func Woogles(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
 	req, err := http.NewRequest("POST", "https://woogles.io/api/game_service.GameMetadataService/GetGCG",
 		strings.NewReader(`{"gameId": "`+gameID+`"}`))

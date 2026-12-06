@@ -414,9 +414,15 @@ func (u *Update) Cleanup() {
 }
 
 // Install runs the new version's own `install --replace`, so that the new
-// version decides how it is installed.
+// version decides how it is installed: its shell, which on macOS is in its
+// app bundle (where an older release's had it, the bundle has a script
+// that starts it).
 func (u *Update) Install(out io.Writer) error {
-	cmd := exec.Command(filepath.Join(u.Dir, Exe("macondo")), "install", "--replace")
+	shell := filepath.Join(u.Dir, "Macondo.app", "Contents", "MacOS", "macondo")
+	if _, err := os.Stat(shell); err != nil || goos != "darwin" {
+		shell = filepath.Join(u.Dir, Exe("macondo"))
+	}
+	cmd := exec.Command(shell, "install", "--replace")
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("installing %s: %w", u.Release.Tag, err)

@@ -21,7 +21,10 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "peg_full", peg_full);
     options.addOption(bool, "slow_tests", slow_tests);
     options.addOption(bool, "peg_write", peg_write);
-    options.addOption([]const u8, "version", zon.version);
+    // The version the engine names itself by (`id name`): releases and
+    // `make` pass the git tag, as the Go programs get theirs.
+    const version = b.option([]const u8, "version", "The engine's version, as it names itself (default: build.zig.zon's)") orelse zon.version;
+    options.addOption([]const u8, "version", version);
     options.addOption([]const u8, "data_path", data_path);
 
     // The engine: everything except the I/O adapters. Tools, tests and the

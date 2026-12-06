@@ -1,0 +1,73 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/matryer/is"
+
+	"github.com/domino14/macondo/installer"
+)
+
+// A fake GitHub whose latest release is tag.
+func fakeReleases(t *testing.T, tag string) installer.Client {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/repos/" + installer.Repo + "/releases/latest":
+			w.Write([]byte(`{"tag_name": "` + tag + `", "assets": []}`))
+		case "/repos/" + installer.Repo + "/releases":
+			w.Write([]byte(`[{"tag_name": "` + tag + `", "assets": []}]`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return installer.Client{HTTP: srv.Client(), APIBase: srv.URL}
+}
+
+// A release unpacked somewhere offers to install itself and finds a newer
+// release; the installed copy doesn't offer; a development build does
+// neither.
+func TestUpdateStatus(t *testing.T) {
+	is := is.New(t)
+	base := t.TempDir()
+	l := installer.Layout{App: filepath.Join(base, "app"), Data: filepath.Join(base, "data")}
+	unpacked := filepath.Join(base, "Downloads", "macondo-v0.15.0")
+	is.NoErr(os.MkdirAll(unpacked, 0o755))
+
+	s := &GameService{}
+	s.updater = updater{client: fakeReleases(t, "v0.16.0"), layout: &l, exe: filepath.Join(unpacked, installer.Exe("macondo-gui")), version: "v0.15.0"}
+	st, err := s.CheckUpdate()
+	is.NoErr(err)
+	is.True(st.Release)
+	is.True(st.CanInstall)
+	is.Equal(st.Installed, "")
+	is.Equal(st.InstallDir, l.App)
+	is.Equal(st.Latest, "v0.16.0")
+
+	// The latest is this one: nothing newer.
+	s.updater.client = fakeReleases(t, "v0.15.0")
+	st, err = s.CheckUpdate()
+	is.NoErr(err)
+	is.Equal(st.Latest, "")
+
+	// The installed copy: nothing to install.
+	s.updater.exe = filepath.Join(l.App, installer.Exe("macondo-gui"))
+	is.True(!s.UpdateStatus().CanInstall)
+
+	// A development build, or a checkout's: neither.
+	s.updater.version = "v0.15.0-12-gabcdef1"
+	st, err = s.CheckUpdate()
+	is.NoErr(err)
+	is.True(!st.Release && !st.CanInstall && st.Latest == "")
+	is.True(s.Update() != nil)
+	s.updater.version = "v0.15.0"
+	checkout := filepath.Join(base, "macondo")
+	is.NoErr(os.MkdirAll(filepath.Join(checkout, ".git"), 0o755))
+	s.updater.exe = filepath.Join(checkout, "bin", installer.Exe("macondo-gui"))
+	is.True(!s.UpdateStatus().CanInstall)
+}

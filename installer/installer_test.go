@@ -84,7 +84,19 @@ func release(v string) map[string]string {
 	}
 }
 
+// useGOOS installs as if on the system g for the test.
+func useGOOS(t *testing.T, g string) {
+	old := goos
+	goos = g
+	t.Cleanup(func() { goos = old })
+}
+
+// testLayout is a layout in a temporary folder, for Linux or Windows (on
+// macOS the tests install as if on Linux, but for the bundle's).
 func testLayout(t *testing.T) Layout {
+	if goos == "darwin" {
+		useGOOS(t, "linux")
+	}
 	base := t.TempDir()
 	l := Layout{App: filepath.Join(base, "app"), Data: filepath.Join(base, "data")}
 	if runtime.GOOS == "linux" {
@@ -315,5 +327,232 @@ func TestExtractStaysInItsFolder(t *testing.T) {
 	}
 	if err := Extract(p, t.TempDir()); err == nil {
 		t.Fatal("a zip writing outside its folder was unpacked")
+	}
+}
+
+// A release with the app: installed beside the shell, replaced by the
+// next; one without it (an older release) leaves the installed app alone.
+func TestInstallGUI(t *testing.T) {
+	l := testLayout(t)
+	gui := func(v string) map[string]string {
+		files := release(v)
+		files[Exe("macondo-gui")] = "app " + v
+		return files
+	}
+	v1 := t.TempDir()
+	writeFiles(t, v1, gui("1"))
+	var out bytes.Buffer
+	if err := Install(v1, l, false, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, l.GUI()); got != "app 1" {
+		t.Fatalf("the app: %q", got)
+	}
+	if !strings.Contains(out.String(), "Installed the app in") {
+		t.Errorf("not said: %s", out.String())
+	}
+	v2 := t.TempDir()
+	writeFiles(t, v2, gui("2"))
+	if err := Install(v2, l, true, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, l.GUI()); got != "app 2" {
+		t.Errorf("the app after the update: %q", got)
+	}
+	v3 := t.TempDir()
+	writeFiles(t, v3, release("3"))
+	if err := Install(v3, l, true, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, l.GUI()); got != "app 2" {
+		t.Errorf("a release without the app changed it: %q", got)
+	}
+	entries, _ := os.ReadDir(l.App)
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".new") || strings.HasSuffix(e.Name(), ".old") || strings.HasPrefix(e.Name(), ".") {
+			t.Errorf("left behind: %s", e.Name())
+		}
+	}
+}
+
+// The release a program runs from: its folder, or for the app in a macOS
+// bundle, the bundle's.
+func TestReleaseDir(t *testing.T) {
+	rel := filepath.Join(string(filepath.Separator)+"x", "macondo-v1")
+	for exe, want := range map[string]string{
+		filepath.Join(rel, "macondo-gui"):                                     rel,
+		filepath.Join(rel, "Macondo.app", "Contents", "MacOS", "macondo-gui"): rel,
+	} {
+		if got := ReleaseDir(exe); got != want {
+			t.Errorf("%s: %s, want %s", exe, got, want)
+		}
+	}
+}
+
+// bundle is a macOS release's files at version v: Macondo.app, which holds
+// the app, the shell, the engine and the shipped files.
+func bundle(v string) map[string]string {
+	return map[string]string{
+		"Macondo.app/Contents/Info.plist":                                 "plist " + v,
+		"Macondo.app/Contents/MacOS/macondo-gui":                          "app " + v,
+		"Macondo.app/Contents/MacOS/macondo":                              "shell " + v,
+		"Macondo.app/Contents/MacOS/macondo-zig":                          "engine " + v,
+		"Macondo.app/Contents/Resources/scripts/lua/script.lua":           "lua " + v,
+		"Macondo.app/Contents/Resources/data/letterdistributions/english": "english " + v,
+	}
+}
+
+// On macOS the app bundle is installed whole in an Applications folder,
+// its shipped data copied out to the data directory; an older release's
+// program folder is retired, its shell a link to the new one.
+func TestInstallBundle(t *testing.T) {
+	useGOOS(t, "darwin")
+	oldVersion := Version
+	Version = "v1.0.0"
+	t.Cleanup(func() { Version = oldVersion })
+	base := t.TempDir()
+	l := Layout{App: filepath.Join(base, "Applications"), Data: filepath.Join(base, "Macondo", "data")}
+	old := filepath.Join(base, "Macondo", "app")
+	writeFiles(t, old, release("0"))
+	writeFiles(t, l.Data, map[string]string{"analysis.db": "the user's"})
+
+	v1 := t.TempDir()
+	writeFiles(t, v1, bundle("1"))
+	if err := os.Chmod(filepath.Join(v1, "Macondo.app/Contents/MacOS/macondo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Install(v1, l, false, &out); err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]string{
+		l.GUI():                               "app 1",
+		l.Shell():                             "shell 1",
+		filepath.Join(l.Bin(), "macondo-zig"): "engine 1",
+		filepath.Join(l.App, "Macondo.app/Contents/Resources/scripts/lua/script.lua"): "lua 1",
+		filepath.Join(l.Data, "letterdistributions", "english"):                       "english 1",
+		filepath.Join(l.Data, "analysis.db"):                                          "the user's",
+		filepath.Join(l.Data, dataMark):                                               "v1.0.0\n",
+	} {
+		if got := readFile(t, p); got != want {
+			t.Errorf("%s: %q, want %q", p, got, want)
+		}
+	}
+	if fi, err := os.Stat(l.Shell()); err != nil || fi.Mode().Perm()&0o100 == 0 {
+		t.Errorf("the shell isn't executable: %v", err)
+	}
+	if target, err := os.Readlink(filepath.Join(old, "macondo")); err != nil || target != l.Shell() {
+		t.Errorf("the old shell: %q, %v; want a link to %s", target, err, l.Shell())
+	}
+	for _, f := range []string{"macondo-zig", "scripts"} {
+		if _, err := os.Stat(filepath.Join(old, f)); err == nil {
+			t.Errorf("the old %s is still there", f)
+		}
+	}
+	if err := Install(v1, l, false, &out); !errors.Is(err, ErrInstalled) {
+		t.Errorf("installed twice: %v", err)
+	}
+
+	// The next release replaces it, and the installed bundle installs
+	// over itself as a no-op.
+	v2 := t.TempDir()
+	writeFiles(t, v2, bundle("2"))
+	if err := Install(v2, l, true, &out); err != nil {
+		t.Fatal(err)
+	}
+	if err := Install(l.App, l, true, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, l.Shell()); got != "shell 2" {
+		t.Errorf("the shell after the update: %q", got)
+	}
+	entries, _ := os.ReadDir(l.App)
+	if len(entries) != 1 || entries[0].Name() != "Macondo.app" {
+		t.Errorf("Applications has %v", entries)
+	}
+
+	// A release without the bundle isn't one for macOS.
+	flat := t.TempDir()
+	writeFiles(t, flat, release("3"))
+	if err := Install(flat, l, true, &out); err == nil {
+		t.Error("installed a release without Macondo.app")
+	}
+}
+
+// The app run without being installed (from the disk image) copies its
+// shipped data to the data directory, once for each newer release (or
+// each other test build), never from a checkout.
+func TestSyncData(t *testing.T) {
+	oldVersion := Version
+	t.Cleanup(func() { Version = oldVersion })
+	l := testLayout(t)
+	src := t.TempDir()
+	writeFiles(t, src, release("1"))
+	for _, c := range []struct {
+		version string
+		copied  bool
+	}{
+		{"", false},
+		{"v1.0.0", true},
+		{"v1.0.0", false},
+		{"v0.9.0", false}, // never older files over newer ones
+		{"v1.1.0", true},
+		{"v1.1.0-48-gabcdef0", true}, // a test build
+		{"v1.1.0-48-gabcdef0", false},
+	} {
+		Version = c.version
+		os.Remove(filepath.Join(l.Data, "letterdistributions", "english"))
+		copied, err := SyncData(src, l)
+		if err != nil || copied != c.copied {
+			t.Errorf("%s: copied %v, %v; want %v", c.version, copied, err, c.copied)
+		}
+		if _, err := os.Stat(filepath.Join(l.Data, "letterdistributions", "english")); (err == nil) != c.copied {
+			t.Errorf("%s: the shipped data copied: %v", c.version, err == nil)
+		}
+	}
+	writeFiles(t, src, map[string]string{".git/HEAD": "ref"})
+	Version = "v2.0.0"
+	if copied, err := SyncData(src, l); copied || err != nil {
+		t.Errorf("a checkout's build copied: %v", err)
+	}
+}
+
+// Macondo.app goes in the Applications folder that has it, else the
+// system's if it can be written, else the user's.
+func TestMacApplications(t *testing.T) {
+	home, system := t.TempDir(), t.TempDir()
+	user := filepath.Join(home, "Applications")
+	if got := macApplications(home, system); got != system {
+		t.Errorf("a writable system folder: %s", got)
+	}
+	if got := macApplications(home, filepath.Join(system, "none")); got != user {
+		t.Errorf("an unwritable system folder: %s", got)
+	}
+	writeFiles(t, user, map[string]string{"Macondo.app/Contents/Info.plist": "plist"})
+	if got := macApplications(home, system); got != user {
+		t.Errorf("installed in the user's: %s", got)
+	}
+}
+
+// An update runs the new release's own shell to install it: on macOS the
+// one in its bundle.
+func TestUpdateInstallRunsTheBundledShell(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("runs a shell script")
+	}
+	useGOOS(t, "darwin")
+	dir := t.TempDir()
+	said := filepath.Join(dir, "said")
+	script := "#!/bin/sh\necho \"$@\" > " + said + "\n"
+	writeFiles(t, dir, map[string]string{"release/Macondo.app/Contents/MacOS/macondo": script})
+	if err := os.Chmod(filepath.Join(dir, "release/Macondo.app/Contents/MacOS/macondo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	u := &Update{Release: &Release{Tag: "v2.0.0"}, Dir: filepath.Join(dir, "release")}
+	if err := u.Install(io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, said); got != "install --replace\n" {
+		t.Errorf("the shell was run with %q", got)
 	}
 }

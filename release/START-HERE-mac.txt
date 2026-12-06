@@ -1,28 +1,36 @@
 Macondo for macOS
 =================
 
-1. Double-click "macondo" in this folder.
+Installing
+----------
 
-   The first time, macOS says that "macondo" was not opened because Apple
+1. Drag "Macondo" to the Applications folder (from the disk image, or
+   from the folder you unzipped), then open it from Applications.
+
+   The first time, macOS says that "Macondo" was not opened because Apple
    could not check it for malicious software. This is because Macondo is
    not signed with an Apple developer account. Click "Done", then:
 
    - open System Settings, then Privacy & Security;
-   - scroll down to the message that "macondo" was blocked, and click
+   - scroll down to the message that "Macondo" was blocked, and click
      "Open Anyway";
    - confirm with your password or Touch ID, and click "Open Anyway" again.
 
-2. A Terminal window opens and asks:
+   macOS asks only this once.
 
-       Install Macondo ... for your user ...? [Y/n]
+2. Next time, start Macondo from Launchpad, Spotlight or Applications.
+   It tells you when a new release is out, and updates itself.
 
-   Press Return. Macondo installs itself in your home folder (no admin
-   password needed) and starts.
+If you open Macondo without moving it to Applications, it offers to
+install itself there: click "Install".
 
-3. Type "help" for Macondo's commands, and "exit" to quit.
+The shell
+---------
 
-Next time, double-click "macondo" in this folder again: it starts the
-installed copy. The installed copy is in your home folder, under
-Library/Application Support/Macondo/app.
+Macondo has a shell for the terminal too, inside the app. In Terminal:
 
-To update Macondo later, type "update" in it.
+    /Applications/Macondo.app/Contents/MacOS/macondo
+
+(add `alias macondo=/Applications/Macondo.app/Contents/MacOS/macondo` to
+~/.zshrc to start it by typing macondo). Type "help" for its commands,
+and "exit" to quit. In the unzipped folder, "macondo" starts it too.
