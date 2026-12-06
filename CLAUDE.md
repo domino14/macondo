@@ -9,7 +9,8 @@ Macondo is a crossword board game solver written in Go, designed to be "the best
 ## Build and Development Commands
 
 ### Core Build Commands
-- `make` - Builds all main binaries (shell, bot, mlproducer) and the Zig engine (bin/macondo-zig; needs the pinned Zig)
+- `make` - Builds all main binaries (shell, bot, mlproducer), the Zig engine (bin/macondo-zig; needs the pinned Zig) and the desktop app (bin/macondo-gui; needs Node, and on Linux GTK 4 and WebKitGTK 6.0)
+- `make backend` - All of those but the desktop app
 - `make macondo_zig` - The Zig engine alone
 - `make clean` - Remove all binaries from bin/ directory
 - `go generate` - Generate protobuf files (requires protoc-gen-go)

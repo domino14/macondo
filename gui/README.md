@@ -13,9 +13,11 @@ Debian and Ubuntu: `libgtk-4-dev libwebkitgtk-6.0-dev`). From the
 repository's root:
 
 ```
-make macondo_zig macondo_gui
+make
 bin/macondo-gui
 ```
+
+(`make macondo_zig macondo_gui` builds just the engine and the app.)
 
 The app finds `macondo-zig` beside it, or where `zig-engine` (or
 `MACONDO_ZIG_ENGINE`) says, and the data where `data-path` says, else in

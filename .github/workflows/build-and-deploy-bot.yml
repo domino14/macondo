@@ -36,7 +36,7 @@ jobs:
         with:
           go-version: ">=1.22"
 
-      # `make` builds the engine too: exactly the version pinned in
+      # `make backend` builds the engine too: exactly the version pinned in
       # zigcore/build.zig.zon.
       - name: Setup Zig
         uses: mlugg/setup-zig@v2
@@ -59,10 +59,11 @@ jobs:
       - name: Install lexicon data
         run: cp lexica-cache/lexica/gaddag/* /opt/data/lexica/gaddag/
 
+      # Everything but the desktop app, which has its own workflow.
       - name: Build
-        run: make
+        run: make backend
 
-      # The tests drive the engine `make` built.
+      # The tests drive the engine `make backend` built.
       - name: Run tests
         env:
           MACONDO_ZIG_ENGINE: ${{ github.workspace }}/bin/macondo-zig
