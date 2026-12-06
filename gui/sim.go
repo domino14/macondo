@@ -59,6 +59,9 @@ type SimSettings struct {
 	// times in 100 against exact solves.
 	EndgameLeaves    bool `yaml:"endgame-leaves" json:"endgameLeaves"`
 	EndgameLeavesBag int  `yaml:"endgame-leaves-bag,omitempty" json:"endgameLeavesBag"`
+	// TableMB is the memory for the table those endgames share, in MB;
+	// 0 is the app's default.
+	TableMB int `yaml:"table-mb,omitempty" json:"tableMB"`
 	// Infer reads the opponent's leave from their last play first, with
 	// InferBudget mini-sims (0: 1,000; with InferTime alone, as many as
 	// fit in it), InferTime a cap on it, and deals their racks from the
@@ -204,6 +207,11 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	e, err := s.engine.get()
 	if err != nil {
 		return nil, err
+	}
+	if st.EndgameLeaves {
+		if err := s.engine.setTableMB(e, st.TableMB); err != nil {
+			return nil, err
+		}
 	}
 	made := playedMove(sess.History().Events, g, turns)
 	all, err := e.ListMoves(g, made)

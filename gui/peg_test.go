@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/matryer/is"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/domino14/macondo/config"
 )
@@ -33,11 +34,20 @@ func TestPeg(t *testing.T) {
 	_, err = s.Moves(0, 10)
 	is.True(err != nil) // the engine is solving
 	var last PegUpdate
+	prelim := false
 	for last = range updates {
 		if !last.Running {
 			break
 		}
+		if last.Prelim {
+			// Depth 1's plays, while depth 2 is solved.
+			prelim = true
+			is.Equal(len(last.Plays), 2)
+			is.Equal(last.Depth, 1)
+		}
 	}
+	is.True(prelim)
+	is.True(!last.Prelim)
 	is.Equal(last.Error, "")
 	is.Equal(last.Status, "done")
 	is.Equal(last.InBag, 1)
@@ -195,4 +205,50 @@ func TestPegReply(t *testing.T) {
 	is.Equal(len(x.Final), 2)
 	is.Equal(x.Final[0]-x.Final[1], x.EndSpread)
 	t.Logf("(A)X(E) drawing the I, TOREROS the E: the endgame %s ... final %d-%d", x.Endgame.Steps[0].Move.Move, x.Final[0], x.Final[1])
+}
+
+// While a search runs, each depth's plays (`info pegplay`) are shown once
+// the depth's line ends them, marked preliminary; at the end, the result.
+func TestPegPrelim(t *testing.T) {
+	is := is.New(t)
+	ps := &pegSearch{u: PegUpdate{Running: true}}
+	_, ok := ps.read("info pegplay depth 1 move 8D.QI points 2 win 2 draw 0 loss 1")
+	is.True(!ok) // not shown until the depth's line
+	ps.read("info pegplay depth 1 move 8D.ZA cut 1")
+	is.Equal(len(ps.update().Plays), 0)
+	u, ok := ps.read("info peg depth 1 endgames 10 time 5 best 8D.QI points 2")
+	is.True(ok)
+	is.True(u.Prelim)
+	is.Equal(len(u.Plays), 2)
+	is.Equal(u.Plays[0].Move.Siu, "8D.QI")
+	is.Equal(u.Plays[0].Points, 2.0)
+	is.True(u.Plays[1].Cut)
+	// The next depth's plays replace them once its line comes.
+	ps.read("info pegplay depth 2 move 8D.QI points 3 win 3 draw 0 loss 0")
+	u, _ = ps.read("info peg depth 2 endgames 20 time 9 best 8D.QI points 3")
+	is.Equal(len(u.Plays), 1)
+	is.Equal(u.Plays[0].Points, 3.0)
+	// Done: the final plays, not preliminary.
+	ps.read("info peg move 8D.QI points 3 win 3 draw 0 loss 0")
+	ps.u.Running = false
+	u = ps.update()
+	is.True(!u.Prelim)
+	is.Equal(len(u.Plays), 1)
+}
+
+// The early cutoff is on unless turned off: settings saved before it was
+// on by default (`cutoff: false`, the old default) read as on.
+func TestPegCutoffDefault(t *testing.T) {
+	is := is.New(t)
+	is.True(PegSettings{}.cutoff())
+	off := false
+	is.True(!PegSettings{Cutoff: &off}.cutoff())
+	var st PegSettings
+	is.NoErr(yaml.Unmarshal([]byte("plies: 3\ncutoff: false\n"), &st))
+	is.True(st.cutoff())
+	is.NoErr(yaml.Unmarshal([]byte("plies: 3\nearly-cutoff: false\n"), &st))
+	is.True(!st.cutoff())
+	b, err := yaml.Marshal(PegSettings{Plies: 3})
+	is.NoErr(err)
+	is.True(!strings.Contains(string(b), "cutoff")) // unset: not saved
 }

@@ -52,12 +52,17 @@ type PegSettings struct {
 	// Nested: how many of our later turns with tiles still in the bag are
 	// solved (default 1; -1: all).
 	Nested *int `yaml:"nested,omitempty" json:"nested"`
-	// Cutoff stops a play once it can't be the best; SkipLoss at its first
-	// loss; NoTiebreak skips the spread tiebreak between plays that win
-	// as often.
-	Cutoff     bool `yaml:"cutoff" json:"cutoff"`
-	SkipLoss   bool `yaml:"skip-loss" json:"skipLoss"`
-	NoTiebreak bool `yaml:"no-tiebreak" json:"noTiebreak"`
+	// Cutoff stops a play once it can't be the best (nil: on; the plays it
+	// doesn't stop have the same results); SkipLoss at its first loss;
+	// NoTiebreak skips the spread tiebreak between plays that win as
+	// often. (The cutoff was saved as `cutoff`, off by default, before it
+	// was on by default: that key is no longer read.)
+	Cutoff     *bool `yaml:"early-cutoff,omitempty" json:"cutoff"`
+	SkipLoss   bool  `yaml:"skip-loss" json:"skipLoss"`
+	NoTiebreak bool  `yaml:"no-tiebreak" json:"noTiebreak"`
+	// TableMB is the memory for the endgames' table, in MB; 0 is the app's
+	// default.
+	TableMB int `yaml:"table-mb,omitempty" json:"tableMB"`
 	// OnlyPinned solves only the user's pinned plays (and the one played).
 	OnlyPinned bool `yaml:"-" json:"onlyPinned"`
 	// OppRack are tiles known to be on the opponent's rack (for a search,
@@ -107,7 +112,9 @@ type PegPlay struct {
 
 // PegUpdate is how a pre-endgame search stands: of which position, whether
 // it's running, its time, the endgames solved, the depth finished and the
-// best play then, and at the end every play's results, best first.
+// best play then, and every play's results, best first: at the end, and
+// while it runs those of the last depth finished (Prelim, without their
+// orderings).
 type PegUpdate struct {
 	ID      int    `json:"id"`
 	Line    int    `json:"line"`
@@ -129,6 +136,8 @@ type PegUpdate struct {
 	Orderings int       `json:"orderings"`
 	InBag     int       `json:"inBag"`
 	Plays     []PegPlay `json:"plays"`
+	// Prelim: the plays are a depth's before the last, the search running.
+	Prelim bool `json:"prelim"`
 }
 
 // pegSearch is the pre-endgame running, or the last one.
@@ -140,9 +149,12 @@ type pegSearch struct {
 	st     PegSettings
 	plays  []PegPlay
 	byMove map[string]int
-	pinned map[string]bool
-	cancel context.CancelFunc
-	done   chan struct{}
+	// The plays of the depth being read, and of the last depth finished
+	// (shown while the search runs).
+	pending, prelim []PegPlay
+	pinned          map[string]bool
+	cancel          context.CancelFunc
+	done            chan struct{}
 }
 
 // Peg starts a pre-endgame search of the position after turns of the line
@@ -212,6 +224,9 @@ func (s *GameService) Peg(turns int, st PegSettings, pins []string) (*PegUpdate,
 	s.usedEngine()
 	e, err := s.engine.get()
 	if err != nil {
+		return nil, err
+	}
+	if err := s.engine.setTableMB(e, st.TableMB); err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
@@ -291,6 +306,9 @@ func (s *GameService) emitPeg(u PegUpdate) {
 	}
 }
 
+// cutoff is whether the early cutoff is on (by default, it is).
+func (st PegSettings) cutoff() bool { return st.Cutoff == nil || *st.Cutoff }
+
 func pegPlies(st PegSettings) int {
 	if st.Plies > 0 {
 		return st.Plies
@@ -335,7 +353,7 @@ func pegLine(g *game.Game, st PegSettings) (string, string, error) {
 		}
 		fmt.Fprintf(&b, " nested %d", *st.Nested)
 	}
-	if st.Cutoff {
+	if st.cutoff() {
 		b.WriteString(" cutoff")
 	}
 	if st.SkipLoss {
@@ -368,6 +386,8 @@ func (ps *pegSearch) read(l string) (PegUpdate, bool) {
 	case "peg":
 		switch f[2] {
 		case "depth":
+			// The depth's plays came first: now they're the ones shown.
+			ps.prelim, ps.pending = ps.pending, nil
 			ps.u.Depth = atoi("depth")
 			ps.u.Endgames = max(ps.u.Endgames, atoi("endgames"))
 			ps.u.Ms = max(ps.u.Ms, atoi("time"))
@@ -385,12 +405,22 @@ func (ps *pegSearch) read(l string) (PegUpdate, bool) {
 		}
 	case "outcome":
 		ps.addOutcome(f)
+	case "pegplay":
+		// `info pegplay depth <d> move <m> ...`: as `info peg move <m> ...`.
+		if len(f) > 5 && f[2] == "depth" && f[4] == "move" {
+			if p, _, ok := ps.play(append([]string{"info", "peg", "move"}, f[5:]...)); ok {
+				ps.pending = append(ps.pending, p)
+			}
+		}
 	}
 	return PegUpdate{}, false
 }
 
 // describe is a move in the engine's notation as the app shows it.
 func (ps *pegSearch) describe(siu string) string {
+	if ps.g == nil {
+		return siu
+	}
 	m, err := siuengine.MoveFromSIU(ps.g, siu)
 	if err != nil {
 		return siu
@@ -400,9 +430,23 @@ func (ps *pegSearch) describe(siu string) string {
 
 // addPlay reads an `info peg move` line; ps.mu is held.
 func (ps *pegSearch) addPlay(f []string) {
+	pp, siu, ok := ps.play(f)
+	if !ok {
+		return
+	}
+	if ps.byMove == nil {
+		ps.byMove = map[string]int{}
+	}
+	ps.byMove[siu] = len(ps.plays)
+	ps.plays = append(ps.plays, pp)
+}
+
+// play is the play of an `info peg move` line, and its move as the line
+// writes it.
+func (ps *pegSearch) play(f []string) (PegPlay, string, bool) {
 	p := siuengine.PegPlays([]string{strings.Join(f, " ")})
 	if len(p) != 1 {
-		return
+		return PegPlay{}, "", false
 	}
 	r := p[0]
 	gm := GenMove{Move: r.Move, Siu: r.Move}
@@ -415,11 +459,7 @@ func (ps *pegSearch) addPlay(f []string) {
 	if n := r.Orderings(); r.HasSpread && n > 0 {
 		pp.Spread = float64(r.Spread) / float64(n)
 	}
-	if ps.byMove == nil {
-		ps.byMove = map[string]int{}
-	}
-	ps.byMove[r.Move] = len(ps.plays)
-	ps.plays = append(ps.plays, pp)
+	return pp, r.Move, true
 }
 
 // addOutcome reads an `info outcome` line: one ordering's result for a
@@ -514,6 +554,9 @@ func (ps *pegSearch) update() PegUpdate {
 	u := ps.u
 	if !ps.u.Running {
 		u.Plays = slices.Clone(ps.plays)
+	} else if len(ps.prelim) > 0 {
+		u.Plays = slices.Clone(ps.prelim)
+		u.Prelim = true
 	}
 	return u
 }
@@ -610,6 +653,9 @@ func (s *GameService) PegEventuality(siu, draw string) (*PegExplanation, error) 
 	}
 	e, err := s.engine.get()
 	if err != nil {
+		return nil, err
+	}
+	if err := s.engine.setTableMB(e, st.TableMB); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())

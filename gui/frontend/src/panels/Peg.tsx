@@ -24,6 +24,7 @@ import { PegSettings } from "../../bindings/github.com/domino14/macondo/gui/mode
 import type { EndgameStep, PegExplanation, PegOutcome, PegPlay, PegStep, PegUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { pegDefaults } from "./pegSettings";
+import { TableSize } from "./TableSize";
 
 // The pre-endgame: with a few tiles in the bag, each play valued over every
 // order the bag's tiles could come out in, the endgame each leads to
@@ -86,8 +87,8 @@ export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose
             />
             <Switch
               label="Stop plays that can't be best"
-              description="Faster; only the best play's results are then complete, and plays stopped are marked"
-              checked={st.cutoff}
+              description="Much faster. The plays it doesn't stop get the same results as without it; those it stops are marked cut off"
+              checked={st.cutoff ?? true}
               onChange={(e) => set({ cutoff: e.currentTarget.checked })}
             />
             <Switch
@@ -133,6 +134,11 @@ export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose
                 max={cores || undefined}
                 value={blank(st.threads)}
                 onChange={(v) => set({ threads: num(v) })}
+              />
+              <TableSize
+                value={st.tableMB}
+                onChange={(mb) => set({ tableMB: mb })}
+                description="Memory for the endgames' positions: bigger helps deep endgames, and takes longer to clear before the search"
               />
             </Stack>
           </Fieldset>
@@ -212,6 +218,15 @@ export function PegStatus({ peg }: { peg: PegUpdate }) {
   );
 }
 
+// The plays shown while the search runs are a depth's before the last.
+export function PrelimNote({ peg }: { peg: PegUpdate }) {
+  return (
+    <Text size="xs" c="dimmed">
+      Results at depth {peg.depth} of {peg.plies}, while depth {peg.depth + 1} is solved: they can change.
+    </Text>
+  );
+}
+
 // How many plays the table shows before "show all".
 const shownFirst = 30;
 
@@ -225,6 +240,7 @@ export function PegView({ peg }: { peg: PegUpdate }) {
   return (
     <>
       <PegStatus peg={peg} />
+      {peg.prelim && <PrelimNote peg={peg} />}
       <ScrollArea style={{ flex: 1, minHeight: 0 }}>
         {plays.length > 0 && (
           <Table highlightOnHover verticalSpacing={3} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>

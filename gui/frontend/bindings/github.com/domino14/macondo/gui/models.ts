@@ -2600,13 +2600,21 @@ export class PegSettings {
     "nested": number | null;
 
     /**
-     * Cutoff stops a play once it can't be the best; SkipLoss at its first
-     * loss; NoTiebreak skips the spread tiebreak between plays that win
-     * as often.
+     * Cutoff stops a play once it can't be the best (nil: on; the plays it
+     * doesn't stop have the same results); SkipLoss at its first loss;
+     * NoTiebreak skips the spread tiebreak between plays that win as
+     * often. (The cutoff was saved as `cutoff`, off by default, before it
+     * was on by default: that key is no longer read.)
      */
-    "cutoff": boolean;
+    "cutoff": boolean | null;
     "skipLoss": boolean;
     "noTiebreak": boolean;
+
+    /**
+     * TableMB is the memory for the endgames' table, in MB; 0 is the app's
+     * default.
+     */
+    "tableMB": number;
 
     /**
      * OnlyPinned solves only the user's pinned plays (and the one played).
@@ -2637,13 +2645,16 @@ export class PegSettings {
             this["nested"] = null;
         }
         if (!("cutoff" in $$source)) {
-            this["cutoff"] = false;
+            this["cutoff"] = null;
         }
         if (!("skipLoss" in $$source)) {
             this["skipLoss"] = false;
         }
         if (!("noTiebreak" in $$source)) {
             this["noTiebreak"] = false;
+        }
+        if (!("tableMB" in $$source)) {
+            this["tableMB"] = 0;
         }
         if (!("onlyPinned" in $$source)) {
             this["onlyPinned"] = false;
@@ -2737,7 +2748,9 @@ export class PegTile {
 /**
  * PegUpdate is how a pre-endgame search stands: of which position, whether
  * it's running, its time, the endgames solved, the depth finished and the
- * best play then, and at the end every play's results, best first.
+ * best play then, and every play's results, best first: at the end, and
+ * while it runs those of the last depth finished (Prelim, without their
+ * orderings).
  */
 export class PegUpdate {
     "id": number;
@@ -2769,6 +2782,11 @@ export class PegUpdate {
     "orderings": number;
     "inBag": number;
     "plays": PegPlay[];
+
+    /**
+     * Prelim: the plays are a depth's before the last, the search running.
+     */
+    "prelim": boolean;
 
     /** Creates a new PegUpdate instance. */
     constructor($$source: Partial<PegUpdate> = {}) {
@@ -2816,6 +2834,9 @@ export class PegUpdate {
         }
         if (!("plays" in $$source)) {
             this["plays"] = [];
+        }
+        if (!("prelim" in $$source)) {
+            this["prelim"] = false;
         }
 
         Object.assign(this, $$source);
@@ -3627,6 +3648,12 @@ export class SimSettings {
     "endgameLeavesBag": number;
 
     /**
+     * TableMB is the memory for the table those endgames share, in MB;
+     * 0 is the app's default.
+     */
+    "tableMB": number;
+
+    /**
      * Infer reads the opponent's leave from their last play first, with
      * InferBudget mini-sims (0: 1,000; with InferTime alone, as many as
      * fit in it), InferTime a cap on it, and deals their racks from the
@@ -3696,6 +3723,9 @@ export class SimSettings {
         }
         if (!("endgameLeavesBag" in $$source)) {
             this["endgameLeavesBag"] = 0;
+        }
+        if (!("tableMB" in $$source)) {
+            this["tableMB"] = 0;
         }
         if (!("infer" in $$source)) {
             this["infer"] = false;

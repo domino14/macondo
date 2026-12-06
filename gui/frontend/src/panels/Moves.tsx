@@ -175,7 +175,7 @@ export function Moves() {
               </Button>
             </Tooltip>
           )}
-          {pegShownNow && !pegShownNow.running && (pegShownNow.plays?.length ?? 0) > 0 && (
+          {pegShownNow && (pegShownNow.plays?.length ?? 0) > 0 && (
             <Tooltip label="The pre-endgame's results in a bigger panel: each play's orders of the bag, and how each plays out">
               <Button
                 size="compact-xs"

@@ -16,6 +16,7 @@ import {
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { SimSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { LeafBagInput } from "./LiveAnalysis";
+import { TableSize } from "./TableSize";
 import { useApp } from "../store";
 import { simDefaults } from "./simSettings";
 
@@ -73,6 +74,12 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
                 onChange={(e) => set({ endgameLeaves: e.currentTarget.checked })}
               />
               <LeafBagInput value={st.endgameLeavesBag} onChange={(n) => set({ endgameLeavesBag: n })} disabled={!st.endgameLeaves} />
+              <TableSize
+                value={st.tableMB}
+                onChange={(mb) => set({ tableMB: mb })}
+                disabled={!st.endgameLeaves}
+                description="Memory for the positions those endgames share, kept from sim to sim"
+              />
             </Stack>
           </Fieldset>
 

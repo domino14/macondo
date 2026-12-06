@@ -3,7 +3,7 @@ import { ActionIcon, Badge, Button, Divider, Drawer, Group, ScrollArea, Segmente
 import { IconArrowLeft, IconChevronLeft, IconChevronRight, IconPinFilled, IconScissors } from "@tabler/icons-react";
 import type { PegOutcome, PegPlay, PegUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
-import { ByTile, Explanation, Order, PegStatus, pct, results, usePegShown } from "./Peg";
+import { ByTile, Explanation, Order, PegStatus, PrelimNote, pct, results, usePegShown } from "./Peg";
 
 // The pre-endgame's panel beside the board, opened with Explore: the plays
 // on top, the play picked below with the orders of the bag it wins, draws
@@ -100,6 +100,7 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
   return (
     <>
       <PegStatus peg={peg} />
+      {peg.prelim && <PrelimNote peg={peg} />}
       <Stack gap={4} style={{ flex: "0 0 36%", minHeight: 120 }}>
         {nCut > 0 && (
           <Switch
@@ -177,7 +178,9 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
         </ScrollArea>
       </Stack>
       <Divider />
-      <ScrollArea style={{ flex: 1, minHeight: 0 }}>{play && <PlayView key={play.move.siu} play={play} inBag={peg.inBag} />}</ScrollArea>
+      <ScrollArea style={{ flex: 1, minHeight: 0 }}>
+        {play && <PlayView key={play.move.siu} play={play} inBag={peg.inBag} prelim={peg.prelim} />}
+      </ScrollArea>
     </>
   );
 }
@@ -185,7 +188,7 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
 // One play: its record, how it does by the tile it draws, and its orders
 // of the bag by result (losses first), which can be grouped by what the
 // play draws or by what it leaves in the bag; clicking one explains it.
-function PlayView({ play, inBag }: { play: PegPlay; inBag: number }) {
+function PlayView({ play, inBag, prelim }: { play: PegPlay; inBag: number; prelim: boolean }) {
   const explainOrder = useApp((s) => s.explainOrder);
   const [tile, setTile] = useState<string | null>(null);
   const [group, setGroup] = useState<"all" | "ours" | "then">("all");
@@ -229,8 +232,13 @@ function PlayView({ play, inBag }: { play: PegPlay; inBag: number }) {
               {play.hasSpread ? ` · spread ${play.spread > 0 ? "+" : ""}${play.spread.toFixed(1)}` : ""}
             </Text>
           </Group>
+          {prelim && (
+            <Text size="sm" c="dimmed">
+              Its orders of the bag, and how each plays out, come when the solve finishes.
+            </Text>
+          )}
           {(play.tiles?.length ?? 0) > 0 && <ByTile play={play} picked={tile} onPick={setTile} />}
-          <Text size="xs" c="dimmed">
+          <Text size="xs" c="dimmed" display={prelim ? "none" : undefined}>
             Each is an order the bag's {inBag} tile{inBag === 1 ? "" : "s"} could be drawn in, read left to right.{" "}
             {draws > 0 ? (
               <>

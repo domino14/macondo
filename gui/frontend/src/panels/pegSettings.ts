@@ -2,16 +2,17 @@ import { PegSettings } from "../../bindings/github.com/domino14/macondo/gui/mode
 
 // A pre-endgame's settings. The defaults: endgames 3 plies deep (played out
 // greedily past them), no time limit, every core, plays leaving at most one
-// tile in the bag, one later turn of ours with tiles in the bag solved, no
-// cutoffs, the spread tiebreak; every play (not only the user's), no tiles
-// known on the opponent's rack.
+// tile in the bag, one later turn of ours with tiles in the bag solved, the
+// early cutoff (a play stopped once it can't be best; the others' results
+// are the same), the spread tiebreak; every play (not only the user's), no
+// tiles known on the opponent's rack.
 export const pegDefaults: PegSettings = new PegSettings({
   plies: 3,
   maxTime: 0,
   threads: 0,
   maxTilesLeft: 1,
   nested: 1,
-  cutoff: false,
+  cutoff: true,
   skipLoss: false,
   noTiebreak: false,
   onlyPinned: false,

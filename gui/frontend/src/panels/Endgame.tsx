@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useState } from "react";
-import { Badge, Button, Divider, Fieldset, Group, Loader, Modal, NumberInput, ScrollArea, Select, SimpleGrid, Stack, Switch, Table, Text } from "@mantine/core";
+import { Badge, Button, Divider, Fieldset, Group, Loader, Modal, NumberInput, ScrollArea, SimpleGrid, Stack, Switch, Table, Text } from "@mantine/core";
 import { IconAlertTriangle, IconCircleCheckFilled, IconPlayerStopFilled } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { EndgameSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { EndgameLine, EndgameUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { endgameDefaults } from "./endgameSettings";
+import { TableSize } from "./TableSize";
 
 // The endgame: the engine's search of a position with the bag empty,
 // shown as it deepens (the best line at each depth it finishes), then its
@@ -18,14 +19,11 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
   const setEndgameSettings = useApp((s) => s.setEndgameSettings);
   const [st, setSt] = useState<EndgameSettings>(saved);
   const [cores, setCores] = useState(0);
-  const [tables, setTables] = useState<{ sizes: number[]; default: number }>({ sizes: [], default: 0 });
   useEffect(() => {
     if (!opened) return;
     setSt(saved);
     GameService.Cores().then(setCores);
-    GameService.EndgameTableSizes().then((t) => setTables({ sizes: t.sizes ?? [], default: t.default }));
   }, [opened, saved]);
-  const size = (mb: number) => (mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`);
   const set = (p: Partial<EndgameSettings>) => setSt(new EndgameSettings({ ...st, ...p }));
   const num = (v: string | number) => (typeof v === "number" ? v : Number(v) || 0);
   const blank = (v: number) => (v > 0 ? v : "");
@@ -82,16 +80,10 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
               value={blank(st.threads)}
               onChange={(v) => set({ threads: num(v) })}
             />
-            <Select
-              label="Table"
+            <TableSize
+              value={st.tableMB}
+              onChange={(mb) => set({ tableMB: mb })}
               description="Memory for positions the search has seen: bigger helps a hard endgame, and takes longer to clear before each search"
-              data={[
-                { value: "0", label: `Default (${size(tables.default || 1024)})` },
-                ...tables.sizes.map((mb) => ({ value: String(mb), label: size(mb) })),
-              ]}
-              value={String(st.tableMB || 0)}
-              onChange={(v) => v !== null && set({ tableMB: Number(v) })}
-              allowDeselect={false}
             />
           </Stack>
         </Fieldset>
