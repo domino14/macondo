@@ -556,3 +556,23 @@ func TestUpdateInstallRunsTheBundledShell(t *testing.T) {
 		t.Errorf("the shell was run with %q", got)
 	}
 }
+
+// A macOS app offers to add itself to Applications only from the disk
+// image or from where it was downloaded, never from where the user put it.
+func TestMacPlace(t *testing.T) {
+	old := readOnlyVolume
+	t.Cleanup(func() { readOnlyVolume = old })
+	readOnlyVolume = func(p string) bool { return strings.HasPrefix(p, "/Volumes/Macondo/") }
+	const program = "Macondo.app/Contents/MacOS/macondo-gui"
+	for exe, want := range map[string]string{
+		"/Volumes/Macondo/" + program:                                         FromDiskImage,
+		"/private/var/folders/x1/abc/T/AppTranslocation/0F3E-11/d/" + program: FromDownload,
+		"/Volumes/USB stick/" + program:                                       "",
+		"/Applications/" + program:                                            "",
+		"/Users/someone/Desktop/" + program:                                   "",
+	} {
+		if got := MacPlace(exe); got != want {
+			t.Errorf("%s: %q, want %q", exe, got, want)
+		}
+	}
+}

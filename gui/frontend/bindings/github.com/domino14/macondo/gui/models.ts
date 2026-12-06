@@ -4371,6 +4371,13 @@ export class UpdateStatus {
      */
     "latest": string;
 
+    /**
+     * From is, on macOS, where the app runs from when it offers to add
+     * itself to Applications: "disk image" or "download" (macOS's
+     * temporary copy of a download that wasn't moved). Elsewhere "".
+     */
+    "from": string;
+
     /** Creates a new UpdateStatus instance. */
     constructor($$source: Partial<UpdateStatus> = {}) {
         if (!("version" in $$source)) {
@@ -4390,6 +4397,9 @@ export class UpdateStatus {
         }
         if (!("latest" in $$source)) {
             this["latest"] = "";
+        }
+        if (!("from" in $$source)) {
+            this["from"] = "";
         }
 
         Object.assign(this, $$source);
