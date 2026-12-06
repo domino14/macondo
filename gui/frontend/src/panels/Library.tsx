@@ -36,20 +36,27 @@ import { LeafBagInput, count, duration, useNow } from "./LiveAnalysis";
 const pageSize = 15;
 
 // The header's button: the library, and a batch under way.
-export function LibraryButton() {
+export function LibraryButton({ compact = false }: { compact?: boolean }) {
   const batch = useApp((s) => s.batch);
   const openLibrary = useApp((s) => s.openLibrary);
   const running = batch?.running;
   return (
     <Tooltip label={running ? `Analyzing the batch ${batch!.name}` : "The games analyzed; batches of games to analyze"}>
-      <Button
-        size="xs"
-        variant={running ? "light" : "default"}
-        leftSection={running ? <Loader size={12} /> : <IconBooks size={16} />}
-        onClick={() => openLibrary(true)}
-      >
-        {running ? `Batch: ${batch!.games.length + 1} of ${batch!.total}` : "Library"}
-      </Button>
+      {compact ? (
+        <ActionIcon variant={running ? "light" : "default"} style={{ flexShrink: 0 }} onClick={() => openLibrary(true)} aria-label="Library">
+          {running ? <Loader size={14} /> : <IconBooks size={18} />}
+        </ActionIcon>
+      ) : (
+        <Button
+          size="xs"
+          variant={running ? "light" : "default"}
+          style={{ flexShrink: 0 }}
+          leftSection={running ? <Loader size={12} /> : <IconBooks size={16} />}
+          onClick={() => openLibrary(true)}
+        >
+          {running ? `Batch: ${batch!.games.length + 1} of ${batch!.total}` : "Library"}
+        </Button>
+      )}
     </Tooltip>
   );
 }

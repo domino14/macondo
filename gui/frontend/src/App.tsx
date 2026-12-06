@@ -10,6 +10,7 @@ import {
   Center,
   Group,
   Paper,
+  Popover,
   Select,
   SegmentedControl,
   Stack,
@@ -18,7 +19,7 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import { useHotkeys } from "@mantine/hooks";
+import { useHotkeys, useMediaQuery } from "@mantine/hooks";
 import icon from "../../build/appicon.svg";
 import {
   IconChevronLeft,
@@ -28,6 +29,7 @@ import {
   IconDeviceFloppy,
   IconFolderOpen,
   IconHeartHandshake,
+  IconPalette,
   IconPin,
   IconPlus,
 } from "@tabler/icons-react";
@@ -49,6 +51,9 @@ import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
 import { Unseen } from "./panels/Unseen";
 import { useApp } from "./store";
+
+// A header item that keeps its size when the header is short of room.
+const noShrink = { flexShrink: 0 };
 
 export default function App() {
   const volunteering = useApp((s) => !!s.volunteer?.running);
@@ -96,6 +101,8 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   const busy = useApp((s) => s.busy);
   const error = useApp((s) => s.error);
   const { load, openFile, step, setTurn, toggleView, clearError, setLook, openVolunteer, exportGCG, clearNotice } = useApp.getState();
+  // A narrow window: the header's buttons without their labels.
+  const roomy = useMediaQuery("(min-width: 992px)", true);
   const notice = useApp((s) => s.notice);
   const [starting, setStarting] = useState(false);
 
@@ -151,12 +158,15 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
     <AppShell header={{ height: 56 }} aside={{ width: 460, breakpoint: 0 }} padding={0}>
       <AppShell.Header px="md">
         <Group h="100%" justify="space-between" wrap="nowrap">
-          {/* The source box gives way when the header is short of room. */}
+          {/* The source box gives way when the header is short of room;
+              the buttons keep their size. */}
           <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
-            <img src={icon} alt="" width={30} height={30} />
-            <Title order={4}>Macondo</Title>
+            <img src={icon} alt="" width={30} height={30} style={noShrink} />
+            <Title order={4} visibleFrom="lg">
+              Macondo
+            </Title>
             <form
-              style={{ flex: 1, minWidth: 140, maxWidth: 420 }}
+              style={{ flex: 1, minWidth: 120, maxWidth: 420 }}
               onSubmit={(e) => {
                 e.preventDefault();
                 if (source.trim()) load(source.trim());
@@ -169,30 +179,36 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 onChange={(e) => setSource(e.currentTarget.value)}
               />
             </form>
-            <Button size="xs" variant="default" onClick={() => source.trim() && load(source.trim())} loading={busy?.startsWith("Loading")}>
+            <Button size="xs" variant="default" style={noShrink} onClick={() => source.trim() && load(source.trim())} loading={busy?.startsWith("Loading")}>
               Load
             </Button>
             <Tooltip label="Open a GCG or CGP file (Ctrl+O)">
-              <ActionIcon variant="default" onClick={openFile}>
+              <ActionIcon variant="default" style={noShrink} onClick={openFile}>
                 <IconFolderOpen size={18} />
               </ActionIcon>
             </Tooltip>
             <Tooltip label="Save the game (the line shown) as a GCG file (Ctrl+S)">
-              <ActionIcon variant="default" onClick={exportGCG} disabled={!game} aria-label="Save as GCG">
+              <ActionIcon variant="default" style={noShrink} onClick={exportGCG} disabled={!game} aria-label="Save as GCG">
                 <IconDeviceFloppy size={18} />
               </ActionIcon>
             </Tooltip>
             <Tooltip label="New game (Ctrl+N)">
-              <ActionIcon variant="default" onClick={() => setStarting(true)} aria-label="New game">
+              <ActionIcon variant="default" style={noShrink} onClick={() => setStarting(true)} aria-label="New game">
                 <IconPlus size={18} />
               </ActionIcon>
             </Tooltip>
             <Tooltip label="Analyze Woogles players' games on this computer">
-              <Button size="xs" variant="default" leftSection={<IconHeartHandshake size={16} />} onClick={() => openVolunteer(true)}>
-                Volunteer
-              </Button>
+              {roomy ? (
+                <Button size="xs" variant="default" style={noShrink} leftSection={<IconHeartHandshake size={16} />} onClick={() => openVolunteer(true)}>
+                  Volunteer
+                </Button>
+              ) : (
+                <ActionIcon variant="default" style={noShrink} onClick={() => openVolunteer(true)} aria-label="Volunteer">
+                  <IconHeartHandshake size={18} />
+                </ActionIcon>
+              )}
             </Tooltip>
-            <LibraryButton />
+            <LibraryButton compact={!roomy} />
           </Group>
           <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
             {game && <LexiconBadge game={game} />}
@@ -215,37 +231,50 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 </ActionIcon>
               </Group>
             )}
-            {look.style === "classic" && (
-              <>
-                <Select
-                  size="xs"
-                  w={100}
-                  aria-label="Tile color"
-                  value={look.tileColor}
-                  onChange={(v) => v && setLook({ tileColor: v })}
-                  data={Object.keys(tileColors)}
-                  allowDeselect={false}
-                />
-                <Select
-                  size="xs"
-                  w={100}
-                  aria-label="Board color"
-                  value={look.boardColor}
-                  onChange={(v) => v && setLook({ boardColor: v })}
-                  data={Object.keys(boardColors)}
-                  allowDeselect={false}
-                />
-              </>
-            )}
-            <SegmentedControl
-              size="xs"
-              value={look.style}
-              onChange={(v) => setLook({ style: v as "minimal" | "classic" })}
-              data={[
-                { label: "Classic", value: "classic" },
-                { label: "Minimal", value: "minimal" },
-              ]}
-            />
+            <Popover position="bottom-end" withArrow shadow="md">
+              <Popover.Target>
+                <Tooltip label="The look: tiles, board and style">
+                  <ActionIcon variant="default" aria-label="The look">
+                    <IconPalette size={18} />
+                  </ActionIcon>
+                </Tooltip>
+              </Popover.Target>
+              <Popover.Dropdown>
+                <Stack gap="xs">
+                  <SegmentedControl
+                    size="xs"
+                    value={look.style}
+                    onChange={(v) => setLook({ style: v as "minimal" | "classic" })}
+                    data={[
+                      { label: "Classic", value: "classic" },
+                      { label: "Minimal", value: "minimal" },
+                    ]}
+                  />
+                  {look.style === "classic" && (
+                    <>
+                      <Select
+                        size="xs"
+                        label="Tiles"
+                        value={look.tileColor}
+                        onChange={(v) => v && setLook({ tileColor: v })}
+                        data={Object.keys(tileColors)}
+                        allowDeselect={false}
+                        comboboxProps={{ withinPortal: false }}
+                      />
+                      <Select
+                        size="xs"
+                        label="Board"
+                        value={look.boardColor}
+                        onChange={(v) => v && setLook({ boardColor: v })}
+                        data={Object.keys(boardColors)}
+                        allowDeselect={false}
+                        comboboxProps={{ withinPortal: false }}
+                      />
+                    </>
+                  )}
+                </Stack>
+              </Popover.Dropdown>
+            </Popover>
             <SegmentedControl
               size="xs"
               value={view}
