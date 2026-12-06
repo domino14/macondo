@@ -125,8 +125,8 @@ pub const Options = struct {
     nested_depth_limit: i32 = 1,
     /// Tell the plays tied for first that empty the bag apart by spread.
     tiebreak: bool = true,
-    /// Stop solving a play once it has more losses than the best play that
-    /// empties the bag can still have (its results are then partial).
+    /// Stop solving a play once it has more losses than another play can
+    /// still end with (its results are then partial).
     early_cutoff: bool = false,
     /// Stop solving a play at its first loss.
     skip_loss: bool = false,
@@ -542,11 +542,14 @@ const Play = struct {
     /// When each ordering is a job (fewer plays than threads) and a cutoff
     /// is on: the orderings, hardest first.
     order: []u32 = &.{},
+    /// The orderings the play lost at the depth before (tried first at
+    /// this one); empty at the first depth.
+    prev_loss: []bool = &.{},
 };
 
 /// An ordering of the bag and how big a reply the opponent has to the play
 /// being solved with it.
-const Ordered = struct { idx: u32, opp: f64 };
+const Ordered = struct { idx: u32, opp: f64, prev: bool = false };
 
 /// A play and an ordering whose opponent replies are shared out among the
 /// threads, one job each, when there are fewer (play, ordering) pairs than
@@ -611,8 +614,8 @@ pub const Solver = struct {
     group_counts: []u64 = &.{},
     num_combos: u64 = 0,
     plies: u32 = 0,
-    /// Losses (doubled) that the best play emptying the bag can still
-    /// have (the early cutoff's bound).
+    /// Losses (doubled) that the best play can still have, from the
+    /// orderings each play has settled (the early cutoff's bound).
     min_potential2: std.atomic.Value(u64) = .init(std.math.maxInt(u64)),
     cache: std.AutoHashMapUnmanaged(CacheKey, CacheEntry) = .empty,
     cache_mutex: std.Io.Mutex = .init,
@@ -863,7 +866,18 @@ pub const Solver = struct {
         var last: ?Result = null;
         errdefer if (last) |*l| l.deinit(gpa);
         self.plies = if (self.opts.iterative_deepening) 1 else self.opts.plies;
+        defer for (plays.items) |*p| {
+            gpa.free(p.prev_loss);
+            p.prev_loss = &.{};
+        };
+        const first_depth = self.plies;
         while (self.plies <= self.opts.plies) : (self.plies += 1) {
+            if (self.plies > first_depth and (self.opts.early_cutoff or self.opts.skip_loss)) {
+                for (plays.items) |*p| {
+                    if (p.prev_loss.len == 0) p.prev_loss = try gpa.alloc(bool, self.perms.items.len);
+                    for (p.acc.rows, p.prev_loss) |row, *l| l.* = row.outcome == .loss;
+                }
+            }
             for (plays.items) |*p| {
                 @memset(p.acc.rows, .{});
                 p.acc = .{ .rows = p.acc.rows, .trace = if (self.opts.eventuality != null) &p.trace else null };
@@ -1233,15 +1247,18 @@ pub const Solver = struct {
             acc.credit(row.outcome, row.count);
             row.finalized = true;
         }
+        // Whatever the play leaves in the bag, the orderings it has settled
+        // bound the losses it can end with.
+        _ = self.min_potential2.fetchMin(2 * self.num_combos -| acc.points(), .monotonic);
         if (k < 2) return;
         var i = self.next_member[k][idx];
         while (i != std.math.maxInt(u32)) : (i = self.next_member[k][i]) self.copyRow(acc, idx, i, empties);
     }
 
     /// The orderings of play `p` (drawing `k` tiles) in the order to solve
-    /// them, into `t.ordered`: with a cutoff on, those where the opponent's
-    /// best reply by score plus leave is biggest first (Go's oppEstimate),
-    /// else as they are. `reps_only`: only the orderings solved (one for
+    /// them, into `t.ordered`: with a cutoff on, those the play lost at the
+    /// depth before first, then those where the opponent's best reply by
+    /// score plus leave is biggest (Go's oppEstimate), else as they are. `reps_only`: only the orderings solved (one for
     /// each set of tiles the play draws).
     fn hardestFirst(self: *Solver, t: *Thread, p: *const Play, k: usize, reps_only: bool) Allocator.Error!void {
         const gpa = self.gpa;
@@ -1257,11 +1274,13 @@ pub const Solver = struct {
                     for (try t.genAll(&t.nodes[1], 1)) |*r| opp = @max(opp, estimate(&t.nodes[1], r));
                 }
             }
-            try t.ordered.append(gpa, .{ .idx = @intCast(i), .opp = opp });
+            const prev = p.prev_loss.len > 0 and p.prev_loss[i];
+            try t.ordered.append(gpa, .{ .idx = @intCast(i), .opp = opp, .prev = prev });
         }
         if (!sort) return;
         std.sort.block(Ordered, t.ordered.items, {}, struct {
             fn gt(_: void, a: Ordered, b: Ordered) bool {
+                if (a.prev != b.prev) return a.prev;
                 return a.opp > b.opp;
             }
         }.gt);
@@ -2020,6 +2039,34 @@ test "the early cutoff stops plays that can't be best, whatever they leave in th
     try testing.expectEqual(136, res.plays[0].points2);
     for (res.plays[1..]) |r| try testing.expect(r.cut);
     try testing.expectEqual(1395, res.endgames);
+}
+
+test "the early cutoff's bound comes from plays that leave a tile in the bag too" {
+    // X(I) draws one of the two tiles and wins 70 of 72 orderings; FA,
+    // (O)AF and TA(G) empty the bag and win 68, and score less, so they are
+    // solved after X(I) and stopped once it is settled. With the bound from
+    // plays emptying the bag only, none of them could stop another (4
+    // losses each).
+    const gpa = testing.allocator;
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const p = try testdata.position(&store, "1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/ 370/341 0 lex CSW19;");
+    const only = try findMoves(gpa, &p, &.{ "10I.X(I)", "9B.FA", "B8.(O)AF", "12B.TA(G)" });
+    defer gpa.free(only);
+    var z = try zobrist_mod.Zobrist.init(gpa, p.board.dim, @splat(1));
+    defer z.deinit(gpa);
+    var tt: ttable.Table = .{};
+    defer tt.deinit(gpa);
+    try tt.reset(gpa, 0);
+    var s = try Solver.init(gpa, &p, &z, &tt, .{ .plies = 1, .iterative_deepening = false, .tiebreak = false, .early_cutoff = true, .only = only });
+    defer s.deinit();
+    var res = try s.solve(null, null);
+    defer res.deinit(gpa);
+    try expectMove(p.dist, &p.board, "10I.X(I)", res.plays[0].move);
+    try testing.expect(!res.plays[0].cut);
+    try testing.expectEqual(140, res.plays[0].points2);
+    for (res.plays[1..]) |r| try testing.expect(r.cut);
 }
 
 test "an eventuality explained: two in the bag" {
