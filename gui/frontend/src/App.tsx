@@ -50,6 +50,7 @@ import { VolunteerModal, VolunteerScreen } from "./panels/Volunteer";
 import { AnalysisButton, GameAnalysis } from "./panels/Analysis";
 import { LibraryButton, LibraryModal } from "./panels/Library";
 import { EngineInfo } from "./panels/EngineInfo";
+import { UpdateNotice } from "./panels/UpdateNotice";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
@@ -355,6 +356,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <GameAnalysis />
       <VolunteerModal />
       <LibraryModal />
+      <UpdateNotice />
     </AppShell>
   );
 }

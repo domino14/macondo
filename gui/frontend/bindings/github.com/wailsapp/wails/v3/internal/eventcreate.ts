@@ -19,7 +19,8 @@ function configure() {
         "infer": $$createType4,
         "peg": $$createType5,
         "sim": $$createType6,
-        "volunteer": $$createType7,
+        "update": $$createType7,
+        "volunteer": $$createType8,
     }));
 }
 
@@ -31,6 +32,7 @@ const $$createType3 = main$0.ExplainUpdate.createFrom;
 const $$createType4 = main$0.InferUpdate.createFrom;
 const $$createType5 = main$0.PegUpdate.createFrom;
 const $$createType6 = main$0.SimUpdate.createFrom;
-const $$createType7 = main$0.VolunteerUpdate.createFrom;
+const $$createType7 = main$0.UpdateProgress.createFrom;
+const $$createType8 = main$0.VolunteerUpdate.createFrom;
 
 configure();

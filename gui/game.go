@@ -188,6 +188,8 @@ type GameService struct {
 	explainID int
 	explainer *explainer.Service
 	onExplain func(ExplainUpdate)
+	// updater installs and updates the app (update.go).
+	updater updater
 	// engineUses counts the engine's searches: a sim's results last until
 	// its next.
 	engineUses int

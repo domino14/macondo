@@ -38,6 +38,14 @@ func main() {
 		log.Fatal().Err(err).Msg("config")
 	}
 	setDataPath(cfg)
+	if l, err := installer.DefaultLayout(); err == nil {
+		installer.CleanOld(l)
+	}
+	// A release run from where it was unpacked, with this version or a
+	// newer one installed: the installed app runs instead.
+	if handOver() {
+		return
+	}
 	if err := installDesktopEntry(); err != nil {
 		log.Warn().Err(err).Msg("could not add the app to the desktop's menus")
 	}

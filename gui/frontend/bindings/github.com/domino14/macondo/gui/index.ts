@@ -75,6 +75,8 @@ export {
     Tile,
     Turn,
     TurnReport,
+    UpdateProgress,
+    UpdateStatus,
     VolunteerJob,
     VolunteerSettings,
     VolunteerSetup,
