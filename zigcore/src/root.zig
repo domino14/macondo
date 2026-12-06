@@ -51,6 +51,17 @@ pub const preendgame = @import("preendgame/peg.zig");
 
 test {
     @import("std").testing.refAllDecls(@This());
+    // The SIU commands' files (siu.zig re-exports what others use).
+    _ = @import("siu/engine.zig");
+    _ = @import("siu/params.zig");
+    _ = @import("siu/gen.zig");
+    _ = @import("siu/sim.zig");
+    _ = @import("siu/endgame.zig");
+    _ = @import("siu/peg.zig");
+    _ = @import("siu/infer.zig");
+    _ = @import("siu/autoplay.zig");
+    _ = @import("siu/results.zig");
+    _ = @import("siu/testing.zig");
     // Macondo's own answers, from when its Go engine was the reference.
     _ = @import("golden/golden.zig");
 }

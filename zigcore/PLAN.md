@@ -57,7 +57,7 @@ Rules for the layers:
 
 | Folder | What |
 |---|---|
-| `src/` | `root.zig` (the module's exports), `siu.zig` (the engine) |
+| `src/` | `root.zig` (the module's exports), `siu.zig` (the engine; its code in `siu/`, a file per command family) |
 | `src/adapter/` | the native adapter: `main.zig`, `files.zig`, `bench.zig` |
 | `src/data/` | `tiles.zig`, `kwg.zig`, `data.zig` (loading), `wmp.zig`, `wmp_maker.zig`, `rit.zig` |
 | `src/board/` | `board.zig`, `cross_set.zig`, `move.zig`, `cgp.zig`, `position.zig` |

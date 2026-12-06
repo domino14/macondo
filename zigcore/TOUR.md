@@ -42,7 +42,7 @@ Zig is a small language. A few features carry most of this code:
 
 ```
  src/adapter/   main.zig (stdin/stdout), files.zig (reads and maps data files), bench.zig
- src/siu.zig    the protocol: commands in, lines out, searches in the background
+ src/siu/       the protocol: commands in, lines out, searches in the background
  compute        board/ movegen/ equity/ game/ montecarlo/ rangefinder/ endgame/ preendgame/
  src/data/      word graphs, leave values, word maps, rack tables: parsed from bytes
 ```
@@ -199,7 +199,7 @@ its own. The patterns, and what they protect:
   the readers take, before the runner goes away.
 - **Stopping is an atomic flag** (`std.atomic.Value(bool)`), checked in the
   search loops: `stop`, time limits and `quit` all set it.
-- **The protocol adapter** (`siu.zig`) runs each search in the background:
+- **The protocol adapter** (`src/siu/`) runs each search in the background:
   the command loop keeps reading (`stop`, `isready`), and the search's
   thread writes its lines under the output lock.
 
@@ -225,7 +225,8 @@ seed, until Go's searches were removed. What it was checked on stays:
 3. `src/equity/equity.zig`, `src/game/game.zig`.
 4. `src/montecarlo/sim.zig` and `bai.zig`.
 5. `src/endgame/endgame.zig`, from `solve` down to `negamax`.
-6. `src/siu.zig`: how a command becomes a search and its lines.
+6. `src/siu/engine.zig` (`handle`), then a command's own file, such as
+   `src/siu/sim.zig`: how a command becomes a search and its lines.
 
 Run `zig build test -Dtest-filter="<name>"` on a test near what you are
 reading; the tests are short examples of each piece in use.
