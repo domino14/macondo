@@ -1150,6 +1150,7 @@ pub const Worker = struct {
     /// turn), and the searches' caches.
     leaf_results: std.AutoHashMapUnmanaged(LeafKey, LeafEntry) = .empty,
     leaf_workspace: ?endgame.Workspace = null,
+    leaf_solver: ?*endgame.Solver = null,
     /// The cached leaves' lines, and the line of a leaf not cached.
     leaf_lines: std.ArrayList(Move) = .empty,
     leaf_line: [leaf_line_max]Move = undefined,
@@ -1209,6 +1210,7 @@ pub const Worker = struct {
         const gpa = self.sim.gpa;
         self.leaf_results.deinit(gpa);
         self.leaf_lines.deinit(gpa);
+        if (self.leaf_solver) |ls| ls.deinit();
         if (self.leaf_workspace) |*w| w.deinit();
         if (self.summary) |*sm| sm.deinit();
         self.log_record.deinit(gpa);
@@ -1484,7 +1486,7 @@ pub const Worker = struct {
             // count what going out earns, as in MAGPIE's searches (Go's
             // spent a ply on the pass and picked by score alone, and
             // misjudged who wins far more often).
-            const solver = endgame.Solver.initIn(sim.gpa, &pos, lv.zobrist, lv.tt, .{
+            const opts: endgame.Options = .{
                 .first_win = true,
                 .sure_out = false,
                 .precise_pure = false,
@@ -1492,11 +1494,21 @@ pub const Worker = struct {
                 .pruned_kwg = false,
                 .node_limit = leaf_node_limit,
                 .complete_line = false,
-            }, &self.leaf_workspace.?, 0) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => break :blk leaf_failed,
             };
-            defer solver.deinit();
+            // One solver for the worker's leaves, readied for each (as the
+            // pre-endgame's threads keep theirs): making one allocates its
+            // memos and buffers afresh, which cost the sim more than many
+            // of its searches.
+            const solver = if (self.leaf_solver) |ls| reuse: {
+                ls.reset(&pos, opts);
+                break :reuse ls;
+            } else make: {
+                self.leaf_solver = endgame.Solver.initIn(sim.gpa, &pos, lv.zobrist, lv.tt, opts, &self.leaf_workspace.?, 0) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => break :blk leaf_failed,
+                };
+                break :make self.leaf_solver.?;
+            };
             if (sim.leaf_depth == 0) {
                 const v = solver.playoutValue() catch |err| switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,
