@@ -29,9 +29,12 @@ import {
   IconDeviceFloppy,
   IconFolderOpen,
   IconHeartHandshake,
+  IconLock,
+  IconLockOpen,
   IconPalette,
   IconPin,
   IconPlus,
+  IconRefresh,
 } from "@tabler/icons-react";
 import { Board } from "./board/Board";
 import { boardColors, tileColors } from "./board/classic";
@@ -378,6 +381,8 @@ function BoardPane() {
   const heat = useApp((s) => s.heat);
   const reply = useApp((s) => s.reply);
   const lineShown = useApp((s) => s.lineShown);
+  const freeCamera = useApp((s) => s.freeCamera);
+  const cameraReset = useApp((s) => s.cameraReset);
   const detailsPlay =
     details && sim && sim.line === game.line && sim.turn === turn ? (sim.plays.find((p) => p.move.siu === details.play) ?? sim.plays[0]) : undefined;
   const simmed = picked && sim && sim.line === game.line && sim.turn === turn ? sim.plays.find((p) => p.move.move === picked.move) : undefined;
@@ -436,7 +441,10 @@ function BoardPane() {
         onRack={pos.playing ? () => editRack(true) : undefined}
         heat={detailsPlay ? heat : null}
         reply={lineShown && !placed.length ? lineShown.theirs : detailsPlay && reply ? reply.tiles : []}
+        freeCamera={view === "3d" && freeCamera}
+        cameraReset={cameraReset}
       />
+      {view === "3d" && <CameraButtons />}
       {editingRack && <RackBox />}
       {picked && (
         <Paper withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
@@ -559,3 +567,35 @@ function Section({ children }: { children: string }) {
   );
 }
 
+
+// The 3D board's camera: let it loose to look around the board with the
+// mouse, and put it back.
+function CameraButtons() {
+  const free = useApp((s) => s.freeCamera);
+  const setFree = useApp((s) => s.setFreeCamera);
+  const reset = useApp((s) => s.resetCamera);
+  return (
+    <Group gap={4} style={{ position: "absolute", top: 12, right: 12 }}>
+      {free && (
+        <Tooltip label="Back to the usual view">
+          <ActionIcon variant="default" onClick={reset} aria-label="Reset the view">
+            <IconRefresh size={16} />
+          </ActionIcon>
+        </Tooltip>
+      )}
+      <Tooltip
+        label={
+          free
+            ? "Lock the view"
+            : "Look around the board: drag to turn, right-drag or shift-drag to move, scroll to zoom"
+        }
+        multiline
+        w={free ? undefined : 240}
+      >
+        <ActionIcon variant={free ? "filled" : "default"} onClick={() => setFree(!free)} aria-label={free ? "Lock the view" : "Look around the board"}>
+          {free ? <IconLockOpen size={16} /> : <IconLock size={16} />}
+        </ActionIcon>
+      </Tooltip>
+    </Group>
+  );
+}

@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { ClassicLights, ClassicScene, surface } from "./classic";
@@ -18,11 +19,20 @@ import type { BoardStyle, View } from "../store";
 // is "demand"): each frame is costly where the web view copies it out
 // (WebKitGTK on NVIDIA), and frames drawn for nothing hold up clicks and
 // keys. The animation asks for its frames.
-function CameraRig({ view, dim }: { view: View; dim: number }) {
+// Let loose (free), the camera is the mouse's (FreeCamera), from where
+// it was; locked again, it is the rig's. A reset puts a loose camera back
+// where the rig had it.
+function CameraRig({ view, dim, free, reset }: { view: View; dim: number; free: boolean; reset: number }) {
   const t = useRef(view === "3d" ? 1 : 0);
   const { camera, size, invalidate } = useThree();
-  useEffect(() => invalidate(), [view, invalidate]);
+  const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null;
+  // The last reset the camera was put back for.
+  const placed = useRef(reset);
+  useEffect(() => invalidate(), [view, free, reset, invalidate]);
   useFrame((_, dt) => {
+    // Loose, it is put back only when a reset asks.
+    if (free && placed.current === reset) return;
+    placed.current = reset;
     const goal = view === "3d" ? 1 : 0;
     // A frame after a pause comes long after the last: the step is
     // capped, so that the animation isn't skipped.
@@ -39,13 +49,48 @@ function CameraRig({ view, dim }: { view: View; dim: number }) {
     const cy = -0.7;
     cam.fov = fov;
     cam.position.set(0, cy - d * Math.sin(tilt), d * Math.cos(tilt));
-    cam.up.set(0, 1, 0);
+    // Loose, up is the board's own (+z), around which the mouse turns it.
+    if (free) cam.up.set(0, 0, 1);
+    else cam.up.set(0, 1, 0);
     cam.lookAt(0, cy, 0);
-    cam.near = Math.max(0.1, d - 30);
-    cam.far = d + 30;
+    // Loose, the camera may come close or go far.
+    cam.near = free ? 0.1 : Math.max(0.1, d - 30);
+    cam.far = free ? d + 400 : d + 30;
     cam.updateProjectionMatrix();
+    if (free && controls) {
+      controls.target.set(0, cy, 0);
+      controls.update();
+    }
   });
   return null;
+}
+
+// The mouse's camera: drag to turn the board around (about its own up,
+// the +z it faces) and tilt it, never past level with it; right-drag (or
+// shift-drag) to move across it, the wheel to come closer or go away.
+function FreeCamera() {
+  const { camera } = useThree();
+  // Up before the controls are made, which take it then: the board's.
+  useMemo(() => camera.up.set(0, 0, 1), [camera]);
+  useEffect(() => {
+    // From where the rig left it, with room to move.
+    const cam = camera as THREE.PerspectiveCamera;
+    cam.near = 0.1;
+    cam.far += 400;
+    cam.updateProjectionMatrix();
+  }, [camera]);
+  return (
+    <OrbitControls
+      makeDefault
+      target={[0, -0.7, 0]}
+      enableDamping={false}
+      rotateSpeed={0.6}
+      minPolarAngle={0.01}
+      maxPolarAngle={1.45}
+      minDistance={4}
+      maxDistance={400}
+    />
+  );
 }
 
 // Clicks on the board: an invisible plane over its squares, which says
@@ -56,6 +101,8 @@ function Picker({ dim, z, onSquare }: { dim: number; z: number; onSquare: (row: 
       position={[0, 0, z + 0.01]}
       onClick={(e) => {
         e.stopPropagation();
+        // A drag (the loose camera's) isn't a click on a square.
+        if (e.delta > 4) return;
         const col = Math.round(e.point.x + (dim - 1) / 2);
         const row = Math.round((dim - 1) / 2 - e.point.y);
         if (row >= 0 && col >= 0 && row < dim && col < dim) onSquare(row, col);
@@ -230,6 +277,8 @@ export function Board({
   onRack,
   heat = null,
   reply = [],
+  freeCamera = false,
+  cameraReset = 0,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -249,6 +298,10 @@ export function Board({
   heat?: Heat | null;
   // A move that follows the one previewed (a sim's reply), on top of it.
   reply?: Tile[];
+  // The camera let loose (the mouse moves it), and a count bumped to put
+  // it back.
+  freeCamera?: boolean;
+  cameraReset?: number;
 }) {
   const dim = bonuses.length;
   const z = style === "classic" ? surface(dim) : 0;
@@ -259,7 +312,8 @@ export function Board({
     <Canvas frameloop="demand" camera={{ position: [0, 0, 400], fov: 2 }} dpr={[1, 2]} gl={{ antialias: true }} shadows="soft">
       <Mono.Provider value={!!heat}>
       <color attach="background" args={["#1a1b1e"]} />
-      <CameraRig view={view} dim={dim} />
+      <CameraRig view={view} dim={dim} free={freeCamera} reset={cameraReset} />
+      {freeCamera && <FreeCamera />}
       {style === "classic" ? (
         <>
           <ClassicLights />
