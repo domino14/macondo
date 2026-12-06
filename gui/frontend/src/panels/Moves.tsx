@@ -76,7 +76,7 @@ export function Moves() {
     <Tooltip
       label={
         canSearch
-          ? `${pos.inBag} tile${pos.inBag === 1 ? "" : "s"} in the bag: solve every order ${pos.inBag === 1 ? "it" : "they"} could come out in`
+          ? `${pos.inBag} tile${pos.inBag === 1 ? "" : "s"} in the bag: solve every order ${pos.inBag === 1 ? "it" : "they"} could be drawn in`
           : "Set the rack of the player on turn to solve"
       }
     >

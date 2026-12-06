@@ -341,17 +341,17 @@ function PlayOrders({ play, inBag }: { play: PegPlay; inBag: number }) {
   return (
     <Stack gap={6} py={4}>
       <Text size="xs" c="dimmed">
-        Each is an order the bag's {inBag} tile{inBag === 1 ? "" : "s"} could come out in, read left to right.{" "}
+        Each is an order the bag's {inBag} tile{inBag === 1 ? "" : "s"} could be drawn in, read left to right.{" "}
         {draws > 0 && (
           <>
             <Text span size="xs" c="violet">
               Boxed
             </Text>
             : the {draws === 1 ? "tile" : `${draws} tiles`} this play draws{draws > 1 ? ", in any order" : ""}
-            {draws < inBag ? "; after them, the tiles left in the bag, next out first" : ""}.
+            {draws < inBag ? "; after them, the tiles it leaves in the bag, in the order they'd be drawn" : ""}.
           </>
         )}
-        {draws === 0 && outcomes.length > 0 && "This play draws nothing: the tiles come out in this order on later turns."}{" "}
+        {draws === 0 && outcomes.length > 0 && "This play draws nothing: the tiles are drawn in this order on later turns."}{" "}
         Click one to see how it plays out, beside the board.
       </Text>
       {results.map((r) => {
@@ -399,14 +399,26 @@ function Mini({ t, tone }: { t: string; tone?: string }) {
   );
 }
 
-// An order of the bag: the tiles the play draws boxed, then those left,
-// in the order they come out.
+// tileList writes tiles as a list: E; E and T; E, T, and S.
+function tileList(ts: string[]): string {
+  if (ts.length <= 2) return ts.join(" and ");
+  return `${ts.slice(0, -1).join(", ")}, and ${ts[ts.length - 1]}`;
+}
+
+// leaving says what a draw leaves in the bag: E; E and T, to be drawn in
+// that order.
+export function leaving(ts: string[]): string {
+  return `leaving ${tileList(ts)} in the bag${ts.length > 1 ? ", to be drawn in that order" : ""}`;
+}
+
+// An order of the bag: the tiles the play draws boxed, then those it leaves,
+// in the order they'd be drawn.
 function Order({ o, color, on, onClick }: { o: PegOutcome; color: string; on: boolean; onClick: () => void }) {
   const ours = [...o.ours];
   const then = [...o.then];
   const tip =
-    (ours.length ? `You draw ${ours.join(", ")}${ours.length > 1 ? " (in any order)" : ""}` : "You draw nothing") +
-    (then.length ? `; then ${then.join(", then ")} come${then.length === 1 ? "s" : ""} out of the bag` : "") +
+    (ours.length ? `You draw ${tileList(ours)}${ours.length > 1 ? " (in any order)" : ""}` : "You draw nothing") +
+    (then.length ? `, ${leaving(then)}` : "") +
     (o.count > 1 ? `. ${o.count} orderings: the bag holds more than one of a tile, or tiles nobody draws.` : ".");
   return (
     <Tooltip label={tip} multiline maw={320}>
@@ -621,14 +633,7 @@ function Explanation({ play, draw, x, error }: { play: PegPlay; draw: string; x:
       </Text>
       <Text size="sm">
         2. {me} draws, and holds {rack(x.drawn)}
-        {x.bagAfter ? (
-          <>
-            ; left in the bag, next out first: {rack(x.bagAfter)}
-          </>
-        ) : (
-          "; the bag is empty"
-        )}
-        .
+        {x.bagAfter ? `, ${leaving([...x.bagAfter])}` : ", emptying the bag"}.
       </Text>
       {x.reply ? (
         <Text size="sm">
