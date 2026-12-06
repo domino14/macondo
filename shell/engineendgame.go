@@ -439,15 +439,16 @@ func (sc *ShellController) pegOutcomes(p *pegPlay) (string, error) {
 	if err != nil {
 		return "", sc.engineFailed(err)
 	}
-	alph := sc.game.Alphabet()
-	tp := p.m.TilesPlayed()
+	return groupOutcomes(siuengine.PegOutcomes(lines), sc.game.Alphabet(), p.m.TilesPlayed())
+}
+
+// groupOutcomes writes a play's orderings (drawing tp tiles) by result:
+// the tiles in the order they are drawn, those the play draws in brackets
+// (in one order) when it draws more than one.
+func groupOutcomes(outcomes []siuengine.PegOutcome, alph *tilemapping.TileMapping, tp int) (string, error) {
 	var wins, draws, losses []string
-	for _, l := range lines {
-		f := strings.Fields(l)
-		if len(f) < 7 || f[1] != "outcome" {
-			continue
-		}
-		mls, err := tilemapping.ToMachineLetters(field(f, "bag"), alph)
+	for _, o := range outcomes {
+		mls, err := tilemapping.ToMachineLetters(o.Bag, alph)
 		if err != nil {
 			return "", err
 		}
@@ -462,7 +463,7 @@ func (sc *ShellController) pegOutcomes(p *pegPlay) (string, error) {
 		} else {
 			s = tilemapping.MachineWord(mls).UserVisible(alph)
 		}
-		switch field(f, "outcome") {
+		switch o.Outcome {
 		case "win":
 			wins = append(wins, s)
 		case "draw":
