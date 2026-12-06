@@ -67,7 +67,10 @@ debug commands the cross-checks use.
   holding the word graphs and leaves, as Macondo's kwg path prefix lays
   out a data volume (the bot Lambda's: `2024`).
 - `EndgameHash` sizes the table that endgames, pre-endgames and sims'
-  endgame searches share (at least 2^24 entries).
+  endgame searches share, in MB: the largest power of two of 16-byte
+  entries that fits, at least 2^20 (16 MB). A sim's endgame searches keep
+  the table from one to the next, so a bigger one makes such a sim faster
+  (up to about 1 GB for a sim from five tiles in the bag on 16 threads).
 - `WordMaps` (the engine's own): the best-play search uses the lexicon's
   word map (MAGPIE's format) on 15x15 boards: `lexica/<lexicon>.wmp.zst`
   (zstd, about a sixth of the size), else `lexica/<lexicon>.wmp`. With
