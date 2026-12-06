@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -28,7 +27,7 @@ func (sc *ShellController) update(cmd *shellcmd) (*Response, error) {
 			return nil, errors.New("Macondo isn't installed for this user: nothing to restart into")
 		}
 		sc.closeEngine()
-		return nil, installer.Restart(filepath.Join(layout.App, installer.Exe("macondo")))
+		return nil, installer.Restart(layout.Shell())
 	}
 	if verb != "" && verb != "install" {
 		return nil, fmt.Errorf("update takes install or restart, not %q", verb)

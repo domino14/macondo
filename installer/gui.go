@@ -8,19 +8,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
-// The app (the GUI) is a program on Linux and Windows and an app bundle on
-// macOS. A release has it beside the shell and the engine (an older one
-// may not); it is installed with them, and put where the system's menus
-// find it.
+// The app (the GUI) is a program on Linux and Windows, beside the shell
+// and the engine in a release (an older one may not have it), installed
+// with them and put where the system's menus find it. On macOS it is the
+// app bundle Macondo.app, which holds the shell and the engine.
 
 // GUIFile is the app's file in a release and in an installation:
 // macondo-gui (macondo-gui.exe), or the bundle Macondo.app on macOS.
 func GUIFile() string {
-	if runtime.GOOS == "darwin" {
+	if goos == "darwin" {
 		return "Macondo.app"
 	}
 	return Exe("macondo-gui")
@@ -28,10 +27,7 @@ func GUIFile() string {
 
 // GUI is the installed app's program.
 func (l Layout) GUI() string {
-	if runtime.GOOS == "darwin" {
-		return filepath.Join(l.App, "Macondo.app", "Contents", "MacOS", "macondo-gui")
-	}
-	return filepath.Join(l.App, Exe("macondo-gui"))
+	return filepath.Join(l.Bin(), Exe("macondo-gui"))
 }
 
 // ReleaseDir is the folder of the release a program runs from: the folder
@@ -57,9 +53,8 @@ func FromCheckout(dir string) bool {
 }
 
 // installGUI installs the release's app, if it has one, and adds it to the
-// system's menus: on macOS a link in ~/Applications (Launchpad, Spotlight),
-// on Windows a Start menu shortcut; on Linux the app adds its own desktop
-// entry when it first starts.
+// system's menus: on Windows a Start menu shortcut; on Linux the app adds
+// its own desktop entry when it first starts.
 func installGUI(src string, l Layout, out io.Writer) error {
 	from := filepath.Join(src, GUIFile())
 	fi, err := os.Stat(from)
@@ -113,18 +108,7 @@ func replaceDir(src, dst string) error {
 // addToMenus puts the installed app where the system lists apps, and
 // says where ("" where the app does it itself).
 func addToMenus(l Layout) (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	switch runtime.GOOS {
-	case "darwin":
-		link := filepath.Join(home, "Applications", "Macondo.app")
-		if err := relink(link, filepath.Join(l.App, "Macondo.app")); err != nil {
-			return "", err
-		}
-		return filepath.Dir(link), nil
-	case "windows":
+	if goos == "windows" {
 		dir := filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return "", err
@@ -132,23 +116,6 @@ func addToMenus(l Layout) (string, error) {
 		return "the Start menu", shortcut(filepath.Join(dir, "Macondo.lnk"), l.GUI(), l.App)
 	}
 	return "", nil
-}
-
-// relink points link at target, replacing an older link but never
-// anything that isn't one.
-func relink(link, target string) error {
-	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
-		return err
-	}
-	if fi, err := os.Lstat(link); err == nil {
-		if fi.Mode()&fs.ModeSymlink == 0 {
-			return fmt.Errorf("%s exists and isn't a link", link)
-		}
-		if err := os.Remove(link); err != nil {
-			return err
-		}
-	}
-	return os.Symlink(target, link)
 }
 
 // shortcut writes a Windows shortcut (.lnk) to target, through the

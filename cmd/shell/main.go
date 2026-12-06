@@ -42,9 +42,16 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	if p, err := filepath.EvalSymlinks(ex); err == nil {
+		ex = p
+	}
 	exPath := filepath.Dir(ex)
+	// The release the shell is from: its folder, or on macOS the folder of
+	// the app bundle it is in.
+	release := installer.ReleaseDir(ex)
+	installer.Version = GitVersion
 	if len(os.Args) > 1 && os.Args[1] == "install" {
-		os.Exit(install(exPath, os.Args[2:]))
+		os.Exit(install(release, os.Args[2:]))
 	}
 	if len(os.Args) == 2 && os.Args[1] == "version" {
 		fmt.Println(GitVersion)
@@ -61,7 +68,7 @@ func main() {
 		installer.CleanOld(layout)
 		// A release run from where it was unpacked (a double-click in the
 		// download folder): install it, or start the installed copy.
-		if shell := offerInstall(exPath, GitVersion, layout, layout.InstalledVersion, ask, os.Stdout); shell != "" {
+		if shell := offerInstall(release, GitVersion, layout, layout.InstalledVersion, ask, os.Stdout); shell != "" {
 			if err := installer.Restart(shell); err != nil {
 				fmt.Fprintf(os.Stderr, "Could not start %s: %v\n", shell, err)
 			}
@@ -76,6 +83,12 @@ func main() {
 	log.Info().Msgf("Loaded config: %v", cfg.SanitizedSettings())
 	if layout, err := installer.DefaultLayout(); err == nil {
 		setDataPath(cfg, exPath, layout, ask, cfg.Write, os.Stdout)
+		if cfg.GetString(config.ConfigDataPath) == layout.Data {
+			// A release run before it is installed has its shipped data.
+			if _, err := installer.SyncData(release, layout); err != nil {
+				log.Warn().Err(err).Msg("could not copy the shipped data")
+			}
+		}
 	} else {
 		cfg.AdjustRelativePaths(exPath)
 	}
@@ -181,7 +194,7 @@ func main() {
 }
 
 // install is `macondo install [--replace]`: this release (the folder the
-// shell runs from) installed for the user.
+// shell runs from, or on macOS the app bundle's) installed for the user.
 func install(src string, args []string) int {
 	replace := false
 	for _, a := range args {

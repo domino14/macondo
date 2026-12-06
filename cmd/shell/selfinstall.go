@@ -22,7 +22,7 @@ func offerInstall(src, version string, l installer.Layout, installedVersion func
 	if !installer.IsRelease(version) || l.Runs() || installer.FromCheckout(src) {
 		return ""
 	}
-	shell := filepath.Join(l.App, installer.Exe("macondo"))
+	shell := l.Shell()
 	installed := l.Installed()
 	if ask == nil {
 		if !installed {
@@ -61,7 +61,7 @@ func offerInstall(src, version string, l installer.Layout, installedVersion func
 
 // nextTime says how to start the installed Macondo later.
 func nextTime(src string, l installer.Layout) string {
-	shell := filepath.Join(l.App, installer.Exe("macondo"))
+	shell := l.Shell()
 	here := filepath.Join(src, installer.Exe("macondo"))
 	switch runtime.GOOS {
 	case "linux":

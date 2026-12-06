@@ -1,13 +1,11 @@
 Macondo for macOS
 =================
 
-Macondo is an app (Macondo) and a shell for the terminal (macondo), with
-its engine (macondo-zig).
+Installing
+----------
 
-The app
--------
-
-1. Double-click "Macondo" in this folder.
+1. Drag "Macondo" to the Applications folder (from the disk image, or
+   from the folder you unzipped), then open it from Applications.
 
    The first time, macOS says that "Macondo" was not opened because Apple
    could not check it for malicious software. This is because Macondo is
@@ -18,21 +16,21 @@ The app
      "Open Anyway";
    - confirm with your password or Touch ID, and click "Open Anyway" again.
 
-2. It offers to install Macondo for your user: click "Install". Macondo
-   installs itself in your home folder (no admin password needed), puts
-   itself in your Applications folder (your home's, ~/Applications), and
-   starts from there.
+   macOS asks only this once.
 
-Next time, start Macondo from Launchpad or Spotlight. It tells you when a
-new release is out, and updates itself (the app, the engine and the
-shell).
+2. Next time, start Macondo from Launchpad, Spotlight or Applications.
+   It tells you when a new release is out, and updates itself.
+
+If you open Macondo without moving it to Applications, it offers to
+install itself there: click "Install".
 
 The shell
 ---------
 
-Double-click "macondo" in this folder (macOS asks as above the first
-time). A Terminal window opens and asks whether to install Macondo for
-your user, as above. Type "help" for its commands, and "exit" to quit.
-Next time, double-click "macondo" in this folder again, which starts the
-installed copy (in your home folder, under Library/Application
-Support/Macondo/app); "update" updates it.
+Macondo has a shell for the terminal too, inside the app. In Terminal:
+
+    /Applications/Macondo.app/Contents/MacOS/macondo
+
+(add `alias macondo=/Applications/Macondo.app/Contents/MacOS/macondo` to
+~/.zshrc to start it by typing macondo). Type "help" for its commands,
+and "exit" to quit. In the unzipped folder, "macondo" starts it too.

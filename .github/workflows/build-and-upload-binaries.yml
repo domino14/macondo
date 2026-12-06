@@ -90,7 +90,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: macondo-${{ matrix.target }}
-          path: macondo-*.zip
+          path: |
+            macondo-*.zip
+            macondo-*.dmg
           if-no-files-found: error
 
   release:
@@ -105,7 +107,7 @@ jobs:
           merge-multiple: true
 
       - name: Checksums
-        run: cd dist && sha256sum macondo-*.zip > SHA256SUMS && cat SHA256SUMS
+        run: cd dist && sha256sum macondo-*.zip macondo-*.dmg > SHA256SUMS && cat SHA256SUMS
 
       # A tag with a suffix (v0.15.0-rc.1) is a preview: a pre-release,
       # which GitHub's latest release (what `update` offers) skips.
@@ -117,4 +119,5 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             dist/macondo-*.zip
+            dist/macondo-*.dmg
             dist/SHA256SUMS

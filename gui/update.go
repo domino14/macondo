@@ -17,9 +17,10 @@ import (
 )
 
 // The app installs and updates itself as the shell does (the installer
-// package): a release run from where it was unpacked offers to install
-// itself for the user (the app, the shell, the engine and the shipped
-// data); when it starts it looks on GitHub for a newer release, which it
+// package): a release that isn't installed (run from where it was
+// unpacked, or from the macOS disk image) offers to install itself for the
+// user (the app, the shell, the engine and the shipped data, which the
+// user knows as Macondo); when it starts it looks on GitHub for a newer release, which it
 // downloads, checks against the release's checksums and installs (the new
 // version's own `macondo install --replace`), then starts in its place.
 // A development build does neither.
@@ -153,7 +154,7 @@ func (s *GameService) InstallHere() error {
 	u := &s.updater
 	u.init()
 	if !u.installable() {
-		return errors.New("this app can't install itself: it isn't a release run from where it was unpacked")
+		return errors.New("this copy of Macondo can't install itself: it is installed, or isn't a release")
 	}
 	var out strings.Builder
 	err := installer.Install(installer.ReleaseDir(u.exe), *u.layout, true, &out)
