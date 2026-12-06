@@ -193,6 +193,8 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
                   style={{ flex: 1 }}
                   placeholder={`Your ${provider.label} API key`}
                   description={`Kept as ${provider.keyConfig} in Macondo's config.yaml, on this computer`}
+                  // Under the box, so that Save key lines up with it.
+                  inputWrapperOrder={["label", "input", "description", "error"]}
                   value={key}
                   onChange={(e) => setKey(e.currentTarget.value)}
                   error={keyError}
