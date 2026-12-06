@@ -459,6 +459,8 @@ func init() {
 				Help: "also print the full prompt that was sent to the model"},
 			{Name: "show-previous-prompt", Type: OptBool,
 				Help: "print the last prompt and response instead of explaining anything"},
+			{Name: "prompt-out", Type: OptString,
+				Help: "write the prompt to this JSON file instead of asking a model, with the tools' answers filled in"},
 			{Name: "infer", Type: OptBool, Values: boolValues,
 				Help: "read the opponent's rack from their last play, and sim with and without it"},
 			{Name: "infer-time", Type: OptInt,

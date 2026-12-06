@@ -27,6 +27,11 @@ explain [options] - Generate AI explanation for the current position
     -show-previous-prompt
                     Print the last prompt and response instead of explaining
                     anything. Nothing is simulated and no API call is made.
+    -prompt-out <file>
+                    Simulate as usual, then write the prompt to this JSON file
+                    instead of calling a model, with the tools' answers filled
+                    in (see "Exporting the prompt" below). No AI provider is
+                    needed.
 
   Examples
       explain
@@ -36,6 +41,7 @@ explain [options] - Generate AI explanation for the current position
       explain -vs off
       explain -show-prompt
       explain -show-previous-prompt
+      explain -prompt-out /tmp/turn12.json
       explain -plies 4 -stop 95 -opprack TESTING
 
   Comparing against your own play:
@@ -79,6 +85,17 @@ explain [options] - Generate AI explanation for the current position
   explanation is the practical way to debug a bad one. `-show-prompt` prints it
   alongside the answer; `-show-previous-prompt` prints the last one and its
   response, which still works after you have moved on to another position.
+
+  Exporting the prompt:
+
+  `-prompt-out <file>` is for asking a model that Macondo doesn't call itself,
+  from another program. It writes JSON with the system message, the user
+  message, the play explained and the play it is compared against. That model
+  has none of the explainer's tools, so Macondo calls each tool itself on every
+  play and leave the prompt shows (each candidate, each candidate's leave, each
+  follow-up play in the tables) and appends the answers to the user message
+  under "Lookups". The system message says where they are instead of telling
+  the model to call anything.
 
   The command will:
   1. Generate top moves if not already done

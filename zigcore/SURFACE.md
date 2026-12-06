@@ -136,7 +136,7 @@ from `endgame-hash`).
 | Option | Decision | Note |
 | --- | --- | --- |
 | `-plies`, `-stop`, `-threads`, `-opprack`, `-infer`, `-infer-time` | wire | Its sim and read through the engine. |
-| `-vs`, `-model`, `-show-prompt`, `-show-previous-prompt` | Go | |
+| `-vs`, `-model`, `-show-prompt`, `-show-previous-prompt`, `-prompt-out` | Go | |
 
 ### Game analysis: `analyze`, `analyze-batch`, `analyze-turn`, `volunteer`
 
