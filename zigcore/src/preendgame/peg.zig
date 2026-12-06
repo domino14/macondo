@@ -1992,6 +1992,36 @@ test "golden: on four threads, the early cutoff" {
     try checkGoldenOn("polish-cutoff.txt", null, 4);
 }
 
+test "the early cutoff stops plays that can't be best, whatever they leave in the bag" {
+    // FA(I)X empties the bag and wins 68 of 72 orderings; every other play
+    // here has more than 4 losses. Solved hardest ordering first, each
+    // counting as soon as it is solved (as Go did), they are stopped after
+    // a few orderings, the one-tile plays (which leave a tile in the bag)
+    // too. Without that, the one-tile plays were solved whole: 42,503
+    // endgames, as many as with no cutoff.
+    const gpa = testing.allocator;
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const p = try testdata.position(&store, "1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/ 370/341 0 lex CSW19;");
+    const only = try findMoves(gpa, &p, &.{ "14B.FA(I)X", "13D.(R)E", "5N.(O)E", "14C.S(I)", "6A.F(Y)", "14C.X(I)", "A7.E(N)S", "7L.S(NO)T", "12B.GA(G)", "9A.EF" });
+    defer gpa.free(only);
+    var z = try zobrist_mod.Zobrist.init(gpa, p.board.dim, @splat(1));
+    defer z.deinit(gpa);
+    var tt: ttable.Table = .{};
+    defer tt.deinit(gpa);
+    try tt.reset(gpa, 0);
+    var s = try Solver.init(gpa, &p, &z, &tt, .{ .plies = 1, .iterative_deepening = false, .tiebreak = false, .early_cutoff = true, .only = only });
+    defer s.deinit();
+    var res = try s.solve(null, null);
+    defer res.deinit(gpa);
+    try expectMove(p.dist, &p.board, "14B.FA(I)X", res.plays[0].move);
+    try testing.expect(!res.plays[0].cut);
+    try testing.expectEqual(136, res.plays[0].points2);
+    for (res.plays[1..]) |r| try testing.expect(r.cut);
+    try testing.expectEqual(1395, res.endgames);
+}
+
 test "an eventuality explained: two in the bag" {
     const gpa = testing.allocator;
     const testdata = @import("../testing/testdata.zig");
