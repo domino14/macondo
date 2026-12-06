@@ -215,7 +215,7 @@ func init() {
 			{Name: "skip-loss", Type: OptBool, Values: boolValues, Engine: "skiploss", EngineValue: engineBoolFlag,
 				Help: "skip each play as soon as a losing outcome is found"},
 			{Name: "early-cutoff", Type: OptBool, Values: boolValues, Engine: "cutoff", EngineValue: engineBoolFlag,
-				Help: "prune plays known to be worse than the best found"},
+				Help: "prune plays known to be worse than the best found (default true)"},
 			{Name: "skip-tiebreaker", Type: OptBool, Values: boolValues, Engine: "notiebreak", EngineValue: engineBoolFlag,
 				Help: "skip spread-based tiebreaker among equal-win plays"},
 			{Name: "disable-id", Type: OptBool, Values: boolValues, Engine: "noid", EngineValue: engineBoolFlag,

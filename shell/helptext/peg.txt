@@ -4,7 +4,12 @@ Example:
     peg
     peg -threads 1
     peg -threads 8 -endgameplies 6 -maxtime 10
+    peg output
     peg stop
+
+    `peg output` while it solves shows each play's results after the last
+    depth of endgames finished, preliminary: the deeper endgames still to
+    come can change them. Once it is done, it shows the winner's outcomes.
 
 About:
     Macondo can solve an n-tile-in-the-bag pre-endgame exhaustively. It does this
@@ -69,13 +74,14 @@ Options:
     How much time to use. If we run out of time it will just return the best plays
     found so far. Unlimited by default.
 
-    -early-cutoff true
+    -early-cutoff false
 
-    Macondo can stop analyzing a certain pre-endgame line if it finds that it will
-    surely perform worse than the best line found so far. This speeds up analysis
-    a lot of the time, at the cost of only the winning play being assured to have
-    accurate results. If you turn this on, plays that were cut-off early will
-    be marked with a ❌ symbol, and their stats may not be fully accurate.
+    Macondo stops analyzing a pre-endgame line once it finds that it will
+    surely perform worse than the best line found so far. This is on by
+    default: it speeds up analysis a lot, at the cost of only the winning play
+    being assured to have accurate results. Plays that were cut off early are
+    marked with a ❌ symbol, and their stats may not be fully accurate. Turn
+    it off to have every play's results in full.
 
     -max-tiles-left 1 (default)
 

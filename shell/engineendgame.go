@@ -47,6 +47,9 @@ func (sc *ShellController) startSearch(kind, cgp, args string) (*engineSearch, e
 	if err != nil {
 		return nil, err
 	}
+	if err := sc.useTable(e, false); err != nil {
+		return nil, err
+	}
 	if _, err := e.SetPosition(cgp); err != nil {
 		return nil, sc.engineFailed(err)
 	}
@@ -242,6 +245,10 @@ func (sc *ShellController) preendgame(cmd *shellcmd) (*Response, error) {
 		case "stop":
 			return msg(""), sc.stopSearch("peg")
 		case "output":
+			// Still solving: the results after the last depth finished.
+			if s := sc.esearch; s != nil && s.kind == "peg" && sc.searchRunning() {
+				return msg(sc.pegPrelim(s)), nil
+			}
 			out, err := sc.pegOutput(1, true)
 			return msg(out), err
 		}
@@ -294,6 +301,11 @@ func (sc *ShellController) startPeg(cmd *shellcmd) (*engineSearch, int, error) {
 	if _, ok := cmd.options["endgameplies"]; !ok {
 		args += fmt.Sprintf(" depth %d", defaultPEGEndgamePlies)
 	}
+	// The early cutoff unless turned off, as the app has it: it never
+	// changes the best play, and makes most solves several times faster.
+	if _, ok := cmd.options["early-cutoff"]; !ok {
+		args += " cutoff"
+	}
 	shown, err := cmd.options.IntDefault("maxsolutions", pegMaxShown)
 	if err != nil {
 		return nil, 0, err
@@ -340,6 +352,38 @@ func (sc *ShellController) pegPlays() ([]pegPlay, error) {
 		plays = append(plays, pegPlay{PegPlay: p, m: m})
 	}
 	return plays, nil
+}
+
+// pegPrelim is a running pre-endgame's results after its last finished
+// depth: each play's wins out of its orderings then, or that it was cut
+// off; the endgames go deeper before it ends, and the results can change.
+func (sc *ShellController) pegPrelim(s *engineSearch) string {
+	s.mu.Lock()
+	lines := slices.Clone(s.lines)
+	s.mu.Unlock()
+	depth, plays := siuengine.PegPrelim(lines)
+	if depth == 0 {
+		return "Still solving: no depth finished yet. `peg output` again in a while."
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Still solving. After depth %d (preliminary: deeper endgames can change them):\n", depth)
+	fmt.Fprintf(&b, "%-20s%-8s%-8s%-2s\n", "Play", "Wins", "%Win", "")
+	for i, p := range plays {
+		if i >= pegMaxShown {
+			fmt.Fprintf(&b, "(+%d more)\n", len(plays)-i)
+			break
+		}
+		name := p.Move
+		if m, err := sc.moveFromEngine(p.Move); err == nil {
+			name = sc.describe(m)
+		}
+		if p.Cut {
+			fmt.Fprintf(&b, "%-20s%-8s%-8s%-2s\n", name, "---", "---", "❌")
+			continue
+		}
+		fmt.Fprintf(&b, "%-20s%-8.1f%-8.2f\n", name, p.Points, 100*p.Points/float64(max(p.Orderings(), 1)))
+	}
+	return b.String()
 }
 
 // pegResult says what the pre-endgame found: the winner, then each play's

@@ -45,3 +45,30 @@ func TestFinalSimStatus(t *testing.T) {
 		t.Error("read a status from no status line")
 	}
 }
+
+// A running pre-endgame's preliminary results: the last depth finished
+// (its pegplay lines, ended by its depth line), not a depth still going.
+func TestPegPrelim(t *testing.T) {
+	lines := []string{
+		"info progress time 1000 nodes 5 nps 5 endgames 3",
+		"info pegplay depth 1 move 10I.X(I) points 30 win 30 draw 0 loss 6",
+		"info pegplay depth 1 move 9B.FA points 28.5 win 28 draw 1 loss 7",
+		"info peg depth 1 endgames 72 time 900 best 10I.X(I) points 30",
+		"info pegplay depth 2 move 10I.X(I) points 29 win 29 draw 0 loss 7",
+		"info pegplay depth 2 move 9B.FA cut 1",
+		"info peg depth 2 endgames 144 time 1800 best 10I.X(I) points 29",
+		// Depth 3 under way: not finished, not shown.
+		"info pegplay depth 3 move 10I.X(I) points 27 win 27 draw 0 loss 9",
+	}
+	d, plays := PegPrelim(lines)
+	if d != 2 {
+		t.Fatalf("depth %d, want 2", d)
+	}
+	want := []PegPlay{{Move: "10I.X(I)", Points: 29, Wins: 29, Losses: 7}, {Move: "9B.FA", Cut: true}}
+	if !reflect.DeepEqual(plays, want) {
+		t.Errorf("got %+v, want %+v", plays, want)
+	}
+	if d, plays := PegPrelim(lines[:3]); d != 0 || plays != nil {
+		t.Errorf("before a depth ends: depth %d, plays %v", d, plays)
+	}
+}
