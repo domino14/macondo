@@ -4025,8 +4025,10 @@ const PegSearch = struct {
         };
     }
 
-    /// `info peg depth <d> endgames <n> time <ms> best <move> points <p>`
-    /// for a depth before the last.
+    /// For a depth before the last: each play's results at that depth,
+    /// `info pegplay depth <d> move <m> ...` (as `info peg move` has
+    /// them, `top` and `also` as for those), then `info peg depth <d>
+    /// endgames <n> time <ms> best <move> points <p>`.
     fn report(ctx: ?*anyopaque, r: *const peg.Result) void {
         const s: *PegSearch = @ptrCast(@alignCast(ctx.?));
         if (r.plies >= s.solver.opts.plies or r.plays.len == 0) return;
@@ -4034,6 +4036,12 @@ const PegSearch = struct {
         e.out_mutex.lockUncancelable(e.io);
         defer e.out_mutex.unlock(e.io);
         const out = e.out;
+        for (r.plays, 0..) |*p, i| {
+            if (i >= s.max_plays and !isAlso(s.also, &p.move)) continue;
+            out.print("info pegplay depth {d} move ", .{r.plies}) catch return;
+            p.move.formatOn(&s.board, s.dist, out) catch return;
+            writePlay(p, out) catch return;
+        }
         s.best = r.plays[0].move;
         s.best_depth = r.plies;
         s.best_points = @as(f64, @floatFromInt(r.plays[0].points2)) / 2;
@@ -4084,6 +4092,23 @@ const PegSearch = struct {
         }
     }
 
+    /// A play's results after its move on an `info peg move` or `info
+    /// pegplay` line: ` points <p> win <n> draw <n> loss <n> [spread
+    /// <n>]`, or ` cut 1`; and the line's end.
+    fn writePlay(r: *const peg.PlayResult, out: *Writer) Writer.Error!void {
+        if (r.cut) return out.writeAll(" cut 1\n");
+        var counts: [3]u64 = @splat(0);
+        for (r.outcomes) |o| switch (o.outcome) {
+            .win => counts[0] += o.count,
+            .draw => counts[1] += o.count,
+            .loss => counts[2] += o.count,
+            .none => {},
+        };
+        try out.print(" points {d} win {d} draw {d} loss {d}", .{ @as(f64, @floatFromInt(r.points2)) / 2, counts[0], counts[1], counts[2] });
+        if (r.spread) |sp| try out.print(" spread {d}", .{sp});
+        try out.writeAll("\n");
+    }
+
     fn writeResult(s: *PegSearch) void {
         const e = s.engine;
         e.out_mutex.lockUncancelable(e.io);
@@ -4109,21 +4134,8 @@ const PegSearch = struct {
             if (i >= s.max_plays and !isAlso(s.also, &r.move)) continue;
             try out.writeAll("info peg move ");
             try r.move.formatOn(&s.board, s.dist, out);
-            if (r.cut) {
-                try out.writeAll(" cut 1\n");
-                continue;
-            }
-            var counts: [3]u64 = @splat(0);
-            for (r.outcomes) |o| switch (o.outcome) {
-                .win => counts[0] += o.count,
-                .draw => counts[1] += o.count,
-                .loss => counts[2] += o.count,
-                .none => {},
-            };
-            try out.print(" points {d} win {d} draw {d} loss {d}", .{ @as(f64, @floatFromInt(r.points2)) / 2, counts[0], counts[1], counts[2] });
-            if (r.spread) |sp| try out.print(" spread {d}", .{sp});
-            try out.writeAll("\n");
-            if (!s.outcomes) continue;
+            try writePlay(r, out);
+            if (r.cut or !s.outcomes) continue;
             for (r.outcomes) |o| {
                 try out.writeAll("info outcome move ");
                 try r.move.formatOn(&s.board, s.dist, out);
@@ -5785,10 +5797,12 @@ test "go peg runs in the background: progress, stop and movetime" {
     try t.send("position cgp 15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/AACEISU 356/378 0 lex NWL20;");
     if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
 
-    // Deepening to 2 plies: a progress line for depth 1, then the result.
+    // Deepening to 2 plies: depth 1's plays (the best, as `top 1` says)
+    // and its line, then the result.
     try t.send("go peg depth 2 top 1");
     t.engine.waitSearch();
     var lines = t.lines();
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info pegplay depth 1 move "));
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info peg depth 1 endgames "));
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info peg status done depth 2 endgames "));
     try testing.expectEqualStrings("info peg move N3.STEY points 1 win 1 draw 0 loss 0 spread 10", TestEngine.nextLine(&lines));

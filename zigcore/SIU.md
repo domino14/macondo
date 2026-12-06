@@ -410,6 +410,12 @@ tiles known than were kept (`known-not-kept`) can't be.
   <n>` (the endgames' positions, and the endgames solved), with the best
   play of the last depth finished (`depth <d> points <p> best <m>`) once
   there is one; and after each depth but the last, its line.
+- **Each depth's plays**: after each depth but the last, every play's
+  results at that depth, `info pegplay depth <d> move <m>` and then what
+  `info peg move` says of it (`top` and `also` as for those), before the
+  depth's line (`info peg depth <d> endgames <n> time <ms> best <m> points
+  <p>`), which ends them. An interface can show them as preliminary
+  results until the search ends.
 - **`also`**: as for the endgame, a one-tile play matches however it is
   written, and a tile play the generator doesn't make (a phony that
   stood) is solved as given.
