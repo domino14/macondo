@@ -480,7 +480,8 @@ func TestInstallBundle(t *testing.T) {
 }
 
 // The app run without being installed (from the disk image) copies its
-// shipped data to the data directory, once for each newer release.
+// shipped data to the data directory, once for each newer release (or
+// each other test build), never from a checkout.
 func TestSyncData(t *testing.T) {
 	oldVersion := Version
 	t.Cleanup(func() { Version = oldVersion })
@@ -491,11 +492,13 @@ func TestSyncData(t *testing.T) {
 		version string
 		copied  bool
 	}{
-		{"v1.0.0-48-gabcdef0", false}, // a development build
+		{"", false},
 		{"v1.0.0", true},
 		{"v1.0.0", false},
 		{"v0.9.0", false}, // never older files over newer ones
 		{"v1.1.0", true},
+		{"v1.1.0-48-gabcdef0", true}, // a test build
+		{"v1.1.0-48-gabcdef0", false},
 	} {
 		Version = c.version
 		os.Remove(filepath.Join(l.Data, "letterdistributions", "english"))
@@ -503,9 +506,14 @@ func TestSyncData(t *testing.T) {
 		if err != nil || copied != c.copied {
 			t.Errorf("%s: copied %v, %v; want %v", c.version, copied, err, c.copied)
 		}
+		if _, err := os.Stat(filepath.Join(l.Data, "letterdistributions", "english")); (err == nil) != c.copied {
+			t.Errorf("%s: the shipped data copied: %v", c.version, err == nil)
+		}
 	}
-	if got := readFile(t, filepath.Join(l.Data, "letterdistributions", "english")); got != "english 1" {
-		t.Errorf("the shipped data: %q", got)
+	writeFiles(t, src, map[string]string{".git/HEAD": "ref"})
+	Version = "v2.0.0"
+	if copied, err := SyncData(src, l); copied || err != nil {
+		t.Errorf("a checkout's build copied: %v", err)
 	}
 }
 

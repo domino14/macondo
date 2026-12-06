@@ -150,30 +150,39 @@ func ShippedData(src string) string {
 // data it has.
 const dataMark = ".macondo-version"
 
-// markData notes in the data directory that it has the running release's
-// shipped data.
+// markData notes in the data directory that it has the running
+// version's shipped data.
 func markData(data string) {
-	if IsRelease(Version) {
+	if Version != "" {
 		os.WriteFile(filepath.Join(data, dataMark), []byte(Version+"\n"), 0o644)
 	}
 }
 
 // SyncData copies the shipped data of the release unpacked in src (the
 // running one) into the data directory when that doesn't have this
-// release's or a newer one's: an app that runs without being installed
-// (from the disk image, or where it was unpacked) has its lexica too. It
-// says whether it copied.
+// version's: an app that runs without being installed (from the disk
+// image, or where it was unpacked) has its letter distributions and
+// strategy files too. A release never copies over a newer release's; a
+// test build (a CI build between releases) copies whenever its version
+// differs; a build in a git checkout copies nothing (it uses the
+// checkout's data). It says whether it copied.
 func SyncData(src string, l Layout) (bool, error) {
 	shipped := ShippedData(src)
-	if !IsRelease(Version) {
+	if Version == "" || FromCheckout(src) {
 		return false, nil
 	}
 	if fi, err := os.Stat(shipped); err != nil || !fi.IsDir() {
 		return false, nil
 	}
-	if had, err := os.ReadFile(filepath.Join(l.Data, dataMark)); err == nil {
-		if newer, err := Newer(Version, strings.TrimSpace(string(had))); err == nil && !newer {
+	if b, err := os.ReadFile(filepath.Join(l.Data, dataMark)); err == nil {
+		had := strings.TrimSpace(string(b))
+		if had == Version {
 			return false, nil
+		}
+		if IsRelease(Version) && IsRelease(had) {
+			if newer, err := Newer(Version, had); err == nil && !newer {
+				return false, nil
+			}
 		}
 	}
 	if err := syncDir(shipped, l.Data); err != nil {
