@@ -441,6 +441,8 @@ const Thread = struct {
     reply: usize = 0,
     cancel: std.atomic.Value(bool) = .init(false),
     job_mutex: std.Io.Mutex = .init,
+    /// A play's orderings in the order they are solved (Solver.hardestFirst).
+    ordered: std.ArrayList(Ordered) = .empty,
 
     fn init(gpa: Allocator, index: usize, root: *const Position, kwg: Kwg) Allocator.Error!*Thread {
         const t = try gpa.create(Thread);
@@ -471,6 +473,7 @@ const Thread = struct {
     fn deinit(self: *Thread) void {
         const gpa = self.gpa;
         if (self.eg) |eg| eg.deinit();
+        self.ordered.deinit(gpa);
         for (self.lists) |*l| l.deinit(gpa);
         gpa.free(self.lists);
         gpa.free(self.nodes);
@@ -536,7 +539,14 @@ const Play = struct {
     acc: Acc,
     cut: std.atomic.Value(bool) = .init(false),
     trace: Trace = .{},
+    /// When each ordering is a job (fewer plays than threads) and a cutoff
+    /// is on: the orderings, hardest first.
+    order: []u32 = &.{},
 };
+
+/// An ordering of the bag and how big a reply the opponent has to the play
+/// being solved with it.
+const Ordered = struct { idx: u32, opp: f64 };
 
 /// A play and an ordering whose opponent replies are shared out among the
 /// threads, one job each, when there are fewer (play, ordering) pairs than
@@ -592,6 +602,10 @@ pub const Solver = struct {
     /// tiles: it leads to the same position, so it is solved once and its
     /// outcome copied (MAGPIE's multiset draws). Empty for k < 2.
     reps: [max_bag + 1][]u32 = @splat(&.{}),
+    /// next_member[k][i]: the next ordering after i with the same
+    /// representative for a play drawing k tiles (maxInt: none). From a
+    /// representative, the orderings it stands for.
+    next_member: [max_bag + 1][]u32 = @splat(&.{}),
     /// For a play that empties the bag: the orderings each representative
     /// stands for (the tiebreak weighs its spread by them).
     group_counts: []u64 = &.{},
@@ -704,6 +718,19 @@ pub const Solver = struct {
                 if (!gop.found_existing) gop.value_ptr.* = @intCast(i);
                 r.* = gop.value_ptr.*;
             }
+            const next = try gpa.alloc(u32, perms.len);
+            self.next_member[k] = next;
+            // Built from the end, each ordering points at the one after it
+            // in its group.
+            const last = try gpa.alloc(u32, perms.len);
+            defer gpa.free(last);
+            @memset(last, std.math.maxInt(u32));
+            var i = perms.len;
+            while (i > 0) {
+                i -= 1;
+                next[i] = last[reps[i]];
+                last[reps[i]] = @intCast(i);
+            }
         }
         self.group_counts = try gpa.alloc(u64, perms.len);
         @memset(self.group_counts, 0);
@@ -711,9 +738,11 @@ pub const Solver = struct {
     }
 
     fn freeReps(self: *Solver) void {
-        for (&self.reps) |*r| {
+        for (&self.reps, &self.next_member) |*r, *n| {
             self.gpa.free(r.*);
             r.* = &.{};
+            self.gpa.free(n.*);
+            n.* = &.{};
         }
         self.gpa.free(self.group_counts);
         self.group_counts = &.{};
@@ -941,6 +970,21 @@ pub const Solver = struct {
             }
             if (units < self.threads.len) return self.solveByReplies(plays, units);
         }
+        defer for (plays) |*p| {
+            self.gpa.free(p.order);
+            p.order = &.{};
+        };
+        if (per_perm and (self.opts.early_cutoff or self.opts.skip_loss)) {
+            // Each play's orderings hardest first, as the jobs take them
+            // (Go's computeSortedOptions).
+            const t = self.threads[0];
+            for (plays) |*p| {
+                if (self.skipped(p)) continue;
+                try self.hardestFirst(t, p, self.drawn(&p.move), false);
+                p.order = try self.gpa.alloc(u32, t.ordered.items.len);
+                for (p.order, t.ordered.items) |*o, x| o.* = x.idx;
+            }
+        }
         var jobs: Jobs = .{
             .plays = plays,
             .per_perm = per_perm,
@@ -1114,7 +1158,7 @@ pub const Solver = struct {
         }
         if (!jobs.per_perm) return self.solvePlay(t, &jobs.plays[j]);
         const p = &jobs.plays[j / nperms];
-        const idx = j % nperms;
+        const idx: usize = if (p.order.len > 0) p.order[j % nperms] else j % nperms;
         if (p.cut.load(.monotonic)) return;
         if (self.cutNow(p)) {
             p.cut.store(true, .monotonic);
@@ -1156,6 +1200,9 @@ pub const Solver = struct {
     }
 
     /// Solves play `p` for every ordering on thread `t` (Go's per-play job).
+    /// With a cutoff on, the orderings are solved hardest first and each
+    /// counts as soon as it is solved, as Go's do: a play that can't be
+    /// best shows its losses early and is stopped.
     fn solvePlay(self: *Solver, t: *Thread, p: *Play) Error!void {
         if (self.cutNow(p)) {
             p.cut.store(true, .monotonic);
@@ -1164,20 +1211,60 @@ pub const Solver = struct {
         if (self.skipped(p)) return;
         const empties = self.emptiesBag(&p.move);
         const k = self.drawn(&p.move);
-        for (self.perms.items, 0..) |*perm, idx| {
-            if (self.opts.early_cutoff and !self.isAlso(&p.move) and p.acc.losses() > self.min_potential2.load(.monotonic)) {
+        try self.hardestFirst(t, p, k, true);
+        for (t.ordered.items) |o| {
+            const idx = o.idx;
+            if (self.cutNow(p)) {
                 p.cut.store(true, .monotonic);
                 return;
             }
-            const r = self.rep(k, idx);
-            if (r != idx) {
-                self.copyRow(&p.acc, r, idx, empties);
-                continue;
-            }
-            self.rootNode(perm, &t.nodes[0]);
-            try self.recurse(t, &p.acc, 0, &p.move, idx, perm.count, empties, false, 0, true);
+            self.rootNode(&self.perms.items[idx], &t.nodes[0]);
+            try self.recurse(t, &p.acc, 0, &p.move, idx, self.perms.items[idx].count, empties, false, 0, true);
+            self.settle(&p.acc, k, idx, empties);
         }
         p.acc.finalize();
+    }
+
+    /// Ordering `idx` of a play drawing `k` tiles is solved: its outcome
+    /// counts, and it goes to the orderings it stands for.
+    fn settle(self: *Solver, acc: *Acc, k: usize, idx: usize, empties: bool) void {
+        const row = &acc.rows[idx];
+        if (!row.finalized) {
+            acc.credit(row.outcome, row.count);
+            row.finalized = true;
+        }
+        if (k < 2) return;
+        var i = self.next_member[k][idx];
+        while (i != std.math.maxInt(u32)) : (i = self.next_member[k][i]) self.copyRow(acc, idx, i, empties);
+    }
+
+    /// The orderings of play `p` (drawing `k` tiles) in the order to solve
+    /// them, into `t.ordered`: with a cutoff on, those where the opponent's
+    /// best reply by score plus leave is biggest first (Go's oppEstimate),
+    /// else as they are. `reps_only`: only the orderings solved (one for
+    /// each set of tiles the play draws).
+    fn hardestFirst(self: *Solver, t: *Thread, p: *const Play, k: usize, reps_only: bool) Allocator.Error!void {
+        const gpa = self.gpa;
+        t.ordered.clearRetainingCapacity();
+        const sort = self.opts.early_cutoff or self.opts.skip_loss;
+        for (self.perms.items, 0..) |*perm, i| {
+            if (reps_only and self.rep(k, i) != i) continue;
+            var opp: f64 = -std.math.inf(f64);
+            if (sort and self.rep(k, i) == i) {
+                self.rootNode(perm, &t.nodes[0]);
+                play(&t.nodes[0], &t.nodes[1], &p.move);
+                if (!t.nodes[1].over) {
+                    for (try t.genAll(&t.nodes[1], 1)) |*r| opp = @max(opp, estimate(&t.nodes[1], r));
+                }
+            }
+            try t.ordered.append(gpa, .{ .idx = @intCast(i), .opp = opp });
+        }
+        if (!sort) return;
+        std.sort.block(Ordered, t.ordered.items, {}, struct {
+            fn gt(_: void, a: Ordered, b: Ordered) bool {
+                return a.opp > b.opp;
+            }
+        }.gt);
     }
 
     /// Plays `m` at the node of `level` and values what follows for
