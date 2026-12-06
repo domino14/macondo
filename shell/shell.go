@@ -151,6 +151,8 @@ type ShellController struct {
 
 	// eng is the engine session the searches run in (engine.go).
 	eng *siuengine.Engine
+	// tableMB is the size the engine's endgame table is set to.
+	tableMB int
 	// esim is the engine's last sim for the shell (enginesim.go), and
 	// simLogNext has the next one write its rollout log.
 	esim       *engineSim

@@ -69,7 +69,28 @@ func (sc *ShellController) engine() (*siuengine.Engine, error) {
 	}
 	log.Debug().Str("engine", e.Name).Int("pid", e.Pid()).Msg("engine-started")
 	sc.eng = e
+	sc.tableMB = hashMB
 	return e, nil
+}
+
+// useTable sizes the engine's endgame table for the search about to run:
+// endgame-hash for an endgame or a pre-endgame; for a sim's endgame
+// leaves, which keep the table from one to the next, a size by the
+// machine's memory (config.SimTableMB, from 64 MB to 1 GB, as the app's
+// sims take) and never more than endgame-hash. A new size is a new table.
+func (sc *ShellController) useTable(e *siuengine.Engine, sim bool) error {
+	mb, _ := sc.config.EndgameHashMB()
+	if sim {
+		mb = min(mb, config.SimTableMB())
+	}
+	if mb == sc.tableMB {
+		return nil
+	}
+	if _, err := e.Command(fmt.Sprintf("setoption name EndgameHash value %d", mb)); err != nil {
+		return sc.engineFailed(err)
+	}
+	sc.tableMB = mb
+	return nil
 }
 
 // setEndgameHash is `set endgame-hash <size>`: a size in MB, or a share of
@@ -92,6 +113,7 @@ func (sc *ShellController) setEndgameHash(arg string) (string, error) {
 		if _, err := sc.eng.Command(fmt.Sprintf("setoption name EndgameHash value %d", eff)); err != nil {
 			return "", sc.engineFailed(err)
 		}
+		sc.tableMB = eff
 	}
 	if note != "" {
 		return note, nil
