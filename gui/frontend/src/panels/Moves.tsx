@@ -6,6 +6,7 @@ import {
   IconCircleCheckFilled,
   IconEqual,
   IconEye,
+  IconListSearch,
   IconPinFilled,
   IconPlayerPlayFilled,
   IconPlayerStopFilled,
@@ -171,6 +172,23 @@ export function Moves() {
                 disabled={!shown.plays.length}
               >
                 Details
+              </Button>
+            </Tooltip>
+          )}
+          {pegShownNow && !pegShownNow.running && (pegShownNow.plays?.length ?? 0) > 0 && (
+            <Tooltip label="The pre-endgame's results in a bigger panel: each play's orders of the bag, and how each plays out">
+              <Button
+                size="compact-xs"
+                variant="light"
+                leftSection={<IconListSearch size={12} />}
+                onClick={() => {
+                  const plays = pegShownNow.plays ?? [];
+                  const p = plays.find((p) => p.move.siu === selected?.siu) ?? plays[0];
+                  useApp.getState().openExplore(p.move.siu);
+                  useApp.getState().select(p.move);
+                }}
+              >
+                Explore
               </Button>
             </Tooltip>
           )}

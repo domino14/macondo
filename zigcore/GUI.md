@@ -258,6 +258,10 @@ Checked off in the commit that finishes each item.
 - [x] Read, and a sim from the read
 - [x] Endgame: lines, stepped through on the board
 - [x] Pre-endgame, with the eventuality explorer
+- [x] The pre-endgame's own panel (Explore): the plays, each play's orders
+  by result, filtered by a tile drawn or grouped, and each order explained
+- [ ] The pre-endgame's compare view: the top plays against the orders of
+  the bag, where they differ
 - [x] The AI explainer, with what an explanation cost
 - [ ] The net value column (`mleval`)
 - [x] One search at a time, with a stop

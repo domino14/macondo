@@ -58,6 +58,10 @@ type State = {
   // An order of the bag being explained for a pre-endgame's play, in a
   // panel beside the board: the explanation once it comes, or why not.
   eventuality: { play: PegPlay; draw: string; x: PegExplanation | null; error: string | null } | null;
+  // The pre-endgame's panel beside the board, open on the play it shows
+  // (its move in SIU), where an order of the bag is explained.
+  exploreOpen: boolean;
+  explorePlay: string | null;
   // The last explanation by a language model (of the position it says),
   // whether its panel beside the board is open, and who explains.
   explain: ExplainUpdate | null;
@@ -143,6 +147,8 @@ type State = {
   openExplain: (open: boolean) => void;
   setExplainSettings: (s: ExplainSettings) => void;
   closeEventuality: () => void;
+  openExplore: (play: string | null) => void;
+  closeExplore: () => void;
   showLine: (l: { mine: Tile[]; theirs: Tile[] } | null) => void;
   openDetails: (play: string | null) => void;
   setHeat: (h: SimHeat | null) => void;
@@ -237,6 +243,7 @@ const fresh = {
   reply: null,
   lineShown: null,
   eventuality: null,
+  exploreOpen: false,
 };
 
 export const useApp = create<State>((set, get) => ({
@@ -258,6 +265,8 @@ export const useApp = create<State>((set, get) => ({
   pegSettings: pegDefaults,
   searchShown: "sim",
   eventuality: null,
+  exploreOpen: false,
+  explorePlay: null,
   explain: null,
   explainOpen: false,
   explainSettings: explainDefaults,
@@ -393,7 +402,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   // The details of a sim's play (null closes them, and the heat map goes).
-  openDetails: (play) => set(play ? { details: { play }, reply: null, inferOpen: false, eventuality: null, explainOpen: false, analysisOpen: false } : { details: null, heat: null, reply: null }),
+  openDetails: (play) => set(play ? { details: { play }, reply: null, inferOpen: false, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false } : { details: null, heat: null, reply: null }),
   setHeat: (h) => set({ heat: h }),
   showReply: (r) => set({ reply: r }),
 
@@ -433,7 +442,7 @@ export const useApp = create<State>((set, get) => ({
   startInfer: async () => {
     const { game, turn, inferSettings } = get();
     if (!game) return;
-    set({ error: null, inferOpen: true, details: null, heat: null, reply: null, eventuality: null, explainOpen: false, analysisOpen: false });
+    set({ error: null, inferOpen: true, details: null, heat: null, reply: null, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false });
     try {
       const u = await GameService.Infer(turn, inferSettings);
       if (u) set({ infer: u });
@@ -457,7 +466,7 @@ export const useApp = create<State>((set, get) => ({
     set({ inferSettings: s });
     persist(set, get);
   },
-  openInfer: (open) => set(open ? { inferOpen: true, details: null, heat: null, reply: null, eventuality: null, explainOpen: false, analysisOpen: false } : { inferOpen: false }),
+  openInfer: (open) => set(open ? { inferOpen: true, details: null, heat: null, reply: null, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false } : { inferOpen: false }),
 
   // An endgame search of the position shown; its updates come as
   // "endgame" events.
@@ -497,7 +506,7 @@ export const useApp = create<State>((set, get) => ({
   startPeg: async () => {
     const { game, turn, pegSettings } = get();
     if (!game) return;
-    set({ error: null, selected: null, lineShown: null, eventuality: null });
+    set({ error: null, selected: null, lineShown: null, eventuality: null, exploreOpen: false });
     try {
       const pins = get().pinned[posKey(get())] ?? [];
       const u = await GameService.Peg(
@@ -547,7 +556,7 @@ export const useApp = create<State>((set, get) => ({
   startExplain: async (vs) => {
     const { game, turn, explainSettings, simSettings } = get();
     if (!game) return;
-    set({ error: null, explainOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null, searchShown: "sim" });
+    set({ error: null, explainOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null, exploreOpen: false, searchShown: "sim" });
     try {
       const pins = get().pinned[posKey(get())] ?? [];
       const u = await GameService.Explain(
@@ -574,7 +583,7 @@ export const useApp = create<State>((set, get) => ({
     set({ explain: u });
   },
   openExplain: (open) =>
-    set(open ? { explainOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null, analysisOpen: false } : { explainOpen: false }),
+    set(open ? { explainOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null, exploreOpen: false, analysisOpen: false } : { explainOpen: false }),
   setExplainSettings: (s) => {
     set({ explainSettings: new ExplainSettings({ ...s, vs: "" }) });
     persist(set, get);
@@ -583,6 +592,12 @@ export const useApp = create<State>((set, get) => ({
     if (get().eventuality && !get().eventuality!.x && !get().eventuality!.error) GameService.StopPeg();
     set({ eventuality: null, lineShown: null });
   },
+  openExplore: (play) =>
+    set({ exploreOpen: true, explorePlay: play, details: null, heat: null, reply: null, inferOpen: false, explainOpen: false, analysisOpen: false }),
+  closeExplore: () => {
+    get().closeEventuality();
+    set({ exploreOpen: false });
+  },
 
   setNewGameOptions: (o) => {
     set({ newGameOptions: o });
@@ -590,7 +605,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   openAnalysis: (open) =>
-    set(open ? { analysisOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null, explainOpen: false } : { analysisOpen: false }),
+    set(open ? { analysisOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null, exploreOpen: false, explainOpen: false } : { analysisOpen: false }),
   startAnalysis: async () => {
     set({ error: null });
     try {
@@ -638,6 +653,7 @@ export const useApp = create<State>((set, get) => ({
         heat: null,
         reply: null,
         eventuality: null,
+        exploreOpen: false,
         arrow: null,
         placed: [],
         editingRack: false,
@@ -824,7 +840,7 @@ export const useApp = create<State>((set, get) => ({
   setScoresAsWritten: async (on) => {
     await Promise.all([GameService.StopSim(), GameService.StopInfer(), GameService.StopEndgame(), GameService.StopPeg(), GameService.StopExplain()]);
     await GameService.SetScoresAsWritten(on);
-    set({ scoresAsWritten: on, sim: null, infer: null, endgame: null, peg: null, explain: null, eventuality: null, lineShown: null, details: null, heat: null, reply: null });
+    set({ scoresAsWritten: on, sim: null, infer: null, endgame: null, peg: null, explain: null, eventuality: null, exploreOpen: false, lineShown: null, details: null, heat: null, reply: null });
   },
   setScoredAs: (turn, points) => edit(set, get, () => GameService.SetScoredAs(turn, points), get().turn),
   setTimePenalty: (player, points) => edit(set, get, () => GameService.SetTimePenalty(player, points), Number.MAX_SAFE_INTEGER),

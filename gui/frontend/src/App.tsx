@@ -41,7 +41,7 @@ import { Scorecard } from "./panels/Scorecard";
 import { NewGame } from "./panels/NewGame";
 import { SimDetails } from "./panels/SimDetails";
 import { Inference } from "./panels/Inference";
-import { Eventuality } from "./panels/Peg";
+import { PegExplorer } from "./panels/PegExplorer";
 import { Explanation } from "./panels/Explain";
 import { VolunteerModal, VolunteerScreen } from "./panels/Volunteer";
 import { AnalysisButton, GameAnalysis } from "./panels/Analysis";
@@ -345,7 +345,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <NewGame opened={starting} onClose={() => setStarting(false)} />
       <SimDetails />
       <Inference />
-      <Eventuality />
+      <PegExplorer />
       <Explanation />
       <GameAnalysis />
       <VolunteerModal />

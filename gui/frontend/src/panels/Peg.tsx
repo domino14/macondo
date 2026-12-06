@@ -3,7 +3,6 @@ import {
   Badge,
   Button,
   Divider,
-  Drawer,
   Fieldset,
   Group,
   Loader,
@@ -161,7 +160,7 @@ export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose
   );
 }
 
-const pct = (p: PegPlay, n: number) => (n > 0 ? (100 * p.points) / n : 0);
+export const pct = (p: PegPlay, n: number) => (n > 0 ? (100 * p.points) / n : 0);
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
 // How the search stands, in a light bar: running (blue: depth, the best
@@ -218,12 +217,11 @@ const shownFirst = 30;
 
 export function PegView({ peg }: { peg: PegUpdate }) {
   const selected = useApp((s) => s.selected);
-  const { select, commitMove } = useApp.getState();
-  const [open, setOpen] = useState<string | null>(null);
+  const exploreOpen = useApp((s) => s.exploreOpen);
+  const { select, commitMove, openExplore } = useApp.getState();
   const [all, setAll] = useState(false);
   const plays = peg.plays ?? [];
   const shown = all ? plays : plays.filter((p, i) => i < shownFirst || p.pinned);
-  useEffect(() => setOpen(null), [peg.id]);
   return (
     <>
       <PegStatus peg={peg} />
@@ -250,13 +248,13 @@ export function PegView({ peg }: { peg: PegUpdate }) {
               {shown.map((p) => {
                 const n = p.wins + p.draws + p.losses;
                 const on = selected?.siu === p.move.siu;
-                const expanded = open === p.move.siu;
                 return (
                   <Fragment key={p.move.siu}>
                     <Table.Tr
                       onClick={() => {
-                        select(on && expanded ? null : p.move);
-                        setOpen(expanded ? null : p.move.siu);
+                        select(on ? null : p.move);
+                        // The panel, open, shows the play picked.
+                        if (!on && exploreOpen) openExplore(p.move.siu);
                       }}
                       onDoubleClick={() => commitMove(p.move)}
                       bg={on ? "var(--mantine-color-teal-light)" : undefined}
@@ -280,6 +278,14 @@ export function PegView({ peg }: { peg: PegUpdate }) {
                             </Group>
                           </Tooltip>
                         </Table.Td>
+                      ) : n === 0 ? (
+                        <Table.Td colSpan={3} ta="right">
+                          <Tooltip label="It leaves more tiles in the bag than the pre-endgame settings solve plays for">
+                            <Text size="xs" c="dimmed">
+                              not solved
+                            </Text>
+                          </Tooltip>
+                        </Table.Td>
                       ) : (
                         <>
                           <Table.Td ta="right">
@@ -293,13 +299,6 @@ export function PegView({ peg }: { peg: PegUpdate }) {
                         </>
                       )}
                     </Table.Tr>
-                    {expanded && !p.cut && (
-                      <Table.Tr>
-                        <Table.Td colSpan={4} style={{ whiteSpace: "normal" }}>
-                          <PlayOrders play={p} inBag={peg.inBag} />
-                        </Table.Td>
-                      </Table.Tr>
-                    )}
                   </Fragment>
                 );
               })}
@@ -315,7 +314,7 @@ export function PegView({ peg }: { peg: PegUpdate }) {
         )}
         {plays.length > 0 && (
           <Text size="xs" c="dimmed" mt={4}>
-            Click a play for the orders of the bag it wins and loses; double-click it to play it.
+            Click a play to show it on the board; double-click it to play it. Explore, above, for the orders of the bag each play wins and loses.
           </Text>
         )}
       </ScrollArea>
@@ -323,61 +322,14 @@ export function PegView({ peg }: { peg: PegUpdate }) {
   );
 }
 
-const results = [
+export const results = [
   { key: "win", label: "Wins", color: "green" },
   { key: "draw", label: "Draws", color: "yellow" },
   { key: "loss", label: "Losses", color: "red" },
 ] as const;
 
-// A play's orders of the bag, by result, and how it does by the tile it
-// draws; clicking an order explains it.
-function PlayOrders({ play, inBag }: { play: PegPlay; inBag: number }) {
-  const explained = useApp((s) => (s.eventuality?.play.move.siu === play.move.siu ? s.eventuality : null));
-  const explainOrder = useApp((s) => s.explainOrder);
-  const outcomes = play.outcomes ?? [];
-  const draws = outcomes[0]?.ours.length ?? 0;
-  const explain = (o: PegOutcome) => explainOrder(play, o);
-  const sorted = (rs: PegOutcome[]) => [...rs].sort((a, b) => (a.ours + a.then).localeCompare(b.ours + b.then));
-  return (
-    <Stack gap={6} py={4}>
-      <Text size="xs" c="dimmed">
-        Each is an order the bag's {inBag} tile{inBag === 1 ? "" : "s"} could be drawn in, read left to right.{" "}
-        {draws > 0 && (
-          <>
-            <Text span size="xs" c="violet">
-              Boxed
-            </Text>
-            : the {draws === 1 ? "tile" : `${draws} tiles`} this play draws{draws === 2 ? ", in either order" : draws > 2 ? ", in any order" : ""}
-            {draws < inBag ? "; after them, the tiles it leaves in the bag, in the order they'd be drawn" : ""}.
-          </>
-        )}
-        {draws === 0 && outcomes.length > 0 && "This play draws nothing: the tiles are drawn in this order on later turns."}{" "}
-        Click one to see how it plays out, beside the board.
-      </Text>
-      {results.map((r) => {
-        const rs = outcomes.filter((o) => o.result === r.key);
-        if (!rs.length) return null;
-        const n = rs.reduce((a, o) => a + o.count, 0);
-        return (
-          <Group key={r.key} gap={6} align="flex-start" wrap="nowrap">
-            <Badge color={r.color} variant="light" size="sm" w={78} style={{ flexShrink: 0 }}>
-              {r.label} {n}
-            </Badge>
-            <Group gap={4}>
-              {sorted(rs).map((o) => (
-                <Order key={o.ours + "|" + o.then} o={o} color={r.color} on={explained?.draw === o.draw} onClick={() => explain(o)} />
-              ))}
-            </Group>
-          </Group>
-        );
-      })}
-      {(play.tiles?.length ?? 0) > 0 && <ByTile play={play} />}
-    </Stack>
-  );
-}
-
 // A small tile, as on the rack.
-function Mini({ t, tone }: { t: string; tone?: string }) {
+export function Mini({ t, tone }: { t: string; tone?: string }) {
   return (
     <span
       style={{
@@ -400,7 +352,7 @@ function Mini({ t, tone }: { t: string; tone?: string }) {
 }
 
 // tileList writes tiles as a list: E; E and T; E, T, and S.
-function tileList(ts: string[]): string {
+export function tileList(ts: string[]): string {
   if (ts.length <= 2) return ts.join(" and ");
   return `${ts.slice(0, -1).join(", ")}, and ${ts[ts.length - 1]}`;
 }
@@ -413,7 +365,7 @@ export function leaving(ts: string[]): string {
 
 // An order of the bag: the tiles the play draws boxed, then those it leaves,
 // in the order they'd be drawn.
-function Order({ o, color, on, onClick }: { o: PegOutcome; color: string; on: boolean; onClick: () => void }) {
+export function Order({ o, color, on, onClick }: { o: PegOutcome; color: string; on: boolean; onClick: () => void }) {
   const ours = [...o.ours];
   const then = [...o.then];
   const tip =
@@ -465,8 +417,9 @@ function Order({ o, color, on, onClick }: { o: PegOutcome; color: string; on: bo
 }
 
 // How the play does by each tile it draws: the orders in which it draws
-// one won, drawn and lost.
-function ByTile({ play }: { play: PegPlay }) {
+// one won, drawn and lost. With onPick, clicking a tile picks it (again:
+// none), to show only the orders that draw it.
+export function ByTile({ play, picked, onPick }: { play: PegPlay; picked?: string | null; onPick?: (t: string | null) => void }) {
   return (
     <div>
       <Text size="xs" fw={700} c="dimmed" mb={2}>
@@ -478,8 +431,22 @@ function ByTile({ play }: { play: PegPlay }) {
           const parts = [t.wins ? `${t.wins} won` : "", t.draws ? `${t.draws} drawn` : "", t.losses ? `${t.losses} lost` : ""].filter(Boolean);
           const color = t.losses === 0 && t.draws === 0 ? "green" : t.wins === 0 && t.draws === 0 ? "red" : "yellow";
           return (
-            <Tooltip key={t.tile} label={`Of the ${n} orders in which you draw ${t.tile === "?" ? "a blank" : `a ${t.tile}`}: ${parts.join(", ")}`}>
-              <Group gap={3} wrap="nowrap">
+            <Tooltip
+              key={t.tile}
+              label={`Of the ${n} orders in which you draw ${t.tile === "?" ? "a blank" : `a ${t.tile}`}: ${parts.join(", ")}${onPick ? (picked === t.tile ? ". Click to show every order." : ". Click to show only these.") : ""}`}
+            >
+              <Group
+                gap={3}
+                wrap="nowrap"
+                onClick={onPick ? () => onPick(picked === t.tile ? null : t.tile) : undefined}
+                style={{
+                  cursor: onPick ? "pointer" : undefined,
+                  padding: "1px 3px",
+                  borderRadius: 4,
+                  outline: picked === t.tile ? "1.5px solid var(--mantine-color-violet-filled)" : undefined,
+                  opacity: picked && picked !== t.tile ? 0.45 : 1,
+                }}
+              >
                 <Mini t={t.tile} tone={`var(--mantine-color-${color}-light)`} />
                 <Text size="xs">{n ? `${Math.round((100 * (t.wins + t.draws / 2)) / n)}%` : ""}</Text>
               </Group>
@@ -494,50 +461,11 @@ function ByTile({ play }: { play: PegPlay }) {
 // A move of an explanation, with whose it is, to show on the board.
 type Shown = { label: string; step: PegStep | EndgameStep; searched?: boolean };
 
-// The panel beside the board where an order of the bag is explained for a
-// pre-endgame's play.
-export function Eventuality() {
-  const ev = useApp((s) => s.eventuality);
-  const game = useApp((s) => s.game);
-  const closeEventuality = useApp((s) => s.closeEventuality);
-  return (
-    <Drawer
-      opened={!!ev && !!game}
-      onClose={closeEventuality}
-      position="right"
-      size={520}
-      withOverlay={false}
-      lockScroll={false}
-      title={
-        <Text fw={700}>
-          How it plays out{" "}
-          {ev && (
-            <Text span ff="monospace" fw={700}>
-              · {ev.play.move.move.trim()}
-            </Text>
-          )}
-        </Text>
-      }
-      styles={{
-        inner: { top: 56, height: "calc(100% - 56px)" },
-        content: { height: "100%" },
-        body: { height: "calc(100% - 60px)", display: "flex", flexDirection: "column" },
-      }}
-    >
-      {ev && (
-        <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-          <Explanation key={ev.play.move.siu + ev.draw} play={ev.play} draw={ev.draw} x={ev.x} error={ev.error} />
-        </ScrollArea>
-      )}
-    </Drawer>
-  );
-}
-
 // How one order of the bag plays out for the play: what each side holds and
 // draws, the opponent's reply that decides it, our later turns, and (when
 // the play empties the bag) the endgame. Clicking a move shows the moves up
 // to it on the board.
-function Explanation({ play, draw, x, error }: { play: PegPlay; draw: string; x: PegExplanation | null; error: string | null }) {
+export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: string; x: PegExplanation | null; error: string | null }) {
   const game = useApp((s) => s.game)!;
   const turn = useApp((s) => s.turn);
   const showLine = useApp((s) => s.showLine);
