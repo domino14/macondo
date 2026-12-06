@@ -51,3 +51,14 @@ func TestFloorPowerOfTwo(t *testing.T) {
 		is.Equal(FloorPowerOfTwo(n), want)
 	}
 }
+
+// A sim's table: an eighth of memory, 64 MB to 1 GB.
+func TestSimTableFor(t *testing.T) {
+	is := is.New(t)
+	for _, c := range []struct{ total, mb int }{
+		{0, 256}, {909, 64}, {1024, 128}, {2048, 256}, {4096, 512}, {8192, 1024}, {65536, 1024}, {256, 64},
+	} {
+		is.Equal(simTableFor(c.total), c.mb)
+	}
+	is.True(SimTableMB() >= 64 && SimTableMB() <= 1024)
+}

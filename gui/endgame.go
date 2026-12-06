@@ -332,6 +332,18 @@ type TableSizes struct {
 	Default int   `json:"default"`
 }
 
+// SimTableSizes are the sizes the table a sim's endgames share can have:
+// from 64 MB to a quarter of the machine's memory (at least 1 GB), the
+// default by the machine's memory.
+func (s *GameService) SimTableSizes() TableSizes {
+	quarter, _ := s.cfg.EndgameHashMB()
+	out := TableSizes{Default: config.SimTableMB()}
+	for mb := 64; mb <= max(quarter, 1024); mb *= 2 {
+		out.Sizes = append(out.Sizes, mb)
+	}
+	return out
+}
+
 // EndgameTableSizes are the sizes the endgame search's table can have.
 func (s *GameService) EndgameTableSizes() TableSizes {
 	quarter, _ := s.cfg.EndgameHashMB()

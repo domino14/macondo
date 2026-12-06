@@ -445,6 +445,25 @@ func (c *Config) EndgameHashMB() (mb int, note string) {
 	return min(FloorPowerOfTwo(mb), maxEndgameHashMB), note
 }
 
+// SimTableMB is the table a sim's endgame searches share when the sim
+// doesn't name one, in MB: an eighth of the machine's memory as a power of
+// two, from 64 MB to 1 GB. Those searches keep the table from one to the
+// next, so a bigger one is faster up to about 1 GB (a sim from five tiles
+// in the bag on 16 threads took 30.7 s at 64 MB, 15.9 s at 256 MB and 12.2
+// s at 1 GB and at 2 GB); a small machine keeps its memory instead.
+func SimTableMB() int {
+	return simTableFor(int(memory.TotalMemory() >> 20))
+}
+
+// simTableFor is SimTableMB for a machine with total MB of memory (0:
+// unknown).
+func simTableFor(total int) int {
+	if total <= 0 {
+		return 256
+	}
+	return min(max(FloorPowerOfTwo(total/8), 64), 1024)
+}
+
 // FloorPowerOfTwo is the largest power of two no more than n (1 for n < 2).
 func FloorPowerOfTwo(n int) int {
 	p := 1

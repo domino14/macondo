@@ -3655,7 +3655,7 @@ export class SimSettings {
 
     /**
      * TableMB is the memory for the table those endgames share, in MB;
-     * 0 is the app's default.
+     * 0 is by the machine's memory (config.SimTableMB).
      */
     "tableMB": number;
 

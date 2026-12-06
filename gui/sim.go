@@ -15,6 +15,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"lukechampine.com/frand"
 
+	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
@@ -60,7 +61,7 @@ type SimSettings struct {
 	EndgameLeaves    bool `yaml:"endgame-leaves" json:"endgameLeaves"`
 	EndgameLeavesBag int  `yaml:"endgame-leaves-bag,omitempty" json:"endgameLeavesBag"`
 	// TableMB is the memory for the table those endgames share, in MB;
-	// 0 is the app's default.
+	// 0 is by the machine's memory (config.SimTableMB).
 	TableMB int `yaml:"table-mb,omitempty" json:"tableMB"`
 	// Infer reads the opponent's leave from their last play first, with
 	// InferBudget mini-sims (0: 1,000; with InferTime alone, as many as
@@ -212,7 +213,11 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 		return nil, err
 	}
 	if st.EndgameLeaves {
-		if err := s.engine.setTableMB(e, st.TableMB); err != nil {
+		mb := st.TableMB
+		if mb <= 0 {
+			mb = config.SimTableMB()
+		}
+		if err := s.engine.setTableMB(e, mb); err != nil {
 			return nil, err
 		}
 	}
