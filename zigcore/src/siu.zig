@@ -2622,11 +2622,13 @@ fn writeDraw(d: peg.Draw, ld: *const tiles.LetterDistribution, out: *Writer) Wri
 
 /// `info sim move <m> score <n> leave <tiles> wp <x> wpse <x> eq <x> eqse
 /// <x> iters <n> [endgames <n> endgamewp <pct>] [rollouttime <ms>] [pruned
-/// 1] ply<k>score <x> ply<k>sd <x> ply<k>bingo <pct> ply<k>iters <n> ...`,
+/// 1] ply<k>score <x> ply<k>sd <x> ply<k>bingo <pct> ply<k>iters <n>
+/// [ply<k>searched <n>] ...`,
 /// `rack` the rack the move is made from: `endgames` the rollouts an
 /// endgame search scored and their win %, `rollouttime` the time its
 /// rollouts took (on any thread), `ply<k>iters` the rollouts that reached
-/// ply k.
+/// ply k, `ply<k>searched` those of them that reached it along an endgame
+/// search's line.
 fn writeSimLine(sn: *const sim_mod.Sim.Snapshot, rack: *const tiles.Rack, b: *const board_mod.Board, ld: *const tiles.LetterDistribution, out: *Writer) Writer.Error!void {
     try out.writeAll("info sim move ");
     try sn.move.formatOn(b, ld, out);
@@ -2636,9 +2638,10 @@ fn writeSimLine(sn: *const sim_mod.Sim.Snapshot, rack: *const tiles.Rack, b: *co
     if (sn.endgame.n > 0) try out.print(" endgames {d} endgamewp {d}", .{ sn.endgame.n, sn.endgame.mean() * 100 });
     if (sn.ns > 0) try out.print(" rollouttime {d}", .{@as(f64, @floatFromInt(sn.ns)) / 1e6});
     if (sn.ignored) try out.writeAll(" pruned 1");
-    for (sn.scores[0..sn.plies], sn.bingos[0..sn.plies], 1..) |*sc, *bi, k| {
+    for (sn.scores[0..sn.plies], sn.bingos[0..sn.plies], sn.searched[0..sn.plies], 1..) |*sc, *bi, *se, k| {
         if (sc.n == 0) break;
         try out.print(" ply{d}score {d} ply{d}sd {d} ply{d}bingo {d} ply{d}iters {d}", .{ k, sc.mean(), k, @sqrt(sc.variance()), k, bi.mean() * 100, k, sc.n });
+        if (se.n > 0) try out.print(" ply{d}searched {d}", .{ k, se.n });
     }
     try out.writeAll("\n");
 }

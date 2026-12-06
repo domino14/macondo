@@ -271,8 +271,14 @@ sends their numbers.
     [rollouttime <ms>] ... ply<k>iters <n>`: how many of the play's
     rollouts an endgame search scored (endgame leaves) and their win %;
     the time its rollouts took, added up over the threads; and the
-    rollouts that reached ply k (fewer each ply once rollouts stop at
-    endgame searches).
+    rollouts that reached ply k, with `ply<k>searched` those of them that
+    reached it along an endgame search's line. A rollout scored by an
+    endgame search goes on, for these figures and the summaries
+    (heatmap, lanes, follow-ups), with the moves of the line the search
+    found, up to the sim's depth: the searched plies (`leafplies`), a
+    line a result-only search found rather than the best one. It is
+    scored by the search all the same. Past the line, it reaches no
+    further ply.
   - `info sim status <reason> iters <n> rollouts <n> time <ms> threads
     <n>`: `iters` is a best-arm run's samples (a bag cycle's rollouts are
     one sample), `rollouts` every rollout, `time` the milliseconds since `go`
