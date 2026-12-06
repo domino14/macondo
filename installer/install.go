@@ -14,8 +14,8 @@ import (
 // install with replace.
 var ErrInstalled = errors.New("macondo is already installed")
 
-// Install copies a release, unpacked in src (the binaries, scripts/ and
-// data/), into the layout: the program into l.App, the
+// Install copies a release, unpacked in src (the binaries, the app if it
+// has one, scripts/ and data/), into the layout: the program into l.App, the
 // shipped data files into l.Data (the downloads and the user's own files
 // there are left alone), and on Linux a link to the shell in ~/.local/bin.
 // Without replace an existing installation is an error (ErrInstalled).
@@ -48,6 +48,9 @@ func Install(src string, l Layout, replace bool, out io.Writer) error {
 		os.RemoveAll(filepath.Join(l.App, d))
 	}
 	fmt.Fprintf(out, "Installed the program in %s\n", l.App)
+	if err := installGUI(src, l, out); err != nil {
+		return err
+	}
 	if err := syncDir(filepath.Join(src, "data"), l.Data); err != nil {
 		return fmt.Errorf("installing the data: %w", err)
 	}
@@ -149,8 +152,8 @@ func linkShell(l Layout) error {
 // CleanOld removes binaries a Windows update moved aside (.old), once
 // they no longer run.
 func CleanOld(l Layout) {
-	for _, b := range Binaries() {
-		os.Remove(filepath.Join(l.App, b+".old"))
+	for _, b := range append(Binaries(), GUIFile()) {
+		os.RemoveAll(filepath.Join(l.App, b+".old"))
 	}
 }
 

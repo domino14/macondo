@@ -317,3 +317,67 @@ func TestExtractStaysInItsFolder(t *testing.T) {
 		t.Fatal("a zip writing outside its folder was unpacked")
 	}
 }
+
+// A release with the app: installed beside the shell, replaced by the
+// next; one without it (an older release) leaves the installed app alone.
+func TestInstallGUI(t *testing.T) {
+	l := testLayout(t)
+	gui := func(v string) map[string]string {
+		files := release(v)
+		if runtime.GOOS == "darwin" {
+			files["Macondo.app/Contents/MacOS/macondo-gui"] = "app " + v
+			files["Macondo.app/Contents/Info.plist"] = "plist " + v
+		} else {
+			files[Exe("macondo-gui")] = "app " + v
+		}
+		return files
+	}
+	v1 := t.TempDir()
+	writeFiles(t, v1, gui("1"))
+	var out bytes.Buffer
+	if err := Install(v1, l, false, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, l.GUI()); got != "app 1" {
+		t.Fatalf("the app: %q", got)
+	}
+	if !strings.Contains(out.String(), "Installed the app in") {
+		t.Errorf("not said: %s", out.String())
+	}
+	v2 := t.TempDir()
+	writeFiles(t, v2, gui("2"))
+	if err := Install(v2, l, true, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, l.GUI()); got != "app 2" {
+		t.Errorf("the app after the update: %q", got)
+	}
+	v3 := t.TempDir()
+	writeFiles(t, v3, release("3"))
+	if err := Install(v3, l, true, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, l.GUI()); got != "app 2" {
+		t.Errorf("a release without the app changed it: %q", got)
+	}
+	entries, _ := os.ReadDir(l.App)
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".new") || strings.HasSuffix(e.Name(), ".old") || strings.HasPrefix(e.Name(), ".") {
+			t.Errorf("left behind: %s", e.Name())
+		}
+	}
+}
+
+// The release a program runs from: its folder, or for the app in a macOS
+// bundle, the bundle's.
+func TestReleaseDir(t *testing.T) {
+	rel := filepath.Join(string(filepath.Separator)+"x", "macondo-v1")
+	for exe, want := range map[string]string{
+		filepath.Join(rel, "macondo-gui"):                                     rel,
+		filepath.Join(rel, "Macondo.app", "Contents", "MacOS", "macondo-gui"): rel,
+	} {
+		if got := ReleaseDir(exe); got != want {
+			t.Errorf("%s: %s, want %s", exe, got, want)
+		}
+	}
+}
