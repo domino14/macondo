@@ -338,10 +338,15 @@ pub const Caches = struct {
     best: bestsmall.Cache,
     cross: cross_set.Cache,
 
-    fn create(gpa: Allocator) Allocator.Error!*Caches {
+    /// The best-move cache's lanes and plays, as powers of two: MAGPIE's
+    /// sizes, 16 MB each.
+    pub const lane_bits = 18;
+    pub const play_bits = 19;
+
+    fn create(gpa: Allocator, lanes: u6, plays: u6) Allocator.Error!*Caches {
         const c = try gpa.create(Caches);
         errdefer gpa.destroy(c);
-        c.best = try .init(gpa, 18, 19);
+        c.best = try .init(gpa, lanes, plays);
         errdefer c.best.deinit(gpa);
         c.cross = try .init(gpa, cross_set.Cache.default_index_bits);
         return c;
@@ -365,6 +370,10 @@ pub const Workspace = struct {
     /// (a pre-endgame's endgames): the caches keep their entries from one
     /// to the next, whose keys cover the rest (the squares, the racks).
     same_inputs: bool = false,
+    /// The size of each thread's best-move cache (Caches.lane_bits and
+    /// play_bits): smaller for searches too short to fill it.
+    lane_bits: u6 = Caches.lane_bits,
+    play_bits: u6 = Caches.play_bits,
 
     pub fn init(gpa: Allocator) Workspace {
         return .{ .gpa = gpa };
@@ -379,7 +388,7 @@ pub const Workspace = struct {
     /// Thread `index`'s caches, made if new.
     fn get(self: *Workspace, index: usize) Allocator.Error!*Caches {
         while (self.caches.items.len <= index) {
-            const c = try Caches.create(self.gpa);
+            const c = try Caches.create(self.gpa, self.lane_bits, self.play_bits);
             errdefer c.destroy(self.gpa);
             try self.caches.append(self.gpa, c);
         }
@@ -1066,7 +1075,7 @@ pub const Solver = struct {
             .zobrist = zobrist,
             .tt = tt,
         };
-        const caches = if (ws) |w| try w.get(index) else try Caches.create(gpa);
+        const caches = if (ws) |w| try w.get(index) else try Caches.create(gpa, Caches.lane_bits, Caches.play_bits);
         errdefer if (ws == null) caches.destroy(gpa);
         s.cross_cache = &caches.cross;
         s.best_cache = &caches.best;

@@ -445,6 +445,14 @@ const Leaf = struct { win: f64, final: i32, line: []const Move = &.{} };
 /// (Worker.leaf_lines).
 const LeafEntry = struct { final: i32, start: u32 = 0, len: u8 = 0 };
 
+/// The size of the best-move cache of a worker's leaf searches, lanes and
+/// plays as powers of two: 8 MB, a quarter of a full endgame solve's. As
+/// fast as the full size for searches this short (from 32 MB down to 4
+/// MB a worker, a five-in-the-bag sim took the same time), and 24 MB a
+/// worker less.
+const leaf_lane_bits = 16;
+const leaf_play_bits = 17;
+
 /// The most moves of a leaf's line counted as the rollout's plies.
 const leaf_line_max = 8;
 
@@ -1479,7 +1487,11 @@ pub const Worker = struct {
             line = self.leaf_lines.items[v.start..][0..v.len];
             break :hit v.final;
         } else blk: {
-            if (self.leaf_workspace == null) self.leaf_workspace = .init(sim.gpa);
+            if (self.leaf_workspace == null) {
+                self.leaf_workspace = .init(sim.gpa);
+                self.leaf_workspace.?.lane_bits = leaf_lane_bits;
+                self.leaf_workspace.?.play_bits = leaf_play_bits;
+            }
             // A quick result-only search: no pruned word graph (a 2-ply
             // search costs less than making one), only the value, and no
             // sure bounds. A forced pass takes no ply, and the playouts
