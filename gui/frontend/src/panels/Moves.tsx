@@ -20,6 +20,7 @@ import { posKey, useApp } from "../store";
 import { EndgameSettingsModal, EndgameView } from "./Endgame";
 import { ExplainSettingsModal } from "./Explain";
 import { PegSettingsModal, PegView, pegRank, usePegShown } from "./Peg";
+import { PegStart, pegAskFrom } from "./PegStart";
 import { SimSettingsModal } from "./SimSettingsModal";
 
 // The pre-endgame is offered with at most this many tiles in the bag (past
@@ -47,6 +48,9 @@ export function Moves() {
   const explain = useApp((s) => s.explain);
   const analyzing = useApp((s) => !!s.analysis?.running);
   const [settings, setSettings] = useState<"sim" | "endgame" | "peg" | "explain" | null>(null);
+  // With pegAskFrom tiles or more in the bag, the pre-endgame asks which
+  // plays to solve first.
+  const [pegStart, setPegStart] = useState(false);
   const pos = game.positions[turn];
   // With the bag empty, the endgame's searched instead of simmed; with a
   // few tiles in it, the pre-endgame can be solved too (first, with one or
@@ -77,7 +81,9 @@ export function Moves() {
     <Tooltip
       label={
         canSearch
-          ? `${pos.inBag} tile${pos.inBag === 1 ? "" : "s"} in the bag: solve every order ${pos.inBag === 1 ? "it" : "they"} could be drawn in`
+          ? pos.inBag >= pegAskFrom
+            ? `${pos.inBag} tiles in the bag: pick the plays to solve over every order they could be drawn in`
+            : `${pos.inBag} tile${pos.inBag === 1 ? "" : "s"} in the bag: solve every order ${pos.inBag === 1 ? "it" : "they"} could be drawn in`
           : "Set the rack of the player on turn to solve"
       }
     >
@@ -85,7 +91,7 @@ export function Moves() {
         size="compact-xs"
         variant={primary ? "filled" : "default"}
         leftSection={<IconTopologyRing2 size={12} />}
-        onClick={startPeg}
+        onClick={() => (pos.inBag >= pegAskFrom ? setPegStart(true) : startPeg())}
         disabled={!canSearch}
       >
         Pre-endgame
@@ -244,6 +250,14 @@ export function Moves() {
       <EndgameSettingsModal opened={settings === "endgame"} onClose={() => setSettings(null)} />
       <SimSettingsModal opened={settings === "sim"} onClose={() => setSettings(null)} />
       <PegSettingsModal opened={settings === "peg"} onClose={() => setSettings(null)} />
+      <PegStart
+        opened={pegStart}
+        onClose={() => setPegStart(false)}
+        onSettings={() => {
+          setPegStart(false);
+          setSettings("peg");
+        }}
+      />
       <ExplainSettingsModal opened={settings === "explain"} onClose={() => setSettings(null)} />
       {pegOK && simHere && pegHere && (
         <SegmentedControl

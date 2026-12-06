@@ -135,7 +135,9 @@ type State = {
   stopEndgame: () => Promise<void>;
   onEndgame: (u: EndgameUpdate) => void;
   setEndgameSettings: (s: EndgameSettings) => void;
-  startPeg: () => Promise<void>;
+  // A pre-endgame of the position shown: every play, or (opts) the plays
+  // picked (their moves in SIU) or every play with them always solved.
+  startPeg: (opts?: { plays: string[]; all: boolean }) => Promise<void>;
   stopPeg: () => Promise<void>;
   onPeg: (u: PegUpdate) => void;
   setPegSettings: (s: PegSettings) => void;
@@ -503,17 +505,15 @@ export const useApp = create<State>((set, get) => ({
 
   // A pre-endgame search of the position shown, the user's plays pinned
   // there always solved; its updates come as "peg" events.
-  startPeg: async () => {
+  startPeg: async (opts) => {
     const { game, turn, pegSettings } = get();
     if (!game) return;
     set({ error: null, selected: null, lineShown: null, eventuality: null, exploreOpen: false });
     try {
-      const pins = get().pinned[posKey(get())] ?? [];
-      const u = await GameService.Peg(
-        turn,
-        pegSettings,
-        pins.map((p) => p.move.siu),
-      );
+      const pins = (get().pinned[posKey(get())] ?? []).map((p) => p.move.siu);
+      const plays = opts ? [...new Set([...pins, ...opts.plays])] : pins;
+      const st = opts ? new PegSettings({ ...pegSettings, onlyPinned: !opts.all }) : pegSettings;
+      const u = await GameService.Peg(turn, st, plays);
       if (u) set({ peg: u, searchShown: "peg" });
       // Tiles known on the opponent's rack were for this search.
       if (pegSettings.oppRack) set({ pegSettings: new PegSettings({ ...get().pegSettings, oppRack: "" }) });
