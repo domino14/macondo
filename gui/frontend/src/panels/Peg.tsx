@@ -665,7 +665,8 @@ function Explanation({ play, draw, x, error }: { play: PegPlay; draw: string; x:
       {x.endgame && (
         <>
           <Text size="sm">
-            3. The endgame, {them} to move, searched {x.endgame.depth} plies deep as the pre-endgame searched it
+            {x.endgameFirst === 0 ? 4 : 3}. The endgame, {x.endgameFirst === 0 ? me : them} to move, searched {x.endgame.depth} plies deep as the
+            pre-endgame searched it
             {x.endgame.steps.some((s) => !s.searched) ? " (faded: played out past that depth)" : ""}: {me} ends {signed(x.endSpread)}.
           </Text>
           <Group gap={6} pl={10}>
@@ -684,6 +685,19 @@ function Explanation({ play, draw, x, error }: { play: PegPlay; draw: string; x:
             ))}
           </Group>
         </>
+      )}
+      {x.final && x.final.length === 2 && (
+        <Group gap={6}>
+          <Text size="sm" fw={700}>
+            Final score
+          </Text>
+          <Text size="sm">
+            {me} {x.final[0]}, {them} {x.final[1]}
+          </Text>
+          <Badge size="sm" variant="light" color={x.final[0] > x.final[1] ? "green" : x.final[0] === x.final[1] ? "yellow" : "red"}>
+            {signed(x.final[0] - x.final[1])}
+          </Badge>
+        </Group>
       )}
       <Divider />
       <Text size="sm" c="dimmed">

@@ -570,11 +570,15 @@ type PegExplanation struct {
 	OppRackThen string     `json:"oppRackThen"`
 	BagThen     string     `json:"bagThen"`
 	Later       []PegLater `json:"later"`
-	// Endgame: when our play empties the bag, the endgame that follows,
-	// searched as deep as the pre-endgame searched it (the opponent's move
-	// first), and the spread it ends with for us.
-	Endgame   *EndgameLine `json:"endgame"`
-	EndSpread int          `json:"endSpread"`
+	// Endgame: when our play, or the opponent's reply, empties the bag,
+	// the endgame that follows, searched as deep as the pre-endgame
+	// searched it; EndgameFirst who moves first in it (0 us, 1 the
+	// opponent); the spread it ends with for us, and Final the final
+	// score, ours first (nil if its line doesn't reach the game's end).
+	Endgame      *EndgameLine `json:"endgame"`
+	EndgameFirst int          `json:"endgameFirst"`
+	EndSpread    int          `json:"endSpread"`
+	Final        []int        `json:"final"`
 }
 
 // PegEventuality explains how a play of the last pre-endgame does when the
@@ -647,19 +651,35 @@ func (s *GameService) PegEventuality(siu, draw string) (*PegExplanation, error) 
 		}
 		return nil, errors.New("the engine couldn't explain it")
 	}
-	x, after := explainPeg(g, draw, lines)
-	if x.Reply == nil && x.BagAfter == "" && len(x.Later) == 0 && after != nil && after.Playing() == pb.PlayState_PLAYING {
-		// The bag emptied: the endgame that decides it.
-		if err := s.explainEndgame(ctx, e, x, after, st); err != nil {
+	x, after, afterReply := explainPeg(g, draw, lines)
+	us := g.PlayerOnTurn()
+	var end *game.Game
+	switch {
+	case x.Reply == nil && x.BagAfter == "" && len(x.Later) == 0:
+		// Our play emptied the bag.
+		end = after
+	case x.Reply != nil && x.BagThen == "" && len(x.Later) == 0:
+		// Their reply did.
+		end = afterReply
+	}
+	switch {
+	case end == nil:
+	case end.Playing() == pb.PlayState_PLAYING:
+		// The endgame that decides it.
+		if err := s.explainEndgame(ctx, e, x, end, us, st); err != nil {
 			return nil, err
 		}
+	case end.Playing() == pb.PlayState_GAME_OVER:
+		// The reply went out.
+		x.Final = []int{end.PointsFor(us), end.PointsFor(1 - us)}
+		x.EndSpread = x.Final[0] - x.Final[1]
 	}
 	return x, nil
 }
 
-// explainEndgame solves the endgame after our play has emptied the bag (the
-// opponent on turn), for an eventuality's explanation.
-func (s *GameService) explainEndgame(ctx context.Context, e *siuengine.Engine, x *PegExplanation, after *game.Game, st PegSettings) error {
+// explainEndgame solves the endgame once the bag is empty, for an
+// eventuality's explanation: us the player whose pre-endgame it is.
+func (s *GameService) explainEndgame(ctx context.Context, e *siuengine.Engine, x *PegExplanation, after *game.Game, us int, st PegSettings) error {
 	if _, err := e.SetPosition(after.ToCGP(false)); err != nil {
 		return err
 	}
@@ -683,20 +703,53 @@ func (s *GameService) explainEndgame(ctx context.Context, e *siuengine.Engine, x
 	if best == nil {
 		return nil
 	}
-	if el, ok := endgameLine(after, *best, 1); ok {
+	first := 0
+	if after.PlayerOnTurn() != us {
+		first = 1
+	}
+	if el, ok := endgameLine(after, *best, first); ok {
 		x.Endgame = &el
-		us := 1 - after.PlayerOnTurn()
-		x.EndSpread = after.PointsFor(us) - after.PointsFor(1-us) - best.Spread
+		x.EndgameFirst = first
+		// The line's spread is for the player on turn.
+		x.EndSpread = after.PointsFor(us) - after.PointsFor(1-us)
+		if first == 0 {
+			x.EndSpread += best.Spread
+		} else {
+			x.EndSpread -= best.Spread
+		}
+		if f, ok := finalScores(after, *best); ok {
+			x.Final = []int{f[us], f[1-us]}
+		}
 	}
 	return nil
 }
 
+// finalScores plays an endgame's line out on a copy of the game: the
+// players' final scores, by player; false if the line doesn't end the game.
+func finalScores(g *game.Game, el siuengine.EndgameLine) ([2]int, bool) {
+	c := g.Copy()
+	for _, text := range el.Line {
+		m, err := siuengine.MoveFromSIU(c, text)
+		if err != nil {
+			return [2]int{}, false
+		}
+		if err := c.PlayMove(m, false, 0); err != nil {
+			return [2]int{}, false
+		}
+	}
+	if c.Playing() != pb.PlayState_GAME_OVER {
+		return [2]int{}, false
+	}
+	return [2]int{c.PointsFor(0), c.PointsFor(1)}, true
+}
+
 // explainPeg reads an explanation's lines, each move shown on the board
-// it's made on.
-func explainPeg(g *game.Game, draw string, lines []string) (*PegExplanation, *game.Game) {
+// it's made on; and the game after our play and its draw, and after the
+// opponent's reply (nil where it's not known).
+func explainPeg(g *game.Game, draw string, lines []string) (*PegExplanation, *game.Game, *game.Game) {
 	x := &PegExplanation{Draw: draw}
 	// The position after our play and its draw, the racks known.
-	var after *game.Game
+	var after, afterReply *game.Game
 	c := g.Copy()
 	ld := c.Rules().LetterDistribution()
 	us := c.PlayerOnTurn()
@@ -754,6 +807,12 @@ func explainPeg(g *game.Game, draw string, lines []string) (*PegExplanation, *ga
 			if mv := field(f, "move"); mv != "none" {
 				r := step(mv, 1, x.Drawn, x.OppRack)
 				x.Reply = &r
+				// The racks after it, as the engine says.
+				racks := make([]*tilemapping.Rack, 2)
+				racks[us], racks[1-us] = rack(x.Drawn), rack(x.OppRackThen)
+				if c.Playing() == pb.PlayState_GAME_OVER || c.SetRacksForBoth(racks) == nil {
+					afterReply = c.Copy()
+				}
 			}
 		case "nested":
 			d, _ := strconv.Atoi(field(f, "depth"))
@@ -776,5 +835,5 @@ func explainPeg(g *game.Game, draw string, lines []string) (*PegExplanation, *ga
 			}
 		}
 	}
-	return x, after
+	return x, after, afterReply
 }

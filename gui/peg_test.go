@@ -84,7 +84,12 @@ func TestPeg(t *testing.T) {
 	is.True(x.Endgame != nil)
 	is.True(len(x.Endgame.Steps) > 0)
 	is.Equal(x.Endgame.Steps[0].Player, 1)
+	is.Equal(x.EndgameFirst, 1)
 	is.Equal(x.EndSpread, 0)
+	// The final score, the line played out: level.
+	is.Equal(len(x.Final), 2)
+	is.Equal(x.Final[0]-x.Final[1], x.EndSpread)
+	is.True(x.Final[0] > 0)
 	t.Logf("ONYX drawing the Y: %s; the endgame: %s ... ends %+d", x.Result, x.Endgame.Steps[0].Move.Move, x.EndSpread)
 	_, err = s.PegEventuality("13L.ONYX", "YY")
 	is.True(err != nil) // not an ordering of one tile
@@ -181,5 +186,13 @@ func TestPegReply(t *testing.T) {
 	is.Equal(x.Reply.Player, 1)
 	is.Equal(x.Reply.Move.Move, "L2 TOREROS")
 	is.Equal(x.Tried, 1)
-	is.True(x.Endgame == nil)
+	// TOREROS draws the E, emptying the bag: the endgame that follows, our
+	// move first, ends in the loss, and its final score.
+	is.True(x.Endgame != nil)
+	is.Equal(x.EndgameFirst, 0)
+	is.Equal(x.Endgame.Steps[0].Player, 0)
+	is.True(x.EndSpread < 0)
+	is.Equal(len(x.Final), 2)
+	is.Equal(x.Final[0]-x.Final[1], x.EndSpread)
+	t.Logf("(A)X(E) drawing the I, TOREROS the E: the endgame %s ... final %d-%d", x.Endgame.Steps[0].Move.Move, x.Final[0], x.Final[1])
 }
