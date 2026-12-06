@@ -7,8 +7,9 @@ import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { UpdateProgress, UpdateStatus } from "../../bindings/github.com/domino14/macondo/gui/models";
 
 // Macondo installing and updating itself, in a corner: a release that isn't
-// installed (run from where it was unpacked, or from the macOS disk image)
-// offers to install itself for the user; on start the app looks for a
+// installed offers to install itself for the user (on macOS, only one on
+// the disk image or left where it was downloaded, which offers to add
+// itself to Applications); on start the app looks for a
 // newer release and offers it, then shows the download and the install, and
 // once it is installed offers to restart into it. Closing the notice puts
 // it off until the app starts again. It says Macondo, never which of its
@@ -121,6 +122,36 @@ export function UpdateNotice() {
     );
   }
   if (status.canInstall) {
+    const install = () => {
+      setBusy(true);
+      GameService.InstallHere().catch(fail);
+    };
+    const buttons = (label: string) => (
+      <Group justify="flex-end">
+        <Button size="xs" variant="default" onClick={() => setClosed(true)}>
+          Not now
+        </Button>
+        <Button size="xs" loading={busy} onClick={install}>
+          {label}
+        </Button>
+      </Group>
+    );
+    if (status.from) {
+      // macOS: the app is on the disk image, or left where it was
+      // downloaded; installing it copies it to Applications.
+      const where = status.from === "disk image" ? "the disk image" : "where it was downloaded";
+      return box(
+        status.installed ? `Macondo ${status.installed} is in Applications` : "Add Macondo to Applications?",
+        <>
+          <Text size="sm">
+            {status.installed
+              ? `This copy, Macondo ${status.version}, is running from ${where}. Replace the one in Applications with it?`
+              : `Macondo is running from ${where}. Add it to Applications so it stays in Launchpad and keeps itself up to date?`}
+          </Text>
+          {buttons(status.installed ? "Replace" : "Add to Applications")}
+        </>,
+      );
+    }
     return box(
       status.installed ? `Macondo ${status.installed} is installed` : "Install Macondo?",
       <>
@@ -132,21 +163,7 @@ export function UpdateNotice() {
         <Text size="xs" c="dimmed" style={{ wordBreak: "break-all" }}>
           {status.installDir}
         </Text>
-        <Group justify="flex-end">
-          <Button size="xs" variant="default" onClick={() => setClosed(true)}>
-            Not now
-          </Button>
-          <Button
-            size="xs"
-            loading={busy}
-            onClick={() => {
-              setBusy(true);
-              GameService.InstallHere().catch(fail);
-            }}
-          >
-            Install
-          </Button>
-        </Group>
+        {buttons("Install")}
       </>,
     );
   }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +45,10 @@ type UpdateStatus struct {
 	// Latest is a newer release's tag, "" when there is none (or it
 	// wasn't looked for).
 	Latest string `json:"latest"`
+	// From is, on macOS, where the app runs from when it offers to add
+	// itself to Applications: "disk image" or "download" (macOS's
+	// temporary copy of a download that wasn't moved). Elsewhere "".
+	From string `json:"from"`
 }
 
 // UpdateProgress is a download's or an install's progress: the bytes so
@@ -66,6 +71,8 @@ type updater struct {
 	layout  *installer.Layout
 	exe     string
 	version string
+	// goos is runtime.GOOS, but for tests.
+	goos    string
 	busy    bool
 	onEvent func(UpdateProgress)
 }
@@ -85,6 +92,9 @@ func (u *updater) init() {
 	if u.version == "" {
 		u.version = GitVersion
 	}
+	if u.goos == "" {
+		u.goos = runtime.GOOS
+	}
 	if u.client.HTTP == nil {
 		u.client = installer.DefaultClient
 	}
@@ -100,11 +110,25 @@ func (u *updater) emit(p UpdateProgress) {
 	}
 }
 
+// from is where a macOS app runs from that it shouldn't stay
+// (installer.MacPlace), "" elsewhere.
+func (u *updater) from() string {
+	if u.goos != "darwin" {
+		return ""
+	}
+	return installer.MacPlace(u.exe)
+}
+
 // installable says whether the running app is a release run from where it
 // was unpacked, which can install itself: not a development build, not a
-// checkout's, not the installed copy.
+// checkout's, not the installed copy. On macOS only an app on the disk
+// image or left where it was downloaded offers (to add itself to
+// Applications): one the user put elsewhere stays there unasked.
 func (u *updater) installable() bool {
 	if !installer.IsRelease(u.version) || u.layout == nil {
+		return false
+	}
+	if u.goos == "darwin" && u.from() == "" {
 		return false
 	}
 	src := installer.ReleaseDir(u.exe)
@@ -124,6 +148,9 @@ func (s *GameService) UpdateStatus() UpdateStatus {
 		}
 	}
 	st.CanInstall = u.installable()
+	if st.CanInstall {
+		st.From = u.from()
+	}
 	return st
 }
 

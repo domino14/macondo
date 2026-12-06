@@ -71,3 +71,24 @@ func TestUpdateStatus(t *testing.T) {
 	s.updater.exe = filepath.Join(checkout, "bin", installer.Exe("macondo-gui"))
 	is.True(!s.UpdateStatus().CanInstall)
 }
+
+// On macOS the app offers to add itself to Applications from the disk
+// image or from where it was downloaded, and nowhere else.
+func TestUpdateStatusMac(t *testing.T) {
+	is := is.New(t)
+	base := t.TempDir()
+	l := installer.Layout{App: filepath.Join(base, "Applications"), Data: filepath.Join(base, "data")}
+	s := &GameService{}
+	s.updater = updater{client: fakeReleases(t, "v0.15.0"), layout: &l, version: "v0.15.0", goos: "darwin"}
+	const program = "Macondo.app/Contents/MacOS/macondo-gui"
+
+	s.updater.exe = "/private/var/folders/x1/abc/T/AppTranslocation/0F3E-11/d/" + program
+	st := s.UpdateStatus()
+	is.True(st.CanInstall)
+	is.Equal(st.From, installer.FromDownload)
+
+	s.updater.exe = filepath.Join(base, "Desktop", program)
+	st = s.UpdateStatus()
+	is.True(!st.CanInstall)
+	is.Equal(st.From, "")
+}

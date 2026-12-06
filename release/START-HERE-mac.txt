@@ -21,8 +21,9 @@ Installing
 2. Next time, start Macondo from Launchpad, Spotlight or Applications.
    It tells you when a new release is out, and updates itself.
 
-If you open Macondo without moving it to Applications, it offers to
-install itself there: click "Install".
+If you open Macondo from the disk image, or from your Downloads folder
+without moving it, it offers to add itself to Applications: click "Add
+to Applications".
 
 The shell
 ---------
