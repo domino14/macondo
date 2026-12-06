@@ -448,8 +448,11 @@ const LeafEntry = struct { final: i32, start: u32 = 0, len: u8 = 0 };
 /// The most moves of a leaf's line counted as the rollout's plies.
 const leaf_line_max = 8;
 
-/// The most moves of lines a worker keeps for its cached leaves (some
-/// 16 MB): past them, a leaf isn't cached.
+/// The most moves of lines a worker keeps for its cached leaves (at 32
+/// bytes a move, 16 MB): past them, a leaf isn't cached. A line is
+/// mostly a move or two, so leaf_cache_max is reached first; a smaller
+/// store would stop caching sooner in a long sim, where most endgames
+/// come back.
 const leaf_lines_max = 1 << 19;
 
 pub const Sim = struct {
