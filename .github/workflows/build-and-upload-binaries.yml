@@ -13,6 +13,8 @@ on:
       - "**"
     paths:
       - "tasks.py"
+      - "release/**"
+      - "gui/build/**"
       - ".github/workflows/build-and-upload-binaries.yml"
   workflow_dispatch:
 
@@ -51,6 +53,21 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+
+      # The app's frontend (gui/frontend), which the app embeds.
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gui/frontend/package-lock.json
+
+      # The app's web view on Linux.
+      - name: Install GTK 4 and WebKitGTK 6.0
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev
 
       # Exactly the version pinned in zigcore/build.zig.zon.
       - name: Setup Zig

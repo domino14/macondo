@@ -1,27 +1,34 @@
 Macondo for Windows
 ===================
 
+Macondo is an app (macondo-gui) and a shell for the terminal (macondo),
+with its engine (macondo-zig).
+
 1. If you are looking at this inside the zip, extract it first:
    right-click the zip file, choose "Extract All...", then open the
    extracted folder.
 
-2. Double-click "macondo" (macondo.exe) in the extracted folder.
+The app
+-------
+
+2. Double-click "macondo-gui" (macondo-gui.exe) in the extracted folder.
 
    The first time, Windows may say "Windows protected your PC". This is
    because Macondo is not signed with a code-signing certificate. Click
    "More info", then "Run anyway".
 
-3. A window opens and asks:
+3. It offers to install Macondo for your user: click "Install". Macondo
+   installs itself for your user (no administrator rights needed), adds
+   itself to the Start menu, and starts from there.
 
-       Install Macondo ... for your user ...? [Y/n]
+Next time, start Macondo from the Start menu. It tells you when a new
+release is out, and updates itself (the app, the engine and the shell).
 
-   Press Enter. Macondo installs itself for your user (no administrator
-   rights needed) and starts.
+The shell
+---------
 
-4. Type "help" for Macondo's commands, and "exit" to quit.
-
-Next time, double-click "macondo" in this folder again: it starts the
-installed copy. The installed copy is in
-%LOCALAPPDATA%\Programs\Macondo.
-
-To update Macondo later, type "update" in it.
+Double-click "macondo" (macondo.exe) in the extracted folder. A window
+opens and asks whether to install Macondo for your user, as above. Type
+"help" for its commands, and "exit" to quit. Next time, double-click
+"macondo" in this folder again, which starts the installed copy (in
+%LOCALAPPDATA%\Programs\Macondo); "update" updates it.

@@ -1,28 +1,38 @@
 Macondo for macOS
 =================
 
-1. Double-click "macondo" in this folder.
+Macondo is an app (Macondo) and a shell for the terminal (macondo), with
+its engine (macondo-zig).
 
-   The first time, macOS says that "macondo" was not opened because Apple
+The app
+-------
+
+1. Double-click "Macondo" in this folder.
+
+   The first time, macOS says that "Macondo" was not opened because Apple
    could not check it for malicious software. This is because Macondo is
    not signed with an Apple developer account. Click "Done", then:
 
    - open System Settings, then Privacy & Security;
-   - scroll down to the message that "macondo" was blocked, and click
+   - scroll down to the message that "Macondo" was blocked, and click
      "Open Anyway";
    - confirm with your password or Touch ID, and click "Open Anyway" again.
 
-2. A Terminal window opens and asks:
+2. It offers to install Macondo for your user: click "Install". Macondo
+   installs itself in your home folder (no admin password needed), puts
+   itself in your Applications folder (your home's, ~/Applications), and
+   starts from there.
 
-       Install Macondo ... for your user ...? [Y/n]
+Next time, start Macondo from Launchpad or Spotlight. It tells you when a
+new release is out, and updates itself (the app, the engine and the
+shell).
 
-   Press Return. Macondo installs itself in your home folder (no admin
-   password needed) and starts.
+The shell
+---------
 
-3. Type "help" for Macondo's commands, and "exit" to quit.
-
-Next time, double-click "macondo" in this folder again: it starts the
-installed copy. The installed copy is in your home folder, under
-Library/Application Support/Macondo/app.
-
-To update Macondo later, type "update" in it.
+Double-click "macondo" in this folder (macOS asks as above the first
+time). A Terminal window opens and asks whether to install Macondo for
+your user, as above. Type "help" for its commands, and "exit" to quit.
+Next time, double-click "macondo" in this folder again, which starts the
+installed copy (in your home folder, under Library/Application
+Support/Macondo/app); "update" updates it.
