@@ -15,6 +15,9 @@ type CandidatePlyStats struct {
 	Stdev      float64 `json:"stdev"`
 	BingoPct   float64 `json:"bingo_pct"`
 	Iterations int     `json:"iterations"`
+	// Searched: of those rollouts, the ones that reached the ply along an
+	// endgame search's line, after the bag emptied.
+	Searched int `json:"searched,omitempty"`
 }
 
 // CandidateStats is everything the simulation knows about one candidate play.
@@ -45,4 +48,8 @@ type CandidateStats struct {
 	// got as far as that ply, so the two differ when games end mid-rollout.
 	Rollouts int                 `json:"rollouts"`
 	Plies    []CandidatePlyStats `json:"plies"`
+	// EndgameRollouts: the rollouts that reached an empty bag and were
+	// scored by searching the endgame, and the win % in them.
+	EndgameRollouts int     `json:"endgame_rollouts,omitempty"`
+	EndgameWinPct   float64 `json:"endgame_win_pct,omitempty"`
 }

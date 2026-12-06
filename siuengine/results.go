@@ -15,7 +15,7 @@ import (
 // SimPlay is a play of a sim as the engine reports it: `info sim move <m>
 // score <n> leave <l> wp <x> wpse <x> eq <x> eqse <x> iters <n> [endgames
 // <n> endgamewp <x>] [rollouttime <ms>] [pruned 1] [ply<k>score <x>
-// ply<k>sd <x> ply<k>bingo <x> ply<k>iters <n> ...]`.
+// ply<k>sd <x> ply<k>bingo <x> ply<k>iters <n> [ply<k>searched <n>] ...]`.
 type SimPlay struct {
 	Move string
 	// Win % and its standard error, equity and its standard error.
@@ -36,6 +36,9 @@ type SimPlay struct {
 type SimPly struct {
 	Score, Stdev, BingoPct float64
 	Iters                  int
+	// Searched: of those rollouts, the ones that reached the ply along an
+	// endgame search's line (the rollout scored at the empty bag).
+	Searched int
 }
 
 // ParseSimPlay reads an `info sim move` line.
@@ -83,6 +86,8 @@ func ParseSimPlay(line string) (SimPlay, bool) {
 					p.Plies[k-1].BingoPct = x
 				case "iters":
 					p.Plies[k-1].Iters = int(x)
+				case "searched":
+					p.Plies[k-1].Searched = int(x)
 				}
 			}
 		}

@@ -133,8 +133,11 @@ type SimPly struct {
 	Bingo float64 `json:"bingo"`
 	// Iters are the rollouts that reached the ply (0: the engine doesn't
 	// say): fewer than the play's when rollouts end early, at the game's
-	// end or at an endgame search.
-	Iters int `json:"iters"`
+	// end or past an endgame search's line. Searched: those that reached
+	// it along such a line, the moves the search found after the bag
+	// emptied.
+	Iters    int `json:"iters"`
+	Searched int `json:"searched"`
 }
 
 // SimUpdate is how a sim stands: of which position (a line of the game,
@@ -423,7 +426,7 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 				sp := SimPlay{Move: gm, Win: p.WinPct, WinSE: p.WinPctSE, Equity: p.Equity, EquitySE: p.EquitySE, Iters: p.Iters, Matched: sm.matched[p.Move],
 					Endgames: p.EndgameRollouts, EndgameWin: p.EndgameWinPct, RolloutMs: p.RolloutMs}
 				for _, pl := range p.Plies {
-					sp.Plies = append(sp.Plies, SimPly{Score: pl.Score, Stdev: pl.Stdev, Bingo: pl.BingoPct, Iters: pl.Iters})
+					sp.Plies = append(sp.Plies, SimPly{Score: pl.Score, Stdev: pl.Stdev, Bingo: pl.BingoPct, Iters: pl.Iters, Searched: pl.Searched})
 				}
 				sm.batch = append(sm.batch, sp)
 				sm.plies[p.Move] = p.Plies

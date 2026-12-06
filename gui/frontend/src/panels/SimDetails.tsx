@@ -139,19 +139,32 @@ function playOptions(sim: SimUpdate, pinned: Pin[]) {
 const who = (ply: number) => (ply % 2 === 0 ? "Opponent" : "You");
 
 function ByPly({ play }: { play: SimPlay }) {
-  // How many rollouts reached each ply, if the engine says.
+  // How many rollouts reached each ply, if the engine says, and how many of
+  // them along an endgame search's line (the bag having emptied).
   const reached = (play.plies ?? []).some((p) => p.iters > 0);
+  const searched = (play.plies ?? []).some((p) => p.searched > 0);
   return (
     <ScrollArea h="100%">
-      <Table verticalSpacing={4} fz="sm" style={{ whiteSpace: "nowrap" }}>
+      <Table verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Ply</Table.Th>
             <Table.Th>Whose</Table.Th>
-            <Table.Th ta="right">Mean score</Table.Th>
-            <Table.Th ta="right">Std. dev.</Table.Th>
+            <Table.Th ta="right">Mean</Table.Th>
+            <Table.Th ta="right">SD</Table.Th>
             <Table.Th ta="right">Bingo %</Table.Th>
             {reached && <Table.Th ta="right">Rollouts</Table.Th>}
+            {searched && (
+              <Table.Th ta="right">
+                <Tooltip
+                  multiline
+                  w={280}
+                  label="Of the rollouts at the ply, the share whose move there was the endgame search's: once the bag emptied, the rollout went on with the line the search found"
+                >
+                  <span>Endgame</span>
+                </Tooltip>
+              </Table.Th>
+            )}
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -163,13 +176,22 @@ function ByPly({ play }: { play: SimPlay }) {
               <Table.Td ta="right">{p.stdev.toFixed(2)}</Table.Td>
               <Table.Td ta="right">{p.bingo.toFixed(2)}</Table.Td>
               {reached && <Table.Td ta="right">{p.iters.toLocaleString()}</Table.Td>}
+              {searched && (
+                <Table.Td ta="right" c={p.searched > 0 ? "grape" : "dimmed"}>
+                  {p.iters > 0 && p.searched > 0 ? `${Math.round((100 * p.searched) / p.iters)}%` : "–"}
+                </Table.Td>
+              )}
             </Table.Tr>
           ))}
         </Table.Tbody>
       </Table>
       <Text size="xs" c="dimmed" mt="xs">
         What the rollouts' moves scored at each ply after the play, the opponent's reply first, and how often they were bingos
-        {reached ? "; and how many rollouts reached the ply (fewer once some end early, at the game's end or at an endgame search)" : ""}.
+        {reached ? "; and how many rollouts reached the ply (fewer once some end early, at the game's end)" : ""}
+        {searched
+          ? ". Once a rollout empties the bag, the endgame is searched and scores it; its moves after that are the ones the search found, a line that wins (or the best try where none does), not necessarily the highest scoring"
+          : ""}
+        .
       </Text>
     </ScrollArea>
   );
@@ -266,6 +288,20 @@ function Waiting({ sim, loading, error }: { sim: SimUpdate; loading: boolean; er
   return null;
 }
 
+// How much of a ply's moves were an endgame search's (the rollouts having
+// emptied the bag), for the tabs that show its moves.
+function SearchedNote({ play, ply }: { play: SimPlay; ply: number }) {
+  const p = play.plies?.[ply];
+  if (!p || !p.searched || !p.iters) return null;
+  const pct = Math.round((100 * p.searched) / p.iters);
+  return (
+    <Text size="xs" c="grape">
+      {pct === 100 ? "All" : `${pct}%`} of the {ply === 0 ? "replies" : "moves"} here are an endgame search's: the bag had
+      emptied, and the rollout went on with the line the search found.
+    </Text>
+  );
+}
+
 function Replies({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
   const { data, error, loading } = useSimResult<PlayStats>(sim, play.move.siu, () => GameService.SimPlayStats(play.move.siu));
   if (!data) return <Waiting sim={sim} loading={loading} error={error} />;
@@ -275,6 +311,7 @@ function Replies({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
         <Text size="xs" c="dimmed">
           Click a move to see it on the board, on top of the play.
         </Text>
+        <SearchedNote play={play} ply={0} />
         <Families
           title="Their likeliest replies"
           note={`${data.total_opp_replies.toLocaleString()} replies; ${data.opp_bingo_pct.toFixed(1)}% bingos`}
@@ -383,6 +420,7 @@ function HeatMap({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
             Where the rollouts' {ply === "0" ? "replies" : "next moves of yours"} put tiles, on the board: the warmer and more opaque a square, the
             more often.
           </Text>
+          <SearchedNote play={play} ply={Number(ply)} />
           <div style={{ height: 10, borderRadius: 5, background: "linear-gradient(90deg, rgba(255,224,102,0.35), #ff8c1a, #e8222d)" }} />
           <Group justify="space-between">
             <Text size="xs" c="dimmed">
