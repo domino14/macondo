@@ -1,23 +1,34 @@
-import { useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
-import { ClassicLights, ClassicScene } from "./classic";
+import { ClassicLights, ClassicScene, surface } from "./classic";
+import type { Arrow } from "../editor/placement";
+import { Clickable } from "./Clickable";
 import { colors } from "./colors";
-import { Rack, Squares, TileMesh, at } from "./minimal";
+import { Mono, useTint } from "./mono";
+import { FlatRack, Squares, TileMesh, at } from "./minimal";
 import type { BoardStyle, View } from "../store";
 
 // The camera: far away with a narrow field of view for the top-down view,
 // which then looks orthographic; nearer, wider and tilted for 3D. The
 // change between them animates (a dolly zoom). One square is one unit in
 // both styles, so the framing is the same.
+// The board is drawn only when something changes (the canvas's frameloop
+// is "demand"): each frame is costly where the web view copies it out
+// (WebKitGTK on NVIDIA), and frames drawn for nothing hold up clicks and
+// keys. The animation asks for its frames.
 function CameraRig({ view, dim }: { view: View; dim: number }) {
   const t = useRef(view === "3d" ? 1 : 0);
-  const { camera, size } = useThree();
+  const { camera, size, invalidate } = useThree();
+  useEffect(() => invalidate(), [view, invalidate]);
   useFrame((_, dt) => {
     const goal = view === "3d" ? 1 : 0;
-    t.current += (goal - t.current) * Math.min(1, dt * 5);
+    // A frame after a pause comes long after the last: the step is
+    // capped, so that the animation isn't skipped.
+    t.current += (goal - t.current) * Math.min(1, Math.min(dt, 1 / 30) * 5);
     if (Math.abs(goal - t.current) < 1e-4) t.current = goal;
+    else invalidate();
     const cam = camera as THREE.PerspectiveCamera;
     const fov = Math.exp(Math.log(2) + (Math.log(38) - Math.log(2)) * t.current);
     const tilt = ((32 * Math.PI) / 180) * t.current;
@@ -37,27 +48,57 @@ function CameraRig({ view, dim }: { view: View; dim: number }) {
   return null;
 }
 
-function MinimalScene({
-  bonuses,
-  tiles,
-  last,
-  preview,
-  rack,
-  scores,
-}: {
-  bonuses: string[][];
-  tiles: Tile[];
-  last: Set<number>;
-  preview: Tile[];
-  rack: string;
-  scores: Map<string, number>;
-}) {
-  const dim = bonuses.length;
+// Clicks on the board: an invisible plane over its squares, which says
+// which square was clicked.
+function Picker({ dim, z, onSquare }: { dim: number; z: number; onSquare: (row: number, col: number) => void }) {
+  return (
+    <mesh
+      position={[0, 0, z + 0.01]}
+      onClick={(e) => {
+        e.stopPropagation();
+        const col = Math.round(e.point.x + (dim - 1) / 2);
+        const row = Math.round((dim - 1) / 2 - e.point.y);
+        if (row >= 0 && col >= 0 && row < dim && col < dim) onSquare(row, col);
+      }}
+      onPointerOver={() => (document.body.style.cursor = "pointer")}
+      onPointerOut={() => (document.body.style.cursor = "")}
+    >
+      <planeGeometry args={[dim, dim]} />
+      <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+    </mesh>
+  );
+}
+
+// The arrow typed letters go from: across (right) or down.
+function ArrowMark({ arrow, dim, z }: { arrow: Arrow; dim: number; z: number }) {
+  const shape = useMemo(() => {
+    const s = new THREE.Shape();
+    s.moveTo(-0.32, 0.12);
+    s.lineTo(0.08, 0.12);
+    s.lineTo(0.08, 0.3);
+    s.lineTo(0.36, 0);
+    s.lineTo(0.08, -0.3);
+    s.lineTo(0.08, -0.12);
+    s.lineTo(-0.32, -0.12);
+    s.closePath();
+    return s;
+  }, []);
+  if (arrow.row >= dim || arrow.col >= dim) return null;
+  const [x, y] = at(arrow.row, arrow.col, dim);
+  return (
+    <mesh position={[x, y, z + 0.02]} rotation={[0, 0, arrow.down ? -Math.PI / 2 : 0]}>
+      <shapeGeometry args={[shape]} />
+      <meshBasicMaterial color={colors.arrow} />
+    </mesh>
+  );
+}
+
+// The tiles on the board, apart from the play being placed, which changes
+// with each key.
+const MinimalTiles = memo(function MinimalTiles({ tiles, last, dim }: { tiles: Tile[]; last: Set<number>; dim: number }) {
+  const tint = useTint();
   return (
     <>
-      <ambientLight intensity={1.1} />
-      <directionalLight position={[6, 10, 24]} intensity={1.6} />
-      <Squares bonuses={bonuses} />
       {tiles.map((t) => {
         const [x, y] = at(t.row, t.col, dim);
         return (
@@ -68,17 +109,107 @@ function MinimalScene({
             letter={t.letter}
             blank={t.blank}
             score={t.score}
-            color={last.has(t.row * dim + t.col) ? colors.tileLast : colors.tile}
+            color={tint(last.has(t.row * dim + t.col) ? colors.tileLast : colors.tile)}
+            blankText={tint(colors.blankText)}
           />
         );
       })}
+    </>
+  );
+});
+
+// A sim's heat map over the squares: each square in a color as warm, and
+// as opaque, as the share of the rollouts' moves that put a tile there (of
+// the most on one square), under the tiles.
+export type Heat = { dim: number; counts: number[]; max: number };
+const heatRamp = [new THREE.Color("#ffe066"), new THREE.Color("#ff8c1a"), new THREE.Color("#e8222d")];
+
+function heatColor(f: number): THREE.Color {
+  const c = new THREE.Color();
+  return f < 0.5 ? c.lerpColors(heatRamp[0], heatRamp[1], f * 2) : c.lerpColors(heatRamp[1], heatRamp[2], (f - 0.5) * 2);
+}
+
+const HeatOverlay = memo(function HeatOverlay({ heat, z }: { heat: Heat; z: number }) {
+  const { dim, counts, max } = heat;
+  if (max <= 0) return null;
+  return (
+    <group>
+      {counts.map((n, i) => {
+        if (n <= 0) return null;
+        const f = n / max;
+        const [x, y] = at(Math.floor(i / dim), i % dim, dim);
+        return (
+          <mesh key={i} position={[x, y, z + 0.015]}>
+            <planeGeometry args={[0.96, 0.96]} />
+            <meshBasicMaterial color={heatColor(f)} transparent opacity={0.25 + 0.6 * f} depthWrite={false} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+});
+
+function MinimalScene({
+  bonuses,
+  tiles,
+  last,
+  preview,
+  rack,
+  scores,
+  onRack,
+  reply = [],
+}: {
+  bonuses: string[][];
+  tiles: Tile[];
+  last: Set<number>;
+  preview: Tile[];
+  rack: string;
+  scores: Map<string, number>;
+  onRack?: () => void;
+  reply?: Tile[];
+}) {
+  const dim = bonuses.length;
+  return (
+    <>
+      <ambientLight intensity={1.1} />
+      <directionalLight position={[6, 10, 24]} intensity={1.6} />
+      <Squares bonuses={bonuses} />
+      <MinimalTiles tiles={tiles} last={last} dim={dim} />
       {preview.map((t) => {
         const [x, y] = at(t.row, t.col, dim);
         return (
-          <TileMesh key={"p" + (t.row * dim + t.col)} x={x} y={y} letter={t.letter} blank={t.blank} score={t.score} color={colors.preview} text={colors.previewText} blankText={colors.previewBlank} />
+          <TileMesh
+            key={"p" + (t.row * dim + t.col)}
+            x={x}
+            y={y}
+            letter={t.letter}
+            blank={t.blank}
+            score={t.score}
+            color={t.blank ? colors.previewBlankTile : colors.preview}
+            text={t.blank ? colors.previewBlankText : colors.previewText}
+            blankText={colors.previewBlankText}
+          />
         );
       })}
-      <Rack rack={rack} dim={dim} scores={scores} />
+      {reply.map((t) => {
+        const [x, y] = at(t.row, t.col, dim);
+        return (
+          <TileMesh
+            key={"r" + (t.row * dim + t.col)}
+            x={x}
+            y={y}
+            letter={t.letter}
+            blank={t.blank}
+            score={t.score}
+            color={t.blank ? colors.replyBlankTile : colors.reply}
+            text={colors.replyText}
+            blankText={colors.replyBlankText}
+          />
+        );
+      })}
+      <Clickable onClick={onRack}>
+        <FlatRack rack={rack} dim={dim} scores={scores} />
+      </Clickable>
     </>
   );
 }
@@ -94,6 +225,11 @@ export function Board({
   style,
   tileColor,
   boardColor,
+  arrow = null,
+  onSquare,
+  onRack,
+  heat = null,
+  reply = [],
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -105,23 +241,37 @@ export function Board({
   style: BoardStyle;
   tileColor: string;
   boardColor: string;
+  arrow?: Arrow | null;
+  onSquare?: (row: number, col: number) => void;
+  // A click on the rack.
+  onRack?: () => void;
+  // A sim's heat map, over the squares; the board is then in grays.
+  heat?: Heat | null;
+  // A move that follows the one previewed (a sim's reply), on top of it.
+  reply?: Tile[];
 }) {
   const dim = bonuses.length;
+  const z = style === "classic" ? surface(dim) : 0;
   const lastSet = useMemo(() => new Set(last.map(([r, c]) => r * dim + c)), [last, dim]);
   const scores = useMemo(() => new Map(alphabet.map((a) => [a.letter, a.score])), [alphabet]);
-  const props = { bonuses, tiles, last: lastSet, preview, rack, scores };
+  const props = { bonuses, tiles, last: lastSet, preview, rack, scores, onRack, reply };
   return (
-    <Canvas camera={{ position: [0, 0, 400], fov: 2 }} dpr={[1, 2]} gl={{ antialias: true }} shadows="soft">
+    <Canvas frameloop="demand" camera={{ position: [0, 0, 400], fov: 2 }} dpr={[1, 2]} gl={{ antialias: true }} shadows="soft">
+      <Mono.Provider value={!!heat}>
       <color attach="background" args={["#1a1b1e"]} />
       <CameraRig view={view} dim={dim} />
       {style === "classic" ? (
         <>
           <ClassicLights />
-          <ClassicScene {...props} tileColor={tileColor} boardColor={boardColor} />
+          <ClassicScene {...props} tileColor={tileColor} boardColor={boardColor} flatRack={view === "top"} />
         </>
       ) : (
         <MinimalScene {...props} />
       )}
+      {onSquare && <Picker dim={dim} z={z} onSquare={onSquare} />}
+      {arrow && <ArrowMark arrow={arrow} dim={dim} z={z} />}
+      {heat && heat.dim === dim && <HeatOverlay heat={heat} z={z} />}
+      </Mono.Provider>
     </Canvas>
   );
 }

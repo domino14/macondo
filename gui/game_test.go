@@ -2,11 +2,15 @@ package main
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/matryer/is"
 
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/game"
+	"github.com/domino14/macondo/siuengine"
 )
 
 // A GCG loads with every position, and the engine lists the moves of one.
@@ -23,6 +27,9 @@ func TestLoadAndMoves(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(v.Dim, 15)
 	is.Equal(len(v.Positions), len(v.Turns)+1)
+	// Moves show the tiles they play through, as the shell writes them.
+	is.Equal(v.Turns[0].Move, "8D WINDY")
+	is.Equal(v.Turns[2].Move, "E3 JAVE(LI)N")
 	is.Equal(len(v.Positions[0].Tiles), 0)
 	is.Equal(v.Bonuses[7][7], "DWS")
 	is.Equal(v.Bonuses[0][0], "TWS")
@@ -43,4 +50,756 @@ func TestLoadAndMoves(t *testing.T) {
 	is.Equal(len(moves), 10)
 	is.True(moves[0].Equity >= moves[9].Equity)
 	is.True(len(moves[0].Tiles) > 0 || moves[0].Move != "")
+
+	// Each listed move plays as listed, from what it gives Play or
+	// Exchange.
+	moves, err = s.Moves(1, 40)
+	is.NoErr(err)
+	for _, m := range moves {
+		var v *GameView
+		switch m.Kind {
+		case "play":
+			v, err = s.Play(1, "", m.Coords, m.Word)
+		case "exchange":
+			v, err = s.Exchange(1, "", m.Exchanged)
+		default:
+			v, err = s.Pass(1, "")
+		}
+		is.NoErr(err)
+		is.Equal(v.Turns[1].Score, m.Score)
+		_, err = s.SwitchLine(0)
+		is.NoErr(err)
+	}
+}
+
+// An edit at an earlier turn cuts the game there; a rack the record
+// doesn't know isn't shown.
+func TestEdit(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(v.Positions[0].Rack, "DINNVWY")
+	v, err = s.Play(0, "", "8G", "WIND")
+	is.NoErr(err)
+	is.Equal(len(v.Turns), 1)
+	is.Equal(len(v.Positions), 2)
+	is.Equal(len(v.Positions[1].Last), 4)
+	is.Equal(v.Positions[1].Rack, "") // emely's rack isn't known here
+	_, err = s.Play(1, "", "8Z", "QI")
+	is.True(err != nil)
+	v, err = s.SetRack(1, 1, "AEEGILD")
+	is.NoErr(err)
+	is.Equal(v.Positions[1].Rack, "ADEEGIL")
+	unseen := 0
+	for _, n := range v.Positions[1].Unseen {
+		unseen += n
+	}
+	is.Equal(unseen, 100-4-7)
+}
+
+// A challenge's words; the words challenged, a bonus for each under the
+// 5-point rule; a time penalty at the end, shown as a turn.
+func TestChallengeAndPenalty(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(v.Challenge, "double") // NWL20's usual rule
+	is.True(!v.PerWord)
+	n := len(v.Turns)
+	words, err := s.ChallengeWords(5)
+	is.NoErr(err)
+	is.Equal(words, []ChallengeWord{{"DONATES", true}, {"JAVELINA", true}})
+	v, err = s.SetChallengeRule("5pt")
+	is.NoErr(err)
+	is.Equal(v.Challenge, "5pt")
+	_, err = s.SetChallengeRule("void") // a phony in the game
+	is.True(err != nil)
+	is.True(v.RuleLocks["void"] != "")
+	is.Equal(v.RuleLocks["double"], "")
+	v, err = s.Challenge(5, []string{"DONATES", "JAVELINA"}, true)
+	is.NoErr(err)
+	is.Equal(v.Turns[5].Kind, "bonus")
+	is.Equal(v.Turns[5].Score, 10)
+	is.True(strings.Contains(v.RuleLocks["double"], "move 6 gave a good play a 10-point bonus"))
+	is.Equal(v.RuleLocks["10pt"], "")
+
+	is.NoErr(func() error { _, err := s.SwitchLine(0); return err }())
+	v, err = s.SetTimePenalty(1, 10)
+	is.NoErr(err)
+	is.Equal(len(v.Turns), n+1)
+	is.Equal(v.Turns[n].Kind, "time")
+	is.Equal(v.Turns[n].Player, 1)
+	is.Equal(v.Turns[n].Score, -10)
+	is.Equal(v.Turns[n].Cumulative, 335)
+}
+
+// A play the record scores as written down, not as the board does: found,
+// fixed with the score it had noted, the totals as written down beside
+// the record's; a game as loaded stays so.
+func TestScores(t *testing.T) {
+	is := is.New(t)
+	b, err := os.ReadFile("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	gcg := strings.Replace(string(b), "JAVE..N +34 66", "JAVE..N +38 70", 1)
+	gcg = strings.Replace(gcg, "DONATES +82 148", "DONATES +82 152", 1)
+	path := filepath.Join(t.TempDir(), "misscored.gcg")
+	is.NoErr(os.WriteFile(path, []byte(gcg), 0o600))
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.Load(path)
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(v.Misscored, 1)
+	is.Equal(*v.Turns[2].Worth, 34)
+	is.Equal(v.Turns[2].Score, 38)
+
+	v, err = s.FixScores()
+	is.NoErr(err)
+	is.Equal(v.Misscored, 0)
+	is.True(v.Turns[2].Worth == nil)
+	is.Equal(v.Turns[2].Score, 34)
+	is.Equal(*v.Turns[2].ScoredAs, 38)
+	is.Equal(v.Turns[2].Cumulative, 66)
+	is.Equal(*v.Turns[2].Sheet, 70)
+	is.Equal(v.Turns[4].Cumulative, 148)
+	is.Equal(*v.Turns[4].Sheet, 152)
+	is.True(v.Turns[3].Sheet == nil) // emely's totals are as written
+	is.Equal(eventsKey(s.game.History()), s.loaded)
+
+	v, err = s.SetScoredAs(0, 30)
+	is.NoErr(err)
+	is.Equal(*v.Turns[0].ScoredAs, 30)
+	is.Equal(*v.Turns[0].Sheet, 30)
+	is.Equal(*v.Turns[2].Sheet, 68) // 30 + 38
+	is.Equal(eventsKey(s.game.History()), s.loaded)
+
+	// Searches from the totals as written down, when asked.
+	is.True(v.Positions[0].Written == nil)
+	is.Equal(v.Positions[3].Scores, []int{66, 16})
+	is.Equal(v.Positions[3].Written, []int{68, 16})
+	g, _, err := s.at(3)
+	is.NoErr(err)
+	is.Equal(g.PointsFor(0), 66)
+	s.SetScoresAsWritten(true)
+	g, _, err = s.at(3)
+	is.NoErr(err)
+	is.Equal(g.PointsFor(0), 68)
+	is.Equal(g.PointsFor(1), 16)
+	is.True(strings.Contains(g.ToCGP(false), " 68/16 ") || strings.Contains(g.ToCGP(false), " 16/68 "))
+	s.SetScoresAsWritten(false)
+	g, _, err = s.at(3)
+	is.NoErr(err)
+	is.Equal(g.PointsFor(0), 66)
+}
+
+// A new game starts with no turns, being played, no rack known.
+func TestNew(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.New(NewGameOptions{Players: []string{"Amaranta", "Rebeca"}, Lexicon: "NWL23", Variant: "classic", Challenge: "void"})
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(len(v.Turns), 0)
+	is.Equal(len(v.Positions), 1)
+	is.True(v.Positions[0].Playing)
+	is.Equal(v.Positions[0].Rack, "")
+	is.Equal(v.Players, []string{"Amaranta", "Rebeca"})
+	is.Equal(v.Challenge, "void")
+	is.Equal(v.Lexicon, "NWL23")
+	_, err = s.New(NewGameOptions{Challenge: "sometimes"})
+	is.True(err != nil)
+	is.True(len(s.Lexica()) > 0)
+}
+
+// A move at an earlier turn is a variation; the lines are switched,
+// promoted and deleted.
+func TestLines(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	n := len(v.Turns)
+	is.Equal(len(v.Lines), 1)
+	is.Equal(len(v.Branches), 0)
+	v, err = s.Play(0, "", "8G", "WIND")
+	is.NoErr(err)
+	is.Equal(v.Line, 1)
+	is.Equal(v.Lines[1], LineView{ID: 1, Turns: 1, Parts: 0, Move: "8G WIND"})
+	is.Equal(v.Branches, []BranchView{{Turn: 0, Line: 0, Move: "8D WINDY", Score: 32}})
+	v, err = s.SwitchLine(0)
+	is.NoErr(err)
+	is.Equal(len(v.Turns), n)
+	is.Equal(v.Branches[0].Line, 1)
+	v, err = s.PromoteLine(1)
+	is.NoErr(err)
+	is.Equal(v.Line, 1) // the old main line, now variation 1
+	is.Equal(len(v.Turns), n)
+	v, err = s.DeleteLine(1)
+	is.NoErr(err)
+	is.Equal(v.Line, 0)
+	is.Equal(len(v.Turns), 1)
+	is.Equal(len(v.Lines), 1)
+}
+
+// A sim of a position: updates at its progress reports and at its end,
+// the move the record makes among its plays; moves can't be listed while
+// it runs, and it can be stopped.
+func TestSim(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	updates := make(chan SimUpdate, 100)
+	s := &GameService{cfg: cfg, engine: engine, onSim: func(u SimUpdate) { updates <- u }}
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+
+	// doug's AAEINRU at turn 7: he played 9G EAU.
+	u, err := s.Sim(7, SimSettings{Plies: 2, Candidates: 5, Stop: "99", MaxTime: 3, EndgameLeaves: true, Cycle: true}, nil)
+	is.NoErr(err)
+	is.True(u.Running)
+	is.Equal(u.Turn, 7)
+	_, err = s.Moves(7, 10)
+	is.True(err != nil) // the engine is simming
+	var last SimUpdate
+	for last = range updates {
+		if !last.Running {
+			break
+		}
+	}
+	is.Equal(last.Error, "")
+	is.True(len(last.Plays) >= 5)
+	found := false
+	for _, p := range last.Plays {
+		is.True(p.Iters > 0)
+		if strings.TrimSpace(p.Move.Move) == "9G EAU" {
+			found = true
+		}
+	}
+	is.True(found)
+	is.Equal(s.SimState().Plays[0].Move.Move, last.Plays[0].Move.Move)
+
+	// Its details: each play by ply, the heat map and play stats of one.
+	top := last.Plays[0]
+	is.Equal(len(top.Plies), 2)
+	is.True(top.Plies[0].Score > 0)
+	h, err := s.SimHeatmap(top.Move.Siu, 0)
+	is.NoErr(err)
+	is.Equal(h.Dim, 15)
+	is.Equal(len(h.Counts), 225)
+	is.True(h.Max > 0)
+	ps, err := s.SimPlayStats(top.Move.Siu)
+	is.NoErr(err)
+	is.True(len(ps.OppReplies) > 0)
+	is.True(ps.TotalOppReplies > 0)
+	_, err = s.SimHeatmap(top.Move.Siu, 2)
+	is.True(err != nil) // the reply and the next move only
+	// A search since, and they're gone.
+	_, err = s.Moves(7, 10)
+	is.NoErr(err)
+	_, err = s.SimPlayStats(top.Move.Siu)
+	is.True(err != nil)
+
+	// Stopped: no time limit, no stopping rule. A progress report comes
+	// once a second.
+	_, err = s.Sim(7, SimSettings{Plies: 2, Candidates: 3}, nil)
+	is.NoErr(err)
+	first := <-updates
+	is.True(first.Running)
+	is.True(first.Ms >= 900)
+	is.Equal(len(first.Plays), 3) // 9G EAU among them
+	s.StopSim()
+	for u := range updates {
+		if !u.Running {
+			is.Equal(u.Status, "stop")
+			break
+		}
+	}
+	_, err = s.Moves(7, 10)
+	is.NoErr(err)
+}
+
+// The settings go to gui.yaml and back; none until saved; a sim's known
+// opponent tiles and bag cycles aren't kept.
+func TestSettings(t *testing.T) {
+	is := is.New(t)
+	path := filepath.Join(t.TempDir(), "macondo", SettingsFileName)
+	s := &GameService{cfg: config.DefaultConfig(), settingsPath: path}
+	st, err := s.Settings()
+	is.NoErr(err)
+	is.True(!st.Saved)
+	is.True(st.Sim == nil)
+
+	want := Settings{
+		Look:    &Look{Style: "minimal", TileColor: "white", BoardColor: "jade"},
+		NewGame: &NewGameOptions{Players: []string{"Amaranta", "Rebeca"}, Lexicon: "CSW24", Variant: "classic", Challenge: "5pt"},
+		Sim:     &SimSettings{Plies: 5, Candidates: 100, Stop: "99", BestCap: 10000, Cycle: true, EndgameLeaves: true, OppRack: "QZ"},
+	}
+	is.NoErr(s.SaveSettings(want))
+	b, err := os.ReadFile(path)
+	is.NoErr(err)
+	is.True(strings.Contains(string(b), "\n  tile-color: white\n"))
+	is.True(strings.Contains(string(b), "best-cap: 10000"))
+	is.True(!strings.Contains(string(b), "QZ"))
+
+	st, err = s.Settings()
+	is.NoErr(err)
+	is.True(st.Saved)
+	is.Equal(*st.Look, *want.Look)
+	is.Equal(st.NewGame.Players, want.NewGame.Players)
+	is.Equal(st.Sim.Plies, 5)
+	is.Equal(st.Sim.OppRack, "")
+	is.Equal(st.Sim.Cycle, false)
+
+	is.NoErr(os.WriteFile(path, []byte("look: [nonsense"), 0o600))
+	_, err = s.Settings()
+	is.True(err != nil)
+}
+
+// The user's plays in a sim: one matched to the leader ends with as many
+// rollouts as the most sampled play, one not is simmed as any other; the
+// move played is matched when asked.
+func TestSimExtra(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	updates := make(chan SimUpdate, 100)
+	s := &GameService{cfg: cfg, engine: engine, onSim: func(u SimUpdate) { updates <- u }}
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+
+	// doug's AAEINRU at turn 7; he played 9G EAU.
+	eau, err := s.MoveAt(7, "play", "9H", "EAU", "")
+	is.NoErr(err)
+	is.Equal(eau.Score, 10)
+	exch, err := s.MoveAt(7, "exchange", "", "", "aa")
+	is.NoErr(err)
+	is.Equal(exch.Kind, "exchange")
+	_, err = s.MoveAt(7, "play", "9H", "ZAX", "")
+	is.True(err != nil) // not on the rack
+	_, err = s.MoveAt(7, "exchange", "", "", "Q")
+	is.True(err != nil)
+
+	_, err = s.Sim(7, SimSettings{Plies: 2, Candidates: 3, Stop: "99", MaxTime: 5, Cycle: true, EndgameLeaves: true},
+		[]SimExtra{{Siu: eau.Siu, Match: true}, {Siu: exch.Siu}})
+	is.NoErr(err)
+	var last SimUpdate
+	for last = range updates {
+		if !last.Running {
+			break
+		}
+	}
+	is.Equal(last.Error, "")
+	most := 0
+	byMove := map[string]SimPlay{}
+	for _, p := range last.Plays {
+		most = max(most, p.Iters)
+		byMove[strings.TrimSpace(p.Move.Move)] = p
+	}
+	is.True(byMove["9H EAU"].Matched)
+	is.Equal(byMove["9H EAU"].Iters, most)
+	is.True(byMove["9G EAU"].Matched) // the move played
+	ex := byMove[strings.TrimSpace(exch.Move)]
+	is.True(ex.Iters > 0)
+	is.True(!ex.Matched)
+}
+
+// A CGP loads as a position to go on from: no turns, its tiles and rack.
+func TestLoadCGP(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.Load("15/15/15/15/15/15/2GALE9/3WINDY7/15/15/15/15/15/15/15 AEJNOSV/ 32/16 1 lex NWL23;")
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(len(v.Turns), 0)
+	is.Equal(len(v.Positions[0].Tiles), 9)
+	is.Equal(v.Positions[0].Rack, "AEJNOSV")
+	is.Equal(v.Positions[0].Scores, []int{32, 16})
+	is.True(v.Positions[0].Playing)
+	is.Equal(v.Players, []string{"Player 1", "Player 2"})
+	v, err = s.Play(0, "", "E3", "JAVE..N")
+	is.NoErr(err)
+	is.Equal(len(v.Turns), 1)
+	is.Equal(v.Positions[1].Scores[0], 66)
+	is.Equal(len(v.Positions[1].Last), 5)
+}
+
+// An endgame search of a position with the bag empty: updates as it goes,
+// the best line (its first move the player on turn's), the other first
+// moves asked for; refused with tiles in the bag.
+func TestEndgame(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	updates := make(chan EndgameUpdate, 1000)
+	s := &GameService{cfg: cfg, engine: engine, onEndgame: func(u EndgameUpdate) { updates <- u }}
+	v, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	turn := -1
+	for i, p := range v.Positions {
+		if p.InBag == 0 && p.Playing && p.Rack != "" {
+			turn = i
+			break
+		}
+	}
+	is.True(turn > 0)
+	_, err = s.Endgame(turn-1, EndgameSettings{Plies: 4})
+	is.True(err != nil) // tiles in the bag
+
+	_, err = s.Endgame(turn, EndgameSettings{Plies: 6, Top: 2})
+	is.NoErr(err)
+	_, err = s.Moves(turn, 10)
+	is.True(err != nil) // the engine is solving
+	var last EndgameUpdate
+	for last = range updates {
+		if !last.Running {
+			break
+		}
+	}
+	is.Equal(last.Error, "")
+	is.Equal(last.Plies, 6)
+	is.True(last.Best != nil)
+	is.True(len(last.Best.Steps) > 0)
+	is.Equal(last.Best.Steps[0].Player, 0)
+	is.True(last.Best.Steps[0].Move.Siu != "")
+	is.Equal(len(last.Others), 1)
+	is.True(last.Others[0].Spread <= last.Best.Spread)
+	is.True(last.Others[0].Steps[0].Move.Siu != last.Best.Steps[0].Move.Siu)
+	t.Logf("turn %d: best %+d exact %v depth %d: %s; spread now %+d", turn, last.Best.Spread, last.Best.Exact, last.Best.Depth, last.Best.Steps[0].Move.Move, last.Spread)
+	_, err = s.Moves(turn, 10)
+	is.NoErr(err)
+}
+
+// The app's engine starts with a 1 GB table for endgame searches (not the
+// shell's quarter of memory, which takes seconds to clear before each
+// search), unless the config sets one; an endgame's setting resizes it.
+func TestEndgameTable(t *testing.T) {
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	e := &Engine{cfg: cfg}
+	if cfg.GetInt(config.ConfigEndgameHash) == 0 {
+		quarter, _ := cfg.EndgameHashMB()
+		is.Equal(e.tableMB(), min(1024, quarter))
+	}
+	s := &GameService{cfg: cfg, engine: e}
+	ts := s.EndgameTableSizes()
+	is.Equal(ts.Sizes[0], 256)
+	is.Equal(ts.Default, e.tableMB())
+}
+
+func TestInfer(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	done := make(chan InferUpdate, 100)
+	s := &GameService{cfg: cfg, engine: engine, onInfer: func(u InferUpdate) {
+		if !u.Running {
+			done <- u
+		}
+	}}
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	// Turn 0: nothing to read.
+	_, err = s.Infer(0, InferSettings{})
+	is.True(err != nil)
+	// After emely's 7C GALE (turn 2), doug reads her leave.
+	st := InferSettings{Budget: 200, Threads: 2}
+	u, err := s.Infer(2, st)
+	is.NoErr(err)
+	is.True(u.Running)
+	is.Equal(u.Of, "7C GALE")
+	r := <-done
+	is.Equal(r.Error, "")
+	is.True(r.Read != nil)
+	is.Equal(r.Read.Kept, 3)
+	is.True(r.Read.Leaves > 0)
+	is.True(len(r.Top) > 0)
+	is.Equal(r.Top[0].Rank, 1)
+	is.True(r.Top[0].Source == "measured" || r.Top[0].Source == "imputed")
+	is.True(len(r.Tiles) > 0)
+	is.True(r.Pairs != nil && r.Pairs.Covered > 0.5)
+	// Lookups: a leave in the read, one they can't have kept.
+	ls, err := s.InferLeave(r.Top[0].Leave + " QQQQ")
+	is.NoErr(err)
+	is.Equal(len(ls), 2)
+	is.Equal(ls[0].Rank, 1)
+	is.Equal(ls[1].Dropped, "impossible")
+	rk, err := s.InferRanks("", 5, "")
+	is.NoErr(err)
+	is.Equal(len(rk.Leaves), 5)
+	rk, err = s.InferRanks(r.Top[0].Leave[:1], 3, "measured")
+	is.NoErr(err)
+	is.True(rk.Matched > 0 && rk.Prob > 0)
+	for _, l := range rk.Leaves {
+		is.Equal(l.Source, "measured")
+		is.True(strings.Contains(l.Leave, r.Top[0].Leave[:1]))
+	}
+	// The engine's next search makes the read's leaves stale.
+	_, err = s.Moves(2, 5)
+	is.NoErr(err)
+	_, err = s.InferLeave("A")
+	is.True(err != nil)
+}
+
+// A sim that reads first says it's reading, then what it read; after an
+// exchange, a read from leave values; with nothing to read, why not.
+func TestSimRead(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	updates := make(chan SimUpdate, 1000)
+	s := &GameService{cfg: cfg, engine: engine, onSim: func(u SimUpdate) { updates <- u }}
+	sim := func(turn int, st SimSettings) (first *SimUpdate, last SimUpdate) {
+		u, err := s.Sim(turn, st, nil)
+		is.NoErr(err)
+		first = u
+		for last = range updates {
+			if !last.Running {
+				break
+			}
+		}
+		return first, last
+	}
+	st := SimSettings{Plies: 2, Candidates: 5, Stop: "99", BestCap: 100, Infer: true, InferBudget: 100, Threads: 2}
+
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	first, last := sim(2, st)
+	is.True(first.Infer && first.Reading)
+	is.True(!last.Reading)
+	is.True(last.Read != nil)
+	is.Equal(last.Read.Kept, 3)
+	is.Equal(last.Read.Sims, 100)
+	is.Equal(last.NoRead, "")
+
+	// The first move: nothing to read, racks at random.
+	_, last = sim(0, st)
+	is.True(last.Read == nil)
+	is.True(last.NoRead != "")
+
+	// After the bot's exchange of four: read from leave values.
+	_, err = s.Load("../gcgio/testdata/guy_vs_bot_almost_complete.gcg")
+	is.NoErr(err)
+	_, last = sim(2, st)
+	is.True(last.Read != nil)
+	is.Equal(last.Read.Kept, 3)
+	is.Equal(last.Read.Sims, 0)
+	is.True(last.Read.Leaves > 0)
+
+	// No budget and no time: the app's 1,000.
+	_, args, err := simLine(s.mustAt(t, 2), SimSettings{Infer: true})
+	is.NoErr(err)
+	is.True(strings.Contains(args, " inferbudget 1000"))
+	_, args, err = simLine(s.mustAt(t, 2), SimSettings{Infer: true, InferTime: 5})
+	is.NoErr(err)
+	is.True(!strings.Contains(args, "inferbudget"))
+}
+
+// A sim searches the endgames its rollouts reach from 7 in the bag, or as
+// many as asked, or plays them out.
+func TestSimLeafBag(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	if _, err := s.Load("../gcgio/testdata/doug_v_emely.gcg"); err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	g := s.mustAt(t, 2)
+	_, args, err := simLine(g, SimSettings{Stop: "99", EndgameLeaves: true})
+	is.NoErr(err)
+	is.True(strings.Contains(args, " leaves 1 leafbag 7"))
+	_, args, err = simLine(g, SimSettings{Stop: "99", EndgameLeaves: true, EndgameLeavesBag: 3})
+	is.NoErr(err)
+	is.True(strings.Contains(args, " leaves 1 leafbag 3"))
+	_, args, err = simLine(g, SimSettings{Stop: "99"})
+	is.NoErr(err)
+	is.True(strings.Contains(args, " leaves 0"))
+	is.True(!strings.Contains(args, "leafbag"))
+}
+
+func (s *GameService) mustAt(t *testing.T, turn int) *game.Game {
+	g, _, err := s.at(turn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+// A sim from the Inference panel's read deals from that read, not a new
+// one, and only once.
+func TestSimFromRead(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	reads := make(chan InferUpdate, 100)
+	sims := make(chan SimUpdate, 1000)
+	s := &GameService{cfg: cfg, engine: engine,
+		onInfer: func(u InferUpdate) {
+			if !u.Running {
+				reads <- u
+			}
+		},
+		onSim: func(u SimUpdate) {
+			if !u.Running {
+				sims <- u
+			}
+		}}
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	st := SimSettings{Plies: 2, Candidates: 5, Stop: "99", BestCap: 100, Threads: 2, LastRead: true}
+	// No read yet.
+	_, err = s.Sim(2, st, nil)
+	is.True(err != nil)
+
+	_, err = s.Infer(2, InferSettings{Budget: 150, Threads: 2})
+	is.NoErr(err)
+	r := <-reads
+	is.True(r.Read != nil)
+	// The move list (another search) between the read and the sim.
+	_, err = s.Moves(2, 5)
+	is.NoErr(err)
+	_, err = s.Sim(2, st, nil)
+	is.NoErr(err)
+	marked := <-reads
+	is.True(marked.Simmed)
+	u := <-sims
+	is.Equal(u.Error, "")
+	is.True(u.Infer && u.Read != nil)
+	// The very read: its numbers, not a new read's.
+	is.Equal(*u.Read, *r.Read)
+	is.True(len(u.Plays) > 0)
+	// Once only.
+	_, err = s.Sim(2, st, nil)
+	is.True(err != nil)
+}
+
+// A read made before the rack on turn is set leaves that rack out (the
+// game would deal one at random), and can't be simmed from once the rack
+// is set: the position has changed.
+func TestReadThenRackSet(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	reads := make(chan InferUpdate, 100)
+	sims := make(chan SimUpdate, 1000)
+	s := &GameService{cfg: cfg, engine: engine,
+		onInfer: func(u InferUpdate) {
+			if !u.Running {
+				reads <- u
+			}
+		},
+		onSim: func(u SimUpdate) {
+			if !u.Running {
+				sims <- u
+			}
+		}}
+	_, err := s.New(NewGameOptions{Players: []string{"a", "b"}, Lexicon: "NWL23", Variant: "classic", Challenge: "double"})
+	if err != nil {
+		t.Skipf("no lexicon: %v", err)
+	}
+	_, err = s.SetRack(0, 0, "II")
+	is.NoErr(err)
+	_, err = s.Exchange(0, "", "II")
+	is.NoErr(err)
+
+	// Their rack unknown: none in the read's position, the same each time.
+	g, sess, err := s.at(1)
+	is.NoErr(err)
+	pos := readPosition(g, sess, 1)
+	is.True(strings.HasPrefix(strings.Fields(pos)[1], "/"))
+	g2, _, _ := s.at(1)
+	is.Equal(readPosition(g2, sess, 1), pos)
+	_, err = s.Infer(1, InferSettings{Budget: 50, Threads: 2})
+	is.NoErr(err)
+	r := <-reads
+	is.True(r.Read != nil)
+	is.True(s.InferFresh(1))
+
+	// The rack set: the read is stale, and a sim from it is refused here,
+	// not by the engine.
+	_, err = s.SetRack(1, 1, "AELNOQT")
+	is.NoErr(err)
+	is.True(!s.InferFresh(1))
+	st := SimSettings{Plies: 2, Candidates: 10, Stop: "99", BestCap: 50, Threads: 2, LastRead: true}
+	_, err = s.Sim(1, st, nil)
+	is.True(err != nil && strings.Contains(err.Error(), "read again"))
+
+	// Read again: fresh, and simmed from.
+	_, err = s.Infer(1, InferSettings{Budget: 50, Threads: 2})
+	is.NoErr(err)
+	<-reads
+	is.True(s.InferFresh(1))
+	_, err = s.Sim(1, st, nil)
+	is.NoErr(err)
+	<-reads // marked simmed
+	u := <-sims
+	is.Equal(u.Error, "")
+	is.True(u.Read != nil && len(u.Plays) > 0)
+}
+
+// A sim's report with the engine's counts of rollouts, endgames and time
+// (open-protocols' siu.md, all optional): carried to the app's update.
+func TestSimReportCounts(t *testing.T) {
+	is := is.New(t)
+	sm := &sim{moves: map[string]GenMove{"8D.WINDY": {Siu: "8D.WINDY"}}, plies: map[string][]siuengine.SimPly{}, matched: map[string]bool{}}
+	_, ok := sm.read("info sim status threshold iters 3000 rollouts 6000 time 2000 threads 8")
+	is.True(!ok)
+	u, ok := sm.read("info sim move 8D.WINDY score 32 leave NV wp 61.25 wpse 0.40 eq 31.5 eqse 0.2 iters 3000 " +
+		"endgames 412 endgamewp 63.2 rollouttime 5120 ply1score 30.1 ply1sd 12.3 ply1bingo 8.5 ply1iters 2990")
+	is.True(ok)
+	is.Equal(u.Status, "threshold")
+	is.Equal(u.Rollouts, 6000)
+	is.Equal(u.Threads, 8)
+	is.Equal(u.Ms, 2000)
+	p := u.Plays[0]
+	is.Equal(p.Endgames, 412)
+	is.Equal(p.EndgameWin, 63.2)
+	is.Equal(p.RolloutMs, 5120.0)
+	is.Equal(p.Plies[0].Iters, 2990)
+
+	// An engine that doesn't say: none.
+	sm = &sim{moves: map[string]GenMove{"8D.WINDY": {Siu: "8D.WINDY"}}, plies: map[string][]siuengine.SimPly{}, matched: map[string]bool{}}
+	sm.read("info sim status threshold iters 3000")
+	u, ok = sm.read("info sim move 8D.WINDY score 32 leave NV wp 61.25 wpse 0.40 eq 31.5 eqse 0.2 iters 3000 ply1score 30.1 ply1sd 12.3 ply1bingo 8.5")
+	is.True(ok)
+	is.Equal(u.Rollouts, 0)
+	is.Equal(u.Plays[0].Endgames, 0)
+	is.Equal(u.Plays[0].RolloutMs, 0.0)
+	is.Equal(u.Plays[0].Plies[0].Iters, 0)
 }

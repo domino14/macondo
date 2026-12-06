@@ -1,0 +1,187 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/matryer/is"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/gameanalysis"
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+)
+
+// The library lists the store's games, a page at a time, by batch, player
+// or text; its batches and players with their average mistake index; a
+// player's games, the first first; a game deleted.
+func TestLibrary(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	store, err := gameanalysis.OpenStore(dir)
+	is.NoErr(err)
+	save := func(name, batch string, players ...*pb.PlayerSummary) {
+		p := &pb.GameAnalysisResult{PlayerSummaries: players, AnalysisVersion: gameanalysis.CurrentAnalysisVersion,
+			Turns: []*pb.TurnAnalysis{{TurnNumber: 1}}}
+		b, err := protojson.Marshal(p)
+		is.NoErr(err)
+		info := players[0].PlayerName + " vs " + players[1].PlayerName
+		is.NoErr(store.Save(name, batch, info, "NWL23", int(p.AnalysisVersion), "v", b))
+	}
+	ps := func(name string, turns int, mi float64) *pb.PlayerSummary {
+		return &pb.PlayerSummary{PlayerName: name, TurnsPlayed: int32(turns), MistakeIndex: mi, EstimatedElo: 2000}
+	}
+	save("/games/a.gcg", "club", ps("cesar", 12, 2), ps("ed", 12, 4))
+	save("woog:b", "club", ps("Cesar", 11, 1), ps("mack", 0, 0)) // only cesar's moves
+	save("xt:c", "", ps("ann", 10, 3), ps("cesar", 10, 3))
+	is.NoErr(store.Close())
+
+	s := &GameService{cfg: config.DefaultConfig(), storeDir: dir}
+	lib, err := s.Library(LibraryQuery{})
+	is.NoErr(err)
+	is.Equal(lib.Total, 3)
+	is.Equal(lib.All, 3)
+	is.Equal(lib.Games[0].Name, "xt:c") // the latest first
+	is.Equal(len(lib.Batches), 1)
+	club := lib.Batches[0]
+	is.Equal(club.Name, "club")
+	is.Equal(club.Games, 2)
+	is.Equal(club.Players[0].Name, "Cesar") // two games, named as the latest names them
+	is.Equal(club.Players[0].Games, 2)
+	is.Equal(club.Players[0].MistakeIndex, 1.5)
+	is.Equal(club.Players[0].Rating, gameanalysis.EstimateELO(1.5))
+	is.Equal(len(club.Players), 2) // mack's moves weren't analyzed
+	is.Equal(lib.Players[0], PlayerCount{Name: "cesar", Games: 3})
+
+	page, err := s.Library(LibraryQuery{Size: 2, Page: 1})
+	is.NoErr(err)
+	is.Equal(page.Pages, 2)
+	is.Equal(len(page.Games), 1)
+	is.Equal(page.Games[0].Name, "/games/a.gcg")
+
+	byBatch, err := s.Library(LibraryQuery{Batch: "club"})
+	is.NoErr(err)
+	is.Equal(byBatch.Total, 2)
+	byPlayer, err := s.Library(LibraryQuery{Player: "ED"})
+	is.NoErr(err)
+	is.Equal(byPlayer.Total, 1)
+	byText, err := s.Library(LibraryQuery{Text: "Mack"})
+	is.NoErr(err)
+	is.Equal(byText.Total, 1)
+	is.Equal(byText.Games[0].Name, "woog:b")
+
+	h, err := s.PlayerHistory("CESAR")
+	is.NoErr(err)
+	is.Equal(len(h.Games), 3)
+	is.Equal(h.Games[0].Name, "/games/a.gcg")
+	is.Equal(h.Games[0].Opponent, "ed")
+	is.Equal(h.Games[2].Opponent, "ann")
+	is.Equal(h.MistakeIndex, 2.0)
+
+	is.NoErr(s.DeleteAnalysis("woog:b"))
+	lib, err = s.Library(LibraryQuery{})
+	is.NoErr(err)
+	is.Equal(lib.Total, 2)
+}
+
+// A batch analyzes a folder's games and a game that won't load, keeping
+// those analyzed in the library in the batch; run again, the games
+// analyzed are kept as they are (and join the new batch), or analyzed
+// again if asked; only one player's moves; stopped.
+func TestBatch(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	dir := t.TempDir()
+	games := filepath.Join(dir, "games")
+	is.NoErr(os.MkdirAll(games, 0o755))
+	is.NoErr(os.WriteFile(filepath.Join(games, "one.gcg"), []byte(fourTurns), 0o600))
+	two := strings.Replace(fourTurns, "+39 55", "+39 55\n#note the same game, another file", 1)
+	is.NoErr(os.WriteFile(filepath.Join(games, "two.gcg"), []byte(two), 0o600))
+	missing := filepath.Join(dir, "missing.gcg")
+
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	updates := make(chan BatchUpdate, 10000)
+	quick := func(ac *gameanalysis.AnalysisConfig) {
+		ac.SimPlaysEarlyMid, ac.SimPliesEarlyMid, ac.SimStopEarlyMid, ac.SimBestPlayCap = 3, 1, 90, 50
+	}
+	s := &GameService{cfg: cfg, engine: engine, storeDir: dir, tuneAnalysis: quick,
+		onBatch: func(u BatchUpdate) { updates <- u }, onSim: func(SimUpdate) {}, onAnalysis: func(AnalysisUpdate) {}}
+	done := func() BatchUpdate {
+		t.Helper()
+		timeout := time.After(3 * time.Minute)
+		for {
+			select {
+			case u := <-updates:
+				if !u.Running {
+					return u
+				}
+			case <-timeout:
+				t.Fatal("the batch didn't end")
+			}
+		}
+	}
+
+	_, err := s.Load(filepath.Join(games, "one.gcg"))
+	is.NoErr(err)
+	_, err = s.StartBatch(BatchSettings{Name: "club", Sources: []string{"  ", "# a comment"}})
+	is.True(err != nil) // no games
+	_, err = s.StartBatch(BatchSettings{Name: " ", Sources: []string{games}})
+	is.True(err != nil) // no name
+	// A game that isn't there fails alone.
+	u0, err := s.StartBatch(BatchSettings{Name: "club", Sources: []string{games, missing}, Threads: 1})
+	is.NoErr(err)
+	is.True(u0.Running)
+	is.Equal(u0.Total, 3)
+	_, err = s.Moves(0, 5)
+	is.Equal(err, errBatch)
+	u := done()
+	is.True(!u.Stopped)
+	is.Equal(len(u.Games), 3)
+	is.Equal(u.Games[0].Outcome, "analyzed")
+	is.Equal(u.Games[0].Players, "doug vs emely")
+	is.Equal(u.Games[1].Outcome, "analyzed")
+	is.Equal(u.Games[2].Outcome, "failed")
+	is.True(u.Games[2].Error != "")
+	lib, err := s.Library(LibraryQuery{Batch: "club"})
+	is.NoErr(err)
+	is.Equal(lib.Total, 2)
+	is.Equal(lib.Games[0].Players[0].Turns, 2)
+	_, err = s.Moves(0, 5)
+	is.True(err != errBatch) // the engine is the app's again
+
+	// Again: kept as they are, in the new batch.
+	_, err = s.StartBatch(BatchSettings{Name: "again", Sources: []string{filepath.Join(games, "one.gcg")}, Threads: 1})
+	is.NoErr(err)
+	u = done()
+	is.Equal(u.Games[0].Outcome, "kept")
+	lib, err = s.Library(LibraryQuery{Batch: "again"})
+	is.NoErr(err)
+	is.Equal(lib.Total, 1)
+
+	// One player's moves, analyzed again.
+	_, err = s.StartBatch(BatchSettings{Name: "emely", Sources: []string{filepath.Join(games, "one.gcg")}, Player: "Emely", Again: true, Threads: 1})
+	is.NoErr(err)
+	u = done()
+	is.Equal(u.Games[0].Outcome, "analyzed")
+	h, err := s.PlayerHistory("doug")
+	is.NoErr(err)
+	is.Equal(len(h.Games), 1) // two.gcg's; one.gcg's has only emely's now
+
+	// Stopped: the game under way isn't kept.
+	s.tuneAnalysis = nil
+	_, err = s.StartBatch(BatchSettings{Name: "stopped", Sources: []string{games}, Again: true, Threads: 1})
+	is.NoErr(err)
+	s.StopBatch()
+	u = done()
+	is.True(u.Stopped)
+	lib, err = s.Library(LibraryQuery{Batch: "stopped"})
+	is.NoErr(err)
+	is.Equal(lib.Total, 0)
+}

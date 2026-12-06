@@ -52,6 +52,8 @@ const (
 	ConfigOpenrouterModel       = "openrouter-model"
 	ConfigOpenrouterBaseURL     = "openrouter-base-url"
 	ConfigDeepseekApiKey        = "deepseek-api-key"
+	ConfigAnthropicApiKey       = "anthropic-api-key"
+	ConfigAnthropicModel        = "anthropic-model"
 	ConfigLlamaCppApiKey        = "llamacpp-api-key"
 	ConfigLlamaCppModel         = "llamacpp-model"
 	ConfigLlamaCppBaseURL       = "llamacpp-base-url"
@@ -78,7 +80,8 @@ var Keys = []string{
 	ConfigGenaiProvider, ConfigGeminiModel, ConfigOpenaiModel, ConfigDeepseekModel,
 	ConfigGeminiApiKey, ConfigOpenaiApiKey, ConfigOpenaiBaseURL,
 	ConfigOpenrouterApiKey, ConfigOpenrouterModel, ConfigOpenrouterBaseURL,
-	ConfigDeepseekApiKey, ConfigLlamaCppApiKey, ConfigLlamaCppModel,
+	ConfigDeepseekApiKey, ConfigAnthropicApiKey, ConfigAnthropicModel,
+	ConfigLlamaCppApiKey, ConfigLlamaCppModel,
 	ConfigLlamaCppBaseURL, ConfigWooglesApiKey, ConfigWooglesURL, ConfigZigEngine,
 }
 
@@ -222,6 +225,8 @@ func (c *Config) Load() error {
 	c.BindEnv(ConfigOpenrouterModel)
 	c.BindEnv(ConfigOpenrouterBaseURL)
 	c.BindEnv(ConfigDeepseekApiKey)
+	c.BindEnv(ConfigAnthropicApiKey)
+	c.BindEnv(ConfigAnthropicModel)
 	c.BindEnv(ConfigLlamaCppApiKey)
 	c.BindEnv(ConfigLlamaCppModel)
 	c.BindEnv(ConfigLlamaCppBaseURL)
@@ -277,14 +282,16 @@ func (c *Config) Load() error {
 		ConfigTritonGRPCCompression:     "none",
 		ConfigMLModelsURL:               DefaultMLModelsURL,
 		ConfigGenaiProvider:             "gemini",
-		ConfigGeminiModel:               "gemini-2.5-flash",
-		ConfigOpenaiModel:               "gpt-4.1",
-		ConfigDeepseekModel:             "deepseek-chat",
+		ConfigGeminiModel:               "gemini-3.1-flash-lite",
+		ConfigOpenaiModel:               "gpt-6-luna",
+		ConfigDeepseekModel:             "deepseek-flash",
 		ConfigGeminiApiKey:              "",
 		ConfigOpenaiApiKey:              "",
 		ConfigOpenrouterApiKey:          "",
 		ConfigOpenrouterBaseURL:         "https://openrouter.ai/api/v1",
 		ConfigDeepseekApiKey:            "",
+		ConfigAnthropicApiKey:           "",
+		ConfigAnthropicModel:            "claude-haiku-5-5",
 		ConfigLlamaCppApiKey:            "",
 		ConfigLlamaCppModel:             "llamacpp",
 		ConfigLlamaCppBaseURL:           "http://127.0.0.1:8080/v1",
@@ -336,6 +343,7 @@ func (c *Config) SanitizedSettings() map[string]interface{} {
 		ConfigOpenaiApiKey,
 		ConfigOpenrouterApiKey,
 		ConfigDeepseekApiKey,
+		ConfigAnthropicApiKey,
 		ConfigLlamaCppApiKey,
 		ConfigWooglesApiKey,
 	}

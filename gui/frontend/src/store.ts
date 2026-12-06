@@ -1,28 +1,31 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import type { GameView, GenMove } from "../bindings/github.com/domino14/macondo/gui/models";
+import { AnalysisSettings, BatchSettings, EndgameSettings, ExplainSettings, InferSettings, NewGameOptions, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, GenMove, InferUpdate, PegExplanation, PegOutcome, PegPlay, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
+import { endgameDefaults, withEndgameDefaults } from "./panels/endgameSettings";
+import { explainDefaults, withExplainDefaults } from "./panels/explainSettings";
+import { inferDefaults, withInferDefaults } from "./panels/inferSettings";
+import { pegDefaults, withPegDefaults } from "./panels/pegSettings";
+import { simDefaults, withSimDefaults } from "./panels/simSettings";
+import { saveSettings } from "./settings";
+import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
 
 export type View = "top" | "3d";
+
+// A play the user pins to a position's sims; matched, it's simmed as much
+// as the leader, on the same luck.
+export type Pin = { move: GenMove; match: boolean };
+
+// posKey names a position: a line of the game, at a turn.
+export function posKey(s: { game: GameView | null; turn: number }): string {
+  return `${s.game?.line ?? 0}:${s.turn}`;
+}
 export type BoardStyle = "minimal" | "classic";
 
-// The board's look, remembered on this computer.
+// The board's look.
 type Look = { style: BoardStyle; tileColor: string; boardColor: string };
-const lookKey = "macondo.board.look";
-function savedLook(): Look {
-  const d: Look = { style: "classic", tileColor: "orange", boardColor: "jade" };
-  try {
-    return { ...d, ...JSON.parse(localStorage.getItem(lookKey) ?? "{}") };
-  } catch {
-    return d;
-  }
-}
-function saveLook(l: Look) {
-  try {
-    localStorage.setItem(lookKey, JSON.stringify(l));
-  } catch {
-    // Not remembered; the look still applies.
-  }
-}
+const lookDefaults: Look = { style: "classic", tileColor: "orange", boardColor: "jade" };
+const newGameDefaults = new NewGameOptions({ players: ["Player 1", "Player 2"], lexicon: "", variant: "classic", challenge: "double" });
 
 type State = {
   game: GameView | null;
@@ -30,21 +33,219 @@ type State = {
   turn: number;
   moves: GenMove[];
   movesTurn: number | null;
-  selected: number | null;
+  // The move picked in the list (the engine's moves, or a sim's plays),
+  // shown on the board.
+  selected: GenMove | null;
+  // The last sim (of the position it says), and the settings sims run
+  // with.
+  sim: SimUpdate | null;
+  simSettings: SimSettings;
+  // The last new game's options.
+  newGameOptions: NewGameOptions;
+  // The user's plays to sim at a position (by its key, posKey), each
+  // matched to the leader or not.
+  pinned: Record<string, Pin[]>;
+  // The last endgame search (of the position it says), and the settings
+  // searches run with.
+  endgame: EndgameUpdate | null;
+  endgameSettings: EndgameSettings;
+  // The last pre-endgame search (of the position it says), and the
+  // settings searches run with; which of a position's sim and pre-endgame
+  // is shown when it has both (the one run last).
+  peg: PegUpdate | null;
+  pegSettings: PegSettings;
+  searchShown: "sim" | "peg";
+  // An order of the bag being explained for a pre-endgame's play, in a
+  // panel beside the board: the explanation once it comes, or why not.
+  eventuality: { play: PegPlay; draw: string; x: PegExplanation | null; error: string | null } | null;
+  // The pre-endgame's panel beside the board, open on the play it shows
+  // (its move in SIU), where an order of the bag is explained.
+  exploreOpen: boolean;
+  explorePlay: string | null;
+  // The last explanation by a language model (of the position it says),
+  // whether its panel beside the board is open, and who explains.
+  explain: ExplainUpdate | null;
+  explainOpen: boolean;
+  explainSettings: ExplainSettings;
+  // The last read of the opponent's leave (of the position it says), its
+  // settings, and whether its panel is open.
+  infer: InferUpdate | null;
+  inferSettings: InferSettings;
+  inferOpen: boolean;
+  // Moves shown on the board over the position: the player on turn's and
+  // the opponent's (an endgame's line, up to a move of it).
+  lineShown: { mine: Tile[]; theirs: Tile[] } | null;
+  // The sim's details, open beside the board: of which play (in the
+  // engine's notation), and the heat map shown on the board, if any.
+  details: { play: string } | null;
+  heat: SimHeat | null;
+  // A move that follows the details' play (a reply, a next move of the
+  // player's), shown on the board on top of it: as written, and its tiles.
+  reply: { play: string; tiles: Tile[] } | null;
+  // The game's analysis (running, or its report: of the line it says),
+  // whether its panel is open, its settings, and whether the board follows
+  // the turn being analyzed.
+  analysis: AnalysisUpdate | null;
+  analysisOpen: boolean;
+  analysisSettings: AnalysisSettings;
+  analysisFollow: boolean;
+  // Volunteering: how it stands (null before the app has volunteered),
+  // the game being analyzed (sent once a job, kept here), its settings,
+  // and whether the volunteer page is open.
+  volunteer: VolunteerUpdate | null;
+  volunteerGame: GameView | null;
+  volunteerSettings: VolunteerSettings;
+  volunteerOpen: boolean;
+  // The library: whether it's open, the last batch (null before one ran)
+  // and how batches are analyzed.
+  libraryOpen: boolean;
+  batch: BatchUpdate | null;
+  batchSettings: BatchSettings;
   view: View;
   look: Look;
   busy: string | null;
   error: string | null;
+  // A play being placed: the arrow typed letters go from, and its tiles.
+  arrow: Arrow | null;
+  placed: Placed[];
+  // The rack of the player on turn being edited, in a box over the rack.
+  editingRack: boolean;
 
   load: (source: string) => Promise<void>;
+  // newGame starts a game; it returns why it couldn't, or null.
+  newGame: (o: NewGameOptions) => Promise<string | null>;
   openFile: () => Promise<void>;
   setTurn: (turn: number) => void;
   step: (delta: number) => void;
   genMoves: () => Promise<void>;
-  select: (i: number | null) => void;
+  select: (m: GenMove | null) => void;
+  // A sim of the position shown, with the sim settings, or those changed
+  // by with (not saved).
+  startSim: (with_?: Partial<SimSettings>) => Promise<void>;
+  stopSim: () => Promise<void>;
+  onSim: (u: SimUpdate) => void;
+  setSimSettings: (s: SimSettings) => void;
+  setNewGameOptions: (o: NewGameOptions) => void;
+  startInfer: () => Promise<void>;
+  stopInfer: () => Promise<void>;
+  onInfer: (u: InferUpdate) => void;
+  setInferSettings: (s: InferSettings) => void;
+  openInfer: (open: boolean) => void;
+  startEndgame: () => Promise<void>;
+  stopEndgame: () => Promise<void>;
+  onEndgame: (u: EndgameUpdate) => void;
+  setEndgameSettings: (s: EndgameSettings) => void;
+  // A pre-endgame of the position shown: every play, or (opts) the plays
+  // picked (their moves in SIU) or every play with them always solved.
+  startPeg: (opts?: { plays: string[]; all: boolean }) => Promise<void>;
+  stopPeg: () => Promise<void>;
+  onPeg: (u: PegUpdate) => void;
+  setPegSettings: (s: PegSettings) => void;
+  showSearch: (k: "sim" | "peg") => void;
+  explainOrder: (play: PegPlay, o: PegOutcome) => Promise<void>;
+  startExplain: (vs?: string) => Promise<void>;
+  stopExplain: () => Promise<void>;
+  onExplain: (u: ExplainUpdate) => void;
+  openExplain: (open: boolean) => void;
+  setExplainSettings: (s: ExplainSettings) => void;
+  closeEventuality: () => void;
+  openExplore: (play: string | null) => void;
+  closeExplore: () => void;
+  showLine: (l: { mine: Tile[]; theirs: Tile[] } | null) => void;
+  openDetails: (play: string | null) => void;
+  setHeat: (h: SimHeat | null) => void;
+  showReply: (r: { play: string; tiles: Tile[] } | null) => void;
+  pin: (m: GenMove) => void;
+  unpin: (siu: string) => void;
+  setMatch: (siu: string, match: boolean) => void;
+  // pinPlay pins the play being placed, and puts its tiles back.
+  pinPlay: () => Promise<void>;
+  openAnalysis: (open: boolean) => void;
+  startAnalysis: () => Promise<void>;
+  stopAnalysis: () => Promise<void>;
+  onAnalysis: (u: AnalysisUpdate) => void;
+  setAnalysisSettings: (s: AnalysisSettings) => void;
+  setAnalysisFollow: (follow: boolean) => void;
+  openVolunteer: (open: boolean) => void;
+  setVolunteerSettings: (s: VolunteerSettings) => void;
+  // startVolunteer starts volunteering; it returns why it couldn't, or
+  // null.
+  startVolunteer: () => Promise<string | null>;
+  // stopVolunteer stops at once (now), or after the game under way.
+  stopVolunteer: (now: boolean) => Promise<void>;
+  keepVolunteering: () => Promise<void>;
+  onVolunteer: (u: VolunteerUpdate) => void;
+  openLibrary: (open: boolean) => void;
+  // openLibraryGame loads a game of the library and shows its analysis.
+  openLibraryGame: (name: string) => Promise<void>;
+  setBatchSettings: (b: BatchSettings) => void;
+  // startBatch analyzes a batch of games; it returns why it couldn't, or
+  // null.
+  startBatch: (name: string, sources: string[]) => Promise<string | null>;
+  stopBatch: () => Promise<void>;
+  onBatch: (u: BatchUpdate) => void;
+  // applySettings takes the settings read from the settings file.
+  applySettings: (s: Settings) => void;
   toggleView: () => void;
   setLook: (l: Partial<Look>) => void;
   clearError: () => void;
+
+  clickSquare: (row: number, col: number) => void;
+  editRack: (open: boolean) => void;
+  type: (letter: string, blank: boolean) => void;
+  backspace: () => void;
+  space: () => void;
+  cancelPlay: () => void;
+  commitPlay: () => Promise<void>;
+  // commitMove plays a move from the engine's list.
+  commitMove: (m: GenMove) => Promise<void>;
+  pass: () => Promise<void>;
+  exchange: (tiles: string) => Promise<void>;
+  // challenge challenges the play before the turn shown: the words
+  // challenged (all, if none), a 5- or 10-point bonus for each word or
+  // once.
+  challenge: (words: string[], perWord: boolean) => Promise<void>;
+  setChallengeRule: (rule: string) => Promise<void>;
+  // fixScores gives the plays the record scores wrong the board's scores;
+  // setScoredAs notes a play was written down as another score.
+  fixScores: () => Promise<void>;
+  // scoresAsWritten: the searches start from the totals as written down
+  // (where a play was written down wrong); set, the searches stop and
+  // their results, from the other totals, go.
+  scoresAsWritten: boolean;
+  setScoresAsWritten: (on: boolean) => Promise<void>;
+  // Notes on moves, the players' names, the game saved as a GCG; notice
+  // says what was done (a file saved), until closed.
+  setNote: (turn: number, text: string) => Promise<void>;
+  setPlayers: (names: string[]) => Promise<void>;
+  exportGCG: () => Promise<void>;
+  notice: string | null;
+  clearNotice: () => void;
+  setScoredAs: (turn: number, points: number) => Promise<void>;
+  // setTimePenalty sets the points a player lost on time; the board goes
+  // to the game's end.
+  setTimePenalty: (player: number, points: number) => Promise<void>;
+  setRack: (player: number, rack: string) => Promise<void>;
+  // The game's lines: switchLine shows one, at a turn.
+  switchLine: (id: number, turn: number) => Promise<void>;
+  deleteLine: (id: number) => Promise<void>;
+  promoteLine: (id: number) => Promise<void>;
+};
+
+// Nothing being placed, no moves listed: as after going to another turn.
+const fresh = {
+  moves: [],
+  movesTurn: null,
+  selected: null,
+  arrow: null,
+  placed: [],
+  editingRack: false,
+  details: null,
+  heat: null,
+  reply: null,
+  lineShown: null,
+  eventuality: null,
+  exploreOpen: false,
 };
 
 export const useApp = create<State>((set, get) => ({
@@ -53,18 +254,75 @@ export const useApp = create<State>((set, get) => ({
   moves: [],
   movesTurn: null,
   selected: null,
+  sim: null,
+  simSettings: simDefaults,
+  newGameOptions: newGameDefaults,
+  details: null,
+  heat: null,
+  reply: null,
+  pinned: {},
+  endgame: null,
+  endgameSettings: endgameDefaults,
+  peg: null,
+  pegSettings: pegDefaults,
+  searchShown: "sim",
+  eventuality: null,
+  exploreOpen: false,
+  explorePlay: null,
+  explain: null,
+  explainOpen: false,
+  explainSettings: explainDefaults,
+  analysis: null,
+  analysisOpen: false,
+  analysisSettings: new AnalysisSettings({ player: "", threads: 0, endgameLeavesBag: 7 }),
+  analysisFollow: true,
+  volunteer: null,
+  volunteerGame: null,
+  volunteerSettings: new VolunteerSettings({ threads: 0 }),
+  volunteerOpen: false,
+  libraryOpen: false,
+  notice: null,
+  scoresAsWritten: false,
+  batch: null,
+  batchSettings: new BatchSettings({ player: "", threads: 0, again: false, endgameLeavesBag: 7 }),
+  infer: null,
+  inferSettings: inferDefaults,
+  inferOpen: false,
+  lineShown: null,
   view: "top",
-  look: savedLook(),
+  look: lookDefaults,
   busy: null,
   error: null,
+  arrow: null,
+  placed: [],
+  editingRack: false,
 
   load: async (source) => {
     set({ busy: "Loading " + source, error: null });
     try {
       const game = await GameService.Load(source);
-      set({ game, turn: game ? game.positions.length - 1 : 0, moves: [], movesTurn: null, selected: null });
+      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {} });
+      // Its analysis, if one was saved.
+      GameService.SavedAnalysis()
+        .then((a) => {
+          if (a && !get().analysis) set({ analysis: a });
+        })
+        .catch(() => {});
     } catch (e) {
       set({ error: message(e) });
+    } finally {
+      set({ busy: null });
+    }
+  },
+
+  newGame: async (o) => {
+    set({ busy: "Starting a game", error: null });
+    try {
+      const game = await GameService.New(o);
+      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {} });
+      return null;
+    } catch (e) {
+      return message(e);
     } finally {
       set({ busy: null });
     }
@@ -83,7 +341,7 @@ export const useApp = create<State>((set, get) => ({
     const g = get().game;
     if (!g) return;
     const t = Math.max(0, Math.min(turn, g.positions.length - 1));
-    if (t !== get().turn) set({ turn: t, moves: [], movesTurn: null, selected: null });
+    if (t !== get().turn) set({ turn: t, ...fresh });
   },
 
   step: (delta) => get().setTurn(get().turn + delta),
@@ -102,15 +360,535 @@ export const useApp = create<State>((set, get) => ({
     }
   },
 
-  select: (i) => set({ selected: i }),
+  select: (m) => set(m ? { selected: m, arrow: null, placed: [] } : { selected: null, arrow: null, placed: [], lineShown: null }),
+
+  // A sim of the position shown; its updates come as "sim" events.
+  startSim: async (with_) => {
+    const { game, turn } = get();
+    const simSettings = with_ ? new SimSettings({ ...get().simSettings, ...with_ }) : get().simSettings;
+    if (!game) return;
+    set({ error: null, selected: null, heat: null });
+    try {
+      const pins = get().pinned[posKey(get())] ?? [];
+      const u = await GameService.Sim(
+        turn,
+        simSettings,
+        pins.map((p) => new SimExtra({ siu: p.move.siu, match: p.match })),
+      );
+      if (u) set({ sim: u, searchShown: "sim" });
+      // Tiles known on the opponent's rack were for this sim.
+      if (simSettings.oppRack) set({ simSettings: new SimSettings({ ...get().simSettings, oppRack: "" }) });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+
+  stopSim: async () => {
+    try {
+      await GameService.StopSim();
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+
+  // An update of the sim running, or its last; an older sim's is dropped.
+  onSim: (u) => {
+    const s = get().sim;
+    if (s && u.id < s.id) return;
+    set({ sim: u });
+  },
+
+  setSimSettings: (s) => {
+    set({ simSettings: s });
+    persist(set, get);
+  },
+
+  // The details of a sim's play (null closes them, and the heat map goes).
+  openDetails: (play) => set(play ? { details: { play }, reply: null, inferOpen: false, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false } : { details: null, heat: null, reply: null }),
+  setHeat: (h) => set({ heat: h }),
+  showReply: (r) => set({ reply: r }),
+
+  pin: (m) => {
+    const k = posKey(get());
+    const pins = get().pinned[k] ?? [];
+    if (pins.some((p) => p.move.siu === m.siu)) return;
+    set({ pinned: { ...get().pinned, [k]: [...pins, { move: m, match: true }] } });
+  },
+  unpin: (siu) => {
+    const k = posKey(get());
+    set({ pinned: { ...get().pinned, [k]: (get().pinned[k] ?? []).filter((p) => p.move.siu !== siu) } });
+  },
+  setMatch: (siu, match) => {
+    const k = posKey(get());
+    set({ pinned: { ...get().pinned, [k]: (get().pinned[k] ?? []).map((p) => (p.move.siu === siu ? { ...p, match } : p)) } });
+  },
+  pinPlay: async () => {
+    const { game, turn, arrow, placed } = get();
+    const pos = game?.positions[turn];
+    if (!game || !pos || !arrow) return;
+    const p = play(grid(pos.tiles ?? [], game.dim), placed, arrow.down);
+    if (!p) return;
+    try {
+      const m = await GameService.MoveAt(turn, "play", p.coords, p.word, "");
+      if (m) {
+        get().pin(m);
+        set({ arrow: null, placed: [] });
+      }
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+
+  // A read of the opponent's leave before the position shown, its panel
+  // opened; its updates come as "infer" events.
+  startInfer: async () => {
+    const { game, turn, inferSettings } = get();
+    if (!game) return;
+    set({ error: null, inferOpen: true, details: null, heat: null, reply: null, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false });
+    try {
+      const u = await GameService.Infer(turn, inferSettings);
+      if (u) set({ infer: u });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  stopInfer: async () => {
+    try {
+      await GameService.StopInfer();
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  onInfer: (u) => {
+    const s = get().infer;
+    if (s && u.id < s.id) return;
+    set({ infer: u });
+  },
+  setInferSettings: (s) => {
+    set({ inferSettings: s });
+    persist(set, get);
+  },
+  openInfer: (open) => set(open ? { inferOpen: true, details: null, heat: null, reply: null, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false } : { inferOpen: false }),
+
+  // An endgame search of the position shown; its updates come as
+  // "endgame" events.
+  startEndgame: async () => {
+    const { game, turn, endgameSettings } = get();
+    if (!game) return;
+    set({ error: null, selected: null, lineShown: null });
+    try {
+      const u = await GameService.Endgame(turn, endgameSettings);
+      if (u) set({ endgame: u });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  stopEndgame: async () => {
+    try {
+      await GameService.StopEndgame();
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  // An update of the search running, or its last; an older one's is
+  // dropped (sims and searches share their numbering).
+  onEndgame: (u) => {
+    const s = get().endgame;
+    if (s && u.id < s.id) return;
+    set({ endgame: u });
+  },
+  setEndgameSettings: (s) => {
+    set({ endgameSettings: s });
+    persist(set, get);
+  },
+  showLine: (l) => set({ lineShown: l }),
+
+  // A pre-endgame search of the position shown, the user's plays pinned
+  // there always solved; its updates come as "peg" events.
+  startPeg: async (opts) => {
+    const { game, turn, pegSettings } = get();
+    if (!game) return;
+    set({ error: null, selected: null, lineShown: null, eventuality: null, exploreOpen: false });
+    try {
+      const pins = (get().pinned[posKey(get())] ?? []).map((p) => p.move.siu);
+      const plays = opts ? [...new Set([...pins, ...opts.plays])] : pins;
+      const st = opts ? new PegSettings({ ...pegSettings, onlyPinned: !opts.all }) : pegSettings;
+      const u = await GameService.Peg(turn, st, plays);
+      if (u) set({ peg: u, searchShown: "peg" });
+      // Tiles known on the opponent's rack were for this search.
+      if (pegSettings.oppRack) set({ pegSettings: new PegSettings({ ...get().pegSettings, oppRack: "" }) });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  stopPeg: async () => {
+    try {
+      await GameService.StopPeg();
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  onPeg: (u) => {
+    const s = get().peg;
+    if (s && u.id < s.id) return;
+    set({ peg: u });
+  },
+  setPegSettings: (s) => {
+    set({ pegSettings: s });
+    persist(set, get);
+  },
+  showSearch: (k) => set({ searchShown: k, selected: null, lineShown: null }),
+  // Explains how a play of the pre-endgame does for an order of the bag,
+  // in a panel beside the board.
+  explainOrder: async (play, o) => {
+    set({ eventuality: { play, draw: o.draw, x: null, error: null }, inferOpen: false, details: null, heat: null, reply: null, lineShown: null, explainOpen: false, analysisOpen: false });
+    const mine = () => get().eventuality?.play.move.siu === play.move.siu && get().eventuality?.draw === o.draw;
+    try {
+      const x = await GameService.PegEventuality(play.move.siu, o.draw);
+      if (mine()) set({ eventuality: { play, draw: o.draw, x, error: null } });
+    } catch (e) {
+      if (mine()) set({ eventuality: { play, draw: o.draw, x: null, error: message(e) } });
+    }
+  },
+  // An explanation of the position shown by a language model, of the sim
+  // shown if it's finished (else of a sim first), compared with vs (a play
+  // of the sim's) if given; its updates come as "explain" events.
+  startExplain: async (vs) => {
+    const { game, turn, explainSettings, simSettings } = get();
+    if (!game) return;
+    set({ error: null, explainOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null, exploreOpen: false, searchShown: "sim" });
+    try {
+      const pins = get().pinned[posKey(get())] ?? [];
+      const u = await GameService.Explain(
+        turn,
+        new ExplainSettings({ ...explainSettings, vs: vs ?? "" }),
+        simSettings,
+        pins.map((p) => new SimExtra({ siu: p.move.siu, match: p.match })),
+      );
+      if (u) set({ explain: u });
+    } catch (e) {
+      set({ error: message(e), explainOpen: !!get().explain });
+    }
+  },
+  stopExplain: async () => {
+    try {
+      await GameService.StopExplain();
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  onExplain: (u) => {
+    const s = get().explain;
+    if (s && u.id < s.id) return;
+    set({ explain: u });
+  },
+  openExplain: (open) =>
+    set(open ? { explainOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null, exploreOpen: false, analysisOpen: false } : { explainOpen: false }),
+  setExplainSettings: (s) => {
+    set({ explainSettings: new ExplainSettings({ ...s, vs: "" }) });
+    persist(set, get);
+  },
+  closeEventuality: () => {
+    if (get().eventuality && !get().eventuality!.x && !get().eventuality!.error) GameService.StopPeg();
+    set({ eventuality: null, lineShown: null });
+  },
+  openExplore: (play) =>
+    set({ exploreOpen: true, explorePlay: play, details: null, heat: null, reply: null, inferOpen: false, explainOpen: false, analysisOpen: false }),
+  closeExplore: () => {
+    get().closeEventuality();
+    set({ exploreOpen: false });
+  },
+
+  setNewGameOptions: (o) => {
+    set({ newGameOptions: o });
+    persist(set, get);
+  },
+
+  openAnalysis: (open) =>
+    set(open ? { analysisOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null, exploreOpen: false, explainOpen: false } : { analysisOpen: false }),
+  startAnalysis: async () => {
+    set({ error: null });
+    try {
+      const u = await GameService.AnalyzeGame(get().analysisSettings);
+      if (u) set({ analysis: u });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  stopAnalysis: async () => {
+    await GameService.StopAnalysis();
+  },
+  onAnalysis: (u) => {
+    const a = get().analysis;
+    if (a && a.id > u.id) return;
+    set({ analysis: u });
+    // The board follows the turn being analyzed, on the line analyzed.
+    const { game, analysisFollow } = get();
+    const t = u.progress.turn;
+    if (u.running && analysisFollow && game && game.line === u.line && t >= 0 && t !== a?.progress.turn) get().setTurn(t);
+  },
+  setAnalysisSettings: (a) => {
+    set({ analysisSettings: a });
+    persist(set, get);
+  },
+  setAnalysisFollow: (follow) => set({ analysisFollow: follow }),
+  openVolunteer: (open) => set({ volunteerOpen: open }),
+  setVolunteerSettings: (v) => {
+    set({ volunteerSettings: v });
+    persist(set, get);
+  },
+  startVolunteer: async () => {
+    try {
+      const u = await GameService.StartVolunteer(get().volunteerSettings.threads);
+      // The panels beside the board close: the app is the volunteer's
+      // until it stops.
+      set({
+        volunteer: u,
+        volunteerGame: null,
+        volunteerOpen: false,
+        explainOpen: false,
+        analysisOpen: false,
+        inferOpen: false,
+        details: null,
+        heat: null,
+        reply: null,
+        eventuality: null,
+        exploreOpen: false,
+        arrow: null,
+        placed: [],
+        editingRack: false,
+        selected: null,
+      });
+      return null;
+    } catch (e) {
+      return message(e);
+    }
+  },
+  stopVolunteer: async (now) => {
+    try {
+      await GameService.StopVolunteer(now);
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  keepVolunteering: async () => {
+    await GameService.KeepVolunteering();
+  },
+  onVolunteer: (u) => {
+    const game = u.job?.game;
+    if (game) set({ volunteerGame: game });
+    else if (!u.job) set({ volunteerGame: null });
+    set({ volunteer: u });
+    // Stopped: the history has a new game, maybe; the page shows it.
+    if (!u.running) set({ volunteerOpen: true });
+  },
+
+  openLibrary: (open) => set({ libraryOpen: open }),
+  openLibraryGame: async (name) => {
+    set({ libraryOpen: false });
+    await get().load(name);
+    if (get().error || !get().game) return;
+    try {
+      const a = await GameService.SavedAnalysis();
+      if (a) set({ analysis: a });
+    } catch {
+      // The analysis drawer offers to analyze it.
+    }
+    get().openAnalysis(true);
+  },
+  setBatchSettings: (b) => {
+    set({ batchSettings: b });
+    persist(set, get);
+  },
+  startBatch: async (name, sources) => {
+    try {
+      const u = await GameService.StartBatch(new BatchSettings({ ...get().batchSettings, name, sources }));
+      if (u) set({ batch: u });
+      return null;
+    } catch (e) {
+      return message(e);
+    }
+  },
+  stopBatch: async () => {
+    await GameService.StopBatch();
+  },
+  onBatch: (u) => {
+    const b = get().batch;
+    if (b && b.id > u.id) return;
+    set({ batch: u });
+  },
+
+  applySettings: (s) => {
+    set({
+      look: { ...lookDefaults, ...(s.look ?? {}) } as Look,
+      simSettings: withSimDefaults(s.sim),
+      endgameSettings: withEndgameDefaults(s.endgame),
+      inferSettings: withInferDefaults(s.infer),
+      pegSettings: withPegDefaults(s.peg),
+      explainSettings: withExplainDefaults(s.explain),
+      volunteerSettings: new VolunteerSettings({ threads: 0, ...(s.volunteer ?? {}) }),
+      analysisSettings: new AnalysisSettings({ player: "", threads: 0, ...(s.analysis ?? {}), endgameLeavesBag: s.analysis?.endgameLeavesBag || 7 }),
+      batchSettings: new BatchSettings({ player: "", threads: 0, again: false, ...(s.batch ?? {}), endgameLeavesBag: s.batch?.endgameLeavesBag || 7, name: "", sources: [] }),
+      newGameOptions: new NewGameOptions({ ...newGameDefaults, ...(s.newGame ?? {}) }),
+    });
+  },
   toggleView: () => set({ view: get().view === "top" ? "3d" : "top" }),
   setLook: (l) => {
-    const look = { ...get().look, ...l };
-    saveLook(look);
-    set({ look });
+    set({ look: { ...get().look, ...l } });
+    persist(set, get);
   },
   clearError: () => set({ error: null }),
+
+  // A click on an empty square puts the arrow there, across; on the
+  // arrow, turns it down; again, takes it away.
+  clickSquare: (row, col) => {
+    const { game, turn, arrow, placed } = get();
+    const pos = game?.positions[turn];
+    if (!pos?.playing) return;
+    if ((pos.tiles ?? []).some((t) => t.row === row && t.col === col)) return;
+    if (arrow && placed.length === 0 && arrow.row === row && arrow.col === col) {
+      set({ arrow: arrow.down ? null : { ...arrow, down: true } });
+      return;
+    }
+    set({ arrow: { row, col, down: false }, placed: [], selected: null, editingRack: false });
+  },
+
+  // The rack box opens on a position being played (a play being placed
+  // goes).
+  editRack: (open) => {
+    const { game, turn } = get();
+    if (open && !game?.positions[turn]?.playing) return;
+    set(open ? { editingRack: true, arrow: null, placed: [] } : { editingRack: false });
+  },
+
+  // A letter typed at the arrow. With the rack known, it must hold the
+  // letter, or a blank for it; Shift asks for the blank.
+  type: (letter, blank) => {
+    const { game, turn, arrow, placed } = get();
+    const pos = game?.positions[turn];
+    if (!game || !pos || !arrow) return;
+    letter = letter.toUpperCase();
+    if (!game.alphabet.some((a) => a.letter === letter) || letter === "?") return;
+    if (pos.rack) {
+      const left = leave(pos.rack, placed);
+      if (!blank && !left.includes(letter)) blank = true;
+      if (blank && !left.includes("?")) return;
+    }
+    const next = place(grid(pos.tiles ?? [], game.dim), arrow, placed, letter, blank);
+    if (next) set(next);
+  },
+
+  // Backspace and Space move the arrow back and on, as on liwords;
+  // Backspace takes off a tile placed where it moves to.
+  backspace: () => {
+    const { game, turn, arrow, placed } = get();
+    const pos = game?.positions[turn];
+    if (!game || !pos || !arrow) return;
+    set(backspace(grid(pos.tiles ?? [], game.dim), arrow, placed));
+  },
+
+  space: () => {
+    const { game, turn, arrow, placed } = get();
+    const pos = game?.positions[turn];
+    if (!game || !pos || !arrow) return;
+    set({ arrow: space(grid(pos.tiles ?? [], game.dim), arrow, placed) });
+  },
+
+  cancelPlay: () => set({ arrow: null, placed: [] }),
+
+  commitPlay: async () => {
+    const { game, turn, arrow, placed } = get();
+    const pos = game?.positions[turn];
+    if (!game || !pos || !arrow) return;
+    const p = play(grid(pos.tiles ?? [], game.dim), placed, arrow.down);
+    if (!p) {
+      set({ error: placed.length ? "Those tiles don't make a play." : "Type a word first." });
+      return;
+    }
+    await edit(set, get, () => GameService.Play(turn, "", p.coords, p.word), turn + 1);
+  },
+
+  commitMove: async (m) => {
+    const { turn } = get();
+    const f =
+      m.kind === "play"
+        ? () => GameService.Play(turn, "", m.coords, m.word)
+        : m.kind === "exchange"
+          ? () => GameService.Exchange(turn, "", m.exchanged)
+          : () => GameService.Pass(turn, "");
+    await edit(set, get, f, turn + 1);
+  },
+
+  pass: () => edit(set, get, () => GameService.Pass(get().turn, ""), get().turn + 1),
+  exchange: (tiles) => edit(set, get, () => GameService.Exchange(get().turn, "", tiles), get().turn + 1),
+  challenge: (words, perWord) => edit(set, get, () => GameService.Challenge(get().turn, words, perWord), get().turn + 1),
+  setChallengeRule: (rule) => edit(set, get, () => GameService.SetChallengeRule(rule), get().turn),
+  fixScores: () => edit(set, get, () => GameService.FixScores(), get().turn),
+  setNote: (turn, text) => edit(set, get, () => GameService.SetNote(turn, text), get().turn),
+  setPlayers: (names) => edit(set, get, () => GameService.SetPlayers(names), get().turn),
+  exportGCG: async () => {
+    if (!get().game) return;
+    set({ error: null, notice: null });
+    try {
+      const path = await GameService.ExportGCG();
+      if (path) set({ notice: `Saved as ${path}` });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  clearNotice: () => set({ notice: null }),
+  setScoresAsWritten: async (on) => {
+    await Promise.all([GameService.StopSim(), GameService.StopInfer(), GameService.StopEndgame(), GameService.StopPeg(), GameService.StopExplain()]);
+    await GameService.SetScoresAsWritten(on);
+    set({ scoresAsWritten: on, sim: null, infer: null, endgame: null, peg: null, explain: null, eventuality: null, exploreOpen: false, lineShown: null, details: null, heat: null, reply: null });
+  },
+  setScoredAs: (turn, points) => edit(set, get, () => GameService.SetScoredAs(turn, points), get().turn),
+  setTimePenalty: (player, points) => edit(set, get, () => GameService.SetTimePenalty(player, points), Number.MAX_SAFE_INTEGER),
+  setRack: (player, rack) => edit(set, get, () => GameService.SetRack(get().turn, player, rack), get().turn),
+  switchLine: (id, turn) => edit(set, get, () => GameService.SwitchLine(id), turn),
+  deleteLine: (id) => edit(set, get, () => GameService.DeleteLine(id), get().turn),
+  promoteLine: (id) => edit(set, get, () => GameService.PromoteLine(id), get().turn),
 }));
+
+// persist writes the settings to the settings file.
+function persist(set: (s: Partial<State>) => void, get: () => State) {
+  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings, analysisSettings, batchSettings } = get();
+  saveSettings(
+    new Settings({
+      look,
+      sim: simSettings,
+      newGame: newGameOptions,
+      endgame: endgameSettings,
+      infer: inferSettings,
+      peg: pegSettings,
+      explain: explainSettings,
+      volunteer: volunteerSettings,
+      analysis: analysisSettings,
+      batch: new BatchSettings({ player: batchSettings.player, threads: batchSettings.threads, again: batchSettings.again, endgameLeavesBag: batchSettings.endgameLeavesBag }),
+    }),
+  ).catch((e) =>
+    set({ error: "The settings weren't saved: " + message(e) }),
+  );
+}
+
+// edit makes an edit of the game and goes to the turn after it.
+async function edit(
+  set: (s: Partial<State>) => void,
+  get: () => State,
+  f: () => Promise<GameView | null>,
+  turn: number,
+): Promise<void> {
+  if (!get().game || get().busy) return;
+  set({ busy: "Saving", error: null });
+  try {
+    const game = await f();
+    if (game) set({ game, turn: Math.min(turn, game.positions.length - 1), ...fresh });
+  } catch (e) {
+    set({ error: message(e) });
+  } finally {
+    set({ busy: null });
+  }
+}
 
 // A failed call's reason, without the "RuntimeError:" the runtime puts
 // before errors from Go.

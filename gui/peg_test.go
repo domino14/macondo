@@ -1,0 +1,254 @@
+package main
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/matryer/is"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/domino14/macondo/config"
+)
+
+// A pre-endgame with one tile in the bag: updates as it goes, then each
+// play's results, its orderings and how it does by the tile it draws; the
+// user's plays always solved; an eventuality explained.
+func TestPeg(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	updates := make(chan PegUpdate, 1000)
+	s := &GameService{cfg: cfg, engine: engine, onPeg: func(u PegUpdate) { updates <- u }}
+	_, err := s.Load("15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/ 356/378 0 lex NWL20;")
+	is.NoErr(err)
+	_, err = s.Peg(0, PegSettings{OnlyPinned: true}, nil)
+	is.True(err != nil) // no plays of the user's
+
+	_, err = s.Peg(0, PegSettings{Plies: 2, Threads: 4, OnlyPinned: true}, []string{"13L.ONYX", "13J.EXONS"})
+	is.NoErr(err)
+	_, err = s.Moves(0, 10)
+	is.True(err != nil) // the engine is solving
+	var last PegUpdate
+	prelim := false
+	for last = range updates {
+		if !last.Running {
+			break
+		}
+		if last.Prelim {
+			// Depth 1's plays, while depth 2 is solved.
+			prelim = true
+			is.Equal(len(last.Plays), 2)
+			is.Equal(last.Depth, 1)
+		}
+	}
+	is.True(prelim)
+	is.True(!last.Prelim)
+	is.Equal(last.Error, "")
+	is.Equal(last.Status, "done")
+	is.Equal(last.InBag, 1)
+	is.Equal(last.Orderings, 8)
+	is.Equal(len(last.Plays), 2)
+	best := last.Plays[0]
+	is.Equal(best.Move.Siu, "13L.ONYX")
+	is.Equal(best.Move.Move, "13L ONYX")
+	is.True(best.Pinned)
+	is.Equal(best.Points, 7.5)
+	is.Equal(best.Wins+best.Draws+best.Losses, 8)
+	n := 0
+	for _, o := range best.Outcomes {
+		is.Equal(len(o.Ours), 1) // ONYX places one tile: it draws the bag's
+		is.Equal(o.Then, "")
+		n += o.Count
+	}
+	is.Equal(n, 8)
+	is.True(len(best.Tiles) > 0)
+	for _, tl := range best.Tiles {
+		if tl.Tile == "Y" {
+			is.Equal(tl.Draws, 1)
+		}
+	}
+
+	// The draw that doesn't win: explained.
+	var y string
+	for _, o := range best.Outcomes {
+		if o.Result != "win" {
+			y = o.Draw
+		}
+	}
+	is.Equal(y, "Y")
+	x, err := s.PegEventuality("13L.ONYX", y)
+	is.NoErr(err)
+	is.Equal(x.Play.Move.Siu, "13L.ONYX")
+	is.Equal(x.Result, "draw")
+	is.Equal(x.Rack, "ENOSTXY")
+	is.True(strings.Contains(x.Drawn, "Y"))
+	// ONYX empties the bag: no reply to find, but the endgame that
+	// follows, the opponent's move first; a draw ends level.
+	is.True(x.Reply == nil)
+	is.Equal(x.BagAfter, "")
+	is.True(x.Endgame != nil)
+	is.True(len(x.Endgame.Steps) > 0)
+	is.Equal(x.Endgame.Steps[0].Player, 1)
+	is.Equal(x.EndgameFirst, 1)
+	is.Equal(x.EndSpread, 0)
+	// The final score, the line played out: level.
+	is.Equal(len(x.Final), 2)
+	is.Equal(x.Final[0]-x.Final[1], x.EndSpread)
+	is.True(x.Final[0] > 0)
+	t.Logf("ONYX drawing the Y: %s; the endgame: %s ... ends %+d", x.Result, x.Endgame.Steps[0].Move.Move, x.EndSpread)
+	_, err = s.PegEventuality("13L.ONYX", "YY")
+	is.True(err != nil) // not an ordering of one tile
+
+	// Every play, at depth 1, with one of the user's that leaves too many
+	// tiles in the bag: there all the same.
+	_, err = s.Peg(0, PegSettings{Plies: 1, Threads: 4, MaxTilesLeft: new(0)}, []string{"13J.EXONS"})
+	is.NoErr(err)
+	for last = range updates {
+		if !last.Running {
+			break
+		}
+	}
+	is.Equal(last.Error, "")
+	is.True(len(last.Plays) > 10)
+	pinned := 0
+	for _, p := range last.Plays {
+		if p.Pinned {
+			pinned++
+			is.Equal(p.Move.Siu, "13J.EXONS")
+		}
+	}
+	is.Equal(pinned, 1)
+}
+
+// A play's orderings that differ only in the order it draws its tiles are
+// one ([AB]C and [BA]C): they all go to its rack.
+func TestPegOutcomes(t *testing.T) {
+	is := is.New(t)
+	ps := &pegSearch{}
+	ps.addPlay(strings.Fields("info peg move 8D.QI points 2 win 2 draw 0 loss 1"))
+	ps.plays[0].Move = GenMove{Kind: "play", Word: "QI", Siu: "8D.QI"}
+	for _, l := range []string{
+		"info outcome move 8D.QI bag ABC outcome win count 1",
+		"info outcome move 8D.QI bag BAC outcome win count 1",
+		"info outcome move 8D.QI bag ACB outcome loss count 1",
+	} {
+		ps.addOutcome(strings.Fields(l))
+	}
+	ps.finish()
+	p := ps.plays[0]
+	is.Equal(len(p.Outcomes), 2)
+	is.Equal(p.Outcomes[0], PegOutcome{Ours: "AB", Then: "C", Result: "win", Count: 2, Draw: "ABC"})
+	is.Equal(p.Outcomes[1], PegOutcome{Ours: "AC", Then: "B", Result: "loss", Count: 1, Draw: "ACB"})
+	is.Equal(p.Tiles, []PegTile{{Tile: "A", Wins: 2, Losses: 1}, {Tile: "B", Wins: 2}, {Tile: "C", Losses: 1}})
+}
+
+// A play that leaves a tile in the bag: its orderings say what it draws
+// and what's left, and an eventuality finds the opponent's reply that
+// decides it.
+func TestPegReply(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	updates := make(chan PegUpdate, 1000)
+	s := &GameService{cfg: cfg, engine: engine, onPeg: func(u PegUpdate) { updates <- u }}
+	_, err := s.Load("1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/ 370/341 0 lex CSW19;")
+	if err != nil {
+		t.Skipf("no CSW19 data: %v", err)
+	}
+	_, err = s.Peg(0, PegSettings{Plies: 1, Threads: 2, OnlyPinned: true}, []string{"6F.(A)X(E)"})
+	is.NoErr(err)
+	var last PegUpdate
+	for last = range updates {
+		if !last.Running {
+			break
+		}
+	}
+	is.Equal(last.Error, "")
+	is.Equal(last.InBag, 2)
+	is.Equal(len(last.Plays), 1)
+	p := last.Plays[0]
+	ie := false
+	for _, o := range p.Outcomes {
+		is.Equal(len(o.Ours), 1) // (A)X(E) places the X: it draws one
+		is.Equal(len(o.Then), 1)
+		if o.Ours == "I" && o.Then == "E" {
+			ie = true
+			is.Equal(o.Result, "loss")
+			is.Equal(o.Count, 2) // one of two unseen E's
+		}
+	}
+	is.True(ie)
+	x, err := s.PegEventuality("6F.(A)X(E)", "IE")
+	is.NoErr(err)
+	is.Equal(x.Result, "loss")
+	is.Equal(x.Drawn, "AEFGIST")
+	is.Equal(x.BagAfter, "E")
+	is.True(x.Reply != nil)
+	is.Equal(x.Reply.Player, 1)
+	is.Equal(x.Reply.Move.Move, "L2 TOREROS")
+	is.Equal(x.Tried, 1)
+	// TOREROS draws the E, emptying the bag: the endgame that follows, our
+	// move first, ends in the loss, and its final score.
+	is.True(x.Endgame != nil)
+	is.Equal(x.EndgameFirst, 0)
+	is.Equal(x.Endgame.Steps[0].Player, 0)
+	is.True(x.EndSpread < 0)
+	is.Equal(len(x.Final), 2)
+	is.Equal(x.Final[0]-x.Final[1], x.EndSpread)
+	t.Logf("(A)X(E) drawing the I, TOREROS the E: the endgame %s ... final %d-%d", x.Endgame.Steps[0].Move.Move, x.Final[0], x.Final[1])
+}
+
+// While a search runs, each depth's plays (`info pegplay`) are shown once
+// the depth's line ends them, marked preliminary; at the end, the result.
+func TestPegPrelim(t *testing.T) {
+	is := is.New(t)
+	ps := &pegSearch{u: PegUpdate{Running: true}}
+	_, ok := ps.read("info pegplay depth 1 move 8D.QI points 2 win 2 draw 0 loss 1")
+	is.True(!ok) // not shown until the depth's line
+	ps.read("info pegplay depth 1 move 8D.ZA cut 1")
+	is.Equal(len(ps.update().Plays), 0)
+	u, ok := ps.read("info peg depth 1 endgames 10 time 5 best 8D.QI points 2")
+	is.True(ok)
+	is.True(u.Prelim)
+	is.Equal(len(u.Plays), 2)
+	is.Equal(u.Plays[0].Move.Siu, "8D.QI")
+	is.Equal(u.Plays[0].Points, 2.0)
+	is.True(u.Plays[1].Cut)
+	// The next depth's plays replace them once its line comes.
+	ps.read("info pegplay depth 2 move 8D.QI points 3 win 3 draw 0 loss 0")
+	u, _ = ps.read("info peg depth 2 endgames 20 time 9 best 8D.QI points 3")
+	is.Equal(len(u.Plays), 1)
+	is.Equal(u.Plays[0].Points, 3.0)
+	// Done: the final plays, not preliminary.
+	ps.read("info peg move 8D.QI points 3 win 3 draw 0 loss 0")
+	ps.u.Running = false
+	u = ps.update()
+	is.True(!u.Prelim)
+	is.Equal(len(u.Plays), 1)
+}
+
+// The early cutoff is on unless turned off: settings saved before it was
+// on by default (`cutoff: false`, the old default) read as on.
+func TestPegCutoffDefault(t *testing.T) {
+	is := is.New(t)
+	is.True(PegSettings{}.cutoff())
+	off := false
+	is.True(!PegSettings{Cutoff: &off}.cutoff())
+	var st PegSettings
+	is.NoErr(yaml.Unmarshal([]byte("plies: 3\ncutoff: false\n"), &st))
+	is.True(st.cutoff())
+	is.NoErr(yaml.Unmarshal([]byte("plies: 3\nearly-cutoff: false\n"), &st))
+	is.True(!st.cutoff())
+	b, err := yaml.Marshal(PegSettings{Plies: 3})
+	is.NoErr(err)
+	is.True(!strings.Contains(string(b), "cutoff")) // unset: not saved
+}

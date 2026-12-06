@@ -1,0 +1,426 @@
+import { useEffect, useState } from "react";
+import { Alert, Badge, Button, Drawer, Group, Loader, ScrollArea, SegmentedControl, Select, Stack, Table, Tabs, Text, Tooltip } from "@mantine/core";
+import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
+import type { SimPlay, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
+import type { FollowupFamily, PlayStats } from "../../bindings/github.com/domino14/macondo/simstats/models";
+import { tilesOf } from "../editor/notation";
+import { type Pin, posKey, useApp } from "../store";
+
+// A sim's details, beside the board: a play's rollouts by ply, every
+// play's at a ply, what follows the play (the opponent's replies, the
+// player's next moves), and where those moves go, a heat map on the board
+// itself. The plies come with the sim's reports, as it runs; the rest the
+// engine keeps from the sim once it stops (until its next search).
+
+const z99 = 2.576;
+
+export function SimDetails() {
+  const details = useApp((s) => s.details);
+  const sim = useApp((s) => s.sim);
+  const game = useApp((s) => s.game);
+  const turn = useApp((s) => s.turn);
+  const { openDetails, stopSim } = useApp.getState();
+  const [tab, setTab] = useState<string | null>("plies");
+  const shown = sim && game && sim.line === game.line && sim.turn === turn ? sim : null;
+  const play = shown?.plays.find((p) => p.move.siu === details?.play) ?? shown?.plays[0];
+  const opened = !!details && !!shown;
+  const pinned = useApp((s) => s.pinned[posKey(s)]) ?? [];
+
+  return (
+    <Drawer
+      opened={opened}
+      onClose={() => openDetails(null)}
+      position="right"
+      size={520}
+      withOverlay={false}
+      lockScroll={false}
+      title={<Text fw={700}>Sim details</Text>}
+      // Below the app's header, which stays in reach.
+      styles={{
+        inner: { top: 56, height: "calc(100% - 56px)" },
+        content: { height: "100%" },
+        body: { height: "calc(100% - 60px)", display: "flex", flexDirection: "column" },
+      }}
+    >
+      {shown && play && (
+        <Stack gap="sm" style={{ flex: 1, minHeight: 0 }}>
+          <Select
+            aria-label="Play"
+            data={playOptions(shown, pinned)}
+            value={play.move.siu}
+            onChange={(v) => v && openDetails(v)}
+            allowDeselect={false}
+            searchable
+            maxDropdownHeight={300}
+          />
+          <Group gap="xs">
+            <Badge variant="light">{play.win.toFixed(1)}% to win ±{(z99 * play.winSE).toFixed(1)}</Badge>
+            <Badge variant="light" color="gray">
+              equity {play.equity.toFixed(1)} ±{(z99 * play.equitySE).toFixed(1)}
+            </Badge>
+            <Badge variant="light" color="gray">
+              {play.iters.toLocaleString()} rollouts
+            </Badge>
+            <Badge variant="light" color="gray">
+              leave {play.move.leave || "–"}
+            </Badge>
+            {play.endgames > 0 && (
+              <Tooltip
+                multiline
+                w={280}
+                label={`${play.endgames.toLocaleString()} of the play's rollouts reached an empty bag and were scored by searching the endgame rather than played on; this player won ${play.endgameWin.toFixed(1)}% of them.`}
+              >
+                <Badge variant="light" color="grape">
+                  {play.endgames.toLocaleString()} endgames searched · {play.endgameWin.toFixed(1)}% won
+                </Badge>
+              </Tooltip>
+            )}
+            {play.rolloutMs > 0 && (
+              <Tooltip label="The time the play's rollouts took, added up over the threads">
+                <Badge variant="light" color="gray">
+                  {seconds(play.rolloutMs)} of rollouts
+                </Badge>
+              </Tooltip>
+            )}
+          </Group>
+          {shown.running && (
+            <Alert p="xs" color="blue">
+              <Group justify="space-between" wrap="nowrap">
+                <Text size="xs">The sim is running: the plies update as it goes; the replies and heat maps come once it stops.</Text>
+                <Button size="compact-xs" color="red" onClick={stopSim}>
+                  Stop
+                </Button>
+              </Group>
+            </Alert>
+          )}
+          <Tabs value={tab} onChange={setTab} keepMounted={false} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+            <Tabs.List>
+              <Tabs.Tab value="plies">By ply</Tabs.Tab>
+              <Tabs.Tab value="compare">All plays</Tabs.Tab>
+              <Tabs.Tab value="replies">Replies</Tabs.Tab>
+              <Tabs.Tab value="heat">Heat map</Tabs.Tab>
+            </Tabs.List>
+            <div style={{ flex: 1, minHeight: 0, paddingTop: 8 }}>
+              <Tabs.Panel value="plies" h="100%">
+                <ByPly play={play} />
+              </Tabs.Panel>
+              <Tabs.Panel value="compare" h="100%">
+                <Compare sim={shown} current={play.move.siu} />
+              </Tabs.Panel>
+              <Tabs.Panel value="replies" h="100%">
+                <Replies sim={shown} play={play} />
+              </Tabs.Panel>
+              <Tabs.Panel value="heat" h="100%">
+                <HeatMap sim={shown} play={play} />
+              </Tabs.Panel>
+            </div>
+          </Tabs>
+        </Stack>
+      )}
+    </Drawer>
+  );
+}
+
+// The plays to pick from: the user's pinned ones first, then the sim's,
+// by win %.
+function playOptions(sim: SimUpdate, pinned: Pin[]) {
+  const label = (p: SimPlay) => `${p.move.move.trim()} · ${p.win.toFixed(1)}% · ${p.equity.toFixed(1)}`;
+  const mine = new Set(pinned.map((p) => p.move.siu));
+  const yours = sim.plays.filter((p) => mine.has(p.move.siu));
+  const rest = sim.plays.filter((p) => !mine.has(p.move.siu));
+  if (!yours.length) return rest.map((p) => ({ value: p.move.siu, label: label(p) }));
+  return [
+    { group: "Your plays", items: yours.map((p) => ({ value: p.move.siu, label: label(p) })) },
+    { group: "The sim's plays", items: rest.map((p) => ({ value: p.move.siu, label: label(p) })) },
+  ];
+}
+
+// Whose move a ply after the play is: the opponent's first.
+const who = (ply: number) => (ply % 2 === 0 ? "Opponent" : "You");
+
+function ByPly({ play }: { play: SimPlay }) {
+  // How many rollouts reached each ply, if the engine says.
+  const reached = (play.plies ?? []).some((p) => p.iters > 0);
+  return (
+    <ScrollArea h="100%">
+      <Table verticalSpacing={4} fz="sm" style={{ whiteSpace: "nowrap" }}>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Ply</Table.Th>
+            <Table.Th>Whose</Table.Th>
+            <Table.Th ta="right">Mean score</Table.Th>
+            <Table.Th ta="right">Std. dev.</Table.Th>
+            <Table.Th ta="right">Bingo %</Table.Th>
+            {reached && <Table.Th ta="right">Rollouts</Table.Th>}
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {(play.plies ?? []).map((p, i) => (
+            <Table.Tr key={i}>
+              <Table.Td c="dimmed">{i + 1}</Table.Td>
+              <Table.Td>{who(i)}</Table.Td>
+              <Table.Td ta="right">{p.score.toFixed(2)}</Table.Td>
+              <Table.Td ta="right">{p.stdev.toFixed(2)}</Table.Td>
+              <Table.Td ta="right">{p.bingo.toFixed(2)}</Table.Td>
+              {reached && <Table.Td ta="right">{p.iters.toLocaleString()}</Table.Td>}
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+      <Text size="xs" c="dimmed" mt="xs">
+        What the rollouts' moves scored at each ply after the play, the opponent's reply first, and how often they were bingos
+        {reached ? "; and how many rollouts reached the ply (fewer once some end early, at the game's end or at an endgame search)" : ""}.
+      </Text>
+    </ScrollArea>
+  );
+}
+
+function Compare({ sim, current }: { sim: SimUpdate; current: string }) {
+  const openDetails = useApp((s) => s.openDetails);
+  const plies = sim.plays[0]?.plies?.length ?? 0;
+  const [ply, setPly] = useState("0");
+  const k = Math.min(Number(ply), Math.max(plies - 1, 0));
+  return (
+    <Stack h="100%" gap="xs">
+      <SegmentedControl
+        size="xs"
+        value={String(k)}
+        onChange={setPly}
+        data={Array.from({ length: plies }, (_, i) => ({ value: String(i), label: `${i + 1} · ${who(i) === "You" ? "you" : "opp"}` }))}
+      />
+      <ScrollArea style={{ flex: 1, minHeight: 0 }}>
+        <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Play</Table.Th>
+              <Table.Th ta="right">Win %</Table.Th>
+              <Table.Th ta="right">Mean</Table.Th>
+              <Table.Th ta="right">Std. dev.</Table.Th>
+              <Table.Th ta="right">Bingo %</Table.Th>
+              <Table.Th ta="right">Rollouts</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {sim.plays.map((p) => {
+              const pl = p.plies?.[k];
+              return (
+                <Table.Tr
+                  key={p.move.siu}
+                  onClick={() => openDetails(p.move.siu)}
+                  bg={p.move.siu === current ? "var(--mantine-color-teal-light)" : undefined}
+                  style={{ cursor: "pointer" }}
+                >
+                  <Table.Td ff="monospace">{p.move.move.trim()}</Table.Td>
+                  <Table.Td ta="right">{p.win.toFixed(1)}</Table.Td>
+                  <Table.Td ta="right">{pl ? pl.score.toFixed(2) : ""}</Table.Td>
+                  <Table.Td ta="right">{pl ? pl.stdev.toFixed(2) : ""}</Table.Td>
+                  <Table.Td ta="right">{pl ? pl.bingo.toFixed(2) : ""}</Table.Td>
+                  <Table.Td ta="right">{p.iters.toLocaleString()}</Table.Td>
+                </Table.Tr>
+              );
+            })}
+          </Table.Tbody>
+        </Table>
+      </ScrollArea>
+    </Stack>
+  );
+}
+
+// A query of the engine's results of the sim, once it's stopped: loading,
+// its answer, or why there's none.
+function useSimResult<T>(sim: SimUpdate, key: string, f: () => Promise<T | null>): { data: T | null; error: string | null; loading: boolean } {
+  const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean }>({ data: null, error: null, loading: false });
+  useEffect(() => {
+    if (sim.running) {
+      setState({ data: null, error: null, loading: false });
+      return;
+    }
+    let live = true;
+    setState({ data: null, error: null, loading: true });
+    f()
+      .then((data) => live && setState({ data, error: null, loading: false }))
+      .catch((e) => live && setState({ data: null, error: e instanceof Error ? e.message : String(e), loading: false }));
+    return () => {
+      live = false;
+    };
+  }, [sim.id, sim.running, key]);
+  return state;
+}
+
+function Waiting({ sim, loading, error }: { sim: SimUpdate; loading: boolean; error: string | null }) {
+  if (sim.running) {
+    return (
+      <Text size="sm" c="dimmed">
+        These come once the sim stops.
+      </Text>
+    );
+  }
+  if (loading) return <Loader size="sm" />;
+  if (error) {
+    return (
+      <Text size="sm" c="red">
+        {error}
+      </Text>
+    );
+  }
+  return null;
+}
+
+function Replies({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
+  const { data, error, loading } = useSimResult<PlayStats>(sim, play.move.siu, () => GameService.SimPlayStats(play.move.siu));
+  if (!data) return <Waiting sim={sim} loading={loading} error={error} />;
+  return (
+    <ScrollArea h="100%">
+      <Stack gap="md">
+        <Text size="xs" c="dimmed">
+          Click a move to see it on the board, on top of the play.
+        </Text>
+        <Families
+          title="Their likeliest replies"
+          note={`${data.total_opp_replies.toLocaleString()} replies; ${data.opp_bingo_pct.toFixed(1)}% bingos`}
+          families={data.opp_replies ?? []}
+        />
+        <Families title="Their best-scoring replies" families={data.opp_top_scoring ?? []} />
+        <Families
+          title="Your likeliest next moves"
+          note={`${data.total_our_followups.toLocaleString()} moves; ${data.our_bingo_pct.toFixed(1)}% bingos; the tiles a move needs drawn to the leave ${data.leave || "(none)"}`}
+          families={data.our_followups ?? []}
+          draws
+        />
+      </Stack>
+    </ScrollArea>
+  );
+}
+
+function Families({ title, note, families, draws }: { title: string; note?: string; families: (FollowupFamily | null)[]; draws?: boolean }) {
+  const game = useApp((s) => s.game)!;
+  const reply = useApp((s) => s.reply);
+  const showReply = useApp((s) => s.showReply);
+  const scores = new Map(game.alphabet.map((a) => [a.letter, a.score]));
+  // A family of blank ways shows its likeliest way.
+  const shown = (f: FollowupFamily) => f.ways?.[0]?.play ?? f.play;
+  return (
+    <div>
+      <Text size="sm" fw={700}>
+        {title}
+      </Text>
+      {note && (
+        <Text size="xs" c="dimmed">
+          {note}
+        </Text>
+      )}
+      <Table highlightOnHover verticalSpacing={2} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Move</Table.Th>
+            <Table.Th ta="right">Share</Table.Th>
+            <Table.Th ta="right">Score</Table.Th>
+            {draws && <Table.Th>Needs</Table.Th>}
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {families.flatMap((f) => (f ? [f] : [])).map((f, i) => (
+            <Table.Tr
+              key={i}
+              onClick={() => {
+                const p = shown(f);
+                showReply(reply?.play === p ? null : { play: p, tiles: tilesOf(p, game.dim, scores) });
+              }}
+              bg={reply?.play === shown(f) ? "var(--mantine-color-teal-light)" : undefined}
+              style={{ cursor: "pointer" }}
+            >
+              <Table.Td ff="monospace" fw={f.bingo ? 700 : undefined}>
+                {f.play.trim()}
+              </Table.Td>
+              <Table.Td ta="right">{f.pct.toFixed(1)}%</Table.Td>
+              <Table.Td ta="right">{f.min_score === f.max_score ? f.min_score : `${f.min_score}–${f.max_score}`}</Table.Td>
+              {draws && (
+                <Table.Td ff="monospace" c="dimmed">
+                  {(f.needed_draws ?? []).map((d) => d || "nothing").join(" or ")}
+                </Table.Td>
+              )}
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </div>
+  );
+}
+
+// The heat map is drawn on the board; here, whose moves, and its scale.
+function HeatMap({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
+  const setHeat = useApp((s) => s.setHeat);
+  const [ply, setPly] = useState("0");
+  const { data, error, loading } = useSimResult(sim, `${play.move.siu} ${ply}`, () => GameService.SimHeatmap(play.move.siu, Number(ply)));
+  useEffect(() => {
+    setHeat(data);
+    return () => setHeat(null);
+  }, [data]);
+  const total = data ? data.counts.reduce((a, b) => a + b, 0) : 0;
+  const hottest = data
+    ? data.counts
+        .map((n, i) => ({ n, i }))
+        .filter((x) => x.n > 0)
+        .sort((a, b) => b.n - a.n)
+        .slice(0, 8)
+    : [];
+  return (
+    <Stack gap="sm">
+      <SegmentedControl
+        size="xs"
+        value={ply}
+        onChange={setPly}
+        data={[
+          { value: "0", label: "Their reply" },
+          { value: "1", label: "Your next move" },
+        ]}
+      />
+      {!data ? (
+        <Waiting sim={sim} loading={loading} error={error} />
+      ) : (
+        <>
+          <Text size="xs" c="dimmed">
+            Where the rollouts' {ply === "0" ? "replies" : "next moves of yours"} put tiles, on the board: the warmer and more opaque a square, the
+            more often.
+          </Text>
+          <div style={{ height: 10, borderRadius: 5, background: "linear-gradient(90deg, rgba(255,224,102,0.35), #ff8c1a, #e8222d)" }} />
+          <Group justify="space-between">
+            <Text size="xs" c="dimmed">
+              seldom
+            </Text>
+            <Text size="xs" c="dimmed">
+              most: {data.max.toLocaleString()} times
+            </Text>
+          </Group>
+          <Text size="sm" fw={700}>
+            The busiest squares
+          </Text>
+          <Table verticalSpacing={2} fz="sm">
+            <Table.Tbody>
+              {hottest.map(({ n, i }) => (
+                <Table.Tr key={i}>
+                  <Table.Td ff="monospace">
+                    {String.fromCharCode(65 + (i % data.dim))}
+                    {Math.floor(i / data.dim) + 1}
+                  </Table.Td>
+                  <Table.Td ta="right">{n.toLocaleString()}</Table.Td>
+                  <Table.Td ta="right" c="dimmed">
+                    {total ? ((100 * n) / total).toFixed(1) : 0}% of tiles
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </>
+      )}
+    </Stack>
+  );
+}
+
+// seconds writes a time in ms: 850 ms, 4.2 s, 3 min 05 s.
+function seconds(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)} s`;
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+}

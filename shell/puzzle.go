@@ -146,7 +146,6 @@ func (sc *ShellController) puzzleGoto(n int) (*Response, error) {
 	sc.puzzleIdx = n - 1
 	sc.curTurnNum = 0
 	sc.gameSource = "" // a puzzle position has no persistent game identity
-	sc.initializeVariationTree()
 
 	return msg(sc.puzzleMeta(rec) + "\n\n" + sc.game.ToDisplayText()), nil
 }

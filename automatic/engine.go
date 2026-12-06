@@ -46,6 +46,7 @@ func engineBotSpec(p AutomaticRunnerPlayer, lexicon string) (string, bool) {
 		rest.MinSimPlies, rest.FixedSimPlies, rest.SimPlays = 0, 0, 0
 		rest.SimStopCap, rest.SimPlayCap = 0, 0
 		rest.NoSimEndgameLeaves = false
+		rest.SimLeafBag = 0
 		// Bounded by leaves, a read doesn't look at the clock.
 		rest.InferenceBudget = 0
 		rest.InferenceTau, rest.InferenceTauCap, rest.InferenceSimIters = 0, 0, 0
@@ -208,6 +209,9 @@ func engineSearchSpec(p AutomaticRunnerPlayer) string {
 	}
 	if p.NoSimEndgameLeaves {
 		parts = append(parts, "leaves 0")
+	}
+	if p.SimLeafBag > 0 && bot.HasSimming(bc) {
+		parts = append(parts, fmt.Sprintf("leafbag %d", p.SimLeafBag))
 	}
 	if p.OracleInference && bot.HasSimming(bc) {
 		parts = append(parts, "oracle")

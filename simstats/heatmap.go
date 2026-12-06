@@ -23,6 +23,11 @@ func (h Heat) FractionOfMax() float64 {
 	return h.fractionOfMax
 }
 
+// Hits is how many of the moves put a tile on the square.
+func (h Heat) Hits() int {
+	return h.numHits
+}
+
 type HeatMap struct {
 	squares  [][]Heat
 	alphabet *tilemapping.TileMapping

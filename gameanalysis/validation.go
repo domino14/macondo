@@ -1,4 +1,4 @@
-package shell
+package gameanalysis
 
 import (
 	"fmt"
@@ -9,10 +9,10 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
-// validateGameHistory checks that all rack strings in the history can be decoded
+// ValidateHistory checks that all rack strings in the history can be decoded
 // and do not exceed the rack size limit. Returns a descriptive error for the
 // first violation found, or nil if the history looks playable.
-func validateGameHistory(history *pb.GameHistory, alph *tilemapping.TileMapping) error {
+func ValidateHistory(history *pb.GameHistory, alph *tilemapping.TileMapping) error {
 	for i, evt := range history.Events {
 		if evt.Rack == "" {
 			continue

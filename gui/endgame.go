@@ -1,0 +1,346 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/game"
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+	"github.com/domino14/macondo/siuengine"
+)
+
+// The engine solves a position's endgame (the bag empty) in the background,
+// depth by depth, and the app is told how it stands at each of the
+// engine's progress reports (once a second) and each depth it finishes,
+// by an "endgame" event.
+
+func init() {
+	application.RegisterEvent[EndgameUpdate]("endgame")
+}
+
+// EndgameSettings are what an endgame search does. Zero values are the
+// engine's defaults (or none) where not said.
+type EndgameSettings struct {
+	// Plies are the most moves the search looks ahead; it stops sooner
+	// once its answer is exact.
+	Plies int `yaml:"plies" json:"plies"`
+	// MaxTime stops it after this many seconds, with the best it found.
+	MaxTime float64 `yaml:"max-time" json:"maxTime"`
+	// Threads are the threads it runs on; 0 is every core.
+	Threads int `yaml:"threads" json:"threads"`
+	// Top finds the best n first moves, each from a search of its own.
+	Top int `yaml:"top" json:"top"`
+	// FirstWin looks only for a win, not the best spread.
+	FirstWin bool `yaml:"first-win" json:"firstWin"`
+	// Estimate values lines past the depth with a greedy playout to the
+	// end (the engine's heuristics); nil (as settings saved before it
+	// say) is yes.
+	Estimate *bool `yaml:"estimate,omitempty" json:"estimate"`
+	// TableMB is the memory for the search's table, in MB; 0 is the
+	// app's default. A bigger one helps a hard endgame, and costs time
+	// to clear before each search.
+	TableMB int `yaml:"table-mb" json:"tableMB"`
+}
+
+// EndgameStep is a move of an endgame's line, and whose it is (0 the
+// player on turn, 1 the opponent).
+type EndgameStep struct {
+	Move   GenMove `json:"move"`
+	Player int     `json:"player"`
+	// Searched: the search looked at it; past those, the line is its
+	// estimate of how the game finishes.
+	Searched bool `json:"searched"`
+}
+
+// EndgameLine is a line the search found: its first move's value (the
+// spread it makes for the player on turn, from here to the end), whether
+// it's exact, the depth it was found at, and its moves.
+type EndgameLine struct {
+	Spread int           `json:"spread"`
+	Exact  bool          `json:"exact"`
+	Depth  int           `json:"depth"`
+	Steps  []EndgameStep `json:"steps"`
+}
+
+// EndgameUpdate is how an endgame search stands: of which position, whether
+// it's running, its time and nodes, the depth it has finished, the best
+// line so far, and (with Top) the other first moves' lines, best first.
+// Spread is the spread now, for the player on turn (the line's value added
+// to it is the final spread).
+type EndgameUpdate struct {
+	ID      int           `json:"id"`
+	Line    int           `json:"line"`
+	Turn    int           `json:"turn"`
+	Running bool          `json:"running"`
+	Error   string        `json:"error"`
+	Ms      int           `json:"ms"`
+	Nodes   int           `json:"nodes"`
+	Spread  int           `json:"spread"`
+	Best    *EndgameLine  `json:"best"`
+	Others  []EndgameLine `json:"others"`
+	// Plies are the plies asked for: a search that ends at a smaller
+	// depth was stopped (by its time limit, or Stop).
+	Plies int `json:"plies"`
+}
+
+// endgame is the endgame search running, or the last one.
+type endgame struct {
+	mu     sync.Mutex
+	u      EndgameUpdate
+	g      *game.Game
+	lines  []string
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// Endgame starts an endgame search of the position after turns of the
+// line shown: the bag empty, the rack on turn known. A sim or endgame
+// running stops first.
+func (s *GameService) Endgame(turns int, st EndgameSettings) (*EndgameUpdate, error) {
+	g, sess, err := s.at(turns)
+	if err != nil {
+		return nil, err
+	}
+	if g.Playing() != pb.PlayState_PLAYING {
+		return nil, errors.New("the game is over here")
+	}
+	if g.Bag().TilesRemaining() > 0 {
+		return nil, errors.New("there are tiles in the bag: an endgame is a position with none")
+	}
+	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
+		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
+	}
+	s.StopSim()
+	s.StopEndgame()
+	s.StopInfer()
+	s.StopPeg()
+	s.usedEngine()
+	e, err := s.engine.get()
+	if err != nil {
+		return nil, err
+	}
+	args, err := endgameArgs(st)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.engine.setTableMB(e, st.TableMB); err != nil {
+		return nil, err
+	}
+	eg := &endgame{g: g, done: make(chan struct{})}
+	s.mu.Lock()
+	s.simID++
+	plies := st.Plies
+	if plies <= 0 {
+		plies = 25
+	}
+	eg.u = EndgameUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Spread: g.CurrentSpread(), Plies: plies}
+	s.endgame = eg
+	s.mu.Unlock()
+	// The opponent's rack is what's unseen, the bag being empty.
+	if _, err := e.SetPosition(g.ToCGP(false)); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	eg.cancel = cancel
+	go func() {
+		defer close(eg.done)
+		err := e.Stream(ctx, "go endgame"+args, "bestmove", func(l string) {
+			if u, ok := eg.read(l); ok {
+				s.emitEndgame(u)
+			}
+		})
+		eg.mu.Lock()
+		eg.u.Running = false
+		eg.result()
+		if err != nil {
+			eg.u.Error = err.Error()
+		}
+		u := eg.update()
+		eg.mu.Unlock()
+		s.emitEndgame(u)
+	}()
+	u := eg.update()
+	return &u, nil
+}
+
+// StopEndgame stops the endgame search running, if any, and waits for it
+// to end: it answers with the best it found.
+func (s *GameService) StopEndgame() {
+	s.mu.Lock()
+	eg := s.endgame
+	s.mu.Unlock()
+	if eg == nil || eg.cancel == nil {
+		return
+	}
+	eg.cancel()
+	<-eg.done
+}
+
+// EndgameState is the last endgame search's state, nil if there was none.
+func (s *GameService) EndgameState() *EndgameUpdate {
+	s.mu.Lock()
+	eg := s.endgame
+	s.mu.Unlock()
+	if eg == nil {
+		return nil
+	}
+	eg.mu.Lock()
+	defer eg.mu.Unlock()
+	u := eg.update()
+	return &u
+}
+
+func (s *GameService) solving() bool {
+	u := s.EndgameState()
+	return u != nil && u.Running
+}
+
+func (s *GameService) emitEndgame(u EndgameUpdate) {
+	if s.onEndgame != nil {
+		s.onEndgame(u)
+		return
+	}
+	if app := application.Get(); app != nil {
+		app.Event.Emit("endgame", u)
+	}
+}
+
+// read takes one of the engine's lines; at a progress report or a depth
+// finished, the update to send.
+func (eg *endgame) read(l string) (EndgameUpdate, bool) {
+	eg.mu.Lock()
+	defer eg.mu.Unlock()
+	f := strings.Fields(l)
+	switch {
+	case len(f) >= 2 && f[0] == "info" && f[1] == "progress":
+		if ms, err := strconv.Atoi(field(f, "time")); err == nil && ms > eg.u.Ms {
+			eg.u.Ms = ms
+		}
+		if n, err := strconv.Atoi(field(f, "nodes")); err == nil && n > eg.u.Nodes {
+			eg.u.Nodes = n
+		}
+		return eg.update(), true
+	case len(f) >= 2 && f[0] == "info" && f[1] == "endgame":
+		eg.lines = append(eg.lines, l)
+		// A depth's line has its nodes and time too (progress reports
+		// may count none until the search is under way).
+		if n, err := strconv.Atoi(field(f, "nodes")); err == nil && n > eg.u.Nodes {
+			eg.u.Nodes = n
+		}
+		if ms, err := strconv.Atoi(field(f, "time")); err == nil && ms > eg.u.Ms {
+			eg.u.Ms = ms
+		}
+		eg.result()
+		return eg.update(), true
+	}
+	return EndgameUpdate{}, false
+}
+
+// result reads the lines so far: the best line, the others ranked; eg.mu
+// is held.
+func (eg *endgame) result() {
+	best, ranked := siuengine.EndgameResult(eg.lines)
+	if best == nil {
+		return
+	}
+	if l, ok := eg.line(*best); ok {
+		eg.u.Best = &l
+	}
+	eg.u.Others = nil
+	if len(ranked) > 1 {
+		for _, r := range ranked[1:] {
+			if l, ok := eg.line(r); ok {
+				eg.u.Others = append(eg.u.Others, l)
+			}
+		}
+	}
+}
+
+// line is an engine's line as the app shows it: each move read on the
+// board as it stands then.
+func (eg *endgame) line(el siuengine.EndgameLine) (EndgameLine, bool) {
+	return endgameLine(eg.g, el, 0)
+}
+
+// endgameLine is an engine's endgame line from g's position, each move read
+// on the board as it stands then; first is whose the first move is (0 or
+// 1), the players alternating.
+func endgameLine(g *game.Game, el siuengine.EndgameLine, first int) (EndgameLine, bool) {
+	c := g.Copy()
+	ld := c.Rules().LetterDistribution()
+	out := EndgameLine{Spread: el.Spread, Exact: el.Exact, Depth: el.Depth}
+	for i, text := range el.Line {
+		m, err := siuengine.MoveFromSIU(c, text)
+		if err != nil {
+			return out, len(out.Steps) > 0
+		}
+		out.Steps = append(out.Steps, EndgameStep{Move: genMove(m, c.Board(), ld), Player: (first + i) % 2, Searched: i < el.Searched})
+		if err := c.PlayMove(m, false, 0); err != nil {
+			break
+		}
+	}
+	return out, true
+}
+
+func (eg *endgame) update() EndgameUpdate {
+	u := eg.u
+	u.Others = append([]EndgameLine(nil), eg.u.Others...)
+	return u
+}
+
+// endgameArgs are the parameters of an endgame search's go line.
+func endgameArgs(st EndgameSettings) (string, error) {
+	var b strings.Builder
+	plies := st.Plies
+	if plies <= 0 {
+		plies = 25
+	}
+	if plies > 100 {
+		return "", fmt.Errorf("%d plies is too deep", plies)
+	}
+	fmt.Fprintf(&b, " depth %d", plies)
+	if st.MaxTime > 0 {
+		fmt.Fprintf(&b, " movetime %d", int64(st.MaxTime*1000))
+	}
+	if st.Threads > 0 {
+		fmt.Fprintf(&b, " threads %d", st.Threads)
+	}
+	if st.Top > 1 {
+		fmt.Fprintf(&b, " top %d", st.Top)
+	}
+	if st.FirstWin {
+		b.WriteString(" firstwin")
+	}
+	if st.Estimate != nil && !*st.Estimate {
+		b.WriteString(" noheur")
+	}
+	return b.String(), nil
+}
+
+// TableSizes are the sizes the endgame search's table can have, in MB
+// (powers of two from 256 MB to a quarter of the machine's memory), and
+// the app's default.
+type TableSizes struct {
+	Sizes   []int `json:"sizes"`
+	Default int   `json:"default"`
+}
+
+// EndgameTableSizes are the sizes the endgame search's table can have.
+func (s *GameService) EndgameTableSizes() TableSizes {
+	quarter, _ := s.cfg.EndgameHashMB()
+	if mb := s.cfg.GetInt(config.ConfigEndgameHash); mb > 0 {
+		quarter = max(quarter, mb)
+	}
+	out := TableSizes{Default: s.engine.tableMB()}
+	for mb := 256; mb <= max(quarter, 256); mb *= 2 {
+		out.Sizes = append(out.Sizes, mb)
+	}
+	return out
+}

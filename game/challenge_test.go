@@ -235,3 +235,66 @@ func TestChallengeRestoreRack(t *testing.T) {
 	is.Equal(g.RackLettersFor(0), "?GNPRUY")
 	is.Equal(g.RackLettersFor(1), "AEIKLMT")
 }
+
+// A challenger names the words they challenge: the play stays if those are
+// good, its other words unchallenged, and comes off if one isn't.
+func TestChallengeWords(t *testing.T) {
+	is := is.New(t)
+	players := []*pb.PlayerInfo{{Nickname: "JD"}, {Nickname: "cesar"}}
+	rules, err := game.NewBasicGameRules(DefaultConfig, "NWL18", board.CrosswordGameLayout, "English", game.VarClassic)
+	is.NoErr(err)
+	// 8H QI, then 9H AT: AT and IT, and QA, a phony.
+	played := func() *game.Game {
+		g, err := game.NewGame(rules, players)
+		is.NoErr(err)
+		alph := g.Alphabet()
+		g.StartGame()
+		g.SetBackupMode(game.InteractiveGameplayMode)
+		g.SetPlayerOnTurn(0)
+		g.SetChallengeRule(pb.ChallengeRule_FIVE_POINT)
+		is.NoErr(g.SetRackFor(0, tilemapping.RackFromString("IQEEORU", alph)))
+		m, err := g.CreateAndScorePlacementMove("8H", "QI", "IQEEORU", false)
+		is.NoErr(err)
+		is.NoErr(g.PlayMove(m, true, 0))
+		is.NoErr(g.SetRackFor(1, tilemapping.RackFromString("ATEEORU", alph)))
+		m, err = g.CreateAndScorePlacementMove("9H", "AT", "ATEEORU", false)
+		is.NoErr(err)
+		is.NoErr(g.PlayMove(m, true, 0))
+		is.Equal(len(g.LastWordsFormed()), 3)
+		return g
+	}
+	words := func(g *game.Game, ws ...string) []tilemapping.MachineWord {
+		var out []tilemapping.MachineWord
+		for _, w := range ws {
+			mw, err := tilemapping.ToMachineWord(w, g.Alphabet())
+			is.NoErr(err)
+			out = append(out, mw)
+		}
+		return out
+	}
+
+	g := played()
+	score := g.PointsFor(1)
+	legal, err := g.ChallengeWords(words(g, "AT", "IT"), 5, 0) // 5 a word
+	is.NoErr(err)
+	is.True(legal)
+	evts := g.History().Events
+	is.Equal(evts[len(evts)-1].Type, pb.GameEvent_CHALLENGE_BONUS)
+	is.Equal(evts[len(evts)-1].Bonus, int32(10))
+	is.Equal(g.PointsFor(1), score+10)
+
+	g = played()
+	legal, err = g.ChallengeWords(words(g, "AT", "QA"), 0, 0)
+	is.NoErr(err)
+	is.True(!legal)
+	evts = g.History().Events
+	is.Equal(evts[len(evts)-1].Type, pb.GameEvent_PHONY_TILES_RETURNED)
+	is.Equal(g.PointsFor(1), 0)
+
+	g = played()
+	_, err = g.ChallengeWords(words(g, "QAT"), 0, 0)
+	is.True(err != nil)                 // not a word it formed
+	legal, err = g.ChallengeEvent(0, 0) // all of them, as before
+	is.NoErr(err)
+	is.True(!legal)
+}

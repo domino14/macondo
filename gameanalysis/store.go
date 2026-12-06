@@ -2,11 +2,15 @@ package gameanalysis
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
 	_ "modernc.org/sqlite"
+
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
 const createTableSQL = `
@@ -112,6 +116,69 @@ func (s *AnalysisStore) ListByBatch(batchName string) ([]StoredAnalysis, error) 
 	return s.queryAnalyses(`
 		SELECT id, name, batch_name, player_info, lexicon, analysis_version, analyzer_version, result_json, created_at, updated_at
 		FROM analyses WHERE batch_name = ? ORDER BY created_at ASC`, batchName)
+}
+
+// SetBatch puts an analysis in a batch.
+func (s *AnalysisStore) SetBatch(name, batchName string) error {
+	_, err := s.db.Exec(`UPDATE analyses SET batch_name = ? WHERE name = ?`, batchName, name)
+	return err
+}
+
+// ReadJSON reads a stored analysis, or part of one: one an earlier Macondo
+// made may have fields since dropped.
+var ReadJSON = protojson.UnmarshalOptions{DiscardUnknown: true}
+
+// AnalysisSummary is a stored analysis without its turns: its row, the
+// number of turns analyzed and each player's summary.
+type AnalysisSummary struct {
+	Name            string
+	BatchName       string
+	PlayerInfo      string
+	Lexicon         string
+	AnalysisVersion int
+	AnalyzerVersion string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	Turns           int
+	Players         []*pb.PlayerSummary
+}
+
+// Summaries are the stored analyses without their turns, the latest
+// first.
+func (s *AnalysisStore) Summaries() ([]AnalysisSummary, error) {
+	rows, err := s.db.Query(`
+		SELECT name, batch_name, player_info, lexicon, analysis_version, analyzer_version, created_at, updated_at,
+		       COALESCE(json_array_length(result_json, '$.turns'), 0),
+		       COALESCE(json_extract(result_json, '$.playerSummaries'), '[]')
+		FROM analyses ORDER BY updated_at DESC, id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AnalysisSummary
+	for rows.Next() {
+		var a AnalysisSummary
+		var players string
+		if err := rows.Scan(&a.Name, &a.BatchName, &a.PlayerInfo, &a.Lexicon, &a.AnalysisVersion,
+			&a.AnalyzerVersion, &a.CreatedAt, &a.UpdatedAt, &a.Turns, &players); err != nil {
+			return nil, err
+		}
+		// An earlier Macondo's analysis may have fields since dropped; one
+		// that doesn't read at all has no players here.
+		var raw []json.RawMessage
+		if json.Unmarshal([]byte(players), &raw) == nil {
+			for _, r := range raw {
+				ps := &pb.PlayerSummary{}
+				if err := ReadJSON.Unmarshal(r, ps); err != nil {
+					a.Players = nil
+					break
+				}
+				a.Players = append(a.Players, ps)
+			}
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }
 
 // Delete removes an analysis by name. Returns nil if it didn't exist.

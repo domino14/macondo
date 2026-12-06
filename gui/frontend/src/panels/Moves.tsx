@@ -1,33 +1,308 @@
-import { Button, Group, ScrollArea, Stack, Table, Text } from "@mantine/core";
-import { useApp } from "../store";
+import { useState } from "react";
+import { ActionIcon, Box, Button, Checkbox, CloseButton, Group, Loader, Menu, ScrollArea, SegmentedControl, Stack, Table, Text, Tooltip } from "@mantine/core";
+import {
+  IconAlertTriangle,
+  IconChartBar,
+  IconCircleCheckFilled,
+  IconEqual,
+  IconEye,
+  IconListSearch,
+  IconPinFilled,
+  IconPlayerPlayFilled,
+  IconPlayerStopFilled,
+  IconSettings,
+  IconSparkles,
+  IconTopologyRing2,
+} from "@tabler/icons-react";
+import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
+import type { GenMove, PegUpdate, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { posKey, useApp } from "../store";
+import { EndgameSettingsModal, EndgameView } from "./Endgame";
+import { ExplainSettingsModal } from "./Explain";
+import { PegSettingsModal, PegView, pegRank, usePegShown } from "./Peg";
+import { PegStart, pegAskFrom } from "./PegStart";
+import { SimSettingsModal } from "./SimSettingsModal";
 
-// The engine's moves for the position shown, best first by static equity.
-// Clicking one shows it on the board.
+// The pre-endgame is offered with at most this many tiles in the bag (past
+// that it is very slow), and before a sim with at most pegFirst.
+const pegMaxBag = 6;
+const pegFirst = 2;
+
+// The position's moves: the engine's, best first by static equity, or a
+// sim's plays, best first by win %, as it goes (an update a second).
+// Clicking one shows it on the board, to submit there (or with Enter);
+// double-clicking one plays it. The gear sets how sims run.
 export function Moves() {
   const game = useApp((s) => s.game)!;
   const turn = useApp((s) => s.turn);
   const moves = useApp((s) => s.moves);
   const movesTurn = useApp((s) => s.movesTurn);
-  const selected = useApp((s) => s.selected);
-  const select = useApp((s) => s.select);
-  const gen = useApp((s) => s.genMoves);
+  const sim = useApp((s) => s.sim);
+  const eg = useApp((s) => s.endgame);
   const busy = useApp((s) => s.busy);
+  const selected = useApp((s) => s.selected);
+  const { genMoves, startSim, stopSim, openDetails, startEndgame, stopEndgame, openInfer, startInfer, startPeg, stopPeg, showSearch } = useApp.getState();
+  const infer = useApp((s) => s.infer);
+  const peg = useApp((s) => s.peg);
+  const searchShown = useApp((s) => s.searchShown);
+  const explain = useApp((s) => s.explain);
+  const analyzing = useApp((s) => !!s.analysis?.running);
+  const [settings, setSettings] = useState<"sim" | "endgame" | "peg" | "explain" | null>(null);
+  // With pegAskFrom tiles or more in the bag, the pre-endgame asks which
+  // plays to solve first.
+  const [pegStart, setPegStart] = useState(false);
   const pos = game.positions[turn];
-  if (movesTurn !== turn) {
-    return (
-      <Stack align="center" mt="xl" gap="xs">
-        <Button onClick={gen} loading={busy !== null} disabled={!pos.rack || !pos.playing}>
-          Generate moves
-        </Button>
-        <Text size="sm" c="dimmed">
-          {pos.rack ? `For ${game.players[pos.onTurn]}'s ${pos.rack}` : "The record doesn't say this player's rack."}
-        </Text>
-      </Stack>
-    );
-  }
+  // With the bag empty, the endgame's searched instead of simmed; with a
+  // few tiles in it, the pre-endgame can be solved too (first, with one or
+  // two).
+  const endgame = pos.playing && pos.inBag === 0;
+  const pegOK = pos.playing && pos.inBag > 0 && pos.inBag <= pegMaxBag;
+  const pegPromoted = pegOK && pos.inBag <= pegFirst;
+  const simHere = !endgame && sim && sim.line === game.line && sim.turn === turn ? sim : null;
+  const pegHere = usePegShown();
+  const pegShownNow = pegOK && pegHere && (!simHere || searchShown === "peg") ? pegHere : null;
+  const shown = pegShownNow ? null : simHere;
+  const egShown = endgame && eg && eg.line === game.line && eg.turn === turn ? eg : null;
+  const running = !!sim?.running || !!eg?.running || !!infer?.running || !!peg?.running;
+  const simButton = (primary: boolean) => (
+    <Tooltip label={canSearch ? "Sim the best plays" : "Set the rack of the player on turn to sim"}>
+      <Button
+        size="compact-xs"
+        variant={primary ? "filled" : "default"}
+        leftSection={<IconPlayerPlayFilled size={12} />}
+        onClick={() => startSim()}
+        disabled={!canSearch}
+      >
+        Simulate
+      </Button>
+    </Tooltip>
+  );
+  const pegButton = (primary: boolean) => (
+    <Tooltip
+      label={
+        canSearch
+          ? pos.inBag >= pegAskFrom
+            ? `${pos.inBag} tiles in the bag: pick the plays to solve over every order they could be drawn in`
+            : `${pos.inBag} tile${pos.inBag === 1 ? "" : "s"} in the bag: solve every order ${pos.inBag === 1 ? "it" : "they"} could be drawn in`
+          : "Set the rack of the player on turn to solve"
+      }
+    >
+      <Button
+        size="compact-xs"
+        variant={primary ? "filled" : "default"}
+        leftSection={<IconTopologyRing2 size={12} />}
+        onClick={() => (pos.inBag >= pegAskFrom ? setPegStart(true) : startPeg())}
+        disabled={!canSearch}
+      >
+        Pre-endgame
+      </Button>
+    </Tooltip>
+  );
+  // The engine is the game's analysis's while it runs.
+  const canSearch = !!pos.rack && pos.playing && !analyzing;
+  // A language model explains the sim's best play, with two tiles or more
+  // in the bag; the explanation of the position, if there is one, is
+  // opened again rather than paid for again.
+  const explainOK = pos.playing && pos.inBag >= 2;
+  const explainHere = explain && explain.line === game.line && explain.turn === turn ? explain : null;
+  const explainButton = (
+    <Tooltip
+      label={
+        !canSearch
+          ? "Set the rack of the player on turn to explain"
+          : explainHere && (explainHere.running || explainHere.stage === "done")
+            ? "Show the explanation"
+            : simHere && !simHere.running && simHere.plays.length
+              ? "Have a language model explain why the sim's best play is best"
+              : "Sim, then have a language model explain why the best play is best"
+      }
+    >
+      <Button
+        size="compact-xs"
+        variant="default"
+        leftSection={explainHere?.running ? <Loader size={10} /> : <IconSparkles size={12} />}
+        onClick={() =>
+          explainHere && (explainHere.running || explainHere.stage === "done") ? useApp.getState().openExplain(true) : useApp.getState().startExplain()
+        }
+        disabled={!canSearch || (running && !explainHere?.running)}
+      >
+        Explain
+      </Button>
+    </Tooltip>
+  );
+
   return (
-    <ScrollArea h="100%">
-      <Table highlightOnHover verticalSpacing={4} fz="sm">
+    <Stack h="100%" gap={4}>
+      {/* The buttons wrap to another row when the panel is narrow; the
+          settings stay at the right, on the first row. */}
+      <Group justify="space-between" wrap="nowrap" align="flex-start" gap={6}>
+        <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: 0.5, flexShrink: 0, lineHeight: "22px" }}>
+          Moves
+        </Text>
+        <Group gap={6} justify="flex-end" style={{ flex: 1, minWidth: 0, rowGap: 4 }}>
+          {running ? (
+            <Button
+              size="compact-xs"
+              color="red"
+              leftSection={<IconPlayerStopFilled size={12} />}
+              onClick={eg?.running ? stopEndgame : peg?.running ? stopPeg : infer?.running ? useApp.getState().stopInfer : stopSim}
+            >
+              Stop
+            </Button>
+          ) : endgame ? (
+            <Tooltip label={canSearch ? "The bag is empty: search the endgame to its end" : "Set the rack of the player on turn to solve"}>
+              <Button size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={startEndgame} disabled={!canSearch}>
+                Solve endgame
+              </Button>
+            </Tooltip>
+          ) : pegPromoted ? (
+            <>
+              {pegButton(true)}
+              {simButton(false)}
+            </>
+          ) : pegOK ? (
+            <>
+              {simButton(true)}
+              {pegButton(false)}
+            </>
+          ) : (
+            simButton(true)
+          )}
+          {shown && (
+            <Tooltip label="Each play by ply, the replies, the heat map">
+              <Button
+                size="compact-xs"
+                variant="default"
+                leftSection={<IconChartBar size={12} />}
+                onClick={() => openDetails(shown.plays.find((p) => p.move.move === selected?.move)?.move.siu ?? shown.plays[0]?.move.siu ?? null)}
+                disabled={!shown.plays.length}
+              >
+                Details
+              </Button>
+            </Tooltip>
+          )}
+          {pegShownNow && (pegShownNow.plays?.length ?? 0) > 0 && (
+            <Tooltip label="The pre-endgame's results in a bigger panel: each play's orders of the bag, and how each plays out">
+              <Button
+                size="compact-xs"
+                variant="light"
+                leftSection={<IconListSearch size={12} />}
+                onClick={() => {
+                  const plays = pegShownNow.plays ?? [];
+                  const p = plays.find((p) => p.move.siu === selected?.siu) ?? plays[0];
+                  useApp.getState().openExplore(p.move.siu);
+                  useApp.getState().select(p.move);
+                }}
+              >
+                Explore
+              </Button>
+            </Tooltip>
+          )}
+          {!endgame && turn > 0 && pos.playing && (
+            <Tooltip label="Read what the opponent kept from their last play">
+              <Button
+                size="compact-xs"
+                variant="default"
+                leftSection={<IconEye size={12} />}
+                onClick={async () => {
+                  // The read of this position as it stands, if there is one;
+                  // else a new one.
+                  if (await GameService.InferFresh(turn)) openInfer(true);
+                  else startInfer();
+                }}
+                disabled={running}
+              >
+                Infer
+              </Button>
+            </Tooltip>
+          )}
+          {!endgame && explainOK && explainButton}
+        </Group>
+        <Box style={{ flexShrink: 0 }}>
+          {!endgame ? (
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target>
+                <ActionIcon size="sm" variant="default" aria-label="Settings">
+                  <IconSettings size={14} />
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                {pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
+                <Menu.Item onClick={() => setSettings("sim")}>Simulation settings</Menu.Item>
+                {pegOK && !pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
+                <Menu.Item onClick={() => setSettings("explain")}>Explanation settings</Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          ) : (
+            <Tooltip label={endgame ? "Endgame settings" : "Simulation settings"}>
+              <ActionIcon
+                size="sm"
+                variant="default"
+                onClick={() => setSettings(endgame ? "endgame" : "sim")}
+                aria-label={endgame ? "Endgame settings" : "Simulation settings"}
+              >
+                <IconSettings size={14} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+        </Box>
+      </Group>
+      <EndgameSettingsModal opened={settings === "endgame"} onClose={() => setSettings(null)} />
+      <SimSettingsModal opened={settings === "sim"} onClose={() => setSettings(null)} />
+      <PegSettingsModal opened={settings === "peg"} onClose={() => setSettings(null)} />
+      <PegStart
+        opened={pegStart}
+        onClose={() => setPegStart(false)}
+        onSettings={() => {
+          setPegStart(false);
+          setSettings("peg");
+        }}
+      />
+      <ExplainSettingsModal opened={settings === "explain"} onClose={() => setSettings(null)} />
+      {pegOK && simHere && pegHere && (
+        <SegmentedControl
+          size="xs"
+          value={pegShownNow ? "peg" : "sim"}
+          onChange={(v) => showSearch(v as "sim" | "peg")}
+          data={[
+            { value: "peg", label: "Pre-endgame" },
+            { value: "sim", label: "Sim" },
+          ]}
+        />
+      )}
+      {!endgame && <Pinned peg={pegShownNow} />}
+      {egShown ? (
+        <EndgameView eg={egShown} />
+      ) : pegShownNow ? (
+        <PegView peg={pegShownNow} />
+      ) : shown ? (
+        <SimTable sim={shown} />
+      ) : movesTurn === turn ? (
+        <MoveTable moves={moves} />
+      ) : (
+        <Stack align="center" mt="sm" gap="xs">
+          <Button onClick={genMoves} loading={busy !== null} disabled={!canSearch || running}>
+            Generate moves
+          </Button>
+          <Text size="sm" c="dimmed" ta="center">
+            {running
+              ? "The engine is busy with another position."
+              : pos.rack
+                ? `For ${game.players[pos.onTurn]}'s ${pos.rack}`
+                : "The record doesn't say this player's rack."}
+          </Text>
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
+function MoveTable({ moves }: { moves: GenMove[] }) {
+  const selected = useApp((s) => s.selected);
+  const { select, commitMove } = useApp.getState();
+  return (
+    <ScrollArea style={{ flex: 1, minHeight: 0 }}>
+      <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Move</Table.Th>
@@ -37,21 +312,25 @@ export function Moves() {
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {moves.map((m, i) => (
-            <Table.Tr
-              key={i}
-              onClick={() => select(selected === i ? null : i)}
-              bg={selected === i ? "var(--mantine-color-teal-light)" : undefined}
-              style={{ cursor: "pointer" }}
-            >
-              <Table.Td ff="monospace" fw={m.bingo ? 700 : undefined}>
-                {m.move}
-              </Table.Td>
-              <Table.Td ff="monospace">{m.leave}</Table.Td>
-              <Table.Td ta="right">{m.score}</Table.Td>
-              <Table.Td ta="right">{m.equity.toFixed(1)}</Table.Td>
-            </Table.Tr>
-          ))}
+          {moves.map((m, i) => {
+            const on = selected?.move === m.move;
+            return (
+              <Table.Tr
+                key={i}
+                onClick={() => select(on ? null : m)}
+                onDoubleClick={() => commitMove(m)}
+                bg={on ? "var(--mantine-color-teal-light)" : undefined}
+                style={{ cursor: "pointer" }}
+              >
+                <Table.Td ff="monospace" fw={m.bingo ? 700 : undefined}>
+                  {m.move}
+                </Table.Td>
+                <Table.Td ff="monospace">{m.leave}</Table.Td>
+                <Table.Td ta="right">{m.score}</Table.Td>
+                <Table.Td ta="right">{m.equity.toFixed(1)}</Table.Td>
+              </Table.Tr>
+            );
+          })}
         </Table.Tbody>
       </Table>
       <Group justify="center" my="xs">
@@ -60,5 +339,270 @@ export function Moves() {
         </Text>
       </Group>
     </ScrollArea>
+  );
+}
+
+// The 99% confidence interval's half-width in standard errors.
+const z99 = 2.576;
+
+function SimTable({ sim }: { sim: SimUpdate }) {
+  const selected = useApp((s) => s.selected);
+  const game = useApp((s) => s.game)!;
+  const turn = useApp((s) => s.turn);
+  const { select, commitMove } = useApp.getState();
+  const played = game.turns[turn]?.move;
+  const pins = useApp((s) => s.pinned[posKey(s)]) ?? [];
+  return (
+    <>
+      <SimStatus sim={sim} />
+      <ReadNote sim={sim} />
+      <ScrollArea style={{ flex: 1, minHeight: 0 }}>
+        <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Move</Table.Th>
+              <Table.Th>Leave</Table.Th>
+              <Table.Th ta="right">Score</Table.Th>
+              <Table.Th ta="right">Win %</Table.Th>
+              <Table.Th ta="right">Equity</Table.Th>
+              <Table.Th ta="right">Rollouts</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {sim.plays.map((p) => {
+              const m = p.move;
+              const on = selected?.move === m.move;
+              const pinned = pins.some((x) => x.move.siu === m.siu);
+              const isPlayed = played !== undefined && normalize(m.move) === normalize(played);
+              return (
+                <Table.Tr
+                  key={m.move}
+                  onClick={() => select(on ? null : m)}
+                  onDoubleClick={() => commitMove(m)}
+                  bg={on ? "var(--mantine-color-teal-light)" : undefined}
+                  style={{ cursor: "pointer" }}
+                >
+                  <Table.Td ff="monospace" fw={m.bingo ? 700 : undefined}>
+                    <Group gap={4} wrap="nowrap">
+                      <Tooltip label="The move played here" disabled={!isPlayed}>
+                        <span style={{ textDecoration: isPlayed ? "underline dotted" : undefined }}>{m.move.trim()}</span>
+                      </Tooltip>
+                      {pinned && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
+                      {p.matched && (
+                        <Tooltip label="Simmed as much as the leader, on the same luck">
+                          <IconEqual size={12} color="var(--mantine-color-teal-5)" />
+                        </Tooltip>
+                      )}
+                    </Group>
+                  </Table.Td>
+                  <Table.Td ff="monospace">{m.leave}</Table.Td>
+                  <Table.Td ta="right">{m.score}</Table.Td>
+                  <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                    {p.win.toFixed(1)}
+                    <Text span size="xs" c="dimmed">
+                      {" "}±{(z99 * p.winSE).toFixed(1)}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                    {p.equity.toFixed(1)}
+                    <Text span size="xs" c="dimmed">
+                      {" "}±{(z99 * p.equitySE).toFixed(1)}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td ta="right">{p.iters.toLocaleString()}</Table.Td>
+                </Table.Tr>
+              );
+            })}
+          </Table.Tbody>
+        </Table>
+        <Group justify="center" my="xs">
+          <Text size="xs" c="dimmed">
+            Intervals are 99% confidence
+          </Text>
+        </Group>
+      </ScrollArea>
+    </>
+  );
+}
+
+// How the sim stands, in a light bar: running (blue, a spinner: time,
+// rollouts, speed, what stops it), done (green, a check: why it stopped),
+// stopped (gray), or failed (red).
+function SimStatus({ sim }: { sim: SimUpdate }) {
+  // The engine's count of rollouts once done, if it gives one (a sample
+  // may be several rollouts), else the plays' own.
+  const rollouts = sim.rollouts > 0 ? sim.rollouts : sim.plays.reduce((n, p) => n + p.iters, 0);
+  const secs = sim.ms / 1000;
+  const speed = sim.ms > 0 && sim.nodes > 0 ? `${Math.round((sim.nodes * 1000) / sim.ms / 1000).toLocaleString()}k moves/s` : "";
+  const facts = [
+    secs > 0 ? `${secs.toFixed(0)} s` : "",
+    rollouts ? `${rollouts.toLocaleString()} rollouts` : "",
+    sim.threads > 0 ? `${sim.threads} thread${sim.threads === 1 ? "" : "s"}` : "",
+    speed,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  let color: string, icon: React.ReactNode, text: string;
+  if (sim.error) {
+    [color, icon, text] = ["red", <IconAlertTriangle size={14} />, `The sim failed: ${sim.error}`];
+  } else if (sim.running && sim.reading) {
+    [color, icon, text] = ["blue", <Loader size={12} color="blue" />, `Reading the opponent's leave first${secs > 0 ? ` · ${secs.toFixed(0)} s` : "…"}`];
+  } else if (sim.running) {
+    [color, icon, text] = [
+      "blue",
+      <Loader size={12} color="blue" />,
+      `Simming${facts ? ` · ${facts}` : "…"}${sim.bai ? ` · stops once the best play is clear at ${sim.stop}%` : " · until stopped"}`,
+    ];
+  } else if (sim.status === "stop") {
+    [color, icon, text] = ["gray", <IconPlayerStopFilled size={12} />, `Stopped${facts ? ` · ${facts}` : ""}`];
+  } else {
+    [color, icon, text] = ["green", <IconCircleCheckFilled size={14} />, `${stopped(sim)}${facts ? ` · ${facts}` : ""}`];
+  }
+  return (
+    <Group
+      gap={6}
+      wrap="nowrap"
+      px={8}
+      py={4}
+      style={{ borderRadius: 6, background: `var(--mantine-color-${color}-light)`, color: `var(--mantine-color-${color}-light-color)` }}
+    >
+      <span style={{ display: "flex", flexShrink: 0 }}>{icon}</span>
+      <Text size="xs" c="inherit">
+        {text}
+      </Text>
+    </Group>
+  );
+}
+
+// What the sim knew of the opponent's rack: a read of their last play
+// (what it read), or why there was none (their racks then at random).
+function ReadNote({ sim }: { sim: SimUpdate }) {
+  if (!sim.infer || sim.reading) return null;
+  const r = sim.read;
+  let text: string;
+  if (r) {
+    const how =
+      r.sims === 0
+        ? "from leave values (their exchange)"
+        : r.enumerated
+          ? `every leave measured by ${r.sims.toLocaleString()} mini-sims`
+          : `${r.measured.toLocaleString()} measured by ${r.sims.toLocaleString()} mini-sims`;
+    text = `Their racks dealt from a read of their last play: ${r.leaves.toLocaleString()} leaves of ${r.kept} ${r.kept === 1 ? "tile" : "tiles"}, ${how}${r.hasBits ? ` · ${r.bits.toFixed(2)} bits` : ""}`;
+    if (r.held) text = `Their racks dealt from the read of their play before, held over (they passed or a phony came off): ${r.leaves.toLocaleString()} leaves`;
+    else if (r.earlier) text += ` · carried from their play before (power ${r.carry})`;
+  } else if (sim.noRead) {
+    text = `No read: ${sim.noRead.replace(/\.$/, "")}. Their racks were dealt at random.`;
+  } else if (!sim.running) {
+    text = "No read: their racks were dealt at random.";
+  } else return null;
+  return (
+    <Group gap={6} wrap="nowrap" px={8} align="flex-start">
+      <IconEye size={13} style={{ flexShrink: 0, marginTop: 2 }} color="var(--mantine-color-dimmed)" />
+      <Text size="xs" c="dimmed">
+        {text}
+      </Text>
+    </Group>
+  );
+}
+
+function stopped(sim: SimUpdate): string {
+  switch (sim.status) {
+    case "threshold":
+      return `Done: the best play is clear at ${sim.stop}%`;
+    case "sample-limit":
+      return "Done: the per-play rollout cap was reached";
+    case "best-arm-limit":
+      return "Done: the leader reached its rollout cap";
+    case "movetime":
+      return "Done: time's up";
+    case "stop":
+      return "Stopped";
+    case "cutoff":
+    case "decided":
+      return "Done: the game is decided";
+    default:
+      return "Done";
+  }
+}
+
+// A move as the scorecard and the move list write it, compared: the tiles
+// it plays through, in parentheses ("E3 JAVE(LI)N"), as dots.
+function normalize(m: string): string {
+  const through = m.replace(/\(([^)]*)\)/g, (_, tiles: string) => ".".repeat(tiles.replace(/\[[^\]]*\]/g, "#").length));
+  return through.trim().replace(/\s+/g, " ").toUpperCase();
+}
+
+// The user's plays pinned to this position's sims: each matched to the
+// leader (simmed as much as it, on the same luck) or simmed as any other;
+// after a sim of the position, how each did: its rank, win % and equity,
+// and its rollouts (as many as the leader's, once topped up). A sim of the
+// position before they were pinned doesn't have them. Clicking one shows
+// it on the board.
+function Pinned({ peg }: { peg: PegUpdate | null }) {
+  const pins = useApp((s) => s.pinned[posKey(s)]);
+  const sim = useApp((s) => s.sim);
+  const game = useApp((s) => s.game)!;
+  const turn = useApp((s) => s.turn);
+  const selected = useApp((s) => s.selected);
+  const { unpin, setMatch, select } = useApp.getState();
+  if (!pins?.length) return null;
+  const shown = !peg && sim && sim.line === game.line && sim.turn === turn ? sim : null;
+  const most = shown ? Math.max(0, ...shown.plays.map((p) => p.iters)) : 0;
+  const missing = shown && pins.some((p) => !shown.plays.some((x) => x.move.siu === p.move.siu));
+  return (
+    <Stack gap={2} px={6} py={4} style={{ borderRadius: 6, background: "var(--mantine-color-dark-6)" }}>
+      <Group justify="space-between">
+        <Text size="xs" fw={700} c="dimmed">
+          Your plays
+        </Text>
+        {missing && (
+          <Text size="xs" c="dimmed">
+            Simulate again to include them
+          </Text>
+        )}
+      </Group>
+      {pins.map((p) => {
+        const rank = shown ? shown.plays.findIndex((x) => x.move.siu === p.move.siu) : -1;
+        const r = rank >= 0 ? shown!.plays[rank] : null;
+        const on = selected?.siu === p.move.siu;
+        return (
+          <div key={p.move.siu}>
+            <Group gap="xs" wrap="nowrap">
+              <IconPinFilled size={12} color="var(--mantine-color-dimmed)" />
+              <Text
+                size="sm"
+                ff="monospace"
+                fw={on ? 700 : undefined}
+                style={{ flex: 1, whiteSpace: "nowrap", cursor: "pointer" }}
+                onClick={() => select(on ? null : p.move)}
+              >
+                {p.move.move.trim()}{" "}
+                <Text span size="xs" c="dimmed">
+                  {p.move.score}
+                </Text>
+              </Text>
+              {!peg && (
+                <Tooltip label="Sim it as much as the leading play, on the same luck, to compare them fairly">
+                  <Checkbox size="xs" label="Match the leader" checked={p.match} onChange={(e) => setMatch(p.move.siu, e.currentTarget.checked)} />
+                </Tooltip>
+              )}
+              <CloseButton size="sm" aria-label="Unpin" onClick={() => unpin(p.move.siu)} />
+            </Group>
+            {peg && pegRank(peg, p.move.siu) && (
+              <Text size="xs" c="dimmed" pl={20}>
+                {pegRank(peg, p.move.siu)}
+              </Text>
+            )}
+            {r && shown && (
+              <Text size="xs" c="dimmed" pl={20}>
+                #{rank + 1} of {shown.plays.length} · {r.win.toFixed(1)}% ±{(z99 * r.winSE).toFixed(1)} · equity {r.equity.toFixed(1)} ·{" "}
+                {r.iters.toLocaleString()} rollouts
+                {r.matched && !shown.running && (r.iters >= most ? " (= the leader)" : " (not topped up: the sim was stopped)")}
+              </Text>
+            )}
+          </div>
+        );
+      })}
+    </Stack>
   );
 }

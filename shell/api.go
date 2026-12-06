@@ -2,6 +2,7 @@ package shell
 
 import (
 	"bytes"
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -31,6 +32,7 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/turnplayer"
+	"github.com/domino14/macondo/volunteer"
 )
 
 // defaultEndgamePlies is the default depth for `endgame`. This is a single
@@ -267,8 +269,6 @@ func (sc *ShellController) load(cmd *shellcmd) (*Response, error) {
 		}
 	}
 	sc.curTurnNum = 0
-	// Initialize a fresh variation tree for the newly loaded game
-	sc.initializeVariationTree()
 	return msg(sc.game.ToDisplayText()), nil
 }
 
@@ -285,10 +285,10 @@ func (sc *ShellController) show(cmd *shellcmd) (*Response, error) {
 	output := sc.game.ToDisplayText()
 
 	// Add variation info
-	if sc.currentVariation != nil {
+	if sc.lines != nil {
 		varLabel := "main line"
-		if sc.currentVariation.variationID != 0 {
-			varLabel = fmt.Sprintf("Variation %d", sc.currentVariation.variationID)
+		if id := sc.lines.Current().ID; id != 0 {
+			varLabel = fmt.Sprintf("Variation %d", id)
 		}
 		output += fmt.Sprintf("\n[%s, turn %d]", varLabel, sc.curTurnNum)
 	}
@@ -1464,54 +1464,28 @@ func (sc *ShellController) playedThisTurn() *move.Move {
 // contention are too close for more rollouts to matter.
 const explainSimPlayCap = 10000
 
-// speedtest runs a brief simulation to measure computer performance
+// speedtest runs a brief sim in the engine to measure the computer's speed.
 func (sc *ShellController) speedtest(cmd *shellcmd) (*Response, error) {
-	// Save current game state
-	savedGame := sc.game
-	savedOptions := sc.options
-	defer func() {
-		// Restore game state
-		sc.game = savedGame
-		sc.options = savedOptions
-	}()
-
-	// Create a new options object for the test
-	sc.options = NewShellOptions()
-
-	// Load test CGP with lexicon NWL23
-	cgpStr := "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 ABEOQRU/BEEFGIR 0/0 0 lex NWL23; ld english;"
-	err := sc.loadCGP(cgpStr)
-	if err != nil {
-		return nil, fmt.Errorf("failed to load test position: %w", err)
+	if sc.solving() {
+		return nil, errMacondoSolving
 	}
-
-	// Generate moves (top 40 for testing)
-	if err := sc.genMoves(40); err != nil {
+	e, err := sc.engine()
+	if err != nil {
 		return nil, err
 	}
-
-	if len(sc.curPlayList) == 0 {
-		return nil, errors.New("no moves generated for test position")
+	nps, err := volunteer.SpeedTest(context.Background(), e, 0)
+	// The engine's last searches' results are now the speed test's.
+	sc.simStats = nil
+	sc.esim = nil
+	sc.eread = nil
+	sc.esearch = nil
+	if err != nil {
+		return nil, fmt.Errorf("the speed test's sim failed: %w", sc.engineFailed(err))
 	}
-
-	// A 5-ply sim for 5 seconds on every core.
-	if err := sc.runEngineSimWait(CmdOptions{"plies": {"5"}, "maxtime": {"5"}}, ""); err != nil {
-		return nil, fmt.Errorf("simulation failed: %w", err)
+	if nps < volunteer.RecommendedNPS {
+		return msg(fmt.Sprintf("Your computer achieved %.0f nodes/sec. This is below the recommended %d nps.\n"+
+			"Your computer may be too slow for volunteering, or you may want to close other applications.", nps, volunteer.RecommendedNPS)), nil
 	}
-	sc.esim.mu.Lock()
-	nodes, ms := sc.esim.nodes, sc.esim.ms
-	sc.esim.mu.Unlock()
-	if ms <= 0 {
-		return nil, errors.New("the sim ended before its first progress report")
-	}
-	nps := float64(nodes) * 1000 / float64(ms)
-
-	// Report results
-	if nps < 75000 {
-		return msg(fmt.Sprintf("Your computer achieved %.0f nodes/sec. This is below the recommended 75000 nps.\n"+
-			"Your computer may be too slow for volunteering, or you may want to close other applications.", nps)), nil
-	}
-
 	return msg(fmt.Sprintf("Your computer achieved %.0f nodes/sec. You're good to volunteer!", nps)), nil
 }
 

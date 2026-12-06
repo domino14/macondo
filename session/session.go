@@ -1,0 +1,762 @@
+// Package session holds a game being looked at and edited: its record,
+// the game at any turn of it, and edits made at any turn (plays,
+// exchanges, passes, challenges, racks). A move made at an earlier turn
+// starts a variation, a line of its own, and keeps the line it parts from,
+// as the shell's variations do. The GUI edits games through it.
+package session
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/domino14/word-golib/tilemapping"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/domino14/macondo/board"
+	"github.com/domino14/macondo/cgp"
+	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/game"
+	"github.com/domino14/macondo/gamesource"
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/turnplayer"
+)
+
+// Session is a game's lines (see Lines), and the rules they are played
+// under. Its edits are made on the current line.
+type Session struct {
+	rules *game.GameRules
+	lines *Lines
+	// start is the position a game loaded from a CGP starts at (its
+	// lines' moves are made from it); nil for a game from the empty board.
+	start *game.Game
+}
+
+func newSession(rules *game.GameRules, h *pb.GameHistory) *Session {
+	return &Session{rules: rules, lines: NewLines(h)}
+}
+
+// Load loads a game's record from source (as gamesource.History takes
+// it), or a position: a CGP (with or without "cgp " before it), or a .cgp
+// file holding one.
+func Load(cfg *config.Config, source string) (*Session, error) {
+	if text, ok := cgpOf(source); ok {
+		return FromCGP(cfg, text)
+	}
+	h, err := gamesource.History(cfg, source)
+	if err != nil {
+		return nil, err
+	}
+	return FromHistory(cfg, h)
+}
+
+// cgpOf is the CGP source is, or holds (a .cgp file's); false if it's
+// none.
+func cgpOf(source string) (string, bool) {
+	source = strings.TrimSpace(source)
+	if strings.HasSuffix(strings.ToLower(source), ".cgp") {
+		if b, err := os.ReadFile(gamesource.ExpandHome(source)); err == nil {
+			source = strings.TrimSpace(string(b))
+		}
+	}
+	source = strings.TrimSpace(strings.TrimPrefix(source, "cgp "))
+	f := strings.Fields(source)
+	// The board's rows, the racks, the scores, the scoreless turns.
+	if len(f) >= 4 && strings.Count(f[0], "/") >= 10 && strings.Contains(f[2], "/") {
+		return source, true
+	}
+	return "", false
+}
+
+// FromCGP makes a session of a position: a game with no moves yet, at the
+// CGP's position (its board, racks, scores and scoreless turns), the
+// player to move first. Moves made from it go on from there; its
+// challenge rule is its lexicon's usual one (LexiconRule).
+func FromCGP(cfg *config.Config, text string) (*Session, error) {
+	f := strings.Fields(text)
+	if len(f) >= 5 {
+		if lex := cgpOp(strings.Join(f[4:], " "), "lex"); lex != "" {
+			if err := turnplayer.EnsureKWG(lex, cfg.WGLConfig()); err != nil {
+				return nil, fmt.Errorf("could not get lexicon %s: %w", lex, err)
+			}
+		}
+	}
+	parsed, err := cgp.ParseCGP(cfg, text)
+	if err != nil {
+		return nil, fmt.Errorf("the CGP: %w", err)
+	}
+	h := parsed.History()
+	h.ChallengeRule = guessRule(h)
+	for i, p := range h.Players {
+		if p.RealName == "" {
+			p.RealName = fmt.Sprintf("Player %d", i+1)
+		}
+	}
+	s := &Session{rules: parsed.Rules(), lines: NewLines(h), start: parsed.Game.Copy()}
+	if _, err := s.At(0); err != nil {
+		return nil, fmt.Errorf("the CGP: %w", err)
+	}
+	return s, nil
+}
+
+// cgpOp is an operation's value in a CGP's operations ("lex NWL23;").
+func cgpOp(ops, name string) string {
+	for _, op := range strings.Split(ops, ";") {
+		k, v, ok := strings.Cut(strings.TrimSpace(op), " ")
+		if ok && k == name {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// newGame is the game of a record at a turn: replayed from the empty
+// board, or from the session's start.
+func (s *Session) newGame(h *pb.GameHistory, turn int) (*game.Game, error) {
+	if s.start == nil {
+		return game.NewFromHistory(h, s.rules, turn)
+	}
+	if turn < 0 || turn > len(h.Events) {
+		return nil, fmt.Errorf("no turn %d: the game has %d", turn, len(h.Events))
+	}
+	if h.LastKnownRacks == nil {
+		h.LastKnownRacks = []string{"", ""}
+	}
+	g := s.start.Copy()
+	g.SetHistory(h)
+	if err := g.PlayToTurn(turn); err != nil {
+		return nil, err
+	}
+	return g, nil
+}
+
+// NewGame is what a new game is played with.
+type NewGame struct {
+	// Players are the players' names, the one who goes first first.
+	Players [2]string
+	// Lexicon is the lexicon, "" for the config's default.
+	Lexicon string
+	// Variant is the variant, "" for classic; the super variants play on
+	// the 21x21 board.
+	Variant       game.Variant
+	ChallengeRule pb.ChallengeRule
+}
+
+// New starts a game: no turns yet, and no racks known (a play draws its
+// tiles, as where a record doesn't say). Its lexicon is fetched if it
+// isn't on disk.
+func New(cfg *config.Config, ng NewGame) (*Session, error) {
+	players := make([]*pb.PlayerInfo, 2)
+	for i, name := range ng.Players {
+		name = strings.Join(strings.Fields(name), " ")
+		if name == "" {
+			name = fmt.Sprintf("Player %d", i+1)
+		}
+		// A nickname is one word, as a GCG writes it.
+		players[i] = &pb.PlayerInfo{Nickname: strings.ReplaceAll(name, " ", "_"), RealName: name}
+	}
+	if players[0].Nickname == players[1].Nickname {
+		return nil, errors.New("the players need different names")
+	}
+	lexicon := strings.ToUpper(strings.TrimSpace(ng.Lexicon))
+	if lexicon == "" {
+		lexicon = strings.ToUpper(cfg.GetString(config.ConfigDefaultLexicon))
+	}
+	if _, err := tilemapping.ProbableLetterDistributionName(lexicon); err != nil {
+		return nil, fmt.Errorf("Macondo can't tell which tiles %s plays with", lexicon)
+	}
+	variant, layout := ng.Variant, board.CrosswordGameLayout
+	switch variant {
+	case "":
+		variant = game.VarClassic
+	case game.VarClassic, game.VarWordSmog:
+	case game.VarClassicSuper, game.VarWordSmogSuper:
+		layout = board.SuperCrosswordGameLayout
+	default:
+		return nil, fmt.Errorf("there's no variant %q", variant)
+	}
+	h := &pb.GameHistory{
+		Players:        players,
+		Lexicon:        lexicon,
+		Variant:        string(variant),
+		BoardLayout:    layout,
+		ChallengeRule:  ng.ChallengeRule,
+		LastKnownRacks: []string{"", ""},
+	}
+	g, err := gamesource.Game(cfg, h)
+	if err != nil {
+		return nil, err
+	}
+	return newSession(g.Rules(), h), nil
+}
+
+// FromHistory makes a session of a record, which must replay to its end.
+// A record without a challenge rule (GCG records none) gets its lexicon's
+// usual one, unless its challenges were ruled otherwise (guessRule); under
+// any of them a phony in it replays.
+func FromHistory(cfg *config.Config, h *pb.GameHistory) (*Session, error) {
+	g, err := gamesource.Game(cfg, h) // names the lexicon, if the record doesn't
+	if err != nil {
+		return nil, err
+	}
+	if h.ChallengeRule == pb.ChallengeRule_VOID {
+		h.ChallengeRule = guessRule(h)
+	}
+	s := newSession(g.Rules(), h)
+	if _, err := s.At(s.Turns()); err != nil {
+		return nil, fmt.Errorf("the record doesn't replay: %w", err)
+	}
+	return s, nil
+}
+
+// History is the current line's record. It is the session's own: don't
+// change it.
+func (s *Session) History() *pb.GameHistory { return s.lines.cur.history }
+
+// Rules are the game's rules.
+func (s *Session) Rules() *game.GameRules { return s.rules }
+
+// Turns is the number of events in the record; the game is at turn t
+// before its event t, and at Turns() at its end.
+func (s *Session) Turns() int { return len(s.lines.cur.history.Events) }
+
+// At is the game at a turn, made from a copy of the record.
+func (s *Session) At(turn int) (*game.Game, error) {
+	if turn < 0 || turn > s.Turns() {
+		return nil, fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
+	}
+	return s.newGame(clone(s.lines.cur.history), turn)
+}
+
+// LineAt is the game of a line (not only the current one) at a turn.
+func (s *Session) LineAt(l *Line, turn int) (*game.Game, error) {
+	if turn < 0 || turn > len(l.history.Events) {
+		return nil, fmt.Errorf("no turn %d: the line has %d", turn, len(l.history.Events))
+	}
+	return s.newGame(clone(l.history), turn)
+}
+
+// Rack is the rack the record gives the player on turn at a turn, "" if
+// it doesn't say (the game then deals them a random one).
+func (s *Session) Rack(turn int) (string, error) {
+	g, err := s.At(turn)
+	if err != nil {
+		return "", err
+	}
+	return s.RecordedRack(turn, g.PlayerOnTurn()), nil
+}
+
+// RecordedRack is the rack the record gives a player at a turn: at each
+// turn before the end the player on turn's (the other's is ""), at the end
+// both players'. "" where it doesn't say.
+func (s *Session) RecordedRack(turn, player int) string {
+	if turn < s.Turns() {
+		if e := s.lines.cur.history.Events[turn]; int(e.PlayerIndex) == player {
+			return e.Rack
+		}
+		return ""
+	}
+	if r := s.lines.cur.history.LastKnownRacks; len(r) > player {
+		return r[player]
+	}
+	return ""
+}
+
+// Play plays a word at a turn: coords as in a GCG ("8D" across, "D8"
+// down), word its letters from the first square (a lower-case letter is a
+// blank; letters already on the board may be written or given as ".").
+// rack is the rack the player holds; "" takes the record's, or, where the
+// record doesn't say, exactly the tiles played, drawn from those unseen.
+func (s *Session) Play(turn int, rack, coords, word string) error {
+	return s.edit(turn, func(g *game.Game) (string, error) {
+		coords = strings.ToUpper(strings.TrimSpace(coords))
+		if !coordsRe.MatchString(coords) {
+			return "", fmt.Errorf("%q isn't a square: 8D plays across from 8D, D8 down", coords)
+		}
+		if r, c, _ := move.FromBoardGameCoords(coords, false); r >= g.Board().Dim() || c >= g.Board().Dim() {
+			return "", fmt.Errorf("%s isn't on the board", coords)
+		}
+		need := func() ([]tilemapping.MachineLetter, error) { return placed(g, coords, word) }
+		if err := s.holdRack(g, turn, rack, need); err != nil {
+			return "", err
+		}
+		m, err := g.CreateAndScorePlacementMove(coords, word, g.RackLettersFor(g.PlayerOnTurn()), false)
+		if err != nil {
+			return "", err
+		}
+		return "", g.PlayMove(m, true, 0)
+	})
+}
+
+// Exchange exchanges tiles at a turn; rack as for Play.
+func (s *Session) Exchange(turn int, rack, tiles string) error {
+	return s.edit(turn, func(g *game.Game) (string, error) {
+		mw, err := tilemapping.ToMachineWord(strings.ToUpper(tiles), g.Alphabet())
+		if err != nil {
+			return "", err
+		}
+		if len(mw) == 0 {
+			return "", errors.New("no tiles to exchange")
+		}
+		need := func() ([]tilemapping.MachineLetter, error) { return mw, nil }
+		if err := s.holdRack(g, turn, rack, need); err != nil {
+			return "", err
+		}
+		leave, err := tilemapping.Leave(g.RackFor(g.PlayerOnTurn()).TilesOn(), mw, false)
+		if err != nil {
+			return "", fmt.Errorf("the rack doesn't hold %s", strings.ToUpper(tiles))
+		}
+		return "", g.PlayMove(move.NewExchangeMove(mw, leave, g.Alphabet()), true, 0)
+	})
+}
+
+// Pass passes at a turn; rack as for Play (a pass needs none, and keeps
+// the rack, so a known one stays known).
+func (s *Session) Pass(turn int, rack string) error {
+	return s.edit(turn, func(g *game.Game) (string, error) {
+		p := g.PlayerOnTurn()
+		if err := s.holdRack(g, turn, rack, nil); err != nil {
+			return "", err
+		}
+		kept := ""
+		if rack != "" || s.RecordedRack(turn, p) != "" {
+			kept = g.RackLettersFor(p)
+		}
+		if err := g.PlayMove(move.NewPassMove(g.RackFor(p).TilesOn(), g.Alphabet()), true, 0); err != nil {
+			return "", err
+		}
+		if kept == "" {
+			// The rack the game dealt in place of the unknown one isn't
+			// the record's.
+			evts := g.History().Events
+			evts[len(evts)-1].Rack = ""
+		}
+		return kept, nil
+	})
+}
+
+// ChallengedWord is a word a play formed, and whether the lexicon has it.
+type ChallengedWord struct {
+	Word  string
+	Valid bool
+}
+
+// Words are the words the play before a turn formed, for a challenge
+// there, each with whether the lexicon has it.
+func (s *Session) Words(turn int) ([]ChallengedWord, error) {
+	if turn <= 0 || turn > s.Turns() || s.lines.cur.history.Events[turn-1].Type != pb.GameEvent_TILE_PLACEMENT_MOVE {
+		return nil, errors.New("there's no play to challenge")
+	}
+	g, err := s.At(turn)
+	if err != nil {
+		return nil, err
+	}
+	var out []ChallengedWord
+	for _, w := range g.LastWordsFormed() {
+		out = append(out, ChallengedWord{Word: w.UserVisible(g.Alphabet()),
+			Valid: g.ValidateWords(g.Lexicon(), []tilemapping.MachineWord{w}) == nil})
+	}
+	return out, nil
+}
+
+// Challenge challenges the play just made, at the turn after it: words
+// are the words challenged (nil for all the play formed). A phony comes
+// off, and a good play gets its bonus or costs the challenger the turn, by
+// the game's challenge rule; under a 5- or 10-point rule perWord gives
+// the bonus for each word challenged, not once for the play.
+func (s *Session) Challenge(turn int, words []string, perWord bool) error {
+	return s.edit(turn, func(g *game.Game) (string, error) {
+		if turn == 0 || s.lines.cur.history.Events[turn-1].Type != pb.GameEvent_TILE_PLACEMENT_MOVE {
+			return "", errors.New("there's no play to challenge")
+		}
+		formed := g.LastWordsFormed()
+		challenged := formed
+		if len(words) > 0 {
+			challenged = nil
+			for _, w := range words {
+				i := slices.IndexFunc(formed, func(f tilemapping.MachineWord) bool {
+					return strings.EqualFold(f.UserVisible(g.Alphabet()), strings.TrimSpace(w))
+				})
+				if i < 0 {
+					return "", fmt.Errorf("the play didn't form %s", strings.ToUpper(w))
+				}
+				if !slices.ContainsFunc(challenged, func(c tilemapping.MachineWord) bool { return slices.Equal(c, formed[i]) }) {
+					challenged = append(challenged, formed[i])
+				}
+			}
+		}
+		bonus := 0
+		if perWord && len(challenged) > 1 {
+			switch g.History().ChallengeRule {
+			case pb.ChallengeRule_FIVE_POINT:
+				bonus = 5 * (len(challenged) - 1)
+			case pb.ChallengeRule_TEN_POINT:
+				bonus = 10 * (len(challenged) - 1)
+			}
+		}
+		_, err := g.ChallengeWords(challenged, bonus, 0)
+		return "", err
+	})
+}
+
+// SetChallengeRule sets the challenge rule the game is played under, for
+// the challenges made from now on. The challenges already ruled must fit
+// it (see RuleFits).
+func (s *Session) SetChallengeRule(rule pb.ChallengeRule) error {
+	if err := s.RuleFits(rule); err != nil {
+		return err
+	}
+	for _, l := range s.lines.lines {
+		l.history.ChallengeRule = rule
+	}
+	return nil
+}
+
+// RuleFits says why the game can't be played under a challenge rule, nil
+// if it can: a challenge of a good play in one of its lines was ruled
+// otherwise (its bonus, or the challenger's lost turn, is the rule's
+// doing; a phony comes off under any rule), or, for void, a phony was
+// played.
+func (s *Session) RuleFits(rule pb.ChallengeRule) error {
+	for _, l := range s.lines.lines {
+		if why := ruledOtherwise(l.history, rule); why != "" {
+			return fmt.Errorf("the game's challenges were ruled otherwise: %s", why)
+		}
+		if rule == pb.ChallengeRule_VOID {
+			h := clone(l.history)
+			h.ChallengeRule = rule
+			if _, err := s.newGame(h, len(h.Events)); err != nil {
+				return fmt.Errorf("the game can't be void: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
+// ruledOtherwise is a record's first challenge of a good play that a rule
+// would have ruled otherwise, as words; "" if there's none. A bonus of 0
+// is single's, of 5s the 5-point rule's (for the play or each word), of
+// 10s the 10-point rule's; a lost turn is double's.
+func ruledOtherwise(h *pb.GameHistory, rule pb.ChallengeRule) string {
+	for i, e := range h.Events {
+		switch e.Type {
+		case pb.GameEvent_CHALLENGE_BONUS:
+			b, ok := e.Bonus, false
+			switch rule {
+			case pb.ChallengeRule_SINGLE:
+				ok = b == 0
+			case pb.ChallengeRule_FIVE_POINT:
+				ok = b > 0 && b%5 == 0
+			case pb.ChallengeRule_TEN_POINT:
+				ok = b > 0 && b%10 == 0
+			}
+			if !ok {
+				return fmt.Sprintf("move %d gave a good play a %d-point bonus", i+1, b)
+			}
+		case pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS:
+			if rule != pb.ChallengeRule_DOUBLE {
+				return fmt.Sprintf("move %d cost a challenger of a good play their turn", i+1)
+			}
+		}
+	}
+	return ""
+}
+
+// guessRule is the challenge rule of a record that doesn't say: its
+// lexicon's usual one (LexiconRule), unless the record's challenges were
+// ruled otherwise, then the first rule they fit.
+func guessRule(h *pb.GameHistory) pb.ChallengeRule {
+	usual, _ := LexiconRule(h.Lexicon)
+	for _, r := range []pb.ChallengeRule{usual, pb.ChallengeRule_DOUBLE, pb.ChallengeRule_FIVE_POINT,
+		pb.ChallengeRule_TEN_POINT, pb.ChallengeRule_SINGLE} {
+		if ruledOtherwise(h, r) == "" {
+			return r
+		}
+	}
+	return usual
+}
+
+// LexiconRule is the challenge rule games in a lexicon are usually played
+// under, for a record that doesn't say: the CSW family's 5 points for each
+// word challenged, NWL's (and TWL's, its earlier name) double, and 10
+// points for the play in any other. perWord is whether a 5- or 10-point
+// bonus is for each word challenged.
+func LexiconRule(lexicon string) (rule pb.ChallengeRule, perWord bool) {
+	lex := strings.ToUpper(strings.TrimSpace(lexicon))
+	switch {
+	case strings.HasPrefix(lex, "CSW"):
+		return pb.ChallengeRule_FIVE_POINT, true
+	case strings.HasPrefix(lex, "NWL"), strings.HasPrefix(lex, "TWL"):
+		return pb.ChallengeRule_DOUBLE, false
+	default:
+		return pb.ChallengeRule_TEN_POINT, false
+	}
+}
+
+// TimePenalty is the points a player lost on time at the game's end, 0 if
+// none.
+func (s *Session) TimePenalty(player int) int {
+	for _, e := range slices.Backward(s.lines.cur.history.Events) {
+		if e.Type != pb.GameEvent_TIME_PENALTY {
+			break
+		}
+		if int(e.PlayerIndex) == player {
+			return int(e.LostScore)
+		}
+	}
+	return 0
+}
+
+// SetTimePenalty sets the points a player lost on time (0: none): the
+// record keeps it after the game's last move, and the final scores count
+// it. The game must be over.
+func (s *Session) SetTimePenalty(player, points int) error {
+	if player != 0 && player != 1 {
+		return fmt.Errorf("no player %d", player)
+	}
+	if points < 0 {
+		return errors.New("a time penalty is the points lost: 0 or more")
+	}
+	h := clone(s.lines.cur.history)
+	end := len(h.Events)
+	for end > 0 && h.Events[end-1].Type == pb.GameEvent_TIME_PENALTY {
+		end--
+	}
+	penalties := slices.DeleteFunc(slices.Clone(h.Events[end:]), func(e *pb.GameEvent) bool { return int(e.PlayerIndex) == player })
+	h.Events = h.Events[:end]
+	g, err := s.newGame(clone(h), end)
+	if err != nil {
+		return err
+	}
+	if g.Playing() != pb.PlayState_GAME_OVER {
+		return errors.New("a time penalty comes at the game's end: the game isn't over")
+	}
+	h.Events = append(h.Events, penalties...)
+	if points > 0 {
+		h.Events = append(h.Events, &pb.GameEvent{
+			PlayerIndex: uint32(player),
+			Type:        pb.GameEvent_TIME_PENALTY,
+			LostScore:   int32(points),
+			Cumulative:  int32(g.PointsFor(player) - points),
+			Rack:        g.RackLettersFor(player),
+		})
+	}
+	g, err = s.newGame(clone(h), len(h.Events))
+	if err != nil {
+		return err
+	}
+	h.FinalScores = []int32{int32(g.PointsFor(0)), int32(g.PointsFor(1))}
+	switch {
+	case h.FinalScores[0] > h.FinalScores[1]:
+		h.Winner = 0
+	case h.FinalScores[0] < h.FinalScores[1]:
+		h.Winner = 1
+	default:
+		h.Winner = -1
+	}
+	s.lines.cur.history = h
+	return nil
+}
+
+// SetRack sets the rack a player holds at a turn. The record keeps the
+// rack of the player on turn at each turn, which must hold the tiles that
+// player then played, and both players' racks at its end.
+func (s *Session) SetRack(turn, player int, rack string) error {
+	if turn < 0 || turn > s.Turns() {
+		return fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
+	}
+	if player != 0 && player != 1 {
+		return fmt.Errorf("no player %d", player)
+	}
+	h := clone(s.lines.cur.history)
+	g, err := s.newGame(clone(h), turn)
+	if err != nil {
+		return err
+	}
+	rack = strings.ToUpper(strings.TrimSpace(rack))
+	mls, err := tilemapping.ToMachineLetters(rack, g.Alphabet())
+	if err != nil {
+		return err
+	}
+	if len(mls) > game.RackTileLimit {
+		return fmt.Errorf("a rack holds at most %d tiles", game.RackTileLimit)
+	}
+	r := tilemapping.NewRack(g.Alphabet())
+	r.Set(mls)
+	rack = r.String() // in order, as the record keeps racks
+	if turn < s.Turns() {
+		e := h.Events[turn]
+		if int(e.PlayerIndex) != player {
+			return errors.New("the record keeps only the rack of the player on turn before the end")
+		}
+		if e.Type == pb.GameEvent_TILE_PLACEMENT_MOVE || e.Type == pb.GameEvent_EXCHANGE {
+			m, err := game.MoveFromEvent(e, g.Alphabet(), g.Board())
+			if err != nil {
+				return err
+			}
+			if _, err := tilemapping.Leave(mls, m.Tiles(), m.Action() == move.MoveTypePlay); err != nil {
+				return fmt.Errorf("%s doesn't hold the tiles played then", rack)
+			}
+		}
+		e.Rack = rack
+	} else {
+		for len(h.LastKnownRacks) < 2 {
+			h.LastKnownRacks = append(h.LastKnownRacks, "")
+		}
+		h.LastKnownRacks[player] = rack
+	}
+	if _, err := s.newGame(clone(h), len(h.Events)); err != nil {
+		return fmt.Errorf("%s doesn't fit the game: %w", rack, err)
+	}
+	// The lines that share the turn have the same rack there.
+	if turn < s.Turns() {
+		var shared []*pb.GameHistory
+		for _, l := range s.lines.lines {
+			if l == s.lines.cur || commonMoves(l.history.Events, h.Events) <= turn {
+				continue
+			}
+			lh := clone(l.history)
+			lh.Events[turn].Rack = rack
+			if _, err := s.newGame(clone(lh), len(lh.Events)); err != nil {
+				return fmt.Errorf("%s doesn't fit variation %d: %w", rack, l.ID, err)
+			}
+			shared = append(shared, lh)
+		}
+		i := 0
+		for _, l := range s.lines.lines {
+			if l != s.lines.cur && commonMoves(l.history.Events, h.Events) > turn {
+				l.history = shared[i]
+				i++
+			}
+		}
+	}
+	s.lines.cur.history = h
+	return nil
+}
+
+// edit makes an edit on a copy of the current line, at a turn, and keeps
+// the copy only if the edit succeeds (see keep). The copy then knows the
+// racks that are known: at its end the opponent's if the line knew it
+// there, not the mover's (they drew tiles; f may say otherwise, as a pass
+// does).
+func (s *Session) edit(turn int, f func(*game.Game) (moverRack string, err error)) error {
+	if turn < 0 || turn > s.Turns() {
+		return fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
+	}
+	h := clone(s.lines.cur.history)
+	g, err := s.newGame(h, turn)
+	if err != nil {
+		return err
+	}
+	if g.Playing() == pb.PlayState_GAME_OVER {
+		return errors.New("the game is over")
+	}
+	known := []string{"", ""}
+	if turn == s.Turns() {
+		copy(known, s.lines.cur.history.LastKnownRacks)
+	}
+	mover := g.PlayerOnTurn()
+	rack, err := f(g)
+	if err != nil {
+		return err
+	}
+	known[mover] = rack
+	h.LastKnownRacks = known
+	s.lines.Keep(turn, h)
+	return nil
+}
+
+// Lines are the game's lines: the main line, then the variations.
+func (s *Session) Lines() []*Line { return s.lines.All() }
+
+// Line is the current line.
+func (s *Session) Line() *Line { return s.lines.Current() }
+
+// Switch makes the line with an ID the current line.
+func (s *Session) Switch(id int) error { return s.lines.Switch(id) }
+
+// Delete deletes a line (see Lines.Delete).
+func (s *Session) Delete(id int) error { return s.lines.Delete(id) }
+
+// Promote makes a variation the main line.
+func (s *Session) Promote(id int) error { return s.lines.Promote(id) }
+
+// Branches are where the other lines part from the current one.
+func (s *Session) Branches() []Branch { return s.lines.Branches() }
+
+// Parts is the turn where a line parts from the main line.
+func (s *Session) Parts(l *Line) int { return s.lines.Parts(l) }
+
+// holdRack gives the player on turn the rack they play from: rack if
+// given, else the record's, else (need, if not nil) exactly the tiles the
+// move needs.
+func (s *Session) holdRack(g *game.Game, turn int, rack string, need func() ([]tilemapping.MachineLetter, error)) error {
+	p := g.PlayerOnTurn()
+	switch {
+	case rack != "":
+		r, err := tilemapping.ToMachineLetters(strings.ToUpper(rack), g.Alphabet())
+		if err != nil {
+			return err
+		}
+		return setRack(g, p, r)
+	case s.RecordedRack(turn, p) != "" || need == nil:
+		return nil
+	default:
+		tiles, err := need()
+		if err != nil {
+			return err
+		}
+		return setRack(g, p, tiles)
+	}
+}
+
+func setRack(g *game.Game, player int, tiles []tilemapping.MachineLetter) error {
+	if len(tiles) > game.RackTileLimit {
+		return fmt.Errorf("a rack holds at most %d tiles", game.RackTileLimit)
+	}
+	r := tilemapping.NewRack(g.Alphabet())
+	r.Set(tiles)
+	if err := g.SetRackFor(player, r); err != nil {
+		return fmt.Errorf("%s aren't all unseen", tilemapping.MachineWord(tiles).UserVisible(g.Alphabet()))
+	}
+	return nil
+}
+
+// coordsRe matches a play's coordinates: row then column across, column
+// then row down.
+var coordsRe = regexp.MustCompile(`^(?:[1-9][0-9]?[A-Z]|[A-Z][1-9][0-9]?)$`)
+
+// placed is the tiles a play takes from the rack: its letters on empty
+// squares, a blank as the blank.
+func placed(g *game.Game, coords, word string) ([]tilemapping.MachineLetter, error) {
+	row, col, vertical := move.FromBoardGameCoords(coords, false)
+	mw, err := tilemapping.ToMachineWord(word, g.Alphabet())
+	if err != nil {
+		return nil, err
+	}
+	b := g.Board()
+	var tiles []tilemapping.MachineLetter
+	for i, ml := range mw {
+		r, c := row, col+i
+		if vertical {
+			r, c = row+i, col
+		}
+		if r >= b.Dim() || c >= b.Dim() {
+			return nil, errors.New("the play runs off the board")
+		}
+		if ml == 0 || b.GetLetter(r, c) != 0 {
+			continue // through a tile on the board
+		}
+		tiles = append(tiles, ml.IntrinsicTileIdx())
+	}
+	if len(tiles) == 0 {
+		return nil, errors.New("the play places no tiles")
+	}
+	return tiles, nil
+}
+
+func clone(h *pb.GameHistory) *pb.GameHistory { return proto.Clone(h).(*pb.GameHistory) }

@@ -202,12 +202,14 @@ own parameters, by mode:
 | sim | `inferbudget <n>` | | Read the opponent's leave first, with n mini-sims (`useinference`: 200; 0: no read, even with `useinference` or `infertime`) |
 | sim | `infertime <ms>` | | With `inferbudget`, stop the read this long after the start, the sim going on from what it measured; without it, read first for that long (as many mini-sims as fit: see Infer) |
 | sim | `infertau <x>`, `infertaucap <x>`, `inferiterations <n>` | by bag, 0.1, 200 | The read's temperature pinned, its cap (0: none), a mini-sim's iterations (`go infer`'s `tau`, `taucap`, `iterations`) |
+| sim | `lastread` | | Deal from the read the last `go infer` kept (`keep 1`) instead of reading (see Infer); the read options are then ignored |
 | sim | `summaries 0\|1` | 1 | Keep the summaries `result` queries read |
 | sim | `carry <power>`, `carrybag <n>` | 0, 0 | A two-turn read (see Infer), with at least n tiles in the bag; the sim deals from it |
 | infer | `budget <n>`, `top <n>` | 200, 100 | Mini-sims in all (with `movetime` and no `budget`: as many as fit in the time; see Infer); leaves listed |
 | infer | `tau <x>`, `taucap <x>` | by bag, 0.1 | The softmax temperature, and its cap |
 | infer | `iterations <n>`, `plays <n>`, `plies <n>`, `rounds <n>` | 200, 10, 2, 6 | A mini-sim's iterations, plays and plies; refinement rounds |
 | infer | `trace 0\|1` | 0 | Each mini-sim's leave and likelihood first |
+| infer | `keep 0\|1` | 0 | Keep the read once done, for `go sim lastread` (see Infer) |
 | infer | `carry <power>`, `carrybag <n>` | 0, 0 | A two-turn read (below), with at least n tiles in the bag (0 power: none) |
 | endgame | `depth <n>`, `top <n>` | 25, 1 | |
 | endgame | `winout` | | Before searching, play the move that goes out and wins by the most, if any |
@@ -326,6 +328,17 @@ info infer leave NORS prob 0.0134 weight 1 rank 1 prior 0.00033 likelihood 0.53 
 `result leave`, `result leaves` and `result leavetiles` look up any leave
 after the read (Results).
 
+**A sim from the read made** (`go infer ... keep 1`, then `go sim ...
+lastread`): a read made with `keep 1` is kept once done, whatever
+positions and other searches come after it, until the next `go infer`
+(kept or not, refused or not) or `siunewgame`, or until a sim deals from
+it; at most one read is kept. A sim of the same position (its `position`
+command the same, word for word) can deal the opponent's racks from it,
+with no new read: the sim writes the read's lines as its own read's and
+its `result` queries answer from it, the read moving to it (a read is
+dealt from once). With no read kept, or one of another position, the sim
+is refused with `no-read` (`no-read other-position`).
+
 **Two-turn reads** (`carry <power>`, given an `earlier` position): the
 opponent's rack this turn was the leave they kept on their play before
 and the tiles they drew to it, so the read of that play informs this one.
@@ -397,6 +410,12 @@ tiles known than were kept (`known-not-kept`) can't be.
   <n>` (the endgames' positions, and the endgames solved), with the best
   play of the last depth finished (`depth <d> points <p> best <m>`) once
   there is one; and after each depth but the last, its line.
+- **Each depth's plays**: after each depth but the last, every play's
+  results at that depth, `info pegplay depth <d> move <m>` and then what
+  `info peg move` says of it (`top` and `also` as for those), before the
+  depth's line (`info peg depth <d> endgames <n> time <ms> best <m> points
+  <p>`), which ends them. An interface can show them as preliminary
+  results until the search ends.
 - **`also`**: as for the endgame, a one-tile play matches however it is
   written, and a tile play the generator doesn't make (a phony that
   stood) is solved as given.
@@ -429,8 +448,9 @@ turn, at most 20000) with the posterior from what it measured, and the
 sim has the rest. `inferbudget <n>` (0: no read), `depth`, `top`, `only`,
 `also`, `threads`, `firstwin` (endgame), and the sim's `seed`,
 `candidates`, `iterations`, `stopcondition`, `cap`, `bestcap`, `leaves`,
-`summaries`, `infertau`, `infertaucap`, `inferiterations`, `carry` and
-`carrybag` are passed on; any other parameter refuses the `go`.
+`leafbag`, `leafplies`, `summaries`, `infertau`, `infertaucap`,
+`inferiterations`, `carry` and `carrybag` are passed on; any other
+parameter refuses the `go`.
 
 ## Autoplay
 
@@ -453,7 +473,8 @@ sends one command and writes the lines to its logs):
   The sim: `depth <n>` every sim that deep (without it, as deep as the
   tiles left in the late game, else `minplies <n>`, default 2),
   `candidates <n>` (100), `stopcondition <c>` (99), `cap <n>` (1000),
-  `bestcap <n>` (10000), `cycle 0|1` (1), `leaves 0|1` (1), and
+  `bestcap <n>` (10000), `cycle 0|1` (1), `leaves 0|1` (1), `leafbag
+  <n>` and `leafplies <n>` (as `go sim`'s: 2 and 2), and
   `inferbudget <n>`, an inference read of that many mini-sims first
   (default none), with `infertau`, `infertaucap` and `inferiterations`
   as `go sim` takes them. `oracle` deals the opponent the leave they

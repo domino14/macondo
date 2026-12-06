@@ -32,6 +32,9 @@ func TestEngineBotSpec(t *testing.T) {
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT_NO_EG, FixedSimPlies: 2, SimPlays: 40,
 			SimStopCap: 500, SimPlayCap: -1, NoSimEndgameLeaves: true},
 			"auto sim 1 endgame 0 peg 0 depth 2 candidates 40 cap 500 bestcap 0 leaves 0", true},
+		// Endgame searches from a bag of 7.
+		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_BOT, SimLeafBag: 7},
+			"auto sim 1 endgame 1 peg 1 cap 1000 bestcap 10000 leafbag 7", true},
 		// A read bounded by leaves: Macondo's paired budget if none is given.
 		{AutomaticRunnerPlayer{BotCode: pb.BotRequest_SIMMING_INFER_BOT, MinSimPlies: 3},
 			"auto sim 1 endgame 1 peg 1 minplies 3 cap 1000 bestcap 10000 inferbudget 200", true},

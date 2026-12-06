@@ -92,8 +92,14 @@ pub const Options = struct {
     /// The read's other settings (its temperature, the cap on it, a
     /// mini-sim's iterations); its budget and threads are set apart.
     read: infer_mod.Options = .{},
-    /// Sims search the endgames their rollouts reach.
+    /// Sims search the endgames their rollouts reach: with `leaf_bag`
+    /// tiles or fewer in the bag (null: the sim's own, two), those its
+    /// rollouts' last plies reach too; `leaf_depth` plies deep (null: the
+    /// sim's own; 0 plays them out greedily), as `go sim`'s `leafbag` and
+    /// `leafplies`.
     leaves: bool = true,
+    leaf_bag: ?u32 = null,
+    leaf_depth: ?u32 = null,
     /// The sim deals the opponent the leave they really kept (the turn's
     /// `truth`) rather than reading it: the most a read could give
     /// (Macondo's OracleInference).
@@ -301,9 +307,7 @@ fn simulate(gpa: Allocator, shared: Shared, state: *State, p: *const Position, s
     var known: [rack_tile_limit]tiles.MachineLetter = undefined;
     const oracle = if (o.oracle) truth else null;
     sim.setKnownOpp(oracle orelse known[0..p.racks[1].tiles(&known)]);
-    if (o.leaves and sim.leavesApply()) {
-        sim.setEndgameLeaves(.{ .tt = try state.sizedTable(), .zobrist = shared.zobrist });
-    }
+    try setLeaves(sim, o, shared, state);
     // A position with nothing to read (no last move, a pass, a bingo, an
     // empty bag) is simmed with random racks, as the elite bot does.
     var read: ?infer_mod.Result = null;
@@ -364,6 +368,19 @@ fn simulate(gpa: Allocator, shared: Shared, state: *State, p: *const Position, s
     defer gpa.free(order);
     sim.ranked(order);
     return order[0].move;
+}
+
+/// Has a sim's rollouts search the endgames they reach, as `o` says
+/// (goSim's `leaves`, `leafbag` and `leafplies`), if the bag is low enough.
+fn setLeaves(sim: *sim_mod.Sim, o: Options, shared: Shared, state: *State) !void {
+    if (o.leaf_bag) |n| {
+        sim.leaf_bag = n;
+        sim.leaf_last = true;
+    }
+    if (o.leaf_depth) |d| sim.leaf_depth = d;
+    if (o.leaves and sim.leavesApply()) {
+        sim.setEndgameLeaves(.{ .tt = try state.sizedTable(), .zobrist = shared.zobrist });
+    }
 }
 
 /// The endgame (goEndgame's, as `go auto` asks for it): the opponent
@@ -490,4 +507,37 @@ test "a quick endgame: when it applies, and its move" {
     // The same move again: the table starts empty each time.
     const again = (try quickEndgame(gpa, shared, &state, &p, .{ .plies = 2 })).?;
     try testing.expect(peg.sameMove(&m, &again));
+}
+
+test "a sim's endgame searches, from the bag the options say" {
+    const gpa = testing.allocator;
+    var store = testdata.store();
+    defer store.deinit();
+    // Five in the bag: more than a sim's own two.
+    var p = try testdata.position(&store, "UP2PERTAINS3/SOuTANE2FEWER1/3O7O3/3EH6T3/4O10/4OW9/4KA1QI5J/3VERBING3FE/3AD8AT/3L9R1/3V9C1/3E9I1/2ADDAX4CUE1/5HUE1ZOONs1/SIGLOI1MEANY3 EGILNRY/ 422/464 0 lex NWL23;");
+    p.full_racks = true;
+    var z = try zobrist_mod.Zobrist.init(gpa, p.board.dim, @splat(0x5a));
+    defer z.deinit(gpa);
+    const win_table = try store.winTable(@import("build_options").data_path);
+    const shared: Shared = .{ .io = testing.io, .win_table = win_table, .zobrist = &z };
+    var state: State = .init(gpa, 0);
+    defer state.deinit();
+    const best = try staticBest(gpa, &p);
+    const g = try gpa.create(game_mod.Game);
+    defer gpa.destroy(g);
+    g.* = try game_mod.Game.fromPosition(&p, @splat(1));
+    for ([_]struct { o: Options, searched: bool, bag: u32, depth: u32 }{
+        .{ .o = .{}, .searched = false, .bag = sim_mod.leaf_max_bag, .depth = sim_mod.leaf_plies },
+        .{ .o = .{ .leaf_bag = 7 }, .searched = true, .bag = 7, .depth = sim_mod.leaf_plies },
+        .{ .o = .{ .leaf_bag = 7, .leaf_depth = 0 }, .searched = true, .bag = 7, .depth = 0 },
+        .{ .o = .{ .leaf_bag = 4 }, .searched = false, .bag = 4, .depth = sim_mod.leaf_plies },
+        .{ .o = .{ .leaf_bag = 7, .leaves = false }, .searched = false, .bag = 7, .depth = sim_mod.leaf_plies },
+    }) |c| {
+        const sim = try sim_mod.Sim.create(gpa, g, @splat(1), 0, &.{best}, 2, win_table, 1);
+        defer sim.destroy();
+        try setLeaves(sim, c.o, shared, &state);
+        try testing.expectEqual(c.searched, sim.leaves != null);
+        try testing.expectEqual(c.bag, sim.leaf_bag);
+        try testing.expectEqual(c.depth, sim.leaf_depth);
+    }
 }

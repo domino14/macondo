@@ -2,29 +2,36 @@ var - Manage variations (alternative lines of play)
 
 Example usage:
 
-    var                    List all variations from the current branching point
+    var                    List the main line and the variations
     var list              Same as above
     var main              Switch to the main line
     var 1                 Switch to variation 1
-    var info              Show current variation info
+    var info              Show the current line and turn
     var delete 1          Delete variation 1
     var promote 1         Promote variation 1 to become the main line
 
 The variation system lets you explore different lines of play from the same
 position, similar to chess engine analysis. When you commit a move at a
 historical position (after using 'p' or 'turn' to go back), a new variation
-is automatically created.
+is automatically created, and the line you were on keeps its moves.
+Committing the move a line already has there (the main line's, or a
+variation's) switches to that line instead of making a copy of it.
+
+The list shows, for each variation, the turn where it parts from the main
+line, its move there, and how many turns it has; the current line is
+starred.
 
 Variations are stored in-memory only and are cleared when you load a new game
-or exit the shell. The main line is never truncated when creating variations.
+or exit the shell. The GUI keeps its variations the same way.
 
-When you switch to a variation, you land at the branching point (the first
-move that differs). Use 'n' to step through the continuation moves in that
-variation. Use 'p' to go back.
+When you switch to a line, you land just after its first move of its own
+(the first move that differs from the line you were on). Use 'p' to go back
+to before it, and 'n' to step through the rest of the line.
 
-The 'promote' command lets you swap a variation with the main line. This is
-useful when you discover that a variation is actually the correct line and
-want it to become the main line when exporting to GCG.
+The 'promote' command swaps a variation with the main line: the old main
+line takes the variation's number. This is useful when you discover that a
+variation is actually the correct line and want it to become the main line
+when exporting to GCG. The main line and the current line can't be deleted.
 
 The current variation is displayed at the bottom of the board when using the
 'show' command.

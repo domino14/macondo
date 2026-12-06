@@ -77,6 +77,12 @@ type AnalysisConfig struct {
 	// time on plays that are nearly as good as each other.
 	SimBestPlayCap int
 
+	// SimLeafBag is how full the bag may be for a sim's rollouts to search
+	// the endgames they reach (2 plies, then greedy playouts) instead of
+	// playing them out statically: right about 99 times in 100 against
+	// exact solves, at about 17 times the sim's time. 0: the engine's (2).
+	SimLeafBag int
+
 	// Pre-endgame (1 tile in bag) - uses PEG solver
 	PEGEarlyCutoff bool
 	// PEGPlies is the depth of each endgame the pre-endgame solves (0:
@@ -104,6 +110,7 @@ func DefaultAnalysisConfig() *AnalysisConfig {
 		SimPliesEarlyPreEndgame: 10,
 		SimStopEarlyPreEndgame:  99,
 		SimBestPlayCap:          10000,
+		SimLeafBag:              7,
 		PEGEarlyCutoff:          true,
 		Threads:                 0, // 0 means use default
 		OnlyPlayer:              -1,
@@ -122,6 +129,26 @@ type Analyzer struct {
 	restart func() (*siuengine.Engine, error)
 	// progress is told of each turn done (SetProgress).
 	progress func(done, total, turn int)
+	// watch is told of the analysis as it goes (SetWatch).
+	watch Watch
+}
+
+// Watch is told of a game's analysis as it goes, for a front end to show
+// it: each turn as its analysis starts (the turns done before it, the
+// turns to analyze in all, and its event index), each of its searches as
+// it starts (the engine's go line, the position's CGP) and each line the
+// engine answers it with, and each turn analyzed. Any of them may be nil;
+// they are called on the analysis's goroutine.
+type Watch struct {
+	Turn     func(done, total, turn int)
+	Search   func(cgp, goLine string)
+	Line     func(line string)
+	Analyzed func(t *TurnAnalysis)
+}
+
+// SetWatch has AnalyzeGame tell w of the analysis as it goes.
+func (a *Analyzer) SetWatch(w Watch) {
+	a.watch = w
 }
 
 // SetRestart has a turn whose analysis fails tried once more on the engine
@@ -383,6 +410,9 @@ func (a *Analyzer) AnalyzeGame(ctx context.Context, history *pb.GameHistory) (*G
 			continue
 		}
 
+		if a.watch.Turn != nil {
+			a.watch.Turn(analyzedCount, totalTurns, turnNum)
+		}
 		// Analyze this turn using the shared helper function
 		analysis, err := a.AnalyzeSingleTurn(ctx, history, rules, turnNum)
 		if err != nil && ctx.Err() == nil && a.restart != nil {
@@ -413,6 +443,9 @@ func (a *Analyzer) AnalyzeGame(ctx context.Context, history *pb.GameHistory) (*G
 		}
 
 		result.Turns = append(result.Turns, analysis)
+		if a.watch.Analyzed != nil {
+			a.watch.Analyzed(analysis)
+		}
 		if a.progress != nil {
 			a.progress(analyzedCount+1, totalTurns, turnNum)
 		}
@@ -845,11 +878,13 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 	// the analysis compares are equally good.
 	args := fmt.Sprintf("sim seed %d depth %d candidates %d stopcondition %s cap 1500 bestcap %d cycle 1 top 100000 also %s",
 		seed, plies, numPlays, stop, a.analysisCfg.SimBestPlayCap, siuengine.MoveToSIU(analysis.PlayedMove, g.Board(), g.Alphabet()))
-	// From 7 or fewer in the bag, the rollouts search the endgames they
-	// reach (2 plies, then greedy playouts) instead of playing them out
-	// statically: right about 99 times in 100 against exact solves, at
-	// about 17 times the sim's time. With more in the bag it does nothing.
-	args += fmt.Sprintf(" leafbag 7 leafplies %d", analyzerLeafPlies)
+	// With SimLeafBag or fewer in the bag (7 by default), the rollouts
+	// search the endgames they reach (analyzerLeafPlies deep, then greedy
+	// playouts) instead of playing them out statically: right about 99 times
+	// in 100 against exact solves, at about 17 times the sim's time.
+	if a.analysisCfg.SimLeafBag > 0 {
+		args += fmt.Sprintf(" leafbag %d leafplies %d", a.analysisCfg.SimLeafBag, analyzerLeafPlies)
+	}
 	if a.analysisCfg.Threads > 0 {
 		args += fmt.Sprintf(" threads %d", a.analysisCfg.Threads)
 	}
@@ -949,8 +984,16 @@ func (a *Analyzer) search(ctx context.Context, cgp, args string) ([]string, erro
 	if _, err := a.engine.SetPosition(cgp); err != nil {
 		return nil, err
 	}
+	if a.watch.Search != nil {
+		a.watch.Search(cgp, "go "+args)
+	}
 	var lines []string
-	err := a.engine.Stream(ctx, "go "+args, "bestmove", func(l string) { lines = append(lines, l) })
+	err := a.engine.Stream(ctx, "go "+args, "bestmove", func(l string) {
+		lines = append(lines, l)
+		if a.watch.Line != nil {
+			a.watch.Line(l)
+		}
+	})
 	if err == nil && ctx.Err() != nil {
 		err = ctx.Err()
 	}

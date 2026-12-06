@@ -151,27 +151,24 @@ Options:
 
     -endgame-leaves false
 
-    With one or two tiles in the bag, every rollout of the sim empties the
-    bag within a ply or two. By default the sim then searches that endgame
-    (both racks are known once the bag is empty) instead of playing it out
-    with static moves, which get the winner wrong in about one close endgame
-    in twelve. The search is a quick 2-ply result-only search of endgames
-    within 60 points, giving up after a million positions; each endgame is
+    With 7 tiles or fewer in the bag, by default, the sim searches the
+    endgames its rollouts reach (both racks are known once the bag is
+    empty) instead of playing them out with static moves, which get the
+    winner wrong in about one close endgame in twelve. The search is a
+    quick 2-ply result-only search of endgames within 60 points, then a
+    greedy playout, giving up after a million positions; each endgame is
     searched once per sim and its result reused, since the rollouts keep
     reaching the same few. An endgame whose search gives up is played out
     statically, as are all of them with this option set to false.
 
-    With three or more tiles in the bag the sim plays its rollouts out
-    statically unless told otherwise (-endgame-leaves-bag): the searches
-    make a sim many times slower there.
-
-    -endgame-leaves-bag 7
+    -endgame-leaves-bag 2
 
     Searches the endgames rollouts reach from positions with at most this
-    many tiles in the bag, including those their last ply reaches. From 3
-    to 7 in the bag, against exact solves, the searches judged who wins
-    about 99 times in 100, but the sims took about 17 times as long. The
-    game analysis searches from 7.
+    many tiles in the bag (7 by default, as the game analysis and the app),
+    including those their last ply reaches; with more, the rollouts play
+    them out statically. From 3 to 7 in the bag, against exact solves, the
+    searches judged who wins about 99 times in 100, but the sims took about
+    17 times as long: a smaller number makes those sims faster.
 
     -endgame-leaves-plies 0
 

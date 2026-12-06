@@ -18,11 +18,108 @@ type Engine struct {
 
 	mu  sync.Mutex
 	eng *siuengine.Engine
+	// hashMB is the size of the engine's table for endgame searches (and
+	// sims' endgame leaves).
+	hashMB int
+	// held: a game is being analyzed on it (a Woogles game, volunteer.go,
+	// or the game loaded, analysis.go), and nothing else may use it
+	// meanwhile; it is the error the app's searches get then.
+	held error
 }
 
+// The app's searches' errors while the engine analyzes a game.
+var (
+	errVolunteering = errors.New("the engine is analyzing a game for Woogles: stop volunteering first")
+	errAnalyzing    = errors.New("the engine is analyzing the game: stop the game's analysis first")
+)
+
+// defaultTableMB is the app's table for endgame searches: the engine
+// clears the whole table before each search (on one thread), which for
+// the shell's default, a quarter of the machine's memory, takes seconds
+// even when the search takes milliseconds. The config's endgame-hash,
+// set, is taken instead.
+const defaultTableMB = 1024
+
+// tableMB is the table size the app starts the engine with.
+func (e *Engine) tableMB() int {
+	if mb := e.cfg.GetInt(config.ConfigEndgameHash); mb > 0 {
+		hashMB, _ := e.cfg.EndgameHashMB()
+		return hashMB
+	}
+	quarter, _ := e.cfg.EndgameHashMB()
+	return min(defaultTableMB, quarter)
+}
+
+// setTableMB sizes the engine's table for endgame searches; 0 is the
+// app's default.
+func (e *Engine) setTableMB(eng *siuengine.Engine, mb int) error {
+	if mb <= 0 {
+		mb = e.tableMB()
+	}
+	e.mu.Lock()
+	same := e.hashMB == mb
+	e.mu.Unlock()
+	if same {
+		return nil
+	}
+	if _, err := eng.Command(fmt.Sprintf("setoption name EndgameHash value %d", mb)); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	e.hashMB = mb
+	e.mu.Unlock()
+	return nil
+}
+
+// get is the engine, started if it isn't, for a search of the app's.
 func (e *Engine) get() (*siuengine.Engine, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.held != nil {
+		return nil, e.held
+	}
+	return e.start()
+}
+
+// hold keeps the engine for a game's analysis: until release, get refuses
+// the app's searches with why.
+func (e *Engine) hold(why error) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.held != nil {
+		return e.held
+	}
+	e.held = why
+	return nil
+}
+
+func (e *Engine) release() {
+	e.mu.Lock()
+	e.held = nil
+	e.mu.Unlock()
+}
+
+// getHeld is the engine for the analysis that holds it.
+func (e *Engine) getHeld() (*siuengine.Engine, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.start()
+}
+
+// restart closes the engine and starts a fresh one (after a search
+// failed on it).
+func (e *Engine) restart() (*siuengine.Engine, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.eng != nil {
+		e.eng.Close()
+		e.eng = nil
+	}
+	return e.start()
+}
+
+// start starts the engine if it isn't running; e.mu is held.
+func (e *Engine) start() (*siuengine.Engine, error) {
 	if e.eng != nil {
 		return e.eng, nil
 	}
@@ -30,8 +127,8 @@ func (e *Engine) get() (*siuengine.Engine, error) {
 	if path == "" {
 		return nil, errors.New("no engine: put macondo-zig beside the app (make macondo_zig builds it into bin/), or name it with the zig-engine setting (setconfig zig-engine <path> in the shell, or MACONDO_ZIG_ENGINE)")
 	}
-	hashMB, _ := e.cfg.EndgameHashMB()
-	log.Info().Str("path", path).Msg("Starting macondo-zig engine")
+	hashMB := e.tableMB()
+	log.Info().Str("path", path).Int("table-mb", hashMB).Msg("Starting macondo-zig engine")
 	eng, err := siuengine.Start(path, siuengine.Options{
 		DataPath:      e.cfg.GetString(config.ConfigDataPath),
 		KWGPathPrefix: e.cfg.GetString(config.ConfigKWGPathPrefix),
@@ -43,6 +140,7 @@ func (e *Engine) get() (*siuengine.Engine, error) {
 		return nil, fmt.Errorf("starting the engine (%s): %w", path, err)
 	}
 	e.eng = eng
+	e.hashMB = hashMB
 	return eng, nil
 }
 

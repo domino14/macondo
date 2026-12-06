@@ -17,9 +17,19 @@ export const colors = {
   blankText: "#b13a2e",
   preview: "#7c4dff",
   previewText: "#ffffff",
-  previewBlank: "#ffd54f",
+  // A blank being placed: a pale tile, its letter the play's color.
+  previewBlankTile: "#d1c4e9",
+  previewBlankText: "#4527a0",
+  // A move that follows it (a reply in a sim's details), on top of it.
+  reply: "#00897b",
+  replyText: "#ffffff",
+  replyBlankTile: "#b2dfdb",
+  replyBlankText: "#00695c",
+  arrow: "#ff9800",
   coords: "#a9c7c2",
-  rack: "#5a3b22",
+  rack: "#7a4e2d",
+  rackTray: "#4f311b",
+  rackSlot: "#3f2614",
 };
 
 // Short labels for the bonus squares.

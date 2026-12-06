@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
+import { Analysis, Batch, Endgame, Explain, Infer, Peg, Sim, Volunteer } from "../bindings/events";
+import { Events } from "@wailsio/runtime";
 import {
   ActionIcon,
   Alert,
@@ -7,51 +9,133 @@ import {
   Button,
   Center,
   Group,
+  Paper,
+  Popover,
   Select,
   SegmentedControl,
   Stack,
-  Tabs,
   Text,
   TextInput,
   Title,
   Tooltip,
 } from "@mantine/core";
-import { useHotkeys } from "@mantine/hooks";
+import { useHotkeys, useMediaQuery } from "@mantine/hooks";
 import icon from "../../build/appicon.svg";
 import {
   IconChevronLeft,
   IconChevronRight,
   IconChevronsLeft,
   IconChevronsRight,
+  IconDeviceFloppy,
   IconFolderOpen,
+  IconHeartHandshake,
+  IconPalette,
+  IconPin,
+  IconPlus,
 } from "@tabler/icons-react";
 import { Board } from "./board/Board";
 import { boardColors, tileColors } from "./board/classic";
 import { Moves } from "./panels/Moves";
 import { Players } from "./panels/Players";
 import { Scorecard } from "./panels/Scorecard";
+import { NewGame } from "./panels/NewGame";
+import { SimDetails } from "./panels/SimDetails";
+import { Inference } from "./panels/Inference";
+import { PegExplorer } from "./panels/PegExplorer";
+import { Explanation } from "./panels/Explain";
+import { VolunteerModal, VolunteerScreen } from "./panels/Volunteer";
+import { AnalysisButton, GameAnalysis } from "./panels/Analysis";
+import { LibraryButton, LibraryModal } from "./panels/Library";
+import { LexiconBadge } from "./panels/Challenge";
+import { Turn } from "./panels/Turn";
+import { grid, leave, play, score } from "./editor/placement";
 import { Unseen } from "./panels/Unseen";
 import { useApp } from "./store";
 
+// A header item that keeps its size when the header is short of room.
+const noShrink = { flexShrink: 0 };
+
 export default function App() {
-  const game = useApp((s) => s.game);
-  const turn = useApp((s) => s.turn);
-  const view = useApp((s) => s.view);
-  const look = useApp((s) => s.look);
-  const moves = useApp((s) => s.moves);
-  const selected = useApp((s) => s.selected);
-  const busy = useApp((s) => s.busy);
-  const error = useApp((s) => s.error);
-  const { load, openFile, step, setTurn, toggleView, clearError, setLook } = useApp.getState();
+  const volunteering = useApp((s) => !!s.volunteer?.running);
   const [source, setSource] = useState("");
-  // The game named on the command line.
+  // The game named on the command line; volunteering, if it is under way
+  // (the page reloaded).
   useEffect(() => {
     GameService.Initial().then((s) => {
       if (s) {
         setSource(s);
-        load(s);
+        useApp.getState().load(s);
       }
     });
+    GameService.VolunteerState().then((u) => {
+      if (u?.running) useApp.getState().onVolunteer(u);
+    });
+  }, []);
+
+  // A sim's updates, once a second while it runs.
+  useEffect(() => Events.On(Sim, (e) => useApp.getState().onSim(e.data)), []);
+  // An endgame search's, at its progress reports and each depth it
+  // finishes.
+  useEffect(() => Events.On(Endgame, (e) => useApp.getState().onEndgame(e.data)), []);
+  useEffect(() => Events.On(Infer, (e) => useApp.getState().onInfer(e.data)), []);
+  useEffect(() => Events.On(Peg, (e) => useApp.getState().onPeg(e.data)), []);
+  useEffect(() => Events.On(Explain, (e) => useApp.getState().onExplain(e.data)), []);
+  useEffect(() => Events.On(Volunteer, (e) => useApp.getState().onVolunteer(e.data)), []);
+  useEffect(() => Events.On(Analysis, (e) => useApp.getState().onAnalysis(e.data)), []);
+  useEffect(() => Events.On(Batch, (e) => useApp.getState().onBatch(e.data)), []);
+  useEffect(() => {
+    GameService.BatchState().then((u) => u && useApp.getState().onBatch(u));
+  }, []);
+
+  // While volunteering, the app is the volunteer's: the rest (and its
+  // keys) comes back when it stops.
+  return volunteering ? <VolunteerScreen /> : <Workbench source={source} setSource={setSource} />;
+}
+
+// The app: a game on the board, and its analysis.
+function Workbench({ source, setSource }: { source: string; setSource: (s: string) => void }) {
+  const game = useApp((s) => s.game);
+  const turn = useApp((s) => s.turn);
+  const view = useApp((s) => s.view);
+  const look = useApp((s) => s.look);
+  const busy = useApp((s) => s.busy);
+  const error = useApp((s) => s.error);
+  const { load, openFile, step, setTurn, toggleView, clearError, setLook, openVolunteer, exportGCG, clearNotice } = useApp.getState();
+  // A narrow window: the header's buttons without their labels.
+  const roomy = useMediaQuery("(min-width: 992px)", true);
+  const notice = useApp((s) => s.notice);
+  const [starting, setStarting] = useState(false);
+
+  // While the arrow is out, letters go to the board (before the hotkeys,
+  // so that typing V doesn't change the view).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      const s = useApp.getState();
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!s.arrow) {
+        // A move picked in the list: Enter plays it, Esc puts it back.
+        // Space with no arrow out edits the rack, as on liwords.
+        if (s.selected && e.key === "Enter") s.commitMove(s.selected);
+        else if (s.selected && e.key === "Escape") s.select(null);
+        else if (e.key === " " && !s.editingRack) s.editRack(true);
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (e.key === "Enter") s.commitPlay();
+      else if (e.key === "Escape") s.cancelPlay();
+      else if (e.key === "Backspace") s.backspace();
+      else if (e.key === " ") s.space();
+      else if (e.key.length === 1 && /\p{L}/u.test(e.key)) s.type(e.key, e.shiftKey);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
   const last = () => setTurn(Number.MAX_SAFE_INTEGER);
@@ -66,52 +150,78 @@ export default function App() {
     ["End", last],
     ["v", toggleView],
     ["mod+o", () => openFile()],
+    ["mod+s", () => exportGCG()],
+    ["mod+n", () => setStarting(true)],
   ]);
-
-  const pos = game?.positions[turn];
-  const preview = selected !== null && moves[selected] ? moves[selected].tiles : [];
 
   return (
     <AppShell header={{ height: 56 }} aside={{ width: 460, breakpoint: 0 }} padding={0}>
       <AppShell.Header px="md">
         <Group h="100%" justify="space-between" wrap="nowrap">
-          <Group gap="xs" wrap="nowrap">
-            <img src={icon} alt="" width={30} height={30} />
-            <Title order={4}>Macondo</Title>
+          {/* The source box gives way when the header is short of room;
+              the buttons keep their size. */}
+          <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
+            <img src={icon} alt="" width={30} height={30} style={noShrink} />
+            <Title order={4} visibleFrom="lg">
+              Macondo
+            </Title>
             <form
+              style={{ flex: 1, minWidth: 120, maxWidth: 420 }}
               onSubmit={(e) => {
                 e.preventDefault();
                 if (source.trim()) load(source.trim());
               }}
             >
               <TextInput
-                w={420}
                 size="xs"
-                placeholder="A Woogles game URL, woog:<id>, xt:<id>, a GCG's URL or path"
+                placeholder="A Woogles game URL, woog:<id>, xt:<id>, a GCG's URL or path, or a CGP"
                 value={source}
                 onChange={(e) => setSource(e.currentTarget.value)}
               />
             </form>
-            <Button size="xs" variant="default" onClick={() => source.trim() && load(source.trim())} loading={busy?.startsWith("Loading")}>
+            <Button size="xs" variant="default" style={noShrink} onClick={() => source.trim() && load(source.trim())} loading={busy?.startsWith("Loading")}>
               Load
             </Button>
-            <Tooltip label="Open a GCG file (Ctrl+O)">
-              <ActionIcon variant="default" onClick={openFile}>
+            <Tooltip label="Open a GCG or CGP file (Ctrl+O)">
+              <ActionIcon variant="default" style={noShrink} onClick={openFile}>
                 <IconFolderOpen size={18} />
               </ActionIcon>
             </Tooltip>
+            <Tooltip label="Save the game (the line shown) as a GCG file (Ctrl+S)">
+              <ActionIcon variant="default" style={noShrink} onClick={exportGCG} disabled={!game} aria-label="Save as GCG">
+                <IconDeviceFloppy size={18} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="New game (Ctrl+N)">
+              <ActionIcon variant="default" style={noShrink} onClick={() => setStarting(true)} aria-label="New game">
+                <IconPlus size={18} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Analyze Woogles players' games on this computer">
+              {roomy ? (
+                <Button size="xs" variant="default" style={noShrink} leftSection={<IconHeartHandshake size={16} />} onClick={() => openVolunteer(true)}>
+                  Volunteer
+                </Button>
+              ) : (
+                <ActionIcon variant="default" style={noShrink} onClick={() => openVolunteer(true)} aria-label="Volunteer">
+                  <IconHeartHandshake size={18} />
+                </ActionIcon>
+              )}
+            </Tooltip>
+            <LibraryButton compact={!roomy} />
           </Group>
-          <Group gap="xs" wrap="nowrap">
+          <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+            {game && <LexiconBadge game={game} />}
             {game && (
-              <Group gap={2}>
+              <Group gap={2} wrap="nowrap">
                 <ActionIcon variant="subtle" onClick={() => setTurn(0)}>
                   <IconChevronsLeft size={18} />
                 </ActionIcon>
                 <ActionIcon variant="subtle" onClick={() => step(-1)}>
                   <IconChevronLeft size={18} />
                 </ActionIcon>
-                <Text size="sm" w={90} ta="center">
-                  Turn {turn} / {game.turns.length}
+                <Text size="sm" w={110} ta="center">
+                  {turn < game.turns.length ? `Move ${turn + 1} of ${game.turns.length}` : game.positions[turn].playing ? "To play" : "Game over"}
                 </Text>
                 <ActionIcon variant="subtle" onClick={() => step(1)}>
                   <IconChevronRight size={18} />
@@ -121,37 +231,50 @@ export default function App() {
                 </ActionIcon>
               </Group>
             )}
-            {look.style === "classic" && (
-              <>
-                <Select
-                  size="xs"
-                  w={100}
-                  aria-label="Tile color"
-                  value={look.tileColor}
-                  onChange={(v) => v && setLook({ tileColor: v })}
-                  data={Object.keys(tileColors)}
-                  allowDeselect={false}
-                />
-                <Select
-                  size="xs"
-                  w={100}
-                  aria-label="Board color"
-                  value={look.boardColor}
-                  onChange={(v) => v && setLook({ boardColor: v })}
-                  data={Object.keys(boardColors)}
-                  allowDeselect={false}
-                />
-              </>
-            )}
-            <SegmentedControl
-              size="xs"
-              value={look.style}
-              onChange={(v) => setLook({ style: v as "minimal" | "classic" })}
-              data={[
-                { label: "Classic", value: "classic" },
-                { label: "Minimal", value: "minimal" },
-              ]}
-            />
+            <Popover position="bottom-end" withArrow shadow="md">
+              <Popover.Target>
+                <Tooltip label="The look: tiles, board and style">
+                  <ActionIcon variant="default" aria-label="The look">
+                    <IconPalette size={18} />
+                  </ActionIcon>
+                </Tooltip>
+              </Popover.Target>
+              <Popover.Dropdown>
+                <Stack gap="xs">
+                  <SegmentedControl
+                    size="xs"
+                    value={look.style}
+                    onChange={(v) => setLook({ style: v as "minimal" | "classic" })}
+                    data={[
+                      { label: "Classic", value: "classic" },
+                      { label: "Minimal", value: "minimal" },
+                    ]}
+                  />
+                  {look.style === "classic" && (
+                    <>
+                      <Select
+                        size="xs"
+                        label="Tiles"
+                        value={look.tileColor}
+                        onChange={(v) => v && setLook({ tileColor: v })}
+                        data={Object.keys(tileColors)}
+                        allowDeselect={false}
+                        comboboxProps={{ withinPortal: false }}
+                      />
+                      <Select
+                        size="xs"
+                        label="Board"
+                        value={look.boardColor}
+                        onChange={(v) => v && setLook({ boardColor: v })}
+                        data={Object.keys(boardColors)}
+                        allowDeselect={false}
+                        comboboxProps={{ withinPortal: false }}
+                      />
+                    </>
+                  )}
+                </Stack>
+              </Popover.Dropdown>
+            </Popover>
             <SegmentedControl
               size="xs"
               value={view}
@@ -167,23 +290,15 @@ export default function App() {
 
       <AppShell.Main style={{ height: "100vh" }}>
         <div style={{ position: "absolute", inset: "56px 460px 0 0" }}>
-          {game && pos ? (
-            <Board
-              bonuses={game.bonuses}
-              tiles={pos.tiles}
-              last={pos.last as [number, number][]}
-              preview={preview}
-              rack={pos.rack}
-              alphabet={game.alphabet}
-              view={view}
-              style={look.style}
-              tileColor={look.tileColor}
-              boardColor={look.boardColor}
-            />
+          {game && game.positions[turn] ? (
+            <BoardPane />
           ) : (
             <Center h="100%">
               <Stack align="center" gap="xs">
-                <Text c="dimmed">Load a game: paste a Woogles game's URL above, or open a GCG file.</Text>
+                <Text c="dimmed">Load a game: paste a Woogles game's URL or a CGP above, or open a GCG or CGP file.</Text>
+                <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => setStarting(true)}>
+                  New game
+                </Button>
               </Stack>
             </Center>
           )}
@@ -192,6 +307,13 @@ export default function App() {
 
       <AppShell.Aside p="sm">
         <Stack h="100%" gap="sm">
+          {notice && (
+            <Alert color="teal" withCloseButton onClose={clearNotice} py={6}>
+              <Text size="sm" style={{ wordBreak: "break-all" }}>
+                {notice}
+              </Text>
+            </Alert>
+          )}
           {error && (
             <Alert color="red" withCloseButton onClose={clearError} title="Error">
               {error}
@@ -200,23 +322,238 @@ export default function App() {
           {game && (
             <>
               <Players />
-              <Tabs defaultValue="scorecard" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-                <Tabs.List>
-                  <Tabs.Tab value="scorecard">Scorecard</Tabs.Tab>
-                  <Tabs.Tab value="moves">Moves</Tabs.Tab>
-                </Tabs.List>
-                <Tabs.Panel value="scorecard" style={{ flex: 1, minHeight: 0 }}>
+              <Turn />
+              {/* The scorecard over the moves, both in view: the scorecard
+                  takes about 40% of the room, the moves the rest. */}
+              <Stack gap={2} style={{ flex: "4 1 0", minHeight: 120 }}>
+                <Group justify="space-between" wrap="nowrap">
+                  <Section>Scorecard</Section>
+                  <AnalysisButton />
+                </Group>
+                <div style={{ flex: 1, minHeight: 0 }}>
                   <Scorecard />
-                </Tabs.Panel>
-                <Tabs.Panel value="moves" style={{ flex: 1, minHeight: 0 }}>
-                  <Moves />
-                </Tabs.Panel>
-              </Tabs>
+                </div>
+              </Stack>
+              <div style={{ flex: "6 1 0", minHeight: 120 }}>
+                <Moves />
+              </div>
               <Unseen />
             </>
           )}
         </Stack>
       </AppShell.Aside>
+      <NewGame opened={starting} onClose={() => setStarting(false)} />
+      <SimDetails />
+      <Inference />
+      <PegExplorer />
+      <Explanation />
+      <GameAnalysis />
+      <VolunteerModal />
+      <LibraryModal />
     </AppShell>
   );
 }
+
+// The board, and the play being placed on it. Its own component, so that
+// a key typed redraws it alone, not the panels beside it.
+function BoardPane() {
+  const game = useApp((s) => s.game)!;
+  const turn = useApp((s) => s.turn);
+  const view = useApp((s) => s.view);
+  const look = useApp((s) => s.look);
+  const selected = useApp((s) => s.selected);
+  const arrow = useApp((s) => s.arrow);
+  const placed = useApp((s) => s.placed);
+  const clickSquare = useApp((s) => s.clickSquare);
+  const busy = useApp((s) => s.busy);
+  const editingRack = useApp((s) => s.editingRack);
+  const { commitPlay, cancelPlay, editRack, commitMove, select, pin, pinPlay } = useApp.getState();
+  const picked = !arrow ? selected : null;
+  // A play picked from the sim of this position: its win %.
+  const sim = useApp((s) => s.sim);
+  // The play the sim's details are of, shown with its heat map.
+  const details = useApp((s) => s.details);
+  const heat = useApp((s) => s.heat);
+  const reply = useApp((s) => s.reply);
+  const lineShown = useApp((s) => s.lineShown);
+  const detailsPlay =
+    details && sim && sim.line === game.line && sim.turn === turn ? (sim.plays.find((p) => p.move.siu === details.play) ?? sim.plays[0]) : undefined;
+  const simmed = picked && sim && sim.line === game.line && sim.turn === turn ? sim.plays.find((p) => p.move.move === picked.move) : undefined;
+  const pos = game.positions[turn];
+  const scores = useMemo(() => new Map(game.alphabet.map((a) => [a.letter, a.score])), [game]);
+  // The play being placed, and its score.
+  const placing = useMemo(() => {
+    if (!arrow || placed.length === 0) return null;
+    const g = grid(pos.tiles ?? [], game.dim);
+    const p = play(g, placed, arrow.down);
+    return { play: p, score: p ? score(g, placed, p, game.bonuses, scores) : null };
+  }, [game, pos, arrow, placed, scores]);
+  // The move the record makes from here: the tiles it places, which the
+  // position after it has as its last play's.
+  const recorded = useMemo(() => {
+    const next = game.positions[turn + 1];
+    if (!next) return [];
+    const squares = new Set((next.last ?? []).map(([r, c]) => r * game.dim + c));
+    return (next.tiles ?? []).filter((t) => squares.has(t.row * game.dim + t.col));
+  }, [game, turn]);
+  // Shown in the play's color: the tiles being placed, else the play the
+  // sim's details are of, else the move picked in the list, else (with no
+  // arrow out) the recorded move.
+  const preview = useMemo(
+    () =>
+      placed.length
+        ? placed.map((p) => ({ row: p.row, col: p.col, letter: p.blank ? p.letter.toLowerCase() : p.letter, blank: p.blank, score: p.blank ? 0 : (scores.get(p.letter) ?? 0) }))
+        : lineShown
+          ? lineShown.mine
+          : detailsPlay
+          ? (detailsPlay.move.tiles ?? [])
+          : selected
+            ? selected.tiles
+          : arrow
+            ? []
+            : recorded,
+    [placed, selected, scores, arrow, recorded, detailsPlay, lineShown],
+  );
+  const rack = useMemo(() => (pos.rack ? leave(pos.rack, placed) : ""), [pos.rack, placed]);
+
+  return (
+    <>
+      <Board
+        bonuses={game.bonuses}
+        tiles={pos.tiles}
+        last={pos.last as [number, number][]}
+        preview={preview}
+        rack={rack}
+        alphabet={game.alphabet}
+        view={view}
+        style={look.style}
+        tileColor={look.tileColor}
+        boardColor={look.boardColor}
+        arrow={arrow}
+        onSquare={pos.playing ? clickSquare : undefined}
+        onRack={pos.playing ? () => editRack(true) : undefined}
+        heat={detailsPlay ? heat : null}
+        reply={lineShown && !placed.length ? lineShown.theirs : detailsPlay && reply ? reply.tiles : []}
+      />
+      {editingRack && <RackBox />}
+      {picked && (
+        <Paper withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
+          <Group gap="sm" wrap="nowrap">
+            <Text size="sm" style={{ whiteSpace: "nowrap" }}>
+              <b style={{ fontFamily: "monospace" }}>{picked.move.trim()}</b> · {picked.score} ·{" "}
+              {simmed ? `${simmed.win.toFixed(1)}% to win` : `equity ${picked.equity.toFixed(1)}`}
+            </Text>
+            {/* Enter and Esc do the same. */}
+            <Button size="xs" onClick={() => commitMove(picked)} disabled={!!busy} title="Enter">
+              Submit
+            </Button>
+            {pos.rack && (
+              <Tooltip label="Keep it among the plays the sim and the pre-endgame always look at">
+                <Button size="xs" variant="default" leftSection={<IconPin size={14} />} onClick={() => pin(picked)}>
+                  Pin
+                </Button>
+              </Tooltip>
+            )}
+            <Button size="xs" variant="default" onClick={() => select(null)} title="Esc">
+              Cancel
+            </Button>
+          </Group>
+        </Paper>
+      )}
+      {arrow && (
+        <Paper withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
+          <Group gap="sm" wrap="nowrap">
+            {placing ? (
+              placing.play ? (
+                <Text size="sm" style={{ whiteSpace: "nowrap" }}>
+                  <b style={{ fontFamily: "monospace" }}>
+                    {placing.play.coords} {placing.play.word}
+                  </b>{" "}
+                  · {placing.score}
+                </Text>
+              ) : (
+                <Text size="sm" c="orange" style={{ whiteSpace: "nowrap" }}>
+                  Not a play yet
+                </Text>
+              )
+            ) : (
+              <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+                Type a word {arrow.down ? "down" : "across"}; click the arrow to turn it
+              </Text>
+            )}
+            {/* Enter and Esc do the same. */}
+            <Button size="xs" onClick={commitPlay} disabled={!placing?.play || !!busy} title="Enter">
+              Submit
+            </Button>
+            {pos.rack && (
+              <Tooltip label="Keep it among the plays the sim and the pre-endgame always look at">
+                <Button size="xs" variant="default" leftSection={<IconPin size={14} />} onClick={pinPlay} disabled={!placing?.play}>
+                  Pin
+                </Button>
+              </Tooltip>
+            )}
+            <Button size="xs" variant="default" onClick={cancelPlay} title="Esc">
+              Cancel
+            </Button>
+          </Group>
+        </Paper>
+      )}
+    </>
+  );
+}
+
+// The rack of the player on turn, edited in a box over the rack on the
+// board: Enter sets it, Esc closes the box. It stays open if the rack
+// can't be set, to fix it.
+function RackBox() {
+  const game = useApp((s) => s.game)!;
+  const turn = useApp((s) => s.turn);
+  const busy = useApp((s) => s.busy);
+  const { setRack, editRack } = useApp.getState();
+  const pos = game.positions[turn];
+  const [rack, setText] = useState(pos.rack ?? "");
+  const who = game.players[pos.onTurn] ?? `Player ${pos.onTurn + 1}`;
+  return (
+    <Paper withBorder shadow="md" p="xs" style={{ position: "absolute", bottom: 110, left: "50%", transform: "translateX(-50%)", zIndex: 2 }}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setRack(pos.onTurn, rack);
+        }}
+      >
+        <Group gap="xs" wrap="nowrap">
+          <Text size="sm" style={{ whiteSpace: "nowrap" }}>
+            {who}'s rack
+          </Text>
+          <TextInput
+            size="xs"
+            w={150}
+            autoFocus
+            aria-label="Edit rack"
+            placeholder="Unknown"
+            value={rack}
+            onChange={(e) => setText(e.currentTarget.value.toUpperCase())}
+            onKeyDown={(e) => e.key === "Escape" && editRack(false)}
+            styles={{ input: { fontFamily: "monospace", letterSpacing: 2 } }}
+          />
+          <Button size="xs" type="submit" disabled={!!busy}>
+            Set
+          </Button>
+          <Button size="xs" variant="default" onClick={() => editRack(false)}>
+            Cancel
+          </Button>
+        </Group>
+      </form>
+    </Paper>
+  );
+}
+
+// A side panel section's title.
+function Section({ children }: { children: string }) {
+  return (
+    <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: 0.5 }}>
+      {children}
+    </Text>
+  );
+}
+

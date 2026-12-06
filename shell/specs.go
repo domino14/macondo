@@ -281,9 +281,9 @@ func init() {
 				Engine: "useinference", EngineValue: func(*ShellController, string) (string, error) { return engineFlag, nil },
 				Help: "read the opponent's leave from their last play first, and deal their racks from the read"},
 			{Name: "endgame-leaves", Type: OptBool, Values: boolValues, Engine: "leaves", EngineValue: engineBool01,
-				Help: "with two tiles or fewer in the bag, search the endgames rollouts reach (default true)"},
+				Help: "search the endgames rollouts reach, with -endgame-leaves-bag tiles or fewer in the bag (default true)"},
 			{Name: "endgame-leaves-bag", Type: OptInt, Engine: "leafbag",
-				Help: "search the endgames rollouts reach, on any ply, from positions with at most this many tiles in the bag (default: two, and not after a rollout's last ply)"},
+				Help: "search the endgames rollouts reach, on any ply, from positions with at most this many tiles in the bag (default 7)"},
 			{Name: "endgame-leaves-plies", Type: OptInt, Engine: "leafplies",
 				Help: "how deep those endgame searches go (default 2); 0 plays the endgames out greedily, with no search"},
 			{Name: "stoprule", Type: OptString, Values: []string{"bai"},
@@ -496,22 +496,15 @@ func init() {
 		},
 	})
 	varIDsFunc := func(sc *ShellController) []string {
-		if sc.currentVariation == nil {
-			return nil
-		}
-		node := sc.currentVariation
-		for node != nil && len(node.children) <= 1 {
-			node = node.parent
-		}
-		if node == nil || len(node.children) <= 1 {
+		if sc.lines == nil || len(sc.lines.All()) <= 1 {
 			return nil
 		}
 		var ids []string
-		for _, child := range node.children {
-			if child.variationID == 0 {
+		for _, l := range sc.lines.All() {
+			if l.ID == 0 {
 				ids = append(ids, "main")
 			} else {
-				ids = append(ids, strconv.Itoa(child.variationID))
+				ids = append(ids, strconv.Itoa(l.ID))
 			}
 		}
 		return ids

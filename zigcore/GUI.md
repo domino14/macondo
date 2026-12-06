@@ -152,9 +152,11 @@ Each maps to what the engine and Go already give.
   it ends.
 - **Volunteer:** the app analyzes Woogles games, full screen: the game
   being analyzed plays out on the board turn by turn as the analysis
-  reaches it, its sim table and lines stream beside it, with the jobs done
-  and the time each took. Everything else waits; one key stops it (after
-  the current job, or at once, handing the job back).
+  reaches it, its sim's plays stream beside it, with the turns analyzed.
+  Everything else waits; one button stops it (after the current job, or
+  at once, handing the job back). Before it, a speed test and the API key;
+  after, a history of the games analyzed (the time each took, a link to
+  its analysis on Woogles).
 - **Library:** games analyzed (`analysis.db`), batches, a player's mistake
   index over time; import from Woogles (a URL, a username), cross-tables,
   GCG files, a folder.
@@ -188,7 +190,7 @@ shell.
 | Draw odds | New |
 | An engine session with its busy state, stop, and typed events | New, over `siuengine` |
 | Analysis of a game, with progress events | `gameanalysis` (has a progress callback) |
-| Volunteer loop with events (job claimed, turn analyzed, done) | `shell/volunteer.go`: move into a library |
+| Volunteer loop with events (job claimed, turn analyzed, done) | `volunteer`, shared with the shell; the analysis's events through `gameanalysis.Watch` |
 | Install, update, data downloads with progress | `installer`, `lexicon`, `game` (nets, ONNX Runtime) |
 | Settings | `config` |
 
@@ -207,15 +209,109 @@ opponent's, which the engine can make (`go gen` for the other side).
    challenges, amendments, variations; the Go game session library that
    edits a game's record, shared with the shell.
 3. **Analysis views:** sim with its details and overlays, read, endgame,
-   pre-endgame with the eventuality explorer, the net column; the engine
-   session (busy state, stop).
+   pre-endgame with the eventuality explorer, the AI explainer, the net
+   column; the engine session (busy state, stop).
 4. **Play the computer.**
 5. **Game analysis and volunteer mode;** the library.
 6. **Settings, data downloads and updates in the app;** packaging (signed
    and notarized on macOS, an installer on Windows): this is 1.0.
 
-Later: puzzles, autoplay, explainer panel, word tools, draw odds, multiple
-windows, translations.
+Later: puzzles, autoplay, word tools, draw odds, multiple windows,
+translations.
+
+## Checklist
+
+Checked off in the commit that finishes each item.
+
+**1. Skeleton**
+
+- [x] The Wails 3 app in `gui/`, built and tested in CI
+- [x] The board: top-down and 3D with the change between them, classic and
+      minimal styles, tile and board colors
+- [x] Loading games (`gamesource`): GCG files, Woogles, cross-tables, a
+      GCG's URL, a CGP
+- [x] Going through a game: keys, the scorecard
+- [x] The move list
+- [x] The app's icon; its desktop entry on Linux
+- [ ] `macondo render` drawn by this board, in place of its template
+
+**2. Entering moves**
+
+- [x] Arrow and typing, blanks with Shift, Space and Backspace, live score
+- [ ] Drag and drop
+- [x] Racks set or unknown (a play by an unknown rack draws from the pool)
+- [ ] The rack editor picks from the unseen tiles
+- [x] Exchanges, passes, challenges
+- [x] The challenge dialog (the words challenged); time penalties
+- [x] Scores written down wrong: a record's found and fixed, a play noted
+      "scored as N" (a note a GCG carries), the totals as written down,
+      which a position's searches can start from
+- [x] Editing the past (amendment); variations
+- [x] New games
+- [x] Notes on moves, players' names, export to GCG
+
+**3. Analysis views**
+
+- [x] Sim: live table, settings, the user's plays matched to the leader
+- [x] Sim details: by ply, replies, heat maps
+- [ ] Sim details: score histograms, lanes, tile chances
+- [x] Read, and a sim from the read
+- [x] Endgame: lines, stepped through on the board
+- [x] Pre-endgame, with the eventuality explorer
+- [x] The pre-endgame's own panel (Explore): the plays, each play's orders
+  by result, filtered by a tile drawn or grouped, and each order explained
+- [ ] The pre-endgame's compare view: the top plays against the orders of
+  the bag, where they differ
+- [x] The AI explainer, with what an explanation cost
+- [ ] The net value column (`mleval`)
+- [x] One search at a time, with a stop
+
+**4. Play the computer**
+
+- [ ] The bots (HastyBot, BestBot, the weaker levels, the value net's),
+      who starts, the lexicon, the challenge rule
+- [ ] Clocks; the bot's thinking shown or hidden; the game analyzed when
+      it ends
+
+**5. Game analysis, volunteer mode, the library**
+
+- [x] Game analysis: live while it runs; a per-turn table (played against
+      best, the cost, the mistake's size), each player's mistake index and
+      estimated rating, a win % graph, a turn clicked to go there
+- [x] An analysis kept in `analysis.db` (as the shell keeps it) and shown
+      again when its game is loaded
+- [x] Volunteer mode: the API key, a speed test, the game shown as it is
+      analyzed, stop after the game or at once, a history
+- [x] The library: the analyses kept, browsed; batches; a player's mistake
+      index over time
+- [ ] Imports: a Woogles username, cross-tables, a folder of GCGs
+
+**6. Settings, data and updates; packaging (1.0)**
+
+- [ ] Lexica: the list, downloads with progress, the default
+- [ ] Value nets: CPU or Triton, the net per lexicon
+- [ ] Engine: threads, table size
+- [x] AI explainer: provider, model, key
+- [x] Woogles API key
+- [ ] Updates in the app: check, download, restart
+- [ ] Packaging: signed and notarized on macOS, an installer on Windows
+
+**The board, any time**
+
+- [x] Overlays: heat maps, the last play, the play being placed, a line's
+      moves
+- [ ] Overlays: threats, hooks, lanes, arrows for a line, freehand drawing
+- [ ] Animation: tiles placed, taken back, drawn
+- [ ] A light theme; flip
+- [ ] PNG export
+- [x] Nothing fetched from the web: the HDRI bundled, letters drawn into
+      textures
+
+**Later**
+
+- [ ] Unseen: two layouts, draw odds
+- [ ] Word tools: check words, hooks, anagrams, definitions
+- [ ] Puzzles; autoplay; multiple windows; translations
 
 ## Open decisions
 

@@ -1,0 +1,165 @@
+import { useEffect, useState } from "react";
+import { Button, Group, Paper, Text, TextInput, Textarea } from "@mantine/core";
+import { useApp } from "../store";
+import { ChallengeDialog, TimePenalties } from "./Challenge";
+
+// The turn shown, to edit: the rack of the player on turn, and the moves
+// other than a play (a play is typed on the board).
+export function Turn() {
+  const game = useApp((s) => s.game);
+  const turn = useApp((s) => s.turn);
+  const busy = useApp((s) => s.busy);
+  const { setRack, pass, exchange } = useApp.getState();
+  const pos = game?.positions[turn];
+  const [rack, setRackText] = useState("");
+  const [swap, setSwap] = useState<string | null>(null);
+  const [challenging, setChallenging] = useState(false);
+  useEffect(() => {
+    setRackText(pos?.rack ?? "");
+    setSwap(null);
+  }, [pos?.rack, turn, game]);
+  if (!game || !pos) return null;
+  const who = game.players[pos.onTurn] ?? `Player ${pos.onTurn + 1}`;
+  if (!pos.playing) {
+    return (
+      <Paper withBorder p="xs">
+        <Text size="sm" c="dimmed">
+          The game is over here. Go back to a turn to play something else from it.
+        </Text>
+        <TimePenalties game={game} />
+      </Paper>
+    );
+  }
+  const prev = turn > 0 ? game.turns[turn - 1] : null;
+  const here = game.turns[turn];
+  const after = game.turns.length - turn - 1;
+  const challenged = prev?.kind === "play" ? word(prev.move.split(" ")[0], pos.tiles ?? []) : "";
+  return (
+    <Paper withBorder p="xs">
+      <Text size="sm" mb={6}>
+        <b>{who}</b> to play. Click a square and type a word; Shift for a blank, Enter plays.
+      </Text>
+      {here && (
+        <Text size="sm" c="dimmed" mb={6}>
+          Played here: <span style={{ fontFamily: "monospace" }}>{here.move}</span> ({here.score > 0 ? "+" : ""}
+          {here.score}). Another move here starts a variation; this line stays{after > 0 ? `, with the ${after} turn${after > 1 ? "s" : ""} after it` : ""}.
+        </Text>
+      )}
+      {here && <Note turn={turn} note={here.note} />}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setRack(pos.onTurn, rack);
+        }}
+      >
+        <Group gap="xs" wrap="nowrap">
+          <TextInput
+            size="xs"
+            style={{ flex: 1 }}
+            aria-label="Rack"
+            placeholder="Rack unknown: type it, or play without it"
+            value={rack}
+            onChange={(e) => setRackText(e.currentTarget.value.toUpperCase())}
+            styles={{ input: { fontFamily: "monospace", letterSpacing: 2 } }}
+          />
+          <Button size="xs" variant="default" type="submit" disabled={!!busy || rack === (pos.rack ?? "")}>
+            Set rack
+          </Button>
+        </Group>
+      </form>
+      <Group gap="xs" mt={6}>
+        <Button size="xs" variant="default" onClick={pass} disabled={!!busy}>
+          Pass
+        </Button>
+        {swap === null ? (
+          <Button size="xs" variant="default" onClick={() => setSwap("")} disabled={!!busy}>
+            Exchange…
+          </Button>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (swap) exchange(swap);
+            }}
+          >
+            <Group gap={4} wrap="nowrap">
+              <TextInput
+                size="xs"
+                w={110}
+                autoFocus
+                aria-label="Tiles to exchange"
+                placeholder="Tiles"
+                value={swap}
+                onChange={(e) => setSwap(e.currentTarget.value.toUpperCase())}
+                onKeyDown={(e) => e.key === "Escape" && setSwap(null)}
+              />
+              <Button size="xs" type="submit" disabled={!swap || !!busy}>
+                Exchange
+              </Button>
+            </Group>
+          </form>
+        )}
+        {game.challenge !== "void" && (
+          <Button size="xs" variant="default" onClick={() => setChallenging(true)} disabled={!!busy || prev?.kind !== "play"}>
+            Challenge {challenged}…
+          </Button>
+        )}
+      </Group>
+      <ChallengeDialog opened={challenging} onClose={() => setChallenging(false)} />
+    </Paper>
+  );
+}
+
+// The word a play made, read off the board: from its first square
+// ("8G" across, "G8" down) to the first empty square.
+function word(coords: string, tiles: { row: number; col: number; letter: string }[]): string {
+  const across = /^\d/.test(coords);
+  const m = across ? coords.match(/^(\d+)([A-Z])$/) : coords.match(/^([A-Z])(\d+)$/);
+  if (!m) return "";
+  let row = Number(across ? m[1] : m[2]) - 1;
+  let col = (across ? m[2] : m[1]).charCodeAt(0) - 65;
+  const at = new Map(tiles.map((t) => [`${t.row},${t.col}`, t.letter.toUpperCase()]));
+  let w = "";
+  for (let l = at.get(`${row},${col}`); l; l = at.get(`${row},${col}`)) {
+    w += l;
+    if (across) col++;
+    else row++;
+  }
+  return w;
+}
+
+// The note on the move made from here, to write or change; saved with
+// the game (a GCG keeps it).
+function Note({ turn, note }: { turn: number; note: string }) {
+  const setNote = useApp((s) => s.setNote);
+  const busy = useApp((s) => s.busy);
+  const [text, setText] = useState(note);
+  useEffect(() => setText(note), [note, turn]);
+  const changed = text.trim() !== note.trim();
+  return (
+    <Group gap="xs" align="flex-end" wrap="nowrap" mb={6}>
+      <Textarea
+        size="xs"
+        style={{ flex: 1 }}
+        autosize
+        minRows={1}
+        maxRows={6}
+        aria-label="Note on this move"
+        placeholder="A note on this move"
+        value={text}
+        onChange={(e) => setText(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          // Ctrl+Enter saves; Enter alone makes a new line.
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && changed) setNote(turn, text);
+          if (e.key === "Escape") setText(note);
+          e.stopPropagation();
+        }}
+      />
+      {changed && (
+        <Button size="xs" variant="default" onClick={() => setNote(turn, text)} disabled={!!busy}>
+          Save note
+        </Button>
+      )}
+    </Group>
+  );
+}

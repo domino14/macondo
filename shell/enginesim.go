@@ -27,6 +27,11 @@ import (
 // z99 is the 99% confidence interval's half-width in standard errors.
 const z99 = 2.576
 
+// simLeafBag is how full the bag may be, by default, for a sim's rollouts
+// to search the endgames they reach (the engine's leafbag): 7, as the game
+// analyzer's and the app's.
+const simLeafBag = 7
+
 // simDefaultStopCap is the shell's rollout budget per play for a sim with
 // a stopping condition (the engine's own is unlimited).
 const simDefaultStopCap = 1500
@@ -133,6 +138,9 @@ func (sc *ShellController) startEngineSim(options CmdOptions) error {
 	if v, ok := options["plies"]; ok {
 		plies, _ = strconv.Atoi(v[0])
 	}
+	if _, ok := options["endgame-leaves-bag"]; !ok {
+		args += fmt.Sprintf(" leafbag %d", simLeafBag)
+	}
 	_, bai := options["stop"]
 	if bai {
 		// The shell's budget and rules, where not given.
@@ -168,7 +176,13 @@ func (sc *ShellController) startEngineSim(options CmdOptions) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	sc.esim = s
-	sc.simStats = simstats.NewEngineSimStats(&engineResults{sc: sc}, sc.game.Game)
+	sc.simStats = simstats.NewEngineSimStats(&siuengine.SimResults{
+		Engine:    e,
+		Game:      sc.game.Game,
+		Lowercase: sc.options.lowercaseMoves,
+		Plies:     sc.simPlies,
+		Failed:    sc.engineFailed,
+	}, sc.game.Game)
 	go func() {
 		defer close(s.done)
 		err := e.Stream(ctx, line, "bestmove", func(l string) { s.read(sc, l) })
@@ -256,6 +270,22 @@ func (sc *ShellController) simReport() ([]*simPlay, *engineSim) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.plays, s
+}
+
+// simPlies is a simmed play's last report by ply, false if it wasn't
+// simmed.
+func (sc *ShellController) simPlies(m *move.Move) ([]siuengine.SimPly, bool) {
+	plays, _ := sc.simReport()
+	for _, sp := range plays {
+		if sp.m.Equals(m, false, true) {
+			out := make([]siuengine.SimPly, len(sp.plies))
+			for i, pl := range sp.plies {
+				out[i] = siuengine.SimPly{Score: pl.score, Stdev: pl.sd, BingoPct: pl.bingo}
+			}
+			return out, true
+		}
+	}
+	return nil, false
 }
 
 // simIterations is the sim's rollouts per play: on average for a best-arm
@@ -571,39 +601,6 @@ func (sc *ShellController) positionCGPWith(opp string) (string, error) {
 	return siuengine.SetRackField(cgp, opp)
 }
 
-// engineResults reads the last sim's results from the engine.
-type engineResults struct{ sc *ShellController }
-
-// query runs `result <args>` and returns its lines.
-func (r *engineResults) query(args string) ([]string, error) {
-	e, err := r.sc.engine()
-	if err != nil {
-		return nil, err
-	}
-	lines, err := e.Command("result " + args)
-	var refused *siuengine.RefusedError
-	if errors.As(err, &refused) && strings.HasPrefix(refused.Msg, "bad-move ") {
-		return nil, errors.New("that play wasn't among the plays simmed")
-	}
-	if err != nil {
-		return nil, r.sc.engineFailed(err)
-	}
-	return lines, nil
-}
-
-// siuPlay writes a play typed as the shell writes it (`8D QAT`, `(Pass)`,
-// `(exch ABC)`) in SIU's notation.
-func (r *engineResults) siuPlay(play string) (string, error) {
-	norm := simstats.Normalize(play)
-	if norm == "pass" {
-		return "pass", nil
-	}
-	if ex, ok := strings.CutPrefix(norm, "exchange "); ok {
-		return "ex." + ex, nil
-	}
-	return engineMove(r.sc, norm)
-}
-
 // field is the value after key in fields, or "".
 func field(fields []string, key string) string {
 	for i := 0; i+1 < len(fields); i++ {
@@ -612,151 +609,4 @@ func field(fields []string, key string) string {
 		}
 	}
 	return ""
-}
-
-// line is the first of lines starting with prefix, split.
-func lineWith(lines []string, prefix string) []string {
-	for _, l := range lines {
-		if strings.HasPrefix(l, prefix) {
-			return strings.Fields(l)
-		}
-	}
-	return nil
-}
-
-func (r *engineResults) Heatmap(play string, ply int) ([]int, error) {
-	p, err := r.siuPlay(play)
-	if err != nil {
-		return nil, err
-	}
-	lines, err := r.query(fmt.Sprintf("heatmap %s %d", p, ply+1))
-	if err != nil {
-		return nil, err
-	}
-	f := lineWith(lines, "info heatmap ")
-	for i, t := range f {
-		if t == "counts" {
-			out := make([]int, 0, len(f)-i-1)
-			for _, c := range f[i+1:] {
-				n, err := strconv.Atoi(c)
-				if err != nil {
-					return nil, err
-				}
-				out = append(out, n)
-			}
-			return out, nil
-		}
-	}
-	return nil, errors.New("the engine gave no heat map")
-}
-
-func (r *engineResults) Followups(play string, ply int) ([]simstats.Followup, error) {
-	p, err := r.siuPlay(play)
-	if err != nil {
-		return nil, err
-	}
-	lines, err := r.query(fmt.Sprintf("followups %s %d", p, ply+1))
-	if err != nil {
-		return nil, err
-	}
-	var out []simstats.Followup
-	for _, l := range lines {
-		f := strings.Fields(l)
-		if len(f) < 2 || f[1] != "followup" {
-			continue
-		}
-		count, _ := strconv.Atoi(field(f, "count"))
-		score, _ := strconv.Atoi(field(f, "score"))
-		out = append(out, simstats.Followup{
-			Play:  goDescription(field(f, "reply")),
-			Count: count,
-			Score: score,
-			Bingo: field(f, "bingo") == "1",
-		})
-	}
-	return out, nil
-}
-
-func (r *engineResults) Scores(play string, ply int) (map[int]int, error) {
-	p, err := r.siuPlay(play)
-	if err != nil {
-		return nil, err
-	}
-	lines, err := r.query(fmt.Sprintf("scores %s %d", p, ply+1))
-	if err != nil {
-		return nil, err
-	}
-	out := map[int]int{}
-	f := lineWith(lines, "info scores ")
-	for i, t := range f {
-		if t != "counts" {
-			continue
-		}
-		for _, sc := range f[i+1:] {
-			a, b, ok := strings.Cut(sc, ":")
-			if !ok {
-				continue
-			}
-			score, err1 := strconv.Atoi(a)
-			n, err2 := strconv.Atoi(b)
-			if err1 != nil || err2 != nil {
-				return nil, fmt.Errorf("bad score count %q", sc)
-			}
-			out[score] = n
-		}
-	}
-	return out, nil
-}
-
-func (r *engineResults) Tiles() (map[tilemapping.MachineLetter]int, map[tilemapping.MachineLetter]int, int, error) {
-	lines, err := r.query("tiles")
-	if err != nil {
-		return nil, nil, 0, err
-	}
-	present := map[tilemapping.MachineLetter]int{}
-	count := map[tilemapping.MachineLetter]int{}
-	racks := 0
-	for _, l := range lines {
-		f := strings.Fields(l)
-		switch {
-		case len(f) >= 8 && f[1] == "tiles" && f[2] == "tile":
-			mls, err := tilemapping.ToMachineLetters(f[3], r.sc.game.Alphabet())
-			if err != nil || len(mls) != 1 {
-				continue
-			}
-			present[mls[0]], _ = strconv.Atoi(field(f, "present"))
-			count[mls[0]], _ = strconv.Atoi(field(f, "count"))
-		case len(f) >= 4 && f[1] == "tiles":
-			racks, _ = strconv.Atoi(field(f, "racks"))
-		}
-	}
-	return present, count, racks, nil
-}
-
-func (r *engineResults) Leave(play string) (string, error) {
-	p, err := r.siuPlay(play)
-	if err != nil {
-		return "", err
-	}
-	m, err := siuengine.MoveFromSIU(r.sc.game.Game, p)
-	if err != nil {
-		return "", err
-	}
-	return m.LeaveString(), nil
-}
-
-// goDescription writes a move the engine wrote (`8D.Q(A)T`, `ex.ABC`,
-// `pass`) as the shell describes moves (MoveDescriptionWithPlaythrough).
-func goDescription(siu string) string {
-	switch {
-	case siu == "pass":
-		return "(Pass)"
-	case strings.HasPrefix(siu, "ex."):
-		return "(exch " + strings.TrimPrefix(siu, "ex.") + ")"
-	}
-	coords, word, ok := strings.Cut(siu, ".")
-	if !ok {
-		return siu
-	}
-	return fmt.Sprintf("%3v %s", coords, word)
 }

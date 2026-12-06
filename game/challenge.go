@@ -2,6 +2,8 @@ package game
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
@@ -201,6 +203,28 @@ func (g *Game) ChallengeEvent(addlBonus int, millis int) (bool, error) {
 	g.lastWordsFormed = nil
 	g.turnnum = len(g.history.Events)
 	return playLegal, err
+}
+
+// ChallengeWords challenges some of the words the last play formed, as a
+// challenger may name the words they challenge: the play comes off if one
+// of them isn't in the lexicon, and is otherwise as ChallengeEvent has it.
+// ChallengeEvent challenges them all.
+func (g *Game) ChallengeWords(words []tilemapping.MachineWord, addlBonus int, millis int) (bool, error) {
+	if len(words) == 0 {
+		return false, errors.New("no words challenged")
+	}
+	for _, w := range words {
+		if !slices.ContainsFunc(g.lastWordsFormed, func(f tilemapping.MachineWord) bool { return slices.Equal(f, w) }) {
+			return false, fmt.Errorf("the play didn't form %s", w.UserVisible(g.alph))
+		}
+	}
+	formed := g.lastWordsFormed
+	g.lastWordsFormed = words
+	legal, err := g.ChallengeEvent(addlBonus, millis)
+	if err != nil && g.lastWordsFormed != nil {
+		g.lastWordsFormed = formed
+	}
+	return legal, err
 }
 
 func validateWords(lex lexicon.Lexicon, words []tilemapping.MachineWord, variant Variant) []string {

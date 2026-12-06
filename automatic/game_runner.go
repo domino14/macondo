@@ -120,8 +120,11 @@ type AutomaticRunnerPlayer struct {
 	QuickEndgameMargin int
 	// NoSimEndgameLeaves: the sims play endgames out statically.
 	NoSimEndgameLeaves bool
-	OracleInference    bool
-	ExternalEngine     *externalengine.Config // nil unless BotCode == CUSTOM_BOT
+	// SimLeafBag > 0: the sims search the endgames their rollouts reach
+	// from this many tiles in the bag or fewer (0: the engine's 2).
+	SimLeafBag      int
+	OracleInference bool
+	ExternalEngine  *externalengine.Config // nil unless BotCode == CUSTOM_BOT
 	// EngineSpec is the player as the Zig engine's autoplayer takes it, the
 	// other fields unread.
 	EngineSpec string

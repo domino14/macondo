@@ -1,0 +1,463 @@
+package session
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/matryer/is"
+
+	"github.com/domino14/macondo/config"
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+)
+
+// doug_v_emely: doug opens DINNVWY 8D WINDY; at turn 5 emely plays the
+// phony TIL.., taken off at turn 6; the record has every rack.
+func load(t *testing.T) *Session {
+	t.Helper()
+	s, err := Load(config.DefaultConfig(), "../gcgio/testdata/doug_v_emely.gcg")
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	return s
+}
+
+func sorted(s string) string {
+	r := []rune(s)
+	slices.Sort(r)
+	return string(r)
+}
+
+func TestLoad(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	is.True(s.Turns() > 20)
+	r, err := s.Rack(0)
+	is.NoErr(err)
+	is.Equal(r, "DINNVWY")
+	_, err = s.At(s.Turns() + 1)
+	is.True(err != nil)
+}
+
+// A play at an earlier turn starts a variation, and the main line stays;
+// the mover's new rack isn't known.
+func TestPlayStartsVariation(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	n := s.Turns()
+	is.NoErr(s.Play(0, "", "8g", "WIND"))
+	is.Equal(s.Turns(), 1)
+	is.Equal(len(s.Lines()), 2)
+	is.Equal(s.Line().ID, 1)
+	is.Equal(len(s.Lines()[0].History().Events), n)
+	e := s.History().Events[0]
+	is.Equal(e.Type, pb.GameEvent_TILE_PLACEMENT_MOVE)
+	is.Equal(e.Position, "8G")
+	is.Equal(e.Score, int32(16)) // W4 I1 N1 D2, doubled on the star
+	is.Equal(e.Rack, "DINNVWY")
+	is.Equal(s.History().LastKnownRacks, []string{"", ""})
+	r, err := s.Rack(1)
+	is.NoErr(err)
+	is.Equal(r, "")
+}
+
+// Where the record has no rack, a play draws exactly its tiles from the
+// unseen ones; a set rack is played from.
+func TestUnknownAndSetRacks(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	// A variation from the first turn: the record has no racks after it.
+	is.NoErr(s.Play(0, "", "8G", "WIND"))
+	is.NoErr(s.Play(1, "", "7G", "ZA"))
+	is.Equal(sorted(s.History().Events[1].Rack), "AZ")
+
+	is.NoErr(s.SetRack(2, 0, "AEJNOSV"))
+	r, err := s.Rack(2)
+	is.NoErr(err)
+	is.Equal(r, "AEJNOSV")
+	is.NoErr(s.Play(2, "", "I4", "JAVE."))
+	e := s.History().Events[2]
+	is.Equal(e.Rack, "AEJNOSV")
+	is.Equal(e.Score, int32(29)) // JAVEN 16 (E on a 2L), ZAE 13
+	// Tiles that aren't unseen.
+	is.True(s.Play(3, "", "F2", "ZZZ") != nil)
+}
+
+func TestExchangeAndPass(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	is.NoErr(s.Exchange(0, "", "VWY"))
+	e := s.History().Events[0]
+	is.Equal(e.Type, pb.GameEvent_EXCHANGE)
+	is.Equal(e.Exchanged, "VWY")
+
+	// A pass keeps a known rack known.
+	is.NoErr(s.SetRack(1, 1, "ADEEGIL"))
+	is.NoErr(s.Pass(1, ""))
+	is.Equal(s.History().Events[1].Type, pb.GameEvent_PASS)
+	is.Equal(s.History().LastKnownRacks[1], "ADEEGIL")
+
+	// A pass by a player whose rack isn't known records none.
+	is.NoErr(s.Pass(2, ""))
+	is.Equal(s.History().Events[2].Rack, "")
+	is.Equal(s.History().LastKnownRacks[0], "")
+
+	// An unknown rack can't exchange tiles it doesn't hold.
+	is.True(s.Exchange(2, "ABC", "XYZ") != nil)
+}
+
+// The phony at turn 5 comes off when challenged at turn 6, as the record
+// has it: the main line, no variation.
+func TestChallenge(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	n := s.Turns()
+	is.Equal(s.History().Events[6].Type, pb.GameEvent_PHONY_TILES_RETURNED)
+	is.NoErr(s.Challenge(6, nil, false))
+	is.Equal(s.Turns(), n)
+	is.Equal(len(s.Lines()), 1)
+	is.True(s.Challenge(0, nil, false) != nil) // nothing played yet
+
+	// WINDY is good: under DOUBLE, the challenger loses the turn.
+	s = load(t)
+	is.NoErr(s.Challenge(1, nil, false))
+	is.Equal(s.Turns(), 2)
+	is.Equal(len(s.Lines()), 2)
+	is.Equal(s.History().Events[1].Type, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS)
+	is.Equal(s.History().Events[1].PlayerIndex, uint32(1))
+}
+
+// A failed edit leaves the record as it was.
+func TestFailedEditsChangeNothing(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	n, before := s.Turns(), s.History()
+	for _, err := range []error{
+		s.Play(0, "", "Z99", "WINDY"),
+		s.Play(0, "", "hello", "WINDY"),
+		s.Play(0, "", "8D", "WINDYY"), // not on the rack
+		s.Play(0, "", "1A", "WINDY"),  // misses the star
+		s.Play(n, "", "8D", "WINDY"),  // the game is over
+		s.SetRack(0, 0, "AAAAAAA"),    // doesn't hold WINDY
+		s.SetRack(0, 1, "AEIOU"),      // not on turn then
+		s.SetRack(n, 0, "ABCDEFGH"),   // too many
+	} {
+		is.True(err != nil)
+	}
+	is.Equal(s.Turns(), n)
+	is.Equal(s.History(), before)
+	is.True(strings.Contains(s.Play(0, "", "Z99", "WINDY").Error(), "isn't on the board"))
+	is.True(strings.Contains(s.Play(0, "", "hello", "WINDY").Error(), "isn't a square"))
+}
+
+// A new game has no turns and no racks; plays draw their tiles. Under
+// VOID a phony isn't played.
+func TestNew(t *testing.T) {
+	is := is.New(t)
+	s, err := New(config.DefaultConfig(), NewGame{Players: [2]string{"José Arcadio", "Úrsula"}, Lexicon: "nwl23"})
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	h := s.History()
+	is.Equal(s.Turns(), 0)
+	is.Equal(h.Lexicon, "NWL23")
+	is.Equal(h.Players[0].Nickname, "José_Arcadio")
+	is.Equal(h.Players[0].RealName, "José Arcadio")
+	r, err := s.Rack(0)
+	is.NoErr(err)
+	is.Equal(r, "")
+	is.NoErr(s.Play(0, "", "8D", "WINDY"))
+	is.Equal(s.History().Events[0].Score, int32(32))
+	is.True(s.Play(1, "", "7C", "ZQXJ") != nil) // VOID: not a word
+
+	_, err = New(config.DefaultConfig(), NewGame{Players: [2]string{"a b", "a  b"}})
+	is.True(err != nil) // the same name
+	_, err = New(config.DefaultConfig(), NewGame{Lexicon: "MYWORDS"})
+	is.True(err != nil) // which tiles?
+	_, err = New(config.DefaultConfig(), NewGame{Variant: "chess"})
+	is.True(err != nil)
+
+	s, err = New(config.DefaultConfig(), NewGame{Lexicon: "NWL23", Variant: "classic_super", ChallengeRule: pb.ChallengeRule_DOUBLE})
+	is.NoErr(err)
+	is.Equal(s.History().BoardLayout, "SuperCrosswordGame")
+	g, err := s.At(0)
+	is.NoErr(err)
+	is.Equal(g.Board().Dim(), 21)
+}
+
+// Variations: a move made at an earlier turn is a line of its own; the
+// move a line already has goes to that line; lines are switched, made
+// the main line and deleted; a rack set where lines share a turn is set
+// in each.
+func TestVariations(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	n := s.Turns()
+	main := s.Line()
+
+	is.NoErr(s.Play(2, "", "9G", "AS")) // doug, instead of JAVE..N
+	v1 := s.Line()
+	is.Equal(v1.ID, 1)
+	is.Equal(s.Turns(), 3)
+	b := s.Branches()
+	is.Equal(len(b), 1)
+	is.Equal(b[0].Turn, 2)
+	is.Equal(b[0].Line, 0)
+	is.Equal(b[0].Event.Position, "E3")
+
+	// The main line's move at turn 2 goes back to the main line.
+	is.NoErr(s.Play(2, "", "E3", "JAVE..N"))
+	is.Equal(s.Line(), main)
+	is.Equal(s.Turns(), n)
+	is.Equal(len(s.Lines()), 2)
+	b = s.Branches()
+	is.Equal(len(b), 1)
+	is.Equal(b[0].Turn, 2)
+	is.Equal(b[0].Line, 1)
+
+	// v1's move again goes to v1, and on from its end continues it.
+	is.NoErr(s.Play(2, "", "9G", "AS"))
+	is.Equal(s.Line(), v1)
+	is.NoErr(s.Pass(3, ""))
+	is.Equal(s.Turns(), 4)
+	is.Equal(s.History().Events[3].Rack, "") // emely's rack isn't known
+	is.Equal(len(s.Lines()), 2)
+
+	// A variation of the variation.
+	is.NoErr(s.Exchange(3, "", "Q"))
+	v2 := s.Line()
+	is.Equal(v2.ID, 2)
+	is.Equal(len(s.Branches()), 2) // the main line at 2, v1 at 3
+	is.Equal(s.Parts(v2), 2)
+
+	// A rack set at turn 1, which all three share, is set in each.
+	is.NoErr(s.SetRack(1, 1, "AEEGILD"))
+	for _, l := range s.Lines() {
+		is.Equal(l.History().Events[1].Rack, "ADEEGIL")
+	}
+
+	is.NoErr(s.Switch(0))
+	is.Equal(s.Line(), main)
+	is.True(s.Switch(9) != nil)
+
+	is.NoErr(s.Promote(2))
+	is.Equal(s.Lines()[0], v2)
+	is.Equal(v2.ID, 0)
+	is.Equal(main.ID, 2)
+
+	is.NoErr(s.Delete(2)) // the old main line, the current one
+	is.Equal(len(s.Lines()), 2)
+	is.Equal(s.Line(), v2)
+	is.NoErr(s.Delete(0))
+	is.Equal(s.Lines()[0], v1)
+	is.Equal(v1.ID, 0)
+	is.True(s.Delete(0) != nil) // the last line
+}
+
+// A position after WINDY at 8D and GALE at 7C, doug (on turn) with
+// AEJNOSV, 32-16, one scoreless turn before it.
+const windyCGP = "15/15/15/15/15/15/2GALE9/3WINDY7/15/15/15/15/15/15/15 AEJNOSV/ 32/16 1 lex NWL23;"
+
+// A CGP loads as a game with no moves, at its position; moves made from it
+// go on from there, and going back goes back to it.
+func TestFromCGP(t *testing.T) {
+	is := is.New(t)
+	s, err := Load(config.DefaultConfig(), "cgp "+windyCGP)
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(s.Turns(), 0)
+	r, err := s.Rack(0)
+	is.NoErr(err)
+	is.Equal(r, "AEJNOSV")
+	g, err := s.At(0)
+	is.NoErr(err)
+	is.Equal(g.Board().TilesPlayed(), 9)
+	is.Equal(g.PointsFor(0), 32)
+
+	is.NoErr(s.Play(0, "", "E3", "JAVE..N"))
+	is.Equal(s.Turns(), 1)
+	is.Equal(s.History().Events[0].Score, int32(34))
+	is.Equal(s.History().Events[0].Cumulative, int32(66))
+	g, err = s.At(1)
+	is.NoErr(err)
+	is.Equal(g.Board().TilesPlayed(), 14)
+	g, err = s.At(0)
+	is.NoErr(err)
+	is.Equal(g.Board().TilesPlayed(), 9)
+
+	// A variation from the position.
+	is.NoErr(s.Play(0, "", "9G", "AS"))
+	is.Equal(len(s.Lines()), 2)
+	is.Equal(s.History().Events[0].Position, "9G")
+
+	// A .cgp file.
+	path := filepath.Join(t.TempDir(), "windy.cgp")
+	is.NoErr(os.WriteFile(path, []byte(windyCGP+"\n"), 0o600))
+	s, err = Load(config.DefaultConfig(), path)
+	is.NoErr(err)
+	is.Equal(s.Turns(), 0)
+
+	_, err = Load(config.DefaultConfig(), "15/15 AB/ 0/0 0")
+	is.True(err != nil) // a board of two rows isn't a CGP of one
+}
+
+// A challenge's words, each good or not; the words challenged decide it,
+// and under the 5-point rule the bonus can be for each word challenged.
+func TestChallengeWords(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	w, err := s.Words(5)
+	is.NoErr(err)
+	is.Equal(w, []ChallengedWord{{"DONATES", true}, {"JAVELINA", true}})
+	w, err = s.Words(6) // the phony TIL..
+	is.NoErr(err)
+	is.True(slices.ContainsFunc(w, func(c ChallengedWord) bool { return !c.Valid }))
+	_, err = s.Words(0)
+	is.True(err != nil)
+
+	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_FIVE_POINT))
+	is.NoErr(s.Challenge(5, []string{"donates", "javelina"}, true))
+	e := s.History().Events[5]
+	is.Equal(e.Type, pb.GameEvent_CHALLENGE_BONUS)
+	is.Equal(e.Bonus, int32(10))
+	is.Equal(e.PlayerIndex, uint32(0)) // doug's play
+	main := s.Lines()[0]
+	is.Equal(main.History().ChallengeRule, pb.ChallengeRule_FIVE_POINT) // the game's rule
+	is.NoErr(s.Switch(main.ID))
+	is.NoErr(s.Challenge(5, []string{"DONATES"}, true))
+	is.Equal(s.History().Events[5].Bonus, int32(5))
+	is.NoErr(s.Switch(main.ID))
+	is.NoErr(s.Challenge(5, nil, false)) // per play
+	is.Equal(s.History().Events[5].Bonus, int32(5))
+	is.True(s.Challenge(5, []string{"QI"}, false) != nil)
+}
+
+// A record that doesn't say its challenge rule gets its lexicon's usual
+// one; void doesn't take a game with a phony in it.
+func TestChallengeRule(t *testing.T) {
+	is := is.New(t)
+	for _, c := range []struct {
+		lexicon string
+		rule    pb.ChallengeRule
+		perWord bool
+	}{
+		{"CSW24", pb.ChallengeRule_FIVE_POINT, true},
+		{"csw19", pb.ChallengeRule_FIVE_POINT, true},
+		{"NWL23", pb.ChallengeRule_DOUBLE, false},
+		{"TWL06", pb.ChallengeRule_DOUBLE, false},
+		{"ECWL", pb.ChallengeRule_TEN_POINT, false},
+		{"FRA24", pb.ChallengeRule_TEN_POINT, false},
+	} {
+		rule, perWord := LexiconRule(c.lexicon)
+		is.Equal(rule, c.rule)
+		is.Equal(perWord, c.perWord)
+	}
+
+	s := load(t) // NWL20
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_DOUBLE)
+	is.True(s.SetChallengeRule(pb.ChallengeRule_VOID) != nil)
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_DOUBLE)
+
+	gcg := `#lexicon CSW21
+#player1 doug doug
+#player2 emely emely
+>doug: DINNVWY 8D WINDY +32 32
+>emely: ADEEGIL 7C GALE +16 16
+`
+	path := filepath.Join(t.TempDir(), "csw.gcg")
+	is.NoErr(os.WriteFile(path, []byte(gcg), 0o600))
+	s, err := Load(config.DefaultConfig(), path)
+	is.NoErr(err)
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_FIVE_POINT)
+	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_VOID)) // every play good
+
+	s, err = Load(config.DefaultConfig(), "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AEINRST/ 0/0 0 lex CSW21;")
+	is.NoErr(err)
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_FIVE_POINT)
+}
+
+// The rule can change only to one the challenges already ruled fit: a
+// bonus of 5 (for the play or each word), 10, 0, or a lost turn. A record
+// whose challenges its lexicon's rule doesn't fit gets one they do.
+func TestChallengeRuleLocked(t *testing.T) {
+	is := is.New(t)
+	gcg := func(lexicon, bonus string) *Session {
+		t.Helper()
+		text := "#lexicon " + lexicon + `
+#player1 doug doug
+#player2 emely emely
+>doug: DINNVWY 8D WINDY +32 32
+>doug: DINNVWY (challenge) ` + bonus + `
+>emely: ADEEGIL 7C GALE +16 16
+`
+		path := filepath.Join(t.TempDir(), "game.gcg")
+		is.NoErr(os.WriteFile(path, []byte(text), 0o600))
+		s, err := Load(config.DefaultConfig(), path)
+		is.NoErr(err)
+		return s
+	}
+	s := gcg("NWL20", "+5 37") // not double: 5 points
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_FIVE_POINT)
+	err := s.SetChallengeRule(pb.ChallengeRule_DOUBLE)
+	is.True(err != nil)
+	is.True(strings.Contains(err.Error(), "move 2 gave a good play a 5-point bonus"))
+	is.True(s.SetChallengeRule(pb.ChallengeRule_TEN_POINT) != nil)
+	is.True(s.SetChallengeRule(pb.ChallengeRule_SINGLE) != nil)
+	is.True(s.SetChallengeRule(pb.ChallengeRule_VOID) != nil)
+	is.True(s.SetChallengeRule(pb.ChallengeRule_TRIPLE) != nil)
+	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_FIVE_POINT))
+
+	s = gcg("CSW21", "+10 42") // 5 for each of two words, or 10
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_FIVE_POINT)
+	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_TEN_POINT))
+	s = gcg("CSW21", "+0 32") // single
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_SINGLE)
+
+	// A challenge ruled here, in a variation, locks it too.
+	s = load(t)
+	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_SINGLE)) // only a phony off so far
+	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_DOUBLE))
+	is.NoErr(s.Challenge(1, nil, false)) // WINDY is good: emely loses her turn
+	is.NoErr(s.Switch(0))
+	err = s.SetChallengeRule(pb.ChallengeRule_FIVE_POINT)
+	is.True(err != nil)
+	is.True(strings.Contains(err.Error(), "move 2 cost a challenger of a good play their turn"))
+	is.Equal(s.RuleFits(pb.ChallengeRule_DOUBLE), nil)
+}
+
+// A time penalty at the game's end counts in the final scores; set again,
+// it replaces the player's; 0 takes it off; not before the game's end.
+func TestTimePenalty(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	n := s.Turns()
+	is.Equal(s.History().FinalScores, []int32{451, 345})
+	is.NoErr(s.SetTimePenalty(1, 10))
+	is.NoErr(s.SetTimePenalty(0, 120))
+	is.Equal(s.Turns(), n+2)
+	is.Equal(s.TimePenalty(0), 120)
+	is.Equal(s.TimePenalty(1), 10)
+	e := s.History().Events[n+1]
+	is.Equal(e.Type, pb.GameEvent_TIME_PENALTY)
+	is.Equal(e.Cumulative, int32(331))
+	is.Equal(s.History().FinalScores, []int32{331, 335})
+	is.Equal(s.History().Winner, int32(1))
+	is.Equal(len(s.Lines()), 1) // the record's own, no variation
+
+	is.NoErr(s.SetTimePenalty(1, 20))
+	is.Equal(s.TimePenalty(1), 20)
+	is.Equal(s.Turns(), n+2)
+	is.Equal(s.History().FinalScores, []int32{331, 325})
+	is.Equal(s.History().Winner, int32(0))
+	is.NoErr(s.SetTimePenalty(0, 0))
+	is.NoErr(s.SetTimePenalty(1, 0))
+	is.Equal(s.Turns(), n)
+	is.Equal(s.History().FinalScores, []int32{451, 345})
+
+	is.True(s.SetTimePenalty(1, -5) != nil)
+	is.NoErr(s.Pass(2, "")) // a variation, not over
+	is.True(s.SetTimePenalty(0, 10) != nil)
+}

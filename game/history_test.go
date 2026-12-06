@@ -197,3 +197,74 @@ func TestNewFromHistoryPassWithoutRack(t *testing.T) {
 	// CAT and DOG are on the board, and both racks are full.
 	is.Equal(g.Bag().TilesRemaining(), 100-6-14)
 }
+
+// A record with no events yet (a game just started, as an editor makes
+// one) is a game being played: both players hold tiles, whether no rack is
+// known or one is.
+func TestNewFromHistoryNoEvents(t *testing.T) {
+	is := is.New(t)
+	rules, err := game.NewBasicGameRules(
+		DefaultConfig, "", board.CrosswordGameLayout, "english",
+		"")
+	is.NoErr(err)
+	for _, known := range [][]string{{"", ""}, {"AEINRST", ""}, {"", "AEINRST"}} {
+		hist := &pb.GameHistory{
+			Players: []*pb.PlayerInfo{
+				{Nickname: "p0", UserId: "u0"},
+				{Nickname: "p1", UserId: "u1"},
+			},
+			LastKnownRacks: known,
+		}
+		g, err := game.NewFromHistory(hist, rules, 0)
+		is.NoErr(err)
+		is.Equal(g.Playing(), pb.PlayState_PLAYING)
+		is.Equal(g.RackFor(0).NumTiles(), uint8(7))
+		is.Equal(g.RackFor(1).NumTiles(), uint8(7))
+		is.Equal(g.Bag().TilesRemaining(), 100-14)
+		for i, r := range known {
+			if r != "" {
+				is.Equal(g.RackLettersFor(i), r)
+			}
+		}
+	}
+
+	// After the first player's first move, the second hasn't moved.
+	hist := &pb.GameHistory{
+		Players: []*pb.PlayerInfo{
+			{Nickname: "p0", UserId: "u0"},
+			{Nickname: "p1", UserId: "u1"},
+		},
+		Events: []*pb.GameEvent{
+			{Type: pb.GameEvent_PASS, PlayerIndex: 0, Rack: "AEINSTU"},
+		},
+		LastKnownRacks: []string{"AEINSTU", ""},
+	}
+	g, err := game.NewFromHistory(hist, rules, 1)
+	is.NoErr(err)
+	is.Equal(g.Playing(), pb.PlayState_PLAYING)
+	is.Equal(g.RackFor(1).NumTiles(), uint8(7))
+}
+
+// PlayToTurn counts the scoreless turns from the record's start, whatever
+// turn the game was at before.
+func TestPlayToTurnScorelessTurns(t *testing.T) {
+	is := is.New(t)
+	rules, err := game.NewBasicGameRules(
+		DefaultConfig, "", board.CrosswordGameLayout, "english",
+		"")
+	is.NoErr(err)
+	gameHistory, err := gcgio.ParseGCGFromReader(DefaultConfig, strings.NewReader(
+		"#player1 alice Alice\n#player2 bob Bob\n"+
+			">alice: ACDEFGT 8H CAT +10 10\n"+
+			">bob: EIIOUUV - +0 0\n"+
+			">alice: DEFGIOR - +0 10\n"))
+	is.NoErr(err)
+	g, err := game.NewFromHistory(gameHistory, rules, 3)
+	is.NoErr(err)
+	is.Equal(g.ScorelessTurns(), 2)
+	is.NoErr(g.PlayToTurn(0))
+	is.Equal(g.ScorelessTurns(), 0)
+	is.NoErr(g.PlayToTurn(3))
+	is.NoErr(g.PlayToTurn(2))
+	is.Equal(g.ScorelessTurns(), 1)
+}

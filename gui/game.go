@@ -3,6 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -11,10 +14,14 @@ import (
 
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/explainer"
 	"github.com/domino14/macondo/game"
-	"github.com/domino14/macondo/gamesource"
+	"github.com/domino14/macondo/gameanalysis"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/session"
+	"github.com/domino14/macondo/siuengine"
+	"github.com/domino14/macondo/turnplayer"
 )
 
 // Letter is one letter of the game's alphabet: as written, its score and
@@ -44,14 +51,24 @@ type Turn struct {
 	Cumulative int    `json:"cumulative"`
 	Bingo      bool   `json:"bingo"`
 	Note       string `json:"note"`
+	// ScoredAs is the score a play was written down with, where that
+	// isn't its worth (its note says so); Sheet the player's total as
+	// written down then, where it isn't Cumulative. Worth is what a play
+	// the record scores wrong is worth on the board.
+	ScoredAs *int `json:"scoredAs"`
+	Sheet    *int `json:"sheet"`
+	Worth    *int `json:"worth"`
 }
 
 // Position is the game after a number of its turns.
 type Position struct {
-	Turns  int    `json:"turns"`
-	OnTurn int    `json:"onTurn"`
-	Scores []int  `json:"scores"`
-	Tiles  []Tile `json:"tiles"`
+	Turns  int   `json:"turns"`
+	OnTurn int   `json:"onTurn"`
+	Scores []int `json:"scores"`
+	// Written are the totals as written down, where a play was written
+	// down wrong before here (nil if they're the scores).
+	Written []int  `json:"written"`
+	Tiles   []Tile `json:"tiles"`
 	// Rack is the rack of the player on turn, "" when the record doesn't
 	// say.
 	Rack string `json:"rack"`
@@ -66,14 +83,51 @@ type Position struct {
 // GameView is a loaded game, every position of it included, so the
 // frontend can go through it without asking again.
 type GameView struct {
-	Source    string     `json:"source"`
-	Lexicon   string     `json:"lexicon"`
-	Players   []string   `json:"players"`
-	Dim       int        `json:"dim"`
-	Bonuses   [][]string `json:"bonuses"`
-	Alphabet  []Letter   `json:"alphabet"`
-	Turns     []Turn     `json:"turns"`
-	Positions []Position `json:"positions"`
+	Source  string `json:"source"`
+	Lexicon string `json:"lexicon"`
+	// Challenge is the challenge rule: void, single, double, triple, 5pt
+	// or 10pt.
+	Challenge string `json:"challenge"`
+	// PerWord is whether a 5- or 10-point bonus is usually for each word
+	// challenged in the game's lexicon (the CSW family's), not once for
+	// the play: the challenge dialog's first choice.
+	PerWord bool `json:"perWord"`
+	// RuleLocks says, of each challenge rule the game can't change to,
+	// why: the challenges already ruled don't fit it.
+	RuleLocks map[string]string `json:"ruleLocks"`
+	Players   []string          `json:"players"`
+	Dim       int               `json:"dim"`
+	Bonuses   [][]string        `json:"bonuses"`
+	Alphabet  []Letter          `json:"alphabet"`
+	Turns     []Turn            `json:"turns"`
+	Positions []Position        `json:"positions"`
+	// Line is the ID of the line shown (0 is the main line), Lines all the
+	// game's lines, and Branches where the others part from the one shown.
+	Line     int          `json:"line"`
+	Lines    []LineView   `json:"lines"`
+	Branches []BranchView `json:"branches"`
+	// Misscored is how many plays the record scores other than the board
+	// does (see Turn.Worth).
+	Misscored int `json:"misscored"`
+}
+
+// LineView is a line of the game: the main line (ID 0) or a variation, how
+// many turns it has, and where it parts from the main line: the turn, and
+// its move there.
+type LineView struct {
+	ID    int    `json:"id"`
+	Turns int    `json:"turns"`
+	Parts int    `json:"parts"`
+	Move  string `json:"move"`
+}
+
+// BranchView is where another line parts from the one shown: at a turn of
+// it, the other line's move.
+type BranchView struct {
+	Turn  int    `json:"turn"`
+	Line  int    `json:"line"`
+	Move  string `json:"move"`
+	Score int    `json:"score"`
 }
 
 // GenMove is a move from the engine's list.
@@ -85,74 +139,384 @@ type GenMove struct {
 	Bingo  bool    `json:"bingo"`
 	// Tiles are the tiles it places, to show on the board.
 	Tiles []Tile `json:"tiles"`
+	// Kind is play, exchange or pass; a play's Coords and Word are as Play
+	// takes them ("." for a tile on the board), an exchange's Exchanged its
+	// tiles. Siu is the move in the engine's notation, which names it in
+	// the sim's results.
+	Kind      string `json:"kind"`
+	Coords    string `json:"coords"`
+	Word      string `json:"word"`
+	Exchanged string `json:"exchanged"`
+	Siu       string `json:"siu"`
 }
 
-// GameService loads games and lists their moves.
+// GameService loads games, edits them, and lists their moves.
 type GameService struct {
 	cfg    *config.Config
 	engine *Engine
 	// initial is the game named on the command line, if any.
 	initial string
+	// settingsPath is the settings file's (settings.go).
+	settingsPath string
 
-	mu      sync.Mutex
-	history *pb.GameHistory
-	rules   *game.GameRules
+	mu     sync.Mutex
+	game   *session.Session
+	source string
+	// sim is the sim running or the last one (sim.go), simID the last
+	// one's; onSim, in tests, takes its updates instead of the app.
+	sim   *sim
+	simID int
+	onSim func(SimUpdate)
+	// endgame is the endgame search running or the last one (endgame.go);
+	// onEndgame, in tests, takes its updates instead of the app.
+	endgame   *endgame
+	onEndgame func(EndgameUpdate)
+	// infer is the read running or the last one (infer.go); onInfer, in
+	// tests, takes its updates instead of the app.
+	infer   *inferRead
+	onInfer func(InferUpdate)
+	// peg is the pre-endgame running or the last one (peg.go), pegExplain
+	// stops an eventuality being explained; onPeg, in tests, takes its
+	// updates instead of the app.
+	peg        *pegSearch
+	pegExplain func()
+	onPeg      func(PegUpdate)
+	// explain is the explanation under way or the last one (explain.go),
+	// explainID the last one's, explainer the service that asks the model;
+	// onExplain, in tests, takes its updates instead of the app.
+	explain   *explanation
+	explainID int
+	explainer *explainer.Service
+	onExplain func(ExplainUpdate)
+	// engineUses counts the engine's searches: a sim's results last until
+	// its next.
+	engineUses int
+	// volunteer is the volunteering under way or the last (volunteer.go),
+	// speed the last speed test's result; onVolunteer, in tests, takes its
+	// updates instead of the app. historyMu guards the volunteer's history
+	// file.
+	volunteer   *volunteering
+	speed       *SpeedResult
+	onVolunteer func(VolunteerUpdate)
+	historyMu   sync.Mutex
+	// analysis is the game's analysis under way or the last (analysis.go),
+	// analysisID the last one's; onAnalysis, in tests, takes its updates
+	// instead of the app. loaded names the moves of the game as loaded
+	// (eventsKey), to tell it unedited; storeDir is the analysis store's
+	// folder in tests (else the data folder).
+	analysis   *gameAnalysis
+	analysisID int
+	onAnalysis func(AnalysisUpdate)
+	loaded     string
+	storeDir   string
+	// tuneAnalysis, in tests, changes how games are analyzed.
+	tuneAnalysis func(*gameanalysis.AnalysisConfig)
+	// written is whether searches start from the totals as written down
+	// (SetScoresAsWritten).
+	written bool
+	// batch is the batch of games under way or the last (library.go),
+	// batchID the last one's; onBatch, in tests, takes its updates.
+	batch   *batchRun
+	batchID int
+	onBatch func(BatchUpdate)
 }
 
 // Load loads a game: a GCG file's path, a Woogles game's URL or woog:<id>,
-// xt:<id> for cross-tables, or any URL of a GCG.
+// xt:<id> for cross-tables, or any URL of a GCG; or a position to go on
+// from: a CGP, or a .cgp file's path.
 func (s *GameService) Load(source string) (*GameView, error) {
 	source = strings.TrimSpace(source)
 	if source == "" {
 		return nil, errors.New("nothing to load")
 	}
-	h, err := gamesource.History(s.cfg, source)
+	sess, err := session.Load(s.cfg, source)
 	if err != nil {
 		return nil, err
 	}
-	// GCG records no challenge rule, and under VOID a phony in the
-	// record wouldn't replay: as the shell does, DOUBLE.
-	if h.ChallengeRule == pb.ChallengeRule_VOID {
-		h.ChallengeRule = pb.ChallengeRule_DOUBLE
-	}
-	g, err := gamesource.Game(s.cfg, h)
-	if err != nil {
-		return nil, err
-	}
+	s.StopSim()
+	s.StopEndgame()
+	s.StopPeg()
+	s.StopExplain()
+	s.StopAnalysis()
 	s.mu.Lock()
-	s.history, s.rules = h, g.Rules()
-	s.mu.Unlock()
-	return s.view(source, h, g.Rules())
+	defer s.mu.Unlock()
+	s.game, s.source, s.loaded = sess, source, eventsKey(sess.History())
+	return s.view()
 }
 
-func (s *GameService) at(turns int) (*game.Game, error) {
+// NewGameOptions are what a new game is played with.
+type NewGameOptions struct {
+	// Players are the players' names, the one who goes first first.
+	Players []string `yaml:"players" json:"players"`
+	Lexicon string   `yaml:"lexicon" json:"lexicon"`
+	// Variant is classic, wordsmog, classic_super or wordsmog_super.
+	Variant string `yaml:"variant" json:"variant"`
+	// Challenge is void, single, double, triple, 5pt or 10pt.
+	Challenge string `yaml:"challenge" json:"challenge"`
+}
+
+// New starts a game. Its lexicon is downloaded if it isn't on disk.
+func (s *GameService) New(o NewGameOptions) (*GameView, error) {
+	ng := session.NewGame{Lexicon: o.Lexicon, Variant: game.Variant(o.Variant)}
+	copy(ng.Players[:], o.Players)
+	rule, err := turnplayer.ParseChallengeRule(o.Challenge)
+	if err != nil {
+		return nil, err
+	}
+	ng.ChallengeRule = rule
+	sess, err := session.New(s.cfg, ng)
+	if err != nil {
+		return nil, err
+	}
+	s.StopSim()
+	s.StopEndgame()
+	s.StopPeg()
+	s.StopExplain()
+	s.StopAnalysis()
 	s.mu.Lock()
-	h, rules := s.history, s.rules
-	s.mu.Unlock()
-	if h == nil {
+	defer s.mu.Unlock()
+	s.game, s.source, s.loaded = sess, "", ""
+	return s.view()
+}
+
+// published are the lexica Woogles plays, which Macondo downloads when
+// they aren't on disk.
+var published = []string{"NWL23", "CSW24", "CSW21", "NWL20", "ECWL", "FRA24", "RD29", "NSF25", "DISC2", "FILE2017", "OSPS50"}
+
+// Lexica are the lexica a new game can be played with: those Woogles
+// plays and those on disk, the default one first.
+func (s *GameService) Lexica() []string {
+	def := strings.ToUpper(s.cfg.GetString(config.ConfigDefaultLexicon))
+	names := append([]string(nil), published...)
+	dir := filepath.Join(s.cfg.GetString(config.ConfigDataPath), "lexica", "gaddag")
+	if files, err := os.ReadDir(dir); err == nil {
+		for _, f := range files {
+			if name, ok := strings.CutSuffix(f.Name(), ".kwg"); ok && !f.IsDir() {
+				names = append(names, strings.ToUpper(name))
+			}
+		}
+	}
+	slices.Sort(names)
+	names = slices.Compact(names)
+	if def != "" {
+		names = append([]string{def}, slices.DeleteFunc(names, func(n string) bool { return n == def })...)
+	}
+	return names
+}
+
+// Play plays a word at a turn: coords as in a GCG ("8D" across, "D8"
+// down), word its letters (lower case for a blank, "." or the letter for a
+// tile on the board). rack is the player's rack, "" for the record's or,
+// where it has none, exactly the tiles played. Later turns are cut.
+func (s *GameService) Play(turn int, rack, coords, word string) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Play(turn, rack, coords, word) })
+}
+
+// Exchange exchanges tiles at a turn; rack as for Play.
+func (s *GameService) Exchange(turn int, rack, tiles string) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Exchange(turn, rack, tiles) })
+}
+
+// Pass passes at a turn; rack as for Play.
+func (s *GameService) Pass(turn int, rack string) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Pass(turn, rack) })
+}
+
+// ChallengeWord is a word a play formed, and whether the lexicon has it.
+type ChallengeWord struct {
+	Word  string `json:"word"`
+	Valid bool   `json:"valid"`
+}
+
+// ChallengeWords are the words the play before a turn formed, to
+// challenge there.
+func (s *GameService) ChallengeWords(turn int) ([]ChallengeWord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.game == nil {
 		return nil, errors.New("no game loaded")
 	}
-	return game.NewFromHistory(h, rules, turns)
+	ws, err := s.game.Words(turn)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ChallengeWord, len(ws))
+	for i, w := range ws {
+		out[i] = ChallengeWord{Word: w.Word, Valid: w.Valid}
+	}
+	return out, nil
 }
 
-func (s *GameService) view(source string, h *pb.GameHistory, rules *game.GameRules) (*GameView, error) {
+// Challenge challenges the play before a turn: words are the words
+// challenged (none: all it formed); perWord gives a 5- or 10-point bonus
+// for each word challenged, not once for the play.
+func (s *GameService) Challenge(turn int, words []string, perWord bool) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Challenge(turn, words, perWord) })
+}
+
+// SetChallengeRule sets the game's challenge rule: void, single, double,
+// triple, 5pt or 10pt.
+func (s *GameService) SetChallengeRule(rule string) (*GameView, error) {
+	r, err := turnplayer.ParseChallengeRule(rule)
+	if err != nil {
+		return nil, err
+	}
+	return s.edit(func(g *session.Session) error { return g.SetChallengeRule(r) })
+}
+
+// FixScores gives the plays the record scores wrong the score they're
+// worth, noting the score they had as what they were scored as. A game as
+// loaded stays so: its analysis is kept and shown as before.
+func (s *GameService) FixScores() (*GameView, error) {
+	return s.annotate(func(g *session.Session) error { return g.FixScores() })
+}
+
+// SetScoredAs notes that the play at a turn was written down as scoring
+// points (its worth: no note). A game as loaded stays so.
+func (s *GameService) SetScoredAs(turn, points int) (*GameView, error) {
+	return s.annotate(func(g *session.Session) error { return g.SetScoredAs(turn, points) })
+}
+
+// annotate is an edit that leaves the game's moves as they were: a game as
+// loaded stays so.
+func (s *GameService) annotate(f func(*session.Session) error) (*GameView, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.game == nil {
+		return nil, errors.New("no game loaded")
+	}
+	unedited := s.loaded != "" && eventsKey(s.game.History()) == s.loaded
+	if err := f(s.game); err != nil {
+		return nil, err
+	}
+	if unedited {
+		s.loaded = eventsKey(s.game.History())
+	}
+	return s.view()
+}
+
+// SetTimePenalty sets the points a player lost on time at the game's end
+// (0: none).
+func (s *GameService) SetTimePenalty(player, points int) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.SetTimePenalty(player, points) })
+}
+
+// SetRack sets a player's rack at a turn.
+func (s *GameService) SetRack(turn, player int, rack string) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.SetRack(turn, player, rack) })
+}
+
+func (s *GameService) edit(f func(*session.Session) error) (*GameView, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.game == nil {
+		return nil, errors.New("no game loaded")
+	}
+	if err := f(s.game); err != nil {
+		return nil, err
+	}
+	return s.view()
+}
+
+func (s *GameService) at(turns int) (*game.Game, *session.Session, error) {
+	s.mu.Lock()
+	sess, written := s.game, s.written
+	s.mu.Unlock()
+	if sess == nil {
+		return nil, nil, errors.New("no game loaded")
+	}
+	g, err := sess.At(turns)
+	if err == nil && written {
+		// The searches start from the totals as written down.
+		off := sess.Written(turns)
+		for p := range off {
+			g.SetPointsFor(p, g.PointsFor(p)+off[p])
+		}
+	}
+	return g, sess, err
+}
+
+// SetScoresAsWritten makes the searches of a position (sims, reads,
+// explanations, pre-endgames, endgames) start from the players' totals as
+// written down, where a play was written down wrong before it, or from
+// the scores (the record's) again. A game's analysis keeps the scores.
+func (s *GameService) SetScoresAsWritten(on bool) {
+	s.mu.Lock()
+	s.written = on
+	s.mu.Unlock()
+}
+
+// view is the game as the frontend shows it; s.mu is held.
+func (s *GameService) view() (*GameView, error) {
+	return viewOf(s.game, s.source)
+}
+
+// viewOf is a game as the frontend shows it, loaded from source.
+func viewOf(sess *session.Session, source string) (*GameView, error) {
+	h, rules := sess.History(), sess.Rules()
 	ld := rules.LetterDistribution()
 	tm := ld.TileMapping()
-	v := &GameView{Source: source, Lexicon: h.Lexicon}
+	v := &GameView{Source: source, Lexicon: h.Lexicon, Challenge: turnplayer.ShowChallengeRule(h.ChallengeRule)}
+	_, v.PerWord = session.LexiconRule(h.Lexicon)
+	v.RuleLocks = map[string]string{}
+	for _, name := range []string{"void", "single", "double", "triple", "5pt", "10pt"} {
+		if r, err := turnplayer.ParseChallengeRule(name); err == nil && r != h.ChallengeRule {
+			if err := sess.RuleFits(r); err != nil {
+				v.RuleLocks[name] = err.Error()
+			}
+		}
+	}
 	for _, p := range h.Players {
-		v.Players = append(v.Players, p.Nickname)
+		name := p.RealName
+		if name == "" {
+			name = p.Nickname
+		}
+		v.Players = append(v.Players, name)
 	}
 	dist := ld.Distribution()
 	for i := range int(tm.NumLetters()) {
 		ml := tilemapping.MachineLetter(i)
 		v.Alphabet = append(v.Alphabet, Letter{Letter: ml.UserVisible(tm, false), Score: ld.Score(ml), Count: int(dist[i])})
 	}
+	off := [2]int{} // the totals written down, less the record's
 	for _, e := range h.Events {
-		v.Turns = append(v.Turns, turnOf(e))
+		t := turnOf(e)
+		if t.ScoredAs != nil {
+			off[t.Player%2] += *t.ScoredAs - t.Score
+		}
+		if o := off[t.Player%2]; o != 0 {
+			t.Sheet = ptr(t.Cumulative + o)
+		}
+		v.Turns = append(v.Turns, t)
+	}
+	if bad, err := sess.Misscored(); err == nil {
+		for _, b := range bad {
+			v.Turns[b.Turn].Worth = ptr(b.Worth)
+		}
+		v.Misscored = len(bad)
+	}
+	v.Line = sess.Line().ID
+	for _, l := range sess.Lines() {
+		lv := LineView{ID: l.ID, Turns: len(l.History().Events), Parts: sess.Parts(l)}
+		if evts := l.History().Events; lv.Parts < len(evts) && l.ID != 0 {
+			lv.Move = turnOf(evts[lv.Parts]).Move
+			if g, err := sess.LineAt(l, lv.Parts); err == nil {
+				lv.Move = eventMove(evts[lv.Parts], g, lv.Move)
+			}
+		}
+		v.Lines = append(v.Lines, lv)
+	}
+	for _, b := range sess.Branches() {
+		t := turnOf(b.Event)
+		// The other line's move, its tiles on the board then shown.
+		if g, err := sess.At(b.Turn); err == nil {
+			t.Move = eventMove(b.Event, g, t.Move)
+		}
+		v.Branches = append(v.Branches, BranchView{Turn: b.Turn, Line: b.Line, Move: t.Move, Score: t.Score})
 	}
 	var prev map[[2]int]bool
 	for t := 0; t <= len(h.Events); t++ {
-		g, err := game.NewFromHistory(h, rules, t)
+		g, err := sess.At(t)
 		if err != nil {
 			return nil, fmt.Errorf("turn %d: %w", t, err)
 		}
@@ -167,7 +531,15 @@ func (s *GameService) view(source string, h *pb.GameHistory, rules *game.GameRul
 				v.Bonuses = append(v.Bonuses, row)
 			}
 		}
-		pos := position(g, ld, t)
+		if t < len(h.Events) {
+			// The move made from here, the tiles on the board it plays
+			// through shown, as the shell writes moves.
+			v.Turns[t].Move = eventMove(h.Events[t], g, v.Turns[t].Move)
+		}
+		pos := position(g, ld, t, sess.RecordedRack(t, g.PlayerOnTurn()))
+		if off := sess.Written(t); off != [2]int{} {
+			pos.Written = []int{pos.Scores[0] + off[0], pos.Scores[1] + off[1]}
+		}
 		now := map[[2]int]bool{}
 		for _, tl := range pos.Tiles {
 			sq := [2]int{tl.Row, tl.Col}
@@ -182,14 +554,17 @@ func (s *GameService) view(source string, h *pb.GameHistory, rules *game.GameRul
 	return v, nil
 }
 
-func position(g *game.Game, ld *tilemapping.LetterDistribution, turns int) Position {
+// position is the game after some turns; rack is the rack the record
+// gives the player on turn ("" if it doesn't say: the game's random one
+// isn't shown, nor taken from the unseen tiles).
+func position(g *game.Game, ld *tilemapping.LetterDistribution, turns int, rack string) Position {
 	tm := ld.TileMapping()
 	b := g.Board()
 	pos := Position{
 		Turns:   turns,
 		OnTurn:  g.PlayerOnTurn(),
 		Scores:  []int{g.PointsFor(0), g.PointsFor(1)},
-		Rack:    g.RackLettersFor(g.PlayerOnTurn()),
+		Rack:    rack,
 		InBag:   g.Bag().TilesRemaining(),
 		Playing: g.Playing() == pb.PlayState_PLAYING,
 		Unseen:  map[string]int{},
@@ -205,8 +580,8 @@ func position(g *game.Game, ld *tilemapping.LetterDistribution, turns int) Posit
 			counts[ml.IntrinsicTileIdx()]--
 		}
 	}
-	if rack := g.RackFor(g.PlayerOnTurn()); rack != nil {
-		for _, ml := range rack.TilesOn() {
+	if rack != "" {
+		for _, ml := range g.RackFor(g.PlayerOnTurn()).TilesOn() {
 			counts[ml.IntrinsicTileIdx()]--
 		}
 	}
@@ -223,7 +598,10 @@ func tileOf(r, c int, ml tilemapping.MachineLetter, ld *tilemapping.LetterDistri
 }
 
 func turnOf(e *pb.GameEvent) Turn {
-	t := Turn{Player: int(e.PlayerIndex), Rack: e.Rack, Score: int(e.Score), Cumulative: int(e.Cumulative), Bingo: e.IsBingo, Note: e.Note}
+	t := Turn{Player: int(e.PlayerIndex), Rack: e.Rack, Score: int(e.Score), Cumulative: int(e.Cumulative), Bingo: e.IsBingo, Note: session.NoteText(e.Note)}
+	if n, ok := session.ScoredAs(e.Note); ok && e.Type == pb.GameEvent_TILE_PLACEMENT_MOVE {
+		t.ScoredAs = &n
+	}
 	switch e.Type {
 	case pb.GameEvent_TILE_PLACEMENT_MOVE:
 		t.Kind, t.Move = "play", e.Position+" "+e.PlayedTiles
@@ -257,13 +635,26 @@ func turnOf(e *pb.GameEvent) Turn {
 // Moves lists the moves of the player on turn after turns of the game's
 // turns, best first by static equity, at most n of them.
 func (s *GameService) Moves(turns, n int) ([]GenMove, error) {
-	g, err := s.at(turns)
+	g, sess, err := s.at(turns)
 	if err != nil {
 		return nil, err
 	}
-	if g.RackFor(g.PlayerOnTurn()).NumTiles() == 0 {
-		return nil, errors.New("the record doesn't say what the player on turn holds")
+	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
+		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
 	}
+	if s.simming() {
+		return nil, errors.New("the engine is simming: stop the sim first")
+	}
+	if s.reading() {
+		return nil, errors.New("the engine is reading the opponent's leave: stop it first")
+	}
+	if s.solving() {
+		return nil, errors.New("the engine is solving the endgame: stop it first")
+	}
+	if s.pegging() {
+		return nil, errors.New("the engine is solving the pre-endgame: stop it first")
+	}
+	s.usedEngine()
 	e, err := s.engine.get()
 	if err != nil {
 		return nil, err
@@ -282,8 +673,16 @@ func (s *GameService) Moves(turns, n int) ([]GenMove, error) {
 
 func genMove(m *move.Move, b *board.GameBoard, ld *tilemapping.LetterDistribution) GenMove {
 	tm := ld.TileMapping()
-	gm := GenMove{Move: m.ShortDescription(), Score: m.Score(), Equity: m.Equity(), Leave: m.Leave().UserVisible(tm), Bingo: m.BingoPlayed()}
-	if m.Action() != move.MoveTypePlay {
+	gm := GenMove{Move: describe(m, b), Score: m.Score(), Equity: m.Equity(), Leave: m.Leave().UserVisible(tm), Bingo: m.BingoPlayed(),
+		Siu: siuengine.MoveToSIU(m, b, tm)}
+	switch m.Action() {
+	case move.MoveTypeExchange:
+		gm.Kind, gm.Exchanged = "exchange", m.TilesStringExchange()
+		return gm
+	case move.MoveTypePlay:
+		gm.Kind, gm.Coords, gm.Word = "play", m.BoardCoords(), m.TilesString()
+	default:
+		gm.Kind = "pass"
 		return gm
 	}
 	row, col, vertical := m.CoordsAndVertical()
@@ -299,16 +698,59 @@ func genMove(m *move.Move, b *board.GameBoard, ld *tilemapping.LetterDistributio
 	return gm
 }
 
+// SwitchLine shows another line of the game.
+func (s *GameService) SwitchLine(id int) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Switch(id) })
+}
+
+// DeleteLine deletes a line of the game.
+func (s *GameService) DeleteLine(id int) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Delete(id) })
+}
+
+// PromoteLine makes a variation the main line.
+func (s *GameService) PromoteLine(id int) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.Promote(id) })
+}
+
 // Initial is the game the app was started with (its command line's
 // argument: a GCG file's path or any source Load takes), "" if none.
 func (s *GameService) Initial() string {
 	return s.initial
 }
 
-// OpenFile asks for a GCG file and returns its path, "" if none was chosen.
+// OpenFile asks for a game (a GCG) or a position (a CGP) file and returns
+// its path, "" if none was chosen.
 func (s *GameService) OpenFile() (string, error) {
 	return application.Get().Dialog.OpenFile().
-		SetTitle("Open a game").
+		SetTitle("Open a game or a position").
+		AddFilter("Games and positions (*.gcg, *.cgp)", "*.gcg;*.cgp").
 		AddFilter("Games (*.gcg)", "*.gcg").
+		AddFilter("Positions (*.cgp)", "*.cgp").
 		PromptForSingleSelection()
 }
+
+// describe is a move as the shell writes it: a play with the tiles on the
+// board it plays through in parentheses ("E3 JAVE(LI)N"), read on the
+// board before it; a pass or an exchange as is.
+func describe(m *move.Move, b *board.GameBoard) string {
+	if m.Action() != move.MoveTypePlay {
+		return m.ShortDescription()
+	}
+	return strings.TrimSpace(b.MoveDescriptionWithPlaythrough(m))
+}
+
+// eventMove is a record's tile placement as the shell writes moves, on the
+// game before it; any other move, or one that doesn't read, as written.
+func eventMove(e *pb.GameEvent, g *game.Game, written string) string {
+	if e.Type != pb.GameEvent_TILE_PLACEMENT_MOVE {
+		return written
+	}
+	m, err := game.MoveFromEvent(e, g.Alphabet(), g.Board())
+	if err != nil {
+		return written
+	}
+	return describe(m, g.Board())
+}
+
+func ptr[T any](v T) *T { return &v }

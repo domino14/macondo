@@ -129,6 +129,9 @@ func init() {
 	compiledEncodingRegexp = regexp.MustCompile(CharacterEncodingRegex)
 
 	GCGRegexes = []gcgdatum{
+		// A note first: the move regexes aren't anchored, so a note
+		// quoting a move would otherwise read as one.
+		{NoteToken, regexp.MustCompile(NoteRegex)},
 		{PlayerToken, regexp.MustCompile(PlayerRegex)},
 		{TitleToken, regexp.MustCompile(TitleRegex)},
 		{DescriptionToken, regexp.MustCompile(DescriptionRegex)},
@@ -137,7 +140,6 @@ func init() {
 		{Rack2Token, regexp.MustCompile(Rack2Regex)},
 		{EncodingToken, compiledEncodingRegexp},
 		{MoveToken, regexp.MustCompile(MoveRegex)},
-		{NoteToken, regexp.MustCompile(NoteRegex)},
 		{LexiconToken, regexp.MustCompile(LexiconRegex)},
 		{PhonyTilesReturnedToken, regexp.MustCompile(PhonyTilesReturnedRegex)},
 		{PassToken, regexp.MustCompile(PassRegex)},
@@ -346,7 +348,19 @@ func (p *parser) addEventOrPragma(cfg *config.Config, token Token, match []strin
 		if lastEvtIdx < 0 {
 			log.Warn().Msg("note pragma may not precede events")
 		} else {
-			p.history.Events[lastEvtIdx].Note += strings.TrimSpace(match[1])
+			evt := p.history.Events[lastEvtIdx]
+			note := strings.TrimSpace(match[1])
+			switch {
+			case note == unsuccessfulChallengeNote && evt.Type == pb.GameEvent_PASS:
+				// A challenge that cost the turn, as written: a pass and
+				// this note.
+				evt.Type = pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS
+			case evt.Note != "":
+				// Another note on the move, on a line of its own.
+				evt.Note += "\n" + note
+			default:
+				evt.Note = note
+			}
 		}
 		return nil
 	case LexiconToken:
@@ -819,15 +833,19 @@ func writeEvent(s *strings.Builder, h *pb.GameHistory, evt *pb.GameEvent) error 
 		// Treat exactly like a pass, but append a note. The GCG format
 		// does not distinguish between these two cases.
 		fmt.Fprintf(s, ">%v: %v - +0 %d\n", nick, rack, evt.Cumulative)
-		fmt.Fprint(s, "#note #unsuccessful-challenge\n")
+		fmt.Fprint(s, "#note "+unsuccessfulChallengeNote+"\n")
 
 	default:
 		return fmt.Errorf("event type %v not supported", evtType)
 
 	}
-	if note != "" {
-		// Note that the note can have line breaks within it ...
-		fmt.Fprintf(s, "#note %v\n", note)
+	// Each line of a note on a #note line of its own, which reads back as
+	// one note (blank lines go): a line of it can't then be read as a
+	// move or a pragma.
+	for _, line := range strings.Split(note, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			fmt.Fprintf(s, "#note %v\n", line)
+		}
 	}
 	return nil
 
@@ -840,6 +858,10 @@ func writePlayer(s *strings.Builder, pn int, p *pb.PlayerInfo) {
 	}
 	fmt.Fprintf(s, "#player%d %v %v\n", pn, p.Nickname, realname)
 }
+
+// unsuccessfulChallengeNote marks a pass as a challenge that cost the
+// turn, which GCG writes as a pass.
+const unsuccessfulChallengeNote = "#unsuccessful-challenge"
 
 func writePlayers(s *strings.Builder, players []*pb.PlayerInfo) {
 	writePlayer(s, 1, players[0])

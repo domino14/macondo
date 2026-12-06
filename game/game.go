@@ -82,6 +82,19 @@ type Game struct {
 	exchangeLimit int
 
 	mlLayoutCache *MLLayout // see mlLayout
+
+	// start is the position a game made from a snapshot (a CGP) starts
+	// at, which PlayToTurn goes back to; nil for a game from the empty
+	// board.
+	start *startPosition
+}
+
+// startPosition is a snapshot's: its board's rows, the players' scores,
+// and the scoreless turns before it.
+type startPosition struct {
+	rows           [][]tilemapping.MachineLetter
+	scores         []int
+	scorelessTurns int
 }
 
 func (g *Game) Config() *config.Config {
@@ -241,7 +254,6 @@ func NewFromSnapshot(rules *GameRules, players []*pb.PlayerInfo, lastKnownRacks 
 
 	playedLetters := []tilemapping.MachineLetter{}
 	for i, row := range boardRows {
-		game.board.SetRowMLs(i, row)
 		playedLetters = append(playedLetters, game.board.SetRowMLs(i, row)...)
 	}
 
@@ -270,6 +282,10 @@ func NewFromSnapshot(rules *GameRules, players []*pb.PlayerInfo, lastKnownRacks 
 	for i, s := range scores {
 		game.players[i].resetScore()
 		game.players[i].points = s
+	}
+	game.start = &startPosition{scores: append([]int(nil), scores...)}
+	for _, row := range boardRows {
+		game.start.rows = append(game.start.rows, append([]tilemapping.MachineLetter(nil), row...))
 	}
 	// onturn is 0 by default, which is always correct in this function, as
 	// the player to go next is listed first in the players/racks/scores.
@@ -493,6 +509,10 @@ func (g *Game) SetMaxScorelessTurns(m int) {
 func (g *Game) SetScorelessTurns(n int) {
 	g.lastScorelessTurns = g.scorelessTurns
 	g.scorelessTurns = n
+	if g.start != nil && g.turnnum == 0 && (g.history == nil || len(g.history.Events) == 0) {
+		// A snapshot's own (a CGP's count): its start has it.
+		g.start.scorelessTurns = n
+	}
 }
 
 // Convert the slice of MachineWord to user-visible, using the game's lexicon.
@@ -789,9 +809,17 @@ func (g *Game) PlayToTurn(turnnum int) error {
 		return fmt.Errorf("bag has not been initialized; need to start game")
 	}
 
-	g.board.Clear()
-	g.bag.Refill()
-	g.players.resetScore()
+	if g.start != nil {
+		if err := g.resetToStart(); err != nil {
+			return err
+		}
+	} else {
+		g.board.Clear()
+		g.bag.Refill()
+		g.players.resetScore()
+		g.scorelessTurns = 0
+	}
+	g.lastScorelessTurns = g.scorelessTurns
 	g.players.resetRacks()
 	g.turnnum = 0
 	g.onturn = 0
@@ -836,6 +864,23 @@ func (g *Game) PlayToTurn(turnnum int) error {
 			// They're both blank.
 			// We don't have a recorded rack, so set it to a random one.
 			g.SetRandomRack(g.onturn, nil)
+		}
+		// A player who hasn't moved yet and holds no tiles has no rack in
+		// the record, rather than having gone out (at the start of a record
+		// with no events, only one rack, or none, is known): they draw a
+		// random one.
+		moved := make([]bool, len(g.players))
+		for _, e := range g.history.Events {
+			if int(e.PlayerIndex) < len(moved) {
+				moved[e.PlayerIndex] = true
+			}
+		}
+		for i := range g.players {
+			if !moved[i] && g.players[i].rack.NumTiles() == 0 && g.bag.TilesRemaining() > 0 {
+				if _, err := g.SetRandomRack(i, nil); err != nil {
+					return err
+				}
+			}
 		}
 
 		log.Debug().Str("r0", g.players[0].rackLetters()).Str("r1", g.players[1].rackLetters()).Msg("PlayToTurn-set-racks")
@@ -887,6 +932,27 @@ func (g *Game) PlayToTurn(turnnum int) error {
 			break
 		}
 	}
+	return nil
+}
+
+// resetToStart puts the board, the bag, the scores and the scoreless turns
+// back as a snapshot's start has them (the racks are the caller's).
+func (g *Game) resetToStart() error {
+	g.board.Clear()
+	g.bag.Refill()
+	var played []tilemapping.MachineLetter
+	for i, row := range g.start.rows {
+		played = append(played, g.board.SetRowMLs(i, row)...)
+	}
+	if err := g.bag.RemoveTiles(played); err != nil {
+		return err
+	}
+	g.RecalculateBoard()
+	g.players.resetScore()
+	for i, s := range g.start.scores {
+		g.players[i].points = s
+	}
+	g.scorelessTurns = g.start.scorelessTurns
 	return nil
 }
 

@@ -165,23 +165,48 @@ func TestConfigIsRereadForEachExplanation(t *testing.T) {
 
 	// A setconfig between two explanations.
 	cfg.Set(config.ConfigOpenrouterModel, "nvidia/nemotron-3-super-120b-a12b:free")
-	svc.refreshConfig("")
+	svc.refreshConfig("", "")
 	is.Equal(svc.config.Model, "nvidia/nemotron-3-super-120b-a12b:free")
 
 	// -model applies to one explanation...
-	svc.refreshConfig("openai/gpt-oss-20b:free")
+	svc.refreshConfig("", "openai/gpt-oss-20b:free")
 	is.Equal(svc.config.Model, "openai/gpt-oss-20b:free")
 	// ...and not to the next, because that one derives everything afresh.
-	svc.refreshConfig("")
+	svc.refreshConfig("", "")
 	is.Equal(svc.config.Model, "nvidia/nemotron-3-super-120b-a12b:free")
 
 	// Changing provider outright works too, credentials and all.
 	cfg.Set(config.ConfigGenaiProvider, "gemini")
 	cfg.Set(config.ConfigGeminiApiKey, "the-gemini-key")
 	cfg.Set(config.ConfigGeminiModel, "gemini-3.6-flash")
-	svc.refreshConfig("")
+	svc.refreshConfig("", "")
 	is.Equal(svc.config.Provider, "gemini")
 	is.Equal(svc.config.Model, "gemini-3.6-flash")
+	is.Equal(svc.config.APIKey, "the-gemini-key")
+}
+
+// An app names the provider and model of each explanation itself: the
+// config's key for that provider goes with it, the config's own choice of
+// provider and model untouched, and no model named is the provider's
+// (cheap) default.
+func TestAnExplanationNamesItsProvider(t *testing.T) {
+	is := is.New(t)
+
+	cfg := config.DefaultConfig()
+	cfg.Set(config.ConfigGenaiProvider, "gemini")
+	cfg.Set(config.ConfigGeminiApiKey, "the-gemini-key")
+	cfg.Set(config.ConfigDeepseekApiKey, "the-deepseek-key")
+	cfg.Set(config.ConfigDeepseekModel, "")
+
+	svc := NewService(cfg)
+	svc.refreshConfig("deepseek", "")
+	is.Equal(svc.config.Provider, "deepseek")
+	is.Equal(svc.config.APIKey, "the-deepseek-key")
+	is.Equal(svc.config.Model, "deepseek-flash")
+	svc.refreshConfig("deepseek", "deepseek-v4-pro")
+	is.Equal(svc.config.Model, "deepseek-v4-pro")
+	svc.refreshConfig("", "")
+	is.Equal(svc.config.Provider, "gemini")
 	is.Equal(svc.config.APIKey, "the-gemini-key")
 }
 

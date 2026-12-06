@@ -3,7 +3,6 @@ package shell
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"math"
 	"os"
 	"strconv"
@@ -14,6 +13,7 @@ import (
 	"github.com/domino14/word-golib/tilemapping"
 
 	"github.com/domino14/macondo/inference"
+	"github.com/domino14/macondo/siuengine"
 )
 
 // The shell's `infer`: the engine reads what the opponent kept from their
@@ -29,16 +29,7 @@ const inferDefaultBudget = 1000
 const inferShown = 15
 
 // inferLeave is a leave of the read as the engine wrote it.
-type inferLeave struct {
-	leave            string
-	prob, weight     float64
-	rank             int
-	prior, lik       float64
-	source           string // measured, imputed, known or valued
-	measured         int
-	dropped          string // ruled-out, negligible or impossible: not in the read
-	impossibleReason string
-}
+type inferLeave = siuengine.InferLeave
 
 // inferRead is the shell's last read.
 type inferRead struct {
@@ -46,14 +37,8 @@ type inferRead struct {
 	running bool
 	done    chan struct{}
 	err     error
-	summary map[string]string // the summary line's fields
-	// A two-turn read's: the earlier read's summary, and the carry line's
-	// fields (power, held, leaves).
-	earlier map[string]string
-	carry   map[string]string
-	top     []inferLeave
-	tiles   []inference.TileDeviation
-	lines   []string
+	*siuengine.InferRead
+	lines []string
 }
 
 // inferRunning is whether the engine is reading for the shell.
@@ -164,119 +149,15 @@ func (sc *ShellController) startEngineInfer(options CmdOptions) (*inferRead, err
 // unseenPool is the tiles the player on turn can't see, by tile: what the
 // opponent's leave is drawn from.
 func (sc *ShellController) unseenPool() map[tilemapping.MachineLetter]int {
-	pool := map[tilemapping.MachineLetter]int{}
-	for _, ml := range sc.game.Bag().Peek() {
-		pool[ml]++
-	}
-	for _, ml := range sc.game.RackFor(sc.game.NextPlayer()).TilesOn() {
-		pool[ml]++
-	}
-	return pool
+	return siuengine.UnseenPool(sc.game.Game)
 }
 
 // parseInferLeave reads `info infer leave <tiles> ...`.
-func parseInferLeave(f []string) (inferLeave, bool) {
-	if len(f) < 4 || f[0] != "info" || f[1] != "infer" || f[2] != "leave" {
-		return inferLeave{}, false
-	}
-	l := inferLeave{leave: f[3]}
-	for i := 4; i+1 < len(f); i += 2 {
-		v := f[i+1]
-		x, _ := strconv.ParseFloat(v, 64)
-		switch f[i] {
-		case "prob":
-			l.prob = x
-		case "weight":
-			l.weight = x
-		case "rank":
-			l.rank = int(x)
-		case "prior":
-			l.prior = x
-		case "likelihood":
-			l.lik = x
-		case "measured":
-			l.source = "measured"
-			l.measured = int(x)
-		case "imputed", "known", "valued", "held":
-			l.source = f[i]
-		case "excluded":
-			if v != "unlisted" {
-				l.dropped = v
-			}
-		}
-	}
-	return l, true
-}
+func parseInferLeave(f []string) (inferLeave, bool) { return siuengine.ParseInferLeave(f) }
 
 // parse reads the read's lines: the summary, the leaves, each tile.
 func (r *inferRead) parse(sc *ShellController, pool map[tilemapping.MachineLetter]int) {
-	if r.summary == nil {
-		r.summary = map[string]string{}
-	}
-	expected := map[string]float64{}
-	holds := map[string]float64{}
-	for _, l := range r.lines {
-		f := strings.Fields(l)
-		switch {
-		case len(f) > 3 && f[1] == "infer" && f[2] == "leaves":
-			for i := 2; i+1 < len(f); i += 2 {
-				r.summary[f[i]] = f[i+1]
-			}
-		case len(f) > 4 && f[1] == "infer" && f[2] == "read" && f[3] == "earlier":
-			r.earlier = map[string]string{}
-			for i := 4; i+1 < len(f); i += 2 {
-				r.earlier[f[i]] = f[i+1]
-			}
-		case len(f) > 2 && f[1] == "infer-carry":
-			r.carry = map[string]string{}
-			for i := 2; i+1 < len(f); i += 2 {
-				r.carry[f[i]] = f[i+1]
-			}
-		case len(f) > 3 && f[1] == "infer" && f[2] == "leave":
-			if il, ok := parseInferLeave(f); ok {
-				r.top = append(r.top, il)
-			}
-		case len(f) > 3 && f[1] == "infer" && f[2] == "leavetile":
-			p, _ := strconv.ParseFloat(field(f, "prob"), 64)
-			e, _ := strconv.ParseFloat(field(f, "expected"), 64)
-			holds[f[3]], expected[f[3]] = p, e
-		}
-	}
-	if len(r.summary) == 0 && r.carry["held"] == "1" {
-		// No read of its own: the earlier read's, held over, its leaves
-		// with the tiles known since (as many as they hold on average).
-		maps.Copy(r.summary, r.earlier)
-		mean := 0.0
-		for _, e := range expected {
-			mean += e
-		}
-		r.summary["kept"] = strconv.Itoa(int(math.Round(mean)))
-		r.summary["leaves"] = r.carry["leaves"]
-	}
-	kept, _ := strconv.Atoi(r.summary["kept"])
-	unseen := 0
-	for _, n := range pool {
-		unseen += n
-	}
-	if kept == 0 || unseen == 0 {
-		return
-	}
-	alph := sc.game.Alphabet()
-	for i := range int(alph.NumLetters()) {
-		ml := tilemapping.MachineLetter(i)
-		t := ml.UserVisible(alph, false)
-		n := pool[ml]
-		random := float64(kept) * float64(n) / float64(unseen)
-		r.tiles = append(r.tiles, inference.TileDeviation{
-			Tile:           t,
-			HoldsPct:       100 * holds[t],
-			ChanceHoldsPct: 100 * inference.ChanceOfHolding(unseen, n, kept),
-			FoundPct:       100 * expected[t] / float64(kept),
-			ExpectedPct:    100 * float64(n) / float64(unseen),
-			Unseen:         n,
-			Tiles:          expected[t] - random,
-		})
-	}
+	r.InferRead = siuengine.ReadInfer(r.lines, sc.game.Alphabet(), pool)
 }
 
 // inferSummary is the read: what it was, then (detailed) its likeliest
@@ -294,7 +175,7 @@ func (sc *ShellController) inferSummary(detailed bool) string {
 	if r.err != nil {
 		return "The read failed: " + r.err.Error()
 	}
-	s := r.summary
+	s := r.Summary
 	if len(s) == 0 {
 		for _, l := range r.lines {
 			if msg, ok := strings.CutPrefix(l, "info infer skipped "); ok {
@@ -319,10 +200,10 @@ func (sc *ShellController) inferSummary(detailed bool) string {
 	if k := s["known"]; k != "" && k != "0" {
 		fmt.Fprintf(&ss, "; %s tiles known", k)
 	}
-	if c := r.carry; c != nil {
+	if c := r.Carry; c != nil {
 		if c["held"] == "1" {
 			fmt.Fprintf(&ss, "\nThey passed or a phony came off since their play before: that play's read, held over (power %s).", c["power"])
-		} else if e := r.earlier; e != nil {
+		} else if e := r.Earlier; e != nil {
 			fmt.Fprintf(&ss, "\nCarried from the read of their play before (power %s): %s leaves of %s tiles", c["power"], e["leaves"], e["kept"])
 			if x, err := strconv.ParseFloat(e["bits"], 64); err == nil {
 				fmt.Fprintf(&ss, ", %.2f bits", x)
@@ -332,34 +213,26 @@ func (sc *ShellController) inferSummary(detailed bool) string {
 	}
 	ss.WriteString("\n\n")
 	if !detailed {
-		ss.WriteString(inference.MovementGraph(r.tiles))
+		ss.WriteString(inference.MovementGraph(r.Tiles))
 		return ss.String()
 	}
 	ss.WriteString("Top inferred leaves:\n")
 	fmt.Fprintf(&ss, "  %-6s%-12s%-12s%-14s\n", "Rank", "Leave", "Prob %", "Source")
-	for _, l := range r.top {
-		fmt.Fprintf(&ss, "  %-6d%-12s%-12.2f%-14s\n", l.rank, l.leave, 100*l.prob, sourceLabel(l))
+	for _, l := range r.Top {
+		fmt.Fprintf(&ss, "  %-6d%-12s%-12.2f%-14s\n", l.Rank, l.Leave, 100*l.Prob, l.SourceLabel())
 	}
 	ss.WriteString("  (`infer ranks [n] [measured|imputed]` to browse, `infer leave <tiles>` for one)\n\n")
 	ss.WriteString("Holds: the chance they are holding at least one, against By chance for a\n" +
 		"random rack. Tile share: this tile's share of the tiles they kept on average;\n" +
 		"Pool share: its share of the unseen tiles.\n\n")
 	fmt.Fprintf(&ss, "%-5s%-11s%-12s%-13s%-12s%-10s\n", "Tile", "Holds %", "By chance", "Tile share", "Pool share", "# unseen")
-	for _, t := range r.tiles {
+	for _, t := range r.Tiles {
 		if t.Unseen == 0 {
 			continue
 		}
 		fmt.Fprintf(&ss, "%-5s%-11.2f%-12.2f%-13.3f%-12.3f%d\n", t.Tile, t.HoldsPct, t.ChanceHoldsPct, t.FoundPct, t.ExpectedPct, t.Unseen)
 	}
 	return ss.String()
-}
-
-// sourceLabel says where a leave's likelihood came from.
-func sourceLabel(l inferLeave) string {
-	if l.source == "measured" {
-		return fmt.Sprintf("measured ×%d", l.measured)
-	}
-	return l.source
 }
 
 // inferVerb reads back the read already made, rather than starting a new
@@ -451,11 +324,11 @@ func (sc *ShellController) inferRanks(filter string, n int) (string, error) {
 		if !ok {
 			continue
 		}
-		if (filter == "measured" && il.source != "measured") || (filter == "imputed" && il.source != "imputed") {
+		if (filter == "measured" && il.Source != "measured") || (filter == "imputed" && il.Source != "imputed") {
 			continue
 		}
-		fmt.Fprintf(&ss, "  %-6d%-12s%-12.2f%-14s\n", il.rank, il.leave, 100*il.prob, sourceLabel(il))
-		cum += il.prob
+		fmt.Fprintf(&ss, "  %-6d%-12s%-12.2f%-14s\n", il.Rank, il.Leave, 100*il.Prob, il.SourceLabel())
+		cum += il.Prob
 		shown++
 		if shown >= n {
 			break
@@ -486,19 +359,19 @@ func (sc *ShellController) inferLeaves(leaves []string) (string, error) {
 		if !ok {
 			continue
 		}
-		switch il.dropped {
+		switch il.Dropped {
 		case "impossible":
-			fmt.Fprintf(&ss, "Leave %s is impossible: the wrong length, without the tiles known, or tiles not unseen.\n", il.leave)
+			fmt.Fprintf(&ss, "Leave %s is impossible: the wrong length, without the tiles known, or tiles not unseen.\n", il.Leave)
 		case "ruled-out":
-			fmt.Fprintf(&ss, "Leave %s: measured %d time(s) with likelihood 0 — the play made is never chosen with this leave, so the read ruled it out.\n", il.leave, il.measured)
+			fmt.Fprintf(&ss, "Leave %s: measured %d time(s) with likelihood 0 — the play made is never chosen with this leave, so the read ruled it out.\n", il.Leave, il.Measured)
 		case "negligible":
-			fmt.Fprintf(&ss, "Leave %s is not in the read: its weight is below the negligible-mass cutoff (prior %.6g%%).\n", il.leave, 100*il.prior)
+			fmt.Fprintf(&ss, "Leave %s is not in the read: its weight is below the negligible-mass cutoff (prior %.6g%%).\n", il.Leave, 100*il.Prior)
 		default:
-			fmt.Fprintf(&ss, "Leave %s [%s]: posterior %.6g%% (rank %d), prior %.6g%%", il.leave, strings.ToUpper(sourceLabel(il)), 100*il.prob, il.rank, 100*il.prior)
-			if il.prior > 0 {
-				fmt.Fprintf(&ss, ", lift %.4gx", il.prob/il.prior)
+			fmt.Fprintf(&ss, "Leave %s [%s]: posterior %.6g%% (rank %d), prior %.6g%%", il.Leave, strings.ToUpper(il.SourceLabel()), 100*il.Prob, il.Rank, 100*il.Prior)
+			if il.Prior > 0 {
+				fmt.Fprintf(&ss, ", lift %.4gx", il.Prob/il.Prior)
 			}
-			fmt.Fprintf(&ss, ", likelihood %.6g\n", il.lik)
+			fmt.Fprintf(&ss, ", likelihood %.6g\n", il.Likelihood)
 		}
 	}
 	return ss.String(), nil
