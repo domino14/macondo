@@ -104,6 +104,18 @@ var Providers = []Provider{
 		},
 	},
 	{
+		Name: "anthropic", Label: "Anthropic (Claude)", KeyConfig: "anthropic-api-key",
+		Default: "claude-haiku-5-5",
+		Models: []Model{
+			{ID: "claude-haiku-5-5", Label: "Claude Haiku 5.5", Price: &Price{In: 0.10, Out: 0.50},
+				Note: "for prompts up to 100K tokens; $0.50 in and $2.50 out past that"},
+			{ID: "claude-sonnet-5-5", Label: "Claude Sonnet 5.5", Price: &Price{In: 2, Out: 10}},
+			{ID: "claude-opus-5-5", Label: "Claude Opus 5.5", Price: &Price{In: 4, Out: 20}},
+			{ID: "claude-fable-5-2", Label: "Claude Fable 5.2", Price: &Price{In: 8, Out: 40}},
+		},
+		Note: "less for a prompt it has seen: the cost shown counts every input token at the full price",
+	},
+	{
 		Name: "openrouter", Label: "OpenRouter", KeyConfig: "openrouter-api-key",
 		Default: openRouterDefaultModel,
 		Models: []Model{

@@ -25,9 +25,10 @@ func TestProvidersDefaultToTheirCheapestModel(t *testing.T) {
 	cfg := config.DefaultConfig()
 	is.NoErr(cfg.Load())
 	configured := map[string]string{
-		"deepseek": cfg.GetString(config.ConfigDeepseekModel),
-		"gemini":   cfg.GetString(config.ConfigGeminiModel),
-		"openai":   cfg.GetString(config.ConfigOpenaiModel),
+		"deepseek":  cfg.GetString(config.ConfigDeepseekModel),
+		"gemini":    cfg.GetString(config.ConfigGeminiModel),
+		"openai":    cfg.GetString(config.ConfigOpenaiModel),
+		"anthropic": cfg.GetString(config.ConfigAnthropicModel),
 	}
 	for _, p := range Providers {
 		is.True(len(p.Models) > 0)

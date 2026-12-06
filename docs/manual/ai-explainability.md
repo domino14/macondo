@@ -44,6 +44,7 @@ supports:
 - **DeepSeek** (`deepseek`): [platform.deepseek.com](https://platform.deepseek.com/api_keys)
 - **Google Gemini** (`gemini`): [ai.google.dev](https://ai.google.dev/gemini-api/docs)
 - **OpenAI** (`openai`): [platform.openai.com](https://platform.openai.com/api-keys)
+- **Anthropic** (`anthropic`), Claude: [platform.claude.com](https://platform.claude.com)
 - **OpenRouter** (`openrouter`), which serves most vendors' models behind one
   key: [openrouter.ai](https://openrouter.ai/keys)
 - **llama.cpp** (`llamacpp`), a model on your own computer: no key (see
@@ -57,12 +58,13 @@ macondo> setconfig deepseek-api-key your-api-key-here
 ```
 
 Each provider defaults to a cheap model that explains well: `deepseek-flash`,
-`gemini-3.1-flash-lite`, `gpt-6-luna`, and a free model on OpenRouter. You can
-pick another:
+`gemini-3.1-flash-lite`, `gpt-6-luna`, `claude-haiku-5-5`, and a free model on
+OpenRouter. You can pick another:
 
 ```
 macondo> setconfig deepseek-model deepseek-v4-pro
 macondo> setconfig openai-model gpt-6.1-terra
+macondo> setconfig anthropic-model claude-opus-5-5
 ```
 
 Once configured, load a position and run:

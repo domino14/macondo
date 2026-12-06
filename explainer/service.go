@@ -25,7 +25,7 @@ import (
 
 // Config holds configuration for the explainer service
 type Config struct {
-	Provider  string // "gemini", "openai", "openrouter", "deepseek", or "llamacpp"
+	Provider  string // "gemini", "openai", "openrouter", "deepseek", "anthropic", or "llamacpp"
 	APIKey    string
 	Model     string
 	BaseURL   string // optional: override base URL (e.g. for LM Studio at http://127.0.0.1:1234/v1)
@@ -375,6 +375,9 @@ func (s *Service) createClient(ctx context.Context) (interfaces.LLM, error) {
 	case "llamacpp":
 		log.Info().Msg("Using llama.cpp client")
 		return s.createLlamaCppClient()
+	case "anthropic":
+		log.Info().Msg("Using Anthropic client")
+		return s.createAnthropicClient()
 	default:
 		return nil, fmt.Errorf("unsupported provider: %s", s.config.Provider)
 	}
@@ -477,6 +480,9 @@ func ConfigFor(macondoConfig *macondo.Config, provider string) *Config {
 	case "deepseek":
 		apiKey = macondoConfig.GetString(macondo.ConfigDeepseekApiKey)
 		model = macondoConfig.GetString(macondo.ConfigDeepseekModel)
+	case "anthropic":
+		apiKey = macondoConfig.GetString(macondo.ConfigAnthropicApiKey)
+		model = macondoConfig.GetString(macondo.ConfigAnthropicModel)
 	case "llamacpp":
 		apiKey = macondoConfig.GetString(macondo.ConfigLlamaCppApiKey)
 		model = macondoConfig.GetString(macondo.ConfigLlamaCppModel)
