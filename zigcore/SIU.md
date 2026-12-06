@@ -67,7 +67,10 @@ debug commands the cross-checks use.
   holding the word graphs and leaves, as Macondo's kwg path prefix lays
   out a data volume (the bot Lambda's: `2024`).
 - `EndgameHash` sizes the table that endgames, pre-endgames and sims'
-  endgame searches share (at least 2^24 entries).
+  endgame searches share, in MB: the largest power of two of 16-byte
+  entries that fits, at least 2^20 (16 MB). A sim's endgame searches keep
+  the table from one to the next, so a bigger one makes such a sim faster
+  (up to about 1 GB for a sim from five tiles in the bag on 16 threads).
 - `WordMaps` (the engine's own): the best-play search uses the lexicon's
   word map (MAGPIE's format) on 15x15 boards: `lexica/<lexicon>.wmp.zst`
   (zstd, about a sixth of the size), else `lexica/<lexicon>.wmp`. With
@@ -216,7 +219,7 @@ own parameters, by mode:
 | endgame | `stable <n>` | | Stop once the best move has been the same for n depths in a row |
 | endgame | `noid`, `noheur`, `nolists`, `alldepths` | | No iterative deepening; no greedy playout at the horizon; no incremental move lists; every depth |
 | endgame | `noforcedpass`, `nosureout`, `noprecisepure` | | Value searches short of the game's end as Macondo does |
-| endgame | `goorder`, `magpieorder`, `checklists`, `abdada`, `pvsplit`, ... | | For the cross-checks (`endgameFlag` in `src/siu.zig`) |
+| endgame | `goorder`, `magpieorder`, `checklists`, `abdada`, `pvsplit`, ... | | For the cross-checks (`endgameFlag` in `src/siu/endgame.zig`) |
 | peg | `depth <n>`, `top <n>` | 3, all | Plies of each endgame |
 | peg | `maxtilesleft <n>` | 1 | Only plays leaving at most n tiles in the bag (-1: all) |
 | peg | `nested <n>` | 1 | Levels of our later turns with tiles in the bag that are solved (-1: all) |
@@ -271,8 +274,14 @@ sends their numbers.
     [rollouttime <ms>] ... ply<k>iters <n>`: how many of the play's
     rollouts an endgame search scored (endgame leaves) and their win %;
     the time its rollouts took, added up over the threads; and the
-    rollouts that reached ply k (fewer each ply once rollouts stop at
-    endgame searches).
+    rollouts that reached ply k, with `ply<k>searched` those of them that
+    reached it along an endgame search's line. A rollout scored by an
+    endgame search goes on, for these figures and the summaries
+    (heatmap, lanes, follow-ups), with the moves of the line the search
+    found, up to the sim's depth: the searched plies (`leafplies`), a
+    line a result-only search found rather than the best one. It is
+    scored by the search all the same. Past the line, it reaches no
+    further ply.
   - `info sim status <reason> iters <n> rollouts <n> time <ms> threads
     <n>`: `iters` is a best-arm run's samples (a bag cycle's rollouts are
     one sample), `rollouts` every rollout, `time` the milliseconds since `go`

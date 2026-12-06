@@ -7,15 +7,16 @@ import (
 
 func TestParseSimPlay(t *testing.T) {
 	// A play whose rollouts reached searched endgames: the endgame counts,
-	// the rollout time and the rollouts at each ply.
-	p, ok := ParseSimPlay("info sim move 15H.VER(G)E score 30 leave EIT wp 26.3 wpse 1.1 eq 8.6 eqse 0.4 iters 1090 endgames 1012 endgamewp 25.9 rollouttime 812.5 ply1score 38.2 ply1sd 21 ply1bingo 3.5 ply1iters 1090 ply2score 12 ply2sd 9.5 ply2bingo 0 ply2iters 78")
+	// the rollout time, the rollouts at each ply and those that reached it
+	// along an endgame search's line.
+	p, ok := ParseSimPlay("info sim move 15H.VER(G)E score 30 leave EIT wp 26.3 wpse 1.1 eq 8.6 eqse 0.4 iters 1090 endgames 1012 endgamewp 25.9 rollouttime 812.5 ply1score 38.2 ply1sd 21 ply1bingo 3.5 ply1iters 1090 ply2score 12 ply2sd 9.5 ply2bingo 0 ply2iters 1080 ply2searched 1002")
 	if !ok {
 		t.Fatal("not read")
 	}
 	want := SimPlay{
 		Move: "15H.VER(G)E", WinPct: 26.3, WinPctSE: 1.1, Equity: 8.6, EquitySE: 0.4, Iters: 1090,
 		EndgameRollouts: 1012, EndgameWinPct: 25.9, RolloutMs: 812.5,
-		Plies: []SimPly{{Score: 38.2, Stdev: 21, BingoPct: 3.5, Iters: 1090}, {Score: 12, Stdev: 9.5, BingoPct: 0, Iters: 78}},
+		Plies: []SimPly{{Score: 38.2, Stdev: 21, BingoPct: 3.5, Iters: 1090}, {Score: 12, Stdev: 9.5, BingoPct: 0, Iters: 1080, Searched: 1002}},
 	}
 	if !reflect.DeepEqual(p, want) {
 		t.Errorf("got %+v, want %+v", p, want)

@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -506,6 +507,14 @@ func TestEndgameTable(t *testing.T) {
 	ts := s.EndgameTableSizes()
 	is.Equal(ts.Sizes[0], 256)
 	is.Equal(ts.Default, e.tableMB())
+
+	// A sim's endgames have their own: from 64 MB, the default by the
+	// machine's memory, among the sizes.
+	sim := s.SimTableSizes()
+	is.Equal(sim.Sizes[0], 64)
+	is.Equal(sim.Default, config.SimTableMB())
+	is.True(slices.Contains(sim.Sizes, sim.Default))
+	is.True(slices.Contains(sim.Sizes, 1024))
 }
 
 func TestInfer(t *testing.T) {

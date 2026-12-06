@@ -182,6 +182,9 @@ pub const Rollout = struct {
     plies: u8 = 0,
     scores: [max_plies]i32 = undefined,
     bingos: u32 = 0,
+    /// Bit `ply`: the ply was a move of an endgame search's line (the
+    /// rollout scored at the empty bag), not a move played on.
+    searched: u32 = 0,
     /// With summaries (Sim.summarize): by ply, the move made, and the
     /// opponent's rack when they made their reply.
     played: [max_plies]summary_mod.Played = undefined,
@@ -203,14 +206,17 @@ pub const PlayStats = struct {
     /// The time its rollouts took, in nanoseconds (Rollout.ns).
     ns: u64 = 0,
     /// By ply: the score of the play made and whether it was a bingo.
-    /// A ply's count is the rollouts that reached it.
+    /// A ply's count is the rollouts that reached it. `searched`: by its
+    /// count, those that reached it along an endgame search's line.
     scores: []Stat,
     bingos: []Stat,
+    searched: []Stat,
 
     fn add(self: *PlayStats, r: *const Rollout) void {
         for (0..r.plies) |ply| {
             self.scores[ply].push(@floatFromInt(r.scores[ply]));
             self.bingos[ply].push(@floatFromInt((r.bingos >> @intCast(ply)) & 1));
+            if ((r.searched >> @intCast(ply)) & 1 == 1) self.searched[ply].push(1);
         }
         self.equity.push(r.equity);
         self.leftover.push(r.leftover);
@@ -227,6 +233,7 @@ pub const PlayStats = struct {
         self.ns = 0;
         @memset(self.scores, .{});
         @memset(self.bingos, .{});
+        @memset(self.searched, .{});
     }
 
     fn merge(self: *PlayStats, o: *const PlayStats) void {
@@ -237,6 +244,7 @@ pub const PlayStats = struct {
         self.ns += o.ns;
         for (self.scores, o.scores) |*a, *b| a.merge(b);
         for (self.bingos, o.bingos) |*a, *b| a.merge(b);
+        for (self.searched, o.searched) |*a, *b| a.merge(b);
     }
 };
 
@@ -255,11 +263,11 @@ pub const Play = struct {
 fn allocStats(gpa: Allocator, n: usize, plies: u32) Allocator.Error!struct { stats: []PlayStats, buf: []Stat } {
     const stats = try gpa.alloc(PlayStats, n);
     errdefer gpa.free(stats);
-    const buf = try gpa.alloc(Stat, 2 * n * plies);
+    const buf = try gpa.alloc(Stat, 3 * n * plies);
     @memset(buf, .{});
     for (stats, 0..) |*ps, i| {
-        const b = buf[2 * i * plies ..][0 .. 2 * plies];
-        ps.* = .{ .scores = b[0..plies], .bingos = b[plies..] };
+        const b = buf[3 * i * plies ..][0 .. 3 * plies];
+        ps.* = .{ .scores = b[0..plies], .bingos = b[plies .. 2 * plies], .searched = b[2 * plies ..] };
     }
     return .{ .stats = stats, .buf = buf };
 }
@@ -428,7 +436,32 @@ const leaf_failed = std.math.minInt(i32);
 /// An endgame leaf's result for the sim's player: 1 for a win, 0 for a
 /// loss, 0.5 for a tie, and the final spread the search reached (exact in
 /// sign; its size, from a search for who wins, a close estimate).
-const Leaf = struct { win: f64, final: i32 };
+/// A rollout scored at the empty bag: who won, the final spread, and the
+/// line the search found (its moves, the player on turn's first), valid
+/// until the worker's next endgame leaf.
+const Leaf = struct { win: f64, final: i32, line: []const Move = &.{} };
+
+/// A cached leaf: its final spread and where its line is kept
+/// (Worker.leaf_lines).
+const LeafEntry = struct { final: i32, start: u32 = 0, len: u8 = 0 };
+
+/// The size of the best-move cache of a worker's leaf searches, lanes and
+/// plays as powers of two: 8 MB, a quarter of a full endgame solve's. As
+/// fast as the full size for searches this short (from 32 MB down to 4
+/// MB a worker, a five-in-the-bag sim took the same time), and 24 MB a
+/// worker less.
+const leaf_lane_bits = 16;
+const leaf_play_bits = 17;
+
+/// The most moves of a leaf's line counted as the rollout's plies.
+const leaf_line_max = 8;
+
+/// The most moves of lines a worker keeps for its cached leaves (at 32
+/// bytes a move, 16 MB): past them, a leaf isn't cached. A line is
+/// mostly a move or two, so leaf_cache_max is reached first; a smaller
+/// store would stop caching sooner in a long sim, where most endgames
+/// come back.
+const leaf_lines_max = 1 << 19;
 
 pub const Sim = struct {
     gpa: Allocator,
@@ -651,6 +684,14 @@ pub const Sim = struct {
         self.log = log;
     }
 
+    /// Lets go of what only the rollouts use, the endgame leaves'
+    /// solvers, caches and results (tens of megabytes a worker), keeping
+    /// what the sim's results are read from: for a sim that has finished.
+    /// The workers make them again if it runs on.
+    pub fn releaseLeaves(self: *Sim) void {
+        for (self.workers) |*w| w.releaseLeaves();
+    }
+
     pub fn destroy(self: *Sim) void {
         const gpa = self.gpa;
         self.clearPosterior();
@@ -743,11 +784,13 @@ pub const Sim = struct {
         plies: usize,
         scores: [max_plies]Stat,
         bingos: [max_plies]Stat,
+        searched: [max_plies]Stat,
 
         pub fn of(p: *const Play) Snapshot {
-            var s: Snapshot = .{ .move = p.move, .ignored = p.ignored, .win = p.stats.win, .equity = p.stats.equity, .endgame = p.stats.endgame, .ns = p.stats.ns, .plies = p.stats.scores.len, .scores = undefined, .bingos = undefined };
+            var s: Snapshot = .{ .move = p.move, .ignored = p.ignored, .win = p.stats.win, .equity = p.stats.equity, .endgame = p.stats.endgame, .ns = p.stats.ns, .plies = p.stats.scores.len, .scores = undefined, .bingos = undefined, .searched = undefined };
             @memcpy(s.scores[0..s.plies], p.stats.scores);
             @memcpy(s.bingos[0..s.plies], p.stats.bingos);
+            @memcpy(s.searched[0..s.plies], p.stats.searched);
             return s;
         }
     };
@@ -1121,8 +1164,12 @@ pub const Worker = struct {
     nodes: std.atomic.Value(u64) = .init(0),
     /// Endgame leaves: the results so far (final spreads for the player on
     /// turn), and the searches' caches.
-    leaf_results: std.AutoHashMapUnmanaged(LeafKey, i32) = .empty,
+    leaf_results: std.AutoHashMapUnmanaged(LeafKey, LeafEntry) = .empty,
     leaf_workspace: ?endgame.Workspace = null,
+    leaf_solver: ?*endgame.Solver = null,
+    /// The cached leaves' lines, and the line of a leaf not cached.
+    leaf_lines: std.ArrayList(Move) = .empty,
+    leaf_line: [leaf_line_max]Move = undefined,
     /// Plain runs, with summaries: this worker's (under `mutex`).
     summary: ?summary_mod.Summary = null,
     /// With a rollout log: this worker's index (Go's thread), the record
@@ -1175,10 +1222,21 @@ pub const Worker = struct {
         self.start.bag.fixed_order = true;
     }
 
+    /// Lets go of the endgame leaves' solver, caches and results, which
+    /// only the rollouts use; made again if more are needed.
+    fn releaseLeaves(self: *Worker) void {
+        const gpa = self.sim.gpa;
+        self.leaf_results.clearAndFree(gpa);
+        self.leaf_lines.clearAndFree(gpa);
+        if (self.leaf_solver) |ls| ls.deinit();
+        self.leaf_solver = null;
+        if (self.leaf_workspace) |*w| w.deinit();
+        self.leaf_workspace = null;
+    }
+
     fn deinit(self: *Worker) void {
         const gpa = self.sim.gpa;
-        self.leaf_results.deinit(gpa);
-        if (self.leaf_workspace) |*w| w.deinit();
+        self.releaseLeaves();
         if (self.summary) |*sm| sm.deinit();
         self.log_record.deinit(gpa);
         self.log_plays.deinit(gpa);
@@ -1387,7 +1445,24 @@ pub const Worker = struct {
         }
         const ip = sim.initial_player;
         const spread = g.pos.scores[ip] - g.pos.scores[1 - ip];
+        // The rollout log has the plies played on, not the line's.
+        const played_on = r.plies;
         if (leaf) |l| {
+            // The search's line goes on as the rollout's next plies, so
+            // that the play's figures by ply go on past the empty bag.
+            for (l.line) |*m| {
+                if (r.plies >= sim.plies or !g.playing) break;
+                const ply = r.plies;
+                if (sim.summarize) {
+                    r.played[ply] = .of(m, &g.pos.board);
+                    if (ply == 0) r.opp_rack = g.pos.racks[g.on_turn];
+                }
+                r.scores[ply] = m.score;
+                if (m.kind == .play and m.tiles_played == game_mod.rack_tile_limit) r.bingos |= @as(u32, 1) << @intCast(ply);
+                r.searched |= @as(u32, 1) << @intCast(ply);
+                if (ply + 1 == sim.plies) g.playLast(m) else g.play(m);
+                r.plies += 1;
+            }
             // Scored at the empty bag by the search: who wins, and the
             // final spread it reaches (not the spread the endgame starts
             // from, which leaves out what moving first in it is worth, and
@@ -1396,7 +1471,7 @@ pub const Worker = struct {
             r.equity = @floatFromInt(l.final - sim.initial_spread);
             r.win = l.win;
             r.leaf = true;
-            if (logging) try self.logPlay(r.plies, r.win);
+            if (logging) try self.logPlay(played_on, r.win);
             return r;
         }
         r.equity = @as(f64, @floatFromInt(spread - sim.initial_spread)) + r.leftover;
@@ -1424,15 +1499,23 @@ pub const Worker = struct {
         const spread = pos.scores[0] - pos.scores[1];
         const dim = pos.board.dim;
         const key: LeafKey = .{ .spread = spread, .hash = lv.zobrist.hash(pos.board.squares[0 .. dim * dim], &pos.racks[0], &pos.racks[1], pos.dist.size, false, pos.scoreless_turns) };
-        const final = if (self.leaf_results.get(key)) |v| v else blk: {
-            if (self.leaf_workspace == null) self.leaf_workspace = .init(sim.gpa);
+        var line: []const Move = &.{};
+        const final = if (self.leaf_results.get(key)) |v| hit: {
+            line = self.leaf_lines.items[v.start..][0..v.len];
+            break :hit v.final;
+        } else blk: {
+            if (self.leaf_workspace == null) {
+                self.leaf_workspace = .init(sim.gpa);
+                self.leaf_workspace.?.lane_bits = leaf_lane_bits;
+                self.leaf_workspace.?.play_bits = leaf_play_bits;
+            }
             // A quick result-only search: no pruned word graph (a 2-ply
             // search costs less than making one), only the value, and no
             // sure bounds. A forced pass takes no ply, and the playouts
             // count what going out earns, as in MAGPIE's searches (Go's
             // spent a ply on the pass and picked by score alone, and
             // misjudged who wins far more often).
-            const solver = endgame.Solver.initIn(sim.gpa, &pos, lv.zobrist, lv.tt, .{
+            const opts: endgame.Options = .{
                 .first_win = true,
                 .sure_out = false,
                 .precise_pure = false,
@@ -1440,11 +1523,21 @@ pub const Worker = struct {
                 .pruned_kwg = false,
                 .node_limit = leaf_node_limit,
                 .complete_line = false,
-            }, &self.leaf_workspace.?, 0) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => break :blk leaf_failed,
             };
-            defer solver.deinit();
+            // One solver for the worker's leaves, readied for each (as the
+            // pre-endgame's threads keep theirs): making one allocates its
+            // memos and buffers afresh, which cost the sim more than many
+            // of its searches.
+            const solver = if (self.leaf_solver) |ls| reuse: {
+                ls.reset(&pos, opts);
+                break :reuse ls;
+            } else make: {
+                self.leaf_solver = endgame.Solver.initIn(sim.gpa, &pos, lv.zobrist, lv.tt, opts, &self.leaf_workspace.?, 0) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => break :blk leaf_failed,
+                };
+                break :make self.leaf_solver.?;
+            };
             if (sim.leaf_depth == 0) {
                 const v = solver.playoutValue() catch |err| switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,
@@ -1456,13 +1549,23 @@ pub const Worker = struct {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => break :blk leaf_failed,
             };
-            break :blk if (res.depth < sim.leaf_depth) leaf_failed else res.value + spread;
+            if (res.depth < sim.leaf_depth) break :blk leaf_failed;
+            // The line the search found: the rollout's next plies.
+            const n = try solver.lineMoves(&res.line, &self.leaf_line);
+            line = self.leaf_line[0..n];
+            break :blk res.value + spread;
         };
-        if (self.leaf_results.count() < leaf_cache_max) try self.leaf_results.put(sim.gpa, key, final);
+        if (self.leaf_results.count() < leaf_cache_max and !self.leaf_results.contains(key) and
+            self.leaf_lines.items.len + line.len <= leaf_lines_max)
+        {
+            const start: u32 = @intCast(self.leaf_lines.items.len);
+            try self.leaf_lines.appendSlice(sim.gpa, line);
+            try self.leaf_results.put(sim.gpa, key, .{ .final = final, .start = start, .len = @intCast(line.len) });
+        }
         if (final == leaf_failed) return null;
         const win: f64 = if (final > 0) 1 else if (final < 0) 0 else 0.5;
-        if (on != sim.initial_player) return .{ .win = 1 - win, .final = -final };
-        return .{ .win = win, .final = final };
+        if (on != sim.initial_player) return .{ .win = 1 - win, .final = -final, .line = line };
+        return .{ .win = win, .final = final, .line = line };
     }
 
     /// The best static move for the player on turn (GenBestStaticTurn).
@@ -1877,12 +1980,25 @@ test "an endgame leaf's equity is the searched final spread, not the spread the 
     try testing.expect(sim.leaves != null);
     const w = &sim.workers[0];
     var leaves: usize = 0;
+    var searched: usize = 0;
     for (0..30) |_| {
         w.dealOpponent();
         for (0..moves.len) |i| {
             const r = try w.rollout(i);
-            if (!r.leaf) continue;
+            if (!r.leaf) {
+                try testing.expectEqual(0, r.searched);
+                continue;
+            }
             leaves += 1;
+            // The search's line goes on as the rollout's plies: after
+            // those played on, every ply is the line's, to the sim's depth
+            // or the line's end.
+            if (r.searched != 0) {
+                searched += 1;
+                const first = @ctz(r.searched);
+                try testing.expectEqual(r.plies - first, @popCount(r.searched));
+                try testing.expect(r.plies <= sim.plies);
+            }
             // Who wins and the final spread agree: the equity is the
             // search's final spread less the sim's starting one.
             const final = r.equity + @as(f64, @floatFromInt(sim.initial_spread));
@@ -1892,4 +2008,22 @@ test "an endgame leaf's equity is the searched final spread, not the spread the 
         }
     }
     try testing.expect(leaves > 0);
+    try testing.expect(searched > 0);
+
+    // Let go of (a finished sim's), the leaves' solver, caches and
+    // results are made again if the rollouts go on.
+    try testing.expect(w.leaf_solver != null and w.leaf_results.count() > 0);
+    sim.releaseLeaves();
+    try testing.expect(w.leaf_solver == null and w.leaf_workspace == null);
+    try testing.expectEqual(0, w.leaf_results.count());
+    try testing.expectEqual(0, w.leaf_lines.items.len);
+    var again: usize = 0;
+    for (0..10) |_| {
+        w.dealOpponent();
+        for (0..moves.len) |i| {
+            if ((try w.rollout(i)).leaf) again += 1;
+        }
+    }
+    try testing.expect(again > 0);
+    try testing.expect(w.leaf_solver != null);
 }

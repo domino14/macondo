@@ -24,9 +24,15 @@ const bucket_size = 4;
 pub const TinyMove = u64;
 pub const invalid_move: TinyMove = 1 << 63;
 
-/// The least number of entries, as the Go engine's: fewer and the five
-/// stored hash bytes would not tell positions apart.
-pub const min_size_power = 24;
+/// The entries when no size is asked for: the Go engine's 2^24, 256 MB,
+/// the fewest whose index and five stored hash bytes cover the whole key.
+pub const default_size_power = 24;
+/// The fewest entries for a size asked for: 2^20, 16 MB. Fewer index bits
+/// leave some of the key unchecked, but a different position stored in
+/// the same entry still passes for the one looked up only once in 2^40;
+/// a smaller table keeps fewer positions, a matter of speed (a sim's
+/// endgame leaves, which share the table: 2x slower at 64 MB than at 256).
+pub const min_size_power = 20;
 
 pub const Entry = struct {
     word1: u64 = 0,
@@ -59,8 +65,9 @@ pub const Table = struct {
     mask: u64 = 0,
 
     /// Sizes the table to the largest power of two of entries that fits in
-    /// `bytes` (at least 2^24), and clears it.
+    /// `bytes` (at least 2^20; 0, 2^24), and clears it.
     pub fn reset(self: *Table, gpa: std.mem.Allocator, bytes: u64) std.mem.Allocator.Error!void {
+        if (bytes == 0) return self.resetPower(gpa, default_size_power);
         const want = @max(bytes / @sizeOf(Slot), 1);
         return self.resetPower(gpa, @max(std.math.log2_int(u64, want), min_size_power));
     }
@@ -163,7 +170,13 @@ test "store, look up and replace" {
     var t: Table = .{};
     defer t.deinit(gpa);
     try t.reset(gpa, 0);
+    try std.testing.expectEqual(@as(usize, 1) << default_size_power, t.slots.len);
+    // A size asked for, down to 2^20 entries.
+    try t.reset(gpa, 64 << 20);
+    try std.testing.expectEqual(@as(usize, 1) << 22, t.slots.len);
+    try t.reset(gpa, 1 << 20);
     try std.testing.expectEqual(@as(usize, 1) << min_size_power, t.slots.len);
+    try t.reset(gpa, 0);
     const key: u64 = 0x1234_5678_9abc_def0;
     try std.testing.expect(!t.lookup(key).valid());
     t.store(key, -42, (exact << 6) | 5, 77, false);

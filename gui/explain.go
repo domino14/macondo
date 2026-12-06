@@ -497,11 +497,19 @@ func candidates(sm *sim) ([]simstats.CandidateStats, error) {
 			Equity:      p.Equity,
 			EquityCI:    z99 * p.EquitySE,
 			Rollouts:    p.Iters,
+			// The rollouts scored by searching their endgames.
+			EndgameRollouts: p.Endgames,
+			EndgameWinPct:   p.EndgameWin,
 		}
 		for ply, pl := range p.Plies {
+			// The rollouts that reached the ply, where the engine says.
+			n := pl.Iters
+			if n == 0 {
+				n = p.Iters
+			}
 			cs.Plies = append(cs.Plies, simstats.CandidatePlyStats{
 				Ply: ply + 1, Ours: ply%2 == 1, MeanScore: pl.Score, Stdev: pl.Stdev,
-				BingoPct: pl.Bingo, Iterations: p.Iters,
+				BingoPct: pl.Bingo, Iterations: n, Searched: pl.Searched,
 			})
 		}
 		out = append(out, cs)

@@ -577,6 +577,17 @@ export function SimState(): $CancellablePromise<$models.SimUpdate | null> {
 }
 
 /**
+ * SimTableSizes are the sizes the table a sim's endgames share can have:
+ * from 64 MB to a quarter of the machine's memory (at least 1 GB), the
+ * default by the machine's memory.
+ */
+export function SimTableSizes(): $CancellablePromise<$models.TableSizes> {
+    return $Call.ByID(294404752).then(($result: any) => {
+        return $$createType10($result);
+    });
+}
+
+/**
  * SpeedTest sims for five seconds on threads (0: every core) to see how
  * fast the computer is; any search running stops first.
  */

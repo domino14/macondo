@@ -55,6 +55,10 @@ func (f *PositionFacts) Render() string {
 	ss.WriteString(f.renderCandidates())
 	ss.WriteString("\n")
 	ss.WriteString(f.renderPlies())
+	if s := f.renderEndgames(); s != "" {
+		ss.WriteString("\n")
+		ss.WriteString(s)
+	}
 	if s := f.renderFollowupVerdicts(); s != "" {
 		ss.WriteString("\n")
 		ss.WriteString(s)
@@ -475,6 +479,19 @@ func (f *PositionFacts) renderCandidates() string {
 func (f *PositionFacts) renderPlies() string {
 	var ss strings.Builder
 	ss.WriteString("### Next two plies per candidate\n")
+	// Where rollouts reached an empty bag, their moves after it are those
+	// of the endgame search's line: a column says how many.
+	searched := false
+	for i := range f.Candidates {
+		for _, p := range f.Candidates[i].Plies {
+			searched = searched || p.Searched > 0
+		}
+	}
+	if searched {
+		ss.WriteString("Endgame%: of the rollouts at that ply, the share whose move there came from an " +
+			"endgame search's line, the bag having emptied: a move the search found that wins (or " +
+			"the best try where none does), not necessarily the highest scoring.\n")
+	}
 	for ply := 1; ply <= 2; ply++ {
 		who := "opponent's reply"
 		if ply == 2 {
@@ -489,18 +506,53 @@ func (f *PositionFacts) renderPlies() string {
 		if ply == 1 {
 			big = fmt.Sprintf("%d+%%", simstats.BigReplyScore)
 		}
-		writeRow(&ss, fmt.Sprintf("%-20s %-9s %-9s %-9s %s", "Play", "Mean", "Stdev", "Bingo%", big))
+		eg := ""
+		if searched {
+			eg = "Endgame%"
+		}
+		writeRow(&ss, fmt.Sprintf("%-20s %-9s %-9s %-9s %-9s %s", "Play", "Mean", "Stdev", "Bingo%", eg, big))
 		for i := range f.Candidates {
 			c := &f.Candidates[i]
 			for _, p := range c.Plies {
 				if p.Ply != ply {
 					continue
 				}
-				writeRow(&ss, fmt.Sprintf("%-20s %-9.2f %-9.2f %-9.2f %s", c.Play,
-					p.MeanScore, p.Stdev, p.BingoPct, bigReplyCell(f.Lanes, c.Play, ply)))
+				share := ""
+				if searched && p.Iterations > 0 {
+					share = fmt.Sprintf("%.0f", 100*float64(p.Searched)/float64(p.Iterations))
+				}
+				writeRow(&ss, fmt.Sprintf("%-20s %-9.2f %-9.2f %-9.2f %-9s %s", c.Play,
+					p.MeanScore, p.Stdev, p.BingoPct, share, bigReplyCell(f.Lanes, c.Play, ply)))
 			}
 		}
 		ss.WriteString("\n")
+	}
+	return ss.String()
+}
+
+// renderEndgames says, for each candidate, how many of its rollouts emptied
+// the bag and were scored by searching the endgame, and how those came out:
+// near the end, that is most of what decides the win %.
+func (f *PositionFacts) renderEndgames() string {
+	reached := false
+	for i := range f.Candidates {
+		reached = reached || f.Candidates[i].EndgameRollouts > 0
+	}
+	if !reached {
+		return ""
+	}
+	var ss strings.Builder
+	ss.WriteString("### Endgames the rollouts reached\n")
+	ss.WriteString("Rollouts that emptied the bag were scored by searching the endgame (a short " +
+		"search, then played out to the end), not played on with static moves.\n")
+	writeRow(&ss, fmt.Sprintf("%-20s %-12s %s", "Play", "Reached%", "Won%"))
+	for i := range f.Candidates {
+		c := &f.Candidates[i]
+		if c.EndgameRollouts == 0 || c.Rollouts == 0 {
+			continue
+		}
+		writeRow(&ss, fmt.Sprintf("%-20s %-12.0f %.1f", c.Play,
+			100*float64(c.EndgameRollouts)/float64(c.Rollouts), c.EndgameWinPct))
 	}
 	return ss.String()
 }

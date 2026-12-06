@@ -78,7 +78,8 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
                 value={st.tableMB}
                 onChange={(mb) => set({ tableMB: mb })}
                 disabled={!st.endgameLeaves}
-                description="Memory for the positions those endgames share, kept from sim to sim"
+                sim
+                description="Memory for the positions those endgames share, kept from sim to sim: bigger is faster, up to about 1 GB"
               />
             </Stack>
           </Fieldset>

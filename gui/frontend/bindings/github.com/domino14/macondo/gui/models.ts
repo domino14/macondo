@@ -3561,9 +3561,12 @@ export class SimPly {
     /**
      * Iters are the rollouts that reached the ply (0: the engine doesn't
      * say): fewer than the play's when rollouts end early, at the game's
-     * end or at an endgame search.
+     * end or past an endgame search's line. Searched: those that reached
+     * it along such a line, the moves the search found after the bag
+     * emptied.
      */
     "iters": number;
+    "searched": number;
 
     /** Creates a new SimPly instance. */
     constructor($$source: Partial<SimPly> = {}) {
@@ -3578,6 +3581,9 @@ export class SimPly {
         }
         if (!("iters" in $$source)) {
             this["iters"] = 0;
+        }
+        if (!("searched" in $$source)) {
+            this["searched"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -3649,7 +3655,7 @@ export class SimSettings {
 
     /**
      * TableMB is the memory for the table those endgames share, in MB;
-     * 0 is the app's default.
+     * 0 is by the machine's memory (config.SimTableMB).
      */
     "tableMB": number;
 
