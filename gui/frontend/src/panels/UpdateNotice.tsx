@@ -6,11 +6,13 @@ import { Update } from "../../bindings/events";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { UpdateProgress, UpdateStatus } from "../../bindings/github.com/domino14/macondo/gui/models";
 
-// The app installing and updating itself, in a corner: a release run from
-// where it was unpacked offers to install itself for the user; on start the
-// app looks for a newer release and offers it, then shows the download and
-// the install, and once it is installed offers to restart into it. Closing
-// the notice puts it off until the app starts again.
+// Macondo installing and updating itself, in a corner: a release that isn't
+// installed (run from where it was unpacked, or from the macOS disk image)
+// offers to install itself for the user; on start the app looks for a
+// newer release and offers it, then shows the download and the install, and
+// once it is installed offers to restart into it. Closing the notice puts
+// it off until the app starts again. It says Macondo, never which of its
+// programs: the update installs them all.
 export function UpdateNotice() {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
@@ -97,7 +99,7 @@ export function UpdateNotice() {
       `Macondo ${status.latest} is out`,
       <>
         <Text size="sm">
-          You have {status.version}. The update downloads it, checks it, and installs the app, the engine and the shell, keeping your data.
+          You have {status.version}. Updating keeps your games and settings.
         </Text>
         <Group justify="flex-end">
           <Button size="xs" variant="default" onClick={() => setClosed(true)}>
@@ -124,8 +126,8 @@ export function UpdateNotice() {
       <>
         <Text size="sm">
           {status.installed
-            ? `This is ${status.version}, run from where it was unpacked. Install it in place of the installed one?`
-            : `Macondo ${status.version} runs from where it was unpacked. Install it for your user (the app, the engine and the shell), so that it starts from your apps and updates itself?`}
+            ? `This copy, Macondo ${status.version}, isn't installed. Install it in place of the installed one?`
+            : `This copy of Macondo isn't installed. Install it, so that it starts from your apps and keeps itself up to date?`}
         </Text>
         <Text size="xs" c="dimmed" style={{ wordBreak: "break-all" }}>
           {status.installDir}
