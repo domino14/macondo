@@ -770,6 +770,103 @@ export class EndgameUpdate {
 }
 
 /**
+ * EngineInfo is what the app knows of its engine: whether it is running
+ * (it starts with the first search), and if so, what it calls itself and
+ * how the app runs it.
+ */
+export class EngineInfo {
+    "running": boolean;
+
+    /**
+     * Name is the engine's name and version (its `id name`), Author and
+     * Protocol its `id author` and `id protocol`, Capabilities the
+     * searches it offers.
+     */
+    "name": string;
+    "author": string;
+    "protocol": string;
+    "capabilities": string[];
+    "path": string;
+    "pid": number;
+    "threads": number;
+
+    /**
+     * TableMB is the size the engine's endgame table is set to.
+     */
+    "tableMB": number;
+
+    /**
+     * Started is when it started, in Unix milliseconds.
+     */
+    "started": number;
+
+    /**
+     * Busy says why the app's searches can't use it now, if they can't
+     * (a game's analysis holds it).
+     */
+    "busy": string;
+
+    /**
+     * App is the app's own version.
+     */
+    "app": string;
+
+    /** Creates a new EngineInfo instance. */
+    constructor($$source: Partial<EngineInfo> = {}) {
+        if (!("running" in $$source)) {
+            this["running"] = false;
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("author" in $$source)) {
+            this["author"] = "";
+        }
+        if (!("protocol" in $$source)) {
+            this["protocol"] = "";
+        }
+        if (!("capabilities" in $$source)) {
+            this["capabilities"] = [];
+        }
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("pid" in $$source)) {
+            this["pid"] = 0;
+        }
+        if (!("threads" in $$source)) {
+            this["threads"] = 0;
+        }
+        if (!("tableMB" in $$source)) {
+            this["tableMB"] = 0;
+        }
+        if (!("started" in $$source)) {
+            this["started"] = 0;
+        }
+        if (!("busy" in $$source)) {
+            this["busy"] = "";
+        }
+        if (!("app" in $$source)) {
+            this["app"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new EngineInfo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): EngineInfo {
+        const $$createField4_0 = $$createType7;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("capabilities" in $$parsedSource) {
+            $$parsedSource["capabilities"] = $$createField4_0($$parsedSource["capabilities"]);
+        }
+        return new EngineInfo($$parsedSource as Partial<EngineInfo>);
+    }
+}
+
+/**
  * ExplainProvider is a provider as the app offers it: its models and
  * prices, whether the config has its key, and whether it is the config's
  * genai-provider.

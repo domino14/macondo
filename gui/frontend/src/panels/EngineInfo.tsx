@@ -1,0 +1,95 @@
+import { useState } from "react";
+import { ActionIcon, Badge, Code, Group, Popover, Stack, Table, Text, Tooltip } from "@mantine/core";
+import { IconCpu } from "@tabler/icons-react";
+import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
+import type { EngineInfo as Info } from "../../bindings/github.com/domino14/macondo/gui/models";
+
+// How long ago a time in Unix milliseconds was, roughly.
+function ago(ms: number): string {
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return `${s} s ago`;
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  return `${(s / 3600).toFixed(1)} h ago`;
+}
+
+// The engine the app runs, as it names itself, read when the menu opens:
+// nothing of it while none is running (one starts with the first search).
+export function EngineInfo() {
+  const [info, setInfo] = useState<Info | null>(null);
+  const size = (mb: number) => (mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`);
+  return (
+    <Popover position="bottom-end" withArrow shadow="md" width={360} onOpen={() => GameService.EngineInfo().then(setInfo)}>
+      <Popover.Target>
+        <Tooltip label="The engine">
+          <ActionIcon variant="default" aria-label="The engine">
+            <IconCpu size={18} />
+          </ActionIcon>
+        </Tooltip>
+      </Popover.Target>
+      <Popover.Dropdown>
+        {info && !info.running && (
+          <Text size="sm" c="dimmed">
+            No engine running: it starts with the first search.
+          </Text>
+        )}
+        {info?.running && (
+          <Stack gap={6}>
+            <Text fw={600}>{info.name}</Text>
+            <Table withRowBorders={false} verticalSpacing={2} horizontalSpacing={6} fz="xs">
+              <Table.Tbody>
+                <Table.Tr>
+                  <Table.Td c="dimmed" style={{ whiteSpace: "nowrap" }}>Protocol</Table.Td>
+                  <Table.Td>{info.protocol.toUpperCase()}</Table.Td>
+                </Table.Tr>
+                <Table.Tr>
+                  <Table.Td c="dimmed" style={{ whiteSpace: "nowrap" }}>Threads</Table.Td>
+                  <Table.Td>{info.threads}</Table.Td>
+                </Table.Tr>
+                <Table.Tr>
+                  <Table.Td c="dimmed" style={{ whiteSpace: "nowrap" }}>Endgame table</Table.Td>
+                  <Table.Td>{size(info.tableMB)}</Table.Td>
+                </Table.Tr>
+                <Table.Tr>
+                  <Table.Td c="dimmed" style={{ whiteSpace: "nowrap" }}>Started</Table.Td>
+                  <Table.Td>
+                    {ago(info.started)} (process {info.pid})
+                  </Table.Td>
+                </Table.Tr>
+                <Table.Tr>
+                  <Table.Td c="dimmed" style={{ verticalAlign: "top", whiteSpace: "nowrap" }}>
+                    Program
+                  </Table.Td>
+                  <Table.Td>
+                    <Code style={{ wordBreak: "break-all" }}>{info.path}</Code>
+                  </Table.Td>
+                </Table.Tr>
+              </Table.Tbody>
+            </Table>
+            {(info.capabilities?.length ?? 0) > 0 && (
+              <Group gap={4}>
+                {info.capabilities.map((c) => (
+                  <Badge key={c} size="xs" variant="light" color="gray">
+                    {c}
+                  </Badge>
+                ))}
+              </Group>
+            )}
+            {info.busy && (
+              <Text size="xs" c="orange">
+                {info.busy}
+              </Text>
+            )}
+            <Text size="xs" c="dimmed">
+              {info.author}
+            </Text>
+          </Stack>
+        )}
+        {info && (
+          <Text size="xs" c="dimmed" mt={6}>
+            Macondo {info.app}
+          </Text>
+        )}
+      </Popover.Dropdown>
+    </Popover>
+  );
+}

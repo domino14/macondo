@@ -46,6 +46,7 @@ import { Explanation } from "./panels/Explain";
 import { VolunteerModal, VolunteerScreen } from "./panels/Volunteer";
 import { AnalysisButton, GameAnalysis } from "./panels/Analysis";
 import { LibraryButton, LibraryModal } from "./panels/Library";
+import { EngineInfo } from "./panels/EngineInfo";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
@@ -231,6 +232,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 </ActionIcon>
               </Group>
             )}
+            <EngineInfo />
             <Popover position="bottom-end" withArrow shadow="md">
               <Popover.Target>
                 <Tooltip label="The look: tiles, board and style">

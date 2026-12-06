@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"runtime"
 	"sync"
+	"time"
 
 	"github.com/rs/zerolog/log"
 
@@ -25,6 +26,10 @@ type Engine struct {
 	// or the game loaded, analysis.go), and nothing else may use it
 	// meanwhile; it is the error the app's searches get then.
 	held error
+	// path is the engine's program and started when it started, for
+	// EngineInfo.
+	path    string
+	started time.Time
 }
 
 // The app's searches' errors while the engine analyzes a game.
@@ -141,6 +146,8 @@ func (e *Engine) start() (*siuengine.Engine, error) {
 	}
 	e.eng = eng
 	e.hashMB = hashMB
+	e.path = path
+	e.started = time.Now()
 	return eng, nil
 }
 
@@ -151,4 +158,55 @@ func (e *Engine) close() {
 		e.eng.Close()
 		e.eng = nil
 	}
+}
+
+// EngineInfo is what the app knows of its engine: whether it is running
+// (it starts with the first search), and if so, what it calls itself and
+// how the app runs it.
+type EngineInfo struct {
+	Running bool `json:"running"`
+	// Name is the engine's name and version (its `id name`), Author and
+	// Protocol its `id author` and `id protocol`, Capabilities the
+	// searches it offers.
+	Name         string   `json:"name"`
+	Author       string   `json:"author"`
+	Protocol     string   `json:"protocol"`
+	Capabilities []string `json:"capabilities"`
+	Path         string   `json:"path"`
+	Pid          int      `json:"pid"`
+	Threads      int      `json:"threads"`
+	// TableMB is the size the engine's endgame table is set to.
+	TableMB int `json:"tableMB"`
+	// Started is when it started, in Unix milliseconds.
+	Started int64 `json:"started"`
+	// Busy says why the app's searches can't use it now, if they can't
+	// (a game's analysis holds it).
+	Busy string `json:"busy"`
+	// App is the app's own version.
+	App string `json:"app"`
+}
+
+func (e *Engine) info() EngineInfo {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := EngineInfo{App: GitVersion}
+	if e.eng == nil {
+		return out
+	}
+	out.Running = true
+	out.Name, out.Author, out.Protocol = e.eng.Name, e.eng.Author, e.eng.Protocol
+	out.Capabilities = e.eng.Capabilities
+	out.Path, out.Pid = e.path, e.eng.Pid()
+	out.Threads = runtime.NumCPU()
+	out.TableMB = e.hashMB
+	out.Started = e.started.UnixMilli()
+	if e.held != nil {
+		out.Busy = e.held.Error()
+	}
+	return out
+}
+
+// EngineInfo is what the app knows of its engine, running or not.
+func (s *GameService) EngineInfo() EngineInfo {
+	return s.engine.info()
 }

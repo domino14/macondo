@@ -21,6 +21,7 @@ export {
     EndgameSettings,
     EndgameStep,
     EndgameUpdate,
+    EngineInfo,
     ExplainProvider,
     ExplainSettings,
     ExplainUpdate,
