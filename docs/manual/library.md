@@ -30,8 +30,8 @@ The **Library** button at the top opens what the store holds:
 - **Batches:** a batch analyzes games one after another and keeps each in
   the library under the batch's name. Give it a name and its games, one
   per line: a GCG file or a folder of them (every `.gcg` inside, subfolders
-  too), `woog:<id>` or a Woogles game's address, `xt:<id>` for
-  cross-tables, or a GCG's web address. It can analyze both players' moves
+  too), `woog:<id>` or a Woogles game's or annotated game's address,
+  `xt:<id>` for cross-tables, or a GCG's web address. It can analyze both players' moves
   or only those of the player you name (as the games name them). A game
   already in the library joins the batch as it is, unless you ask for it
   to be analyzed again. Nothing else can be searched while a batch runs;

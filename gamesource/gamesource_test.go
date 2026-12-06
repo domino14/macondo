@@ -19,6 +19,15 @@ func TestWooglesID(t *testing.T) {
 		"https://woogles.io/game/gxqK7xHQTC#comments":   "gxqK7xHQTC",
 		"https://example.com/game/gxqK7xHQTC":           "",
 		"woog:gxqK7xHQTC":                               "",
+		// Annotated games, and links without the scheme.
+		"https://woogles.io/anno/Mg9vSnGMGruBgKpY":     "Mg9vSnGMGruBgKpY",
+		"https://woogles.io/anno/Mg9vSnGMGruBgKpY?t=3": "Mg9vSnGMGruBgKpY",
+		"woogles.io/anno/Mg9vSnGMGruBgKpY/":            "Mg9vSnGMGruBgKpY",
+		"www.woogles.io/game/gxqK7xHQTC":               "gxqK7xHQTC",
+		" https://woogles.io/game/gxqK7xHQTC ":         "gxqK7xHQTC",
+		"https://woogles.io/anno/":                     "",
+		"https://woogles.io/annotate/x":                "",
+		"https://woogles.io/game/a/b":                  "",
 	} {
 		is.Equal(WooglesID(url), want)
 	}

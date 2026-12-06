@@ -175,7 +175,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
             >
               <TextInput
                 size="xs"
-                placeholder="A Woogles game URL, woog:<id>, xt:<id>, a GCG's URL or path, or a CGP"
+                placeholder="A Woogles game's or annotated game's URL, woog:<id>, xt:<id>, a GCG's URL or path, or a CGP"
                 value={source}
                 onChange={(e) => setSource(e.currentTarget.value)}
               />
@@ -297,7 +297,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
           ) : (
             <Center h="100%">
               <Stack align="center" gap="xs">
-                <Text c="dimmed">Load a game: paste a Woogles game's URL or a CGP above, or open a GCG or CGP file.</Text>
+                <Text c="dimmed">Load a game: paste a Woogles game's URL (an annotated game's too) or a CGP above, or open a GCG or CGP file.</Text>
                 <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => setStarting(true)}>
                   New game
                 </Button>

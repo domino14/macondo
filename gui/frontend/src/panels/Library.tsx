@@ -389,7 +389,7 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
         <TextInput label="Name" value={name} onChange={(e) => setName(e.currentTarget.value)} w={320} />
         <Textarea
           label="Games"
-          description="One per line: a GCG file or a folder of them, woog:<id> or a Woogles game's address, xt:<id> for cross-tables, or a GCG's web address."
+          description="One per line: a GCG file or a folder of them, woog:<id> or a Woogles game's or annotated game's address, xt:<id> for cross-tables, or a GCG's web address."
           placeholder={"~/games/club\nwoog:XjCWPC5V\nxt:52127"}
           autosize
           minRows={4}

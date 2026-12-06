@@ -3,8 +3,8 @@
 //
 //	macondo-gui [game]
 //
-// opens the game given: a GCG file, a Woogles game's URL, woog:<id>,
-// xt:<id> or any URL of a GCG.
+// opens the game given: a GCG file, a Woogles game's or annotated game's
+// URL, woog:<id>, xt:<id> or any URL of a GCG.
 package main
 
 import (

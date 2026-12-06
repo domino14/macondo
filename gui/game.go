@@ -221,9 +221,9 @@ type GameService struct {
 	onBatch func(BatchUpdate)
 }
 
-// Load loads a game: a GCG file's path, a Woogles game's URL or woog:<id>,
-// xt:<id> for cross-tables, or any URL of a GCG; or a position to go on
-// from: a CGP, or a .cgp file's path.
+// Load loads a game: a GCG file's path, a Woogles game's or annotated
+// game's URL or woog:<id>, xt:<id> for cross-tables, or any URL of a GCG;
+// or a position to go on from: a CGP, or a .cgp file's path.
 func (s *GameService) Load(source string) (*GameView, error) {
 	source = strings.TrimSpace(source)
 	if source == "" {

@@ -320,7 +320,7 @@ func (s *GameService) OpenGames() ([]string, error) {
 }
 
 // BatchSettings are a batch to analyze: its name, its games (each a GCG's
-// path, a folder of them, woog:<id> or a Woogles game's URL, xt:<id>, or a
+// path, a folder of them, woog:<id> or a Woogles game's or annotated game's URL, xt:<id>, or a
 // GCG's URL), whose moves ("" both players', or only those of the player
 // of this name), on how many threads (0: every core), and whether the
 // games already in the library are analyzed again (else they join the
