@@ -347,7 +347,7 @@ function PlayOrders({ play, inBag }: { play: PegPlay; inBag: number }) {
             <Text span size="xs" c="violet">
               Boxed
             </Text>
-            : the {draws === 1 ? "tile" : `${draws} tiles`} this play draws{draws > 1 ? ", in any order" : ""}
+            : the {draws === 1 ? "tile" : `${draws} tiles`} this play draws{draws === 2 ? ", in either order" : draws > 2 ? ", in any order" : ""}
             {draws < inBag ? "; after them, the tiles it leaves in the bag, in the order they'd be drawn" : ""}.
           </>
         )}
@@ -417,7 +417,7 @@ function Order({ o, color, on, onClick }: { o: PegOutcome; color: string; on: bo
   const ours = [...o.ours];
   const then = [...o.then];
   const tip =
-    (ours.length ? `You draw ${tileList(ours)}${ours.length > 1 ? " (in any order)" : ""}` : "You draw nothing") +
+    (ours.length ? `You draw ${tileList(ours)}${ours.length === 2 ? " (in either order)" : ours.length > 2 ? " (in any order)" : ""}` : "You draw nothing") +
     (then.length ? `, ${leaving(then)}` : "") +
     (o.count > 1 ? `. ${o.count} orderings: the bag holds more than one of a tile, or tiles nobody draws.` : ".");
   return (
