@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ActionIcon, Button, Checkbox, CloseButton, Group, Loader, Menu, ScrollArea, SegmentedControl, Stack, Table, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Box, Button, Checkbox, CloseButton, Group, Loader, Menu, ScrollArea, SegmentedControl, Stack, Table, Text, Tooltip } from "@mantine/core";
 import {
   IconAlertTriangle,
   IconChartBar,
@@ -126,11 +126,13 @@ export function Moves() {
 
   return (
     <Stack h="100%" gap={4}>
-      <Group justify="space-between" wrap="nowrap">
-        <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: 0.5 }}>
+      {/* The buttons wrap to another row when the panel is narrow; the
+          settings stay at the right, on the first row. */}
+      <Group justify="space-between" wrap="nowrap" align="flex-start" gap={6}>
+        <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: 0.5, flexShrink: 0, lineHeight: "22px" }}>
           Moves
         </Text>
-        <Group gap={6} wrap="nowrap">
+        <Group gap={6} justify="flex-end" style={{ flex: 1, minWidth: 0, rowGap: 4 }}>
           {running ? (
             <Button
               size="compact-xs"
@@ -191,6 +193,8 @@ export function Moves() {
             </Tooltip>
           )}
           {!endgame && explainOK && explainButton}
+        </Group>
+        <Box style={{ flexShrink: 0 }}>
           {!endgame ? (
             <Menu position="bottom-end" withinPortal>
               <Menu.Target>
@@ -217,7 +221,7 @@ export function Moves() {
               </ActionIcon>
             </Tooltip>
           )}
-        </Group>
+        </Box>
       </Group>
       <EndgameSettingsModal opened={settings === "endgame"} onClose={() => setSettings(null)} />
       <SimSettingsModal opened={settings === "sim"} onClose={() => setSettings(null)} />
