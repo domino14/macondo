@@ -684,6 +684,14 @@ pub const Sim = struct {
         self.log = log;
     }
 
+    /// Lets go of what only the rollouts use, the endgame leaves'
+    /// solvers, caches and results (tens of megabytes a worker), keeping
+    /// what the sim's results are read from: for a sim that has finished.
+    /// The workers make them again if it runs on.
+    pub fn releaseLeaves(self: *Sim) void {
+        for (self.workers) |*w| w.releaseLeaves();
+    }
+
     pub fn destroy(self: *Sim) void {
         const gpa = self.gpa;
         self.clearPosterior();
@@ -1214,12 +1222,21 @@ pub const Worker = struct {
         self.start.bag.fixed_order = true;
     }
 
+    /// Lets go of the endgame leaves' solver, caches and results, which
+    /// only the rollouts use; made again if more are needed.
+    fn releaseLeaves(self: *Worker) void {
+        const gpa = self.sim.gpa;
+        self.leaf_results.clearAndFree(gpa);
+        self.leaf_lines.clearAndFree(gpa);
+        if (self.leaf_solver) |ls| ls.deinit();
+        self.leaf_solver = null;
+        if (self.leaf_workspace) |*w| w.deinit();
+        self.leaf_workspace = null;
+    }
+
     fn deinit(self: *Worker) void {
         const gpa = self.sim.gpa;
-        self.leaf_results.deinit(gpa);
-        self.leaf_lines.deinit(gpa);
-        if (self.leaf_solver) |ls| ls.deinit();
-        if (self.leaf_workspace) |*w| w.deinit();
+        self.releaseLeaves();
         if (self.summary) |*sm| sm.deinit();
         self.log_record.deinit(gpa);
         self.log_plays.deinit(gpa);
@@ -1992,4 +2009,21 @@ test "an endgame leaf's equity is the searched final spread, not the spread the 
     }
     try testing.expect(leaves > 0);
     try testing.expect(searched > 0);
+
+    // Let go of (a finished sim's), the leaves' solver, caches and
+    // results are made again if the rollouts go on.
+    try testing.expect(w.leaf_solver != null and w.leaf_results.count() > 0);
+    sim.releaseLeaves();
+    try testing.expect(w.leaf_solver == null and w.leaf_workspace == null);
+    try testing.expectEqual(0, w.leaf_results.count());
+    try testing.expectEqual(0, w.leaf_lines.items.len);
+    var again: usize = 0;
+    for (0..10) |_| {
+        w.dealOpponent();
+        for (0..moves.len) |i| {
+            if ((try w.rollout(i)).leaf) again += 1;
+        }
+    }
+    try testing.expect(again > 0);
+    try testing.expect(w.leaf_solver != null);
 }

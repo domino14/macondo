@@ -558,6 +558,9 @@ pub const Search = struct {
             if (!inferring) if (order) |o| s.writeProgress(o);
         }
         if (computing) |*f| f.await(io);
+        // Done: the results are read from the plays' stats and the
+        // summaries, not the endgame leaves' caches.
+        s.sim.releaseLeaves();
         // The log's last record is in: the file is closed before the
         // result says the sim is done.
         if (s.log) |l| l.close();
