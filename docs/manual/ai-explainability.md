@@ -120,6 +120,7 @@ macondo> explain -plies 4 -stop 95 -opprack TESTING
 - `-infer-time <n>`: Seconds to spend inferring (default 20); implies `-infer`
 - `-show-prompt`: Also print the full prompt that was sent
 - `-show-previous-prompt`: Print the last prompt and response, without running anything
+- `-prompt-out <file>`: Write the prompt to a JSON file instead of calling a model, with the tools' answers filled in (see below)
 
 For more details, use `help explain` or `help setconfig` within Macondo.
 
@@ -213,6 +214,12 @@ The tool definitions are included because the request carries them in a field of
 One thing the dumps can't show is the tool-call round trips. The agent SDK owns that loop, so the conversation the model finally answers from also contains its own tool-call messages and the JSON our tools returned.
 
 Set `MACONDO_NO_LLM=1` to print the assembled prompt instead of calling an API at all.
+
+To ask a model that Macondo doesn't call itself, use `explain -prompt-out <file>`. It runs the same simulation and writes the prompt as JSON: `system`, `user`, `best_play`, `comparison`, `concepts`, and `lookups` (how many tool answers it carries). A model run elsewhere has no tools, so Macondo calls each tool itself (through the tool's own `Execute`) on every play and leave the prompt shows: each candidate play, each candidate's leave, and each follow-up play in the tables. It appends what came back to the user message under "Lookups". The system message's tools section is swapped for one that says where those answers are (`explainer/tools_offline.md`; the live one is `tools_live.md`). The only thing lost is a lookup of a play or leave that appears nowhere in the prompt. For example, with Claude Code:
+
+```
+claude -p "$(jq -r .user turn12.json)" --system-prompt "$(jq -r .system turn12.json)" --tools ""
+```
 
 #### Gemini 2.5 Pro Experimental response:
 

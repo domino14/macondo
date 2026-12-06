@@ -2,8 +2,10 @@ package shell
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 
@@ -177,7 +179,7 @@ func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
 		}
 	}
 
-	result, err := sc.aiexplainer.Explain(context.Background(), &explainer.ExplainInput{
+	in := &explainer.ExplainInput{
 		Game:      sc.game,
 		Simmer:    engineSimResult{sc},
 		SimStats:  sc.simStats,
@@ -186,7 +188,24 @@ func (sc *ShellController) explain(cmd *shellcmd) (*Response, error) {
 		Model:     cmd.options.String("model"),
 		// The sim left the engine on this position, in its lexicon.
 		LeaveValue: sc.engineLeaveValue,
-	})
+	}
+	if out := cmd.options.String("prompt-out"); out != "" {
+		// For a model some other program asks (the scoresheet skill uses
+		// `claude -p`): nothing is sent from here.
+		p, err := sc.aiexplainer.ExportPrompt(context.Background(), in)
+		if err != nil {
+			return nil, fmt.Errorf("failed to build the prompt: %w", err)
+		}
+		b, err := json.MarshalIndent(p, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(out, append(b, '\n'), 0o644); err != nil {
+			return nil, err
+		}
+		return msg(fmt.Sprintf("Wrote the prompt for %s (%d lookups) to %s", p.BestPlay, p.Lookups, out)), nil
+	}
+	result, err := sc.aiexplainer.Explain(context.Background(), in)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate explanation: %w", err)
 	}

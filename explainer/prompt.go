@@ -19,6 +19,17 @@ var systemPromptMD string
 //go:embed quirky.md
 var quirkyMD string
 
+// The system message's last section says how the model gets its facts about
+// plays and leaves: by calling the tools, or - for a prompt exported for a
+// model we don't call ourselves (`explain -prompt-out`) - from the lookups
+// appended to the user message.
+//
+//go:embed tools_live.md
+var toolsLiveMD string
+
+//go:embed tools_offline.md
+var toolsOfflineMD string
+
 // Prompt is what gets sent: stable instructions in the system message, and
 // everything that changes with the position in the user message. Splitting
 // them this way is also what lets a provider cache the system half.
@@ -132,6 +143,11 @@ func (p *Prompt) Notes(headline string) string {
 // includes is decided by the facts, not by the model and not by a human
 // guessing which ones might come up.
 func BuildPrompt(f *PositionFacts, quirky bool) (*Prompt, error) {
+	return buildPrompt(f, quirky, toolsLiveMD)
+}
+
+// buildPrompt is BuildPrompt with the system message's tools section given.
+func buildPrompt(f *PositionFacts, quirky bool, tools string) (*Prompt, error) {
 	cards, err := SelectConcepts(f.Flags)
 	if err != nil {
 		return nil, err
@@ -144,6 +160,7 @@ func BuildPrompt(f *PositionFacts, quirky bool) (*Prompt, error) {
 		quirkyText = quirkyMD
 	}
 	system := strings.ReplaceAll(systemPromptMD, "{quirky}", quirkyText)
+	system = strings.ReplaceAll(system, "{tools}", tools)
 
 	var user strings.Builder
 	if len(cards) > 0 {
