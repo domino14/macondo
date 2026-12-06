@@ -19,7 +19,7 @@ build-MacondoLambdaFunction:
 # The Zig engine, beside the binaries that use it (Macondo looks for
 # bin/macondo-zig unless MACONDO_ZIG_ENGINE names another).
 macondo_zig:
-	cd zigcore && zig build -Doptimize=ReleaseFast -p ../zig-out-bin
+	cd zigcore && zig build -Doptimize=ReleaseFast -Dversion=$(shell git describe --tags --always) -p ../zig-out-bin
 	mkdir -p bin && cp ./zig-out-bin/bin/macondo-zig bin/macondo-zig
 
 # The desktop app (gui/, its own Go module): needs Node, and on Linux
