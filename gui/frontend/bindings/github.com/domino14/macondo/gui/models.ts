@@ -1057,6 +1057,13 @@ export class ExplainUpdate {
     "compared": string;
 
     /**
+     * PlayedBest is that the move made here is the sim's best: the
+     * explanation then contrasts it with the runner-up, which Compared
+     * names (as it does a play asked about that is the best).
+     */
+    "playedBest": boolean;
+
+    /**
      * Read: the sim read the opponent's rack; Baseline: and was compared
      * with a sim without the read.
      */
@@ -1110,6 +1117,9 @@ export class ExplainUpdate {
         }
         if (!("compared" in $$source)) {
             this["compared"] = "";
+        }
+        if (!("playedBest" in $$source)) {
+            this["playedBest"] = false;
         }
         if (!("read" in $$source)) {
             this["read"] = false;

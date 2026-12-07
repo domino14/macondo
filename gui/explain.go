@@ -68,6 +68,10 @@ type ExplainUpdate struct {
 	Text     string `json:"text"`
 	Best     string `json:"best"`
 	Compared string `json:"compared"`
+	// PlayedBest is that the move made here is the sim's best: the
+	// explanation then contrasts it with the runner-up, which Compared
+	// names (as it does a play asked about that is the best).
+	PlayedBest bool `json:"playedBest"`
 	// Read: the sim read the opponent's rack; Baseline: and was compared
 	// with a sim without the read.
 	Read            bool    `json:"read"`
@@ -343,9 +347,18 @@ func (s *GameService) explainRun(ctx context.Context, ex *explanation, turns int
 			in.Inference = &explainer.InferenceInput{Summary: inf, Baseline: baseline}
 		}
 	}
+	// The play compared with is the best: the explainer contrasts it with
+	// the runner-up (explainer.Analyzer's buildComparison).
+	wasBest := compared != "" && compared == cands[0].Play
+	if wasBest {
+		compared = ""
+		if len(cands) > 1 {
+			compared = cands[1].Play
+		}
+	}
 	ex.mu.Lock()
 	ex.u.Stage = "asking"
-	ex.u.Best, ex.u.Compared = cands[0].Play, compared
+	ex.u.Best, ex.u.Compared, ex.u.PlayedBest = cands[0].Play, compared, wasBest && fromHistory
 	ex.u.Read, ex.u.Baseline = in.Inference != nil, in.Inference != nil && len(baseline) > 0
 	ex.mu.Unlock()
 	s.emitExplain(ex.update())

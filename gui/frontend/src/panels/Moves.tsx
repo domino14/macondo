@@ -19,7 +19,7 @@ import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { GenMove, NetValue, PegUpdate, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { posKey, useApp } from "../store";
 import { EndgameSettingsModal, EndgameView } from "./Endgame";
-import { ExplainSettingsModal } from "./Explain";
+import { ExplainSettingsModal, useExplainGate } from "./Explain";
 import { PegSettingsModal, PegView, pegRank, usePegShown } from "./Peg";
 import type { PegSelection } from "./Peg";
 import { PegStart } from "./PegStart";
@@ -111,30 +111,33 @@ export function Moves() {
   // opened again rather than paid for again.
   const explainOK = pos.playing && pos.inBag >= 2;
   const explainHere = explain && explain.line === game.line && explain.turn === turn ? explain : null;
+  // Asking a model costs money: confirmed first.
+  const [askExplain, explainGate] = useExplainGate();
   const explainButton = (
-    <Tooltip
-      label={
-        !canSearch
-          ? "Set the rack of the player on turn to explain"
-          : explainHere && (explainHere.running || explainHere.stage === "done")
-            ? "Show the explanation"
-            : simHere && !simHere.running && simHere.plays.length
-              ? "Have a language model explain why the sim's best play is best"
-              : "Sim, then have a language model explain why the best play is best"
-      }
-    >
-      <Button
-        size="compact-xs"
-        variant="default"
-        leftSection={explainHere?.running ? <Loader size={10} /> : <IconSparkles size={12} />}
-        onClick={() =>
-          explainHere && (explainHere.running || explainHere.stage === "done") ? useApp.getState().openExplain(true) : useApp.getState().startExplain()
+    <>
+      <Tooltip
+        label={
+          !canSearch
+            ? "Set the rack of the player on turn to explain"
+            : explainHere && (explainHere.running || explainHere.stage === "done")
+              ? "Show the explanation"
+              : simHere && !simHere.running && simHere.plays.length
+                ? "Have a language model explain why the sim's best play is best"
+                : "Sim, then have a language model explain why the best play is best"
         }
-        disabled={!canSearch || (running && !explainHere?.running)}
       >
-        Explain
-      </Button>
-    </Tooltip>
+        <Button
+          size="compact-xs"
+          variant="default"
+          leftSection={explainHere?.running ? <Loader size={10} /> : <IconSparkles size={12} />}
+          onClick={() => (explainHere && (explainHere.running || explainHere.stage === "done") ? useApp.getState().openExplain(true) : askExplain())}
+          disabled={!canSearch || (running && !explainHere?.running)}
+        >
+          Explain
+        </Button>
+      </Tooltip>
+      {explainGate}
+    </>
   );
 
   return (

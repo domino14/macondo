@@ -67,6 +67,57 @@ function priceText(p: Price | null | undefined): string {
   return t;
 }
 
+// What a typical explanation costs at a price, "" if it isn't known.
+function typicalCost(p: Price | null | undefined): string {
+  if (!p) return "";
+  const now = priceNow(p);
+  if (now.in === 0 && now.out === 0) return "free";
+  return `about ${usd((typicalIn * now.in + typicalOut * now.out) / 1e6)}`;
+}
+
+// A gate before an explanation, which a model is paid for: ask(vs)
+// shows who it would be sent to and about what it costs, and starts it
+// once confirmed; a model run on this computer starts at once. The
+// returned element (the dialog) goes in the page.
+export function useExplainGate(): [(vs?: string) => void, React.ReactElement] {
+  const settings = useApp((s) => s.explainSettings);
+  const [providers] = useProviders(true);
+  const [pending, setPending] = useState<{ vs?: string } | null>(null);
+  const provider = providers.find((p) => p.name === settings.provider) ?? providers.find((p) => p.configured) ?? null;
+  const modelID = settings.model || provider?.default || "";
+  const model = provider?.models?.find((m) => m.id === modelID);
+  const cost = typicalCost(model?.price);
+  const start = (vs?: string) => useApp.getState().startExplain(vs);
+  const ask = (vs?: string) => (provider?.local ? start(vs) : setPending({ vs }));
+  const dialog = (
+    <Modal opened={pending !== null} onClose={() => setPending(null)} title="Ask a language model?" size="sm" centered>
+      <Stack gap="sm">
+        <Text size="sm">
+          Send this position to {provider?.label ?? "the provider set"} ({model?.label ?? modelID})?{" "}
+          {cost === "free" ? "It's free." : cost ? `An explanation costs ${cost}.` : "The app doesn't know what it costs."}
+        </Text>
+        <Group justify="flex-end" gap="xs">
+          <Button size="xs" variant="default" onClick={() => setPending(null)}>
+            No
+          </Button>
+          <Button
+            size="xs"
+            data-autofocus
+            onClick={() => {
+              const vs = pending?.vs;
+              setPending(null);
+              start(vs);
+            }}
+          >
+            Yes, send it
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+  return [ask, dialog];
+}
+
 // The providers, as the app offers them (with whether each has a key).
 function useProviders(opened: boolean): [ExplainProvider[], () => void] {
   const [providers, setProviders] = useState<ExplainProvider[]>([]);
@@ -312,8 +363,9 @@ export function Explanation() {
   const open = useApp((s) => s.explainOpen);
   const game = useApp((s) => s.game);
   const sim = useApp((s) => s.sim);
-  const { openExplain, stopExplain, startExplain, setTurn } = useApp.getState();
+  const { openExplain, stopExplain, setTurn } = useApp.getState();
   const [providers] = useProviders(open);
+  const [askExplain, explainGate] = useExplainGate();
   const [showPrompt, setShowPrompt] = useState(false);
   const [vs, setVs] = useState<string | null>(null);
   useEffect(() => {
@@ -364,7 +416,13 @@ export function Explanation() {
               <Text span size="xs" c="blue" style={{ cursor: "pointer" }} onClick={() => setTurn(ex.turn)}>
                 Turn {ex.turn + 1}
               </Text>
-              {ex.best && <> · why {ex.best} is the sim's pick</>}
+              {ex.best && (
+                <>
+                  {" "}
+                  · why {ex.best}
+                  {ex.playedBest ? ", the move played here," : ""} is the sim's pick
+                </>
+              )}
               {ex.compared && <> over {ex.compared}</>}
               {ex.read && <> · with a read of the opponent's rack{ex.baseline ? " (and without one, to compare)" : ""}</>}
             </Text>
@@ -408,9 +466,10 @@ export function Explanation() {
                       searchable
                     />
                   )}
-                  <Button size="xs" variant="default" onClick={() => startExplain(vs ?? undefined)}>
+                  <Button size="xs" variant="default" onClick={() => askExplain(vs ?? undefined)}>
                     Explain again
                   </Button>
+                  {explainGate}
                 </Group>
                 <Group gap={4} style={{ cursor: "pointer" }} onClick={() => setShowPrompt(!showPrompt)}>
                   {showPrompt ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
