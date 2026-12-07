@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
 import { Alert, Badge, Button, Drawer, Group, Loader, ScrollArea, SegmentedControl, Select, Stack, Table, Tabs, Text, Tooltip } from "@mantine/core";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
-import type { SimPlay, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
-import type { FollowupFamily, PlayStats } from "../../bindings/github.com/domino14/macondo/simstats/models";
+import type { ScoreCount, SimPlay, SimUpdate, TileChance } from "../../bindings/github.com/domino14/macondo/gui/models";
+import type { FollowupFamily, LaneStats, PlayStats } from "../../bindings/github.com/domino14/macondo/simstats/models";
 import { tilesOf } from "../editor/notation";
 import { type Pin, posKey, useApp } from "../store";
 
 // A sim's details, beside the board: a play's rollouts by ply, every
 // play's at a ply, what follows the play (the opponent's replies, the
-// player's next moves), and where those moves go, a heat map on the board
-// itself. The plies come with the sim's reports, as it runs; the rest the
+// player's next moves), where those moves go (a heat map on the board
+// itself, and the rows and columns), what they score, and the tiles the
+// opponent may hold. The plies come with the sim's reports, as it runs; the rest the
 // engine keeps from the sim once it stops (until its next search).
 
 const z99 = 2.576;
@@ -99,6 +100,9 @@ export function SimDetails() {
               <Tabs.Tab value="compare">All plays</Tabs.Tab>
               <Tabs.Tab value="replies">Replies</Tabs.Tab>
               <Tabs.Tab value="heat">Heat map</Tabs.Tab>
+              <Tabs.Tab value="scores">Scores</Tabs.Tab>
+              <Tabs.Tab value="lanes">Lanes</Tabs.Tab>
+              <Tabs.Tab value="tiles">Their tiles</Tabs.Tab>
             </Tabs.List>
             <div style={{ flex: 1, minHeight: 0, paddingTop: 8 }}>
               <Tabs.Panel value="plies" h="100%">
@@ -112,6 +116,15 @@ export function SimDetails() {
               </Tabs.Panel>
               <Tabs.Panel value="heat" h="100%">
                 <HeatMap sim={shown} play={play} />
+              </Tabs.Panel>
+              <Tabs.Panel value="scores" h="100%">
+                <Scores sim={shown} play={play} />
+              </Tabs.Panel>
+              <Tabs.Panel value="lanes" h="100%">
+                <Lanes sim={shown} play={play} />
+              </Tabs.Panel>
+              <Tabs.Panel value="tiles" h="100%">
+                <Tiles sim={shown} />
               </Tabs.Panel>
             </div>
           </Tabs>
@@ -461,4 +474,319 @@ function seconds(ms: number): string {
   if (ms < 60000) return `${(ms / 1000).toFixed(1)} s`;
   const s = Math.round(ms / 1000);
   return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+}
+
+// Whose moves a tab shows: the opponent's replies (ply 0) or the
+// player's next moves (1).
+function PlyPicker({ ply, setPly }: { ply: string; setPly: (p: string) => void }) {
+  return (
+    <SegmentedControl
+      size="xs"
+      value={ply}
+      onChange={setPly}
+      data={[
+        { value: "0", label: "Their reply" },
+        { value: "1", label: "Your next move" },
+      ]}
+    />
+  );
+}
+
+// A reply that scores this much or more is a big one (simstats'
+// BigReplyScore): what an open board costs.
+const bigScore = 50;
+
+// What the moves at a ply scored: a histogram of their scores in bins,
+// with the mean, the median, the share of big ones and of bingos.
+function Scores({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
+  const [ply, setPly] = useState("0");
+  const { data, error, loading } = useSimResult<ScoreCount[]>(sim, `${play.move.siu} ${ply}`, () => GameService.SimScores(play.move.siu, Number(ply)));
+  const total = (data ?? []).reduce((n, c) => n + c.count, 0);
+  let mean = 0,
+    median = 0,
+    big = 0;
+  if (data && total) {
+    let seen = 0;
+    for (const c of data) {
+      mean += (c.score * c.count) / total;
+      if (seen < total / 2 && seen + c.count >= total / 2) median = c.score;
+      seen += c.count;
+      if (c.score >= bigScore) big += c.count;
+    }
+  }
+  const bingo = play.plies?.[Number(ply)]?.bingo ?? 0;
+  return (
+    <ScrollArea h="100%">
+      <Stack gap="sm">
+        <PlyPicker ply={ply} setPly={setPly} />
+        {!data ? (
+          <Waiting sim={sim} loading={loading} error={error} />
+        ) : !total ? (
+          <Text size="sm" c="dimmed">
+            No moves at this ply.
+          </Text>
+        ) : (
+          <>
+            <Text size="xs" c="dimmed">
+              What the rollouts' {ply === "0" ? "replies" : "next moves of yours"} scored, {total.toLocaleString()} of them (passes and exchanges at 0).
+            </Text>
+            <SearchedNote play={play} ply={Number(ply)} />
+            <Histogram counts={data} total={total} />
+            <Group gap="xs">
+              <Badge variant="light" color="gray">
+                mean {mean.toFixed(1)}
+              </Badge>
+              <Badge variant="light" color="gray">
+                median {median}
+              </Badge>
+              <Tooltip label={`How often a ${ply === "0" ? "reply" : "move"} scored ${bigScore} or more`}>
+                <Badge variant="light" color="gray">
+                  {bigScore}+ {((100 * big) / total).toFixed(1)}%
+                </Badge>
+              </Tooltip>
+              <Badge variant="light" color="gray">
+                bingos {bingo.toFixed(1)}%
+              </Badge>
+            </Group>
+          </>
+        )}
+      </Stack>
+    </ScrollArea>
+  );
+}
+
+// A histogram of scores: columns of the share of moves in each bin of
+// points (5 wide, or 10 past 150), a line at the big score, the bin's
+// numbers on hover.
+function Histogram({ counts, total }: { counts: ScoreCount[]; total: number }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const top = counts[counts.length - 1]?.score ?? 0;
+  const width = top > 150 ? 10 : 5;
+  const n = Math.floor(top / width) + 1;
+  const bins = Array.from({ length: n }, () => 0);
+  for (const c of counts) bins[Math.floor(c.score / width)] += c.count;
+  const most = Math.max(...bins);
+  // The chart's room: the plot, and margins for the axes' labels.
+  const W = 460,
+    H = 170,
+    left = 34,
+    bottom = 20,
+    plotW = W - left - 6,
+    plotH = H - bottom - 8;
+  const slot = plotW / n;
+  const barW = Math.min(24, Math.max(slot - 2, 1));
+  const y = (v: number) => 8 + plotH - (plotH * v) / most;
+  // Gridlines at round shares of the moves.
+  const pctMost = (100 * most) / total;
+  const step = [1, 2, 5, 10, 20, 25, 50].find((s) => pctMost / s <= 4) ?? 50;
+  const ticks = Array.from({ length: Math.floor(pctMost / step) }, (_, i) => (i + 1) * step);
+  const xStep = top > 150 ? 50 : top > 60 ? 20 : 10;
+  const xTicks = Array.from({ length: Math.floor(top / xStep) + 1 }, (_, i) => i * xStep);
+  const x = (score: number) => left + (score / width) * slot;
+  const h = hover !== null ? { from: hover * width, to: hover * width + width - 1, n: bins[hover] } : null;
+  return (
+    <div style={{ position: "relative" }}>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="The scores' histogram" onMouseLeave={() => setHover(null)}>
+        {ticks.map((t) => {
+          const ty = y((t / 100) * total);
+          return (
+            <g key={t}>
+              <line x1={left} x2={W - 6} y1={ty} y2={ty} stroke="var(--mantine-color-dark-4)" strokeWidth={1} />
+              <text x={left - 4} y={ty + 3} textAnchor="end" fontSize={10} fill="var(--mantine-color-dimmed)">
+                {t}%
+              </text>
+            </g>
+          );
+        })}
+        <line x1={left} x2={W - 6} y1={8 + plotH} y2={8 + plotH} stroke="var(--mantine-color-dark-3)" strokeWidth={1} />
+        {xTicks.map((t) => (
+          <text key={t} x={x(t)} y={H - 6} textAnchor="middle" fontSize={10} fill="var(--mantine-color-dimmed)">
+            {t}
+          </text>
+        ))}
+        {bins.map((v, i) => {
+          if (!v) return null;
+          const bx = left + i * slot + (slot - barW) / 2;
+          const by = y(v);
+          const bh = 8 + plotH - by;
+          const r = Math.min(4, barW / 2, bh);
+          // Rounded at the data's end, square at the baseline.
+          const d = `M${bx},${8 + plotH} V${by + r} Q${bx},${by} ${bx + r},${by} H${bx + barW - r} Q${bx + barW},${by} ${bx + barW},${by + r} V${8 + plotH} Z`;
+          return <path key={i} d={d} fill="var(--mantine-color-blue-5)" opacity={hover === null || hover === i ? 1 : 0.55} />;
+        })}
+        {top >= bigScore && (
+          <g>
+            <line x1={x(bigScore)} x2={x(bigScore)} y1={8} y2={8 + plotH} stroke="var(--mantine-color-dimmed)" strokeWidth={1} opacity={0.6} />
+            <text x={x(bigScore) + 3} y={16} fontSize={10} fill="var(--mantine-color-dimmed)">
+              {bigScore}+
+            </text>
+          </g>
+        )}
+        {/* Hover targets: each bin's whole slot, taller than its column. */}
+        {bins.map((_, i) => (
+          <rect key={i} x={left + i * slot} y={8} width={slot} height={plotH} fill="transparent" onMouseEnter={() => setHover(i)} />
+        ))}
+      </svg>
+      {h && (
+        <Text size="xs" style={{ position: "absolute", top: 0, right: 8, pointerEvents: "none" }}>
+          {h.from}–{h.to} points: {h.n.toLocaleString()} ({((100 * h.n) / total).toFixed(1)}%)
+        </Text>
+      )}
+    </div>
+  );
+}
+
+// The rows and columns the moves at a ply were made in, most first: how
+// often, what they scored, their bingos, the best of them (clicked, shown
+// on the board). The lanes the play itself puts tiles in are marked.
+function Lanes({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
+  const [ply, setPly] = useState("0");
+  const game = useApp((s) => s.game)!;
+  const reply = useApp((s) => s.reply);
+  const showReply = useApp((s) => s.showReply);
+  const scores = new Map(game.alphabet.map((a) => [a.letter, a.score]));
+  const { data, error, loading } = useSimResult<LaneStats>(sim, `${play.move.siu} ${ply}`, () => GameService.SimLanes(play.move.siu, Number(ply)));
+  const fp = data?.footprint;
+  const own = (vertical: boolean, index: number) =>
+    !!fp && (vertical === fp.vertical ? index === fp.index : index >= fp.start && index <= fp.end);
+  const lanes = (data?.lanes ?? []).flatMap((l) => (l ? [l] : []));
+  const most = Math.max(1, ...lanes.map((l) => l.pct));
+  const pct = (n: number) => (data && data.total ? ((100 * n) / data.total).toFixed(1) : "0");
+  return (
+    <ScrollArea h="100%">
+      <Stack gap="sm">
+        <PlyPicker ply={ply} setPly={setPly} />
+        {!data ? (
+          <Waiting sim={sim} loading={loading} error={error} />
+        ) : (
+          <>
+            <Text size="xs" c="dimmed">
+              Where the rollouts' {ply === "0" ? "replies" : "next moves of yours"} were made, by the row or column of their word: of{" "}
+              {data.total.toLocaleString()}, {pct(data.placements)}% played two tiles or more (below), {pct(data.single_tile)}% one tile, {pct(data.scoreless)}%
+              passed or exchanged; {data.big_pct.toFixed(1)}% scored {bigScore} or more. Click a lane to see its best move on the board.
+            </Text>
+            <SearchedNote play={play} ply={Number(ply)} />
+            <Table highlightOnHover verticalSpacing={2} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>Lane</Table.Th>
+                  <Table.Th>Share</Table.Th>
+                  <Table.Th ta="right">Mean</Table.Th>
+                  <Table.Th ta="right">Best</Table.Th>
+                  <Table.Th ta="right">Bingos</Table.Th>
+                  <Table.Th>Its best move</Table.Th>
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {lanes.slice(0, 20).map((l) => (
+                  <Table.Tr
+                    key={l.label}
+                    onClick={() => l.best_play && showReply(reply?.play === l.best_play ? null : { play: l.best_play, tiles: tilesOf(l.best_play, game.dim, scores) })}
+                    bg={reply?.play === l.best_play ? "var(--mantine-color-teal-light)" : undefined}
+                    style={{ cursor: l.best_play ? "pointer" : undefined }}
+                  >
+                    <Table.Td>
+                      <Group gap={4} wrap="nowrap">
+                        {l.label}
+                        {own(l.vertical, l.index) && (
+                          <Tooltip label="The play puts tiles in this lane">
+                            <Badge size="xs" variant="light" color="teal">
+                              yours
+                            </Badge>
+                          </Tooltip>
+                        )}
+                      </Group>
+                    </Table.Td>
+                    <Table.Td>
+                      <Group gap={6} wrap="nowrap">
+                        <div style={{ width: 60, height: 8, background: "var(--mantine-color-dark-5)", borderRadius: 4 }}>
+                          <div style={{ width: `${(60 * l.pct) / most}px`, height: 8, background: "var(--mantine-color-blue-5)", borderRadius: 4 }} />
+                        </div>
+                        <Text size="sm" span>
+                          {l.pct.toFixed(1)}%
+                        </Text>
+                      </Group>
+                    </Table.Td>
+                    <Table.Td ta="right">{l.mean_score.toFixed(1)}</Table.Td>
+                    <Table.Td ta="right">{l.max_score}</Table.Td>
+                    <Table.Td ta="right">{l.bingo_count ? l.bingo_count.toLocaleString() : ""}</Table.Td>
+                    <Table.Td ff="monospace">{l.best_play}</Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </>
+        )}
+      </Stack>
+    </ScrollArea>
+  );
+}
+
+// The tiles on the opponent's rack, over the racks the sim drew for them:
+// the chance they hold one at least, and how many on average.
+function Tiles({ sim }: { sim: SimUpdate }) {
+  const [order, setOrder] = useState("abc");
+  const { data, error, loading } = useSimResult<[TileChance[], number]>(sim, "tiles", () => GameService.SimTiles());
+  const tiles = [...(data?.[0] ?? [])];
+  if (order === "chance") tiles.sort((a, b) => b.chance - a.chance);
+  return (
+    <ScrollArea h="100%">
+      <Stack gap="sm">
+        {!data ? (
+          <Waiting sim={sim} loading={loading} error={error} />
+        ) : !data[1] ? (
+          <Text size="sm" c="dimmed">
+            The sim drew no racks for the opponent.
+          </Text>
+        ) : (
+          <>
+            <Group justify="space-between" wrap="nowrap" align="flex-start">
+              <Text size="xs" c="dimmed">
+                The tiles on the opponent's rack, over the {data[1].toLocaleString()} racks the sim drew for them{sim.infer ? ", weighed by the read of their leave" : ""}. A
+                sample, not exact odds.
+              </Text>
+              <SegmentedControl
+                size="xs"
+                value={order}
+                onChange={setOrder}
+                data={[
+                  { value: "abc", label: "A–Z" },
+                  { value: "chance", label: "Likeliest" },
+                ]}
+              />
+            </Group>
+            <Table verticalSpacing={2} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>Tile</Table.Th>
+                  <Table.Th>Chance of one at least</Table.Th>
+                  <Table.Th ta="right">On average</Table.Th>
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {tiles.map((t) => (
+                  <Table.Tr key={t.letter}>
+                    <Table.Td ff="monospace" fw={700}>
+                      {t.letter}
+                    </Table.Td>
+                    <Table.Td>
+                      <Group gap={6} wrap="nowrap">
+                        <div style={{ width: 120, height: 8, background: "var(--mantine-color-dark-5)", borderRadius: 4 }}>
+                          <div style={{ width: `${1.2 * t.chance}px`, height: 8, background: "var(--mantine-color-blue-5)", borderRadius: 4 }} />
+                        </div>
+                        <Text size="sm" span>
+                          {t.chance.toFixed(1)}%
+                        </Text>
+                      </Group>
+                    </Table.Td>
+                    <Table.Td ta="right">{t.expected.toFixed(2)}</Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </>
+        )}
+      </Stack>
+    </ScrollArea>
+  );
 }

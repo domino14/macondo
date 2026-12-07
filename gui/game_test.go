@@ -307,6 +307,32 @@ func TestSim(t *testing.T) {
 	is.True(ps.TotalOppReplies > 0)
 	_, err = s.SimHeatmap(top.Move.Siu, 2)
 	is.True(err != nil) // the reply and the next move only
+	// What the replies scored: as many as the play stats' replies, lowest
+	// first.
+	sc, err := s.SimScores(top.Move.Siu, 0)
+	is.NoErr(err)
+	n := 0
+	for i, c := range sc {
+		is.True(i == 0 || c.Score > sc[i-1].Score)
+		n += c.Count
+	}
+	is.Equal(n, ps.TotalOppReplies)
+	// Where they went: shares of the same replies, most first.
+	ls, err := s.SimLanes(top.Move.Siu, 0)
+	is.NoErr(err)
+	is.Equal(ls.Total, n)
+	is.True(len(ls.Lanes) > 0)
+	is.True(ls.Lanes[0].Count >= ls.Lanes[len(ls.Lanes)-1].Count)
+	// The opponent's tiles, over the racks drawn for them: chances of
+	// one at least, which no average falls short of.
+	tiles, racks, err := s.SimTiles()
+	is.NoErr(err)
+	is.True(racks > 0)
+	is.True(len(tiles) > 0)
+	for _, tc := range tiles {
+		is.True(tc.Chance > 0 && tc.Chance <= 100)
+		is.True(tc.Expected >= tc.Chance/100)
+	}
 	// A search since, and they're gone.
 	_, err = s.Moves(7, 10)
 	is.NoErr(err)

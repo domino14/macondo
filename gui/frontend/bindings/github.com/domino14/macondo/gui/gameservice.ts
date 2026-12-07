@@ -616,6 +616,16 @@ export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$model
 }
 
 /**
+ * SimLanes are the rows and columns the rollouts' moves at a ply after a
+ * play were made in, most first.
+ */
+export function SimLanes(siu: string, ply: number): $CancellablePromise<simstats$0.LaneStats | null> {
+    return $Call.ByID(4151057157, siu, ply).then(($result: any) => {
+        return $$createType47($result);
+    });
+}
+
+/**
  * SimPlayStats are the last sim's stats of what follows a play (named in
  * the engine's notation): the opponent's likeliest and best-scoring
  * replies, the player's likeliest next moves with the tiles they need,
@@ -623,7 +633,18 @@ export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$model
  */
 export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlayStats | null> {
     return $Call.ByID(938338811, siu).then(($result: any) => {
-        return $$createType47($result);
+        return $$createType49($result);
+    });
+}
+
+/**
+ * SimScores are the scores of the rollouts' moves at a ply after a play
+ * (named in the engine's notation; 0 the opponent's reply, 1 the
+ * player's next move), lowest first, and the bingos among them.
+ */
+export function SimScores(siu: string, ply: number): $CancellablePromise<$models.ScoreCount[]> {
+    return $Call.ByID(2339048421, siu, ply).then(($result: any) => {
+        return $$createType51($result);
     });
 }
 
@@ -648,12 +669,24 @@ export function SimTableSizes(): $CancellablePromise<$models.TableSizes> {
 }
 
 /**
+ * SimTiles are the chances of the tiles on the opponent's rack, in the
+ * alphabet's order, over the racks the sim drew for them (after a read,
+ * drawn as the read weighs their leave), and how many racks.
+ */
+export function SimTiles(): $CancellablePromise<[$models.TileChance[], number]> {
+    return $Call.ByID(1199550051).then(($result: any) => {
+        $result[0] = $$createType53($result[0]);
+        return $result;
+    });
+}
+
+/**
  * SpeedTest sims for five seconds on threads (0: every core) to see how
  * fast the computer is; any search running stops first.
  */
 export function SpeedTest(threads: number): $CancellablePromise<$models.SpeedResult | null> {
     return $Call.ByID(3153332914, threads).then(($result: any) => {
-        return $$createType49($result);
+        return $$createType55($result);
     });
 }
 
@@ -673,7 +706,7 @@ export function StartBatch(st: $models.BatchSettings): $CancellablePromise<$mode
  */
 export function StartVolunteer(threads: number): $CancellablePromise<$models.VolunteerUpdate | null> {
     return $Call.ByID(2687119097, threads).then(($result: any) => {
-        return $$createType51($result);
+        return $$createType57($result);
     });
 }
 
@@ -775,7 +808,7 @@ export function UpdateStatus(): $CancellablePromise<$models.UpdateStatus> {
  */
 export function VolunteerHistory(page: number, size: number): $CancellablePromise<$models.HistoryPage | null> {
     return $Call.ByID(3409585089, page, size).then(($result: any) => {
-        return $$createType53($result);
+        return $$createType59($result);
     });
 }
 
@@ -784,7 +817,7 @@ export function VolunteerHistory(page: number, size: number): $CancellablePromis
  */
 export function VolunteerSetup(): $CancellablePromise<$models.VolunteerSetup> {
     return $Call.ByID(2143627936).then(($result: any) => {
-        return $$createType54($result);
+        return $$createType60($result);
     });
 }
 
@@ -794,7 +827,7 @@ export function VolunteerSetup(): $CancellablePromise<$models.VolunteerSetup> {
  */
 export function VolunteerState(): $CancellablePromise<$models.VolunteerUpdate | null> {
     return $Call.ByID(3424317360).then(($result: any) => {
-        return $$createType51($result);
+        return $$createType57($result);
     });
 }
 
@@ -845,12 +878,18 @@ const $$createType42 = $models.SimUpdate.createFrom;
 const $$createType43 = $Create.Nullable($$createType42);
 const $$createType44 = $models.SimHeat.createFrom;
 const $$createType45 = $Create.Nullable($$createType44);
-const $$createType46 = simstats$0.PlayStats.createFrom;
+const $$createType46 = simstats$0.LaneStats.createFrom;
 const $$createType47 = $Create.Nullable($$createType46);
-const $$createType48 = $models.SpeedResult.createFrom;
+const $$createType48 = simstats$0.PlayStats.createFrom;
 const $$createType49 = $Create.Nullable($$createType48);
-const $$createType50 = $models.VolunteerUpdate.createFrom;
-const $$createType51 = $Create.Nullable($$createType50);
-const $$createType52 = $models.HistoryPage.createFrom;
-const $$createType53 = $Create.Nullable($$createType52);
-const $$createType54 = $models.VolunteerSetup.createFrom;
+const $$createType50 = $models.ScoreCount.createFrom;
+const $$createType51 = $Create.Array($$createType50);
+const $$createType52 = $models.TileChance.createFrom;
+const $$createType53 = $Create.Array($$createType52);
+const $$createType54 = $models.SpeedResult.createFrom;
+const $$createType55 = $Create.Nullable($$createType54);
+const $$createType56 = $models.VolunteerUpdate.createFrom;
+const $$createType57 = $Create.Nullable($$createType56);
+const $$createType58 = $models.HistoryPage.createFrom;
+const $$createType59 = $Create.Nullable($$createType58);
+const $$createType60 = $models.VolunteerSetup.createFrom;

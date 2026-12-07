@@ -3535,6 +3535,34 @@ export class ReportPlay {
 }
 
 /**
+ * ScoreCount is how many of a ply's moves scored Score.
+ */
+export class ScoreCount {
+    "score": number;
+    "count": number;
+
+    /** Creates a new ScoreCount instance. */
+    constructor($$source: Partial<ScoreCount> = {}) {
+        if (!("score" in $$source)) {
+            this["score"] = 0;
+        }
+        if (!("count" in $$source)) {
+            this["count"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ScoreCount instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ScoreCount {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ScoreCount($$parsedSource as Partial<ScoreCount>);
+    }
+}
+
+/**
  * Settings are the app's settings. Saved says whether they came from the
  * file (false: there is none yet).
  */
@@ -4257,6 +4285,39 @@ export class Tile {
     static createFrom($$source: any = {}): Tile {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new Tile($$parsedSource as Partial<Tile>);
+    }
+}
+
+/**
+ * TileChance is the chance a tile is on the opponent's rack (at least
+ * one, as a percentage), and how many they hold on average.
+ */
+export class TileChance {
+    "letter": string;
+    "chance": number;
+    "expected": number;
+
+    /** Creates a new TileChance instance. */
+    constructor($$source: Partial<TileChance> = {}) {
+        if (!("letter" in $$source)) {
+            this["letter"] = "";
+        }
+        if (!("chance" in $$source)) {
+            this["chance"] = 0;
+        }
+        if (!("expected" in $$source)) {
+            this["expected"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TileChance instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TileChance {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new TileChance($$parsedSource as Partial<TileChance>);
     }
 }
 

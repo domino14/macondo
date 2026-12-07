@@ -137,6 +137,229 @@ export class FollowupWay {
 }
 
 /**
+ * Footprint is where a play puts its new tiles: the lane it sits in, and how
+ * far it reaches across the perpendicular ones. A lane can fall silent after a
+ * play for a reason that has nothing to do with defense - the tiles that made
+ * it a lane at all are the other candidate's - and this is what tells that
+ * case apart from a play that really did shut the lane down.
+ */
+export class Footprint {
+    "vertical": boolean;
+
+    /**
+     * Index is the play's own lane: its row if horizontal, its column if
+     * vertical.
+     */
+    "index": number;
+
+    /**
+     * Start and End bound the perpendicular lanes it drops a new tile in.
+     * Playthrough tiles are left out: they were on the board already, so the
+     * lanes crossing them were reachable before this play too.
+     */
+    "start": number;
+    "end": number;
+
+    /** Creates a new Footprint instance. */
+    constructor($$source: Partial<Footprint> = {}) {
+        if (!("vertical" in $$source)) {
+            this["vertical"] = false;
+        }
+        if (!("index" in $$source)) {
+            this["index"] = 0;
+        }
+        if (!("start" in $$source)) {
+            this["start"] = 0;
+        }
+        if (!("end" in $$source)) {
+            this["end"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Footprint instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Footprint {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Footprint($$parsedSource as Partial<Footprint>);
+    }
+}
+
+/**
+ * LaneStat summarizes the sampled plays that landed in one row or column.
+ */
+export class LaneStat {
+    /**
+     * Label is how a player would name the lane: "row 12", "column K".
+     */
+    "label": string;
+    "vertical": boolean;
+
+    /**
+     * Index is the 0-based row (horizontal) or column (vertical).
+     */
+    "index": number;
+
+    /**
+     * The premium squares a lane's replies covered used to be counted here
+     * too, and named in the prompt as "covers TLS, DWS". The model read the
+     * abbreviations back out as prose about "the dangerous triple lane", which
+     * is a claim about the board nobody measured, so nothing counts them now.
+     */
+    "count": number;
+    "pct": number;
+    "mean_score": number;
+    "max_score": number;
+    "best_play": string;
+    "bingo_count": number;
+
+    /** Creates a new LaneStat instance. */
+    constructor($$source: Partial<LaneStat> = {}) {
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+        if (!("vertical" in $$source)) {
+            this["vertical"] = false;
+        }
+        if (!("index" in $$source)) {
+            this["index"] = 0;
+        }
+        if (!("count" in $$source)) {
+            this["count"] = 0;
+        }
+        if (!("pct" in $$source)) {
+            this["pct"] = 0;
+        }
+        if (!("mean_score" in $$source)) {
+            this["mean_score"] = 0;
+        }
+        if (!("max_score" in $$source)) {
+            this["max_score"] = 0;
+        }
+        if (!("best_play" in $$source)) {
+            this["best_play"] = "";
+        }
+        if (!("bingo_count" in $$source)) {
+            this["bingo_count"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LaneStat instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LaneStat {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LaneStat($$parsedSource as Partial<LaneStat>);
+    }
+}
+
+/**
+ * LaneStats is the lane breakdown of every sampled continuation of one root
+ * play at one ply. Ply 0 is the opponent's reply - what the play opens up for
+ * them - and ply 1 is our own follow-up.
+ */
+export class LaneStats {
+    "play": string;
+    "ply": number;
+
+    /**
+     * Total is every sampled continuation, whether or not it was attributed
+     * to a lane. Pcts are shares of this.
+     */
+    "total": number;
+
+    /**
+     * Placements is the continuations that were attributed to a lane, i.e.
+     * placements of two or more tiles.
+     */
+    "placements": number;
+
+    /**
+     * SingleTile counts one-tile plays. They are deliberately left out of the
+     * lanes: dropping a tile somewhere doesn't tell you a lane is open, and
+     * a high share of them says the board is tight.
+     */
+    "single_tile": number;
+
+    /**
+     * Scoreless counts passes and exchanges.
+     */
+    "scoreless": number;
+
+    /**
+     * BigReplies counts sampled continuations worth BigReplyScore or more,
+     * wherever they landed - one-tile plays included. This is the board-wide
+     * measure of what the root play left open, as against the per-lane shares
+     * below, which only say where the opponent went.
+     */
+    "big_replies": number;
+    "big_pct": number;
+
+    /**
+     * Footprint is where the root play itself sits.
+     */
+    "footprint"?: Footprint | null;
+
+    /**
+     * Lanes is sorted by Count, most frequent first.
+     */
+    "lanes": (LaneStat | null)[];
+
+    /** Creates a new LaneStats instance. */
+    constructor($$source: Partial<LaneStats> = {}) {
+        if (!("play" in $$source)) {
+            this["play"] = "";
+        }
+        if (!("ply" in $$source)) {
+            this["ply"] = 0;
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("placements" in $$source)) {
+            this["placements"] = 0;
+        }
+        if (!("single_tile" in $$source)) {
+            this["single_tile"] = 0;
+        }
+        if (!("scoreless" in $$source)) {
+            this["scoreless"] = 0;
+        }
+        if (!("big_replies" in $$source)) {
+            this["big_replies"] = 0;
+        }
+        if (!("big_pct" in $$source)) {
+            this["big_pct"] = 0;
+        }
+        if (!("lanes" in $$source)) {
+            this["lanes"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LaneStats instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LaneStats {
+        const $$createField8_0 = $$createType5;
+        const $$createField9_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("footprint" in $$parsedSource) {
+            $$parsedSource["footprint"] = $$createField8_0($$parsedSource["footprint"]);
+        }
+        if ("lanes" in $$parsedSource) {
+            $$parsedSource["lanes"] = $$createField9_0($$parsedSource["lanes"]);
+        }
+        return new LaneStats($$parsedSource as Partial<LaneStats>);
+    }
+}
+
+/**
  * PlayStats is everything the sim knows about what happens after
  * one root play: what the opponent does next, and what we do the turn after.
  */
@@ -209,9 +432,9 @@ export class PlayStats {
      * Creates a new PlayStats instance from a string or object.
      */
     static createFrom($$source: any = {}): PlayStats {
-        const $$createField4_0 = $$createType6;
-        const $$createField5_0 = $$createType6;
-        const $$createField6_0 = $$createType6;
+        const $$createField4_0 = $$createType11;
+        const $$createField5_0 = $$createType11;
+        const $$createField6_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("opp_top_scoring" in $$parsedSource) {
             $$parsedSource["opp_top_scoring"] = $$createField4_0($$parsedSource["opp_top_scoring"]);
@@ -231,6 +454,11 @@ const $$createType0 = $Create.Array($Create.Any);
 const $$createType1 = FollowupWay.createFrom;
 const $$createType2 = $Create.Nullable($$createType1);
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = FollowupFamily.createFrom;
+const $$createType4 = Footprint.createFrom;
 const $$createType5 = $Create.Nullable($$createType4);
-const $$createType6 = $Create.Array($$createType5);
+const $$createType6 = LaneStat.createFrom;
+const $$createType7 = $Create.Nullable($$createType6);
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = FollowupFamily.createFrom;
+const $$createType10 = $Create.Nullable($$createType9);
+const $$createType11 = $Create.Array($$createType10);

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"runtime"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -571,6 +572,15 @@ func (s *GameService) usedEngine() {
 // simResults reads the last sim's results, which the engine keeps until
 // its next search, once the sim is over.
 func (s *GameService) simResults() (*simstats.SimStats, *sim, error) {
+	r, sm, err := s.engineResults()
+	if err != nil {
+		return nil, nil, err
+	}
+	return simstats.NewEngineSimStats(r, sm.g), sm, nil
+}
+
+// engineResults are the last sim's results as the engine answers them.
+func (s *GameService) engineResults() (*siuengine.SimResults, *sim, error) {
 	s.mu.Lock()
 	sm, uses := s.sim, s.engineUses
 	s.mu.Unlock()
@@ -596,7 +606,82 @@ func (s *GameService) simResults() (*simstats.SimStats, *sim, error) {
 		p, ok := sm.plies[siuengine.MoveToSIU(m, sm.g.Board(), sm.g.Alphabet())]
 		return p, ok
 	}}
-	return simstats.NewEngineSimStats(r, sm.g), sm, nil
+	return r, sm, nil
+}
+
+// ScoreCount is how many of a ply's moves scored Score.
+type ScoreCount struct {
+	Score int `json:"score"`
+	Count int `json:"count"`
+}
+
+// SimScores are the scores of the rollouts' moves at a ply after a play
+// (named in the engine's notation; 0 the opponent's reply, 1 the
+// player's next move), lowest first, and the bingos among them.
+func (s *GameService) SimScores(siu string, ply int) ([]ScoreCount, error) {
+	r, _, err := s.engineResults()
+	if err != nil {
+		return nil, err
+	}
+	counts, err := r.Scores(siuengine.ShellDescription(siu), ply)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ScoreCount, 0, len(counts))
+	for sc, n := range counts {
+		out = append(out, ScoreCount{Score: sc, Count: n})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Score < out[j].Score })
+	return out, nil
+}
+
+// SimLanes are the rows and columns the rollouts' moves at a ply after a
+// play were made in, most first.
+func (s *GameService) SimLanes(siu string, ply int) (*simstats.LaneStats, error) {
+	st, _, err := s.simResults()
+	if err != nil {
+		return nil, err
+	}
+	return st.CalculateLaneStats(siuengine.ShellDescription(siu), ply)
+}
+
+// TileChance is the chance a tile is on the opponent's rack (at least
+// one, as a percentage), and how many they hold on average.
+type TileChance struct {
+	Letter   string  `json:"letter"`
+	Chance   float64 `json:"chance"`
+	Expected float64 `json:"expected"`
+}
+
+// SimTiles are the chances of the tiles on the opponent's rack, in the
+// alphabet's order, over the racks the sim drew for them (after a read,
+// drawn as the read weighs their leave), and how many racks.
+func (s *GameService) SimTiles() ([]TileChance, int, error) {
+	r, sm, err := s.engineResults()
+	if err != nil {
+		return nil, 0, err
+	}
+	present, count, racks, err := r.Tiles()
+	if err != nil {
+		return nil, 0, err
+	}
+	if racks == 0 {
+		return nil, 0, nil
+	}
+	var out []TileChance
+	for ml := range tilemapping.MaxAlphabetSize {
+		l := tilemapping.MachineLetter(ml)
+		n, ok := present[l]
+		if !ok {
+			continue
+		}
+		out = append(out, TileChance{
+			Letter:   l.UserVisible(sm.g.Alphabet(), false),
+			Chance:   100 * float64(n) / float64(racks),
+			Expected: float64(count[l]) / float64(racks),
+		})
+	}
+	return out, racks, nil
 }
 
 // SimHeat is where the rollouts' moves at a ply after a play put tiles:
