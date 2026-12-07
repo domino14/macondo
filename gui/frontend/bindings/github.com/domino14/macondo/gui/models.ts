@@ -4376,13 +4376,16 @@ export class SimUpdate {
 
 /**
  * SpeedResult is a speed test's: moves a second on the threads it ran on,
- * and whether that is as fast as volunteering wants.
+ * whether that is as fast as volunteering wants, and when it ran (Unix
+ * ms). The last one is kept in SpeedFileName: volunteering needs a speed
+ * test once, not each time the app starts.
  */
 export class SpeedResult {
     "nps": number;
     "threads": number;
     "recommended": number;
     "fast": boolean;
+    "tested": number;
 
     /** Creates a new SpeedResult instance. */
     constructor($$source: Partial<SpeedResult> = {}) {
@@ -4397,6 +4400,9 @@ export class SpeedResult {
         }
         if (!("fast" in $$source)) {
             this["fast"] = false;
+        }
+        if (!("tested" in $$source)) {
+            this["tested"] = 0;
         }
 
         Object.assign(this, $$source);

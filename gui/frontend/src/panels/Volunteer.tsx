@@ -234,12 +234,18 @@ export function VolunteerModal() {
                 {startError}
               </Alert>
             )}
-            <Group justify="flex-end">
+            <Group justify="flex-end" gap="sm">
+              {/* A speed test passed first, once: its result is kept. */}
+              {!testing && (!speed || !speed.fast) && (
+                <Text size="xs" c="dimmed">
+                  {!speed ? "Test this computer's speed first (once is enough)" : "Volunteering needs a speed test this computer passes"}
+                </Text>
+              )}
               <Button
                 leftSection={<IconHeartHandshake size={18} />}
                 onClick={start}
                 loading={starting}
-                disabled={!setup?.hasKey || testing}
+                disabled={!setup?.hasKey || testing || !speed?.fast}
               >
                 Start volunteering
               </Button>
@@ -268,7 +274,8 @@ function SpeedProgress() {
 
 // What a speed test found: fast enough, or, gently, what might help.
 function SpeedVerdict({ r }: { r: SpeedResult }) {
-  const rate = `${count(r.nps)} moves a second on ${r.threads} thread${r.threads === 1 ? "" : "s"}`;
+  const when = r.tested ? ` (tested ${new Date(r.tested).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })})` : "";
+  const rate = `${count(r.nps)} moves a second on ${r.threads} thread${r.threads === 1 ? "" : "s"}${when}`;
   if (r.fast) {
     return (
       <Alert color="green" icon={<IconCheck size={18} />} title="Fast enough to volunteer">
@@ -284,9 +291,9 @@ function SpeedVerdict({ r }: { r: SpeedResult }) {
           time to analyze.
         </Text>
         <Text size="sm">
-          Programs keeping the processor busy slow it down: closing them (or browser tabs, games, video calls) may help, as
-          may plugging in a laptop, or giving the analysis more threads. Then test again. If it's still slow, a faster
-          computer would make a better volunteer, but every game you can analyze helps.
+          Volunteering needs a computer that passes. Programs keeping the processor busy slow it down: closing them (or browser
+          tabs, games, video calls) may help, as may plugging in a laptop, or giving the analysis more threads. Then test
+          again.
         </Text>
       </Stack>
     </Alert>
