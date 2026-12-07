@@ -27,9 +27,11 @@ import { pegDefaults } from "./pegSettings";
 
 // The pre-endgame: with a few tiles in the bag, each play valued over every
 // order the bag's tiles could come out in, the endgame each leads to
-// solved. Its answer is each play's wins over those orders, and, for each
-// order, whether the play wins, draws or loses it; clicking an order
-// explains how that one plays out.
+// solved. Its answer is each play's sure wins over those orders, and, for
+// each order, whether the play is a sure win, a sure draw or can lose it
+// (pegAssumes: the player solving plays their best, the opponent replies
+// as if they knew the order); clicking an order explains how that one
+// plays out.
 
 const tileChoices = (most: number, all: string) => [
   ...Array.from({ length: most + 1 }, (_, n) => ({ value: String(n), label: String(n) })),
@@ -48,9 +50,9 @@ function unused(sel: PegSelection | null | undefined) {
   return {
     maxTilesLeft: sel && !sel.every ? "Only for every play: the plays you picked are solved whatever they leave in the bag" : null,
     id: sel?.oneOrder ? "With one order of the bag there are no plays to rank between passes, so it solves the full depth in one pass" : null,
-    tiebreak: one ? "It tells apart plays that win as often, and you're solving one" : null,
+    tiebreak: one ? "It tells apart plays with as many sure wins, and you're solving one" : null,
     cutoff: one ? "It stops plays that can't beat another, and you're solving one" : null,
-    skipLoss: sel?.oneOrder ? "With one order of the bag, its first loss is its result" : null,
+    skipLoss: sel?.oneOrder ? "With one order of the bag, whether it can lose is its result" : null,
     maxTime: sel?.oneOrder ? "One order of the bag is solved to the end, to explain it" : null,
   };
 }
@@ -127,7 +129,7 @@ export function PegSettingsModal({ opened, onClose, selection }: { opened: boole
             />
             <Switch
               label="Spread tiebreak"
-              description={why("Between plays that win as often, solve their endgames for the best spread (slower)", off.tiebreak)}
+              description={why("Between plays with as many sure wins, solve their endgames for the best spread (slower)", off.tiebreak)}
               disabled={!!off.tiebreak}
               checked={!st.noTiebreak}
               onChange={(e) => set({ noTiebreak: !e.currentTarget.checked })}
@@ -143,7 +145,7 @@ export function PegSettingsModal({ opened, onClose, selection }: { opened: boole
               onChange={(e) => set({ cutoff: e.currentTarget.checked })}
             />
             <Switch
-              label="Stop a play at its first loss"
+              label="Stop a play at the first order it can lose"
               description={why("Faster, when all you want are the plays that can't lose", off.skipLoss)}
               disabled={!!off.skipLoss}
               checked={st.skipLoss}
@@ -218,7 +220,7 @@ export function PegStatus({ peg }: { peg: PegUpdate }) {
       "blue",
       <Loader size={12} color="blue" />,
       peg.best
-        ? `Solving depth ${peg.depth + 1} of ${peg.plies} · best at depth ${peg.depth}: ${peg.best} (${peg.points} wins)${facts ? ` · ${facts}` : ""}`
+        ? `Solving depth ${peg.depth + 1} of ${peg.plies} · best at depth ${peg.depth}: ${peg.best} (${peg.points} sure wins)${facts ? ` · ${facts}` : ""}`
         : `Solving…${facts ? ` · ${facts}` : ""}`,
     ];
   } else if (!peg.plays?.length) {
@@ -282,11 +284,11 @@ export function PegView({ peg }: { peg: PegUpdate }) {
               <Table.Tr>
                 <Table.Th>Play</Table.Th>
                 <Table.Th ta="right">
-                  <Tooltip label="Orders of the bag the play wins, a draw counting half">
-                    <span>Wins</span>
+                  <Tooltip label={`Orders of the bag the play is sure to win, a sure draw counting half. ${pegAssumes("you", "your opponent")}`} multiline maw={360}>
+                    <span>Sure wins</span>
                   </Tooltip>
                 </Table.Th>
-                <Table.Th ta="right">Win %</Table.Th>
+                <Table.Th ta="right">Sure-win %</Table.Th>
                 <Table.Th ta="right">
                   <Tooltip label="The average final spread over the orders, for plays the tiebreak solved for spread">
                     <span>Spread</span>
@@ -364,7 +366,7 @@ export function PegView({ peg }: { peg: PegUpdate }) {
         )}
         {plays.length > 0 && (
           <Text size="xs" c="dimmed" mt={4}>
-            Click a play to show it on the board; double-click it to play it. Explore, above, for the orders of the bag each play wins and loses.
+            Click a play to show it on the board; double-click it to play it. Explore, above, for the orders of the bag each play is sure to win and can lose.
           </Text>
         )}
       </ScrollArea>
@@ -372,11 +374,35 @@ export function PegView({ peg }: { peg: PegUpdate }) {
   );
 }
 
+// The results of a play for an order of the bag. They assume the player
+// solving plays their best from here, without knowing the order, and that
+// the opponent replies as if they knew it (pegAssumes): a sure win wins
+// whatever the reply, a sure draw at least ties, and "can lose" means a
+// reply beats them, not that they must lose.
 export const results = [
-  { key: "win", label: "Wins", color: "green" },
-  { key: "draw", label: "Draws", color: "yellow" },
-  { key: "loss", label: "Losses", color: "red" },
+  { key: "win", label: "Sure wins", one: "Sure win", color: "green" },
+  { key: "draw", label: "Sure draws", one: "Sure draw", color: "yellow" },
+  { key: "loss", label: "Can lose", one: "Can lose", color: "red" },
 ] as const;
+
+// What the results assume, for `me` (the player solving) and `them`.
+export function pegAssumes(me: string, them: string) {
+  const you = me === "you";
+  const plays = you ? "play your" : "plays their";
+  return `This assumes ${me} ${plays} best at every turn from here, not knowing the order of the bag, and that ${them} replies as if they knew it. A sure win or a sure draw holds only if ${me} ${plays} best; "can lose" means ${them} has a reply that beats ${me} even then, not that ${me} must lose.`;
+}
+
+// A record of sure wins, sure draws and orders it can lose, as
+// "5 sure wins · 1 sure draw · 2 can lose", leaving out the zeros.
+export function pegRecord(wins: number, draws: number, losses: number, sep = " · ") {
+  return [
+    wins ? `${wins} sure win${wins === 1 ? "" : "s"}` : "",
+    draws ? `${draws} sure draw${draws === 1 ? "" : "s"}` : "",
+    losses ? `${losses} can lose` : "",
+  ]
+    .filter(Boolean)
+    .join(sep);
+}
 
 // A small tile, as on the rack.
 export function Mini({ t, tone }: { t: string; tone?: string }) {
@@ -478,12 +504,12 @@ export function ByTile({ play, picked, onPick }: { play: PegPlay; picked?: strin
       <Group gap={10}>
         {play.tiles.map((t) => {
           const n = t.wins + t.draws + t.losses;
-          const parts = [t.wins ? `${t.wins} won` : "", t.draws ? `${t.draws} drawn` : "", t.losses ? `${t.losses} lost` : ""].filter(Boolean);
+          const record = pegRecord(t.wins, t.draws, t.losses, ", ");
           const color = t.losses === 0 && t.draws === 0 ? "green" : t.wins === 0 && t.draws === 0 ? "red" : "yellow";
           return (
             <Tooltip
               key={t.tile}
-              label={`Of the ${n} orders in which you draw ${t.tile === "?" ? "a blank" : `a ${t.tile}`}: ${parts.join(", ")}${onPick ? (picked === t.tile ? ". Click to show every order." : ". Click to show only these.") : ""}`}
+              label={`Of the ${n} orders in which you draw ${t.tile === "?" ? "a blank" : `a ${t.tile}`}: ${record}${onPick ? (picked === t.tile ? ". Click to show every order." : ". Click to show only these.") : ""}`}
             >
               <Group
                 gap={3}
@@ -589,7 +615,7 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
       {r || "nothing"}
     </Text>
   );
-  const verdict = (r: string) => (r === "win" ? "a win" : r === "draw" ? "a draw" : r === "loss" ? "a loss" : r);
+  const verdict = (r: string) => (r === "win" ? `A sure win for ${me}` : r === "draw" ? `A sure draw for ${me}` : r === "loss" ? `${me} can lose` : r);
   const color = (r: string) => (r === "win" ? "green" : r === "draw" ? "yellow" : "red");
   return (
     <Stack gap={6}>
@@ -603,9 +629,12 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
           ))}
         </Group>
         <Badge size="sm" variant="light" color={color(x.result)}>
-          {verdict(x.result)} for {me}
+          {verdict(x.result)}
         </Badge>
       </Group>
+      <Text size="xs" c="dimmed">
+        {pegAssumes(me, them)}
+      </Text>
       <Text size="sm">
         1. {me} plays <Move label="play" />, holding {rack(x.rack)}; {them} holds {rack(x.oppRack)}.
       </Text>
@@ -615,11 +644,14 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
       </Text>
       {x.reply ? (
         <Text size="sm">
-          3. {them}'s reply that decides it: <Move label="reply" /> (found among {x.tried} tried); they then hold {rack(x.oppRackThen)}
+          3. A reply by {them} that {x.result === "draw" ? `holds ${me} to a tie` : `beats ${me}`}: <Move label="reply" /> (the first found of {x.tried} tried); they
+          then hold {rack(x.oppRackThen)}
           {x.bagThen ? <>, the bag {rack(x.bagThen)}</> : ", the bag empty"}.
         </Text>
       ) : x.tried > 0 ? (
-        <Text size="sm">3. None of {them}'s {x.tried} replies changes the result.</Text>
+        <Text size="sm">
+          3. None of {them}'s {x.tried} replies {x.result === "win" ? `stops ${me} from winning` : "changes the result"}.
+        </Text>
       ) : null}
       {(x.later ?? []).map((l) => {
         // A later turn of ours with tiles still in the bag: we can't see
@@ -636,11 +668,11 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
         const actual = ords.find((o) => o.actual)?.result ?? l.verdict;
         const record =
           wins === total
-            ? `wins all ${total}`
+            ? `a sure win in all ${total}`
             : wins === 0 && draws === 0
-              ? `loses all ${total}`
-              : `wins ${wins}${draws > 0 ? ` and draws ${draws}` : ""} of ${total}`;
-        const verb = (r: string) => (r === "win" ? "wins" : r === "draw" ? "draws" : r === "loss" ? "loses" : r);
+              ? `one that can lose in all ${total}`
+              : `a sure win in ${wins}${draws > 0 ? ` and a sure draw in ${draws}` : ""} of the ${total}`;
+        const verb = (r: string) => (r === "win" ? `${me} is sure to win` : r === "draw" ? `${me} is sure of a draw` : r === "loss" ? `${me} can lose` : r);
         const holds = (bag: string) => {
           const ts = [...bag];
           return ts.length === 1 ? `the ${ts[0]}` : `${ts.join(" then ")}, drawn in that order`;
@@ -651,8 +683,7 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
               {me}'s turn, {n} tile{n === 1 ? "" : "s"} still in the bag. {me} holds {rack(l.rack)} ({them}: {rack(l.oppRack)}; the bag: {rack(l.bag)}). They
               can't see {rack(l.unseen)}:{" "}
               {n === 1 ? "one of those is" : `${n} of those are`} in the bag and the rest are on {them}'s rack, and they can't know which. Over every
-              possibility, their best play is <Move label={`later ${l.depth}`} />, which {record}. Here the bag holds {holds(l.bag)}, and it{" "}
-              {verb(actual)}.
+              possibility, their best play is <Move label={`later ${l.depth}`} />, {record}. Here the bag holds {holds(l.bag)}, and {verb(actual)}.
             </Text>
             <Text size="xs" c="dimmed" pl={10}>
               If the bag held:
@@ -663,8 +694,8 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
                   key={i}
                   label={
                     o.actual
-                      ? `What the bag actually holds${n > 1 ? ", in drawing order" : ""}: ${play} ${verb(o.result)}`
-                      : `If the bag held ${holds(o.bag)}${o.count > 1 ? ` (${o.count} of the ${total} possibilities)` : ""}: ${play} ${verb(o.result)}`
+                      ? `What the bag actually holds${n > 1 ? ", in drawing order" : ""}: after ${play}, ${verb(o.result)}`
+                      : `If the bag held ${holds(o.bag)}${o.count > 1 ? ` (${o.count} of the ${total} possibilities)` : ""}: after ${play}, ${verb(o.result)}`
                   }
                 >
                   <Group gap={1} p={2} style={{ borderRadius: 4, border: `1px ${o.actual ? "solid" : "dashed"} var(--mantine-color-${color(o.result)}-filled)` }}>
@@ -738,7 +769,7 @@ export function pegRank(peg: PegUpdate | null, siu: string): string | null {
   const p = plays[k];
   if (p.cut) return `#${k + 1} of ${plays.length} · cut off`;
   const n = p.wins + p.draws + p.losses;
-  return `#${k + 1} of ${plays.length} · ${p.points}/${n} wins (${pct(p, n).toFixed(1)}%)`;
+  return `#${k + 1} of ${plays.length} · ${p.points}/${n} sure wins (${pct(p, n).toFixed(1)}%)`;
 }
 
 export function usePegShown(): PegUpdate | null {

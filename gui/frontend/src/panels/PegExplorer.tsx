@@ -3,7 +3,7 @@ import { ActionIcon, Badge, Button, Divider, Drawer, Group, ScrollArea, Segmente
 import { IconArrowLeft, IconChevronLeft, IconChevronRight, IconPinFilled, IconScissors } from "@tabler/icons-react";
 import type { PegOutcome, PegPlay, PegUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
-import { ByTile, Explanation, Order, PegStatus, PrelimNote, pct, results, usePegShown } from "./Peg";
+import { ByTile, Explanation, Order, PegStatus, PrelimNote, pct, pegAssumes, pegRecord, results, usePegShown } from "./Peg";
 
 // The pre-endgame's panel beside the board, opened with Explore: the plays
 // on top, the play picked below with the orders of the bag it wins, draws
@@ -120,8 +120,12 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Play</Table.Th>
-                <Table.Th ta="right">Wins</Table.Th>
-                <Table.Th>Won · drawn · lost</Table.Th>
+                <Table.Th ta="right">
+                  <Tooltip label={`Orders of the bag the play is sure to win, a sure draw counting half. ${pegAssumes("you", "your opponent")}`} multiline maw={360}>
+                    <span>Sure wins</span>
+                  </Tooltip>
+                </Table.Th>
+                <Table.Th>Sure win · sure draw · can lose</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -205,7 +209,7 @@ function PlayView({ play, inBag, prelim }: { play: PegPlay; inBag: number; preli
     if (!canGroup) setGroup("all");
   }, [canGroup]);
   const picked = tile ? outcomes.filter((o) => [...o.ours].includes(tile)) : outcomes;
-  const record = [play.wins ? `${play.wins} won` : "", play.draws ? `${play.draws} drawn` : "", play.losses ? `${play.losses} lost` : ""].filter(Boolean).join(" · ");
+  const record = pegRecord(play.wins, play.draws, play.losses);
   return (
     <Stack gap="sm" pr="sm">
       <Group gap={8} align="baseline">
@@ -222,7 +226,7 @@ function PlayView({ play, inBag, prelim }: { play: PegPlay; inBag: number; preli
         </Text>
       ) : play.cut ? (
         <Text size="sm" c="dimmed">
-          Cut off: it was stopped once it had more losses than another play can end with, so only some of its orders were solved. Turn the cutoff off in
+          Cut off: it was stopped once it could lose more orders than another play ends up losing, so only some of its orders were solved. Turn the cutoff off in
           the pre-endgame settings to solve it whole.
         </Text>
       ) : (
@@ -338,7 +342,7 @@ function OrderView() {
           </Text>
           {ev.x && (
             <Badge size="sm" variant="light" color={results.find((r) => r.key === ev.x!.result)?.color}>
-              {ev.x.result}
+              {results.find((r) => r.key === ev.x!.result)?.one ?? ev.x.result}
             </Badge>
           )}
         </Group>
