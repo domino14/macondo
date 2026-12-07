@@ -264,6 +264,25 @@ func (s *GameService) Peg(turns int, st PegSettings, pins []string) (*PegUpdate,
 	return &u, nil
 }
 
+// playedAt is the move the player on turn made in the position after turns
+// (g), as the record has it: nil if the record has none there. A challenge
+// that cost the turn is the pass it amounts to.
+func playedAt(g *game.Game, sess *session.Session, turns int) *move.Move {
+	evts := sess.History().Events
+	if turns >= len(evts) || int(evts[turns].PlayerIndex) != g.PlayerOnTurn() {
+		return nil
+	}
+	switch evts[turns].Type {
+	case pb.GameEvent_TILE_PLACEMENT_MOVE, pb.GameEvent_EXCHANGE, pb.GameEvent_PASS:
+		if m, err := game.MoveFromEvent(evts[turns], g.Alphabet(), g.Board()); err == nil {
+			return m
+		}
+	case pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS:
+		return move.NewPassMove(g.RackFor(g.PlayerOnTurn()).TilesOn(), g.Alphabet())
+	}
+	return nil
+}
+
 // yourPegPlays are the plays of the position after turns that are the
 // user's (the engine's notation, each once): the one played there, if the
 // player on turn made it (and skipPlayed doesn't leave it out), and the
@@ -278,13 +297,8 @@ func yourPegPlays(g *game.Game, sess *session.Session, turns int, pins []string,
 			out = append(out, siu)
 		}
 	}
-	if evts := sess.History().Events; !skipPlayed && turns < len(evts) && int(evts[turns].PlayerIndex) == g.PlayerOnTurn() {
-		switch evts[turns].Type {
-		case pb.GameEvent_TILE_PLACEMENT_MOVE, pb.GameEvent_EXCHANGE, pb.GameEvent_PASS:
-			if m, err := game.MoveFromEvent(evts[turns], g.Alphabet(), g.Board()); err == nil {
-				add(m)
-			}
-		}
+	if m := playedAt(g, sess, turns); m != nil && !skipPlayed {
+		add(m)
 	}
 	for _, p := range pins {
 		m, err := siuengine.MoveFromSIU(g, p)

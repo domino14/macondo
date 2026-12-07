@@ -63,6 +63,12 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
               </Alert>
             )}
             <Switch
+              label="Solve the move played here"
+              description="When the game has a move made here, solve it too and compare it with the best, as a game's analysis does"
+              checked={st.solvePlayed !== false}
+              onChange={(e) => set({ solvePlayed: e.currentTarget.checked })}
+            />
+            <Switch
               label="Estimate past the depth"
               description="Value lines that don't end in time by playing them out greedily"
               checked={st.estimate !== false}
@@ -170,6 +176,10 @@ export function EndgameView({ eg }: { eg: EndgameUpdate }) {
   const pos = game.positions[turn];
   const me = game.players[pos.onTurn] ?? "You";
   const them = game.players[1 - pos.onTurn] ?? "The opponent";
+  // The move made here in the game, solved too (the setting's): the best,
+  // or one of the others, shown on its own.
+  const played = eg.best?.played ? null : (eg.others.find((l) => l.played) ?? null);
+  const others = eg.others.filter((l) => !l.played);
   return (
     <>
       <EndgameStatus eg={eg} />
@@ -184,14 +194,30 @@ export function EndgameView({ eg }: { eg: EndgameUpdate }) {
                 {me} ends {signed(eg.spread + eg.best.spread)}
                 {eg.best.exact ? "" : " (estimated)"}
               </Text>
+              {eg.best.played && (
+                <Badge variant="light" color="violet" size="sm">
+                  played here
+                </Badge>
+              )}
             </Group>
             <LineTable line={eg.best} me={me} them={them} />
-            {eg.others.length > 0 && (
+            {played && (
+              <div>
+                <Text size="xs" fw={700} c="dimmed" mb={2}>
+                  The move played here
+                </Text>
+                <Text size="sm" mb={2}>
+                  {versusBest(played, eg.best, eg.spread)}
+                </Text>
+                <OtherMoves lines={[played]} me={me} them={them} />
+              </div>
+            )}
+            {others.length > 0 && (
               <div>
                 <Text size="xs" fw={700} c="dimmed" mb={2}>
                   Other first moves
                 </Text>
-                <OtherMoves lines={eg.others} me={me} them={them} />
+                <OtherMoves lines={others} me={me} them={them} />
               </div>
             )}
             <Text size="xs" c="dimmed">
@@ -202,6 +228,25 @@ export function EndgameView({ eg }: { eg: EndgameUpdate }) {
       </ScrollArea>
     </>
   );
+}
+
+// How the move played does beside the best line, as a game's analysis
+// grades it: the points it gives up, and a win (or tie) it throws away; or,
+// where the best line is an estimate, the points it does better.
+function versusBest(played: EndgameLine, best: EndgameLine, spreadNow: number): string {
+  const lost = best.spread - played.spread;
+  const pts = (n: number) => `${n} point${n === 1 ? "" : "s"}`;
+  if (lost === 0) return "As good as the best.";
+  if (lost < 0) return `${pts(-lost)} better than the best line the search found, which is an estimate: a deeper search may find better.`;
+  const endBest = spreadNow + best.spread;
+  const endPlayed = spreadNow + played.spread;
+  const thrown =
+    endBest > 0 && endPlayed <= 0
+      ? `, turning a win into a ${endPlayed === 0 ? "tie" : "loss"}`
+      : endBest === 0 && endPlayed < 0
+        ? ", turning a tie into a loss"
+        : "";
+  return `${pts(lost)} worse than the best${thrown}${played.exact && best.exact ? "" : " (estimated)"}.`;
 }
 
 // A line's moves up to one, as shown on the board: the player on turn's,

@@ -527,6 +527,11 @@ export class EndgameLine {
     "depth": number;
     "steps": EndgameStep[];
 
+    /**
+     * Played: its first move is the one made here in the game.
+     */
+    "played": boolean;
+
     /** Creates a new EndgameLine instance. */
     constructor($$source: Partial<EndgameLine> = {}) {
         if (!("spread" in $$source)) {
@@ -540,6 +545,9 @@ export class EndgameLine {
         }
         if (!("steps" in $$source)) {
             this["steps"] = [];
+        }
+        if (!("played" in $$source)) {
+            this["played"] = false;
         }
 
         Object.assign(this, $$source);
@@ -598,6 +606,13 @@ export class EndgameSettings {
      */
     "noID": boolean;
 
+    /**
+     * SolvePlayed solves the move made here in the game too (the engine's
+     * `also`), to compare with the best, as a game's analysis does; nil
+     * (as settings saved before it say) is yes.
+     */
+    "solvePlayed": boolean | null;
+
     /** Creates a new EndgameSettings instance. */
     constructor($$source: Partial<EndgameSettings> = {}) {
         if (!("plies" in $$source)) {
@@ -617,6 +632,9 @@ export class EndgameSettings {
         }
         if (!("noID" in $$source)) {
             this["noID"] = false;
+        }
+        if (!("solvePlayed" in $$source)) {
+            this["solvePlayed"] = null;
         }
 
         Object.assign(this, $$source);

@@ -13,6 +13,7 @@ import (
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/siuengine"
 )
 
@@ -48,6 +49,10 @@ type EndgameSettings struct {
 	// (each depth ordering the moves for the next, and an answer when
 	// stopped).
 	NoID bool `yaml:"no-id" json:"noID"`
+	// SolvePlayed solves the move made here in the game too (the engine's
+	// `also`), to compare with the best, as a game's analysis does; nil
+	// (as settings saved before it say) is yes.
+	SolvePlayed *bool `yaml:"solve-played,omitempty" json:"solvePlayed"`
 	// TableMB is the memory for the search's table, in MB (0: the app's
 	// default), from the app's engine settings. A bigger one helps a hard
 	// endgame, and costs time to clear before each search.
@@ -72,6 +77,8 @@ type EndgameLine struct {
 	Exact  bool          `json:"exact"`
 	Depth  int           `json:"depth"`
 	Steps  []EndgameStep `json:"steps"`
+	// Played: its first move is the one made here in the game.
+	Played bool `json:"played"`
 }
 
 // EndgameUpdate is how an endgame search stands: of which position, whether
@@ -97,9 +104,12 @@ type EndgameUpdate struct {
 
 // endgame is the endgame search running, or the last one.
 type endgame struct {
-	mu     sync.Mutex
-	u      EndgameUpdate
-	g      *game.Game
+	mu sync.Mutex
+	u  EndgameUpdate
+	g  *game.Game
+	// The move made here in the game, solved too (SolvePlayed); nil if
+	// none.
+	played *move.Move
 	lines  []string
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -141,6 +151,12 @@ func (s *GameService) Endgame(turns int, st EndgameSettings) (*EndgameUpdate, er
 		return nil, err
 	}
 	eg := &endgame{g: g, done: make(chan struct{})}
+	if st.SolvePlayed == nil || *st.SolvePlayed {
+		if m := playedAt(g, sess, turns); m != nil {
+			eg.played = m
+			args += " also " + siuengine.MoveToSIU(m, g.Board(), g.Alphabet())
+		}
+	}
 	s.mu.Lock()
 	s.simID++
 	plies := st.Plies
@@ -273,7 +289,13 @@ func (eg *endgame) result() {
 // line is an engine's line as the app shows it: each move read on the
 // board as it stands then.
 func (eg *endgame) line(el siuengine.EndgameLine) (EndgameLine, bool) {
-	return endgameLine(eg.g, el, 0)
+	l, ok := endgameLine(eg.g, el, 0)
+	if ok && eg.played != nil && len(el.Line) > 0 {
+		if m, err := siuengine.MoveFromSIU(eg.g, el.Line[0]); err == nil && m.Equals(eg.played, false, true) {
+			l.Played = true
+		}
+	}
+	return l, ok
 }
 
 // endgameLine is an engine's endgame line from g's position, each move read
