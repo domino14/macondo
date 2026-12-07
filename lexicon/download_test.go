@@ -173,3 +173,20 @@ func TestEnsureLexiconFileNoAutoUpdate(t *testing.T) {
 	is.NoErr(EnsureLexiconFile("NEW", ".kwg", cfg))
 	is.Equal(read(t, filepath.Join(dir, "NEW.kwg")), "new graph")
 }
+
+// A download says how it goes, up to the whole file.
+func TestEnsureLexiconFileProgress(t *testing.T) {
+	is := is.New(t)
+	b := &bucket{files: map[string]string{"NEW.kwg": "a new word graph"}}
+	cfg, _ := setup(t, b)
+	var done, total int64
+	calls := 0
+	is.NoErr(EnsureLexiconFileProgress("NEW", ".kwg", cfg, func(d, n int64) {
+		is.True(d >= done) // never back
+		done, total = d, n
+		calls++
+	}))
+	is.True(calls > 0)
+	is.Equal(done, int64(len("a new word graph")))
+	is.Equal(total, done)
+}

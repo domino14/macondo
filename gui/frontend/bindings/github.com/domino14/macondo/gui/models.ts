@@ -1885,6 +1885,94 @@ export class Letter {
 }
 
 /**
+ * LexiconInfo is a lexicon: its name, what it is, whether Woogles
+ * publishes it, whether it's on this computer (and its files' size), and
+ * whether it's the default, which new games and positions without one use.
+ */
+export class LexiconInfo {
+    "name": string;
+    "about": string;
+    "published": boolean;
+    "onDisk": boolean;
+    "bytes": number;
+    "default": boolean;
+
+    /** Creates a new LexiconInfo instance. */
+    constructor($$source: Partial<LexiconInfo> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("about" in $$source)) {
+            this["about"] = "";
+        }
+        if (!("published" in $$source)) {
+            this["published"] = false;
+        }
+        if (!("onDisk" in $$source)) {
+            this["onDisk"] = false;
+        }
+        if (!("bytes" in $$source)) {
+            this["bytes"] = 0;
+        }
+        if (!("default" in $$source)) {
+            this["default"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LexiconInfo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LexiconInfo {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LexiconInfo($$parsedSource as Partial<LexiconInfo>);
+    }
+}
+
+/**
+ * LexiconProgress is a lexicon's download: the bytes so far and in all
+ * (-1 unknown), and its stage: "download", "done" or "failed" (Error says
+ * why).
+ */
+export class LexiconProgress {
+    "name": string;
+    "done": number;
+    "total": number;
+    "stage": string;
+    "error": string;
+
+    /** Creates a new LexiconProgress instance. */
+    constructor($$source: Partial<LexiconProgress> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("done" in $$source)) {
+            this["done"] = 0;
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("stage" in $$source)) {
+            this["stage"] = "";
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LexiconProgress instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LexiconProgress {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LexiconProgress($$parsedSource as Partial<LexiconProgress>);
+    }
+}
+
+/**
  * LibraryBatch is a batch: its games, when the latest was analyzed, and
  * its players by games played, each with their average mistake index and
  * the rating it suggests.

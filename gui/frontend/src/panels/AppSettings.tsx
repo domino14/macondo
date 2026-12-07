@@ -1,15 +1,19 @@
 import { useEffect, useState } from "react";
-import { Autocomplete, Button, Fieldset, Group, Modal, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
+import { Autocomplete, Button, Fieldset, Group, Modal, NumberInput, Progress, Radio, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, TextInput } from "@mantine/core";
+import { IconDownload } from "@tabler/icons-react";
+import { Events } from "@wailsio/runtime";
+import { Lexicon } from "../../bindings/events";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { EngineSettings, NetSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
-import type { NetChoices } from "../../bindings/github.com/domino14/macondo/gui/models";
+import type { LexiconInfo, LexiconProgress, NetChoices } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { TableSize } from "./TableSize";
 
 // The app's settings that every search shares: how the engine runs them
-// (its threads, the tables endgame searches keep), and the value nets
-// (where they run, and each family of lexica's net). Saved, they're
-// remembered on this computer.
+// (its threads, the tables endgame searches keep), the value nets (where
+// they run, and each family of lexica's net), and the lexica (downloaded
+// from woogles.io, and the default). Saved, they're remembered on this
+// computer.
 export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const savedEngine = useApp((s) => s.engineSettings);
   const savedNets = useApp((s) => s.netSettings);
@@ -21,8 +25,47 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
   // keep following the configuration.
   const [shown, setShown] = useState("");
   const [cores, setCores] = useState(0);
+  const [lexica, setLexica] = useState<LexiconInfo[]>([]);
+  const [defLex, setDefLex] = useState("");
+  const [lexError, setLexError] = useState<string | null>(null);
+  // The downloads under way, by lexicon.
+  const [loading, setLoading] = useState<Record<string, LexiconProgress>>({});
+  const listLexica = () =>
+    GameService.LexiconList().then((l) => {
+      setLexica(l ?? []);
+      setDefLex((l ?? []).find((x) => x.default)?.name ?? "");
+    });
+  useEffect(
+    () =>
+      Events.On(Lexicon, (e) => {
+        const p: LexiconProgress = e.data;
+        setLoading((m) => {
+          const next = { ...m };
+          if (p.stage === "download") next[p.name] = p;
+          else delete next[p.name];
+          return next;
+        });
+        if (p.stage === "failed") setLexError(`${p.name}: ${p.error}`);
+        if (p.stage !== "download") listLexica();
+      }),
+    [],
+  );
+  const download = (name: string) => {
+    setLexError(null);
+    setLoading((m) => ({ ...m, [name]: { name, done: 0, total: -1, stage: "download", error: "" } }));
+    GameService.DownloadLexicon(name).catch((e) => {
+      setLexError(String((e as { message?: string })?.message ?? e));
+      setLoading((m) => {
+        const next = { ...m };
+        delete next[name];
+        return next;
+      });
+    });
+  };
   useEffect(() => {
     if (!opened) return;
+    listLexica();
+    setLexError(null);
     setEng(savedEngine);
     GameService.Cores().then(setCores);
     GameService.NetChoices().then((c) => {
@@ -135,6 +178,84 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
           </Stack>
         </Fieldset>
       </SimpleGrid>
+      <Fieldset legend="Lexica" mt="md">
+        <Stack gap="xs">
+          <Text size="xs" c="dimmed">
+            The lexica come from woogles.io: the word lists Woogles plays, and their leave values. A game in a lexicon that isn't on this computer
+            downloads it as it loads; here they can be downloaded ahead. The default is the lexicon new games and positions without one use, the
+            shell's too.
+          </Text>
+          {lexError && (
+            <Text size="xs" c="red">
+              {lexError}
+            </Text>
+          )}
+          <Radio.Group value={defLex} onChange={setDefLex}>
+            <Table verticalSpacing={4} horizontalSpacing={8} fz="sm">
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>Default</Table.Th>
+                  <Table.Th>Lexicon</Table.Th>
+                  <Table.Th>On this computer</Table.Th>
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {lexica.map((l, i) => {
+                  const p = loading[l.name];
+                  // Woogles's first, then the others on this computer.
+                  const others = !l.published && (i === 0 || lexica[i - 1].published);
+                  return [
+                    others && (
+                      <Table.Tr key="others">
+                        <Table.Td colSpan={3}>
+                          <Text size="xs" fw={700} c="dimmed" pt={4}>
+                            Other lexica on this computer
+                          </Text>
+                        </Table.Td>
+                      </Table.Tr>
+                    ),
+                    <Table.Tr key={l.name}>
+                      <Table.Td w={60}>
+                        <Radio value={l.name} disabled={!l.onDisk} aria-label={`${l.name} by default`} />
+                      </Table.Td>
+                      <Table.Td>
+                        <Text span ff="monospace" fw={700} size="sm">
+                          {l.name}
+                        </Text>
+                        {l.about && (
+                          <Text span size="xs" c="dimmed">
+                            {" "}
+                            {l.about}
+                          </Text>
+                        )}
+                      </Table.Td>
+                      <Table.Td w={220}>
+                        {p ? (
+                          <Stack gap={2}>
+                            <Progress value={p.total > 0 ? (100 * p.done) / p.total : 0} animated size="sm" />
+                            <Text size="xs" c="dimmed">
+                              {mb(p.done)}
+                              {p.total > 0 ? ` of ${mb(p.total)}` : ""}
+                            </Text>
+                          </Stack>
+                        ) : l.onDisk ? (
+                          <Text size="xs" c="dimmed">
+                            Yes, {mb(l.bytes)}
+                          </Text>
+                        ) : l.published ? (
+                          <Button size="compact-xs" variant="default" leftSection={<IconDownload size={12} />} onClick={() => download(l.name)}>
+                            Download
+                          </Button>
+                        ) : null}
+                      </Table.Td>
+                    </Table.Tr>,
+                  ];
+                })}
+              </Table.Tbody>
+            </Table>
+          </Radio.Group>
+        </Stack>
+      </Fieldset>
       <Group justify="space-between" mt="lg">
         <Button
           variant="subtle"
@@ -153,6 +274,9 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
             onClick={() => {
               setEngineSettings(eng);
               if (savedNets || JSON.stringify(nets) !== shown) setNetSettings(nets);
+              if (defLex && defLex !== lexica.find((l) => l.default)?.name) {
+                GameService.SetDefaultLexicon(defLex).catch((e) => useApp.setState({ error: String((e as { message?: string })?.message ?? e) }));
+              }
               onClose();
             }}
           >
@@ -162,4 +286,9 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
       </Group>
     </Modal>
   );
+}
+
+// A size in MB.
+function mb(bytes: number): string {
+  return `${(bytes / 2 ** 20).toFixed(bytes < 10 * 2 ** 20 ? 1 : 0)} MB`;
 }

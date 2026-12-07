@@ -114,6 +114,13 @@ func EnsureLexiconFileOnce(lexname, ext string, cfg *wglconfig.Config) error {
 // Once a file has been found current or fetched, later calls in the same
 // process return at once; a call that failed is tried again.
 func EnsureLexiconFile(lexname, ext string, cfg *wglconfig.Config) error {
+	return EnsureLexiconFileProgress(lexname, ext, cfg, nil)
+}
+
+// EnsureLexiconFileProgress is EnsureLexiconFile, saying how a download
+// goes: progress gets the bytes so far and in all (-1 if the site doesn't
+// say) as they come.
+func EnsureLexiconFileProgress(lexname, ext string, cfg *wglconfig.Config, progress func(done, total int64)) error {
 	name := lexname + ext
 	dir := filepath.Join(cfg.DataPath, "lexica", "gaddag", cfg.KWGPathPrefix)
 	fullpath := filepath.Join(dir, name)
@@ -165,7 +172,7 @@ func EnsureLexiconFile(lexname, ext string, cfg *wglconfig.Config) error {
 			Msg("lexicon data file not on disk; downloading...")
 	}
 
-	written, err := download(url, want, dir, fullpath, ext)
+	written, err := download(url, want, dir, fullpath, ext, progress)
 	if err != nil {
 		if onDisk {
 			log.Warn().Err(err).Str("file", name).
@@ -235,7 +242,7 @@ func fileSHA(path string) (string, error) {
 
 // download fetches url into fullpath, by way of a temporary file beside it
 // that only takes its place once it is whole and has the sha256 want.
-func download(url, want, dir, fullpath, ext string) (int64, error) {
+func download(url, want, dir, fullpath, ext string, progress func(done, total int64)) (int64, error) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return 0, fmt.Errorf("failed to create directory: %w", err)
 	}
@@ -256,7 +263,11 @@ func download(url, want, dir, fullpath, ext string) (int64, error) {
 		return 0, fmt.Errorf("failed to download %s: %w", url, err)
 	}
 	h := sha256.New()
-	written, err := io.Copy(io.MultiWriter(out, h), resp.Body)
+	var body io.Reader = resp.Body
+	if progress != nil {
+		body = &counting{r: resp.Body, total: resp.ContentLength, progress: progress}
+	}
+	written, err := io.Copy(io.MultiWriter(out, h), body)
 	if err != nil {
 		return 0, fmt.Errorf("failed to write file: %w", err)
 	}
@@ -275,4 +286,19 @@ func download(url, want, dir, fullpath, ext string) (int64, error) {
 		return 0, fmt.Errorf("failed to rename file: %w", err)
 	}
 	return written, nil
+}
+
+// counting reads r, saying how much it has read.
+type counting struct {
+	r        io.Reader
+	done     int64
+	total    int64
+	progress func(done, total int64)
+}
+
+func (c *counting) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.done += int64(n)
+	c.progress(c.done, c.total)
+	return n, err
 }

@@ -38,6 +38,8 @@ export {
     InferTile,
     InferUpdate,
     Letter,
+    LexiconInfo,
+    LexiconProgress,
     LibraryBatch,
     LibraryGame,
     LibraryPage,
