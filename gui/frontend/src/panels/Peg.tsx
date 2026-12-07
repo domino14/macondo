@@ -204,7 +204,8 @@ export function PegSettingsModal({ opened, onClose, selection }: { opened: boole
 }
 
 export const pct = (p: PegPlay, n: number) => (n > 0 ? (100 * p.points) / n : 0);
-const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+// A spread, signed: +12, +0 (a tie), -7.
+const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
 // How the search stands, in a light bar: running (blue: depth, the best
 // play so far, endgames solved, time), done (green), stopped, or failed.

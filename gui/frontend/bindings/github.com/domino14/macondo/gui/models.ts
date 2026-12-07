@@ -716,6 +716,13 @@ export class EndgameUpdate {
      */
     "plies": number;
 
+    /**
+     * FirstWin: the search looked only for a win (EndgameSettings). Its
+     * spreads are then bounds, not values: a line's final spread says only
+     * whether it wins, ties or loses.
+     */
+    "firstWin": boolean;
+
     /** Creates a new EndgameUpdate instance. */
     constructor($$source: Partial<EndgameUpdate> = {}) {
         if (!("id" in $$source)) {
@@ -750,6 +757,9 @@ export class EndgameUpdate {
         }
         if (!("plies" in $$source)) {
             this["plies"] = 0;
+        }
+        if (!("firstWin" in $$source)) {
+            this["firstWin"] = false;
         }
 
         Object.assign(this, $$source);

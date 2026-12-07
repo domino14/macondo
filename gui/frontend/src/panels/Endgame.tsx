@@ -56,10 +56,12 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
               checked={!st.noID}
               onChange={(e) => set({ noID: !e.currentTarget.checked })}
             />
-            {st.noID && (
+            {/* Without deepening a deep search can run long; at 4 plies or
+                fewer it's quick either way. An unset depth is 25. */}
+            {st.noID && (st.plies || 25) > 4 && (
               <Alert color="yellow" p="xs" icon={<IconAlertTriangle size={16} />}>
-                It goes straight to {st.plies || 25} plies and doesn't stop early once the answer is exact: with many plies it can take far longer. Lower
-                the plies too.
+                Without it, the search goes straight to {st.plies || 25} plies, rather than finding the answer at fewer plies first and stopping once
+                it's exact, so it can take far longer. Set a lower endgame depth, or turn iterative deepening back on.
               </Alert>
             )}
             <Switch
@@ -111,7 +113,17 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
   );
 }
 
-const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+// A spread, signed: +12, +0 (a tie), -7.
+const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+
+// How a game ends, by its final spread.
+const outcome = (final: number) => (final > 0 ? "wins" : final === 0 ? "ties" : "loses");
+
+// A line's value as shown: the spread it makes from here; or, where the
+// search looked only for a win, how the game ends on it. Its spread is then
+// only a bound (a win proven ends ahead by at least so much, a loss behind
+// by at least so much), which would read as a spread it isn't.
+const lineValue = (eg: EndgameUpdate, l: EndgameLine) => (eg.firstWin ? outcome(eg.spread + l.spread) : signed(l.spread));
 
 // How the search stands, in a light bar: running (blue: depth, time,
 // speed, the best so far), done (green: exact or estimated), stopped, or
@@ -130,7 +142,7 @@ export function EndgameStatus({ eg }: { eg: EndgameUpdate }) {
       "blue",
       <Loader size={12} color="blue" />,
       best
-        ? `Solving · depth ${best.depth}: ${best.steps[0]?.move.move.trim()} ${signed(best.spread)}${facts ? ` · ${facts}` : ""}`
+        ? `Solving · depth ${best.depth}: ${best.steps[0]?.move.move.trim()} ${lineValue(eg, best)}${facts ? ` · ${facts}` : ""}`
         : eg.nodes === 0 && eg.ms > 0
           ? `Preparing the search (its table)… · ${secs.toFixed(0)} s`
           : `Solving…${facts ? ` · ${facts}` : ""}`,
@@ -188,10 +200,12 @@ export function EndgameView({ eg }: { eg: EndgameUpdate }) {
           <Stack gap="sm">
             <Group gap="xs" mt={4}>
               <Badge variant="light" size="lg">
-                {eg.best.steps[0]?.move.move.trim()} {signed(eg.best.spread)}
+                {eg.best.steps[0]?.move.move.trim()} {lineValue(eg, eg.best)}
               </Badge>
               <Text size="sm" c="dimmed">
-                {me} ends {signed(eg.spread + eg.best.spread)}
+                {eg.firstWin
+                  ? `${me} ${outcome(eg.spread + eg.best.spread)}: the search looked only for a win, so not by how much`
+                  : `${me} ends ${signed(eg.spread + eg.best.spread)}`}
                 {eg.best.exact ? "" : " (estimated)"}
               </Text>
               {eg.best.played && (
@@ -207,9 +221,9 @@ export function EndgameView({ eg }: { eg: EndgameUpdate }) {
                   The move played here
                 </Text>
                 <Text size="sm" mb={2}>
-                  {versusBest(played, eg.best, eg.spread)}
+                  {versusBest(played, eg.best, eg.spread, eg.firstWin)}
                 </Text>
-                <OtherMoves lines={[played]} me={me} them={them} />
+                <OtherMoves lines={[played]} eg={eg} me={me} them={them} />
               </div>
             )}
             {others.length > 0 && (
@@ -217,7 +231,7 @@ export function EndgameView({ eg }: { eg: EndgameUpdate }) {
                 <Text size="xs" fw={700} c="dimmed" mb={2}>
                   Other first moves
                 </Text>
-                <OtherMoves lines={others} me={me} them={them} />
+                <OtherMoves lines={others} eg={eg} me={me} them={them} />
               </div>
             )}
             <Text size="xs" c="dimmed">
@@ -232,8 +246,15 @@ export function EndgameView({ eg }: { eg: EndgameUpdate }) {
 
 // How the move played does beside the best line, as a game's analysis
 // grades it: the points it gives up, and a win (or tie) it throws away; or,
-// where the best line is an estimate, the points it does better.
-function versusBest(played: EndgameLine, best: EndgameLine, spreadNow: number): string {
+// where the best line is an estimate, the points it does better. A search
+// for a win alone says only how each ends.
+function versusBest(played: EndgameLine, best: EndgameLine, spreadNow: number, firstWin: boolean): string {
+  if (firstWin) {
+    const p = outcome(spreadNow + played.spread);
+    const b = outcome(spreadNow + best.spread);
+    const est = played.exact && best.exact ? "" : " (estimated)";
+    return p === b ? `It ${p} too: by how much wasn't searched${est}.` : `It ${p}, where the best line ${b}${est}.`;
+  }
   const lost = best.spread - played.spread;
   const pts = (n: number) => `${n} point${n === 1 ? "" : "s"}`;
   if (lost === 0) return "As good as the best.";
@@ -323,7 +344,7 @@ function LineTable({ line, me, them }: { line: EndgameLine; me: string; them: st
   );
 }
 
-function OtherMoves({ lines, me, them }: { lines: EndgameLine[]; me: string; them: string }) {
+function OtherMoves({ lines, eg, me, them }: { lines: EndgameLine[]; eg: EndgameUpdate; me: string; them: string }) {
   const [open, setOpen] = useState<number | null>(null);
   return (
     <Stack gap={2}>
@@ -333,7 +354,7 @@ function OtherMoves({ lines, me, them }: { lines: EndgameLine[]; me: string; the
             <Text size="sm" ff="monospace">
               {l.steps[0]?.move.move.trim()}
             </Text>
-            <Text size="sm">{signed(l.spread)}</Text>
+            <Text size="sm">{lineValue(eg, l)}</Text>
             {!l.exact && (
               <Text size="xs" c="dimmed">
                 estimated

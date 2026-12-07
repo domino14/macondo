@@ -100,6 +100,10 @@ type EndgameUpdate struct {
 	// Plies are the plies asked for: a search that ends at a smaller
 	// depth was stopped (by its time limit, or Stop).
 	Plies int `json:"plies"`
+	// FirstWin: the search looked only for a win (EndgameSettings). Its
+	// spreads are then bounds, not values: a line's final spread says only
+	// whether it wins, ties or loses.
+	FirstWin bool `json:"firstWin"`
 }
 
 // endgame is the endgame search running, or the last one.
@@ -163,7 +167,7 @@ func (s *GameService) Endgame(turns int, st EndgameSettings) (*EndgameUpdate, er
 	if plies <= 0 {
 		plies = 25
 	}
-	eg.u = EndgameUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Spread: g.CurrentSpread(), Plies: plies}
+	eg.u = EndgameUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Spread: g.CurrentSpread(), Plies: plies, FirstWin: st.FirstWin}
 	s.endgame = eg
 	s.mu.Unlock()
 	// The opponent's rack is what's unseen, the bag being empty.
