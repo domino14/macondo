@@ -306,3 +306,28 @@ func TestYourPegPlaysSkipPlayed(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(len(plays), 0)
 }
+
+// Iterative deepening off: the pre-endgame's and the endgame's go lines
+// say noid, and only then.
+func TestNoIDArgs(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	if _, err := s.Load("../gcgio/testdata/doug_v_emely.gcg"); err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	g, _, err := s.at(0)
+	is.NoErr(err)
+	_, args, err := pegLine(g, PegSettings{})
+	is.NoErr(err)
+	is.True(!strings.Contains(args, "noid"))
+	_, args, err = pegLine(g, PegSettings{NoID: true})
+	is.NoErr(err)
+	is.True(strings.HasSuffix(args, " noid"))
+
+	args, err = endgameArgs(EndgameSettings{})
+	is.NoErr(err)
+	is.True(!strings.Contains(args, "noid"))
+	args, err = endgameArgs(EndgameSettings{NoID: true})
+	is.NoErr(err)
+	is.True(strings.HasSuffix(args, " noid"))
+}

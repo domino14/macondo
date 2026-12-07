@@ -83,6 +83,12 @@ export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose
               onChange={(e) => set({ skipDeepPass: e.currentTarget.checked })}
             />
             <Switch
+              label="Iterative deepening"
+              description="Solve at 1 ply, then 2, up to the depth: each depth ranks the plays for the next one's cutoffs, and a search stopped early answers with the last depth it finished. Off, it solves at the full depth only"
+              checked={!st.noID}
+              onChange={(e) => set({ noID: !e.currentTarget.checked })}
+            />
+            <Switch
               label="Spread tiebreak"
               description="Between plays that win as often, solve their endgames for the best spread (slower)"
               checked={!st.noTiebreak}

@@ -66,6 +66,10 @@ type PegSettings struct {
 	Cutoff     *bool `yaml:"early-cutoff,omitempty" json:"cutoff"`
 	SkipLoss   bool  `yaml:"skip-loss" json:"skipLoss"`
 	NoTiebreak bool  `yaml:"no-tiebreak" json:"noTiebreak"`
+	// NoID solves only at Plies, rather than at 1, 2, ... Plies plies (each
+	// depth ranking the plays for the next's cutoffs, and an answer when
+	// stopped). One play's one order of the bag is always solved so.
+	NoID bool `yaml:"no-id" json:"noID"`
 	// TableMB is the memory for the endgames' table, in MB (0: the app's
 	// default), from the app's engine settings.
 	TableMB int `yaml:"-" json:"-"`
@@ -396,6 +400,9 @@ func pegLine(g *game.Game, st PegSettings) (string, string, error) {
 	}
 	if st.NoTiebreak {
 		b.WriteString(" notiebreak")
+	}
+	if st.NoID {
+		b.WriteString(" noid")
 	}
 	return cgp, b.String(), nil
 }
