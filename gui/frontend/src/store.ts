@@ -25,7 +25,7 @@ export type BoardStyle = "minimal" | "classic";
 
 // The board's look.
 type Look = { style: BoardStyle; tileColor: string; boardColor: string };
-const lookDefaults: Look = { style: "classic", tileColor: "orange", boardColor: "jade" };
+const lookDefaults: Look = { style: "minimal", tileColor: "orange", boardColor: "jade" };
 const newGameDefaults = new NewGameOptions({ players: ["Player 1", "Player 2"], lexicon: "", variant: "classic", challenge: "double" });
 
 type State = {

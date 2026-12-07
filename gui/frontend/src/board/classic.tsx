@@ -58,6 +58,8 @@ const SURFACE = BOARD_THICKNESS / 2 + GRID_HEIGHT; // the squares' top
 // from the squares, which white tiles otherwise blend into.
 const bevel = { size: 0.25, thickness: 0.2 };
 const EDGE = 0.6;
+// The coordinates' size, a square being 1.
+const COORD = 0.32;
 const RACK = { height: 3, width: 50, depth: 7, y: -38, z: 2 };
 // The rack lying flat, for the top-down view: its middle's height (y), and
 // its depth.
@@ -263,16 +265,21 @@ const ClassicBoard = memo(function ClassicBoard({ bonuses, boardColor }: { bonus
           </mesh>
         </group>
       ))}
-      {bonuses.map((_, i) => (
-        <group key={"coord" + i}>
-          <mesh geometry={glyph(String.fromCharCode(65 + i), S * 0.375, 0.05, "regular")} position={[i * S - offset, offset + S * 0.98, BOARD_THICKNESS / 2 + 0.03]}>
-            <meshBasicMaterial color={label} />
-          </mesh>
-          <mesh geometry={glyph(String(i + 1), S * 0.375, 0.05, "regular")} position={[-offset - S * 0.95, (dim - 1 - i) * S - offset, BOARD_THICKNESS / 2 + 0.03]}>
-            <meshBasicMaterial color={label} />
-          </mesh>
-        </group>
-      ))}
+      {bonuses.map((_, i) => {
+        const row = glyph(String(i + 1), S * COORD, 0.05, "regular");
+        // The row numbers are right-aligned, just left of the squares.
+        const right = -offset - S / 2 - S * 0.14;
+        return (
+          <group key={"coord" + i}>
+            <mesh geometry={glyph(String.fromCharCode(65 + i), S * COORD, 0.05, "regular")} position={[i * S - offset, offset + S * 0.95, BOARD_THICKNESS / 2 + 0.03]}>
+              <meshBasicMaterial color={label} />
+            </mesh>
+            <mesh geometry={row} position={[right - row.boundingBox!.max.x, (dim - 1 - i) * S - offset, BOARD_THICKNESS / 2 + 0.03]}>
+              <meshBasicMaterial color={label} />
+            </mesh>
+          </group>
+        );
+      })}
     </group>
   );
 });
