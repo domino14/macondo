@@ -68,9 +68,12 @@ debug commands the cross-checks use.
   out a data volume (the bot Lambda's: `2024`).
 - `EndgameHash` sizes the table that endgames, pre-endgames and sims'
   endgame searches share, in MB: the largest power of two of 16-byte
-  entries that fits, at least 2^20 (16 MB). A sim's endgame searches keep
-  the table from one to the next, so a bigger one makes such a sim faster
-  (up to about 1 GB for a sim from five tiles in the bag on 16 threads).
+  entries that fits, at least 2^20 (16 MB). Pre-endgames and a sim's
+  endgame searches keep the table from one to the next (they value
+  positions alike), so a bigger one makes such a sim faster (up to about
+  1 GB for a sim from five tiles in the bag on 16 threads); it is made
+  anew after a `go endgame`, or for another lexicon, letter distribution
+  or board.
 - `WordMaps` (the engine's own): the best-play search uses the lexicon's
   word map (MAGPIE's format) on 15x15 boards: `lexica/<lexicon>.wmp.zst`
   (zstd, about a sixth of the size), else `lexica/<lexicon>.wmp`. With
@@ -428,6 +431,13 @@ tiles known than were kept (`known-not-kept`) can't be.
 - **`also`**: as for the endgame, a one-tile play matches however it is
   written, and a tile play the generator doesn't make (a phony that
   stood) is solved as given.
+- **Kept from one `go peg` to the next**: the nested pre-endgames solved
+  (each one's verdict for every ordering and the play chosen), while the
+  position, `depth` and `nested` are the same, and the endgames' table (see
+  `EndgameHash`). An `eventuality` after the play's pre-endgame finds what
+  that solved: on 13M P(AH) of the manual (1 ply), the LAG ordering alone
+  searches 63,686 endgames, after the play's whole pre-endgame 282. The
+  nested results are small (413 for that whole pre-endgame).
 
 Macondo's pessimistic model: each play valued over every ordering of the
 unseen tiles, the opponent knowing the bag and trying every reply; at our

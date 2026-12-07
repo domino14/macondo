@@ -209,9 +209,9 @@ pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
     if (leaf_depth) |d| sim.leaf_depth = d;
     if (leaves and sim.leavesApply()) {
         // The endgame leaves' searches share the engine's table, kept
-        // from sim to sim as Go keeps its.
-        try self.ensureZobrist(p.board.dim);
-        if (self.tt.slots.len == 0) try self.tt.reset(self.gpa, @as(u64, self.options.hash_mb) << 20);
+        // from sim to sim as Go keeps its (and with the pre-endgame's,
+        // which value positions alike: Engine.quickTable).
+        try self.quickTable(p);
         sim.setEndgameLeaves(.{ .tt = &self.tt, .zobrist = &self.zobrist.? });
     }
     // The read first: `inferbudget` mini-sims (`infertime` a cap on

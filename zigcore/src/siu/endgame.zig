@@ -80,6 +80,9 @@ pub fn goEndgame(self: *Engine, p: *const Position, params: *Params, out: *Write
     }
     try self.ensureZobrist(p.board.dim);
     if (self.endgame_workspace == null) self.endgame_workspace = .init(self.gpa);
+    // Its searches value positions otherwise than the quick ones that
+    // keep the table (Engine.quickTable): theirs is made anew after it.
+    self.tt_quick = 0;
     // The solver keeps a pointer to its position: the search owns it.
     const search = try self.gpa.create(EndgameSearch);
     errdefer self.gpa.destroy(search);
