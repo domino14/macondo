@@ -44,6 +44,10 @@ type EndgameSettings struct {
 	// end (the engine's heuristics); nil (as settings saved before it
 	// say) is yes.
 	Estimate *bool `yaml:"estimate,omitempty" json:"estimate"`
+	// NoID searches only at Plies, rather than deepening a ply at a time
+	// (each depth ordering the moves for the next, and an answer when
+	// stopped).
+	NoID bool `yaml:"no-id" json:"noID"`
 	// TableMB is the memory for the search's table, in MB (0: the app's
 	// default), from the app's engine settings. A bigger one helps a hard
 	// endgame, and costs time to clear before each search.
@@ -323,6 +327,9 @@ func endgameArgs(st EndgameSettings) (string, error) {
 	}
 	if st.Estimate != nil && !*st.Estimate {
 		b.WriteString(" noheur")
+	}
+	if st.NoID {
+		b.WriteString(" noid")
 	}
 	return b.String(), nil
 }

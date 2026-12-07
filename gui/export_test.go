@@ -61,3 +61,29 @@ func TestNotesAndGCG(t *testing.T) {
 	is.Equal(dir, "")
 	is.Equal(name, "Doug_Smith-vs-Émely_J.gcg")
 }
+
+// The position at a turn as a CGP reads back as the same position.
+func TestCGP(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	if _, err := s.Load("../gcgio/testdata/doug_v_emely.gcg"); err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	cgp, err := s.CGP(4)
+	is.NoErr(err)
+	is.True(strings.Contains(cgp, " lex NWL23;"))
+	g, _, err := s.at(4)
+	is.NoErr(err)
+
+	s2 := &GameService{cfg: config.DefaultConfig()}
+	_, err = s2.Load(cgp)
+	is.NoErr(err)
+	g2, _, err := s2.at(0)
+	is.NoErr(err)
+	is.Equal(g2.Board().ToFEN(g2.Alphabet()), g.Board().ToFEN(g.Alphabet()))
+	is.Equal(g2.PointsFor(0), g.PointsFor(g.PlayerOnTurn()))
+	is.Equal(g2.PointsFor(1), g.PointsFor(1-g.PlayerOnTurn()))
+
+	_, err = (&GameService{cfg: config.DefaultConfig()}).CGP(0)
+	is.True(err != nil) // no game
+}

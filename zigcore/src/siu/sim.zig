@@ -48,7 +48,9 @@ const TestEngine = @import("testing.zig").TestEngine;
 /// fewer in the bag the rollouts search the endgames they reach
 /// (`leaves 0` plays them out instead; `leafbag <n>`: with n or fewer,
 /// and the endgames their last plies reach too; `leafplies <n>`: the
-/// searches n plies deep, 0 to play them out greedily). Progress lines as it
+/// searches n plies deep, 0 to play them out greedily; `leafmargin <n>`:
+/// only endgames whose player on turn leads or trails by n points or
+/// fewer, 60 by default, are searched). Progress lines as it
 /// runs, then a status line, one `info sim` line per play, best first, and
 /// `bestmove`.
 pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) Error!void {
@@ -71,6 +73,7 @@ pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
     var leaves = true;
     var leaf_bag: ?u32 = null;
     var leaf_depth: ?u32 = null;
+    var leaf_margin: ?u32 = null;
     var summarize = true;
     var log_path: ?[]const u8 = null;
     var top: usize = std.math.maxInt(usize);
@@ -124,6 +127,8 @@ pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
             leaf_bag = try params.int(u32, 0, 100) orelse return fail(out, "bad-go", key);
         } else if (std.mem.eql(u8, key, "leafplies")) {
             leaf_depth = try params.int(u32, 0, endgame.max_variant) orelse return fail(out, "bad-go", key);
+        } else if (std.mem.eql(u8, key, "leafmargin")) {
+            leaf_margin = try params.int(u32, 0, 10_000) orelse return fail(out, "bad-go", key);
         } else if (std.mem.eql(u8, key, "top")) {
             top = try params.int(usize, 1, std.math.maxInt(usize)) orelse return fail(out, "bad-go", key);
         } else if (std.mem.eql(u8, key, "summaries")) {
@@ -207,6 +212,7 @@ pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
         sim.leaf_last = true;
     }
     if (leaf_depth) |d| sim.leaf_depth = d;
+    if (leaf_margin) |m| sim.leaf_margin = @intCast(m);
     if (leaves and sim.leavesApply()) {
         // The endgame leaves' searches share the engine's table, kept
         // from sim to sim as Go keeps its (and with the pre-endgame's,
@@ -819,6 +825,34 @@ test "go sim leafbag, leafplies: rollouts from a bigger bag judge the endgames t
     try t.clear();
     try t.send("go sim depth 2 iterations 2 leafplies 26");
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error bad-go leafplies") != null);
+}
+
+test "go sim leafmargin: endgames further apart are searched too" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // Six in the bag, the player on turn down 101: by default the endgames
+    // after a bingo are searched, few of those after the smaller plays.
+    try t.send("position cgp 6EIGHTVO2/12KI1/12EN1/13bY/12LOO/12AX1/5Q6B2/A2MOURN3FROG/U2I1I6U2/l2L1Z3JIBS2/D2L8C2/E1MELAENAS1FAWN/SPUD1INOSITE3/TA7GOTTA1/10READD ACINORT/ 321/422 0 lex NWL23;");
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
+    var searched: [2]f64 = .{ 0, 0 };
+    for ([_][]const u8{ "", " leafmargin 1000" }, 0..) |extra, k| {
+        try t.clear();
+        var cmd: [128]u8 = undefined;
+        try t.send(try std.fmt.bufPrint(&cmd, "go sim seed 3 depth 5 candidates 15 iterations 4 leafbag 7{s}", .{extra}));
+        t.engine.waitSearch();
+        var after_status = false;
+        var lines = t.lines();
+        while (lines.next()) |l| {
+            if (std.mem.startsWith(u8, l, "info sim status ")) after_status = true;
+            if (!after_status or !std.mem.startsWith(u8, l, "info sim move ")) continue;
+            searched[k] += simToken(l, "endgames") catch 0;
+        }
+    }
+    try testing.expect(searched[1] > searched[0]);
+    try t.clear();
+    try t.send("go sim depth 2 iterations 2 leafmargin -1");
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error bad-go leafmargin") != null);
 }
 
 test "go sim runs in the background" {

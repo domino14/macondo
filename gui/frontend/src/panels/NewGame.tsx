@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActionIcon, Alert, Autocomplete, Button, Group, Modal, Select, Stack, TextInput, Tooltip } from "@mantine/core";
+import { ActionIcon, Alert, Button, Group, Modal, Select, Stack, TextInput, Tooltip } from "@mantine/core";
 import { IconArrowsLeftRight } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { NewGameOptions } from "../../bindings/github.com/domino14/macondo/gui/models";
@@ -90,12 +90,17 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
             </Tooltip>
             <TextInput style={{ flex: 1 }} label="Goes second" value={o.players[1]} onChange={(e) => player(1, e.currentTarget.value)} />
           </Group>
-          <Autocomplete
+          {/* A Select, searchable: an Autocomplete's list holds only what
+              matches its text, which is the lexicon chosen. */}
+          <Select
             label="Lexicon"
             description="Downloaded if it isn't on this computer yet"
-            data={lexica}
-            value={o.lexicon}
-            onChange={(v) => setO({ ...o, lexicon: v.toUpperCase() })}
+            data={!o.lexicon || lexica.includes(o.lexicon) ? lexica : [o.lexicon, ...lexica]}
+            value={o.lexicon || null}
+            onChange={(v) => v && setO({ ...o, lexicon: v })}
+            searchable
+            allowDeselect={false}
+            nothingFoundMessage="No such lexicon"
             maxDropdownHeight={240}
           />
           <Select label="Variant" data={variants} value={o.variant} onChange={(v) => v && setO({ ...o, variant: v })} allowDeselect={false} />

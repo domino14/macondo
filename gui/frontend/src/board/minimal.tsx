@@ -62,7 +62,7 @@ export const Squares = memo(function Squares({ bonuses }: { bonuses: string[][] 
   return (
     <group>
       <mesh position={[0, 0, -0.16]}>
-        <boxGeometry args={[dim + 0.8, dim + 0.8, 0.3]} />
+        <boxGeometry args={[dim + 1, dim + 1, 0.3]} />
         <meshStandardMaterial color={tint(colors.frame)} roughness={0.8} />
       </mesh>
       {bonuses.map((row, r) =>
@@ -86,12 +86,14 @@ export const Squares = memo(function Squares({ bonuses }: { bonuses: string[][] 
       {bonuses.map((_, i) => {
         const [x, top] = at(0, i, dim);
         const [left, y] = at(i, 0, dim);
+        const row = glyph(String(i + 1), 0.24);
         return (
           <group key={"coord" + i}>
-            <mesh geometry={glyph(String.fromCharCode(65 + i), 0.26)} position={[x, top + 0.75, 0]}>
+            <mesh geometry={glyph(String.fromCharCode(65 + i), 0.24)} position={[x, top + 0.75, 0]}>
               <meshBasicMaterial color={colors.coords} />
             </mesh>
-            <mesh geometry={glyph(String(i + 1), 0.26)} position={[left - 0.8, y, 0]}>
+            {/* The row numbers are right-aligned, just left of the squares. */}
+            <mesh geometry={row} position={[left - 0.56 - row.boundingBox!.max.x, y, 0]}>
               <meshBasicMaterial color={colors.coords} />
             </mesh>
           </group>

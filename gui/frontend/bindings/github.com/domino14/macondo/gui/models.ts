@@ -591,6 +591,13 @@ export class EndgameSettings {
      */
     "estimate": boolean | null;
 
+    /**
+     * NoID searches only at Plies, rather than deepening a ply at a time
+     * (each depth ordering the moves for the next, and an answer when
+     * stopped).
+     */
+    "noID": boolean;
+
     /** Creates a new EndgameSettings instance. */
     constructor($$source: Partial<EndgameSettings> = {}) {
         if (!("plies" in $$source)) {
@@ -607,6 +614,9 @@ export class EndgameSettings {
         }
         if (!("estimate" in $$source)) {
             this["estimate"] = null;
+        }
+        if (!("noID" in $$source)) {
+            this["noID"] = false;
         }
 
         Object.assign(this, $$source);
@@ -2976,6 +2986,13 @@ export class PegSettings {
     "noTiebreak": boolean;
 
     /**
+     * NoID solves only at Plies, rather than at 1, 2, ... Plies plies (each
+     * depth ranking the plays for the next's cutoffs, and an answer when
+     * stopped). One play's one order of the bag is always solved so.
+     */
+    "noID": boolean;
+
+    /**
      * OnlyPinned solves only the user's pinned plays (and the one played).
      */
     "onlyPinned": boolean;
@@ -2993,6 +3010,12 @@ export class PegSettings {
      * saved).
      */
     "eventuality": string;
+
+    /**
+     * SkipPlayed leaves out the move played here, solved otherwise with
+     * the user's plays (for a search, not saved).
+     */
+    "skipPlayed": boolean;
 
     /** Creates a new PegSettings instance. */
     constructor($$source: Partial<PegSettings> = {}) {
@@ -3020,6 +3043,9 @@ export class PegSettings {
         if (!("noTiebreak" in $$source)) {
             this["noTiebreak"] = false;
         }
+        if (!("noID" in $$source)) {
+            this["noID"] = false;
+        }
         if (!("onlyPinned" in $$source)) {
             this["onlyPinned"] = false;
         }
@@ -3028,6 +3054,9 @@ export class PegSettings {
         }
         if (!("eventuality" in $$source)) {
             this["eventuality"] = "";
+        }
+        if (!("skipPlayed" in $$source)) {
+            this["skipPlayed"] = false;
         }
 
         Object.assign(this, $$source);

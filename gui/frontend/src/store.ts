@@ -25,7 +25,7 @@ export type BoardStyle = "minimal" | "classic";
 
 // The board's look.
 type Look = { style: BoardStyle; tileColor: string; boardColor: string };
-const lookDefaults: Look = { style: "classic", tileColor: "orange", boardColor: "jade" };
+const lookDefaults: Look = { style: "minimal", tileColor: "orange", boardColor: "jade" };
 const newGameDefaults = new NewGameOptions({ players: ["Player 1", "Player 2"], lexicon: "", variant: "classic", challenge: "double" });
 
 type State = {
@@ -155,7 +155,11 @@ type State = {
   setEndgameSettings: (s: EndgameSettings) => void;
   // A pre-endgame of the position shown: every play, or (opts) the plays
   // picked (their moves in SIU) or every play with them always solved.
-  startPeg: (opts?: { plays: string[]; all: boolean }) => Promise<void>;
+  // startPeg solves the pre-endgame: with opts (the play picker's), the
+  // plays picked (and those pinned), every play, or, for one play, only
+  // one order of the bag (eventuality); skipPlayed leaves out the move
+  // played here.
+  startPeg: (opts?: { plays: string[]; all: boolean; eventuality?: string; skipPlayed?: boolean }) => Promise<void>;
   stopPeg: () => Promise<void>;
   onPeg: (u: PegUpdate) => void;
   setPegSettings: (s: PegSettings) => void;
@@ -251,6 +255,8 @@ type State = {
   setNote: (turn: number, text: string) => Promise<void>;
   setPlayers: (names: string[]) => Promise<void>;
   exportGCG: () => Promise<void>;
+  // copyCGP puts the position shown on the clipboard as a CGP.
+  copyCGP: () => Promise<void>;
   notice: string | null;
   clearNotice: () => void;
   setScoredAs: (turn: number, points: number) => Promise<void>;
@@ -585,7 +591,9 @@ export const useApp = create<State>((set, get) => ({
     try {
       const pins = (get().pinned[posKey(get())] ?? []).map((p) => p.move.siu);
       const plays = opts ? [...new Set([...pins, ...opts.plays])] : pins;
-      const st = opts ? new PegSettings({ ...pegSettings, onlyPinned: !opts.all }) : pegSettings;
+      const st = opts
+        ? new PegSettings({ ...pegSettings, onlyPinned: !opts.all, eventuality: opts.all ? "" : (opts.eventuality ?? ""), skipPlayed: !!opts.skipPlayed })
+        : pegSettings;
       // Tiles known on the opponent's rack, and the one order of the bag,
       // were for this search.
       const once = () => {
@@ -955,6 +963,16 @@ export const useApp = create<State>((set, get) => ({
     try {
       const path = await GameService.ExportGCG();
       if (path) set({ notice: `Saved as ${path}` });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  copyCGP: async () => {
+    if (!get().game) return;
+    set({ error: null, notice: null });
+    try {
+      await GameService.CopyCGP(get().turn);
+      set({ notice: "Copied the position as a CGP" });
     } catch (e) {
       set({ error: message(e) });
     }

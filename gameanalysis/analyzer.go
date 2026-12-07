@@ -241,6 +241,11 @@ func (a *Analyzer) AnalyzeSingleTurn(ctx context.Context, history *pb.GameHistor
 	if err != nil {
 		return nil, fmt.Errorf("failed to create move from event at turn %d: %w", turnNum, err)
 	}
+	if evt.Type == pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS {
+		// A challenge that cost the turn: graded as a pass, the move the
+		// engine knows it as.
+		playedMove = move.NewPassMove(g.RackFor(playerIndex).TilesOn(), g.Alphabet())
+	}
 
 	// Check if previous opponent move was a phony that wasn't challenged
 	missedChallenge := false
@@ -588,9 +593,13 @@ func (a *Analyzer) isAnalyzableEvent(evt *pb.GameEvent) bool {
 	if evt.Rack == "" {
 		return false
 	}
+	// A challenge that cost the turn is the player's choice too: it is
+	// graded as the pass it amounts to (as it was when a GCG read it back
+	// as a pass).
 	return evt.Type == pb.GameEvent_TILE_PLACEMENT_MOVE ||
 		evt.Type == pb.GameEvent_EXCHANGE ||
-		evt.Type == pb.GameEvent_PASS
+		evt.Type == pb.GameEvent_PASS ||
+		evt.Type == pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS
 }
 
 // extractExposedTiles converts PlayedTiles from PHONY_TILES_RETURNED event

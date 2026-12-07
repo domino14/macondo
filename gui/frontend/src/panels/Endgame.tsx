@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { Badge, Button, Divider, Fieldset, Group, Loader, Modal, NumberInput, ScrollArea, SimpleGrid, Stack, Switch, Table, Text } from "@mantine/core";
+import { Alert, Badge, Button, Divider, Fieldset, Group, Loader, Modal, NumberInput, ScrollArea, SimpleGrid, Stack, Switch, Table, Text } from "@mantine/core";
 import { IconAlertTriangle, IconCircleCheckFilled, IconPlayerStopFilled } from "@tabler/icons-react";
 import { EndgameSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { EndgameLine, EndgameUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
@@ -50,6 +50,18 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
               checked={st.firstWin}
               onChange={(e) => set({ firstWin: e.currentTarget.checked })}
             />
+            <Switch
+              label="Iterative deepening"
+              description="Search a ply deeper at a time: each depth orders the moves for the next, it stops once the answer is exact, and a search stopped early answers with the last depth it finished. Off, it searches the full depth at once"
+              checked={!st.noID}
+              onChange={(e) => set({ noID: !e.currentTarget.checked })}
+            />
+            {st.noID && (
+              <Alert color="yellow" p="xs" icon={<IconAlertTriangle size={16} />}>
+                It goes straight to {st.plies || 25} plies and doesn't stop early once the answer is exact: with many plies it can take far longer. Lower
+                the plies too.
+              </Alert>
+            )}
             <Switch
               label="Estimate past the depth"
               description="Value lines that don't end in time by playing them out greedily"

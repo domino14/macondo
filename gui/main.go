@@ -48,6 +48,7 @@ func main() {
 	if handOver() {
 		return
 	}
+	keepDMABufRenderer()
 	if err := installDesktopEntry(); err != nil {
 		log.Warn().Err(err).Msg("could not add the app to the desktop's menus")
 	}

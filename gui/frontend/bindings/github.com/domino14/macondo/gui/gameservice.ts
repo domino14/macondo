@@ -53,6 +53,16 @@ export function BatchState(): $CancellablePromise<$models.BatchUpdate | null> {
 }
 
 /**
+ * CGP is the position after turns written as a CGP, as the engine is
+ * given it: the rack on turn when the record says it, the opponent's
+ * tiles as far as they are known, the scores (as written down, when the
+ * searches use them), and the move that led to it.
+ */
+export function CGP(turns: number): $CancellablePromise<string> {
+    return $Call.ByID(3356453395, turns);
+}
+
+/**
  * Challenge challenges the play before a turn: words are the words
  * challenged (none: all it formed); perWord gives a 5- or 10-point bonus
  * for each word challenged, not once for the play.
@@ -82,6 +92,14 @@ export function CheckUpdate(): $CancellablePromise<$models.UpdateStatus> {
     return $Call.ByID(1947416232).then(($result: any) => {
         return $$createType8($result);
     });
+}
+
+/**
+ * CopyCGP puts the position after turns, written as a CGP, on the
+ * clipboard, and returns it.
+ */
+export function CopyCGP(turns: number): $CancellablePromise<string> {
+    return $Call.ByID(1560433976, turns);
 }
 
 /**

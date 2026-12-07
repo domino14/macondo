@@ -11,6 +11,7 @@ import (
 
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/gcgio"
+	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/siuengine"
 )
 
@@ -102,6 +103,19 @@ func TestPEGPhonyPlayed(t *testing.T) {
 		}
 	}
 	is.Equal(played, 1)
+}
+
+// A challenge that cost the turn (a valid TiTBITS challenged under double
+// challenge), which a GCG reads back as the lost turn: graded as the pass it
+// amounts to, as it was when the GCG read it as a pass.
+func TestLostChallengeGradedAsPass(t *testing.T) {
+	is := is.New(t)
+	ta, err := analyzeTurn(t, "testdata/lost_challenge.gcg", "NWL23", 10)
+	is.NoErr(err)
+	is.Equal(ta.PlayedMove.Action(), move.MoveTypePass)
+	is.True(!ta.WasOptimal)
+	is.True(hasPlayedSim(ta))
+	t.Logf("win%% loss %.4f, spread loss %d, %s", ta.WinProbLoss, ta.SpreadLoss, ta.MistakeCategory)
 }
 
 func hasPlayedSim(ta *TurnAnalysis) bool {
