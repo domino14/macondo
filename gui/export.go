@@ -48,6 +48,31 @@ func (s *GameService) GCG() (string, error) {
 	return gcgio.GameHistoryToGCG(h, true)
 }
 
+// CGP is the position after turns written as a CGP, as the engine is
+// given it: the rack on turn when the record says it, the opponent's
+// tiles as far as they are known, the scores (as written down, when the
+// searches use them), and the move that led to it.
+func (s *GameService) CGP(turns int) (string, error) {
+	g, sess, err := s.at(turns)
+	if err != nil {
+		return "", err
+	}
+	return readPosition(g, sess, turns), nil
+}
+
+// CopyCGP puts the position after turns, written as a CGP, on the
+// clipboard, and returns it.
+func (s *GameService) CopyCGP(turns int) (string, error) {
+	cgp, err := s.CGP(turns)
+	if err != nil {
+		return "", err
+	}
+	if !application.Get().Clipboard.SetText(cgp) {
+		return "", errors.New("couldn't put the CGP on the clipboard")
+	}
+	return cgp, nil
+}
+
 var unsafeName = regexp.MustCompile(`[^\pL\pN_-]+`)
 
 // gcgName is the file a game is suggested to be saved as: the GCG it was

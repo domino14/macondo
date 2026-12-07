@@ -251,6 +251,8 @@ type State = {
   setNote: (turn: number, text: string) => Promise<void>;
   setPlayers: (names: string[]) => Promise<void>;
   exportGCG: () => Promise<void>;
+  // copyCGP puts the position shown on the clipboard as a CGP.
+  copyCGP: () => Promise<void>;
   notice: string | null;
   clearNotice: () => void;
   setScoredAs: (turn: number, points: number) => Promise<void>;
@@ -955,6 +957,16 @@ export const useApp = create<State>((set, get) => ({
     try {
       const path = await GameService.ExportGCG();
       if (path) set({ notice: `Saved as ${path}` });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  copyCGP: async () => {
+    if (!get().game) return;
+    set({ error: null, notice: null });
+    try {
+      await GameService.CopyCGP(get().turn);
+      set({ notice: "Copied the position as a CGP" });
     } catch (e) {
       set({ error: message(e) });
     }
