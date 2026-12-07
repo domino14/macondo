@@ -282,7 +282,8 @@ Checked off in the commit that finishes each item.
 
 **5. Settings, data and updates; packaging (1.0)**
 
-- [ ] Lexica: the list, downloads with progress, the default
+- [x] Lexica: the list (from woogles.io), downloads with progress, the
+      default
 - [x] Value nets: CPU or Triton, the net per lexicon
 - [x] Engine: threads, table sizes, for every search (the Settings window)
 - [x] AI explainer: provider, model, key
@@ -294,9 +295,6 @@ Checked off in the commit that finishes each item.
 
 - [x] Overlays: heat maps, the last play, the play being placed, a line's
       moves
-- [ ] Overlays: threats, hooks, lanes, arrows for a line, freehand drawing
-- [ ] Animation: tiles placed, taken back, drawn
-- [ ] A light theme; flip
 - [x] PNG export
 - [x] Nothing fetched from the web: the HDRI bundled, letters drawn into
       textures
@@ -314,6 +312,9 @@ Checked off in the commit that finishes each item.
 - [ ] Imports: a Woogles username, cross-tables
 - [ ] The pre-endgame's compare view: the top plays against the orders of
       the bag, where they differ
+- [ ] Overlays: threats, hooks, lanes, arrows for a line, freehand drawing
+- [ ] Animation: tiles placed, taken back, drawn
+- [ ] A light theme; flip
 - [ ] Unseen: two layouts, draw odds
 - [ ] Word tools: check words, hooks, anagrams, definitions
 - [ ] Puzzles; autoplay; multiple windows; translations
