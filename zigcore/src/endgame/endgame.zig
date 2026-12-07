@@ -2352,6 +2352,14 @@ pub const Solver = struct {
         for (1..children.len) |i| pending.appendAssumeCapacity(@intCast(i));
 
         while (best_value < beta and pending.items.len > 0) {
+            // A round can end on a cutoff before every move is searched:
+            // a move with no result this round is no candidate (else it
+            // would be picked by whatever its slots held before: a value
+            // of an earlier round, or of another node's memory).
+            for (pending.items) |idx| {
+                fail_high[idx] = false;
+                vals[idx] = -huge;
+            }
             const moves = try self.gpa.alloc(SplitPoint.Claim, pending.items.len);
             defer self.gpa.free(moves);
             @memset(moves, .{});
@@ -2957,6 +2965,43 @@ test "the parallel searches give the values one thread does" {
                 s.io = testing.io;
                 try testing.expectEqual(want, (try s.solve(plies, null, null)).value);
             }
+        }
+    }
+}
+
+test "a first-win solve on threads, again and again, says what one thread does" {
+    // PV splitting with the window (-1, 1) cuts rounds short all the time;
+    // a move a round never searched once took the value its slot held from
+    // an earlier solve (+18529 for 14I ALEC, a loss for a win).
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const cgps = [_][]const u8{
+        "CATENOID7/O14/IT1S11/FERN11/1GOY2Q3V4/1UTE1BI1TEIID2/1LI2U1WAWL4/TA1VERSO2LAZAR/AR3R4O4/X3BY1AMUSE3/I3A1PRETENDS1/N1FUCK9/GEE1HOG8/1N3HI8/1D1JuLEP7 AIMOO/?EN 354/408 0 lex NWL23;",
+        "1OAK3D7/OHIA3U7/M6C7/I5LI7/C3JEU8/RHINO1V4P3/O1NUB1V4R3/N4OYEZ1TE3/5B1FA1AS3/ALTERERS2XI1W1/5Y4AD1I1/3UnSWEAR1I1P1/1QAT4GEMOTE1/FILED8R1/EST1EaNLING4 ADGT/ENOO 358/440 0 lex NWL23;",
+        "3SECONDO1C1FA/5I3WARNER/5L4BEAD1/3MOI3N1T3/3AHA3AHI3/V2US4GIN3/A2Z2ROB1L4/U2YOKED2LAMIA/L1Q1WIFEY5N/TOUTER2E5O/1PEED3G5i/JEST4G5N/E1O11t/U1SPIV8E/X13R IIT/RT 437/391 0 lex NWL23;",
+    };
+    var ws: Workspace = .init(testing.allocator);
+    defer ws.deinit();
+    for (cgps) |text| {
+        const p = try testdata.position(&store, text);
+        var z = try zobrist_mod.Zobrist.init(testing.allocator, p.board.dim, @splat(1));
+        defer z.deinit(testing.allocator);
+        var tt: ttable.Table = .{};
+        defer tt.deinit(testing.allocator);
+        const want = blk: {
+            const s = try Solver.initIn(testing.allocator, &p, &z, &tt, .{ .tt_bytes = 0, .first_win = true, .iterative_deepening = false }, &ws, 0);
+            defer s.deinit();
+            break :blk (try s.solve(3, null, null)).value;
+        };
+        for (0..4) |_| {
+            const s = try Solver.initIn(testing.allocator, &p, &z, &tt, .{ .tt_bytes = 0, .first_win = true, .iterative_deepening = false, .threads = 3, .parallel = .pv_split }, &ws, 0);
+            defer s.deinit();
+            s.io = testing.io;
+            const got = (try s.solve(3, null, null)).value;
+            try testing.expectEqual(want > 0, got > 0);
+            try testing.expectEqual(want < 0, got < 0);
+            try testing.expect(@abs(got) < 1000);
         }
     }
 }
