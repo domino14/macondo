@@ -1364,6 +1364,11 @@ pub const Solver = struct {
         solver.stop = self.stop;
         solver.halt = &t.cancel;
         const res = try solver.solve(self.plies, null, null);
+        // Halted, the search returns the last depth it finished (none: a
+        // value of 0), which is no value for the endgame: stopped, lest it
+        // make a nested pre-endgame's stored result.
+        if (self.stop) |st| if (st.load(.monotonic)) return error.Stopped;
+        if (t.cancel.load(.monotonic)) return error.Stopped;
         t.endgames += 1;
         t.nodes_done += res.nodes;
         t.published_endgames.store(t.endgames, .monotonic);
