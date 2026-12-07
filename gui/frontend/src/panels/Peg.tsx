@@ -51,6 +51,7 @@ function unused(sel: PegSelection | null | undefined) {
     tiebreak: one ? "It tells apart plays that win as often, and you're solving one" : null,
     cutoff: one ? "It stops plays that can't beat another, and you're solving one" : null,
     skipLoss: sel?.oneOrder ? "With one order of the bag, its first loss is its result" : null,
+    maxTime: sel?.oneOrder ? "One order of the bag is solved to the end, to explain it" : null,
   };
 }
 
@@ -160,9 +161,10 @@ export function PegSettingsModal({ opened, onClose, selection }: { opened: boole
             <Stack gap="xs">
               <NumberInput
                 label="Time limit"
-                description="Seconds: it answers with what it solved"
+                description={why("Seconds: it answers with what it solved. Not used for one order of the bag", off.maxTime)}
                 placeholder="None"
                 min={0}
+                disabled={!!off.maxTime}
                 value={blank(st.maxTime)}
                 onChange={(v) => set({ maxTime: num(v) })}
               />
