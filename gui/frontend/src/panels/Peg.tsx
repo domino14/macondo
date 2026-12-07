@@ -21,7 +21,7 @@ import {
 import { IconAlertTriangle, IconCircleCheckFilled, IconPinFilled, IconPlayerStopFilled, IconScissors } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { PegSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
-import type { EndgameStep, PegExplanation, PegOutcome, PegPlay, PegStep, PegUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
+import type { EndgameStep, PegExplanation, PegOutcome, PegPlay, PegStep, PegUpdate, Position, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { pegDefaults } from "./pegSettings";
 import { TableSize } from "./TableSize";
@@ -37,8 +37,22 @@ const tileChoices = (most: number, all: string) => [
   { value: "-1", label: all },
 ];
 
+// Why order (a bag's tiles in the order they are drawn) can't be an order
+// of pos's bag; null if it can, or there's no order.
+function orderProblem(order: string, pos: Position | undefined): string | null {
+  if (!order || !pos) return null;
+  if ([...order].length !== pos.inBag) return `The bag holds ${pos.inBag} tile${pos.inBag === 1 ? "" : "s"} here: give them all, in the order they're drawn`;
+  const left: Record<string, number> = { ...pos.unseen } as Record<string, number>;
+  for (const t of order) {
+    if (!left[t]) return `${t} isn't one of the tiles you can't see`;
+    left[t]--;
+  }
+  return null;
+}
+
 export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const saved = useApp((s) => s.pegSettings);
+  const pos = useApp((s) => s.game?.positions[s.turn]);
   const setPegSettings = useApp((s) => s.setPegSettings);
   const [st, setSt] = useState<PegSettings>(saved);
   const [cores, setCores] = useState(0);
@@ -115,6 +129,19 @@ export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose
                 value={st.oppRack}
                 onChange={(e) => set({ oppRack: e.currentTarget.value.toUpperCase() })}
               />
+              <TextInput
+                label="Only this order of the bag"
+                description={
+                  st.onlyPinned
+                    ? "For your one play (pinned, or played here): the bag's tiles in the order they're drawn. Only that order is solved, and explained"
+                    : "Turn on \u201cOnly your plays\u201d, with one play pinned (or played here), to explain one order of the bag"
+                }
+                placeholder="All orders"
+                disabled={!st.onlyPinned}
+                value={st.eventuality}
+                error={orderProblem(st.eventuality, pos)}
+                onChange={(e) => set({ eventuality: e.currentTarget.value.toUpperCase().replace(/\s/g, "") })}
+              />
             </Stack>
           </Fieldset>
           <Fieldset legend="When to stop, and the machine">
@@ -145,7 +172,7 @@ export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose
         </Stack>
       </SimpleGrid>
       <Group justify="space-between" mt="lg">
-        <Button variant="subtle" onClick={() => setSt(new PegSettings({ ...pegDefaults, oppRack: st.oppRack, onlyPinned: st.onlyPinned }))}>
+        <Button variant="subtle" onClick={() => setSt(new PegSettings({ ...pegDefaults, oppRack: st.oppRack, onlyPinned: st.onlyPinned, eventuality: st.eventuality }))}>
           Restore defaults
         </Button>
         <Group gap="xs">

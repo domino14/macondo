@@ -2724,6 +2724,14 @@ export class PegSettings {
      */
     "oppRack": string;
 
+    /**
+     * Eventuality, for a search of one play (OnlyPinned, one pinned or
+     * played): only this order of the bag (its tiles in the order they are
+     * drawn) is solved and explained (PegExplainOne; for a search, not
+     * saved).
+     */
+    "eventuality": string;
+
     /** Creates a new PegSettings instance. */
     constructor($$source: Partial<PegSettings> = {}) {
         if (!("plies" in $$source)) {
@@ -2758,6 +2766,9 @@ export class PegSettings {
         }
         if (!("oppRack" in $$source)) {
             this["oppRack"] = "";
+        }
+        if (!("eventuality" in $$source)) {
+            this["eventuality"] = "";
         }
 
         Object.assign(this, $$source);

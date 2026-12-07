@@ -460,10 +460,11 @@ endgame -plies 25
 Both report a value of +17 for Jim, the 17 points he is behind: a tie.
 
 The eventuality itself is `peg -only-solve "13M P.." -eventuality LAG
--endgameplies 4`. It takes far longer than GRL below (about half an hour on
-12 threads): a loss is settled by the first reply that beats us, but a draw
-or a win has to try every one of Jim's replies (413 here), each with its own
-nested pre-endgame.
+-endgameplies 4`. On its own it takes far longer than GRL below (about half
+an hour on 12 threads): a loss is settled by the first reply that beats us,
+but a draw or a win has to try every one of Jim's replies (413 here), each
+with its own nested pre-endgame. Right after the play's `peg` it is quick:
+the engine keeps the nested pre-endgames that solve found.
 
 #### Examining a specific permutation: GRL
 
@@ -507,17 +508,34 @@ shared out over the threads; on a 16-core machine this takes about ten
 seconds:
 
 ```
-Eventuality GRL (written to peg-trace.txt):
-  play move 13M.P(AH) outcome loss rack ?ANNOPY opprack AEEEINS bag GRL
-  drawn rack ?AGNNOY bag RL
-  reply move 10J.(Z)A(s) tried 9 opprack EEEINRS bag L
-  nested depth 1 rack ?AGNNOY opprack EEEINRS bag L unseen EEEILNRS best 1H.ANONYm verdict loss
-  nested depth 1 bag E count 3 outcome win
-  nested depth 1 bag I count 1 outcome win
-  nested depth 1 bag L count 1 outcome loss actual 1
-  nested depth 1 bag N count 1 outcome win
-  nested depth 1 bag R count 1 outcome win
-  nested depth 1 bag S count 1 outcome win
+═══════════════════════════════════════════════════
+ Eventuality verdict: LOSS for 13M P(AH)
+ Bag order: GRL (bags are written in the order their tiles are drawn)
+═══════════════════════════════════════════════════
+
+ We play  13M P(AH) +32
+   Rack before: ?ANNOPY   Bag before: [GRL]   Opp: AEEEINS
+   Rack after:  ?AGNNOY   Bag after:  [RL]
+
+ Opp replies checked: 9
+ Decisive reply: 10J (Z)A(s) +22
+   Opp rack after: EEEINRS   Bag after: [L]
+
+ ── Nested pre-endgame (depth 1) ──
+   Our rack: ?AGNNOY   Opp: EEEINRS   Bag: [L]
+   Unseen pool: E×3 I L N R S
+   Best play under uncertainty:  1H ANONYm +43
+     E ×3       → WIN
+     I          → WIN
+     L          → LOSS   ← actual bag content
+     N          → WIN
+     R          → WIN
+     S          → WIN
+   Verdict at depth 1: LOSS
+
+═══════════════════════════════════════════════════
+(written to peg-trace.txt)
+
 Winner: 13M P..
 Play                Wins    %Win    Spread   Outcomes
 13M P(AH)           0.0     0.00             👎: GRL
@@ -529,6 +547,17 @@ We play P(AH) and draw the G. The ninth reply tried, Jim's `10J (Z)A(s)`
 (another 22-point reply, besides KAWA, that beats us), draws the R and leaves
 the L in the bag. In Matthew's nested pre-endgame, `1H ANONYm` is best: it
 wins with every tile left in the bag but the L, which is the one there.
+Bags are written in the order their tiles are drawn. The explanation is also
+written to `peg-trace.txt` (or the file `-trace-file` names), followed by the
+engine's own lines.
+
+After a `peg` of the same position and settings, an eventuality comes back
+much faster: the engine keeps the nested pre-endgames the solve found, and
+the eventuality reads them instead of solving them again.
+
+In the app, the pre-endgame's settings have "Only this order of the bag":
+with "Only your plays" on and one play pinned (or played there), it solves
+and explains that order alone.
 
 This shows you exactly why this was labeled a loss.
 

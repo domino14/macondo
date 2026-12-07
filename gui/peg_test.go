@@ -207,6 +207,42 @@ func TestPegReply(t *testing.T) {
 	t.Logf("(A)X(E) drawing the I, TOREROS the E: the endgame %s ... final %d-%d", x.Endgame.Steps[0].Move.Move, x.Final[0], x.Final[1])
 }
 
+// An order of the bag explained for the one play pinned, with no
+// pre-endgame solved first: what the explanation after a solve says.
+func TestPegExplainOne(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	s := &GameService{cfg: cfg, engine: engine, onPeg: func(PegUpdate) {}}
+	_, err := s.Load("1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/ 370/341 0 lex CSW19;")
+	if err != nil {
+		t.Skipf("no CSW19 data: %v", err)
+	}
+	st := PegSettings{Plies: 1, Threads: 2, OnlyPinned: true, Eventuality: "ie"}
+	x, err := s.PegExplainOne(0, st, []string{"6F.(A)X(E)"})
+	is.NoErr(err)
+	is.Equal(x.Draw, "IE")
+	is.Equal(x.Play.Move.Siu, "6F.(A)X(E)")
+	is.Equal(x.Result, "loss")
+	is.Equal(x.Drawn, "AEFGIST")
+	is.True(x.Reply != nil)
+	is.Equal(x.Reply.Move.Move, "L2 TOREROS")
+	is.Equal(x.Tried, 1)
+	is.True(x.Endgame != nil)
+
+	// One play, and only it.
+	_, err = s.PegExplainOne(0, PegSettings{Plies: 1, Eventuality: "IE"}, []string{"6F.(A)X(E)"})
+	is.True(err != nil)
+	_, err = s.PegExplainOne(0, st, nil)
+	is.True(err != nil)
+	_, err = s.PegExplainOne(0, PegSettings{Plies: 1, OnlyPinned: true, Eventuality: "IEE"}, []string{"6F.(A)X(E)"})
+	is.True(err != nil)
+}
+
 // While a search runs, each depth's plays (`info pegplay`) are shown once
 // the depth's line ends them, marked preliminary; at the end, the result.
 func TestPegPrelim(t *testing.T) {

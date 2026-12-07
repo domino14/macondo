@@ -406,14 +406,16 @@ func (sc *ShellController) pegResult(s *engineSearch, shown int, cmd *shellcmd) 
 		if path == "" {
 			path = "peg-trace.txt"
 		}
-		if err := os.WriteFile(path, []byte(strings.Join(expl, "\n")+"\n"), 0o644); err != nil {
+		box := "The engine gave no explanation.\n"
+		if x := siuengine.ParsePegExplanation(expl); x != nil {
+			box = pegVerdictBox(sc.game.Game, ev, x)
+		}
+		// The file has the box and the engine's own lines.
+		if err := os.WriteFile(path, []byte(box+"\n"+strings.Join(expl, "\n")+"\n"), 0o644); err != nil {
 			return "", err
 		}
-		fmt.Fprintf(&prefix, "Eventuality %s (written to %s):\n", strings.ToUpper(ev), path)
-		for _, l := range expl {
-			prefix.WriteString("  " + l + "\n")
-		}
-		prefix.WriteString("\n")
+		prefix.WriteString(box)
+		fmt.Fprintf(&prefix, "(written to %s)\n\n", path)
 	}
 	out, err := sc.pegOutput(shown, false)
 	if err != nil {

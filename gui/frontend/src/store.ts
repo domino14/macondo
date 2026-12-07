@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { AnalysisSettings, BatchSettings, EndgameSettings, ExplainSettings, InferSettings, NewGameOptions, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, GenMove, InferUpdate, PegExplanation, PegOutcome, PegPlay, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
+import { AnalysisSettings, BatchSettings, EndgameSettings, ExplainSettings, GenMove, InferSettings, NewGameOptions, PegPlay, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, InferUpdate, PegExplanation, PegOutcome, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
 import { endgameDefaults, withEndgameDefaults } from "./panels/endgameSettings";
 import { explainDefaults, withExplainDefaults } from "./panels/explainSettings";
 import { inferDefaults, withInferDefaults } from "./panels/inferSettings";
@@ -57,7 +57,9 @@ type State = {
   searchShown: "sim" | "peg";
   // An order of the bag being explained for a pre-endgame's play, in a
   // panel beside the board: the explanation once it comes, or why not.
-  eventuality: { play: PegPlay; draw: string; x: PegExplanation | null; error: string | null } | null;
+  // direct: explained without the pre-endgame solved (only this order
+  // asked for), so the play has no other orders to go to.
+  eventuality: { play: PegPlay; draw: string; x: PegExplanation | null; error: string | null; direct?: boolean } | null;
   // The pre-endgame's panel beside the board, open on the play it shows
   // (its move in SIU), where an order of the bag is explained.
   exploreOpen: boolean;
@@ -147,6 +149,7 @@ type State = {
   setPegSettings: (s: PegSettings) => void;
   showSearch: (k: "sim" | "peg") => void;
   explainOrder: (play: PegPlay, o: PegOutcome) => Promise<void>;
+  explainOneOrder: (st: PegSettings, plays: string[]) => Promise<void>;
   startExplain: (vs?: string) => Promise<void>;
   stopExplain: () => Promise<void>;
   onExplain: (u: ExplainUpdate) => void;
@@ -521,10 +524,18 @@ export const useApp = create<State>((set, get) => ({
       const pins = (get().pinned[posKey(get())] ?? []).map((p) => p.move.siu);
       const plays = opts ? [...new Set([...pins, ...opts.plays])] : pins;
       const st = opts ? new PegSettings({ ...pegSettings, onlyPinned: !opts.all }) : pegSettings;
+      // Tiles known on the opponent's rack, and the one order of the bag,
+      // were for this search.
+      const once = () => {
+        if (pegSettings.oppRack || pegSettings.eventuality) set({ pegSettings: new PegSettings({ ...get().pegSettings, oppRack: "", eventuality: "" }) });
+      };
+      if (st.eventuality && st.onlyPinned) {
+        once();
+        return get().explainOneOrder(st, plays);
+      }
       const u = await GameService.Peg(turn, st, plays);
       if (u) set({ peg: u, searchShown: "peg" });
-      // Tiles known on the opponent's rack were for this search.
-      if (pegSettings.oppRack) set({ pegSettings: new PegSettings({ ...get().pegSettings, oppRack: "" }) });
+      once();
     } catch (e) {
       set({ error: message(e) });
     }
@@ -556,6 +567,32 @@ export const useApp = create<State>((set, get) => ({
       if (mine()) set({ eventuality: { play, draw: o.draw, x, error: null } });
     } catch (e) {
       if (mine()) set({ eventuality: { play, draw: o.draw, x: null, error: message(e) } });
+    }
+  },
+  // Explains one order of the bag for the user's one play, without
+  // solving the pre-endgame first, in the pre-endgame's panel beside the
+  // board.
+  explainOneOrder: async (st, plays) => {
+    const draw = st.eventuality.toUpperCase();
+    const waiting = new PegPlay({ move: new GenMove({ move: "" }) });
+    set({
+      eventuality: { play: waiting, draw, x: null, error: null, direct: true },
+      exploreOpen: true,
+      explorePlay: null,
+      inferOpen: false,
+      details: null,
+      heat: null,
+      reply: null,
+      lineShown: null,
+      explainOpen: false,
+      analysisOpen: false,
+    });
+    const mine = () => !!get().eventuality?.direct && get().eventuality?.draw === draw;
+    try {
+      const x = await GameService.PegExplainOne(get().turn, st, plays);
+      if (mine() && x) set({ eventuality: { play: new PegPlay({ move: x.play.move }), draw, x, error: null, direct: true } });
+    } catch (e) {
+      if (mine()) set({ eventuality: { play: waiting, draw, x: null, error: message(e), direct: true } });
     }
   },
   // An explanation of the position shown by a language model, of the sim
@@ -597,8 +634,10 @@ export const useApp = create<State>((set, get) => ({
     persist(set, get);
   },
   closeEventuality: () => {
-    if (get().eventuality && !get().eventuality!.x && !get().eventuality!.error) GameService.StopPeg();
-    set({ eventuality: null, lineShown: null });
+    const ev = get().eventuality;
+    if (ev && !ev.x && !ev.error) GameService.StopPeg();
+    // One order explained on its own: its panel goes with it.
+    set(ev?.direct ? { eventuality: null, lineShown: null, exploreOpen: false } : { eventuality: null, lineShown: null });
   },
   openExplore: (play) =>
     set({ exploreOpen: true, explorePlay: play, details: null, heat: null, reply: null, inferOpen: false, explainOpen: false, analysisOpen: false }),
