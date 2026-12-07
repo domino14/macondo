@@ -303,7 +303,7 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
   const { select, commitMove } = useApp.getState();
   const net = useNet();
   return (
-    <ScrollArea style={{ flex: 1, minHeight: 0 }}>
+    <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
       <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
         <Table.Thead>
           <Table.Tr>
@@ -362,7 +362,7 @@ function SimTable({ sim }: { sim: SimUpdate }) {
     <>
       <SimStatus sim={sim} />
       <ReadNote sim={sim} />
-      <ScrollArea style={{ flex: 1, minHeight: 0 }}>
+      <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
         <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
           <Table.Thead>
             <Table.Tr>
@@ -634,10 +634,20 @@ function NetHeader({ net }: { net: string }) {
 function NetCell({ v }: { v?: NetValue }) {
   if (!v) return <Table.Td />;
   const sign = (x: number) => (x >= 0 ? "+" : "") + x.toFixed(0);
-  const more = [`a final spread of ${sign(v.spread)}`, ...(v.opp ? [`the opponent bingoing next ${v.oppBingo.toFixed(0)}%`, `their next score ${v.oppScore.toFixed(1)}`] : [])];
+  const label = (
+    <>
+      The net expects a final spread of {sign(v.spread)}
+      {v.opp && (
+        <>
+          <br />
+          and the opponent next to bingo {v.oppBingo.toFixed(0)}% of the time, scoring {v.oppScore.toFixed(0)}
+        </>
+      )}
+    </>
+  );
   return (
     <Table.Td ta="right">
-      <Tooltip label={`The net expects ${more.join(", ")}`}>
+      <Tooltip label={label} position="left" multiline w={240}>
         <span>{v.win.toFixed(1)}</span>
       </Tooltip>
     </Table.Td>

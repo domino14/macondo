@@ -84,7 +84,9 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
         <Fieldset legend="Value nets">
           <Stack gap="xs">
             <Text size="xs" c="dimmed">
-              A value net judges a move by the position it leaves, in an instant: the net column of the moves.
+              A value net is a neural network trained on millions of games: it judges a move by the position it leaves, at once, without simming.
+              It's experimental: Macondo's searches don't use it, only the moves' "Net values" button. Playing its best move, it beats playing
+              the best by static equity 58.5% of the time.
             </Text>
             <SegmentedControl
               fullWidth
