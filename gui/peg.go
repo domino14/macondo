@@ -53,6 +53,10 @@ type PegSettings struct {
 	// Nested: how many of our later turns with tiles still in the bag are
 	// solved (default 1; -1: all).
 	Nested *int `yaml:"nested,omitempty" json:"nested"`
+	// SkipDeepPass: at those later turns, our pass is tried only right
+	// after the opponent's (or when it's our only move): faster where plays
+	// leave tiles in the bag, and it can miss a pass that wins.
+	SkipDeepPass bool `yaml:"skip-deep-pass" json:"skipDeepPass"`
 	// Cutoff stops a play once it can't be the best (nil: on; the plays it
 	// doesn't stop have the same results); SkipLoss at its first loss;
 	// NoTiebreak skips the spread tiebreak between plays that win as
@@ -373,6 +377,9 @@ func pegLine(g *game.Game, st PegSettings) (string, string, error) {
 			return "", "", errors.New("nested turns: -1 (all) or more")
 		}
 		fmt.Fprintf(&b, " nested %d", *st.Nested)
+	}
+	if st.SkipDeepPass {
+		b.WriteString(" skipdeeppass")
 	}
 	if st.cutoff() {
 		b.WriteString(" cutoff")
@@ -720,7 +727,7 @@ func (s *GameService) explainOrdering(g *game.Game, cgp string, st PegSettings, 
 	if n := g.Bag().TilesRemaining(); len([]rune(draw)) != n {
 		return nil, fmt.Errorf("an ordering of the bag is %d tiles, not %q", n, draw)
 	}
-	_, args, err := pegLine(g, PegSettings{Plies: st.Plies, Threads: st.Threads, Nested: st.Nested})
+	_, args, err := pegLine(g, PegSettings{Plies: st.Plies, Threads: st.Threads, Nested: st.Nested, SkipDeepPass: st.SkipDeepPass})
 	if err != nil {
 		return nil, err
 	}

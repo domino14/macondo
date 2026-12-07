@@ -120,6 +120,16 @@ Options:
     as it finds a loss. This can save some time if all you want to find are wins
     (or perhaps ties).
 
+    -skip-deep-pass true
+
+    At our later turns with tiles still in the bag (a nested pre-endgame's
+    plays, and the play past -max-nested-depth), try our pass only right after
+    the opponent passed, or when it is our only move. Our pass as a play of
+    the position and the opponent's passes are always tried. Faster when the
+    plays solved leave tiles in the bag (-only-solve, or -max-tiles-left 2 or
+    more); with the default -max-tiles-left 1 it changes nothing. It can miss
+    a pass that wins.
+
     -disable-id true
 
     Setting this option to true will disable iterative deepening. iterative
