@@ -5,6 +5,7 @@ import { Clickable } from "./Clickable";
 import { bonusLabel, colors } from "./colors";
 import { glyph } from "./glyphs";
 import { useTint } from "./mono";
+import { splitRack, tileFace } from "../tiles";
 import { unseenAt } from "./unseen";
 import { normalMaps } from "./textures";
 
@@ -38,13 +39,14 @@ export function TileMesh({
   text?: string;
   blankText?: string;
 }) {
-  const size = letter.length > 1 ? 0.36 : 0.56;
+  const face = tileFace(letter);
+  const size = face.length > 1 ? 0.36 : 0.56;
   return (
     <group position={[x, y, TILE_DEPTH / 2]}>
       <RoundedBox args={[TILE, TILE, TILE_DEPTH]} radius={0.07} smoothness={3}>
         <meshStandardMaterial color={color} roughness={0.55} />
       </RoundedBox>
-      <mesh geometry={glyph(letter, size)} position={[blank ? 0 : -0.06, 0.02, TILE_DEPTH / 2 + 0.01]}>
+      <mesh geometry={glyph(face, size)} position={[blank ? 0 : -0.06, 0.02, TILE_DEPTH / 2 + 0.01]}>
         <meshStandardMaterial color={blank ? blankText : text} />
       </mesh>
       {!blank && score > 0 && (
@@ -157,19 +159,5 @@ export function MinimalUnseen({ tiles, dim, scores }: { tiles: string[]; dim: nu
       })}
     </>
   );
-}
-
-// A rack's tiles as written ("AEI?" or with multi-letter tiles in
-// brackets, "[CH]AE").
-export function splitRack(rack: string): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < rack.length; i++) {
-    if (rack[i] === "[") {
-      const j = rack.indexOf("]", i);
-      out.push(rack.slice(i + 1, j));
-      i = j;
-    } else out.push(rack[i]);
-  }
-  return out;
 }
 

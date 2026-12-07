@@ -6,7 +6,7 @@ import studio from "./assets/studio_small_09_1k.hdr?url";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { glyph } from "./glyphs";
 import { RoundedBox } from "@react-three/drei";
-import { splitRack } from "./minimal";
+import { splitRack, tileFace } from "../tiles";
 import { Clickable } from "./Clickable";
 import { unseenAt } from "./unseen";
 import { useTint } from "./mono";
@@ -164,7 +164,7 @@ const ClassicTile = memo(function ClassicTile({
   const { geometry, width, height, depth } = tileGeometry(S);
   const config = tileColors[tileColor] ?? tileColors.orange;
   const maps = normalMaps();
-  const shown = letter.toUpperCase();
+  const shown = tileFace(letter).toUpperCase();
   const size = shown.length === 1 ? Math.min(2.6, width * 0.6) : shown.length === 2 ? Math.min(2.0, width * 0.45) : Math.min(1.6, width * 0.35);
   const tint = useTint();
   const lit = highlight === "preview" ? previewTile : highlight === "reply" ? replyTile : null;

@@ -191,6 +191,9 @@ func New(cfg *config.Config, ng NewGame) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The record says which tiles it's played with (Spanish's, say), as a
+	// game the engine is given must.
+	h.LetterDistribution = g.Rules().LetterDistributionName()
 	return newSession(g.Rules(), h), nil
 }
 

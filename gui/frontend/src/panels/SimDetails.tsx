@@ -5,6 +5,7 @@ import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { ScoreCount, SimPlay, SimUpdate, TileChance } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { FollowupFamily, LaneStats, PlayStats } from "../../bindings/github.com/domino14/macondo/simstats/models";
 import { tilesOf } from "../editor/notation";
+import { tileFace } from "../tiles";
 import { type Pin, posKey, useApp } from "../store";
 
 // A sim's details, beside the board: a play's rollouts by ply, every
@@ -788,7 +789,7 @@ function Tiles({ sim }: { sim: SimUpdate }) {
                 {tiles.map((t) => (
                   <Table.Tr key={t.letter}>
                     <Table.Td ff="monospace" fw={700}>
-                      {t.letter}
+                      {tileFace(t.letter)}
                     </Table.Td>
                     <Table.Td>
                       <Group gap={6} wrap="nowrap">

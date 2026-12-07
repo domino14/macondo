@@ -3,6 +3,7 @@
 // are skipped), the play's live score. Go checks the play when it is made.
 
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { splitRack } from "../tiles";
 
 export type Arrow = { row: number; col: number; down: boolean };
 // A tile being placed: its letter as written (upper case), blank or not.
@@ -174,7 +175,7 @@ export function score(g: Grid, placed: Placed[], p: Play, bonuses: string[][], s
 // What's left of a rack after the placed tiles: a letter it doesn't hold
 // comes from a blank.
 export function leave(rack: string, placed: Placed[]): string {
-  const left = [...rack.toUpperCase()];
+  const left = splitRack(rack.toUpperCase());
   for (const p of placed) {
     const i = left.indexOf(p.blank ? "?" : p.letter);
     if (i >= 0) left.splice(i, 1);

@@ -30,7 +30,7 @@ export function tilesOf(play: string, dim: number, scores: Map<string, number>):
     if (ch === "[") {
       const j = word.indexOf("]", i);
       if (j < 0) return [];
-      letter = word.slice(i + 1, j);
+      letter = word.slice(i, j + 1);
       i = j;
     }
     if (!through) {

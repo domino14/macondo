@@ -24,6 +24,7 @@ import { PegSettings } from "../../bindings/github.com/domino14/macondo/gui/mode
 import type { EndgameStep, PegExplanation, PegOutcome, PegPlay, PegStep, PegUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { pegDefaults } from "./pegSettings";
+import { splitRack, tileFace } from "../tiles";
 
 // The pre-endgame: with a few tiles in the bag, each play valued over every
 // order the bag's tiles could come out in, the endgame each leads to
@@ -412,7 +413,9 @@ export function Mini({ t, tone }: { t: string; tone?: string }) {
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
-        width: 15,
+        minWidth: 15,
+        padding: "0 2px",
+        boxSizing: "border-box",
         height: 17,
         borderRadius: 3,
         fontFamily: "monospace",
@@ -422,13 +425,14 @@ export function Mini({ t, tone }: { t: string; tone?: string }) {
         border: "1px solid var(--mantine-color-default-border)",
       }}
     >
-      {t}
+      {tileFace(t)}
     </span>
   );
 }
 
-// tileList writes tiles as a list: E; E and T; E, T, and S.
-export function tileList(ts: string[]): string {
+// tileList writes tiles as a list: E; E and T; E, T, and S ([CH] as CH).
+export function tileList(tiles: string[]): string {
+  const ts = tiles.map(tileFace);
   if (ts.length <= 2) return ts.join(" and ");
   return `${ts.slice(0, -1).join(", ")}, and ${ts[ts.length - 1]}`;
 }
@@ -442,8 +446,8 @@ export function leaving(ts: string[]): string {
 // An order of the bag: the tiles the play draws boxed, then those it leaves,
 // in the order they'd be drawn.
 export function Order({ o, color, on, onClick }: { o: PegOutcome; color: string; on: boolean; onClick: () => void }) {
-  const ours = [...o.ours];
-  const then = [...o.then];
+  const ours = splitRack(o.ours);
+  const then = splitRack(o.then);
   const tip =
     (ours.length ? `You draw ${tileList(ours)}${ours.length === 2 ? " (in either order)" : ours.length > 2 ? " (in any order)" : ""}` : "You draw nothing") +
     (then.length ? `, ${leaving(then)}` : "") +
@@ -509,7 +513,7 @@ export function ByTile({ play, picked, onPick }: { play: PegPlay; picked?: strin
           return (
             <Tooltip
               key={t.tile}
-              label={`Of the ${n} orders in which you draw ${t.tile === "?" ? "a blank" : `a ${t.tile}`}: ${record}${onPick ? (picked === t.tile ? ". Click to show every order." : ". Click to show only these.") : ""}`}
+              label={`Of the ${n} orders in which you draw ${t.tile === "?" ? "a blank" : `a ${tileFace(t.tile)}`}: ${record}${onPick ? (picked === t.tile ? ". Click to show every order." : ". Click to show only these.") : ""}`}
             >
               <Group
                 gap={3}
@@ -624,7 +628,7 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
           The bag in the order
         </Text>
         <Group gap={1}>
-          {[...draw].map((t, i) => (
+          {splitRack(draw).map((t, i) => (
             <Mini key={i} t={t} />
           ))}
         </Group>
@@ -640,7 +644,7 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
       </Text>
       <Text size="sm">
         2. {me} draws, and holds {rack(x.drawn)}
-        {x.bagAfter ? `, ${leaving([...x.bagAfter])}` : ", emptying the bag"}.
+        {x.bagAfter ? `, ${leaving(splitRack(x.bagAfter))}` : ", emptying the bag"}.
       </Text>
       {x.reply ? (
         <Text size="sm">
@@ -663,7 +667,7 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
         const tally = (r: string) => ords.filter((o) => o.result === r).reduce((n, o) => n + o.count, 0);
         const wins = tally("win");
         const draws = tally("draw");
-        const n = [...l.bag].length;
+        const n = splitRack(l.bag).length;
         const play = l.best.move.move.trim();
         const actual = ords.find((o) => o.actual)?.result ?? l.verdict;
         const record =
@@ -674,7 +678,7 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
               : `a sure win in ${wins}${draws > 0 ? ` and a sure draw in ${draws}` : ""} of the ${total}`;
         const verb = (r: string) => (r === "win" ? `${me} is sure to win` : r === "draw" ? `${me} is sure of a draw` : r === "loss" ? `${me} can lose` : r);
         const holds = (bag: string) => {
-          const ts = [...bag];
+          const ts = splitRack(bag).map(tileFace);
           return ts.length === 1 ? `the ${ts[0]}` : `${ts.join(" then ")}, drawn in that order`;
         };
         return (
@@ -699,7 +703,7 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
                   }
                 >
                   <Group gap={1} p={2} style={{ borderRadius: 4, border: `1px ${o.actual ? "solid" : "dashed"} var(--mantine-color-${color(o.result)}-filled)` }}>
-                    {[...o.bag].map((t, j) => (
+                    {splitRack(o.bag).map((t, j) => (
                       <Mini key={j} t={t} />
                     ))}
                   </Group>

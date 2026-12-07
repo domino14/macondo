@@ -3,6 +3,7 @@ import { ActionIcon, Badge, Button, Divider, Drawer, Group, ScrollArea, Segmente
 import { IconArrowLeft, IconChevronLeft, IconChevronRight, IconPinFilled, IconScissors } from "@tabler/icons-react";
 import type { PegOutcome, PegPlay, PegUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
+import { splitRack, tileFace } from "../tiles";
 import { ByTile, Explanation, Order, PegStatus, PrelimNote, pct, pegAssumes, pegRecord, results, usePegShown } from "./Peg";
 
 // The pre-endgame's panel beside the board, opened with Explore: the plays
@@ -208,7 +209,7 @@ function PlayView({ play, inBag, prelim }: { play: PegPlay; inBag: number; preli
   useEffect(() => {
     if (!canGroup) setGroup("all");
   }, [canGroup]);
-  const picked = tile ? outcomes.filter((o) => [...o.ours].includes(tile)) : outcomes;
+  const picked = tile ? outcomes.filter((o) => splitRack(o.ours).includes(tile)) : outcomes;
   const record = pegRecord(play.wins, play.draws, play.losses);
   return (
     <Stack gap="sm" pr="sm">
@@ -281,7 +282,7 @@ function PlayView({ play, inBag, prelim }: { play: PegPlay; inBag: number; preli
           )}
           {tile && (
             <Text size="xs">
-              Only the orders in which you draw {tile === "?" ? "a blank" : `a ${tile}`}.{" "}
+              Only the orders in which you draw {tile === "?" ? "a blank" : `a ${tileFace(tile)}`}.{" "}
               <Text span size="xs" c="blue" style={{ cursor: "pointer" }} onClick={() => setTile(null)}>
                 Show all
               </Text>

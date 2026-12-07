@@ -1397,8 +1397,10 @@ func (g *Game) ToCGP(formatForBot bool) string {
 	theirScore := g.oppPlayer().points
 	zeroPt := g.scorelessTurns
 	lex := g.lexicon.Name()
-	ld := ""
-	if g.history != nil {
+	// The tiles played with: the record's, or the rules' (a record need
+	// not say; without it, an engine would take English tiles).
+	ld := g.rules.LetterDistributionName()
+	if g.history != nil && g.history.LetterDistribution != "" {
 		ld = g.history.LetterDistribution
 	}
 	lastMove := ""

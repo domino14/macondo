@@ -1,5 +1,6 @@
 import { Group, Text } from "@mantine/core";
 import { useApp } from "../store";
+import { tileFace } from "../tiles";
 
 // The tiles not on the board or the rack on turn: the bag and the
 // opponent's rack.
@@ -18,7 +19,7 @@ export function Unseen() {
           .filter((a) => pos.unseen[a.letter])
           .map((a) => (
             <Text key={a.letter} ff="monospace" size="sm">
-              {a.letter.repeat(pos.unseen[a.letter] ?? 0)}
+              {tileFace(a.letter).repeat(pos.unseen[a.letter] ?? 0)}
             </Text>
           ))}
       </Group>

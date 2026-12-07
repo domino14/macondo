@@ -60,7 +60,7 @@ import { UpdateNotice } from "./panels/UpdateNotice";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
-import { splitRack } from "./board/minimal";
+import { splitRack, tileFace } from "./tiles";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { useApp } from "./store";
@@ -627,12 +627,12 @@ function RackBox() {
               w={34}
               px={0}
               disabled={(left.get(a.letter) ?? 0) <= 0 || inBox.length >= 7}
-              onClick={() => setText(rack + (a.letter.length > 1 ? `[${a.letter}]` : a.letter))}
+              onClick={() => setText(rack + a.letter)}
             >
-              {a.letter}
+              {tileFace(a.letter)}
             </Button>
           ))}
-        <Button size="compact-sm" variant="subtle" onClick={() => setText(inBox.slice(0, -1).map((l) => (l.length > 1 ? `[${l}]` : l)).join(""))} disabled={!inBox.length}>
+        <Button size="compact-sm" variant="subtle" onClick={() => setText(inBox.slice(0, -1).join(""))} disabled={!inBox.length}>
           ⌫
         </Button>
       </Group>
@@ -684,7 +684,7 @@ function BlankPicker() {
           .filter((a) => a.letter !== "?")
           .map((a) => (
             <Button key={a.letter} size="compact-sm" variant="default" ff="monospace" w={34} px={0} onClick={() => placeBlank(a.letter)}>
-              {a.letter.toLowerCase()}
+              {tileFace(a.letter).toLowerCase()}
             </Button>
           ))}
       </Group>
