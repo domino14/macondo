@@ -405,8 +405,9 @@ pub fn threadSeed(seed: [32]u8, turn: u64, thread: u64) [32]u8 {
 /// most leaf_max_bag tiles in the bag, a rollout that empties the bag stops
 /// there and scores the endgame with a quick result-only search instead of
 /// playing it out with static moves: with both racks known, a search is the
-/// right judge of who wins. Only endgames within leaf_margin points are
-/// searched (the others are decided anyway). With one or two tiles in the
+/// right judge of who wins. Only endgames within Sim.leaf_margin points
+/// (leaf_default_margin unless set) are searched (the others are taken to
+/// be decided). With one or two tiles in the
 /// bag a sim meets the same few endgames over and over, so each worker
 /// keeps every result for the rest of the sim.
 pub const leaf_max_bag = 2;
@@ -414,7 +415,7 @@ pub const leaf_max_bag = 2;
 /// bag (Sim.leaf_bag) the rollouts rarely meet the same endgame twice.
 pub const leaf_cache_max = 1 << 18;
 pub const leaf_plies = 2;
-pub const leaf_margin = 60;
+pub const leaf_default_margin = 60;
 /// A search past this many positions gives up, and the rollout plays on
 /// with static moves (Go stops one after 100 ms; a count of positions
 /// keeps the result the same on every machine).
@@ -510,6 +511,10 @@ pub const Sim = struct {
     /// A rollout whose last ply empties the bag searches that endgame too,
     /// rather than scoring the position its last ply left.
     leaf_last: bool = false,
+    /// The most points the player on turn may lead or trail by, as the bag
+    /// empties, for the endgame to be searched (leaf_default_margin unless
+    /// set); one further apart is played out with static moves.
+    leaf_margin: i32 = leaf_default_margin,
     /// How deep the searches of the endgames go (leaf_plies unless set):
     /// 0 plays them out greedily, with no search.
     leaf_depth: u32 = leaf_plies,
@@ -1412,7 +1417,7 @@ pub const Worker = struct {
                 // The bag is empty: search the endgame rather than play it
                 // out with static moves.
                 const sp = g.pos.scores[on_turn] - g.pos.scores[1 - on_turn];
-                if (sp <= leaf_margin and sp >= -leaf_margin) {
+                if (sp <= sim.leaf_margin and sp >= -sim.leaf_margin) {
                     leaf = try self.endgameLeaf(g);
                     if (leaf != null) break;
                 }
@@ -1441,7 +1446,7 @@ pub const Worker = struct {
         if (leaf == null and sim.leaf_last and sim.leaves != null and g.playing and g.tilesInBag() == 0) {
             // The last ply emptied the bag: search that endgame too.
             const sp = g.pos.scores[g.on_turn] - g.pos.scores[1 - g.on_turn];
-            if (sp <= leaf_margin and sp >= -leaf_margin) leaf = try self.endgameLeaf(g);
+            if (sp <= sim.leaf_margin and sp >= -sim.leaf_margin) leaf = try self.endgameLeaf(g);
         }
         const ip = sim.initial_player;
         const spread = g.pos.scores[ip] - g.pos.scores[1 - ip];
