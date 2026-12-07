@@ -219,13 +219,20 @@ func (r *SimResults) Lanes(play string, ply int) (*simstats.EngineLanes, error) 
 	if err != nil {
 		return nil, err
 	}
+	return parseLanes(lines, r.Game.Board().Dim()), nil
+}
+
+// parseLanes reads the engine's lanes: `info lane move <m> ply <n> lane
+// <row or column> count ...` each, then `info lanes move <m> ply <n>
+// total ...`.
+func parseLanes(lines []string, dim int) *simstats.EngineLanes {
 	el := &simstats.EngineLanes{}
-	dim := r.Game.Board().Dim()
 	for _, l := range lines {
 		f := strings.Fields(l)
 		switch {
 		case len(f) > 8 && f[1] == "lane":
-			lane := fieldOf(f, "lane")
+			// The lane's own key, past the line's tag (also "lane").
+			lane := fieldOf(f[2:], "lane")
 			e := simstats.EngineLane{}
 			if n, err := strconv.Atoi(lane); err == nil {
 				e.Index = n - 1
@@ -247,7 +254,7 @@ func (r *SimResults) Lanes(play string, ply int) (*simstats.EngineLanes, error) 
 			el.Scoreless, _ = strconv.Atoi(fieldOf(f, "scoreless"))
 		}
 	}
-	return el, nil
+	return el
 }
 
 // ShellDescription writes a move the engine wrote (`8D.Q(A)T`, `ex.ABC`,

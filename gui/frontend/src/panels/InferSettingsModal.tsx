@@ -1,23 +1,20 @@
 import { useEffect, useState } from "react";
 import { Button, Fieldset, Group, Modal, NumberInput, SegmentedControl, SimpleGrid, Slider, Stack, Switch, Text } from "@mantine/core";
-import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { InferSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { inferDefaults } from "./inferSettings";
 
 // A read's settings, grouped: how much it reads (mini-sims or a time);
 // the temperature that turns equity into how likely a play is; the
-// mini-sims that measure it; a two-turn read; the machine. Saved, they're
+// mini-sims that measure it; a two-turn read. Saved, they're
 // remembered on this computer.
 export function InferSettingsModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const saved = useApp((s) => s.inferSettings);
   const setInferSettings = useApp((s) => s.setInferSettings);
   const [st, setSt] = useState<InferSettings>(saved);
-  const [cores, setCores] = useState(0);
   useEffect(() => {
     if (!opened) return;
     setSt(saved);
-    GameService.Cores().then(setCores);
   }, [opened, saved]);
   const set = (p: Partial<InferSettings>) => setSt(new InferSettings({ ...st, ...p }));
   const num = (v: string | number) => (typeof v === "number" ? v : Number(v) || 0);
@@ -173,17 +170,6 @@ export function InferSettingsModal({ opened, onClose }: { opened: boolean; onClo
                 />
               )}
             </Stack>
-          </Fieldset>
-
-          <Fieldset legend="Machine">
-            <NumberInput
-              label="Threads"
-              placeholder={cores ? `All ${cores}` : "All"}
-              min={0}
-              max={cores || undefined}
-              value={blank(st.threads)}
-              onChange={(v) => set({ threads: num(v) })}
-            />
           </Fieldset>
         </Stack>
       </SimpleGrid>

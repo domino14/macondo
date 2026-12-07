@@ -33,8 +33,9 @@ type EndgameSettings struct {
 	Plies int `yaml:"plies" json:"plies"`
 	// MaxTime stops it after this many seconds, with the best it found.
 	MaxTime float64 `yaml:"max-time" json:"maxTime"`
-	// Threads are the threads it runs on; 0 is every core.
-	Threads int `yaml:"threads" json:"threads"`
+	// Threads are the threads it runs on (0: every core), from the app's
+	// engine settings (settings.go).
+	Threads int `yaml:"-" json:"-"`
 	// Top finds the best n first moves, each from a search of its own.
 	Top int `yaml:"top" json:"top"`
 	// FirstWin looks only for a win, not the best spread.
@@ -43,10 +44,10 @@ type EndgameSettings struct {
 	// end (the engine's heuristics); nil (as settings saved before it
 	// say) is yes.
 	Estimate *bool `yaml:"estimate,omitempty" json:"estimate"`
-	// TableMB is the memory for the search's table, in MB; 0 is the
-	// app's default. A bigger one helps a hard endgame, and costs time
-	// to clear before each search.
-	TableMB int `yaml:"table-mb" json:"tableMB"`
+	// TableMB is the memory for the search's table, in MB (0: the app's
+	// default), from the app's engine settings. A bigger one helps a hard
+	// endgame, and costs time to clear before each search.
+	TableMB int `yaml:"-" json:"-"`
 }
 
 // EndgameStep is a move of an endgame's line, and whose it is (0 the
@@ -117,6 +118,8 @@ func (s *GameService) Endgame(turns int, st EndgameSettings) (*EndgameUpdate, er
 	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
 		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
 	}
+	es := s.engineSettings()
+	st.Threads, st.TableMB = own(st.Threads, es.Threads), own(st.TableMB, es.EndgameTableMB)
 	s.StopSim()
 	s.StopEndgame()
 	s.StopInfer()

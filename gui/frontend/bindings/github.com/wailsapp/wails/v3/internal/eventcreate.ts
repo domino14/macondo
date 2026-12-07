@@ -17,10 +17,11 @@ function configure() {
         "endgame": $$createType2,
         "explain": $$createType3,
         "infer": $$createType4,
-        "peg": $$createType5,
-        "sim": $$createType6,
-        "update": $$createType7,
-        "volunteer": $$createType8,
+        "lexicon": $$createType5,
+        "peg": $$createType6,
+        "sim": $$createType7,
+        "update": $$createType8,
+        "volunteer": $$createType9,
     }));
 }
 
@@ -30,9 +31,10 @@ const $$createType1 = main$0.BatchUpdate.createFrom;
 const $$createType2 = main$0.EndgameUpdate.createFrom;
 const $$createType3 = main$0.ExplainUpdate.createFrom;
 const $$createType4 = main$0.InferUpdate.createFrom;
-const $$createType5 = main$0.PegUpdate.createFrom;
-const $$createType6 = main$0.SimUpdate.createFrom;
-const $$createType7 = main$0.UpdateProgress.createFrom;
-const $$createType8 = main$0.VolunteerUpdate.createFrom;
+const $$createType5 = main$0.LexiconProgress.createFrom;
+const $$createType6 = main$0.PegUpdate.createFrom;
+const $$createType7 = main$0.SimUpdate.createFrom;
+const $$createType8 = main$0.UpdateProgress.createFrom;
+const $$createType9 = main$0.VolunteerUpdate.createFrom;
 
 configure();

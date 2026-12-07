@@ -211,6 +211,8 @@ type GameService struct {
 	onAnalysis func(AnalysisUpdate)
 	loaded     string
 	storeDir   string
+	// appSt are the settings the searches read themselves (settings.go).
+	appSt appSettings
 	// tuneAnalysis, in tests, changes how games are analyzed.
 	tuneAnalysis func(*gameanalysis.AnalysisConfig)
 	// written is whether searches start from the totals as written down
@@ -281,15 +283,14 @@ func (s *GameService) New(o NewGameOptions) (*GameView, error) {
 	return s.view()
 }
 
-// published are the lexica Woogles plays, which Macondo downloads when
-// they aren't on disk.
-var published = []string{"NWL23", "CSW24", "CSW21", "NWL20", "ECWL", "FRA24", "RD29", "NSF25", "DISC2", "FILE2017", "OSPS50"}
-
 // Lexica are the lexica a new game can be played with: those Woogles
 // plays and those on disk, the default one first.
 func (s *GameService) Lexica() []string {
 	def := strings.ToUpper(s.cfg.GetString(config.ConfigDefaultLexicon))
-	names := append([]string(nil), published...)
+	var names []string
+	for n := range lexiconAbout {
+		names = append(names, n)
+	}
 	dir := filepath.Join(s.cfg.GetString(config.ConfigDataPath), "lexica", "gaddag")
 	if files, err := os.ReadDir(dir); err == nil {
 		for _, f := range files {

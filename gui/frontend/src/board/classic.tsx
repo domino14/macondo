@@ -8,6 +8,7 @@ import { glyph } from "./glyphs";
 import { RoundedBox } from "@react-three/drei";
 import { splitRack } from "./minimal";
 import { Clickable } from "./Clickable";
+import { unseenAt } from "./unseen";
 import { useTint } from "./mono";
 import { normalMaps } from "./textures";
 
@@ -313,7 +314,7 @@ function rackBody(): THREE.ExtrudeGeometry {
   return rackGeometry;
 }
 
-function ClassicRack({ rack, S, scores, tileColor }: { rack: string; S: number; scores: Map<string, number>; tileColor: string }) {
+function ClassicRack({ rack, S, scores, tileColor, onTile }: { rack: string; S: number; scores: Map<string, number>; tileColor: string; onTile?: (letter: string) => void }) {
   const letters = useMemo(() => splitRack(rack), [rack]);
   const maps = normalMaps();
   const tint = useTint();
@@ -337,7 +338,9 @@ function ClassicRack({ rack, S, scores, tileColor }: { rack: string; S: number; 
       </mesh>
       {letters.map((l, i) => (
         <group key={i} position={[-RACK.width / 2 + 2 * S + i * (S - 0.6), tileY, tileZ]} rotation={[theta, 0, 0]}>
-          <ClassicTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} />
+          <Clickable onClick={onTile && (() => onTile(l))}>
+            <ClassicTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} />
+          </Clickable>
         </group>
       ))}
     </group>
@@ -347,7 +350,7 @@ function ClassicRack({ rack, S, scores, tileColor }: { rack: string; S: number; 
 // The rack lying flat below the board, for the top-down view, where the
 // standing rack is seen edge on: a wooden tray with a slot for each of the
 // seven tiles a rack holds, the tiles lying in them.
-function ClassicFlatRack({ rack, S, scores, tileColor }: { rack: string; S: number; scores: Map<string, number>; tileColor: string }) {
+function ClassicFlatRack({ rack, S, scores, tileColor, onTile }: { rack: string; S: number; scores: Map<string, number>; tileColor: string; onTile?: (letter: string) => void }) {
   const letters = useMemo(() => splitRack(rack), [rack]);
   const maps = normalMaps();
   const tint = useTint();
@@ -377,7 +380,9 @@ function ClassicFlatRack({ rack, S, scores, tileColor }: { rack: string; S: numb
       ))}
       {letters.map((l, i) => (
         <group key={i} position={[x(i) - S / 2 + 0.375 + bevel.size, y - S / 2 + 0.125 + bevel.size, tray]}>
-          <ClassicTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} />
+          <Clickable onClick={onTile && (() => onTile(l))}>
+            <ClassicTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} />
+          </Clickable>
         </group>
       ))}
     </group>
@@ -389,7 +394,8 @@ const Table = memo(function Table() {
   const tint = useTint();
   return (
     <mesh position={[0, 0, -BOARD_THICKNESS / 2 - 2]} receiveShadow>
-      <boxGeometry args={[180, 140, 4]} />
+      {/* Wide enough for the full view, the unseen tiles beside the board. */}
+      <boxGeometry args={[360, 210, 4]} />
       <meshPhysicalMaterial
         color={tint(0x8b4513)}
         roughness={0.6}
@@ -462,7 +468,9 @@ export function ClassicScene({
   boardColor,
   flatRack,
   onRack,
+  onRackTile,
   reply = [],
+  unseen = [],
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -470,10 +478,12 @@ export function ClassicScene({
   preview: Tile[];
   rack: string;
   scores: Map<string, number>;
+  unseen?: string[];
   tileColor: string;
   boardColor: string;
   flatRack: boolean;
   onRack?: () => void;
+  onRackTile?: (letter: string) => void;
   reply?: Tile[];
 }) {
   const dim = bonuses.length;
@@ -483,6 +493,7 @@ export function ClassicScene({
       <Table />
       <ClassicBoard bonuses={bonuses} boardColor={boardColor} />
       <ClassicTiles tiles={tiles} last={last} dim={dim} tileColor={tileColor} />
+      <ClassicUnseen tiles={unseen} dim={dim} scores={scores} tileColor={tileColor} />
       {preview.map((t) => (
         <group key={"p" + (t.row * dim + t.col)} position={place(t, dim)}>
           <ClassicTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight="preview" />
@@ -495,12 +506,37 @@ export function ClassicScene({
       ))}
       <Clickable onClick={onRack}>
         {flatRack ? (
-          <ClassicFlatRack rack={rack} S={S} scores={scores} tileColor={tileColor} />
+          <ClassicFlatRack rack={rack} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} />
         ) : (
-          <ClassicRack rack={rack} S={S} scores={scores} tileColor={tileColor} />
+          <ClassicRack rack={rack} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} />
         )}
       </Clickable>
     </group>
+  );
+}
+
+// The left edge of the unseen tiles, on the table to the right of the
+// board's disk, in squares.
+export const classicUnseenX = (dim: number) => 55 / squareSize(dim) + 0.8;
+
+// The unseen tiles lying on the table beside the board (the full view).
+export function ClassicUnseen({ tiles, dim, scores, tileColor }: { tiles: string[]; dim: number; scores: Map<string, number>; tileColor: string }) {
+  const S = squareSize(dim);
+  const k = 0.85;
+  const x0 = classicUnseenX(dim);
+  return (
+    <>
+      {tiles.map((l, i) => {
+        const [x, y] = unseenAt(i, x0, dim);
+        // The tile's group is at its shape's corner (see place), scaled
+        // about it.
+        return (
+          <group key={i} position={[x * S - k * (S / 2 - 0.375 - bevel.size), y * S - k * (S / 2 - 0.125 - bevel.size), -BOARD_THICKNESS / 2]} scale={k}>
+            <ClassicTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} />
+          </group>
+        );
+      })}
+    </>
   );
 }
 

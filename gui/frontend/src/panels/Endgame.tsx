@@ -1,12 +1,10 @@
 import { Fragment, useEffect, useState } from "react";
 import { Badge, Button, Divider, Fieldset, Group, Loader, Modal, NumberInput, ScrollArea, SimpleGrid, Stack, Switch, Table, Text } from "@mantine/core";
 import { IconAlertTriangle, IconCircleCheckFilled, IconPlayerStopFilled } from "@tabler/icons-react";
-import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { EndgameSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { EndgameLine, EndgameUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { endgameDefaults } from "./endgameSettings";
-import { TableSize } from "./TableSize";
 
 // The endgame: the engine's search of a position with the bag empty,
 // shown as it deepens (the best line at each depth it finishes), then its
@@ -18,11 +16,9 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
   const saved = useApp((s) => s.endgameSettings);
   const setEndgameSettings = useApp((s) => s.setEndgameSettings);
   const [st, setSt] = useState<EndgameSettings>(saved);
-  const [cores, setCores] = useState(0);
   useEffect(() => {
     if (!opened) return;
     setSt(saved);
-    GameService.Cores().then(setCores);
   }, [opened, saved]);
   const set = (p: Partial<EndgameSettings>) => setSt(new EndgameSettings({ ...st, ...p }));
   const num = (v: string | number) => (typeof v === "number" ? v : Number(v) || 0);
@@ -62,7 +58,7 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
             />
           </Stack>
         </Fieldset>
-        <Fieldset legend="When to stop, and the machine">
+        <Fieldset legend="When to stop">
           <Stack gap="xs">
             <NumberInput
               label="Time limit"
@@ -71,19 +67,6 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
               min={0}
               value={blank(st.maxTime)}
               onChange={(v) => set({ maxTime: num(v) })}
-            />
-            <NumberInput
-              label="Threads"
-              placeholder={cores ? `All ${cores}` : "All"}
-              min={0}
-              max={cores || undefined}
-              value={blank(st.threads)}
-              onChange={(v) => set({ threads: num(v) })}
-            />
-            <TableSize
-              value={st.tableMB}
-              onChange={(mb) => set({ tableMB: mb })}
-              description="Memory for positions the search has seen: bigger helps a hard endgame, and takes longer to clear before each search"
             />
           </Stack>
         </Fieldset>

@@ -24,7 +24,6 @@ import { PegSettings } from "../../bindings/github.com/domino14/macondo/gui/mode
 import type { EndgameStep, PegExplanation, PegOutcome, PegPlay, PegStep, PegUpdate, Position, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { pegDefaults } from "./pegSettings";
-import { TableSize } from "./TableSize";
 
 // The pre-endgame: with a few tiles in the bag, each play valued over every
 // order the bag's tiles could come out in, the endgame each leads to
@@ -55,11 +54,9 @@ export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose
   const pos = useApp((s) => s.game?.positions[s.turn]);
   const setPegSettings = useApp((s) => s.setPegSettings);
   const [st, setSt] = useState<PegSettings>(saved);
-  const [cores, setCores] = useState(0);
   useEffect(() => {
     if (!opened) return;
     setSt(saved);
-    GameService.Cores().then(setCores);
   }, [opened, saved]);
   const set = (p: Partial<PegSettings>) => setSt(new PegSettings({ ...st, ...p }));
   const num = (v: string | number) => (typeof v === "number" ? v : Number(v) || 0);
@@ -150,7 +147,7 @@ export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose
               />
             </Stack>
           </Fieldset>
-          <Fieldset legend="When to stop, and the machine">
+          <Fieldset legend="When to stop">
             <Stack gap="xs">
               <NumberInput
                 label="Time limit"
@@ -159,19 +156,6 @@ export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose
                 min={0}
                 value={blank(st.maxTime)}
                 onChange={(v) => set({ maxTime: num(v) })}
-              />
-              <NumberInput
-                label="Threads"
-                placeholder={cores ? `All ${cores}` : "All"}
-                min={0}
-                max={cores || undefined}
-                value={blank(st.threads)}
-                onChange={(v) => set({ threads: num(v) })}
-              />
-              <TableSize
-                value={st.tableMB}
-                onChange={(mb) => set({ tableMB: mb })}
-                description="Memory for the endgames' positions: bigger helps deep endgames, and takes longer to clear before the search"
               />
             </Stack>
           </Fieldset>

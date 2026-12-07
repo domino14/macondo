@@ -322,14 +322,15 @@ func (s *GameService) OpenGames() ([]string, error) {
 // BatchSettings are a batch to analyze: its name, its games (each a GCG's
 // path, a folder of them, woog:<id> or a Woogles game's or annotated game's URL, xt:<id>, or a
 // GCG's URL), whose moves ("" both players', or only those of the player
-// of this name), on how many threads (0: every core), and whether the
+// of this name), on how many threads (0: every core; from the app's engine
+// settings, settings.go), and whether the
 // games already in the library are analyzed again (else they join the
 // batch as they are).
 type BatchSettings struct {
 	Name    string   `yaml:"-" json:"name"`
 	Sources []string `yaml:"-" json:"sources"`
 	Player  string   `yaml:"player" json:"player"`
-	Threads int      `yaml:"threads" json:"threads"`
+	Threads int      `yaml:"-" json:"-"`
 	Again   bool     `yaml:"again" json:"again"`
 	// EndgameLeavesBag is how full the bag may be for the sims' rollouts
 	// to search the endgames they reach (0: 7).
@@ -431,7 +432,7 @@ func (s *GameService) StartBatch(st BatchSettings) (*BatchUpdate, error) {
 	if p := strings.TrimSpace(st.Player); p != "" {
 		ac.OnlyPlayerByName = p
 	}
-	ac.Threads = max(st.Threads, 0)
+	ac.Threads = max(own(st.Threads, s.engineSettings().Threads), 0)
 	ac.SimLeafBag = leafBag(st.EndgameLeavesBag)
 	if s.tuneAnalysis != nil {
 		s.tuneAnalysis(ac)

@@ -4,5 +4,8 @@
 export {
     FollowupFamily,
     FollowupWay,
+    Footprint,
+    LaneStat,
+    LaneStats,
     PlayStats
 } from "./models.js";

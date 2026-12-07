@@ -17,6 +17,7 @@ declare module "@wailsio/runtime" {
             "endgame": main$0.EndgameUpdate;
             "explain": main$0.ExplainUpdate;
             "infer": main$0.InferUpdate;
+            "lexicon": main$0.LexiconProgress;
             "peg": main$0.PegUpdate;
             "sim": main$0.SimUpdate;
             "update": main$0.UpdateProgress;

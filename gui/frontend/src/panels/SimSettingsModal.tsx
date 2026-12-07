@@ -13,25 +13,21 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { SimSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { LeafBagInput } from "./LiveAnalysis";
-import { TableSize } from "./TableSize";
 import { useApp } from "../store";
 import { simDefaults } from "./simSettings";
 
 // The sim's settings, grouped: the plays and the rollouts (plies,
 // endgames searched); when it stops; the opponent's rack (a read of their
-// leave, tiles known); the machine. Saved, they're remembered on this computer.
+// leave, tiles known). Saved, they're remembered on this computer.
 export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const saved = useApp((s) => s.simSettings);
   const setSimSettings = useApp((s) => s.setSimSettings);
   const [st, setSt] = useState<SimSettings>(saved);
-  const [cores, setCores] = useState(0);
   useEffect(() => {
     if (!opened) return;
     setSt(saved);
-    GameService.Cores().then(setCores);
   }, [opened, saved]);
   const set = (p: Partial<SimSettings>) => setSt(new SimSettings({ ...st, ...p }));
   // A number input's value: blank is 0, the engine's default or none.
@@ -74,13 +70,6 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
                 onChange={(e) => set({ endgameLeaves: e.currentTarget.checked })}
               />
               <LeafBagInput value={st.endgameLeavesBag} onChange={(n) => set({ endgameLeavesBag: n })} disabled={!st.endgameLeaves} />
-              <TableSize
-                value={st.tableMB}
-                onChange={(mb) => set({ tableMB: mb })}
-                disabled={!st.endgameLeaves}
-                sim
-                description="Memory for the positions those endgames share, kept from sim to sim: bigger is faster, up to about 1 GB"
-              />
             </Stack>
           </Fieldset>
 
@@ -206,19 +195,6 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
                 value={st.oppRack}
                 onChange={(e) => set({ oppRack: e.currentTarget.value.toUpperCase() })}
                 styles={{ input: { fontFamily: "monospace", letterSpacing: 2 } }}
-              />
-            </Stack>
-          </Fieldset>
-
-          <Fieldset legend="Machine">
-            <Stack gap="xs">
-              <NumberInput
-                label="Threads"
-                placeholder={cores ? `All ${cores}` : "All"}
-                min={0}
-                max={cores || undefined}
-                value={blank(st.threads)}
-                onChange={(v) => set({ threads: num(v) })}
               />
             </Stack>
           </Fieldset>

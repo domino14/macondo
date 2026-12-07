@@ -34,6 +34,11 @@ export const Explain = "explain";
 export const Infer = "infer";
 
 /**
+ * Name of the custom event "lexicon".
+ */
+export const Lexicon = "lexicon";
+
+/**
  * Name of the custom event "peg".
  */
 export const Peg = "peg";

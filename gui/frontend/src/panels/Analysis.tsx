@@ -5,7 +5,6 @@ import {
   Button,
   Drawer,
   Group,
-  NumberInput,
   Paper,
   Progress,
   ScrollArea,
@@ -96,7 +95,6 @@ export function GameAnalysis() {
 function Start({ game, onStart }: { game: GameView; onStart: () => void }) {
   const st = useApp((s) => s.analysisSettings);
   const { setAnalysisSettings, startAnalysis } = useApp.getState();
-  const cores = navigator.hardwareConcurrency || 0;
   return (
     <Stack gap="md">
       <Text size="sm">
@@ -123,16 +121,6 @@ function Start({ game, onStart }: { game: GameView; onStart: () => void }) {
           ]}
         />
       </Stack>
-      <NumberInput
-        label="Threads"
-        description="How many of this computer's cores the analysis uses."
-        placeholder={cores ? `All ${cores}` : "All"}
-        min={1}
-        max={cores || undefined}
-        value={st.threads > 0 ? st.threads : ""}
-        onChange={(v) => setAnalysisSettings(new AnalysisSettings({ ...st, threads: typeof v === "number" ? Math.max(v, 1) : 0 }))}
-        w={240}
-      />
       <LeafBagInput w={320} value={st.endgameLeavesBag} onChange={(n) => setAnalysisSettings(new AnalysisSettings({ ...st, endgameLeavesBag: n }))} />
       <Group justify="flex-end">
         <Button

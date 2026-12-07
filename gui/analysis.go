@@ -39,10 +39,10 @@ func init() {
 
 // AnalysisSettings are how a game is analyzed: whose moves ("" both, "0"
 // the first player's, "1" the second's), on how many threads (0: every
-// core).
+// core; from the app's engine settings, settings.go).
 type AnalysisSettings struct {
 	Player  string `yaml:"player" json:"player"`
-	Threads int    `yaml:"threads" json:"threads"`
+	Threads int    `yaml:"-" json:"-"`
 	// EndgameLeavesBag is how full the bag may be for the sims' rollouts
 	// to search the endgames they reach (0: 7).
 	EndgameLeavesBag int `yaml:"endgame-leaves-bag,omitempty" json:"endgameLeavesBag"`
@@ -186,7 +186,7 @@ func (s *GameService) AnalyzeGame(st AnalysisSettings) (*AnalysisUpdate, error) 
 	default:
 		return nil, fmt.Errorf("no player %q to analyze", st.Player)
 	}
-	ac.Threads = max(st.Threads, 0)
+	ac.Threads = max(own(st.Threads, s.engineSettings().Threads), 0)
 	ac.SimLeafBag = leafBag(st.EndgameLeavesBag)
 	if s.tuneAnalysis != nil {
 		s.tuneAnalysis(ac)

@@ -29,9 +29,25 @@ import (
 // downloaded if it isn't there yet (the engine never downloads one), with
 // ONNX Runtime to run it on (EnsureOnnxRuntime).
 func EngineMLModel(cfg *config.Config, base, lexicon string, ld *tilemapping.LetterDistribution) (string, error) {
-	server := ""
+	return EngineMLModelOn(cfg, base, lexicon, ld, configuredTriton(cfg))
+}
+
+// configuredTriton is the Triton server's address the configuration names
+// (triton-http-url) if it runs the nets there (triton-use-triton), else "".
+func configuredTriton(cfg *config.Config) string {
 	if cfg.GetBool(config.ConfigTritonUseTriton) {
-		server = tritonHTTPBase(cfg.GetString(config.ConfigTritonHTTPURL))
+		return cfg.GetString(config.ConfigTritonHTTPURL)
+	}
+	return ""
+}
+
+// EngineMLModelOn is EngineMLModel with the nets on the Triton server at
+// triton ("host:port" or a URL), or on this computer for "", whatever the
+// configuration says.
+func EngineMLModelOn(cfg *config.Config, base, lexicon string, ld *tilemapping.LetterDistribution, triton string) (string, error) {
+	server := ""
+	if triton != "" {
+		server = tritonHTTPBase(triton)
 	}
 	name, err := ResolveMLModelOn(cfg, base, lexicon, ld, server)
 	if err != nil {
@@ -39,18 +55,24 @@ func EngineMLModel(cfg *config.Config, base, lexicon string, ld *tilemapping.Let
 	}
 	if server != "" {
 		warnStaleEngine(cfg, name)
+		return name, nil
 	}
-	if server == "" {
-		if err := EnsureMLModel(cfg, name, lexicon); err != nil {
-			return "", fmt.Errorf("model %s: %w", name, err)
-		}
-		// The engine will run it on ONNX Runtime: download that too if
-		// it isn't there (the engine says so if it can't load it).
-		if err := EnsureOnnxRuntime(cfg); err != nil {
-			log.Warn().Err(err).Msg("could not download ONNX Runtime")
-		}
+	return name, EnsureEngineMLModel(cfg, name, lexicon)
+}
+
+// EnsureEngineMLModel makes the net of this name (not resolved for the
+// lexicon) available to the engine on this computer: its model file,
+// downloaded if it isn't there, and ONNX Runtime to run it on.
+func EnsureEngineMLModel(cfg *config.Config, name, lexicon string) error {
+	if err := EnsureMLModel(cfg, name, lexicon); err != nil {
+		return fmt.Errorf("model %s: %w", name, err)
 	}
-	return name, nil
+	// The engine will run it on ONNX Runtime: download that too if it
+	// isn't there (the engine says so if it can't load it).
+	if err := EnsureOnnxRuntime(cfg); err != nil {
+		log.Warn().Err(err).Msg("could not download ONNX Runtime")
+	}
+	return nil
 }
 
 // EngineMLOptions are the engine's settings for running a value net: on
@@ -59,13 +81,19 @@ func EngineMLModel(cfg *config.Config, base, lexicon string, ld *tilemapping.Let
 // models' version. Each is given, so that they can be sent again when the
 // configuration changes.
 func EngineMLOptions(cfg *config.Config) [][2]string {
-	if cfg.GetBool(config.ConfigTritonUseTriton) {
+	return EngineMLOptionsOn(cfg, configuredTriton(cfg))
+}
+
+// EngineMLOptionsOn is EngineMLOptions with the nets on the Triton server
+// at triton, or on this computer for "", whatever the configuration says.
+func EngineMLOptionsOn(cfg *config.Config, triton string) [][2]string {
+	if triton != "" {
 		compression := cfg.GetString(config.ConfigTritonGRPCCompression)
 		if compression != "gzip" {
 			compression = "none"
 		}
 		return [][2]string{
-			{"TritonUrl", tritonHTTPBase(cfg.GetString(config.ConfigTritonHTTPURL))},
+			{"TritonUrl", tritonHTTPBase(triton)},
 			{"TritonCompression", compression},
 			{"ModelVersion", emptyOption(cfg.GetString(config.ConfigTritonModelVersion))},
 		}
