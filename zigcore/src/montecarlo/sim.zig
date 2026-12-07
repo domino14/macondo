@@ -17,7 +17,9 @@
 //! (setPosterior). In a position with at most leaf_max_bag tiles in the
 //! bag, a rollout that empties it stops there and searches the endgame
 //! (endgame leaves); from any other position the rollouts play to the
-//! end with static moves. Go's other stopping rules are not ported.
+//! end with static moves. A play that empties the bag can instead be
+//! scored by every endgame it can lead to, searched before the rollouts
+//! (leaf_enum, splits.zig). Go's other stopping rules are not ported.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -33,7 +35,9 @@ const ttable = @import("../endgame/ttable.zig");
 const zobrist_mod = @import("../endgame/zobrist.zig");
 const summary_mod = @import("summary.zig");
 const rollout_log = @import("rollout_log.zig");
+const splits_mod = @import("splits.zig");
 const Game = game_mod.Game;
+const Position = @import("../board/position.zig").Position;
 const Rng = game_mod.Rng;
 const MachineLetter = tiles.MachineLetter;
 
@@ -257,7 +261,24 @@ pub const Play = struct {
     /// best-arm run never merges it with a similar play, and it is topped
     /// up to the leader's samples when the run stops (AvoidPruningMoves).
     also: bool = false,
+    /// Scored by every endgame it can lead to (Sim.leaf_enum).
+    exact: ?Exact = null,
 };
+
+/// A play that empties the bag, scored by searching every endgame it can
+/// lead to (Sim.leaf_enum): its win probability and equity, those of the
+/// endgames weighed by how likely the sim's deal makes each, and where
+/// its endgames' results are (Sim.enum_results, one for each of
+/// Sim.enum_splits from `first`).
+pub const Exact = struct {
+    win: f64,
+    equity: f64,
+    first: u32,
+};
+
+/// An enumerated endgame's result: the final spread for the sim's player,
+/// and its line (in Sim.enum_lines) from the opponent's first move.
+const EnumResult = struct { final: i32, start: u32, len: u8 };
 
 /// `n` plays' statistics, `plies` plies each, in one allocation.
 fn allocStats(gpa: Allocator, n: usize, plies: u32) Allocator.Error!struct { stats: []PlayStats, buf: []Stat } {
@@ -420,6 +441,11 @@ pub const leaf_default_margin = 60;
 /// with static moves (Go stops one after 100 ms; a count of positions
 /// keeps the result the same on every machine).
 pub const leaf_node_limit = 1_000_000;
+/// How deep the endgames of enumerated plays (Sim.leaf_enum) are searched
+/// unless set: deepening to it, and kept at the deepest depth finished if
+/// leaf_node_limit stops the search first.
+pub const leaf_enum_plies = 4;
+pub const leaf_enum_default_close = 25;
 
 /// What a sim's endgame leaves are searched with: a transposition table
 /// and its keys, shared by the workers (the table is lockless).
@@ -440,11 +466,50 @@ const leaf_failed = std.math.minInt(i32);
 /// A rollout scored at the empty bag: who won, the final spread, and the
 /// line the search found (its moves, the player on turn's first), valid
 /// until the worker's next endgame leaf.
-const Leaf = struct { win: f64, final: i32, line: []const Move = &.{} };
+/// An enumerated play's leaf (Sim.leaf_enum) carries the play's own win
+/// and equity, every endgame it can lead to weighed, in `equity`.
+const Leaf = struct { win: f64, final: i32, line: []const Move = &.{}, equity: ?f64 = null };
 
 /// A cached leaf: its final spread and where its line is kept
-/// (Worker.leaf_lines).
+/// (LeafStore.lines).
 const LeafEntry = struct { final: i32, start: u32 = 0, len: u8 = 0 };
+
+/// Endgame leaves' results (final spreads for the player on turn) and
+/// their lines, kept by the sim for all its workers (under
+/// Sim.leaf_mutex): the rollouts meet the same few endgames, each searched
+/// once a sim rather than once a worker. On 16 threads, three to four
+/// times fewer searches; as the shared table already made a repeat
+/// cheap, sims with one to three in the bag took 11% less time.
+const LeafStore = struct {
+    results: std.AutoHashMapUnmanaged(LeafKey, LeafEntry) = .empty,
+    lines: std.ArrayList(Move) = .empty,
+
+    /// The leaf's final spread (leaf_failed for a search that gave up),
+    /// its line copied into `line_buf`; null if it isn't kept.
+    fn get(self: *const LeafStore, key: LeafKey, line_buf: []Move) ?struct { final: i32, len: usize } {
+        const v = self.results.get(key) orelse return null;
+        @memcpy(line_buf[0..v.len], self.lines.items[v.start..][0..v.len]);
+        return .{ .final = v.final, .len = v.len };
+    }
+
+    /// Keeps a leaf's result and line, while there is room.
+    fn put(self: *LeafStore, gpa: Allocator, key: LeafKey, final: i32, line: []const Move) Allocator.Error!void {
+        if (self.results.count() >= leaf_cache_max or self.results.contains(key) or
+            self.lines.items.len + line.len > leaf_lines_max) return;
+        const start: u32 = @intCast(self.lines.items.len);
+        try self.lines.appendSlice(gpa, line);
+        try self.results.put(gpa, key, .{ .final = final, .start = start, .len = @intCast(line.len) });
+    }
+
+    fn count(self: *const LeafStore) usize {
+        return self.results.count();
+    }
+
+    fn clearAndFree(self: *LeafStore, gpa: Allocator) void {
+        self.results.clearAndFree(gpa);
+        self.lines.clearAndFree(gpa);
+    }
+};
 
 /// The size of the best-move cache of a worker's leaf searches, lanes and
 /// plays as powers of two: 8 MB, a quarter of a full endgame solve's. As
@@ -518,6 +583,55 @@ pub const Sim = struct {
     /// How deep the searches of the endgames go (leaf_plies unless set):
     /// 0 plays them out greedily, with no search.
     leaf_depth: u32 = leaf_plies,
+    /// The leaves' results so far, for every worker.
+    leaf_store: LeafStore = .{},
+    leaf_mutex: std.Io.Mutex = .init,
+    /// Counts of the leaves: searched, found kept, and searches that gave
+    /// up; and the time the searches took, in nanoseconds over the
+    /// workers (with a clock).
+    leaf_searches: std.atomic.Value(u64) = .init(0),
+    leaf_hits: std.atomic.Value(u64) = .init(0),
+    leaf_failures: std.atomic.Value(u64) = .init(0),
+    leaf_ns: std.atomic.Value(u64) = .init(0),
+    /// The `io` of the run in progress, plain or best-arm.
+    run_io: ?std.Io = null,
+    /// Plays that empty the bag are scored by searching every endgame
+    /// they can lead to, weighed by how likely the deal makes each, rather
+    /// than by sampling them, when there are at most this many (which
+    /// tiles the opponent holds: the player draws the rest); 0 never. Those
+    /// within leaf_margin are searched leaf_enum_depth deep (deepening,
+    /// and kept at the deepest depth finished), the others played out
+    /// greedily. Before the rollouts, on the workers (enumerateLeaves).
+    leaf_enum: u32 = 0,
+    leaf_enum_depth: u32 = leaf_enum_plies,
+    /// With a margin, each enumerated endgame is searched leaf_plies deep
+    /// first, and leaf_enum_depth deep only if that finds it ends this
+    /// close or closer (final spread); 0 searches them all deep. On 36
+    /// positions with one to three in the bag, deepening those within 25
+    /// came as close to a deep reference as deepening all of them (a mean
+    /// error of 0.30 points of win %, against 1.77 for sampling with
+    /// 2-ply searches) in 90% of the time; within 10, 0.42.
+    leaf_enum_close: u32 = leaf_enum_default_close,
+    /// Enumerated endgames the quick search settled (leaf_enum_close).
+    enum_quick: std.atomic.Value(u64) = .init(0),
+    /// The most positions a leaf's search may visit.
+    leaf_nodes: u64 = leaf_node_limit,
+    /// Set to end the enumeration (a share of a time limit): the plays
+    /// not yet scored are sampled.
+    enum_stop: ?*const std.atomic.Value(bool) = null,
+    /// The endgames have been enumerated (or found not to apply).
+    enum_done: bool = false,
+    /// The splits of the unseen tiles, and each enumerated play's results
+    /// (Exact.first) and lines.
+    enum_splits: []splits_mod.Split = &.{},
+    enum_results: std.ArrayList(EnumResult) = .empty,
+    enum_lines: std.ArrayList(Move) = .empty,
+    /// Enumerated plays, endgames searched (for those plays and any the
+    /// enumeration ran out of time for), and the time it took (wall
+    /// clock, with a clock).
+    enum_plays: u32 = 0,
+    enum_searches: u64 = 0,
+    enum_ns: u64 = 0,
     /// Set (summarize) when the rollouts are summarized: the workers' own
     /// summaries in plain runs, this one in best-arm runs (added to as
     /// samples fold, in order). summaryOf merges them.
@@ -695,6 +809,7 @@ pub const Sim = struct {
     /// The workers make them again if it runs on.
     pub fn releaseLeaves(self: *Sim) void {
         for (self.workers) |*w| w.releaseLeaves();
+        self.leaf_store.clearAndFree(self.gpa);
     }
 
     pub fn destroy(self: *Sim) void {
@@ -704,6 +819,10 @@ pub const Sim = struct {
         for (self.log_held.items) |r| if (r) |b| gpa.free(b);
         self.log_held.deinit(gpa);
         for (self.workers) |*w| w.deinit();
+        self.leaf_store.clearAndFree(gpa);
+        gpa.free(self.enum_splits);
+        self.enum_results.deinit(gpa);
+        self.enum_lines.deinit(gpa);
         gpa.free(self.workers);
         gpa.free(self.stat_buf);
         gpa.free(self.plays);
@@ -718,8 +837,131 @@ pub const Sim = struct {
         return n;
     }
 
+    /// A job of enumerateLeaves: one endgame of one play.
+    const EnumJob = struct {
+        play: u32,
+        split: u32,
+        final: i32 = leaf_failed,
+        len: u8 = 0,
+        line: [leaf_line_max]Move = undefined,
+        done: bool = false,
+    };
+
+    /// Scores the plays that empty the bag by every endgame they can lead
+    /// to (leaf_enum), searched on the workers; once a sim, before its
+    /// rollouts. A play whose endgames aren't all searched (`stop` set
+    /// first) is sampled as the others are.
+    pub fn enumerateLeaves(self: *Sim, io: ?std.Io, stop: ?*const std.atomic.Value(bool)) Allocator.Error!void {
+        if (self.enum_done) return;
+        self.enum_done = true;
+        if (self.leaf_enum == 0 or self.leaves == null) return;
+        const gpa = self.gpa;
+        const started = if (io) |x| std.Io.Timestamp.now(x, .awake) else null;
+        defer if (started) |t| {
+            self.enum_ns = elapsedNs(io.?, t);
+        };
+        // What the player doesn't see: the bag and the opponent's rack.
+        const g = &self.workers[0].start;
+        var unseen = g.pos.racks[1 - self.initial_player];
+        for (g.bag.tiles[0..g.bag.len]) |ml| unseen.add(ml);
+        if (unseen.num_tiles <= game_mod.rack_tile_limit) return;
+        const bag = unseen.num_tiles - game_mod.rack_tile_limit;
+        // The opponent's racks as the rollouts deal them: from the read's
+        // leaves, the tiles known to be theirs, or at random.
+        var kept: std.ArrayList(splits_mod.Kept) = .empty;
+        defer kept.deinit(gpa);
+        if (self.posterior) |*p| {
+            for (p.leaves) |*l| try kept.append(gpa, .{ .tiles = l.slice(), .weight = l.weight });
+        } else if (self.known_opp_len > 0) {
+            try kept.append(gpa, .{ .tiles = self.knownOpp() });
+        }
+        const sp = try splits_mod.make(gpa, &unseen, kept.items, self.leaf_enum) orelse return;
+        self.enum_splits = sp;
+
+        var jobs: std.ArrayList(EnumJob) = .empty;
+        defer jobs.deinit(gpa);
+        for (self.plays, 0..) |*p, i| {
+            if (p.ignored or p.move.kind != .play or p.move.tiles_played < bag) continue;
+            for (0..sp.len) |j| try jobs.append(gpa, .{ .play = @intCast(i), .split = @intCast(j) });
+        }
+        if (jobs.items.len == 0) return;
+        var claimed: std.atomic.Value(usize) = .init(0);
+        var failed: std.atomic.Value(bool) = .init(false);
+        const Ctx = struct {
+            sim: *Sim,
+            jobs: []EnumJob,
+            unseen: *const tiles.Rack,
+            claimed: *std.atomic.Value(usize),
+            failed: *std.atomic.Value(bool),
+            stop: ?*const std.atomic.Value(bool),
+
+            fn run(c: *const @This(), worker: usize) void {
+                const w = &c.sim.workers[worker];
+                while (true) {
+                    if (c.stop) |st| if (st.load(.monotonic)) return;
+                    if (c.sim.enum_stop) |st| if (st.load(.monotonic)) return;
+                    if (c.failed.load(.monotonic)) return;
+                    const j = c.claimed.fetchAdd(1, .monotonic);
+                    if (j >= c.jobs.len) return;
+                    w.enumJob(&c.jobs[j], c.unseen) catch {
+                        // (Memory is the only way it fails.)
+                        c.failed.store(true, .monotonic);
+                        return;
+                    };
+                }
+            }
+        };
+        const ctx: Ctx = .{ .sim = self, .jobs = jobs.items, .unseen = &unseen, .claimed = &claimed, .failed = &failed, .stop = stop };
+        if (io == null or self.workers.len == 1) {
+            ctx.run(0);
+        } else {
+            var group: std.Io.Group = .init;
+            for (1..self.workers.len) |w| group.concurrent(io.?, Ctx.run, .{ &ctx, w }) catch break;
+            ctx.run(0);
+            group.await(io.?) catch {};
+        }
+        if (failed.load(.monotonic)) return error.OutOfMemory;
+
+        // Each play whose endgames were all searched: its win and equity,
+        // and its endgames' results for the rollouts' lines.
+        var at: usize = 0;
+        while (at < jobs.items.len) : (at += sp.len) {
+            const mine = jobs.items[at..][0..sp.len];
+            var all = true;
+            for (mine) |*job| {
+                all = all and job.done;
+                if (job.done) self.enum_searches += 1;
+            }
+            if (!all) continue;
+            const first: u32 = @intCast(self.enum_results.items.len);
+            var win: f64 = 0;
+            var final: f64 = 0;
+            for (mine, sp) |*job, s| {
+                const w: f64 = if (job.final > 0) 1 else if (job.final < 0) 0 else 0.5;
+                win += s.weight * w;
+                final += s.weight * @as(f64, @floatFromInt(job.final));
+                const start: u32 = @intCast(self.enum_lines.items.len);
+                try self.enum_lines.appendSlice(gpa, job.line[0..job.len]);
+                try self.enum_results.append(gpa, .{ .final = job.final, .start = start, .len = job.len });
+            }
+            self.plays[mine[0].play].exact = .{ .win = win, .equity = final - @as(f64, @floatFromInt(self.initial_spread)), .first = first };
+            self.enum_plays += 1;
+        }
+    }
+
+    /// The leaf of an enumerated play's rollout whose opponent holds `opp`.
+    fn exactLeaf(self: *const Sim, ex: *const Exact, opp: *const tiles.Rack) ?Leaf {
+        for (self.enum_splits, 0..) |*s, j| {
+            if (s.opp.num_tiles != opp.num_tiles or !std.mem.eql(u8, &s.opp.counts, &opp.counts)) continue;
+            const r = self.enum_results.items[ex.first + j];
+            return .{ .win = ex.win, .final = r.final, .line = self.enum_lines.items[r.start..][0..r.len], .equity = ex.equity };
+        }
+        return null;
+    }
+
     /// One iteration on worker 0, on the calling thread (a plain run).
     pub fn iterate(self: *Sim) Allocator.Error!void {
+        try self.enumerateLeaves(null, null);
         try self.workers[0].iterate(null, self.iterations);
         self.iterations += 1;
         self.collect(null);
@@ -734,6 +976,9 @@ pub const Sim = struct {
         self.stats_mutex.lockUncancelable(io);
         self.plain_running = true;
         self.stats_mutex.unlock(io);
+        self.run_io = io;
+        defer self.run_io = null;
+        try self.enumerateLeaves(io, opts.stop);
         // Set by the first worker to run out of memory; the others stop.
         var failed: std.atomic.Value(bool) = .init(false);
         if (self.workers.len == 1) {
@@ -790,9 +1035,11 @@ pub const Sim = struct {
         scores: [max_plies]Stat,
         bingos: [max_plies]Stat,
         searched: [max_plies]Stat,
+        /// Scored by every endgame it can lead to (Play.exact).
+        exact: bool = false,
 
         pub fn of(p: *const Play) Snapshot {
-            var s: Snapshot = .{ .move = p.move, .ignored = p.ignored, .win = p.stats.win, .equity = p.stats.equity, .endgame = p.stats.endgame, .ns = p.stats.ns, .plies = p.stats.scores.len, .scores = undefined, .bingos = undefined, .searched = undefined };
+            var s: Snapshot = .{ .move = p.move, .ignored = p.ignored, .exact = p.exact != null, .win = p.stats.win, .equity = p.stats.equity, .endgame = p.stats.endgame, .ns = p.stats.ns, .plies = p.stats.scores.len, .scores = undefined, .bingos = undefined, .searched = undefined };
             @memcpy(s.scores[0..s.plies], p.stats.scores);
             @memcpy(s.bingos[0..s.plies], p.stats.bingos);
             @memcpy(s.searched[0..s.plies], p.stats.searched);
@@ -856,6 +1103,9 @@ pub const Sim = struct {
         self.bai_stop = opts.stop;
         self.bai_io = io;
         defer self.bai_io = null;
+        self.run_io = io;
+        defer self.run_io = null;
+        try self.enumerateLeaves(io, opts.stop);
         self.rotations = 1;
         if (opts.bag_cycle and self.posterior == null and self.known_opp_len == 0) {
             const g = &self.workers[0].start;
@@ -1167,13 +1417,10 @@ pub const Worker = struct {
     stat_buf: []Stat,
     mutex: std.Io.Mutex = .init,
     nodes: std.atomic.Value(u64) = .init(0),
-    /// Endgame leaves: the results so far (final spreads for the player on
-    /// turn), and the searches' caches.
-    leaf_results: std.AutoHashMapUnmanaged(LeafKey, LeafEntry) = .empty,
+    /// Endgame leaves: the searches' caches.
     leaf_workspace: ?endgame.Workspace = null,
     leaf_solver: ?*endgame.Solver = null,
-    /// The cached leaves' lines, and the line of a leaf not cached.
-    leaf_lines: std.ArrayList(Move) = .empty,
+    /// The line of the last leaf.
     leaf_line: [leaf_line_max]Move = undefined,
     /// Plain runs, with summaries: this worker's (under `mutex`).
     summary: ?summary_mod.Summary = null,
@@ -1227,12 +1474,9 @@ pub const Worker = struct {
         self.start.bag.fixed_order = true;
     }
 
-    /// Lets go of the endgame leaves' solver, caches and results, which
-    /// only the rollouts use; made again if more are needed.
+    /// Lets go of the endgame leaves' solver and caches, which only the
+    /// rollouts use; made again if more are needed.
     fn releaseLeaves(self: *Worker) void {
-        const gpa = self.sim.gpa;
-        self.leaf_results.clearAndFree(gpa);
-        self.leaf_lines.clearAndFree(gpa);
         if (self.leaf_solver) |ls| ls.deinit();
         self.leaf_solver = null;
         if (self.leaf_workspace) |*w| w.deinit();
@@ -1409,8 +1653,10 @@ pub const Worker = struct {
         }
         g.play(&sim.plays[index].move);
         _ = self.nodes.fetchAdd(1, .monotonic);
-        var leaf: ?Leaf = null;
-        for (0..sim.plies) |ply| {
+        // An enumerated play: its endgames were all searched before the
+        // rollouts, and the play is scored by them all.
+        var leaf: ?Leaf = if (sim.plays[index].exact) |*ex| sim.exactLeaf(ex, &g.pos.racks[1 - sim.initial_player]) else null;
+        if (leaf == null) for (0..sim.plies) |ply| {
             const on_turn = g.on_turn;
             if (!g.playing) break;
             if (sim.leaves != null and g.tilesInBag() == 0) {
@@ -1442,7 +1688,7 @@ pub const Worker = struct {
             r.scores[ply] = best.move.score;
             if (best.move.kind == .play and best.move.tiles_played == game_mod.rack_tile_limit) r.bingos |= @as(u32, 1) << @intCast(ply);
             r.plies += 1;
-        }
+        };
         if (leaf == null and sim.leaf_last and sim.leaves != null and g.playing and g.tilesInBag() == 0) {
             // The last ply emptied the bag: search that endgame too.
             const sp = g.pos.scores[g.on_turn] - g.pos.scores[1 - g.on_turn];
@@ -1473,7 +1719,7 @@ pub const Worker = struct {
             // from, which leaves out what moving first in it is worth, and
             // so flatters the play that empties the bag), no leftover.
             r.leftover = 0;
-            r.equity = @floatFromInt(l.final - sim.initial_spread);
+            r.equity = l.equity orelse @floatFromInt(l.final - sim.initial_spread);
             r.win = l.win;
             r.leaf = true;
             if (logging) try self.logPlay(played_on, r.win);
@@ -1494,83 +1740,175 @@ pub const Worker = struct {
         const lv = sim.leaves.?;
         const on = g.on_turn;
         if (g.pos.racks[on].num_tiles == 0 or g.pos.racks[1 - on].num_tiles == 0) return null;
-        // The solver's position: the player on turn first.
+        const pos = leafPosition(g);
+        const spread = pos.scores[0] - pos.scores[1];
+        const dim = pos.board.dim;
+        const key: LeafKey = .{ .spread = spread, .hash = lv.zobrist.hash(pos.board.squares[0 .. dim * dim], &pos.racks[0], &pos.racks[1], pos.dist.size, false, pos.scoreless_turns) };
+        var line: []const Move = &.{};
+        const io = sim.run_io;
+        const kept = blk: {
+            if (io) |x| sim.leaf_mutex.lockUncancelable(x);
+            defer if (io) |x| sim.leaf_mutex.unlock(x);
+            break :blk sim.leaf_store.get(key, &self.leaf_line);
+        };
+        const final = if (kept) |k| hit: {
+            _ = sim.leaf_hits.fetchAdd(1, .monotonic);
+            line = self.leaf_line[0..k.len];
+            break :hit k.final;
+        } else blk: {
+            _ = sim.leaf_searches.fetchAdd(1, .monotonic);
+            const started = if (io) |x| std.Io.Timestamp.now(x, .awake) else null;
+            defer if (started) |t| {
+                _ = sim.leaf_ns.fetchAdd(elapsedNs(io.?, t), .monotonic);
+            };
+            const v = try self.searchLeaf(&pos, sim.leaf_depth, &line);
+            if (v == leaf_failed) _ = sim.leaf_failures.fetchAdd(1, .monotonic);
+            break :blk if (v == leaf_failed) v else v + spread;
+        };
+        if (kept == null) {
+            if (io) |x| sim.leaf_mutex.lockUncancelable(x);
+            defer if (io) |x| sim.leaf_mutex.unlock(x);
+            try sim.leaf_store.put(sim.gpa, key, final, line);
+        }
+        if (final == leaf_failed) return null;
+        const win: f64 = if (final > 0) 1 else if (final < 0) 0 else 0.5;
+        if (on != sim.initial_player) return .{ .win = 1 - win, .final = -final, .line = line };
+        return .{ .win = win, .final = final, .line = line };
+    }
+
+    /// The endgame of `g` as the solver takes it: the player on turn first.
+    fn leafPosition(g: *const Game) Position {
+        const on = g.on_turn;
         var pos = g.pos;
         pos.racks = .{ g.pos.racks[on], g.pos.racks[1 - on] };
         pos.scores = .{ g.pos.scores[on], g.pos.scores[1 - on] };
         pos.scoreless_turns = g.scoreless_turns;
         pos.max_scoreless_turns = g.max_scoreless_turns;
         pos.last_move = null;
-        const spread = pos.scores[0] - pos.scores[1];
-        const dim = pos.board.dim;
-        const key: LeafKey = .{ .spread = spread, .hash = lv.zobrist.hash(pos.board.squares[0 .. dim * dim], &pos.racks[0], &pos.racks[1], pos.dist.size, false, pos.scoreless_turns) };
-        var line: []const Move = &.{};
-        const final = if (self.leaf_results.get(key)) |v| hit: {
-            line = self.leaf_lines.items[v.start..][0..v.len];
-            break :hit v.final;
-        } else blk: {
-            if (self.leaf_workspace == null) {
-                self.leaf_workspace = .init(sim.gpa);
-                self.leaf_workspace.?.lane_bits = leaf_lane_bits;
-                self.leaf_workspace.?.play_bits = leaf_play_bits;
+        return pos;
+    }
+
+    /// Searches one endgame of an enumerated play (Sim.enumerateLeaves):
+    /// the play made with the opponent holding the job's split of the
+    /// `unseen` tiles, the player drawing the rest.
+    fn enumJob(self: *Worker, job: *Sim.EnumJob, unseen: *const tiles.Rack) Allocator.Error!void {
+        const sim = self.sim;
+        const g = &self.work;
+        g.* = self.start;
+        self.gen.board = &g.pos.board;
+        const opp = 1 - sim.initial_player;
+        const split = &sim.enum_splits[job.split];
+        g.pos.racks[opp] = split.opp;
+        // The bag: what the opponent doesn't hold, drawn whole by the play.
+        g.bag.len = 0;
+        for (unseen.counts, split.opp.counts, 0..) |u, o, ml| {
+            for (0..u - o) |_| {
+                g.bag.tiles[g.bag.len] = @intCast(ml);
+                g.bag.len += 1;
             }
-            // A quick result-only search: no pruned word graph (a 2-ply
-            // search costs less than making one), only the value, and no
-            // sure bounds. A forced pass takes no ply, and the playouts
-            // count what going out earns, as in MAGPIE's searches (Go's
-            // spent a ply on the pass and picked by score alone, and
-            // misjudged who wins far more often).
-            const opts: endgame.Options = .{
-                .first_win = true,
-                .sure_out = false,
-                .precise_pure = false,
-                .clear_tt = false,
-                .pruned_kwg = false,
-                .node_limit = leaf_node_limit,
-                .complete_line = false,
-            };
-            // One solver for the worker's leaves, readied for each (as the
-            // pre-endgame's threads keep theirs): making one allocates its
-            // memos and buffers afresh, which cost the sim more than many
-            // of its searches.
-            const solver = if (self.leaf_solver) |ls| reuse: {
-                ls.reset(&pos, opts);
-                break :reuse ls;
-            } else make: {
-                self.leaf_solver = endgame.Solver.initIn(sim.gpa, &pos, lv.zobrist, lv.tt, opts, &self.leaf_workspace.?, 0) catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    else => break :blk leaf_failed,
-                };
-                break :make self.leaf_solver.?;
-            };
-            if (sim.leaf_depth == 0) {
-                const v = solver.playoutValue() catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    else => break :blk leaf_failed,
-                };
-                break :blk v + spread;
-            }
-            const res = solver.solve(sim.leaf_depth, null, null) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => break :blk leaf_failed,
-            };
-            if (res.depth < sim.leaf_depth) break :blk leaf_failed;
-            // The line the search found: the rollout's next plies.
-            const n = try solver.lineMoves(&res.line, &self.leaf_line);
-            line = self.leaf_line[0..n];
-            break :blk res.value + spread;
-        };
-        if (self.leaf_results.count() < leaf_cache_max and !self.leaf_results.contains(key) and
-            self.leaf_lines.items.len + line.len <= leaf_lines_max)
-        {
-            const start: u32 = @intCast(self.leaf_lines.items.len);
-            try self.leaf_lines.appendSlice(sim.gpa, line);
-            try self.leaf_results.put(sim.gpa, key, .{ .final = final, .start = start, .len = @intCast(line.len) });
         }
-        if (final == leaf_failed) return null;
-        const win: f64 = if (final > 0) 1 else if (final < 0) 0 else 0.5;
-        if (on != sim.initial_player) return .{ .win = 1 - win, .final = -final, .line = line };
-        return .{ .win = win, .final = final, .line = line };
+        g.play(&sim.plays[job.play].move);
+        std.debug.assert(g.tilesInBag() == 0 and g.on_turn == opp);
+        const pos = leafPosition(g);
+        const spread = pos.scores[0] - pos.scores[1];
+        // Endgames further apart than the margin are taken to be decided,
+        // and played out greedily.
+        const depth: u32 = if (spread <= sim.leaf_margin and spread >= -sim.leaf_margin) sim.leaf_enum_depth else 0;
+        var line: []const Move = &.{};
+        const stop = sim.enum_stop;
+        var v: i32 = leaf_failed;
+        if (sim.leaf_enum_close > 0 and depth > leaf_plies) {
+            // A quick search first: only an endgame it finds close is
+            // searched deeper.
+            v = try self.searchLeafUntil(&pos, leaf_plies, stop, &line);
+            if (v != leaf_failed and @abs(v + spread) <= sim.leaf_enum_close) v = leaf_failed;
+            if (v == leaf_failed) v = try self.searchLeafUntil(&pos, depth, stop, &line) else _ = sim.enum_quick.fetchAdd(1, .monotonic);
+        } else v = try self.searchLeafUntil(&pos, depth, stop, &line);
+        // Out of time: the play is sampled.
+        if (stop) |st| if (st.load(.monotonic)) return;
+        if (v == leaf_failed and depth > 0) v = try self.searchLeaf(&pos, 0, &line);
+        // (A playout always gives a value: both players hold tiles.)
+        if (v == leaf_failed) return;
+        // The opponent's gain is the sim's player's loss.
+        job.final = -(v + spread);
+        const n = @min(line.len, leaf_line_max);
+        @memcpy(job.line[0..n], line[0..n]);
+        job.len = @intCast(n);
+        job.done = true;
+    }
+
+    /// Searches the endgame `pos` (the player on turn first) `depth`
+    /// plies deep, as the leaves are searched (see leaf_max_bag), deepening
+    /// a ply or two at a time: what the player on turn gains on the spread
+    /// by the game's end, and its line in `line` (in the worker's
+    /// leaf_line). A search Sim.leaf_nodes stops is valued by the deepest
+    /// depth it finished; leaf_failed if it finished none.
+    fn searchLeaf(self: *Worker, pos: *const Position, depth: u32, line: *[]const Move) Allocator.Error!i32 {
+        return self.searchLeafUntil(pos, depth, null, line);
+    }
+
+    /// searchLeaf, given up (leaf_failed) if `stop` is set while it
+    /// searches.
+    fn searchLeafUntil(self: *Worker, pos: *const Position, depth: u32, stop: ?*const std.atomic.Value(bool), line: *[]const Move) Allocator.Error!i32 {
+        const sim = self.sim;
+        const lv = sim.leaves.?;
+        line.* = &.{};
+        if (self.leaf_workspace == null) {
+            self.leaf_workspace = .init(sim.gpa);
+            self.leaf_workspace.?.lane_bits = leaf_lane_bits;
+            self.leaf_workspace.?.play_bits = leaf_play_bits;
+        }
+        // A quick result-only search: no pruned word graph (a 2-ply
+        // search costs less than making one), only the value, and no
+        // sure bounds. A forced pass takes no ply, and the playouts
+        // count what going out earns, as in MAGPIE's searches (Go's
+        // spent a ply on the pass and picked by score alone, and
+        // misjudged who wins far more often).
+        const opts: endgame.Options = .{
+            .first_win = true,
+            .sure_out = false,
+            .precise_pure = false,
+            .clear_tt = false,
+            .pruned_kwg = false,
+            .node_limit = sim.leaf_nodes,
+            .complete_line = false,
+            // Deepening: a search stopped short has the depths before it,
+            // and each depth orders the next one's moves (without it, the
+            // leaves' searches took twice as long or more).
+        };
+        // One solver for the worker's leaves, readied for each (as the
+        // pre-endgame's threads keep theirs): making one allocates its
+        // memos and buffers afresh, which cost the sim more than many
+        // of its searches.
+        const solver = if (self.leaf_solver) |ls| reuse: {
+            ls.reset(pos, opts);
+            break :reuse ls;
+        } else make: {
+            self.leaf_solver = endgame.Solver.initIn(sim.gpa, pos, lv.zobrist, lv.tt, opts, &self.leaf_workspace.?, 0) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return leaf_failed,
+            };
+            break :make self.leaf_solver.?;
+        };
+        solver.stop = stop;
+        defer solver.stop = null;
+        if (depth == 0) {
+            return solver.playoutValue() catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return leaf_failed,
+            };
+        }
+        const res = solver.solve(depth, null, null) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return leaf_failed,
+        };
+        if (stop) |st| if (st.load(.monotonic)) return leaf_failed;
+        // A search the node limit stopped: its deepest finished depth.
+        if (res.depth == 0) return leaf_failed;
+        // The line the search found: the rollout's next plies.
+        const n = try solver.lineMoves(&res.line, &self.leaf_line);
+        line.* = self.leaf_line[0..n];
+        return res.value;
     }
 
     /// The best static move for the player on turn (GenBestStaticTurn).
@@ -2017,11 +2355,11 @@ test "an endgame leaf's equity is the searched final spread, not the spread the 
 
     // Let go of (a finished sim's), the leaves' solver, caches and
     // results are made again if the rollouts go on.
-    try testing.expect(w.leaf_solver != null and w.leaf_results.count() > 0);
+    try testing.expect(w.leaf_solver != null and sim.leaf_store.count() > 0);
     sim.releaseLeaves();
     try testing.expect(w.leaf_solver == null and w.leaf_workspace == null);
-    try testing.expectEqual(0, w.leaf_results.count());
-    try testing.expectEqual(0, w.leaf_lines.items.len);
+    try testing.expectEqual(0, sim.leaf_store.count());
+    try testing.expectEqual(0, sim.leaf_store.lines.items.len);
     var again: usize = 0;
     for (0..10) |_| {
         w.dealOpponent();
@@ -2031,4 +2369,289 @@ test "an endgame leaf's equity is the searched final spread, not the spread the 
     }
     try testing.expect(again > 0);
     try testing.expect(w.leaf_solver != null);
+}
+
+/// Two tiles in the bag, 23 ahead, and plays that empty it or don't: the
+/// enumeration tests' position, with what a sim's endgame leaves need.
+const EnumFixture = struct {
+    store: @import("../data/data.zig").Store,
+    pos: Position,
+    game: Game,
+    wt: *WinTable,
+    z: zobrist_mod.Zobrist,
+    tt: ttable.Table,
+    /// Four plays that empty the bag, then two one-tile plays that don't.
+    moves: [6]Move,
+
+    fn init(self: *EnumFixture) !void {
+        self.store = testdata.store();
+        errdefer self.store.deinit();
+        self.pos = try testdata.position(&self.store, "5WHEEP5/4BAILMENTS2/2C2F6O2/2O2E6I2/2R1AROINtS1G2/1QADIS6N2/2C9E2/2L3JOY1EVENT/2ED1ZOEAL1O3/3OBA3I1Y3/3POX3R1A3/3AT2H1I1G3/4T2U3E3/1GRISKiN7/DIED3T7 EFLRTUU/ 426/403 0 lex NWL23;");
+        self.wt = try testing.allocator.create(WinTable);
+        errdefer testing.allocator.destroy(self.wt);
+        const csv = try testdata.loadFile("strategy/default/winpct.csv");
+        defer testing.allocator.free(csv);
+        try self.wt.parse(csv);
+        self.z = try zobrist_mod.Zobrist.init(testing.allocator, self.pos.board.dim, @splat(0x5a));
+        errdefer self.z.deinit(testing.allocator);
+        self.tt = .{};
+        errdefer self.tt.deinit(testing.allocator);
+        try self.tt.resetPower(testing.allocator, 16);
+        self.game = try Game.fromPosition(&self.pos, @splat(5));
+        var gen = movegen.Generator.init(testing.allocator, &self.pos.board, self.pos.lexicon.kwg, self.pos.dist);
+        defer gen.deinit();
+        var rack = self.pos.racks[0];
+        try gen.genAll(&rack, false);
+        var emptying: usize = 0;
+        var keeping: usize = 0;
+        for (gen.plays.items) |m| {
+            if (m.kind != .play) continue;
+            if (m.tiles_played >= 2 and emptying < 4) {
+                self.moves[emptying] = m;
+                emptying += 1;
+            } else if (m.tiles_played == 1 and keeping < 2) {
+                self.moves[4 + keeping] = m;
+                keeping += 1;
+            }
+        }
+        try testing.expectEqual(4, emptying);
+        try testing.expectEqual(2, keeping);
+    }
+
+    fn deinit(self: *EnumFixture) void {
+        self.tt.deinit(testing.allocator);
+        self.z.deinit(testing.allocator);
+        testing.allocator.destroy(self.wt);
+        self.store.deinit();
+    }
+
+    fn sim(self: *EnumFixture, threads: usize) !*Sim {
+        const s = try Sim.create(testing.allocator, &self.game, @splat(5), 0, &self.moves, 2, self.wt, threads);
+        errdefer s.destroy();
+        s.setEndgameLeaves(.{ .tt = &self.tt, .zobrist = &self.z });
+        try testing.expect(s.leaves != null);
+        s.leaf_enum = 1000;
+        return s;
+    }
+
+    /// The unseen tiles: the bag and the opponent's rack, as the sim's
+    /// player sees them.
+    fn unseen(self: *const EnumFixture) tiles.Rack {
+        var u = self.game.pos.racks[1];
+        for (self.game.bag.tiles[0..self.game.bag.len]) |ml| u.add(ml);
+        return u;
+    }
+
+    /// The final spread for the player on turn of `m` made with the
+    /// opponent holding `opp`, played out greedily by a solver of its own.
+    fn playout(self: *EnumFixture, m: *const Move, opp: *const tiles.Rack) !i32 {
+        var g = self.game;
+        const u = self.unseen();
+        g.pos.racks[1] = opp.*;
+        g.bag.len = 0;
+        for (u.counts, opp.counts, 0..) |n, o, ml| {
+            for (0..n - o) |_| {
+                g.bag.tiles[g.bag.len] = @intCast(ml);
+                g.bag.len += 1;
+            }
+        }
+        g.play(m);
+        try testing.expectEqual(0, g.tilesInBag());
+        const pos = Worker.leafPosition(&g);
+        var tt: ttable.Table = .{};
+        defer tt.deinit(testing.allocator);
+        try tt.resetPower(testing.allocator, 10);
+        const s = try endgame.Solver.init(testing.allocator, &pos, &self.z, &tt, .{ .first_win = true, .sure_out = false, .precise_pure = false, .pruned_kwg = false, .complete_line = false });
+        defer s.deinit();
+        const v = try s.playoutValue();
+        // The opponent moves first in it: their gain is our loss.
+        return -(v + pos.scores[0] - pos.scores[1]);
+    }
+};
+
+test "a play that empties the bag is scored by every endgame it can lead to, each as likely as it is dealt" {
+    var f: EnumFixture = undefined;
+    try f.init();
+    defer f.deinit();
+    var sim = try f.sim(1);
+    defer sim.destroy();
+    // Played out greedily, the endgames' values can be checked one by one.
+    sim.leaf_enum_depth = 0;
+    try sim.enumerateLeaves(null, null);
+
+    // The splits: every rack of seven of the nine unseen tiles, as likely
+    // as the deal makes it.
+    const u = f.unseen();
+    try testing.expectEqual(9, u.num_tiles);
+    try testing.expectEqual(splits_mod.countRacks(&u, 7, 1000), sim.enum_splits.len);
+    var sum: f64 = 0;
+    for (sim.enum_splits) |s| {
+        try testing.expectApproxEqAbs(splits_mod.dealChance(&u, &s.opp, &.{}), s.weight, 1e-12);
+        sum += s.weight;
+    }
+    try testing.expectApproxEqAbs(1, sum, 1e-12);
+
+    // The plays that empty the bag are scored by their endgames; the
+    // others are not.
+    try testing.expectEqual(4, sim.enum_plays);
+    for (sim.plays, 0..) |*p, i| {
+        try testing.expectEqual(i < 4, p.exact != null);
+        const ex = p.exact orelse continue;
+        var win: f64 = 0;
+        var final: f64 = 0;
+        for (sim.enum_splits, 0..) |*s, j| {
+            const want = try f.playout(&p.move, &s.opp);
+            try testing.expectEqual(want, sim.enum_results.items[ex.first + j].final);
+            win += s.weight * @as(f64, if (want > 0) 1 else if (want < 0) 0 else 0.5);
+            final += s.weight * @as(f64, @floatFromInt(want));
+        }
+        try testing.expectApproxEqAbs(win, ex.win, 1e-12);
+        try testing.expectApproxEqAbs(final - @as(f64, @floatFromInt(sim.initial_spread)), ex.equity, 1e-9);
+    }
+
+    // Each rollout of an enumerated play meets one of its endgames, and
+    // counts the play's own win and equity, with the line of the
+    // endgame it met; the other plays' rollouts are their own.
+    const w = &sim.workers[0];
+    for (0..40) |_| {
+        w.dealOpponent();
+        for (sim.plays, 0..) |*p, i| {
+            const r = try w.rollout(i);
+            if (p.exact) |ex| {
+                try testing.expect(r.leaf);
+                try testing.expectEqual(ex.win, r.win);
+                try testing.expectEqual(ex.equity, r.equity);
+                try testing.expect(r.plies <= sim.plies);
+                try testing.expectEqual(@as(u32, (@as(u32, 1) << @intCast(r.plies)) - 1), r.searched);
+            }
+        }
+    }
+    // Enumerated once a sim.
+    const n = sim.enum_results.items.len;
+    try sim.enumerateLeaves(null, null);
+    try testing.expectEqual(n, sim.enum_results.items.len);
+}
+
+test "enumerated endgames: the same on any number of workers, none past the limit or when stopped" {
+    var f: EnumFixture = undefined;
+    try f.init();
+    defer f.deinit();
+    var want: ?[6]?Exact = null;
+    for ([_]usize{ 1, 4 }) |threads| {
+        var sim = try f.sim(threads);
+        defer sim.destroy();
+        sim.leaf_enum_depth = 0;
+        try sim.enumerateLeaves(testing.io, null);
+        var got: [6]?Exact = undefined;
+        for (&got, sim.plays) |*g, *p| g.* = p.exact;
+        if (want) |wnt| {
+            for (wnt, got) |a, b| {
+                try testing.expectEqual(a == null, b == null);
+                if (a) |x| {
+                    try testing.expectEqual(x.win, b.?.win);
+                    try testing.expectEqual(x.equity, b.?.equity);
+                }
+            }
+        } else want = got;
+    }
+    // More endgames than the limit: the plays are sampled.
+    {
+        var sim = try f.sim(1);
+        defer sim.destroy();
+        const u = f.unseen();
+        sim.leaf_enum = @intCast(splits_mod.countRacks(&u, 7, 1000) - 1);
+        try sim.enumerateLeaves(null, null);
+        try testing.expectEqual(0, sim.enum_plays);
+        for (sim.plays) |*p| try testing.expect(p.exact == null);
+    }
+    // Stopped before it starts (a time limit): the plays are sampled.
+    {
+        var sim = try f.sim(2);
+        defer sim.destroy();
+        var stop: std.atomic.Value(bool) = .init(true);
+        try sim.enumerateLeaves(testing.io, &stop);
+        try testing.expectEqual(0, sim.enum_plays);
+        for (sim.plays) |*p| try testing.expect(p.exact == null);
+        // The rollouts of a play that empties the bag search its endgames
+        // as they meet them.
+        const w = &sim.workers[0];
+        w.dealOpponent();
+        const r = try w.rollout(0);
+        try testing.expect(r.leaf);
+        try testing.expectEqual(1, sim.leaf_searches.load(.monotonic));
+    }
+    // Without the endgame leaves, nothing is enumerated.
+    {
+        var sim = try Sim.create(testing.allocator, &f.game, @splat(5), 0, &f.moves, 2, f.wt, 1);
+        defer sim.destroy();
+        sim.leaf_enum = 1000;
+        try sim.enumerateLeaves(null, null);
+        try testing.expectEqual(0, sim.enum_plays);
+    }
+}
+
+test "enumerated endgames are dealt as the opponent's known tiles or read leaves say" {
+    var f: EnumFixture = undefined;
+    try f.init();
+    defer f.deinit();
+    const u = f.unseen();
+    // A tile the opponent is known to hold: every split has it, and the
+    // rollouts, dealt it, meet only those.
+    var known: [1]MachineLetter = undefined;
+    for (u.counts, 0..) |c, ml| {
+        if (c > 0) {
+            known[0] = @intCast(ml);
+            break;
+        }
+    }
+    {
+        var sim = try f.sim(1);
+        defer sim.destroy();
+        sim.setKnownOpp(&known);
+        sim.leaf_enum_depth = 0;
+        try sim.enumerateLeaves(null, null);
+        try testing.expectEqual(4, sim.enum_plays);
+        var sum: f64 = 0;
+        for (sim.enum_splits) |s| {
+            try testing.expect(s.opp.counts[known[0]] > 0);
+            try testing.expectApproxEqAbs(splits_mod.dealChance(&u, &s.opp, &known), s.weight, 1e-12);
+            sum += s.weight;
+        }
+        try testing.expectApproxEqAbs(1, sum, 1e-12);
+        const w = &sim.workers[0];
+        for (0..20) |_| {
+            w.dealOpponent();
+            try testing.expect(w.start.pos.racks[1].counts[known[0]] > 0);
+            const r = try w.rollout(0);
+            try testing.expectEqual(sim.plays[0].exact.?.win, r.win);
+        }
+    }
+    // A read: two leaves, one three times as likely as the other.
+    {
+        var leaves: [2]Leave = .{ .{ .weight = 3 }, .{ .weight = 1 } };
+        var taken: tiles.Rack = .{};
+        for (&leaves) |*l| {
+            // Each leave two of the unseen tiles not taken yet.
+            for (u.counts, 0..) |c, ml| {
+                while (l.len < 2 and taken.counts[ml] < c) {
+                    l.tiles[l.len] = @intCast(ml);
+                    l.len += 1;
+                    taken.add(@intCast(ml));
+                }
+            }
+        }
+        var sim = try f.sim(1);
+        defer sim.destroy();
+        try sim.setPosterior(&leaves);
+        sim.leaf_enum_depth = 0;
+        try sim.enumerateLeaves(null, null);
+        try testing.expectEqual(4, sim.enum_plays);
+        var sum: f64 = 0;
+        for (sim.enum_splits) |s| {
+            const want = (3 * splits_mod.dealChance(&u, &s.opp, leaves[0].slice()) + splits_mod.dealChance(&u, &s.opp, leaves[1].slice())) / 4;
+            try testing.expectApproxEqAbs(want, s.weight, 1e-12);
+            sum += s.weight;
+        }
+        try testing.expectApproxEqAbs(1, sum, 1e-12);
+    }
 }

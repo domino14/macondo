@@ -275,8 +275,27 @@ sends their numbers.
   with known opponent tiles or an inference, as in Macondo.
 - **Endgame leaves**: a rollout that empties the bag (two tiles or fewer
   in it) is scored by a 2-ply result-only search, as Macondo's sims do;
-  only endgames within 60 points, each once a sim, giving up after a
-  million positions (Macondo: 100 ms).
+  only endgames within 60 points, each once a sim (one store for all the
+  threads), deepening, and valued at the deepest depth finished if a
+  million positions (`leafnodes`) stop it first (Macondo: 100 ms).
+- **Enumerated endgames** (`leafenum <n>`): a play that empties the bag
+  is scored by every endgame it can lead to (which of the unseen tiles
+  the opponent holds, the player drawing the rest), each as likely as the
+  sim deals it (at random, from the opponent's known tiles, or from an
+  inference's leaves), when there are at most n of them, rather than by
+  the endgames its rollouts happen to meet. They are searched before the
+  rollouts, `leafenumplies` deep (4), after a 2-ply search finds them
+  within `leafenumclose` points (25; 0 searches them all deep); those
+  further apart than `leafmargin` are played out greedily. With a
+  `movetime`, the enumeration gets at most half of it; a play whose
+  endgames weren't all searched by then is sampled. The play's rollouts
+  each meet one of its endgames and count the play's own win % and
+  equity: its numbers have no sampling error. On 36 positions with one
+  to three in the bag (16 threads, 10 candidates, best-arm at 99%),
+  against the same enumeration searched 25 plies deep: a mean error of
+  0.30 points of win % (the 2-ply sampling's: 1.77) in 3 times the
+  sampling's time (2.3 times with one in the bag, 4.8 with two, 2.2 with
+  three); 6 plies deep within 40 points, 0.18 in 7.6 times.
 - **What the result lines add** to the spec's:
   - `info sim move ... iters <n> [endgames <n> endgamewp <pct>]
     [rollouttime <ms>] ... ply<k>iters <n>`: how many of the play's
@@ -291,9 +310,17 @@ sends their numbers.
     scored by the search all the same. Past the line, it reaches no
     further ply.
   - `info sim status <reason> iters <n> rollouts <n> time <ms> threads
-    <n>`: `iters` is a best-arm run's samples (a bag cycle's rollouts are
-    one sample), `rollouts` every rollout, `time` the milliseconds since `go`
-    (a read first included).
+    <n> [leafsearches <n> leafhits <n> leaffailures <n> leaftime <ms>]
+    [enumplays <n> enumendgames <n> enumsearches <n> enumquick <n>
+    enumtime <ms>]`: `iters` is a best-arm run's samples (a bag cycle's
+    rollouts are one sample), `rollouts` every rollout, `time` the
+    milliseconds since `go` (a read first included). With endgame leaves:
+    the endgames searched, those found already searched, the searches
+    that finished no depth, and their time added up over the threads;
+    with enumerated endgames, the plays scored so, the endgames each can
+    lead to, the searches, those the 2-ply search settled, and the
+    enumeration's time.
+  - `exact 1` on a play's line: it is scored by its enumerated endgames.
 - **Status reasons**: `threshold`, `cutoff` (decided), `sample-limit`,
   `best-arm-limit`, `iterations`, `movetime`, `stop`, `decided` (the game
   was over).
