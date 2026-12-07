@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Badge, Button, Drawer, Group, Loader, ScrollArea, SegmentedControl, Select, Stack, Table, Tabs, Text, Tooltip } from "@mantine/core";
+import { IconEye } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { ScoreCount, SimPlay, SimUpdate, TileChance } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { FollowupFamily, LaneStats, PlayStats } from "../../bindings/github.com/domino14/macondo/simstats/models";
@@ -745,9 +746,25 @@ function Tiles({ sim }: { sim: SimUpdate }) {
           </Text>
         ) : (
           <>
+            {/* Whether their racks came from a read, as the moves' note
+                says: the odds are the read's, or a random draw's. */}
+            <Alert p="xs" color={sim.read ? "teal" : "gray"} icon={<IconEye size={16} />}>
+              <Text size="xs">
+                {sim.read ? (
+                  <>
+                    <b>With a read.</b> Their racks were dealt from the read of their last play: these are the read's odds of what they hold.
+                  </>
+                ) : (
+                  <>
+                    <b>Without a read.</b> Their racks were dealt at random from the unseen tiles: these are the plain odds of a draw, nothing about
+                    this opponent. Sim with a read (its settings) for odds that weigh what they kept.
+                  </>
+                )}
+              </Text>
+            </Alert>
             <Text size="xs" c="dimmed">
-              The tiles on the opponent's rack, over the {data[1].toLocaleString()} racks the sim drew for them{sim.infer ? ", weighed by the read of their leave" : ""}. A
-              sample, not exact odds; tiles they're known to hold are certain.
+              Over the {data[1].toLocaleString()} racks the sim drew for them: a sample, so close to the odds, not exact. Tiles they're known to hold (a
+              phony taken off) are on every rack.
             </Text>
             <SegmentedControl
               size="xs"
