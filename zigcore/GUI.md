@@ -211,13 +211,13 @@ opponent's, which the engine can make (`go gen` for the other side).
 3. **Analysis views:** sim with its details and overlays, read, endgame,
    pre-endgame with the eventuality explorer, the AI explainer, the net
    column; the engine session (busy state, stop).
-4. **Play the computer.**
-5. **Game analysis and volunteer mode;** the library.
-6. **Settings, data downloads and updates in the app;** packaging (signed
+4. **Game analysis and volunteer mode;** the library.
+5. **Settings, data downloads and updates in the app;** packaging (signed
    and notarized on macOS, an installer on Windows): this is 1.0.
 
-Later: puzzles, autoplay, word tools, draw odds, multiple windows,
-translations.
+After 1.0: playing the computer; the board in a browser, the engine in
+WebAssembly (step 20 of PLAN.md), as an analysis board on Woogles; then
+puzzles, autoplay, word tools, draw odds, multiple windows, translations.
 
 ## Checklist
 
@@ -233,14 +233,17 @@ Checked off in the commit that finishes each item.
 - [x] Going through a game: keys, the scorecard
 - [x] The move list
 - [x] The app's icon; its desktop entry on Linux
-- [ ] `macondo render` drawn by this board, in place of its template
+- [x] The full view: the board alone, the unseen tiles beside it, the rack
+      keeping what the move shown leaves; a picture of the board (its heat
+      map too) saved as a PNG
 
 **2. Entering moves**
 
 - [x] Arrow and typing, blanks with Shift, Space and Backspace, live score
-- [ ] Drag and drop
+- [x] The rack's tiles clicked one at a time after a square (a blank asks
+      for its letter), for those without a keyboard
 - [x] Racks set or unknown (a play by an unknown rack draws from the pool)
-- [ ] The rack editor picks from the unseen tiles
+- [x] The rack editor picks from the unseen tiles
 - [x] Exchanges, passes, challenges
 - [x] The challenge dialog (the words challenged); time penalties
 - [x] Scores written down wrong: a record's found and fixed, a play noted
@@ -254,26 +257,17 @@ Checked off in the commit that finishes each item.
 
 - [x] Sim: live table, settings, the user's plays matched to the leader
 - [x] Sim details: by ply, replies, heat maps
-- [ ] Sim details: score histograms, lanes, tile chances
+- [x] Sim details: score histograms, lanes, tile chances
 - [x] Read, and a sim from the read
 - [x] Endgame: lines, stepped through on the board
 - [x] Pre-endgame, with the eventuality explorer
 - [x] The pre-endgame's own panel (Explore): the plays, each play's orders
   by result, filtered by a tile drawn or grouped, and each order explained
-- [ ] The pre-endgame's compare view: the top plays against the orders of
-  the bag, where they differ
 - [x] The AI explainer, with what an explanation cost
-- [ ] The net value column (`mleval`)
+- [x] The net value column (`mleval`)
 - [x] One search at a time, with a stop
 
-**4. Play the computer**
-
-- [ ] The bots (HastyBot, BestBot, the weaker levels, the value net's),
-      who starts, the lexicon, the challenge rule
-- [ ] Clocks; the bot's thinking shown or hidden; the game analyzed when
-      it ends
-
-**5. Game analysis, volunteer mode, the library**
+**4. Game analysis, volunteer mode, the library**
 
 - [x] Game analysis: live while it runs; a per-turn table (played against
       best, the cost, the mistake's size), each player's mistake index and
@@ -284,16 +278,16 @@ Checked off in the commit that finishes each item.
       analyzed, stop after the game or at once, a history
 - [x] The library: the analyses kept, browsed; batches; a player's mistake
       index over time
-- [ ] Imports: a Woogles username, cross-tables, a folder of GCGs
+- [x] Imports: a folder of GCGs (a batch's)
 
-**6. Settings, data and updates; packaging (1.0)**
+**5. Settings, data and updates; packaging (1.0)**
 
 - [ ] Lexica: the list, downloads with progress, the default
-- [ ] Value nets: CPU or Triton, the net per lexicon
-- [ ] Engine: threads, table size
+- [x] Value nets: CPU or Triton, the net per lexicon
+- [x] Engine: threads, table sizes, for every search (the Settings window)
 - [x] AI explainer: provider, model, key
 - [x] Woogles API key
-- [ ] Updates in the app: check, download, restart
+- [x] Updates in the app: check, download, restart
 - [ ] Packaging: signed and notarized on macOS, an installer on Windows
 
 **The board, any time**
@@ -303,12 +297,23 @@ Checked off in the commit that finishes each item.
 - [ ] Overlays: threats, hooks, lanes, arrows for a line, freehand drawing
 - [ ] Animation: tiles placed, taken back, drawn
 - [ ] A light theme; flip
-- [ ] PNG export
+- [x] PNG export
 - [x] Nothing fetched from the web: the HDRI bundled, letters drawn into
       textures
 
-**Later**
+**After 1.0**
 
+- [ ] Play the computer: the bots (HastyBot, BestBot, the weaker levels,
+      the value net's), who starts, the lexicon, the challenge rule;
+      clocks; the bot's thinking shown or hidden; the game analyzed when
+      it ends
+- [ ] The board and its panels in a browser, on the engine in WebAssembly:
+      an analysis board on Woogles
+- [ ] Drag and drop
+- [ ] `macondo render` drawn by this board, in place of its template
+- [ ] Imports: a Woogles username, cross-tables
+- [ ] The pre-endgame's compare view: the top plays against the orders of
+      the bag, where they differ
 - [ ] Unseen: two layouts, draw odds
 - [ ] Word tools: check words, hooks, anagrams, definitions
 - [ ] Puzzles; autoplay; multiple windows; translations
