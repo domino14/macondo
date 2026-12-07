@@ -165,7 +165,8 @@ Options:
     our rack, the opponent's and the bag; what we draw; the opponent's reply
     that decides it and how many replies were tried to find it; and, at each
     later turn with tiles in the bag, the move chosen across the orderings we
-    can't tell apart and each ordering's verdict. Example:
+    can't tell apart and each ordering's verdict. It is solved at
+    -endgameplies alone, without iterative deepening. Example:
 
         peg -only-solve "13M P.." -eventuality GRL
 
