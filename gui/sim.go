@@ -51,8 +51,9 @@ type SimSettings struct {
 	Cycle bool `yaml:"-" json:"cycle"`
 	// MaxTime stops the sim after this many seconds.
 	MaxTime float64 `yaml:"max-time" json:"maxTime"`
-	// Threads are the threads it runs on; 0 is every core.
-	Threads int `yaml:"threads" json:"threads"`
+	// Threads are the threads it runs on (0: every core), from the app's
+	// engine settings (settings.go).
+	Threads int `yaml:"-" json:"-"`
 	// EndgameLeaves searches the endgames rollouts reach, from positions
 	// with EndgameLeavesBag tiles or fewer in the bag (0: 7) rather than
 	// playing them out statically: much slower with more in the bag (a
@@ -60,9 +61,10 @@ type SimSettings struct {
 	// times in 100 against exact solves.
 	EndgameLeaves    bool `yaml:"endgame-leaves" json:"endgameLeaves"`
 	EndgameLeavesBag int  `yaml:"endgame-leaves-bag,omitempty" json:"endgameLeavesBag"`
-	// TableMB is the memory for the table those endgames share, in MB;
-	// 0 is by the machine's memory (config.SimTableMB).
-	TableMB int `yaml:"table-mb,omitempty" json:"tableMB"`
+	// TableMB is the memory for the table those endgames share, in MB
+	// (0: by the machine's memory, config.SimTableMB), from the app's
+	// engine settings.
+	TableMB int `yaml:"-" json:"-"`
 	// Infer reads the opponent's leave from their last play first, with
 	// InferBudget mini-sims (0: 1,000; with InferTime alone, as many as
 	// fit in it), InferTime a cap on it, and deals their racks from the
@@ -203,6 +205,8 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	if g.Playing() != pb.PlayState_PLAYING {
 		return nil, errors.New("the game is over here")
 	}
+	es := s.engineSettings()
+	st.Threads, st.TableMB = own(st.Threads, es.Threads), own(st.TableMB, es.SimTableMB)
 	s.StopSim()
 	s.StopEndgame()
 	s.StopInfer()

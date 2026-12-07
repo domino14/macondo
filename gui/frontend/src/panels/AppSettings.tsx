@@ -1,0 +1,163 @@
+import { useEffect, useState } from "react";
+import { Autocomplete, Button, Fieldset, Group, Modal, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
+import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
+import { EngineSettings, NetSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
+import type { NetChoices } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { useApp } from "../store";
+import { TableSize } from "./TableSize";
+
+// The app's settings that every search shares: how the engine runs them
+// (its threads, the tables endgame searches keep), and the value nets
+// (where they run, and each family of lexica's net). Saved, they're
+// remembered on this computer.
+export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
+  const savedEngine = useApp((s) => s.engineSettings);
+  const savedNets = useApp((s) => s.netSettings);
+  const { setEngineSettings, setNetSettings } = useApp.getState();
+  const [eng, setEng] = useState<EngineSettings>(savedEngine);
+  const [nets, setNets] = useState<NetSettings>(new NetSettings());
+  const [choices, setChoices] = useState<NetChoices | null>(null);
+  // The nets' settings as the window opened: unsaved ones that stay so
+  // keep following the configuration.
+  const [shown, setShown] = useState("");
+  const [cores, setCores] = useState(0);
+  useEffect(() => {
+    if (!opened) return;
+    setEng(savedEngine);
+    GameService.Cores().then(setCores);
+    GameService.NetChoices().then((c) => {
+      setChoices(c);
+      // Unsaved, the nets' settings are the configuration's.
+      const n = new NetSettings(savedNets ?? c.config);
+      setNets(n);
+      setShown(JSON.stringify(n));
+    });
+  }, [opened, savedEngine, savedNets]);
+  const setE = (p: Partial<EngineSettings>) => setEng(new EngineSettings({ ...eng, ...p }));
+  const setN = (p: Partial<NetSettings>) => setNets(new NetSettings({ ...nets, ...p }));
+  const setModel = (family: string, name: string) => {
+    const models = { ...(nets.models ?? {}) };
+    if (name.trim()) models[family] = name.trim();
+    else delete models[family];
+    setN({ models });
+  };
+
+  return (
+    <Modal opened={opened} onClose={onClose} title="Settings" size="xl" centered>
+      <SimpleGrid cols={2} spacing="md">
+        <Fieldset legend="The engine">
+          <Stack gap="xs">
+            <Text size="xs" c="dimmed">
+              Every search runs this way: sims, reads, endgames, pre-endgames, a game's analysis and the library's batches.
+              Volunteering has its own threads.
+            </Text>
+            <NumberInput
+              label="Threads"
+              description="How many of this computer's cores the searches use"
+              placeholder={cores ? `All ${cores}` : "All"}
+              min={0}
+              max={cores || undefined}
+              value={eng.threads > 0 ? eng.threads : ""}
+              onChange={(v) => setE({ threads: typeof v === "number" ? Math.max(v, 0) : 0 })}
+            />
+            <TableSize
+              label="A sim's endgames"
+              sim
+              value={eng.simTableMB}
+              onChange={(mb) => setE({ simTableMB: mb })}
+              description="Memory for the positions the endgames of a sim's rollouts share, kept from sim to sim: bigger is faster, up to about 1 GB"
+            />
+            <TableSize
+              label="The endgame"
+              value={eng.endgameTableMB}
+              onChange={(mb) => setE({ endgameTableMB: mb })}
+              description="Memory for positions the endgame search has seen: bigger helps a hard endgame, and takes longer to clear before each search"
+            />
+            <TableSize
+              label="The pre-endgame"
+              value={eng.pegTableMB}
+              onChange={(mb) => setE({ pegTableMB: mb })}
+              description="Memory for the pre-endgame's endgames: bigger helps deep ones, and takes longer to clear before the search"
+            />
+          </Stack>
+        </Fieldset>
+        <Fieldset legend="Value nets">
+          <Stack gap="xs">
+            <Text size="xs" c="dimmed">
+              A value net judges a move by the position it leaves, in an instant: the net column of the moves.
+            </Text>
+            <SegmentedControl
+              fullWidth
+              value={nets.triton ? "triton" : "here"}
+              onChange={(v) => setN({ triton: v === "triton" })}
+              data={[
+                { label: "On this computer", value: "here" },
+                { label: "On a Triton server", value: "triton" },
+              ]}
+            />
+            {nets.triton ? (
+              <TextInput
+                label="Triton's address"
+                description="Its HTTP address, host:port"
+                placeholder="localhost:8000"
+                value={nets.tritonURL}
+                onChange={(e) => setN({ tritonURL: e.currentTarget.value })}
+              />
+            ) : (
+              <Text size="xs" c="dimmed">
+                The first time, the net and ONNX Runtime, which runs it, are downloaded.
+              </Text>
+            )}
+            {choices?.families.map((f) =>
+              nets.triton ? (
+                <Autocomplete
+                  key={f.key}
+                  label={f.name}
+                  description="A model on the server"
+                  placeholder={`Default (${f.default})`}
+                  data={f.nets}
+                  value={nets.models?.[f.key] ?? ""}
+                  onChange={(v) => setModel(f.key, v)}
+                />
+              ) : (
+                <Select
+                  key={f.key}
+                  label={f.name}
+                  data={[{ value: "default", label: `Default (${f.default})` }, ...f.nets.map((n) => ({ value: n, label: n }))]}
+                  value={nets.models?.[f.key] || "default"}
+                  onChange={(v) => setModel(f.key, !v || v === "default" ? "" : v)}
+                  allowDeselect={false}
+                />
+              ),
+            )}
+          </Stack>
+        </Fieldset>
+      </SimpleGrid>
+      <Group justify="space-between" mt="lg">
+        <Button
+          variant="subtle"
+          onClick={() => {
+            setEng(new EngineSettings());
+            if (choices) setNets(new NetSettings(choices.config));
+          }}
+        >
+          Restore defaults
+        </Button>
+        <Group gap="xs">
+          <Button variant="default" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() => {
+              setEngineSettings(eng);
+              if (savedNets || JSON.stringify(nets) !== shown) setNetSettings(nets);
+              onClose();
+            }}
+          >
+            Save
+          </Button>
+        </Group>
+      </Group>
+    </Modal>
+  );
+}

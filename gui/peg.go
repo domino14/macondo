@@ -44,8 +44,9 @@ type PegSettings struct {
 	Plies int `yaml:"plies" json:"plies"`
 	// MaxTime stops it after this many seconds, with the best it found.
 	MaxTime float64 `yaml:"max-time" json:"maxTime"`
-	// Threads are the threads it runs on; 0 is every core.
-	Threads int `yaml:"threads" json:"threads"`
+	// Threads are the threads it runs on (0: every core), from the app's
+	// engine settings (settings.go).
+	Threads int `yaml:"-" json:"-"`
 	// MaxTilesLeft: only plays leaving at most this many tiles in the bag
 	// (default 1; 0: only plays that empty it; -1: all).
 	MaxTilesLeft *int `yaml:"max-tiles-left,omitempty" json:"maxTilesLeft"`
@@ -60,9 +61,9 @@ type PegSettings struct {
 	Cutoff     *bool `yaml:"early-cutoff,omitempty" json:"cutoff"`
 	SkipLoss   bool  `yaml:"skip-loss" json:"skipLoss"`
 	NoTiebreak bool  `yaml:"no-tiebreak" json:"noTiebreak"`
-	// TableMB is the memory for the endgames' table, in MB; 0 is the app's
-	// default.
-	TableMB int `yaml:"table-mb,omitempty" json:"tableMB"`
+	// TableMB is the memory for the endgames' table, in MB (0: the app's
+	// default), from the app's engine settings.
+	TableMB int `yaml:"-" json:"-"`
 	// OnlyPinned solves only the user's pinned plays (and the one played).
 	OnlyPinned bool `yaml:"-" json:"onlyPinned"`
 	// OppRack are tiles known to be on the opponent's rack (for a search,
@@ -179,6 +180,8 @@ func (s *GameService) Peg(turns int, st PegSettings, pins []string) (*PegUpdate,
 	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
 		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
 	}
+	es := s.engineSettings()
+	st.Threads, st.TableMB = own(st.Threads, es.Threads), own(st.TableMB, es.PegTableMB)
 	cgp, args, err := pegLine(g, st)
 	if err != nil {
 		return nil, err

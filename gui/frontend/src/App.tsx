@@ -35,6 +35,7 @@ import {
   IconPin,
   IconPlus,
   IconRefresh,
+  IconSettings,
 } from "@tabler/icons-react";
 import { Board } from "./board/Board";
 import { boardColors, tileColors } from "./board/classic";
@@ -50,6 +51,7 @@ import { VolunteerModal, VolunteerScreen } from "./panels/Volunteer";
 import { AnalysisButton, GameAnalysis } from "./panels/Analysis";
 import { LibraryButton, LibraryModal } from "./panels/Library";
 import { EngineInfo } from "./panels/EngineInfo";
+import { AppSettingsModal } from "./panels/AppSettings";
 import { UpdateNotice } from "./panels/UpdateNotice";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
@@ -110,6 +112,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   const roomy = useMediaQuery("(min-width: 992px)", true);
   const notice = useApp((s) => s.notice);
   const [starting, setStarting] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // While the arrow is out, letters go to the board (before the hotkeys,
   // so that typing V doesn't change the view).
@@ -237,6 +240,11 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </Group>
             )}
             <EngineInfo />
+            <Tooltip label="Settings: the engine and the value nets">
+              <ActionIcon variant="default" onClick={() => setSettingsOpen(true)} aria-label="Settings">
+                <IconSettings size={18} />
+              </ActionIcon>
+            </Tooltip>
             <Popover position="bottom-end" withArrow shadow="md">
               <Popover.Target>
                 <Tooltip label="The look: tiles, board and style">
@@ -349,6 +357,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
         </Stack>
       </AppShell.Aside>
       <NewGame opened={starting} onClose={() => setStarting(false)} />
+      <AppSettingsModal opened={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <SimDetails />
       <Inference />
       <PegExplorer />

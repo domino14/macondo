@@ -11,7 +11,9 @@ export function TableSize({
   description,
   disabled,
   sim,
+  label = "Table",
 }: {
+  label?: string;
   value: number;
   onChange: (mb: number) => void;
   description: string;
@@ -25,7 +27,7 @@ export function TableSize({
   const size = (mb: number) => (mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`);
   return (
     <Select
-      label="Table"
+      label={label}
       description={description}
       data={[{ value: "0", label: `Default (${size(tables.default || 1024)})` }, ...tables.sizes.map((mb) => ({ value: String(mb), label: size(mb) }))]}
       value={String(value || 0)}

@@ -2,7 +2,7 @@ import { SimSettings } from "../../bindings/github.com/domino14/macondo/gui/mode
 
 // A sim's settings. The defaults: 5 plies, the best 100 plays (and the
 // move played, simmed as much as the leader), stopping once the best play
-// is told apart at 99% (best-arm identification), on every core, endgames
+// is told apart at 99% (best-arm identification), endgames
 // searched where rollouts reach them from 7 or fewer in the bag; no read of
 // the opponent. A best-arm sim's samples
 // are always bag cycles.
@@ -14,7 +14,6 @@ export const simDefaults: SimSettings = new SimSettings({
   bestCap: 10000,
   cycle: true,
   maxTime: 0,
-  threads: 0,
   endgameLeaves: true,
   endgameLeavesBag: 7,
   infer: false,

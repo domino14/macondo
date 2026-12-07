@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ActionIcon, Box, Button, Checkbox, CloseButton, Group, Loader, Menu, ScrollArea, SegmentedControl, Stack, Table, Text, Tooltip } from "@mantine/core";
 import {
   IconAlertTriangle,
+  IconBrain,
   IconChartBar,
   IconCircleCheckFilled,
   IconEqual,
@@ -15,7 +16,7 @@ import {
   IconTopologyRing2,
 } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
-import type { GenMove, PegUpdate, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
+import type { GenMove, NetValue, PegUpdate, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { posKey, useApp } from "../store";
 import { EndgameSettingsModal, EndgameView } from "./Endgame";
 import { ExplainSettingsModal } from "./Explain";
@@ -300,6 +301,7 @@ export function Moves() {
 function MoveTable({ moves }: { moves: GenMove[] }) {
   const selected = useApp((s) => s.selected);
   const { select, commitMove } = useApp.getState();
+  const net = useNet();
   return (
     <ScrollArea style={{ flex: 1, minHeight: 0 }}>
       <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
@@ -309,6 +311,7 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
             <Table.Th>Leave</Table.Th>
             <Table.Th ta="right">Score</Table.Th>
             <Table.Th ta="right">Equity</Table.Th>
+            {net && <NetHeader net={net.net} />}
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -328,15 +331,17 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
                 <Table.Td ff="monospace">{m.leave}</Table.Td>
                 <Table.Td ta="right">{m.score}</Table.Td>
                 <Table.Td ta="right">{m.equity.toFixed(1)}</Table.Td>
+                {net && <NetCell v={net.values[m.siu]} />}
               </Table.Tr>
             );
           })}
         </Table.Tbody>
       </Table>
-      <Group justify="center" my="xs">
+      <Group justify="center" my="xs" gap="xs">
         <Text size="xs" c="dimmed">
           {moves.length} best by static equity
         </Text>
+        <NetButton sius={moves.map((m) => m.siu)} />
       </Group>
     </ScrollArea>
   );
@@ -352,6 +357,7 @@ function SimTable({ sim }: { sim: SimUpdate }) {
   const { select, commitMove } = useApp.getState();
   const played = game.turns[turn]?.move;
   const pins = useApp((s) => s.pinned[posKey(s)]) ?? [];
+  const net = useNet();
   return (
     <>
       <SimStatus sim={sim} />
@@ -366,6 +372,7 @@ function SimTable({ sim }: { sim: SimUpdate }) {
               <Table.Th ta="right">Win %</Table.Th>
               <Table.Th ta="right">Equity</Table.Th>
               <Table.Th ta="right">Rollouts</Table.Th>
+              {net && <NetHeader net={net.net} />}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -410,12 +417,14 @@ function SimTable({ sim }: { sim: SimUpdate }) {
                     </Text>
                   </Table.Td>
                   <Table.Td ta="right">{p.iters.toLocaleString()}</Table.Td>
+                  {net && <NetCell v={net.values[m.siu]} />}
                 </Table.Tr>
               );
             })}
           </Table.Tbody>
         </Table>
-        <Group justify="center" my="xs">
+        <Group justify="center" my="xs" gap="xs">
+          {!sim.running && <NetButton sius={sim.plays.map((p) => p.move.siu)} />}
           <Text size="xs" c="dimmed">
             Intervals are 99% confidence
           </Text>
@@ -604,5 +613,56 @@ function Pinned({ peg }: { peg: PegUpdate | null }) {
         );
       })}
     </Stack>
+  );
+}
+
+// The value net's verdicts on the position shown's moves, if it was asked.
+function useNet() {
+  return useApp((s) => s.netValues[posKey(s)]) ?? null;
+}
+
+function NetHeader({ net }: { net: string }) {
+  return (
+    <Table.Th ta="right">
+      <Tooltip label={`The value net's chance to win (${net}): the position the move leaves, judged at once`}>
+        <span>Net %</span>
+      </Tooltip>
+    </Table.Th>
+  );
+}
+
+function NetCell({ v }: { v?: NetValue }) {
+  if (!v) return <Table.Td />;
+  const sign = (x: number) => (x >= 0 ? "+" : "") + x.toFixed(0);
+  const more = [`a final spread of ${sign(v.spread)}`, ...(v.opp ? [`the opponent bingoing next ${v.oppBingo.toFixed(0)}%`, `their next score ${v.oppScore.toFixed(1)}`] : [])];
+  return (
+    <Table.Td ta="right">
+      <Tooltip label={`The net expects ${more.join(", ")}`}>
+        <span>{v.win.toFixed(1)}</span>
+      </Tooltip>
+    </Table.Td>
+  );
+}
+
+// Asks the value net about the moves listed (those it hasn't judged).
+function NetButton({ sius }: { sius: string[] }) {
+  const netBusy = useApp((s) => s.netBusy);
+  const net = useNet();
+  const running = useApp((s) => !!s.sim?.running || !!s.endgame?.running || !!s.infer?.running || !!s.peg?.running || !!s.analysis?.running);
+  const all = !!net && sius.every((s) => net.values[s]);
+  if (all) return null;
+  return (
+    <Tooltip label="Have the value net judge these moves: its chance to win after each">
+      <Button
+        size="compact-xs"
+        variant="default"
+        leftSection={<IconBrain size={12} />}
+        loading={netBusy}
+        disabled={running}
+        onClick={() => useApp.getState().evalNet(sius)}
+      >
+        Net values
+      </Button>
+    </Tooltip>
   );
 }

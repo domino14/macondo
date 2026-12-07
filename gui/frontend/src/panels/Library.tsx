@@ -8,7 +8,6 @@ import {
   Group,
   Loader,
   Modal,
-  NumberInput,
   Pagination,
   Paper,
   Popover,
@@ -374,7 +373,6 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [only, setOnly] = useState(st.player !== "");
-  const cores = navigator.hardwareConcurrency || 0;
   const sources = text.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
   const add = (more: string[]) => setText((t) => [...t.split("\n").filter((l) => l.trim()), ...more].join("\n") + "\n");
   const pick = (p: Promise<unknown>) => p.catch((e) => setError(String(e?.message ?? e)));
@@ -433,16 +431,6 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
             />
           </Stack>
           {only && <TextInput size="xs" placeholder="Their name in the games" value={st.player} onChange={(e) => update({ player: e.currentTarget.value })} w={200} />}
-          <NumberInput
-            size="xs"
-            label="Threads"
-            placeholder={cores ? `All ${cores}` : "All"}
-            min={1}
-            max={cores || undefined}
-            value={st.threads > 0 ? st.threads : ""}
-            onChange={(v) => update({ threads: typeof v === "number" ? Math.max(v, 1) : 0 })}
-            w={110}
-          />
           <LeafBagInput size="xs" w={220} value={st.endgameLeavesBag} onChange={(n) => update({ endgameLeavesBag: n })} />
         </Group>
         <Checkbox

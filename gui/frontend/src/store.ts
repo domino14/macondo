@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { AnalysisSettings, BatchSettings, EndgameSettings, ExplainSettings, InferSettings, NewGameOptions, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, GenMove, InferUpdate, PegExplanation, PegOutcome, PegPlay, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
+import { AnalysisSettings, BatchSettings, EndgameSettings, EngineSettings, ExplainSettings, InferSettings, NetSettings, NewGameOptions, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, GenMove, InferUpdate, NetValue, PegExplanation, PegOutcome, PegPlay, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
 import { endgameDefaults, withEndgameDefaults } from "./panels/endgameSettings";
 import { explainDefaults, withExplainDefaults } from "./panels/explainSettings";
 import { inferDefaults, withInferDefaults } from "./panels/inferSettings";
@@ -129,6 +129,17 @@ type State = {
   stopSim: () => Promise<void>;
   onSim: (u: SimUpdate) => void;
   setSimSettings: (s: SimSettings) => void;
+  // How the engine runs every search (threads, tables), and the value
+  // nets (null: unsaved, the configuration's).
+  engineSettings: EngineSettings;
+  netSettings: NetSettings | null;
+  setEngineSettings: (s: EngineSettings) => void;
+  setNetSettings: (s: NetSettings) => void;
+  // The value net's verdicts on moves, by position (posKey) and move (in
+  // the engine's notation), and the net's name; netBusy while it works.
+  netValues: Record<string, { net: string; values: Record<string, NetValue> }>;
+  netBusy: boolean;
+  evalNet: (sius: string[]) => Promise<void>;
   setNewGameOptions: (o: NewGameOptions) => void;
   startInfer: () => Promise<void>;
   stopInfer: () => Promise<void>;
@@ -262,6 +273,29 @@ export const useApp = create<State>((set, get) => ({
   selected: null,
   sim: null,
   simSettings: simDefaults,
+  engineSettings: new EngineSettings(),
+  netSettings: null,
+  netValues: {},
+  netBusy: false,
+  evalNet: async (sius) => {
+    const { game, turn, netBusy } = get();
+    if (!game || netBusy) return;
+    const key = posKey(get());
+    const have = get().netValues[key]?.values ?? {};
+    const want = sius.filter((s) => !have[s]);
+    if (!want.length) return;
+    set({ netBusy: true, error: null });
+    try {
+      const [vals, net] = await GameService.NetValues(turn, want);
+      const values = { ...(get().netValues[key]?.values ?? {}) };
+      for (const v of vals ?? []) values[v.siu] = v;
+      set({ netValues: { ...get().netValues, [key]: { net, values } } });
+    } catch (e) {
+      set({ error: message(e) });
+    } finally {
+      set({ netBusy: false });
+    }
+  },
   newGameOptions: newGameDefaults,
   details: null,
   heat: null,
@@ -280,7 +314,7 @@ export const useApp = create<State>((set, get) => ({
   explainSettings: explainDefaults,
   analysis: null,
   analysisOpen: false,
-  analysisSettings: new AnalysisSettings({ player: "", threads: 0, endgameLeavesBag: 7 }),
+  analysisSettings: new AnalysisSettings({ player: "", endgameLeavesBag: 7 }),
   analysisFollow: true,
   volunteer: null,
   volunteerGame: null,
@@ -290,7 +324,7 @@ export const useApp = create<State>((set, get) => ({
   notice: null,
   scoresAsWritten: false,
   batch: null,
-  batchSettings: new BatchSettings({ player: "", threads: 0, again: false, endgameLeavesBag: 7 }),
+  batchSettings: new BatchSettings({ player: "", again: false, endgameLeavesBag: 7 }),
   infer: null,
   inferSettings: inferDefaults,
   inferOpen: false,
@@ -309,7 +343,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Loading " + source, error: null });
     try {
       const game = await GameService.Load(source);
-      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {} });
+      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
       // Its analysis, if one was saved.
       GameService.SavedAnalysis()
         .then((a) => {
@@ -327,7 +361,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Starting a game", error: null });
     try {
       const game = await GameService.New(o);
-      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {} });
+      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
       return null;
     } catch (e) {
       return message(e);
@@ -408,6 +442,15 @@ export const useApp = create<State>((set, get) => ({
 
   setSimSettings: (s) => {
     set({ simSettings: s });
+    persist(set, get);
+  },
+  setEngineSettings: (s) => {
+    set({ engineSettings: s });
+    persist(set, get);
+  },
+  setNetSettings: (s) => {
+    // The net values shown were another net's, or another server's.
+    set({ netSettings: s, netValues: {} });
     persist(set, get);
   },
 
@@ -735,9 +778,11 @@ export const useApp = create<State>((set, get) => ({
       pegSettings: withPegDefaults(s.peg),
       explainSettings: withExplainDefaults(s.explain),
       volunteerSettings: new VolunteerSettings({ threads: 0, ...(s.volunteer ?? {}) }),
-      analysisSettings: new AnalysisSettings({ player: "", threads: 0, ...(s.analysis ?? {}), endgameLeavesBag: s.analysis?.endgameLeavesBag || 7 }),
-      batchSettings: new BatchSettings({ player: "", threads: 0, again: false, ...(s.batch ?? {}), endgameLeavesBag: s.batch?.endgameLeavesBag || 7, name: "", sources: [] }),
+      analysisSettings: new AnalysisSettings({ player: "", ...(s.analysis ?? {}), endgameLeavesBag: s.analysis?.endgameLeavesBag || 7 }),
+      batchSettings: new BatchSettings({ player: "", again: false, ...(s.batch ?? {}), endgameLeavesBag: s.batch?.endgameLeavesBag || 7, name: "", sources: [] }),
       newGameOptions: new NewGameOptions({ ...newGameDefaults, ...(s.newGame ?? {}) }),
+      engineSettings: new EngineSettings(s.engine ?? {}),
+      netSettings: s.nets ? new NetSettings(s.nets) : null,
     });
   },
   toggleView: () => set({ view: get().view === "top" ? "3d" : "top", freeCamera: false }),
@@ -862,7 +907,7 @@ export const useApp = create<State>((set, get) => ({
 
 // persist writes the settings to the settings file.
 function persist(set: (s: Partial<State>) => void, get: () => State) {
-  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings, analysisSettings, batchSettings } = get();
+  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings, analysisSettings, batchSettings, engineSettings, netSettings } = get();
   saveSettings(
     new Settings({
       look,
@@ -874,7 +919,9 @@ function persist(set: (s: Partial<State>) => void, get: () => State) {
       explain: explainSettings,
       volunteer: volunteerSettings,
       analysis: analysisSettings,
-      batch: new BatchSettings({ player: batchSettings.player, threads: batchSettings.threads, again: batchSettings.again, endgameLeavesBag: batchSettings.endgameLeavesBag }),
+      batch: new BatchSettings({ player: batchSettings.player, again: batchSettings.again, endgameLeavesBag: batchSettings.endgameLeavesBag }),
+      engine: engineSettings,
+      nets: netSettings,
     }),
   ).catch((e) =>
     set({ error: "The settings weren't saved: " + message(e) }),
@@ -892,7 +939,7 @@ async function edit(
   set({ busy: "Saving", error: null });
   try {
     const game = await f();
-    if (game) set({ game, turn: Math.min(turn, game.positions.length - 1), ...fresh });
+    if (game) set({ game, turn: Math.min(turn, game.positions.length - 1), ...fresh, netValues: {} });
   } catch (e) {
     set({ error: message(e) });
   } finally {

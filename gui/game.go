@@ -211,6 +211,8 @@ type GameService struct {
 	onAnalysis func(AnalysisUpdate)
 	loaded     string
 	storeDir   string
+	// appSt are the settings the searches read themselves (settings.go).
+	appSt appSettings
 	// tuneAnalysis, in tests, changes how games are analyzed.
 	tuneAnalysis func(*gameanalysis.AnalysisConfig)
 	// written is whether searches start from the totals as written down

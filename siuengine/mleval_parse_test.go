@@ -1,4 +1,4 @@
-package shell
+package siuengine
 
 import (
 	"testing"
@@ -12,7 +12,7 @@ func TestParseMLEval(t *testing.T) {
 		"mlevalok",
 		"readyok",
 	}
-	out, err := parseMLEval(lines, 2)
+	out, err := ParseMLEval(lines, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,14 +23,14 @@ func TestParseMLEval(t *testing.T) {
 		}
 	}
 	// A model without the opponent's heads.
-	out, err = parseMLEval([]string{"mleval 8D.QI value 3f800000 spread 00000000"}, 1)
+	out, err = ParseMLEval([]string{"mleval 8D.QI value 3f800000 spread 00000000"}, 1)
 	if err != nil || out.Value[0] != 1 || len(out.BingoProb) != 0 {
 		t.Fatalf("%+v %v", out, err)
 	}
-	if _, err := parseMLEval([]string{"mleval 8D.QI value 3f800000 spread 00000000"}, 2); err == nil {
+	if _, err := ParseMLEval([]string{"mleval 8D.QI value 3f800000 spread 00000000"}, 2); err == nil {
 		t.Fatal("a missing move went unnoticed")
 	}
-	if _, err := parseMLEval([]string{"mleval 8D.QI value zz spread 0"}, 1); err == nil {
+	if _, err := ParseMLEval([]string{"mleval 8D.QI value zz spread 0"}, 1); err == nil {
 		t.Fatal("an unreadable line went unnoticed")
 	}
 }

@@ -37,7 +37,8 @@ type InferSettings struct {
 	// MaxTime stops the read after this many seconds, with what it
 	// measured (0: no limit; with ByTime, 10 seconds).
 	MaxTime float64 `yaml:"max-time" json:"maxTime"`
-	Threads int     `yaml:"threads" json:"threads"`
+	// Threads: from the app's engine settings (settings.go).
+	Threads int `yaml:"-" json:"-"`
 	// Tau pins the softmax temperature (0: by the tiles in the bag), TauCap
 	// caps it (nil: the engine's 0.1; 0: none).
 	Tau    float64  `yaml:"tau" json:"tau"`
@@ -195,6 +196,7 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 	if g.Playing() != pb.PlayState_PLAYING {
 		return nil, errors.New("the game is over here")
 	}
+	st.Threads = own(st.Threads, s.engineSettings().Threads)
 	evts := sess.History().Events
 	if turns == 0 || turns > len(evts) {
 		return nil, errors.New("there's no play to read here: the opponent hasn't moved")

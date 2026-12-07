@@ -206,7 +206,12 @@ func (e *Engine) info() EngineInfo {
 	return out
 }
 
-// EngineInfo is what the app knows of its engine, running or not.
+// EngineInfo is what the app knows of its engine, running or not: its
+// searches' threads are the app's engine settings'.
 func (s *GameService) EngineInfo() EngineInfo {
-	return s.engine.info()
+	out := s.engine.info()
+	if t := s.engineSettings().Threads; t > 0 && out.Running {
+		out.Threads = t
+	}
+	return out
 }

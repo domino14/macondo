@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -34,7 +35,23 @@ type Settings struct {
 	Volunteer *VolunteerSettings `yaml:"volunteer,omitempty" json:"volunteer"`
 	// Batch is how the library's batches are analyzed (their games aside).
 	Batch *BatchSettings `yaml:"batch,omitempty" json:"batch"`
-	Saved bool           `yaml:"-" json:"saved"`
+	// Engine is how the engine runs every search; Nets the value nets.
+	Engine *EngineSettings `yaml:"engine,omitempty" json:"engine"`
+	Nets   *NetSettings    `yaml:"nets,omitempty" json:"nets"`
+	Saved  bool            `yaml:"-" json:"saved"`
+}
+
+// EngineSettings are how the engine runs every search of the app's (a
+// sim, a read, an endgame, a pre-endgame, a game's analysis, a batch;
+// volunteering has its own threads): on how many threads (0: every
+// core), and the memory of the tables endgame searches keep, in MB (0:
+// the app's default for each): a sim's endgames (by the machine's
+// memory), an endgame's, a pre-endgame's.
+type EngineSettings struct {
+	Threads        int `yaml:"threads" json:"threads"`
+	SimTableMB     int `yaml:"sim-table-mb,omitempty" json:"simTableMB"`
+	EndgameTableMB int `yaml:"endgame-table-mb,omitempty" json:"endgameTableMB"`
+	PegTableMB     int `yaml:"peg-table-mb,omitempty" json:"pegTableMB"`
 }
 
 // Look is the board's look: its style (classic or minimal), and the
@@ -100,5 +117,77 @@ func (s *GameService) SaveSettings(st Settings) error {
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.settingsPath)
+	if err := os.Rename(tmp, s.settingsPath); err != nil {
+		return err
+	}
+	s.keepAppSettings(&st)
+	return nil
+}
+
+// appSettings are the settings the app's searches read themselves (the
+// rest come with each search): the engine's and the value nets', read
+// from the file once, then kept as saved.
+type appSettings struct {
+	mu     sync.Mutex
+	loaded bool
+	engine EngineSettings
+	nets   NetSettings
+	// netsSaved: the file has the nets' settings (else they are the
+	// configuration's).
+	netsSaved bool
+}
+
+// keepAppSettings keeps the engine's and the nets' settings of st.
+func (s *GameService) keepAppSettings(st *Settings) {
+	a := &s.appSt
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.loaded = true
+	a.engine, a.nets = EngineSettings{}, NetSettings{}
+	if st.Engine != nil {
+		a.engine = *st.Engine
+	}
+	a.netsSaved = st.Nets != nil
+	if st.Nets != nil {
+		a.nets = *st.Nets
+	}
+}
+
+// load reads them from the file the first time.
+func (s *GameService) loadAppSettings() {
+	s.appSt.mu.Lock()
+	loaded := s.appSt.loaded
+	s.appSt.mu.Unlock()
+	if loaded {
+		return
+	}
+	st, err := s.Settings()
+	if err != nil {
+		st = &Settings{}
+	}
+	s.keepAppSettings(st)
+}
+
+// engineSettings are how the engine runs the app's searches.
+func (s *GameService) engineSettings() EngineSettings {
+	s.loadAppSettings()
+	s.appSt.mu.Lock()
+	defer s.appSt.mu.Unlock()
+	return s.appSt.engine
+}
+
+// own is a search's own setting (a test's) if it has one, else the app's.
+func own(v, app int) int {
+	if v > 0 {
+		return v
+	}
+	return app
+}
+
+// netSettings are the value nets'.
+func (s *GameService) netSettings() NetSettings {
+	s.loadAppSettings()
+	s.appSt.mu.Lock()
+	defer s.appSt.mu.Unlock()
+	return s.appSt.nets
 }
