@@ -128,6 +128,7 @@ pub fn main(init: std.process.Init) !void {
         var opts: macondo.preendgame.Options = .{
             .plies = rounds,
             .iterative_deepening = init.environ_map.get("BENCH_NO_ID") == null,
+            .endgame_deepening = init.environ_map.get("BENCH_ENDGAME_ID") != null,
             .threads = if (init.environ_map.get("BENCH_THREADS")) |v| try std.fmt.parseInt(usize, v, 10) else 1,
         };
         if (init.environ_map.get("BENCH_MAX_TILES_LEFT")) |v| opts.max_tiles_left = try std.fmt.parseInt(i32, v, 10);

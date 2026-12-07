@@ -307,8 +307,9 @@ func TestYourPegPlaysSkipPlayed(t *testing.T) {
 	is.Equal(len(plays), 0)
 }
 
-// Iterative deepening off: the pre-endgame's and the endgame's go lines
-// say noid, and only then.
+// The pre-endgame's and the endgame's go lines ask for iterative deepening
+// (id) unless it is off, and the pre-endgame's for its endgames'
+// (endgameid) only when on.
 func TestNoIDArgs(t *testing.T) {
 	is := is.New(t)
 	s := &GameService{cfg: config.DefaultConfig()}
@@ -317,17 +318,23 @@ func TestNoIDArgs(t *testing.T) {
 	}
 	g, _, err := s.at(0)
 	is.NoErr(err)
+	// The engine deepens nothing unless asked: the app asks for the
+	// pre-endgame's and the endgame's deepening unless NoID, and the
+	// endgames inside a pre-endgame only with EndgameID.
+	has := func(args, w string) bool { return strings.Contains(args+" ", " "+w+" ") }
 	_, args, err := pegLine(g, PegSettings{})
 	is.NoErr(err)
-	is.True(!strings.Contains(args, "noid"))
-	_, args, err = pegLine(g, PegSettings{NoID: true})
+	is.True(has(args, "id"))
+	is.True(!has(args, "endgameid"))
+	_, args, err = pegLine(g, PegSettings{NoID: true, EndgameID: true})
 	is.NoErr(err)
-	is.True(strings.HasSuffix(args, " noid"))
+	is.True(!has(args, "id"))
+	is.True(has(args, "endgameid"))
 
 	args, err = endgameArgs(EndgameSettings{})
 	is.NoErr(err)
-	is.True(!strings.Contains(args, "noid"))
+	is.True(has(args, "id"))
 	args, err = endgameArgs(EndgameSettings{NoID: true})
 	is.NoErr(err)
-	is.True(strings.HasSuffix(args, " noid"))
+	is.True(!has(args, "id"))
 }

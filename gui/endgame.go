@@ -47,7 +47,7 @@ type EndgameSettings struct {
 	Estimate *bool `yaml:"estimate,omitempty" json:"estimate"`
 	// NoID searches only at Plies, rather than deepening a ply at a time
 	// (each depth ordering the moves for the next, and an answer when
-	// stopped).
+	// stopped): the engine's `id`, sent unless NoID.
 	NoID bool `yaml:"no-id" json:"noID"`
 	// SolvePlayed solves the move made here in the game too (the engine's
 	// `also`), to compare with the best, as a game's analysis does; nil
@@ -350,8 +350,9 @@ func endgameArgs(st EndgameSettings) (string, error) {
 	if st.Estimate != nil && !*st.Estimate {
 		b.WriteString(" noheur")
 	}
-	if st.NoID {
-		b.WriteString(" noid")
+	// The engine doesn't deepen unless asked.
+	if !st.NoID {
+		b.WriteString(" id")
 	}
 	return b.String(), nil
 }

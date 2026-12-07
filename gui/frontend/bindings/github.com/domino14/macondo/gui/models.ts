@@ -602,7 +602,7 @@ export class EndgameSettings {
     /**
      * NoID searches only at Plies, rather than deepening a ply at a time
      * (each depth ordering the moves for the next, and an answer when
-     * stopped).
+     * stopped): the engine's `id`, sent unless NoID.
      */
     "noID": boolean;
 
@@ -3006,9 +3006,17 @@ export class PegSettings {
     /**
      * NoID solves only at Plies, rather than at 1, 2, ... Plies plies (each
      * depth ranking the plays for the next's cutoffs, and an answer when
-     * stopped). One play's one order of the bag is always solved so.
+     * stopped): the engine's `id`, sent unless NoID. One play's one order
+     * of the bag is always solved so.
      */
     "noID": boolean;
+
+    /**
+     * EndgameID searches each endgame inside at 1, 2, ... Plies plies
+     * (the engine's `endgameid`), rather than at Plies alone, as Macondo's
+     * Go solver did. The results are the same; the time isn't.
+     */
+    "endgameID": boolean;
 
     /**
      * OnlyPinned solves only the user's pinned plays (and the one played).
@@ -3063,6 +3071,9 @@ export class PegSettings {
         }
         if (!("noID" in $$source)) {
             this["noID"] = false;
+        }
+        if (!("endgameID" in $$source)) {
+            this["endgameID"] = false;
         }
         if (!("onlyPinned" in $$source)) {
             this["onlyPinned"] = false;

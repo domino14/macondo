@@ -68,8 +68,13 @@ type PegSettings struct {
 	NoTiebreak bool  `yaml:"no-tiebreak" json:"noTiebreak"`
 	// NoID solves only at Plies, rather than at 1, 2, ... Plies plies (each
 	// depth ranking the plays for the next's cutoffs, and an answer when
-	// stopped). One play's one order of the bag is always solved so.
+	// stopped): the engine's `id`, sent unless NoID. One play's one order
+	// of the bag is always solved so.
 	NoID bool `yaml:"no-id" json:"noID"`
+	// EndgameID searches each endgame inside at 1, 2, ... Plies plies
+	// (the engine's `endgameid`), rather than at Plies alone, as Macondo's
+	// Go solver did. The results are the same; the time isn't.
+	EndgameID bool `yaml:"endgame-id" json:"endgameID"`
 	// TableMB is the memory for the endgames' table, in MB (0: the app's
 	// default), from the app's engine settings.
 	TableMB int `yaml:"-" json:"-"`
@@ -415,8 +420,12 @@ func pegLine(g *game.Game, st PegSettings) (string, string, error) {
 	if st.NoTiebreak {
 		b.WriteString(" notiebreak")
 	}
-	if st.NoID {
-		b.WriteString(" noid")
+	// The engine deepens neither unless asked.
+	if !st.NoID {
+		b.WriteString(" id")
+	}
+	if st.EndgameID {
+		b.WriteString(" endgameid")
 	}
 	return cgp, b.String(), nil
 }
@@ -757,7 +766,9 @@ func (s *GameService) explainOrdering(g *game.Game, cgp string, st PegSettings, 
 	if n := g.Bag().TilesRemaining(); len([]rune(draw)) != n {
 		return nil, fmt.Errorf("an ordering of the bag is %d tiles, not %q", n, draw)
 	}
-	_, args, err := pegLine(g, PegSettings{Plies: st.Plies, Threads: st.Threads, Nested: st.Nested, SkipDeepPass: st.SkipDeepPass})
+	// One order of the bag has nothing for shallower passes to rank:
+	// solved at the depth alone.
+	_, args, err := pegLine(g, PegSettings{Plies: st.Plies, Threads: st.Threads, Nested: st.Nested, SkipDeepPass: st.SkipDeepPass, NoID: true, EndgameID: st.EndgameID})
 	if err != nil {
 		return nil, err
 	}
@@ -840,6 +851,10 @@ func (s *GameService) explainEndgame(ctx context.Context, e *siuengine.Engine, x
 		return err
 	}
 	line := fmt.Sprintf("go endgame depth %d", pegPlies(st))
+	// Deepened as the pre-endgame's own endgames are.
+	if st.EndgameID {
+		line += " id"
+	}
 	if st.Threads > 0 {
 		line += fmt.Sprintf(" threads %d", st.Threads)
 	}

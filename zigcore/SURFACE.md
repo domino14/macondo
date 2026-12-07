@@ -103,10 +103,10 @@ from `endgame-hash`).
 | `-maxtime`, `-threads` | wire | `movetime`, `threads`. |
 | `-multiple-vars` | wire | `top`. |
 | `-also` (was `-also-solve-var`) | wire | `also`, repeatable. |
-| `-disable-id` | wire | `noid`. |
+| `-disable-id` | wire | leaves out `id` (sent otherwise). |
 | `-first-win-optim` | wire | `firstwin`. |
 | `-heuristics false` | wire | `noheur`. |
-| `-quick` | wire | `depth 2 noid firstwin`, as the bots' quick endgames. |
+| `-quick` | wire | `depth 2 firstwin`, as the bots' quick endgames. |
 | `-parallel-algo pvsplit/abdada/auto` | wire | The engine's `pvsplit` (the default, and `auto`) and `abdada`. |
 | `-parallel-algo lazysmp/treesplit` | drop | Slower; not ported. |
 | `-disable-tt`, `-disable-negascout`, `-null-window`, `-prevent-slowroll`, `-log` | drop | Go solver internals. |
@@ -124,7 +124,8 @@ from `endgame-hash`).
 | `-max-nested-depth` | wire | `nested`. |
 | `-opprack` | wire | Known tiles, in the CGP. |
 | `-only-solve`, `-also` (was `-avoid-prune`) | wire | `only`, `also` (the engine's `avoid` folded into `also`). |
-| `-skip-loss`, `-early-cutoff`, `-skip-tiebreaker`, `-disable-id` | wire | `skiploss`, `cutoff`, `notiebreak`, `noid`. |
+| `-skip-loss`, `-early-cutoff`, `-skip-tiebreaker`, `-disable-id` | wire | `skiploss`, `cutoff`, `notiebreak`; `-disable-id` leaves out `id` (sent otherwise, but not with `-eventuality`). |
+| `-endgame-id` | wire | `endgameid`. |
 | `-eventuality`, `-trace-file` | wire | `eventuality`; Go writes its explanation to the file. |
 | `-skip-deep-pass` | drop | |
 | `-log` | drop | |

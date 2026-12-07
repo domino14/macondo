@@ -1095,7 +1095,10 @@ func (a *Analyzer) analyzeWithPEG(ctx context.Context, g *game.Game, analysis *T
 	if plies <= 0 {
 		plies = analyzerPEGEndgamePlies
 	}
-	args := fmt.Sprintf("peg depth %d movetime %d also %s", plies, (5 * time.Minute).Milliseconds(), played)
+	// Deepened (the engine's `id`: it doesn't unless asked), so a solve
+	// cut short by the time answers with the last depth it finished; the
+	// endgames inside at their depth alone.
+	args := fmt.Sprintf("peg depth %d movetime %d id also %s", plies, (5 * time.Minute).Milliseconds(), played)
 	if a.analysisCfg.PEGEarlyCutoff {
 		args += " cutoff"
 	}
@@ -1239,7 +1242,8 @@ func (a *Analyzer) analyzeWithEndgame(ctx context.Context, g *game.Game, analysi
 	if err != nil {
 		return err
 	}
-	args := fmt.Sprintf("endgame depth %d movetime %d also %s", analyzerEndgamePlies,
+	// Deepened (`id`), so a search cut short answers with the last depth.
+	args := fmt.Sprintf("endgame depth %d movetime %d id also %s", analyzerEndgamePlies,
 		(3 * time.Minute).Milliseconds(), siuengine.MoveToSIU(analysis.PlayedMove, g.Board(), g.Alphabet()))
 	if a.analysisCfg.Threads > 0 {
 		args += fmt.Sprintf(" threads %d", a.analysisCfg.Threads)

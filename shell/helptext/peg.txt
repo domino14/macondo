@@ -135,7 +135,15 @@ Options:
     Setting this option to true will disable iterative deepening. iterative
     deepening will try setting endgamePlies to 1, 2, 3, and so on until
     the maximum that you specify. This will allow you to have a potential
-    answer much earlier.
+    answer much earlier. It is on unless this option turns it off, but not
+    with -eventuality.
+
+    -endgame-id true
+
+    Search each endgame inside the pre-endgame at 1 ply, then 2, and so on
+    up to endgamePlies, rather than at endgamePlies alone (the default, as
+    Macondo's Go solver did). The results are the same; it can be faster or
+    slower.
 
     -only-solve "B4 DIEH.RD"
 
@@ -176,7 +184,8 @@ Options:
     that decides it and how many replies were tried to find it; and, at each
     later turn with tiles in the bag, the move chosen across the orderings we
     can't tell apart and each ordering's verdict. It is solved at
-    -endgameplies alone, without iterative deepening. Example:
+    -endgameplies alone, without iterative deepening (each endgame inside
+    deepens with -endgame-id). Example:
 
         peg -only-solve "13M P.." -eventuality GRL
 

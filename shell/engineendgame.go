@@ -150,10 +150,16 @@ func (sc *ShellController) startEndgame(cmd *shellcmd) (*engineSearch, bool, err
 		if _, ok := cmd.options["plies"]; !ok {
 			args += fmt.Sprintf(" depth %d", endgameQuickPlies)
 		}
-		args += " noid firstwin"
+		args += " firstwin"
 		sc.showMessage("quick endgame, as the bots play it")
-	} else if _, ok := cmd.options["plies"]; !ok {
-		args += fmt.Sprintf(" depth %d", defaultEndgamePlies)
+	} else {
+		if _, ok := cmd.options["plies"]; !ok {
+			args += fmt.Sprintf(" depth %d", defaultEndgamePlies)
+		}
+		// The engine doesn't deepen unless asked.
+		if !cmd.options.Bool("disable-id") {
+			args += " id"
+		}
 	}
 	sc.showMessage(sc.game.ToDisplayText())
 	// The opponent's rack: what's unseen (the bag is empty).
@@ -305,6 +311,13 @@ func (sc *ShellController) startPeg(cmd *shellcmd) (*engineSearch, int, error) {
 	// changes the best play, and makes most solves several times faster.
 	if _, ok := cmd.options["early-cutoff"]; !ok {
 		args += " cutoff"
+	}
+	// Iterative deepening unless turned off (the engine doesn't deepen
+	// unless asked), but not for one order of the bag, which has no plays
+	// for a shallower depth to rank. The endgames inside deepen only with
+	// -endgame-id.
+	if !cmd.options.Bool("disable-id") && cmd.options.String("eventuality") == "" {
+		args += " id"
 	}
 	shown, err := cmd.options.IntDefault("maxsolutions", pegMaxShown)
 	if err != nil {

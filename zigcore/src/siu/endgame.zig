@@ -39,7 +39,8 @@ pub fn goEndgame(self: *Engine, p: *const Position, params: *Params, out: *Write
     defer only.deinit(self.gpa);
     var also: std.ArrayList([]const u8) = .empty;
     defer also.deinit(self.gpa);
-    var opts: endgame.Options = .{ .tt_bytes = @as(u64, self.options.hash_mb) << 20, .threads = self.options.threads };
+    // No iterative deepening unless asked for (`id`).
+    var opts: endgame.Options = .{ .tt_bytes = @as(u64, self.options.hash_mb) << 20, .threads = self.options.threads, .iterative_deepening = false };
     while (params.it.next()) |key| {
         if (std.mem.eql(u8, key, "depth")) {
             plies = try params.int(u32, 1, endgame.max_variant) orelse return fail(out, "bad-go", key);
@@ -119,14 +120,14 @@ pub fn goEndgame(self: *Engine, p: *const Position, params: *Params, out: *Write
 
 /// The endgame's own flags (SIU.md), set on `opts`; false for another word.
 fn endgameFlag(key: []const u8, opts: *endgame.Options) bool {
-    const Flag = enum { noforcedpass, noprecisepure, nosureout, alldepths, noid, noheur, nolists, magpieorder, goorder, nofirstreply, nosibling, nolazyorder, nocap, abdada, pvsplit, gooutreply, nopruned, noaspiration, nooutreply, nokeepone, noshortcuts, checklists };
+    const Flag = enum { noforcedpass, noprecisepure, nosureout, alldepths, id, noheur, nolists, magpieorder, goorder, nofirstreply, nosibling, nolazyorder, nocap, abdada, pvsplit, gooutreply, nopruned, noaspiration, nooutreply, nokeepone, noshortcuts, checklists };
     const f = std.meta.stringToEnum(Flag, key) orelse return false;
     switch (f) {
         .noforcedpass => opts.forced_pass = false,
         .noprecisepure => opts.precise_pure = false,
         .nosureout => opts.sure_out = false,
         .alldepths => opts.every_depth = true,
-        .noid => opts.iterative_deepening = false,
+        .id => opts.iterative_deepening = true,
         .noheur => opts.heuristics = false,
         .nolists => opts.lists = false,
         .magpieorder => opts.magpie_ordering = true,
@@ -434,7 +435,8 @@ test "go endgame runs in the background: depth, movetime and stop" {
     // left out: it is what is unseen.
     try t.send("position cgp 5BERGS5/4PA3U5/2QAID3R5/3BEE3F2S2/1P1ET2VIATIC2/MA1TAW3c2H2/ES3IS2E2A2/AT1FOLIA4V2/LI1L1EX1E6/1N1O1D2N2Y3/1GNU2C1JETE3/2ER2OHO2N3/2O3GOY6/1INDOW1U7/4DORR7 IKLMTZ/ 0/0 0 -lex NWL20");
     if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
-    try t.send("go endgame depth 2");
+    // Deepening (`id`): depth 1 first.
+    try t.send("go endgame depth 2 id");
     t.engine.waitSearch();
     var lines = t.lines();
     const d1 = TestEngine.nextLine(&lines);
@@ -443,6 +445,13 @@ test "go endgame runs in the background: depth, movetime and stop" {
     var l = TestEngine.nextLine(&lines);
     while (std.mem.startsWith(u8, l, "info endgame")) l = TestEngine.nextLine(&lines);
     try testing.expect(std.mem.startsWith(u8, l, "bestmove "));
+    // Without it, the depth alone.
+    try t.clear();
+    try t.send("go endgame depth 2");
+    t.engine.waitSearch();
+    lines = t.lines();
+    try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info endgame depth 2 move "));
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame depth 1 ") == null);
 
     // The three best moves and a pass: numbered lines, values falling.
     try t.clear();
@@ -468,7 +477,7 @@ test "go endgame runs in the background: depth, movetime and stop" {
     // The time running out on the best line, a move of `also` is solved
     // after it, as deep, with a time of its own (never a line of depth 0).
     try t.clear();
-    try t.send("go endgame depth 25 movetime 100 also pass");
+    try t.send("go endgame depth 25 movetime 100 id also pass");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 2 depth ") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), " move pass spread ") != null);
@@ -476,7 +485,7 @@ test "go endgame runs in the background: depth, movetime and stop" {
     // A `stop` stops it all: no move of `also` after it, and no line of
     // depth 0 for a solve stopped before its first depth.
     try t.clear();
-    try t.send("go endgame noheur also pass");
+    try t.send("go endgame noheur id also pass");
     try t.send("stop");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "bestmove ") != null);
@@ -485,11 +494,11 @@ test "go endgame runs in the background: depth, movetime and stop" {
 
     // A time limit, and stop, end a search to the longest line.
     try t.clear();
-    try t.send("go endgame movetime 200 noheur");
+    try t.send("go endgame movetime 200 noheur id");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "bestmove ") != null);
     try t.clear();
-    try t.send("go endgame noheur");
+    try t.send("go endgame noheur id");
     try t.send("isready");
     try t.send("stop");
     t.engine.waitSearch();
