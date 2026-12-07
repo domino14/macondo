@@ -46,8 +46,9 @@ func TestPegSpecValidation(t *testing.T) {
 	}{
 		{"peg -threads 4", false, ""},
 		{"peg -max-tiles-left 0", false, ""},
+		{"peg -skip-deep-pass true", false, ""},
 		// Dropped options are unknown.
-		{"peg -skip-deep-pass true", true, "unknown option"},
+		{"peg -log true", true, "unknown option"},
 		{"peg -only-solve X -only-solve Y", false, ""},
 		{"peg -endgameplies abc", true, "invalid int"},
 		// A boolean flag does not take a non-boolean value: -skip-loss is set

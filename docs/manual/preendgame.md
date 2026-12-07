@@ -614,15 +614,21 @@ draw, or we keep a tile we need. By default every turn, nested or not, considers
 our pass. Two passes in a row end the game, so a pass adds little to the search.
 
 With this option on, our pass is left out of a nested sub-PEG's candidates
-*except* right after the opponent passed, so the bounded "pass → pass → game
-ends" branch is still evaluated. Our pass as a top-level candidate and the
-opponent's passes are always considered. With the default `-max-tiles-left 1` a
-nested sub-PEG always follows the opponent's pass, so the option changes nothing
-there.
+(and of the plays we choose from past `-max-nested-depth`) *except* right
+after the opponent passed, so the bounded "pass → pass → game ends" branch is
+still evaluated, or when a pass is our only move. Our pass as a top-level
+candidate and the opponent's passes are always considered. With the default
+`-max-tiles-left 1` a nested sub-PEG always follows the opponent's pass, so the
+option changes nothing there; it speeds up plays that leave two or more tiles
+in the bag, such as P(AH) above with `-only-solve`. It can miss a pass that
+wins.
 
 ```
 peg -skip-deep-pass true
 ```
+
+In the app it is "Skip your passes in later turns" in the pre-endgame's
+settings.
 
 ### `-max-tiles-left 1` (default)
 
@@ -653,10 +659,9 @@ move with `-only-solve`, it will be solved even if it leaves many tiles in the b
 
 ### Clarity on output
 
-The solve-start log (`preendgame-solve-called`) records `nested-depth-limit`,
-`skip-deep-pass`, and `max-tiles-left` so you know which approximations are in
-effect. The `peg-status` ticker (printed every 60 seconds) shows live performance
-counters.
+While `peg` runs, `peg output` shows each play's results after the last
+endgame depth it finished, marked preliminary: the deeper endgames can still
+change them. `peg stop` stops it with those results.
 
 ## Further options
 

@@ -49,6 +49,8 @@ pub fn goPeg(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
             opts.early_cutoff = true;
         } else if (std.mem.eql(u8, key, "skiploss")) {
             opts.skip_loss = true;
+        } else if (std.mem.eql(u8, key, "skipdeeppass")) {
+            opts.skip_deep_pass = true;
         } else if (std.mem.eql(u8, key, "outcomes")) {
             outcomes = true;
         } else if (std.mem.eql(u8, key, "depth")) {

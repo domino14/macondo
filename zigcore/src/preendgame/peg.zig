@@ -125,6 +125,13 @@ pub const Options = struct {
     /// in the bag are solved (-1: all). Past it our play is the best by
     /// score plus leave.
     nested_depth_limit: i32 = 1,
+    /// At our later turns with tiles still in the bag (a nested
+    /// pre-endgame's plays, and the play past the nested limit), our pass
+    /// is tried only right after the opponent's, or when it is our only
+    /// move (Macondo's skip-deep-pass). Faster where plays leave tiles in
+    /// the bag; it can miss a pass that wins. The root's plays and the
+    /// opponent's replies always include the pass.
+    skip_deep_pass: bool = false,
     /// Tell the plays tied for first that empty the bag apart by spread.
     tiebreak: bool = true,
     /// Stop solving a play once it has more losses than another play can
@@ -426,13 +433,14 @@ const CacheEntry = struct { verdicts: []Verdict, best: Move };
 /// keep it from one solve to the next (Options.cache), so that a later
 /// solve of the same position, an eventuality's say, finds what an earlier
 /// one solved. A result holds for the endgame depth and the nested depth
-/// limit it was solved with; the solver clears the cache when a depth
-/// starts with other ones, or another root position (which keeps it from
-/// growing over a game's positions).
+/// limit it was solved with (and Options.skip_deep_pass); the solver clears
+/// the cache when a depth starts with other ones, or another root position
+/// (which keeps it from growing over a game's positions).
 pub const NestedCache = struct {
     map: std.AutoHashMapUnmanaged(CacheKey, CacheEntry) = .empty,
     plies: u32 = 0,
     nested: i32 = 0,
+    skip_deep_pass: bool = false,
     root: u64 = 0,
 
     pub fn deinit(self: *NestedCache, gpa: Allocator) void {
@@ -453,12 +461,14 @@ pub const NestedCache = struct {
     }
 
     /// Readies the cache for a depth of `plies` with nested depth limit
-    /// `nested`, below root `root`: cleared unless its results are theirs.
-    fn ready(self: *NestedCache, gpa: Allocator, plies: u32, nested: i32, root: u64) void {
-        if (self.plies == plies and self.nested == nested and self.root == root) return;
+    /// `nested` and Options.skip_deep_pass `skip`, below root `root`:
+    /// cleared unless its results are theirs.
+    fn ready(self: *NestedCache, gpa: Allocator, plies: u32, nested: i32, skip: bool, root: u64) void {
+        if (self.plies == plies and self.nested == nested and self.skip_deep_pass == skip and self.root == root) return;
         self.clear(gpa);
         self.plies = plies;
         self.nested = nested;
+        self.skip_deep_pass = skip;
         self.root = root;
     }
 };
@@ -539,6 +549,24 @@ const Thread = struct {
         l.clearRetainingCapacity();
         try l.appendSlice(self.gpa, self.gen.plays.items);
         return l.items;
+    }
+
+    /// Our plays at a later turn with tiles in the bag (the node of
+    /// `level`): every play, but with `skip_pass` (Options.skip_deep_pass)
+    /// the pass only right after the opponent passed, or when it is the
+    /// only move.
+    fn ourLaterPlays(self: *Thread, n: *Node, level: usize, skip_pass: bool) Allocator.Error![]Move {
+        const all = try self.genAll(n, level);
+        if (!skip_pass or n.scoreless > 0) return all;
+        var k: usize = 0;
+        for (all) |m| {
+            if (m.kind == .pass) continue;
+            all[k] = m;
+            k += 1;
+        }
+        if (k == 0) return all;
+        self.lists[level].shrinkRetainingCapacity(k);
+        return self.lists[level].items;
     }
 };
 
@@ -944,7 +972,7 @@ pub const Solver = struct {
                 p.trace = .{};
             }
             self.min_potential2.store(std.math.maxInt(u64), .monotonic);
-            self.nestedCache().ready(gpa, self.plies, self.opts.nested_depth_limit, self.rootKey());
+            self.nestedCache().ready(gpa, self.plies, self.opts.nested_depth_limit, self.opts.skip_deep_pass, self.rootKey());
             const stopped = blk: {
                 self.solvePlays(plays.items) catch |err| switch (err) {
                     error.Stopped => break :blk true,
@@ -1439,7 +1467,7 @@ pub const Solver = struct {
     fn ourTurn(self: *Solver, t: *Thread, acc: *Acc, level: usize, idx: usize, ct: u32, empties: bool, nested: u32) Error!void {
         const limit = self.opts.nested_depth_limit;
         if (limit >= 0 and nested + 1 > limit) {
-            const plays = try t.genAll(&t.nodes[level], level);
+            const plays = try t.ourLaterPlays(&t.nodes[level], level, self.opts.skip_deep_pass);
             const best = self.bestPlay(&t.nodes[level], plays);
             return self.recurse(t, acc, level, &best, idx, ct, empties, false, nested, false);
         }
@@ -1508,7 +1536,7 @@ pub const Solver = struct {
         }
         try permutations(gpa, &key.unseen, n.bag.len, &sub);
 
-        const ours = try gpa.dupe(Move, try t.genAll(n, level));
+        const ours = try gpa.dupe(Move, try t.ourLaterPlays(n, level, self.opts.skip_deep_pass));
         defer gpa.free(ours);
         // Strongest first, so the leader's losses cut the others short.
         std.sort.pdq(Move, ours, n, struct {
@@ -2307,6 +2335,49 @@ test "a kept nested cache: an eventuality after its play's solve" {
     _ = try solveEv(&p, &z, &tt, only, ev, 1, &cache);
     try testing.expectEqual(1, cache.plies);
     try testing.expect(cache.count() < held);
+}
+
+test "skip_deep_pass: our later turn passes only after the opponent's" {
+    const gpa = testing.allocator;
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const p = try testdata.position(&store, "1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/EEIOOST 370/341 0 lex CSW19;");
+    var z = try zobrist_mod.Zobrist.init(gpa, p.board.dim, @splat(1));
+    defer z.deinit(gpa);
+    var tt: ttable.Table = .{};
+    defer tt.deinit(gpa);
+    try tt.reset(gpa, 0);
+    var s = try Solver.init(gpa, &p, &z, &tt, .{ .plies = 1 });
+    defer s.deinit();
+    const t = s.threads[0];
+    const n = &t.nodes[0];
+    s.rootNode(&s.perms.items[0], n);
+    const hasPass = struct {
+        fn f(plays: []const Move) bool {
+            for (plays) |m| if (m.kind == .pass) return true;
+            return false;
+        }
+    }.f;
+    n.scoreless = 0;
+    const all = (try t.ourLaterPlays(n, 0, false)).len;
+    try testing.expect(hasPass(try t.ourLaterPlays(n, 0, false)));
+    const skipped = try t.ourLaterPlays(n, 0, true);
+    try testing.expect(!hasPass(skipped));
+    try testing.expectEqual(all - 1, skipped.len);
+    // Right after the opponent passed, ours ends the game: it stays.
+    n.scoreless = 1;
+    try testing.expect(hasPass(try t.ourLaterPlays(n, 0, true)));
+
+    // The kept nested results are another option's: cleared.
+    var cache: NestedCache = .{};
+    defer cache.deinit(gpa);
+    cache.ready(gpa, 1, 1, false, 7);
+    try cache.map.put(gpa, std.mem.zeroes(CacheKey), .{ .verdicts = try gpa.alloc(Verdict, 1), .best = std.mem.zeroes(Move) });
+    cache.ready(gpa, 1, 1, false, 7);
+    try testing.expectEqual(1, cache.count());
+    cache.ready(gpa, 1, 1, true, 7);
+    try testing.expectEqual(0, cache.count());
 }
 
 /// The larger golden files: only with -Dpeg-full.

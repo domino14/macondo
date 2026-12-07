@@ -94,6 +94,12 @@ export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose
               allowDeselect={false}
             />
             <Switch
+              label="Skip your passes in later turns"
+              description="In those later turns, try your pass only right after your opponent's. Faster when plays leave tiles in the bag; it can miss a pass that wins"
+              checked={st.skipDeepPass}
+              onChange={(e) => set({ skipDeepPass: e.currentTarget.checked })}
+            />
+            <Switch
               label="Spread tiebreak"
               description="Between plays that win as often, solve their endgames for the best spread (slower)"
               checked={!st.noTiebreak}
