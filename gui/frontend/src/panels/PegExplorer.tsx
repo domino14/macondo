@@ -44,7 +44,8 @@ export function PegExplorer() {
   const peg = usePegShown();
   const plays = peg?.plays ?? [];
   const play = plays.find((p) => p.move.siu === playSiu) ?? plays[0];
-  const shown = open && !!game && !!peg && plays.length > 0;
+  // A pre-endgame's plays, or one order explained without it.
+  const shown = open && !!game && ((!!peg && plays.length > 0) || !!ev?.direct);
   return (
     <Drawer
       opened={shown}
@@ -64,10 +65,14 @@ export function PegExplorer() {
           </Text>
           {ev && (
             <>
-              <Text c="dimmed">›</Text>
-              <Text ff="monospace" fw={700}>
-                {ev.play.move.move.trim()}
-              </Text>
+              {ev.play.move.move.trim() && (
+                <>
+                  <Text c="dimmed">›</Text>
+                  <Text ff="monospace" fw={700}>
+                    {ev.play.move.move.trim()}
+                  </Text>
+                </>
+              )}
               <Text c="dimmed">›</Text>
               <Text ff="monospace" fw={700}>
                 {(() => {
@@ -85,7 +90,7 @@ export function PegExplorer() {
         body: { height: "calc(100% - 60px)", display: "flex", flexDirection: "column", gap: 8 },
       }}
     >
-      {shown && peg && (ev ? <OrderView /> : <Plays peg={peg} play={play} />)}
+      {shown && (ev ? <OrderView /> : peg && <Plays peg={peg} play={play} />)}
     </Drawer>
   );
 }
@@ -320,10 +325,28 @@ function PlayView({ play, inBag, prelim }: { play: PegPlay; inBag: number; preli
 }
 
 // An order explained: back to the play, the play's other orders one by
-// one, and how this one plays out.
+// one, and how this one plays out (only that, explained on its own).
 function OrderView() {
   const ev = useApp((s) => s.eventuality)!;
   const { closeEventuality, explainOrder } = useApp.getState();
+  if (ev.direct)
+    return (
+      <>
+        <Group gap={6} justify="space-between" wrap="nowrap">
+          <Text size="xs" c="dimmed">
+            Only this order of the bag, solved on its own
+          </Text>
+          {ev.x && (
+            <Badge size="sm" variant="light" color={results.find((r) => r.key === ev.x!.result)?.color}>
+              {ev.x.result}
+            </Badge>
+          )}
+        </Group>
+        <ScrollArea style={{ flex: 1, minHeight: 0 }}>
+          <Explanation key={ev.draw} play={ev.play} draw={ev.draw} x={ev.x} error={ev.error} />
+        </ScrollArea>
+      </>
+    );
   const list = ordered(ev.play);
   const k = list.findIndex((o) => o.draw === ev.draw);
   const o = list[k];

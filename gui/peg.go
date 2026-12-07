@@ -14,6 +14,7 @@ import (
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/session"
 	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/word-golib/tilemapping"
 )
@@ -68,6 +69,11 @@ type PegSettings struct {
 	// OppRack are tiles known to be on the opponent's rack (for a search,
 	// not saved).
 	OppRack string `yaml:"-" json:"oppRack"`
+	// Eventuality, for a search of one play (OnlyPinned, one pinned or
+	// played): only this order of the bag (its tiles in the order they are
+	// drawn) is solved and explained (PegExplainOne; for a search, not
+	// saved).
+	Eventuality string `yaml:"-" json:"eventuality"`
 }
 
 // PegOutcome is the result of a play for one order of the bag: Ours are
@@ -186,28 +192,12 @@ func (s *GameService) Peg(turns int, st PegSettings, pins []string) (*PegUpdate,
 	// The user's plays and the one played here: solved whatever they leave
 	// in the bag, never cut off, always reported.
 	ps := &pegSearch{g: g, cgp: cgp, st: st, pinned: map[string]bool{}, done: make(chan struct{})}
-	var also []string
-	add := func(m *move.Move) {
-		siu := siuengine.MoveToSIU(m, g.Board(), g.Alphabet())
-		if !ps.pinned[siu] {
-			ps.pinned[siu] = true
-			also = append(also, siu)
-		}
+	also, err := yourPegPlays(g, sess, turns, pins)
+	if err != nil {
+		return nil, err
 	}
-	if evts := sess.History().Events; turns < len(evts) && int(evts[turns].PlayerIndex) == g.PlayerOnTurn() {
-		switch evts[turns].Type {
-		case pb.GameEvent_TILE_PLACEMENT_MOVE, pb.GameEvent_EXCHANGE, pb.GameEvent_PASS:
-			if m, err := game.MoveFromEvent(evts[turns], g.Alphabet(), g.Board()); err == nil {
-				add(m)
-			}
-		}
-	}
-	for _, p := range pins {
-		m, err := siuengine.MoveFromSIU(g, p)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", p, err)
-		}
-		add(m)
+	for _, siu := range also {
+		ps.pinned[siu] = true
 	}
 	if st.OnlyPinned {
 		if len(also) == 0 {
@@ -258,6 +248,37 @@ func (s *GameService) Peg(turns int, st PegSettings, pins []string) (*PegUpdate,
 	}()
 	u := ps.update()
 	return &u, nil
+}
+
+// yourPegPlays are the plays of the position after turns that are the
+// user's (the engine's notation, each once): the one played there, if the
+// player on turn made it, and the pinned ones (pins).
+func yourPegPlays(g *game.Game, sess *session.Session, turns int, pins []string) ([]string, error) {
+	var out []string
+	seen := map[string]bool{}
+	add := func(m *move.Move) {
+		siu := siuengine.MoveToSIU(m, g.Board(), g.Alphabet())
+		if !seen[siu] {
+			seen[siu] = true
+			out = append(out, siu)
+		}
+	}
+	if evts := sess.History().Events; turns < len(evts) && int(evts[turns].PlayerIndex) == g.PlayerOnTurn() {
+		switch evts[turns].Type {
+		case pb.GameEvent_TILE_PLACEMENT_MOVE, pb.GameEvent_EXCHANGE, pb.GameEvent_PASS:
+			if m, err := game.MoveFromEvent(evts[turns], g.Alphabet(), g.Board()); err == nil {
+				add(m)
+			}
+		}
+	}
+	for _, p := range pins {
+		m, err := siuengine.MoveFromSIU(g, p)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		add(m)
+	}
+	return out, nil
 }
 
 // StopPeg stops the pre-endgame running (or an eventuality being
@@ -644,6 +665,58 @@ func (s *GameService) PegEventuality(siu, draw string) (*PegExplanation, error) 
 	if s.simming() || s.solving() || s.reading() {
 		return nil, errors.New("the engine is busy: stop its search first")
 	}
+	return s.explainOrdering(g, cgp, st, siu, draw)
+}
+
+// PegExplainOne explains, without solving the pre-endgame first, how the
+// one play the search would solve (st.OnlyPinned: the one pinned, or
+// played, in the position after turns of the line shown) does when the
+// bag's tiles come out in the order st.Eventuality: the engine solves that
+// one ordering with st's settings. Searches running stop first; it waits
+// for the answer, and StopPeg stops it.
+func (s *GameService) PegExplainOne(turns int, st PegSettings, pins []string) (*PegExplanation, error) {
+	g, sess, err := s.at(turns)
+	if err != nil {
+		return nil, err
+	}
+	if g.Playing() != pb.PlayState_PLAYING {
+		return nil, errors.New("the game is over here")
+	}
+	inBag := g.Bag().TilesRemaining()
+	if inBag == 0 {
+		return nil, errors.New("the bag is empty: solve the endgame instead")
+	}
+	if inBag > pegMaxBag {
+		return nil, fmt.Errorf("%d tiles in the bag: a pre-endgame is for %d or fewer", inBag, pegMaxBag)
+	}
+	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
+		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
+	}
+	draw := strings.ToUpper(strings.TrimSpace(st.Eventuality))
+	if !st.OnlyPinned {
+		return nil, errors.New("an order of the bag is explained for one play: turn on \"Only your plays\"")
+	}
+	plays, err := yourPegPlays(g, sess, turns, pins)
+	if err != nil {
+		return nil, err
+	}
+	if len(plays) != 1 {
+		return nil, fmt.Errorf("an order of the bag is explained for one play, and %d are yours here (the move played here counts): pin just one", len(plays))
+	}
+	cgp, _, err := pegLine(g, st)
+	if err != nil {
+		return nil, err
+	}
+	s.StopSim()
+	s.StopEndgame()
+	s.StopInfer()
+	s.StopPeg()
+	return s.explainOrdering(g, cgp, st, plays[0], draw)
+}
+
+// explainOrdering explains play siu of g (the position cgp, with settings
+// st) when the bag's tiles come out in the order draw.
+func (s *GameService) explainOrdering(g *game.Game, cgp string, st PegSettings, siu, draw string) (*PegExplanation, error) {
 	if n := g.Bag().TilesRemaining(); len([]rune(draw)) != n {
 		return nil, fmt.Errorf("an ordering of the bag is %d tiles, not %q", n, draw)
 	}
@@ -805,12 +878,6 @@ func explainPeg(g *game.Game, draw string, lines []string) (*PegExplanation, *ga
 		}
 		return tilemapping.RackFromString(s, c.Alphabet())
 	}
-	clean := func(s string) string {
-		if s == "-" {
-			return ""
-		}
-		return s
-	}
 	// step plays a move for the player given (0 us, 1 the opponent) on the
 	// copy, our rack and theirs set first.
 	step := func(siu string, player int, ours, theirs string) PegStep {
@@ -829,57 +896,40 @@ func explainPeg(g *game.Game, draw string, lines []string) (*PegExplanation, *ga
 		_ = c.PlayMove(m, false, 0)
 		return st
 	}
-	var later *PegLater
-	for _, l := range lines {
-		f := strings.Fields(l)
-		if len(f) < 2 {
-			continue
+	e := siuengine.ParsePegExplanation(lines)
+	if e == nil {
+		return x, nil, nil
+	}
+	x.Result, x.Rack, x.OppRack, x.Bag = e.Outcome, e.Rack, e.OppRack, e.Bag
+	x.Play = step(e.Play, 0, x.Rack, x.OppRack)
+	x.Drawn, x.BagAfter = e.Drawn, e.BagAfter
+	racks := make([]*tilemapping.Rack, 2)
+	racks[us], racks[1-us] = rack(x.Drawn), rack(x.OppRack)
+	if c.SetRacksForBoth(racks) == nil {
+		after = c.Copy()
+	}
+	x.Tried = e.Replies
+	if e.Reply != "" {
+		x.OppRackThen, x.BagThen = e.OppRackThen, e.BagThen
+		r := step(e.Reply, 1, x.Drawn, x.OppRack)
+		x.Reply = &r
+		// The racks after it, as the engine says.
+		racks[us], racks[1-us] = rack(x.Drawn), rack(x.OppRackThen)
+		if c.Playing() == pb.PlayState_GAME_OVER || c.SetRacksForBoth(racks) == nil {
+			afterReply = c.Copy()
 		}
-		switch f[0] {
-		case "play":
-			x.Result = field(f, "outcome")
-			x.Rack, x.OppRack, x.Bag = clean(field(f, "rack")), clean(field(f, "opprack")), clean(field(f, "bag"))
-			x.Play = step(field(f, "move"), 0, x.Rack, x.OppRack)
-		case "drawn":
-			x.Drawn, x.BagAfter = clean(field(f, "rack")), clean(field(f, "bag"))
-			racks := make([]*tilemapping.Rack, 2)
-			racks[us], racks[1-us] = rack(x.Drawn), rack(x.OppRack)
-			if c.SetRacksForBoth(racks) == nil {
-				after = c.Copy()
-			}
-		case "reply":
-			x.Tried, _ = strconv.Atoi(field(f, "tried"))
-			x.OppRackThen, x.BagThen = clean(field(f, "opprack")), clean(field(f, "bag"))
-			if mv := field(f, "move"); mv != "none" {
-				r := step(mv, 1, x.Drawn, x.OppRack)
-				x.Reply = &r
-				// The racks after it, as the engine says.
-				racks := make([]*tilemapping.Rack, 2)
-				racks[us], racks[1-us] = rack(x.Drawn), rack(x.OppRackThen)
-				if c.Playing() == pb.PlayState_GAME_OVER || c.SetRacksForBoth(racks) == nil {
-					afterReply = c.Copy()
-				}
-			}
-		case "nested":
-			d, _ := strconv.Atoi(field(f, "depth"))
-			switch {
-			case field(f, "best") != "":
-				x.Later = append(x.Later, PegLater{
-					Depth: d, Rack: clean(field(f, "rack")), OppRack: clean(field(f, "opprack")),
-					Bag: clean(field(f, "bag")), Unseen: clean(field(f, "unseen")), Verdict: field(f, "verdict"),
-				})
-				later = &x.Later[len(x.Later)-1]
-				later.Best = step(field(f, "best"), 0, later.Rack, later.OppRack)
-			case field(f, "reply") != "" && later != nil:
-				r := step(field(f, "reply"), 1, "", later.OppRack)
-				later.Reply = &r
-			case field(f, "count") != "" && later != nil:
-				n, _ := strconv.Atoi(field(f, "count"))
-				later.Orderings = append(later.Orderings, PegLaterOutcome{
-					Bag: clean(field(f, "bag")), Count: n, Result: field(f, "outcome"), Actual: field(f, "actual") == "1",
-				})
-			}
+	}
+	for _, n := range e.Nested {
+		later := PegLater{Depth: n.Depth, Rack: n.Rack, OppRack: n.OppRack, Bag: n.Bag, Unseen: n.Unseen, Verdict: n.Verdict}
+		later.Best = step(n.Best, 0, later.Rack, later.OppRack)
+		for _, o := range n.Orderings {
+			later.Orderings = append(later.Orderings, PegLaterOutcome{Bag: o.Bag, Count: o.Count, Result: o.Outcome, Actual: o.Actual})
 		}
+		if n.Reply != "" {
+			r := step(n.Reply, 1, "", later.OppRack)
+			later.Reply = &r
+		}
+		x.Later = append(x.Later, later)
 	}
 	return x, after, afterReply
 }
