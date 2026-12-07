@@ -21,6 +21,7 @@ import { posKey, useApp } from "../store";
 import { EndgameSettingsModal, EndgameView } from "./Endgame";
 import { ExplainSettingsModal } from "./Explain";
 import { PegSettingsModal, PegView, pegRank, usePegShown } from "./Peg";
+import type { PegSelection } from "./Peg";
 import { PegStart } from "./PegStart";
 import { SimSettingsModal } from "./SimSettingsModal";
 
@@ -55,6 +56,8 @@ export function Moves() {
   // The pre-endgame's settings were opened from the play picker, which
   // they go back to when closed.
   const [pegBack, setPegBack] = useState(false);
+  // What the picker had selected, for the settings opened from it.
+  const [pegSelection, setPegSelection] = useState<PegSelection | null>(null);
   const pos = game.positions[turn];
   // With the bag empty, the endgame's searched instead of simmed; with a
   // few tiles in it, the pre-endgame can be solved too (first, with one or
@@ -253,6 +256,7 @@ export function Moves() {
       <SimSettingsModal opened={settings === "sim"} onClose={() => setSettings(null)} />
       <PegSettingsModal
         opened={settings === "peg"}
+        selection={pegBack ? pegSelection : null}
         onClose={() => {
           setSettings(null);
           if (pegBack) {
@@ -264,8 +268,9 @@ export function Moves() {
       <PegStart
         opened={pegStart}
         onClose={() => setPegStart(false)}
-        onSettings={() => {
+        onSettings={(sel) => {
           setPegStart(false);
+          setPegSelection(sel);
           setPegBack(true);
           setSettings("peg");
         }}

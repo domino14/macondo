@@ -36,7 +36,28 @@ const tileChoices = (most: number, all: string) => [
   { value: "-1", label: all },
 ];
 
-export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
+// What a pre-endgame about to start solves, as the play picker has it:
+// every play, or the plays picked (how many), one order of the bag or all.
+// The settings opened from the picker grey out those it won't use.
+export type PegSelection = { every: boolean; plays: number; oneOrder: boolean };
+
+// Why a setting isn't used by the search `sel` describes; null if it is (or
+// there's no selection, as from the gear).
+function unused(sel: PegSelection | null | undefined) {
+  const one = !!sel && !sel.every && sel.plays === 1;
+  return {
+    maxTilesLeft: sel && !sel.every ? "Only for every play: the plays you picked are solved whatever they leave in the bag" : null,
+    id: sel?.oneOrder ? "One order of the bag is solved at the full depth" : null,
+    tiebreak: one ? "It tells apart plays that win as often, and you're solving one" : null,
+    cutoff: one ? "It stops plays that can't beat another, and you're solving one" : null,
+    skipLoss: sel?.oneOrder ? "With one order of the bag, its first loss is its result" : null,
+  };
+}
+
+// A setting's description, or why the search won't use it.
+const why = (description: string, reason: string | null) => (reason ? `Not used here: ${reason}.` : description);
+
+export function PegSettingsModal({ opened, onClose, selection }: { opened: boolean; onClose: () => void; selection?: PegSelection | null }) {
   const saved = useApp((s) => s.pegSettings);
   const setPegSettings = useApp((s) => s.setPegSettings);
   const [st, setSt] = useState<PegSettings>(saved);
@@ -47,6 +68,7 @@ export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose
   const set = (p: Partial<PegSettings>) => setSt(new PegSettings({ ...st, ...p }));
   const num = (v: string | number) => (typeof v === "number" ? v : Number(v) || 0);
   const blank = (v: number) => (v > 0 ? v : "");
+  const off = unused(selection);
   return (
     <Modal opened={opened} onClose={onClose} title="Pre-endgame settings" size="lg" centered>
       <SimpleGrid cols={2} spacing="md">
@@ -62,7 +84,11 @@ export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose
             />
             <Select
               label="Plays that leave tiles in the bag"
-              description="Solve plays leaving at most this many tiles in the bag: each one left makes the search much slower"
+              description={why(
+                "When solving every play: those leaving at most this many tiles in the bag. Each one left makes the search much slower",
+                off.maxTilesLeft,
+              )}
+              disabled={!!off.maxTilesLeft}
               data={tileChoices(5, "Any number (slow)")}
               value={String(st.maxTilesLeft ?? 1)}
               onChange={(v) => v !== null && set({ maxTilesLeft: Number(v) })}
@@ -84,25 +110,35 @@ export function PegSettingsModal({ opened, onClose }: { opened: boolean; onClose
             />
             <Switch
               label="Iterative deepening"
-              description="Solve at 1 ply, then 2, up to the depth: each depth ranks the plays for the next one's cutoffs, and a search stopped early answers with the last depth it finished. Off, it solves at the full depth only"
+              description={why(
+                "Solve at 1 ply, then 2, up to the depth: each depth ranks the plays for the next one's cutoffs, and a search stopped early answers with the last depth it finished. Off, it solves at the full depth only. Not used for one order of the bag",
+                off.id,
+              )}
+              disabled={!!off.id}
               checked={!st.noID}
               onChange={(e) => set({ noID: !e.currentTarget.checked })}
             />
             <Switch
               label="Spread tiebreak"
-              description="Between plays that win as often, solve their endgames for the best spread (slower)"
+              description={why("Between plays that win as often, solve their endgames for the best spread (slower)", off.tiebreak)}
+              disabled={!!off.tiebreak}
               checked={!st.noTiebreak}
               onChange={(e) => set({ noTiebreak: !e.currentTarget.checked })}
             />
             <Switch
               label="Stop plays that can't be best"
-              description="Much faster. The plays it doesn't stop get the same results as without it; those it stops are marked cut off"
+              description={why(
+                "Much faster, when solving several plays. The plays it doesn't stop get the same results as without it; those it stops are marked cut off",
+                off.cutoff,
+              )}
+              disabled={!!off.cutoff}
               checked={st.cutoff ?? true}
               onChange={(e) => set({ cutoff: e.currentTarget.checked })}
             />
             <Switch
               label="Stop a play at its first loss"
-              description="Faster, when all you want are the plays that can't lose"
+              description={why("Faster, when all you want are the plays that can't lose", off.skipLoss)}
+              disabled={!!off.skipLoss}
               checked={st.skipLoss}
               onChange={(e) => set({ skipLoss: e.currentTarget.checked })}
             />
