@@ -47,7 +47,7 @@ function unused(sel: PegSelection | null | undefined) {
   const one = !!sel && !sel.every && sel.plays === 1;
   return {
     maxTilesLeft: sel && !sel.every ? "Only for every play: the plays you picked are solved whatever they leave in the bag" : null,
-    id: sel?.oneOrder ? "One order of the bag is solved at the full depth" : null,
+    id: sel?.oneOrder ? "With one order of the bag there are no plays to rank between passes, so it solves the full depth in one pass; each endgame still deepens on its own" : null,
     tiebreak: one ? "It tells apart plays that win as often, and you're solving one" : null,
     cutoff: one ? "It stops plays that can't beat another, and you're solving one" : null,
     skipLoss: sel?.oneOrder ? "With one order of the bag, its first loss is its result" : null,
@@ -112,7 +112,7 @@ export function PegSettingsModal({ opened, onClose, selection }: { opened: boole
             <Switch
               label="Iterative deepening"
               description={why(
-                "Solve at 1 ply, then 2, up to the depth: each depth ranks the plays for the next one's cutoffs, and a search stopped early answers with the last depth it finished. Off, it solves at the full depth only. Not used for one order of the bag",
+                "Solve the whole pre-endgame at 1 ply, then 2, up to the depth: each pass ranks the plays for the next one's cutoffs, and a search stopped early answers with the last pass it finished. Off, it makes one pass at the full depth. Each endgame inside deepens on its own either way. Not used for one order of the bag",
                 off.id,
               )}
               disabled={!!off.id}
