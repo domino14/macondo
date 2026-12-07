@@ -577,30 +577,68 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
       ) : x.tried > 0 ? (
         <Text size="sm">3. None of {them}'s {x.tried} replies changes the result.</Text>
       ) : null}
-      {(x.later ?? []).map((l) => (
-        <Stack key={l.depth} gap={2} pl={10}>
-          <Text size="sm">
-            {me}'s turn with tiles still in the bag, holding {rack(l.rack)} ({them}: {rack(l.oppRack)}; the bag: {rack(l.bag)}). Not seeing{" "}
-            {rack(l.unseen)}, {me} plays <Move label={`later ${l.depth}`} />, {verdict(l.verdict)} over the orders {me} can't tell apart:
-          </Text>
-          <Group gap={4} pl={10}>
-            {(l.orderings ?? []).map((o, i) => (
-              <Tooltip key={i} label={`${o.actual ? "This order" : "An order"} ${me} can't tell apart from it: ${verdict(o.result)}${o.count > 1 ? ` (${o.count} orderings)` : ""}`}>
-                <Group gap={1} p={2} style={{ borderRadius: 4, border: `1px ${o.actual ? "solid" : "dashed"} var(--mantine-color-${color(o.result)}-filled)` }}>
-                  {[...o.bag].map((t, j) => (
-                    <Mini key={j} t={t} />
-                  ))}
-                </Group>
-              </Tooltip>
-            ))}
-          </Group>
-          {l.reply && (
+      {(x.later ?? []).map((l) => {
+        // A later turn of ours with tiles still in the bag: we can't see
+        // which of the unseen tiles are in it, so the play is the best over
+        // every bag we can't rule out (each box one, the actual one solid),
+        // and the eventuality's result is its result for the actual bag.
+        const ords = l.orderings ?? [];
+        const total = ords.reduce((n, o) => n + o.count, 0);
+        const tally = (r: string) => ords.filter((o) => o.result === r).reduce((n, o) => n + o.count, 0);
+        const wins = tally("win");
+        const draws = tally("draw");
+        const n = [...l.bag].length;
+        const play = l.best.move.move.trim();
+        const actual = ords.find((o) => o.actual)?.result ?? l.verdict;
+        const record =
+          wins === total
+            ? `wins all ${total}`
+            : wins === 0 && draws === 0
+              ? `loses all ${total}`
+              : `wins ${wins}${draws > 0 ? ` and draws ${draws}` : ""} of ${total}`;
+        const verb = (r: string) => (r === "win" ? "wins" : r === "draw" ? "draws" : r === "loss" ? "loses" : r);
+        const holds = (bag: string) => {
+          const ts = [...bag];
+          return ts.length === 1 ? `the ${ts[0]}` : `${ts.join(" then ")}, drawn in that order`;
+        };
+        return (
+          <Stack key={l.depth} gap={2} pl={10}>
             <Text size="sm">
-              {them} replies <Move label={`later reply ${l.depth}`} />.
+              {me}'s turn, {n} tile{n === 1 ? "" : "s"} still in the bag. {me} holds {rack(l.rack)} ({them}: {rack(l.oppRack)}; the bag: {rack(l.bag)}). They
+              can't see {rack(l.unseen)}:{" "}
+              {n === 1 ? "one of those is" : `${n} of those are`} in the bag and the rest are on {them}'s rack, and they can't know which. Over every
+              possibility, their best play is <Move label={`later ${l.depth}`} />, which {record}. Here the bag holds {holds(l.bag)}, and it{" "}
+              {verb(actual)}.
             </Text>
-          )}
-        </Stack>
-      ))}
+            <Text size="xs" c="dimmed" pl={10}>
+              If the bag held:
+            </Text>
+            <Group gap={4} pl={10}>
+              {ords.map((o, i) => (
+                <Tooltip
+                  key={i}
+                  label={
+                    o.actual
+                      ? `What the bag actually holds${n > 1 ? ", in drawing order" : ""}: ${play} ${verb(o.result)}`
+                      : `If the bag held ${holds(o.bag)}${o.count > 1 ? ` (${o.count} of the ${total} possibilities)` : ""}: ${play} ${verb(o.result)}`
+                  }
+                >
+                  <Group gap={1} p={2} style={{ borderRadius: 4, border: `1px ${o.actual ? "solid" : "dashed"} var(--mantine-color-${color(o.result)}-filled)` }}>
+                    {[...o.bag].map((t, j) => (
+                      <Mini key={j} t={t} />
+                    ))}
+                  </Group>
+                </Tooltip>
+              ))}
+            </Group>
+            {l.reply && (
+              <Text size="sm">
+                {them} replies <Move label={`later reply ${l.depth}`} />.
+              </Text>
+            )}
+          </Stack>
+        );
+      })}
       {x.endgame && (
         <>
           <Text size="sm">
