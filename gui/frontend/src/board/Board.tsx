@@ -8,7 +8,9 @@ import type { Arrow } from "../editor/placement";
 import { Clickable } from "./Clickable";
 import { colors } from "./colors";
 import { Mono, useTint } from "./mono";
-import { FlatRack, Squares, TileMesh, at } from "./minimal";
+import { FlatRack, MinimalUnseen, Squares, TileMesh, at } from "./minimal";
+import { classicUnseenX } from "./classic";
+import { UNSEEN_WIDTH, unseenTiles } from "./unseen";
 import type { BoardStyle, View } from "../store";
 
 // The camera: far away with a narrow field of view for the top-down view,
@@ -22,13 +24,15 @@ import type { BoardStyle, View } from "../store";
 // Let loose (free), the camera is the mouse's (FreeCamera), from where
 // it was; locked again, it is the rig's. A reset puts a loose camera back
 // where the rig had it.
-function CameraRig({ view, dim, free, reset }: { view: View; dim: number; free: boolean; reset: number }) {
+// In the full view, the frame takes in the unseen tiles to the board's
+// right too (from its left edge, `from`, to `to`): its middle moves right.
+function CameraRig({ view, dim, free, reset, span }: { view: View; dim: number; free: boolean; reset: number; span: { from: number; to: number } | null }) {
   const t = useRef(view === "3d" ? 1 : 0);
   const { camera, size, invalidate } = useThree();
   const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null;
   // The last reset the camera was put back for.
   const placed = useRef(reset);
-  useEffect(() => invalidate(), [view, free, reset, invalidate]);
+  useEffect(() => invalidate(), [view, free, reset, span?.to, invalidate]);
   useFrame((_, dt) => {
     // Loose, it is put back only when a reset asks.
     if (free && placed.current === reset) return;
@@ -43,22 +47,23 @@ function CameraRig({ view, dim, free, reset }: { view: View; dim: number; free: 
     const fov = Math.exp(Math.log(2) + (Math.log(38) - Math.log(2)) * t.current);
     const tilt = ((32 * Math.PI) / 180) * t.current;
     const halfH = (dim + 3.6) / 2;
-    const halfW = (dim + 2.2) / 2;
+    const halfW = span ? (span.to - span.from) / 2 : (dim + 2.2) / 2;
+    const cx = span ? (span.to + span.from) / 2 : 0;
     const fit = Math.max(halfH, halfW / (size.width / size.height)) * 1.04;
     const d = fit / Math.tan(((fov / 2) * Math.PI) / 180);
     const cy = -0.7;
     cam.fov = fov;
-    cam.position.set(0, cy - d * Math.sin(tilt), d * Math.cos(tilt));
+    cam.position.set(cx, cy - d * Math.sin(tilt), d * Math.cos(tilt));
     // Loose, up is the board's own (+z), around which the mouse turns it.
     if (free) cam.up.set(0, 0, 1);
     else cam.up.set(0, 1, 0);
-    cam.lookAt(0, cy, 0);
+    cam.lookAt(cx, cy, 0);
     // Loose, the camera may come close or go far.
     cam.near = free ? 0.1 : Math.max(0.1, d - 30);
     cam.far = free ? d + 400 : d + 30;
     cam.updateProjectionMatrix();
     if (free && controls) {
-      controls.target.set(0, cy, 0);
+      controls.target.set(cx, cy, 0);
       controls.update();
     }
   });
@@ -91,6 +96,31 @@ function FreeCamera() {
       maxDistance={400}
     />
   );
+}
+
+// The board drawn as a picture: the canvas drawn anew, to be copied at
+// once (the canvas draws only when something changes, and keeps no frame
+// past it). The board's component keeps it, for captureBoard.
+let capture: (() => HTMLCanvasElement) | null = null;
+
+function Snapshot() {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    capture = () => {
+      gl.render(scene, camera);
+      return gl.domElement;
+    };
+    return () => {
+      capture = null;
+    };
+  }, [gl, scene, camera]);
+  return null;
+}
+
+// captureBoard is the board as it's shown, as a canvas to copy, or null
+// if none is shown.
+export function captureBoard(): HTMLCanvasElement | null {
+  return capture ? capture() : null;
 }
 
 // Clicks on the board: an invisible plane over its squares, which says
@@ -204,7 +234,9 @@ function MinimalScene({
   rack,
   scores,
   onRack,
+  onRackTile,
   reply = [],
+  unseen = [],
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -213,7 +245,9 @@ function MinimalScene({
   rack: string;
   scores: Map<string, number>;
   onRack?: () => void;
+  onRackTile?: (letter: string) => void;
   reply?: Tile[];
+  unseen?: string[];
 }) {
   const dim = bonuses.length;
   return (
@@ -255,8 +289,9 @@ function MinimalScene({
         );
       })}
       <Clickable onClick={onRack}>
-        <FlatRack rack={rack} dim={dim} scores={scores} />
+        <FlatRack rack={rack} dim={dim} scores={scores} onTile={onRackTile} />
       </Clickable>
+      <MinimalUnseen tiles={unseen} dim={dim} scores={scores} />
     </>
   );
 }
@@ -275,10 +310,12 @@ export function Board({
   arrow = null,
   onSquare,
   onRack,
+  onRackTile,
   heat = null,
   reply = [],
   freeCamera = false,
   cameraReset = 0,
+  unseen = null,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -292,8 +329,10 @@ export function Board({
   boardColor: string;
   arrow?: Arrow | null;
   onSquare?: (row: number, col: number) => void;
-  // A click on the rack.
+  // A click on the rack, and on one of its tiles (which, if it does
+  // something, is that tile's alone).
   onRack?: () => void;
+  onRackTile?: (letter: string) => void;
   // A sim's heat map, over the squares; the board is then in grays.
   heat?: Heat | null;
   // A move that follows the one previewed (a sim's reply), on top of it.
@@ -302,17 +341,22 @@ export function Board({
   // it back.
   freeCamera?: boolean;
   cameraReset?: number;
+  // The unseen tiles, by letter, laid beside the board (the full view).
+  unseen?: Record<string, number | undefined> | null;
 }) {
   const dim = bonuses.length;
   const z = style === "classic" ? surface(dim) : 0;
   const lastSet = useMemo(() => new Set(last.map(([r, c]) => r * dim + c)), [last, dim]);
   const scores = useMemo(() => new Map(alphabet.map((a) => [a.letter, a.score])), [alphabet]);
-  const props = { bonuses, tiles, last: lastSet, preview, rack, scores, onRack, reply };
+  const shownUnseen = useMemo(() => (unseen ? unseenTiles(alphabet, unseen) : []), [alphabet, unseen]);
+  const props = { bonuses, tiles, last: lastSet, preview, rack, scores, onRack, onRackTile, reply, unseen: shownUnseen };
+  const span = unseen ? { from: -(dim + 2.2) / 2, to: (style === "classic" ? classicUnseenX(dim) : dim / 2 + 1.2) + UNSEEN_WIDTH + 0.6 } : null;
   return (
     <Canvas frameloop="demand" camera={{ position: [0, 0, 400], fov: 2 }} dpr={[1, 2]} gl={{ antialias: true }} shadows="soft">
       <Mono.Provider value={!!heat}>
       <color attach="background" args={["#1a1b1e"]} />
-      <CameraRig view={view} dim={dim} free={freeCamera} reset={cameraReset} />
+      <CameraRig view={view} dim={dim} free={freeCamera} reset={cameraReset} span={span} />
+      <Snapshot />
       {freeCamera && <FreeCamera />}
       {style === "classic" ? (
         <>

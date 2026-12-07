@@ -213,6 +213,14 @@ export function GCG(): $CancellablePromise<string> {
 }
 
 /**
+ * ImageName is the file a picture of the board at a turn is suggested to
+ * be saved as: the game's (as gcgName names it) and the turn.
+ */
+export function ImageName(turn: number): $CancellablePromise<string> {
+    return $Call.ByID(13059287, turn);
+}
+
+/**
  * Infer starts a read of what the opponent kept from their last play,
  * before the move after turns of the line shown. A sim, endgame or read
  * running stops first.
@@ -479,6 +487,15 @@ export function PromoteLine(id: number): $CancellablePromise<$models.GameView | 
  */
 export function RestartApp(): $CancellablePromise<void> {
     return $Call.ByID(3739601541);
+}
+
+/**
+ * SaveImage writes a picture of the board (a PNG as a data URL, as a
+ * canvas gives it) to a file the user picks, suggested as name; the file's
+ * path, "" if they cancelled.
+ */
+export function SaveImage(dataURL: string, name: string): $CancellablePromise<string> {
+    return $Call.ByID(454477591, dataURL, name);
 }
 
 /**

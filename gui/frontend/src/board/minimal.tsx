@@ -1,9 +1,11 @@
 import { memo, useMemo } from "react";
 import { RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
+import { Clickable } from "./Clickable";
 import { bonusLabel, colors } from "./colors";
 import { glyph } from "./glyphs";
 import { useTint } from "./mono";
+import { unseenAt } from "./unseen";
 import { normalMaps } from "./textures";
 
 // The minimal style: flat squares, short rounded tiles, flat letters.
@@ -106,7 +108,7 @@ const SLOTS = 7;
 const PITCH = 1.05;
 const woodGrain = new THREE.Vector2(0.6, 0.6);
 
-export function FlatRack({ rack, dim, scores }: { rack: string; dim: number; scores: Map<string, number> }) {
+export function FlatRack({ rack, dim, scores, onTile }: { rack: string; dim: number; scores: Map<string, number>; onTile?: (letter: string) => void }) {
   const letters = useMemo(() => splitRack(rack), [rack]);
   const maps = normalMaps();
   const tint = useTint();
@@ -128,10 +130,30 @@ export function FlatRack({ rack, dim, scores }: { rack: string; dim: number; sco
       ))}
       <group position={[0, 0, 0.03]}>
         {letters.map((l, i) => (
-          <TileMesh key={i} x={x(i)} y={0} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} color={tint(colors.tile)} blankText={tint(colors.blankText)} />
+          <Clickable key={i} onClick={onTile && (() => onTile(l))}>
+            <TileMesh x={x(i)} y={0} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} color={tint(colors.tile)} blankText={tint(colors.blankText)} />
+          </Clickable>
         ))}
       </group>
     </group>
+  );
+}
+
+// The unseen tiles beside the board (the full view), a little smaller.
+export function MinimalUnseen({ tiles, dim, scores }: { tiles: string[]; dim: number; scores: Map<string, number> }) {
+  const tint = useTint();
+  const x0 = dim / 2 + 1.2;
+  return (
+    <>
+      {tiles.map((l, i) => {
+        const [x, y] = unseenAt(i, x0, dim);
+        return (
+          <group key={i} position={[x, y, 0]} scale={0.85}>
+            <TileMesh x={0} y={0} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} color={tint(colors.tile)} blankText={tint(colors.blankText)} />
+          </group>
+        );
+      })}
+    </>
   );
 }
 

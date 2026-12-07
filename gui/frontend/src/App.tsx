@@ -31,6 +31,9 @@ import {
   IconHeartHandshake,
   IconLock,
   IconLockOpen,
+  IconMaximize,
+  IconMinimize,
+  IconPhotoDown,
   IconPalette,
   IconPin,
   IconPlus,
@@ -56,6 +59,8 @@ import { UpdateNotice } from "./panels/UpdateNotice";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
+import { splitRack } from "./board/minimal";
+import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { useApp } from "./store";
 
@@ -113,6 +118,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   const notice = useApp((s) => s.notice);
   const [starting, setStarting] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const fullView = useApp((s) => s.fullView);
 
   // While the arrow is out, letters go to the board (before the hotkeys,
   // so that typing V doesn't change the view).
@@ -128,6 +134,16 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
         if (s.selected && e.key === "Enter") s.commitMove(s.selected);
         else if (s.selected && e.key === "Escape") s.select(null);
         else if (e.key === " " && !s.editingRack) s.editRack(true);
+        else if (e.key === "Escape" && s.fullView) s.setFullView(false);
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (s.blankFor) {
+        // The blank's letter, picked by typing it.
+        if (e.key === "Escape") s.placeBlank(null);
+        else if (e.key.length === 1 && /\p{L}/u.test(e.key)) s.placeBlank(e.key.toUpperCase());
         else return;
         e.preventDefault();
         e.stopPropagation();
@@ -303,7 +319,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       </AppShell.Header>
 
       <AppShell.Main style={{ height: "100vh" }}>
-        <div style={{ position: "absolute", inset: "56px 460px 0 0" }}>
+        <div style={fullView ? { position: "fixed", inset: 0, zIndex: 250, background: "#1a1b1e" } : { position: "absolute", inset: "56px 460px 0 0" }}>
           {game && game.positions[turn] ? (
             <BoardPane />
           ) : (
@@ -383,7 +399,8 @@ function BoardPane() {
   const clickSquare = useApp((s) => s.clickSquare);
   const busy = useApp((s) => s.busy);
   const editingRack = useApp((s) => s.editingRack);
-  const { commitPlay, cancelPlay, editRack, commitMove, select, pin, pinPlay } = useApp.getState();
+  const blankFor = useApp((s) => s.blankFor);
+  const { commitPlay, cancelPlay, editRack, commitMove, select, pin, pinPlay, clickRackTile } = useApp.getState();
   const picked = !arrow ? selected : null;
   // A play picked from the sim of this position: its win %.
   const sim = useApp((s) => s.sim);
@@ -432,7 +449,41 @@ function BoardPane() {
             : recorded,
     [placed, selected, scores, arrow, recorded, detailsPlay, lineShown],
   );
-  const rack = useMemo(() => (pos.rack ? leave(pos.rack, placed) : ""), [pos.rack, placed]);
+  // The rack keeps what the move on the board leaves: the tiles being
+  // placed, else a line's, else the play the sim's details are of or the
+  // move picked, else (with no arrow out) the recorded move's.
+  const shownMove = placed.length || lineShown ? null : (detailsPlay?.move ?? selected);
+  const rack = useMemo(() => {
+    if (!pos.rack) return "";
+    if (placed.length) return leave(pos.rack, placed);
+    if (lineShown) return leave(pos.rack, lineShown.mine);
+    if (shownMove) return shownMove.leave;
+    if (arrow) return pos.rack;
+    return leave(pos.rack, recorded);
+  }, [pos.rack, placed, lineShown, shownMove, arrow, recorded]);
+  const fullView = useApp((s) => s.fullView);
+  const heatLabel = useApp((s) => s.heatLabel);
+  // The position in words, over the board in the full view and its
+  // picture: the scores; whose turn, their rack, the move on the board
+  // and what it keeps; the heat map's subject.
+  const caption = useMemo(() => {
+    const who = (i: number) => game.players[i] || `Player ${i + 1}`;
+    const lines = [`${who(0)} ${pos.scores[0]} – ${who(1)} ${pos.scores[1]}`];
+    const rec = !arrow && !shownMove && !lineShown ? game.turns[turn] : undefined;
+    const move = placing?.play
+      ? `${placing.play.coords} ${placing.play.word} for ${placing.score}`
+      : shownMove
+        ? `${shownMove.move.trim()} for ${shownMove.score}`
+        : rec
+          ? `${rec.move.trim()} for ${rec.score}`
+          : "";
+    let line = turn < game.turns.length || pos.playing ? `Move ${turn + 1}, ${who(pos.onTurn)}` : "Game over";
+    if (pos.rack) line += ` with ${pos.rack}`;
+    if (move) line += `: ${move}${pos.rack ? `, keeping ${rack || "nothing"}` : ""}`;
+    lines.push(line);
+    if (detailsPlay && heat && heatLabel) lines.push(heatLabel);
+    return lines;
+  }, [game, turn, pos, arrow, shownMove, lineShown, placing, rack, detailsPlay, heat, heatLabel]);
 
   return (
     <>
@@ -449,14 +500,26 @@ function BoardPane() {
         boardColor={look.boardColor}
         arrow={arrow}
         onSquare={pos.playing ? clickSquare : undefined}
-        onRack={pos.playing ? () => editRack(true) : undefined}
+        onRack={pos.playing && !arrow ? () => editRack(true) : undefined}
+        onRackTile={pos.playing && arrow ? clickRackTile : undefined}
         heat={detailsPlay ? heat : null}
         reply={lineShown && !placed.length ? lineShown.theirs : detailsPlay && reply ? reply.tiles : []}
         freeCamera={view === "3d" && freeCamera}
         cameraReset={cameraReset}
+        unseen={fullView ? pos.unseen : null}
       />
-      {view === "3d" && <CameraButtons />}
+      <BoardButtons caption={caption} />
+      {fullView && (
+        <Paper withBorder px="sm" py={6} style={{ position: "absolute", bottom: 12, left: 12, maxWidth: "40%" }}>
+          {caption.map((l, i) => (
+            <Text key={i} size={i === 0 ? "sm" : "xs"} fw={i === 0 ? 600 : undefined} c={i === 0 ? undefined : "dimmed"}>
+              {l}
+            </Text>
+          ))}
+        </Paper>
+      )}
       {editingRack && <RackBox />}
+      {blankFor && <BlankPicker />}
       {picked && (
         <Paper withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
           <Group gap="sm" wrap="nowrap">
@@ -499,7 +562,7 @@ function BoardPane() {
               )
             ) : (
               <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-                Type a word {arrow.down ? "down" : "across"}; click the arrow to turn it
+                Type a word {arrow.down ? "down" : "across"}, or click your tiles one at a time; click the arrow to turn it
               </Text>
             )}
             {/* Enter and Esc do the same. */}
@@ -534,8 +597,39 @@ function RackBox() {
   const pos = game.positions[turn];
   const [rack, setText] = useState(pos.rack ?? "");
   const who = game.players[pos.onTurn] ?? `Player ${pos.onTurn + 1}`;
+  // The tiles a rack can hold: those unseen to the player on turn, with
+  // their own; less those in the box already.
+  const left = new Map<string, number>();
+  for (const a of game.alphabet) left.set(a.letter, pos.unseen[a.letter] ?? 0);
+  for (const l of splitRack(pos.rack ?? "")) left.set(l, (left.get(l) ?? 0) + 1);
+  const inBox = splitRack(rack);
+  for (const l of inBox) left.set(l, (left.get(l) ?? 0) - 1);
   return (
-    <Paper withBorder shadow="md" p="xs" style={{ position: "absolute", bottom: 110, left: "50%", transform: "translateX(-50%)", zIndex: 2 }}>
+    <Paper withBorder shadow="md" p="xs" style={{ position: "absolute", bottom: 110, left: "50%", transform: "translateX(-50%)", zIndex: 2, maxWidth: "calc(100% - 24px)" }}>
+      <Text size="xs" c="dimmed" mb={6}>
+        Type the rack, or click its tiles one at a time
+      </Text>
+      <Group gap={4} mb={8} maw={460}>
+        {game.alphabet
+          .filter((a) => (left.get(a.letter) ?? 0) > 0 || inBox.includes(a.letter))
+          .map((a) => (
+            <Button
+              key={a.letter}
+              size="compact-sm"
+              variant="default"
+              ff="monospace"
+              w={34}
+              px={0}
+              disabled={(left.get(a.letter) ?? 0) <= 0 || inBox.length >= 7}
+              onClick={() => setText(rack + (a.letter.length > 1 ? `[${a.letter}]` : a.letter))}
+            >
+              {a.letter}
+            </Button>
+          ))}
+        <Button size="compact-sm" variant="subtle" onClick={() => setText(inBox.slice(0, -1).map((l) => (l.length > 1 ? `[${l}]` : l)).join(""))} disabled={!inBox.length}>
+          ⌫
+        </Button>
+      </Group>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -569,6 +663,29 @@ function RackBox() {
   );
 }
 
+// The letter a blank clicked on the rack stands for: the alphabet's
+// letters to pick from (or type).
+function BlankPicker() {
+  const game = useApp((s) => s.game)!;
+  const placeBlank = useApp((s) => s.placeBlank);
+  return (
+    <Paper withBorder shadow="md" p="xs" style={{ position: "absolute", bottom: 64, left: "50%", transform: "translateX(-50%)", zIndex: 3 }}>
+      <Text size="xs" c="dimmed" mb={6}>
+        The blank is which letter? (Esc: none)
+      </Text>
+      <Group gap={4} maw={420}>
+        {game.alphabet
+          .filter((a) => a.letter !== "?")
+          .map((a) => (
+            <Button key={a.letter} size="compact-sm" variant="default" ff="monospace" w={34} px={0} onClick={() => placeBlank(a.letter)}>
+              {a.letter.toLowerCase()}
+            </Button>
+          ))}
+      </Group>
+    </Paper>
+  );
+}
+
 // A side panel section's title.
 function Section({ children }: { children: string }) {
   return (
@@ -579,6 +696,36 @@ function Section({ children }: { children: string }) {
 }
 
 
+// The board's buttons, at its top left (the details' drawer covers its
+// right): save a picture of it (with the
+// caption over it), the full view (the board alone, the unseen tiles
+// beside it), and in 3D the camera's.
+function BoardButtons({ caption }: { caption: string[] }) {
+  const view = useApp((s) => s.view);
+  const turn = useApp((s) => s.turn);
+  const fullView = useApp((s) => s.fullView);
+  const setFullView = useApp((s) => s.setFullView);
+  const save = () =>
+    savePicture(caption, turn)
+      .then((path) => path && useApp.setState({ notice: `Saved the picture as ${path}` }))
+      .catch((e) => useApp.setState({ error: e instanceof Error ? e.message : String(e) }));
+  return (
+    <Group gap={4} style={{ position: "absolute", top: 12, left: 12 }}>
+      <Tooltip label="Save a picture of the board, as it's shown (its heat map too)">
+        <ActionIcon variant="default" onClick={save} aria-label="Save a picture">
+          <IconPhotoDown size={16} />
+        </ActionIcon>
+      </Tooltip>
+      <Tooltip label={fullView ? "Back to the app (Esc)" : "The full view: the board alone, with the unseen tiles beside it"}>
+        <ActionIcon variant={fullView ? "filled" : "default"} onClick={() => setFullView(!fullView)} aria-label={fullView ? "Leave the full view" : "The full view"}>
+          {fullView ? <IconMinimize size={16} /> : <IconMaximize size={16} />}
+        </ActionIcon>
+      </Tooltip>
+      {view === "3d" && <CameraButtons />}
+    </Group>
+  );
+}
+
 // The 3D board's camera: let it loose to look around the board with the
 // mouse, and put it back.
 function CameraButtons() {
@@ -586,7 +733,7 @@ function CameraButtons() {
   const setFree = useApp((s) => s.setFreeCamera);
   const reset = useApp((s) => s.resetCamera);
   return (
-    <Group gap={4} style={{ position: "absolute", top: 12, right: 12 }}>
+    <Group gap={4}>
       {free && (
         <Tooltip label="Back to the usual view">
           <ActionIcon variant="default" onClick={reset} aria-label="Reset the view">

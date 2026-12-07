@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
+import { Window } from "@wailsio/runtime";
 import { AnalysisSettings, BatchSettings, EndgameSettings, EngineSettings, ExplainSettings, InferSettings, NetSettings, NewGameOptions, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
 import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, GenMove, InferUpdate, NetValue, PegExplanation, PegOutcome, PegPlay, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
 import { endgameDefaults, withEndgameDefaults } from "./panels/endgameSettings";
@@ -168,7 +169,13 @@ type State = {
   closeExplore: () => void;
   showLine: (l: { mine: Tile[]; theirs: Tile[] } | null) => void;
   openDetails: (play: string | null) => void;
-  setHeat: (h: SimHeat | null) => void;
+  setHeat: (h: SimHeat | null, label?: string) => void;
+  // What the heat map shows ("Their replies to 8D WINDY"), for its picture.
+  heatLabel: string;
+  // The full view: the board alone in the window (the screen), with the
+  // unseen tiles beside it.
+  fullView: boolean;
+  setFullView: (on: boolean) => void;
   showReply: (r: { play: string; tiles: Tile[] } | null) => void;
   pin: (m: GenMove) => void;
   unpin: (siu: string) => void;
@@ -208,6 +215,11 @@ type State = {
   clearError: () => void;
 
   clickSquare: (row: number, col: number) => void;
+  // A tile of the rack clicked while placing a play: placed at the arrow,
+  // as if typed; a blank asks which letter it is (blankFor).
+  clickRackTile: (letter: string) => void;
+  blankFor: boolean;
+  placeBlank: (letter: string | null) => void;
   editRack: (open: boolean) => void;
   type: (letter: string, blank: boolean) => void;
   backspace: () => void;
@@ -277,6 +289,7 @@ export const useApp = create<State>((set, get) => ({
   netSettings: null,
   netValues: {},
   netBusy: false,
+  blankFor: false,
   evalNet: async (sius) => {
     const { game, turn, netBusy } = get();
     if (!game || netBusy) return;
@@ -456,7 +469,13 @@ export const useApp = create<State>((set, get) => ({
 
   // The details of a sim's play (null closes them, and the heat map goes).
   openDetails: (play) => set(play ? { details: { play }, reply: null, inferOpen: false, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false } : { details: null, heat: null, reply: null }),
-  setHeat: (h) => set({ heat: h }),
+  setHeat: (h, label = "") => set({ heat: h, heatLabel: label }),
+  heatLabel: "",
+  fullView: false,
+  setFullView: (on) => {
+    set({ fullView: on });
+    (on ? Window.Fullscreen() : Window.UnFullscreen()).catch(() => {});
+  },
   showReply: (r) => set({ reply: r }),
 
   pin: (m) => {
@@ -808,6 +827,16 @@ export const useApp = create<State>((set, get) => ({
     set({ arrow: { row, col, down: false }, placed: [], selected: null, editingRack: false });
   },
 
+  clickRackTile: (letter) => {
+    if (!get().arrow) return;
+    if (letter === "?") set({ blankFor: true });
+    else get().type(letter, false);
+  },
+  placeBlank: (letter) => {
+    set({ blankFor: false });
+    if (letter) get().type(letter, true);
+  },
+
   // The rack box opens on a position being played (a play being placed
   // goes).
   editRack: (open) => {
@@ -849,7 +878,7 @@ export const useApp = create<State>((set, get) => ({
     set({ arrow: space(grid(pos.tiles ?? [], game.dim), arrow, placed) });
   },
 
-  cancelPlay: () => set({ arrow: null, placed: [] }),
+  cancelPlay: () => set({ arrow: null, placed: [], blankFor: false }),
 
   commitPlay: async () => {
     const { game, turn, arrow, placed } = get();

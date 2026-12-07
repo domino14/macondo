@@ -81,7 +81,7 @@ export function normalMaps() {
   if (!maps) {
     const wood = normalMap(woodHeightAt, 512, 3);
     const table = wood.clone();
-    table.repeat.set(6, 4);
+    table.repeat.set(12, 6);
     table.needsUpdate = true;
     maps = { tile: normalMap(tileHeightAt, 256, 4), board: normalMap(boardHeightAt, 256, 3), wood, table };
   }

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -97,4 +99,49 @@ func (s *GameService) ExportGCG() (string, error) {
 		return "", err
 	}
 	return path, os.Rename(tmp, path)
+}
+
+// SaveImage writes a picture of the board (a PNG as a data URL, as a
+// canvas gives it) to a file the user picks, suggested as name; the file's
+// path, "" if they cancelled.
+func (s *GameService) SaveImage(dataURL, name string) (string, error) {
+	b64, ok := strings.CutPrefix(dataURL, "data:image/png;base64,")
+	if !ok {
+		return "", errors.New("not a PNG")
+	}
+	png, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		return "", err
+	}
+	path, err := application.Get().Dialog.SaveFile().
+		SetFilename(name).
+		AddFilter("Images (*.png)", "*.png").
+		CanCreateDirectories(true).
+		PromptForSingleSelection()
+	if err != nil || path == "" {
+		return "", err
+	}
+	if filepath.Ext(path) == "" {
+		path += ".png"
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, png, 0o644); err != nil {
+		return "", err
+	}
+	return path, os.Rename(tmp, path)
+}
+
+// ImageName is the file a picture of the board at a turn is suggested to
+// be saved as: the game's (as gcgName names it) and the turn.
+func (s *GameService) ImageName(turn int) string {
+	s.mu.Lock()
+	source := s.source
+	v, err := s.view()
+	s.mu.Unlock()
+	var players []string
+	if err == nil {
+		players = v.Players
+	}
+	_, name := gcgName(source, players)
+	return fmt.Sprintf("%s-move-%d.png", strings.TrimSuffix(name, filepath.Ext(name)), turn+1)
 }

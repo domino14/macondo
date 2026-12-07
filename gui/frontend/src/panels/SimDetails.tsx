@@ -94,7 +94,13 @@ export function SimDetails() {
               </Group>
             </Alert>
           )}
-          <Tabs value={tab} onChange={setTab} keepMounted={false} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            keepMounted={false}
+            style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}
+            styles={{ tab: { paddingInline: 9 } }}
+          >
             <Tabs.List>
               <Tabs.Tab value="plies">By ply</Tabs.Tab>
               <Tabs.Tab value="compare">All plays</Tabs.Tab>
@@ -102,7 +108,7 @@ export function SimDetails() {
               <Tabs.Tab value="heat">Heat map</Tabs.Tab>
               <Tabs.Tab value="scores">Scores</Tabs.Tab>
               <Tabs.Tab value="lanes">Lanes</Tabs.Tab>
-              <Tabs.Tab value="tiles">Their tiles</Tabs.Tab>
+              <Tabs.Tab value="tiles">Tiles</Tabs.Tab>
             </Tabs.List>
             <div style={{ flex: 1, minHeight: 0, paddingTop: 8 }}>
               <Tabs.Panel value="plies" h="100%">
@@ -403,7 +409,7 @@ function HeatMap({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
   const [ply, setPly] = useState("0");
   const { data, error, loading } = useSimResult(sim, `${play.move.siu} ${ply}`, () => GameService.SimHeatmap(play.move.siu, Number(ply)));
   useEffect(() => {
-    setHeat(data);
+    setHeat(data, `Heat map: where the rollouts' ${ply === "0" ? "replies to" : "next moves after"} ${play.move.move.trim()} put tiles`);
     return () => setHeat(null);
   }, [data]);
   const total = data ? data.counts.reduce((a, b) => a + b, 0) : 0;
@@ -663,7 +669,8 @@ function Lanes({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
             <Text size="xs" c="dimmed">
               Where the rollouts' {ply === "0" ? "replies" : "next moves of yours"} were made, by the row or column of their word: of{" "}
               {data.total.toLocaleString()}, {pct(data.placements)}% played two tiles or more (below), {pct(data.single_tile)}% one tile, {pct(data.scoreless)}%
-              passed or exchanged; {data.big_pct.toFixed(1)}% scored {bigScore} or more. Click a lane to see its best move on the board.
+              passed or exchanged; {data.big_pct.toFixed(1)}% scored {bigScore} or more. A dot marks the lanes the play itself puts tiles in. Click a lane
+              to see its best move on the board.
             </Text>
             <SearchedNote play={play} ply={Number(ply)} />
             <Table highlightOnHover verticalSpacing={2} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
@@ -690,9 +697,7 @@ function Lanes({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
                         {l.label}
                         {own(l.vertical, l.index) && (
                           <Tooltip label="The play puts tiles in this lane">
-                            <Badge size="xs" variant="light" color="teal">
-                              yours
-                            </Badge>
+                            <span style={{ width: 8, height: 8, borderRadius: 4, flexShrink: 0, background: "var(--mantine-color-teal-5)" }} />
                           </Tooltip>
                         )}
                       </Group>
@@ -740,21 +745,20 @@ function Tiles({ sim }: { sim: SimUpdate }) {
           </Text>
         ) : (
           <>
-            <Group justify="space-between" wrap="nowrap" align="flex-start">
-              <Text size="xs" c="dimmed">
-                The tiles on the opponent's rack, over the {data[1].toLocaleString()} racks the sim drew for them{sim.infer ? ", weighed by the read of their leave" : ""}. A
-                sample, not exact odds.
-              </Text>
-              <SegmentedControl
-                size="xs"
-                value={order}
-                onChange={setOrder}
-                data={[
-                  { value: "abc", label: "A–Z" },
-                  { value: "chance", label: "Likeliest" },
-                ]}
-              />
-            </Group>
+            <Text size="xs" c="dimmed">
+              The tiles on the opponent's rack, over the {data[1].toLocaleString()} racks the sim drew for them{sim.infer ? ", weighed by the read of their leave" : ""}. A
+              sample, not exact odds; tiles they're known to hold are certain.
+            </Text>
+            <SegmentedControl
+              size="xs"
+              w={220}
+              value={order}
+              onChange={setOrder}
+              data={[
+                { value: "abc", label: "A–Z" },
+                { value: "chance", label: "Likeliest first" },
+              ]}
+            />
             <Table verticalSpacing={2} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
               <Table.Thead>
                 <Table.Tr>
