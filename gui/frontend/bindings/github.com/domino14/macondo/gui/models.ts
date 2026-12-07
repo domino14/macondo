@@ -3492,10 +3492,17 @@ export class Position {
     "tiles": Tile[];
 
     /**
-     * Rack is the rack of the player on turn, "" when the record doesn't
-     * say.
+     * Rack is the rack of the player on turn: the tiles the record knows on
+     * it, topped up at random while the game is on.
      */
     "rack": string;
+
+    /**
+     * Drawn is the tiles of Rack the record doesn't know: drawn at random
+     * from the unseen tiles to show the position and search it, the same
+     * each time (session.Session.At). "" when the whole rack is known.
+     */
+    "drawn": string;
 
     /**
      * Last are the squares the last play covered.
@@ -3529,6 +3536,9 @@ export class Position {
         if (!("rack" in $$source)) {
             this["rack"] = "";
         }
+        if (!("drawn" in $$source)) {
+            this["drawn"] = "";
+        }
         if (!("last" in $$source)) {
             this["last"] = [];
         }
@@ -3552,8 +3562,8 @@ export class Position {
         const $$createField2_0 = $$createType65;
         const $$createField3_0 = $$createType65;
         const $$createField4_0 = $$createType35;
-        const $$createField6_0 = $$createType76;
-        const $$createField7_0 = $$createType77;
+        const $$createField7_0 = $$createType76;
+        const $$createField8_0 = $$createType77;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("scores" in $$parsedSource) {
             $$parsedSource["scores"] = $$createField2_0($$parsedSource["scores"]);
@@ -3565,10 +3575,10 @@ export class Position {
             $$parsedSource["tiles"] = $$createField4_0($$parsedSource["tiles"]);
         }
         if ("last" in $$parsedSource) {
-            $$parsedSource["last"] = $$createField6_0($$parsedSource["last"]);
+            $$parsedSource["last"] = $$createField7_0($$parsedSource["last"]);
         }
         if ("unseen" in $$parsedSource) {
-            $$parsedSource["unseen"] = $$createField7_0($$parsedSource["unseen"]);
+            $$parsedSource["unseen"] = $$createField8_0($$parsedSource["unseen"]);
         }
         return new Position($$parsedSource as Partial<Position>);
     }

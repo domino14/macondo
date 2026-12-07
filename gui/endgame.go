@@ -133,9 +133,6 @@ func (s *GameService) Endgame(turns int, st EndgameSettings) (*EndgameUpdate, er
 	if g.Bag().TilesRemaining() > 0 {
 		return nil, errors.New("there are tiles in the bag: an endgame is a position with none")
 	}
-	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
-		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
-	}
 	es := s.engineSettings()
 	st.Threads, st.TableMB = own(st.Threads, es.Threads), own(st.TableMB, es.EndgameTableMB)
 	s.StopSim()

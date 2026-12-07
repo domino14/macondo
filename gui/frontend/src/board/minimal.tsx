@@ -29,6 +29,7 @@ export function TileMesh({
   color,
   text = colors.tileText,
   blankText = colors.blankText,
+  faded = false,
 }: {
   x: number;
   y: number;
@@ -38,20 +39,28 @@ export function TileMesh({
   color: string;
   text?: string;
   blankText?: string;
+  // A tile drawn at random (the record doesn't know it): see-through.
+  faded?: boolean;
 }) {
+  // A tile drawn at random is see-through. Both props always (R3F sets a
+  // material prop taken away to 0, which hides the tile), and a material
+  // made anew when the tile changes (the key): three.js compiles a solid
+  // material's shader to ignore opacity, and R3F doesn't recompile it.
+  const fade = { transparent: faded, opacity: faded ? 0.6 : 1 };
+  const fadeKey = faded ? "faded" : "solid";
   const face = tileFace(letter);
   const size = face.length > 1 ? 0.36 : 0.56;
   return (
     <group position={[x, y, TILE_DEPTH / 2]}>
       <RoundedBox args={[TILE, TILE, TILE_DEPTH]} radius={0.07} smoothness={3}>
-        <meshStandardMaterial color={color} roughness={0.55} />
+        <meshStandardMaterial key={fadeKey} color={color} roughness={0.55} {...fade} />
       </RoundedBox>
       <mesh geometry={glyph(face, size)} position={[blank ? 0 : -0.06, 0.02, TILE_DEPTH / 2 + 0.01]}>
-        <meshStandardMaterial color={blank ? blankText : text} />
+        <meshStandardMaterial key={fadeKey} color={blank ? blankText : text} {...fade} />
       </mesh>
       {!blank && score > 0 && (
         <mesh geometry={glyph(String(score), 0.2)} position={[0.3, -0.29, TILE_DEPTH / 2 + 0.01]}>
-          <meshStandardMaterial color={text} />
+          <meshStandardMaterial key={fadeKey} color={text} {...fade} />
         </mesh>
       )}
     </group>
@@ -112,7 +121,20 @@ const SLOTS = 7;
 const PITCH = 1.05;
 const woodGrain = new THREE.Vector2(0.6, 0.6);
 
-export function FlatRack({ rack, dim, scores, onTile }: { rack: string; dim: number; scores: Map<string, number>; onTile?: (letter: string) => void }) {
+export function FlatRack({
+  rack,
+  faded = 0,
+  dim,
+  scores,
+  onTile,
+}: {
+  rack: string;
+  // How many of the rack's last tiles were drawn at random, shown faded.
+  faded?: number;
+  dim: number;
+  scores: Map<string, number>;
+  onTile?: (letter: string) => void;
+}) {
   const letters = useMemo(() => splitRack(rack), [rack]);
   const maps = normalMaps();
   const tint = useTint();
@@ -135,7 +157,16 @@ export function FlatRack({ rack, dim, scores, onTile }: { rack: string; dim: num
       <group position={[0, 0, 0.03]}>
         {letters.map((l, i) => (
           <Clickable key={i} onClick={onTile && (() => onTile(l))}>
-            <TileMesh x={x(i)} y={0} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} color={tint(colors.tile)} blankText={tint(colors.blankText)} />
+            <TileMesh
+              x={x(i)}
+              y={0}
+              letter={l}
+              blank={l === "?"}
+              score={scores.get(l) ?? 0}
+              color={tint(colors.tile)}
+              blankText={tint(colors.blankText)}
+              faded={i >= letters.length - faded}
+            />
           </Clickable>
         ))}
       </group>

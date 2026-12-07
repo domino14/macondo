@@ -900,7 +900,9 @@ export const useApp = create<State>((set, get) => ({
     if (!game || !pos || !arrow) return;
     letter = letter.toUpperCase();
     if (!game.alphabet.some((a) => a.letter === letter) || letter === "?") return;
-    if (pos.rack) {
+    // A rack the record knows whole holds the letter, or a blank for it;
+    // one topped up at random doesn't bind what's played.
+    if (pos.rack && !pos.drawn) {
       const left = leave(pos.rack, placed);
       if (!blank && !left.includes(letter)) blank = true;
       if (blank && !left.includes("?")) return;

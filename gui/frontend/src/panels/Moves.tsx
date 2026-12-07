@@ -24,6 +24,7 @@ import { PegSettingsModal, PegView, pegRank, usePegShown } from "./Peg";
 import type { PegSelection } from "./Peg";
 import { PegStart } from "./PegStart";
 import { SimSettingsModal } from "./SimSettingsModal";
+import { splitRack } from "../tiles";
 
 // The pre-endgame is offered with at most this many tiles in the bag (past
 // that it is very slow), and before a sim with at most pegFirst.
@@ -305,7 +306,7 @@ export function Moves() {
             {running
               ? "The engine is busy with another position."
               : pos.rack
-                ? `For ${game.players[pos.onTurn]}'s ${pos.rack}`
+                ? `For ${game.players[pos.onTurn]}'s ${pos.rack}${pos.drawn ? ` (${splitRack(pos.drawn).length} of them drawn at random)` : ""}`
                 : "The record doesn't say this player's rack."}
           </Text>
         </Stack>

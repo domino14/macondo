@@ -148,9 +148,6 @@ func (s *GameService) Explain(turns int, st ExplainSettings, sim SimSettings, ex
 	if err != nil {
 		return nil, err
 	}
-	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
-		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
-	}
 	if g.Playing() != pb.PlayState_PLAYING {
 		return nil, errors.New("the game is over here")
 	}

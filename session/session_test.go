@@ -461,3 +461,40 @@ func TestTimePenalty(t *testing.T) {
 	is.NoErr(s.Pass(2, "")) // a variation, not over
 	is.True(s.SetTimePenalty(0, 10) != nil)
 }
+
+// A move from a known rack leaves its leave known, not the tiles drawn;
+// a position's racks are the known tiles topped up at random, the same
+// each time and for either player; a move later from a known leave that
+// needs other tiles takes them from the unseen ones.
+func TestKnownLeaveAndFill(t *testing.T) {
+	is := is.New(t)
+	s, err := New(config.DefaultConfig(), NewGame{Lexicon: "NWL23"})
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.NoErr(s.SetRack(0, 0, "AEINRST"))
+	is.NoErr(s.Play(0, "", "8F", "RAT"))
+	is.Equal(s.History().Events[0].Rack, "AEINRST")
+	is.Equal(sorted(s.History().LastKnownRacks[0]), "EINS")
+	is.Equal(s.History().LastKnownRacks[1], "")
+
+	is.NoErr(s.Pass(1, ""))
+	is.Equal(s.Known(1, 1), "")
+	is.Equal(sorted(s.Known(2, 0)), "EINS")
+
+	g, err := s.At(2)
+	is.NoErr(err)
+	rack := g.RackLettersFor(0)
+	is.Equal(len(rack), 7)
+	is.Equal(len(Drawn(rack, s.Known(2, 0), g.Alphabet())), 3)
+	is.Equal(g.RackFor(1).NumTiles(), 7) // the opponent's, all drawn
+	again, err := s.At(2)
+	is.NoErr(err)
+	is.Equal(again.RackLettersFor(0), rack)
+	is.Equal(again.RackLettersFor(1), g.RackLettersFor(1))
+
+	// The record knows EINS: an exchange of E, I and Z holds those and Z.
+	is.NoErr(s.Exchange(2, "", "EIZ"))
+	is.Equal(sorted(s.History().Events[2].Rack), "EINSZ")
+	is.Equal(sorted(s.History().LastKnownRacks[0]), "NS")
+}

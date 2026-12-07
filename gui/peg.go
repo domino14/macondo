@@ -199,9 +199,6 @@ func (s *GameService) Peg(turns int, st PegSettings, pins []string) (*PegUpdate,
 	if inBag > pegMaxBag {
 		return nil, fmt.Errorf("%d tiles in the bag: a pre-endgame is for %d or fewer", inBag, pegMaxBag)
 	}
-	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
-		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
-	}
 	es := s.engineSettings()
 	st.Threads, st.TableMB = own(st.Threads, es.Threads), own(st.TableMB, es.PegTableMB)
 	cgp, args, err := pegLine(g, st)
@@ -732,9 +729,6 @@ func (s *GameService) PegExplainOne(turns int, st PegSettings, pins []string) (*
 	}
 	if inBag > pegMaxBag {
 		return nil, fmt.Errorf("%d tiles in the bag: a pre-endgame is for %d or fewer", inBag, pegMaxBag)
-	}
-	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
-		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
 	}
 	es := s.engineSettings()
 	st.Threads, st.TableMB = own(st.Threads, es.Threads), own(st.TableMB, es.PegTableMB)

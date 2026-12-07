@@ -153,6 +153,7 @@ const ClassicTile = memo(function ClassicTile({
   blank,
   tileColor,
   highlight = null,
+  faded = false,
 }: {
   S: number;
   letter: string;
@@ -160,7 +161,15 @@ const ClassicTile = memo(function ClassicTile({
   blank: boolean;
   tileColor: string;
   highlight?: Highlight;
+  // A tile drawn at random (the record doesn't know it): see-through.
+  faded?: boolean;
 }) {
+  // A tile drawn at random is see-through. Both props always (R3F sets a
+  // material prop taken away to 0, which hides the tile), and a material
+  // made anew when the tile changes (the key): three.js compiles a solid
+  // material's shader to ignore opacity, and R3F doesn't recompile it.
+  const fade = { transparent: faded, opacity: faded ? 0.6 : 1 };
+  const fadeKey = faded ? "faded" : "solid";
   const { geometry, width, height, depth } = tileGeometry(S);
   const config = tileColors[tileColor] ?? tileColors.orange;
   const maps = normalMaps();
@@ -183,7 +192,7 @@ const ClassicTile = memo(function ClassicTile({
       <mesh geometry={geometry} castShadow receiveShadow>
         {[hex, darker(hex, EDGE)].map((c, i) => (
           <meshPhysicalMaterial
-            key={i}
+            key={`${i}-${fadeKey}`}
             attach={`material-${i}`}
             color={c}
             roughness={0.55}
@@ -192,15 +201,16 @@ const ClassicTile = memo(function ClassicTile({
             normalMap={maps.tile}
             normalScale={grain.tile}
             envMapIntensity={1.5}
+            {...fade}
           />
         ))}
       </mesh>
       <mesh geometry={glyph(shown, size, 0.1, "regular")} position={[width * 0.42, height * 0.47, face]} castShadow>
-        <meshBasicMaterial color={text} />
+        <meshBasicMaterial key={fadeKey} color={text} {...fade} />
       </mesh>
       {!blank && score > 0 && (
         <mesh geometry={glyph(String(score), S * 0.2, 0.1, "regular")} position={[width * (score >= 10 ? 0.78 : 0.83), height * 0.16, face]}>
-          <meshBasicMaterial color={text} />
+          <meshBasicMaterial key={fadeKey} color={text} {...fade} />
         </mesh>
       )}
     </group>
@@ -321,7 +331,21 @@ function rackBody(): THREE.ExtrudeGeometry {
   return rackGeometry;
 }
 
-function ClassicRack({ rack, S, scores, tileColor, onTile }: { rack: string; S: number; scores: Map<string, number>; tileColor: string; onTile?: (letter: string) => void }) {
+function ClassicRack({
+  rack,
+  faded = 0,
+  S,
+  scores,
+  tileColor,
+  onTile,
+}: {
+  rack: string;
+  faded?: number;
+  S: number;
+  scores: Map<string, number>;
+  tileColor: string;
+  onTile?: (letter: string) => void;
+}) {
   const letters = useMemo(() => splitRack(rack), [rack]);
   const maps = normalMaps();
   const tint = useTint();
@@ -346,7 +370,7 @@ function ClassicRack({ rack, S, scores, tileColor, onTile }: { rack: string; S: 
       {letters.map((l, i) => (
         <group key={i} position={[-RACK.width / 2 + 2 * S + i * (S - 0.6), tileY, tileZ]} rotation={[theta, 0, 0]}>
           <Clickable onClick={onTile && (() => onTile(l))}>
-            <ClassicTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} />
+            <ClassicTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} faded={i >= letters.length - faded} />
           </Clickable>
         </group>
       ))}
@@ -357,7 +381,21 @@ function ClassicRack({ rack, S, scores, tileColor, onTile }: { rack: string; S: 
 // The rack lying flat below the board, for the top-down view, where the
 // standing rack is seen edge on: a wooden tray with a slot for each of the
 // seven tiles a rack holds, the tiles lying in them.
-function ClassicFlatRack({ rack, S, scores, tileColor, onTile }: { rack: string; S: number; scores: Map<string, number>; tileColor: string; onTile?: (letter: string) => void }) {
+function ClassicFlatRack({
+  rack,
+  faded = 0,
+  S,
+  scores,
+  tileColor,
+  onTile,
+}: {
+  rack: string;
+  faded?: number;
+  S: number;
+  scores: Map<string, number>;
+  tileColor: string;
+  onTile?: (letter: string) => void;
+}) {
   const letters = useMemo(() => splitRack(rack), [rack]);
   const maps = normalMaps();
   const tint = useTint();
@@ -388,7 +426,7 @@ function ClassicFlatRack({ rack, S, scores, tileColor, onTile }: { rack: string;
       {letters.map((l, i) => (
         <group key={i} position={[x(i) - S / 2 + 0.375 + bevel.size, y - S / 2 + 0.125 + bevel.size, tray]}>
           <Clickable onClick={onTile && (() => onTile(l))}>
-            <ClassicTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} />
+            <ClassicTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} faded={i >= letters.length - faded} />
           </Clickable>
         </group>
       ))}
@@ -470,6 +508,7 @@ export function ClassicScene({
   last,
   preview,
   rack,
+  rackFaded = 0,
   scores,
   tileColor,
   boardColor,
@@ -484,6 +523,7 @@ export function ClassicScene({
   last: Set<number>;
   preview: Tile[];
   rack: string;
+  rackFaded?: number;
   scores: Map<string, number>;
   unseen?: string[];
   tileColor: string;
@@ -513,9 +553,9 @@ export function ClassicScene({
       ))}
       <Clickable onClick={onRack}>
         {flatRack ? (
-          <ClassicFlatRack rack={rack} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} />
+          <ClassicFlatRack rack={rack} faded={rackFaded} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} />
         ) : (
-          <ClassicRack rack={rack} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} />
+          <ClassicRack rack={rack} faded={rackFaded} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} />
         )}
       </Clickable>
     </group>

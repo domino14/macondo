@@ -232,6 +232,7 @@ function MinimalScene({
   last,
   preview,
   rack,
+  rackFaded = 0,
   scores,
   onRack,
   onRackTile,
@@ -243,6 +244,7 @@ function MinimalScene({
   last: Set<number>;
   preview: Tile[];
   rack: string;
+  rackFaded?: number;
   scores: Map<string, number>;
   onRack?: () => void;
   onRackTile?: (letter: string) => void;
@@ -289,7 +291,7 @@ function MinimalScene({
         );
       })}
       <Clickable onClick={onRack}>
-        <FlatRack rack={rack} dim={dim} scores={scores} onTile={onRackTile} />
+        <FlatRack rack={rack} faded={rackFaded} dim={dim} scores={scores} onTile={onRackTile} />
       </Clickable>
       <MinimalUnseen tiles={unseen} dim={dim} scores={scores} />
     </>
@@ -302,6 +304,7 @@ export function Board({
   last,
   preview,
   rack,
+  rackFaded = 0,
   alphabet,
   view,
   style,
@@ -322,6 +325,9 @@ export function Board({
   last: [number, number][];
   preview: Tile[];
   rack: string;
+  // How many of the rack's last tiles were drawn at random (the record
+  // doesn't know them), shown faded.
+  rackFaded?: number;
   alphabet: { letter: string; score: number }[];
   view: View;
   style: BoardStyle;
@@ -349,7 +355,7 @@ export function Board({
   const lastSet = useMemo(() => new Set(last.map(([r, c]) => r * dim + c)), [last, dim]);
   const scores = useMemo(() => new Map(alphabet.map((a) => [a.letter, a.score])), [alphabet]);
   const shownUnseen = useMemo(() => (unseen ? unseenTiles(alphabet, unseen) : []), [alphabet, unseen]);
-  const props = { bonuses, tiles, last: lastSet, preview, rack, scores, onRack, onRackTile, reply, unseen: shownUnseen };
+  const props = { bonuses, tiles, last: lastSet, preview, rack, rackFaded, scores, onRack, onRackTile, reply, unseen: shownUnseen };
   const span = unseen ? { from: -(dim + 2.2) / 2, to: (style === "classic" ? classicUnseenX(dim) : dim / 2 + 1.2) + UNSEEN_WIDTH + 0.6 } : null;
   return (
     <Canvas frameloop="demand" camera={{ position: [0, 0, 400], fov: 2 }} dpr={[1, 2]} gl={{ antialias: true }} shadows="soft">
