@@ -108,3 +108,34 @@ func dataDirs() []string {
 	}
 	return []string{"/usr/local/share", "/usr/share"}
 }
+
+// dmabufKey is WebKitGTK's switch for its DMA-BUF renderer: any value but
+// "0" turns it off, and with it the web view's hardware acceleration.
+const dmabufKey = "WEBKIT_DISABLE_DMABUF_RENDERER"
+
+// keepDMABufRenderer undoes Wails' workaround for WebKit's blank windows
+// on NVIDIA's driver (webkit.org bug 262607, wails#4985), which sets
+// WEBKIT_DISABLE_DMABUF_RENDERER=1 on any machine with the nvidia module
+// loaded: it costs the board its GPU. A value the user set is kept, so
+// WEBKIT_DISABLE_DMABUF_RENDERER=1 brings the workaround back where the
+// window does come up blank. Wails sets it in its package's init, before
+// main; the environment the program started with, in /proc, says whether
+// the user did.
+func keepDMABufRenderer() {
+	start, err := os.ReadFile("/proc/self/environ")
+	if err != nil || setIn(start, dmabufKey) {
+		return
+	}
+	_ = os.Unsetenv(dmabufKey)
+}
+
+// setIn is whether an environment block (NUL-separated KEY=value entries,
+// as /proc/<pid>/environ) sets key.
+func setIn(environ []byte, key string) bool {
+	for _, kv := range bytes.Split(environ, []byte{0}) {
+		if k, _, ok := bytes.Cut(kv, []byte("=")); ok && string(k) == key {
+			return true
+		}
+	}
+	return false
+}
