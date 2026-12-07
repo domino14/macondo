@@ -288,3 +288,21 @@ func TestPegCutoffDefault(t *testing.T) {
 	is.NoErr(err)
 	is.True(!strings.Contains(string(b), "cutoff")) // unset: not saved
 }
+
+// The user's plays in a pre-endgame: the move played there, unless left
+// out, and the pinned ones.
+func TestYourPegPlaysSkipPlayed(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	if _, err := s.Load("../gcgio/testdata/doug_v_emely.gcg"); err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	g, sess, err := s.at(0)
+	is.NoErr(err)
+	plays, err := yourPegPlays(g, sess, 0, nil, false)
+	is.NoErr(err)
+	is.Equal(len(plays), 1) // the move played
+	plays, err = yourPegPlays(g, sess, 0, nil, true)
+	is.NoErr(err)
+	is.Equal(len(plays), 0)
+}

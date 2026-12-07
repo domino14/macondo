@@ -2994,6 +2994,12 @@ export class PegSettings {
      */
     "eventuality": string;
 
+    /**
+     * SkipPlayed leaves out the move played here, solved otherwise with
+     * the user's plays (for a search, not saved).
+     */
+    "skipPlayed": boolean;
+
     /** Creates a new PegSettings instance. */
     constructor($$source: Partial<PegSettings> = {}) {
         if (!("plies" in $$source)) {
@@ -3028,6 +3034,9 @@ export class PegSettings {
         }
         if (!("eventuality" in $$source)) {
             this["eventuality"] = "";
+        }
+        if (!("skipPlayed" in $$source)) {
+            this["skipPlayed"] = false;
         }
 
         Object.assign(this, $$source);

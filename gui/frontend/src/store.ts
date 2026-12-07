@@ -155,7 +155,11 @@ type State = {
   setEndgameSettings: (s: EndgameSettings) => void;
   // A pre-endgame of the position shown: every play, or (opts) the plays
   // picked (their moves in SIU) or every play with them always solved.
-  startPeg: (opts?: { plays: string[]; all: boolean }) => Promise<void>;
+  // startPeg solves the pre-endgame: with opts (the play picker's), the
+  // plays picked (and those pinned), every play, or, for one play, only
+  // one order of the bag (eventuality); skipPlayed leaves out the move
+  // played here.
+  startPeg: (opts?: { plays: string[]; all: boolean; eventuality?: string; skipPlayed?: boolean }) => Promise<void>;
   stopPeg: () => Promise<void>;
   onPeg: (u: PegUpdate) => void;
   setPegSettings: (s: PegSettings) => void;
@@ -587,7 +591,9 @@ export const useApp = create<State>((set, get) => ({
     try {
       const pins = (get().pinned[posKey(get())] ?? []).map((p) => p.move.siu);
       const plays = opts ? [...new Set([...pins, ...opts.plays])] : pins;
-      const st = opts ? new PegSettings({ ...pegSettings, onlyPinned: !opts.all }) : pegSettings;
+      const st = opts
+        ? new PegSettings({ ...pegSettings, onlyPinned: !opts.all, eventuality: opts.all ? "" : (opts.eventuality ?? ""), skipPlayed: !!opts.skipPlayed })
+        : pegSettings;
       // Tiles known on the opponent's rack, and the one order of the bag,
       // were for this search.
       const once = () => {

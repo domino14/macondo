@@ -79,6 +79,9 @@ type PegSettings struct {
 	// drawn) is solved and explained (PegExplainOne; for a search, not
 	// saved).
 	Eventuality string `yaml:"-" json:"eventuality"`
+	// SkipPlayed leaves out the move played here, solved otherwise with
+	// the user's plays (for a search, not saved).
+	SkipPlayed bool `yaml:"-" json:"skipPlayed"`
 }
 
 // PegOutcome is the result of a play for one order of the bag: Ours are
@@ -199,7 +202,7 @@ func (s *GameService) Peg(turns int, st PegSettings, pins []string) (*PegUpdate,
 	// The user's plays and the one played here: solved whatever they leave
 	// in the bag, never cut off, always reported.
 	ps := &pegSearch{g: g, cgp: cgp, st: st, pinned: map[string]bool{}, done: make(chan struct{})}
-	also, err := yourPegPlays(g, sess, turns, pins)
+	also, err := yourPegPlays(g, sess, turns, pins, st.SkipPlayed)
 	if err != nil {
 		return nil, err
 	}
@@ -259,8 +262,9 @@ func (s *GameService) Peg(turns int, st PegSettings, pins []string) (*PegUpdate,
 
 // yourPegPlays are the plays of the position after turns that are the
 // user's (the engine's notation, each once): the one played there, if the
-// player on turn made it, and the pinned ones (pins).
-func yourPegPlays(g *game.Game, sess *session.Session, turns int, pins []string) ([]string, error) {
+// player on turn made it (and skipPlayed doesn't leave it out), and the
+// pinned ones (pins).
+func yourPegPlays(g *game.Game, sess *session.Session, turns int, pins []string, skipPlayed bool) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
 	add := func(m *move.Move) {
@@ -270,7 +274,7 @@ func yourPegPlays(g *game.Game, sess *session.Session, turns int, pins []string)
 			out = append(out, siu)
 		}
 	}
-	if evts := sess.History().Events; turns < len(evts) && int(evts[turns].PlayerIndex) == g.PlayerOnTurn() {
+	if evts := sess.History().Events; !skipPlayed && turns < len(evts) && int(evts[turns].PlayerIndex) == g.PlayerOnTurn() {
 		switch evts[turns].Type {
 		case pb.GameEvent_TILE_PLACEMENT_MOVE, pb.GameEvent_EXCHANGE, pb.GameEvent_PASS:
 			if m, err := game.MoveFromEvent(evts[turns], g.Alphabet(), g.Board()); err == nil {
@@ -708,12 +712,12 @@ func (s *GameService) PegExplainOne(turns int, st PegSettings, pins []string) (*
 	if !st.OnlyPinned {
 		return nil, errors.New("an order of the bag is explained for one play: turn on \"Only your plays\"")
 	}
-	plays, err := yourPegPlays(g, sess, turns, pins)
+	plays, err := yourPegPlays(g, sess, turns, pins, st.SkipPlayed)
 	if err != nil {
 		return nil, err
 	}
 	if len(plays) != 1 {
-		return nil, fmt.Errorf("an order of the bag is explained for one play, and %d are yours here (the move played here counts): pin just one", len(plays))
+		return nil, fmt.Errorf("an order of the bag is explained for one play, and %d are yours here (the move played here counts, unless left out): pin just one", len(plays))
 	}
 	cgp, _, err := pegLine(g, st)
 	if err != nil {
