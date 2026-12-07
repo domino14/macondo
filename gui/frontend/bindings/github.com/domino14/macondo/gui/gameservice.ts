@@ -463,6 +463,20 @@ export function PegEventuality(siu: string, draw: string): $CancellablePromise<$
 }
 
 /**
+ * PegExplainOne explains, without solving the pre-endgame first, how the
+ * one play the search would solve (st.OnlyPinned: the one pinned, or
+ * played, in the position after turns of the line shown) does when the
+ * bag's tiles come out in the order st.Eventuality: the engine solves that
+ * one ordering with st's settings. Searches running stop first; it waits
+ * for the answer, and StopPeg stops it.
+ */
+export function PegExplainOne(turns: number, st: $models.PegSettings, pins: string[]): $CancellablePromise<$models.PegExplanation | null> {
+    return $Call.ByID(98653488, turns, st, pins).then(($result: any) => {
+        return $$createType39($result);
+    });
+}
+
+/**
  * PegState is the last pre-endgame search's state, nil if there was none.
  */
 export function PegState(): $CancellablePromise<$models.PegUpdate | null> {

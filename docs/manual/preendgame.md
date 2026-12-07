@@ -399,28 +399,72 @@ load xt 39443
 Here, Matthew played `13M P(AH)` for 32 points. We can examine this move by doing:
 
 ```
-peg -only-solve "13M P.."
+peg -only-solve "13M P.." -endgameplies 4
 ```
 
 **(Note, this is slow! See below)**
 
-By not specifying endgame plies it defaults to 4, which is sufficient for many endgames.
+`-endgameplies 4` searches each endgame 4 plies deep (the default is 3).
 
-Note that you can just do `peg -max-tiles-left -1` as well to examine every move. But again, for non-bag-emptying moves, this is going to be very slow without a supercomputer. On my 16-core 12th gen Intel processor it takes around 2h48m to analyze _just this play_!
+Note that you can just do `peg -max-tiles-left -1` as well to examine every move. But again, for non-bag-emptying moves, this is going to be very slow without a supercomputer. On a 16-core 12th gen Intel processor it takes about two and a half hours to analyze _just this play_!
 
 For many pre-endgames, you might be able to get away with just examining plays that empty the bag. It will be _much_ quicker than examining all plays. You can do this with `peg -max-tiles-left 0`.
 
 #### Solution for P(AH)
 
-PAH has a 27.92 guaranteed win%, counting ties as half a win.
+PAH has a 27.85 guaranteed win%, counting ties as half a win.
 
 ```
 Winner: 13M P..
 Play                Wins    %Win    Spread   Outcomes
-13M P(AH)           201.0   27.92            👍: AEI AEL AES AGI AGL AGS AIE AIG AIL AIN AIR AIS ALE ALG ALI ALN ALR ALS ANI ANL ANS ARI ARL ARS ASE ASG ASI ASL ASN ASR EIA EIG EIN GAI GAR GAS GEI GER GES GIA GIE GIN GIR GIS GLI GLR GLS GNI GNR GNS GRA GRE GRI GRN GRS GSA GSE GSI GSN GSR LAG LAI LAS LGA LGI LNI LRI LSI NAI NAR NGS NIA NIS NLS NRA NRS NSI NSR RIA RIL RIN RIS SAE SAG SAI SAL SAN SAR SEA SEE SEG SEI SEL SEN SER SGA SGE SGI SGL SGN SGR SIA SIE SIG SIL SIN SIR SLA SLE SLG SLI SLN SLR SNA SNE SNG SNI SNL SNR SRA SRE SRG SRI SRL SRN 🤝: LES LGS LIS LNS LRS NAS NEI NER NES NGI NGR NIE NIR NLI NLR NRE NRI NSA NSE RIG 👎: AEE AEG AEN AER AGE AGN AGR ANE ANG ANR ARE ARG ARN EAE EAG EAI EAL EAN EAR EAS EEA EEE EEG EEI EEL EEN EER EES EGA EGE EGI EGL EGN EGR EGS EIE EIL EIR EIS ELA ELE ELG ELI ELN ELR ELS ENA ENE ENG ENI ENL ENR ENS ERA ERE ERG ERI ERL ERN ERS ESA ESE ESG ESI ESL ESN ESR GAE GAL GAN GEA GEE GEL GEN GIL GLA GLE GLN GNA GNE GNL GRL GSL IAE IAG IAL IAN IAR IAS IEA IEE IEG IEL IEN IER IES IGA IGE IGL IGN IGR IGS ILA ILE ILG ILN ILR ILS INA INE ING INL INR INS IRA IRE IRG IRL IRN IRS ISA ISE ISG ISL ISN ISR LAE LAN LAR LEA LEE LEG LEI LEN LER LGE LGN LGR LIA LIE LIG LIN LIR LNA LNE LNG LNR LRA LRE LRG LRN LSA LSE LSG LSN LSR NAE NAG NAL NEA NEE NEG NEL NGA NGE NGL NIG NIL NLA NLE NLG NRG NRL NSG NSL RAE RAG RAI RAL RAN RAS REA REE REG REI REL REN RES RGA RGE RGI RGL RGN RGS RIE RLA RLE RLG RLI RLN RLS RNA RNE RNG RNI RNL RNS RSA RSE RSG RSI RSL RSN
+13M P(AH)           200.5   27.85            👍: AEI AEL AES AGI AGL AGS AIE AIG AIL AIN AIR AIS ALE ALG ALI ALN ALR ALS ANI ANL ANS ARI ARL ARS ASE ASG ASI ASL ASN ASR EIA EIG EIN GAI GAR GAS GEI GER GES GIA GIE GIN GIR GIS GLI GLR GLS GNI GNR GNS GRA GRE GRI GRN GRS GSA GSE GSI GSN GSR LAI LAS LGA LGI LNI LRI LSI NAI NAR NGS NIA NIS NLS NRA NRS NSI NSR RIA RIL RIN RIS SAE SAG SAI SAL SAN SAR SEA SEE SEG SEI SEL SEN SER SGA SGE SGI SGL SGN SGR SIA SIE SIG SIL SIN SIR SLA SLE SLG SLI SLN SLR SNA SNE SNG SNI SNL SNR SRA SRE SRG SRI SRL SRN 🤝: LAG LES LGS LIS LNS LRS NAS NEI NER NES NGI NGR NIE NIR NLI NLR NRE NRI NSA NSE RIG 👎: AEE AEG AEN AER AGE AGN AGR ANE ANG ANR ARE ARG ARN EAE EAG EAI EAL EAN EAR EAS EEA EEE EEG EEI EEL EEN EER EES EGA EGE EGI EGL EGN EGR EGS EIE EIL EIR EIS ELA ELE ELG ELI ELN ELR ELS ENA ENE ENG ENI ENL ENR ENS ERA ERE ERG ERI ERL ERN ERS ESA ESE ESG ESI ESL ESN ESR GAE GAL GAN GEA GEE GEL GEN GIL GLA GLE GLN GNA GNE GNL GRL GSL IAE IAG IAL IAN IAR IAS IEA IEE IEG IEL IEN IER IES IGA IGE IGL IGN IGR IGS ILA ILE ILG ILN ILR ILS INA INE ING INL INR INS IRA IRE IRG IRL IRN IRS ISA ISE ISG ISL ISN ISR LAE LAN LAR LEA LEE LEG LEI LEN LER LGE LGN LGR LIA LIE LIG LIN LIR LNA LNE LNG LNR LRA LRE LRG LRN LSA LSE LSG LSN LSR NAE NAG NAL NEA NEE NEG NEL NGA NGE NGL NIG NIL NLA NLE NLG NRG NRL NSG NSL RAE RAG RAI RAL RAN RAS REA REE REG REI REL REN RES RGA RGE RGI RGL RGN RGS RIE RLA RLE RLG RLI RLN RLS RNA RNE RNG RNI RNL RNS RSA RSE RSG RSI RSL RSN
+❌ marks plays cut off early
+[] brackets indicate order does not matter
 ```
 
-This solution involves solving 9,018,256 endgames!
+This solution involves solving 45,135,628 endgames!
+
+#### A note on depth: LAG
+
+Older versions of Macondo gave P(AH) 201.0 here: they called one more
+ordering, LAG, a win rather than a draw. The difference is one endgame, and
+how a 4-ply search values it.
+
+With L, A and G in the bag in that order, Matthew draws the L (his rack is
+`?ALNNOY`) and Jim holds `EEEINRS`. Jim's reply `B14 E(N)` scores 4 and draws
+the A, leaving the G in the bag. In his nested pre-endgame Matthew's best play
+is `C7 (V)LY`, for 13: it wins with every tile left in the bag except the G,
+where it draws. The G is the tile in the bag, so LAG is a draw if that
+endgame is a draw.
+
+It is. Jim is on turn with `AEEINRS`, Matthew holds `?AGNNO` and leads by 17.
+Jim plays `K7 (KAW)AS` for 35, and Matthew's best is to go out with
+`I1 GOaNNA` for 8, plus 10 for the tiles left on Jim's rack: the game ends tied.
+
+The search stops at its ply limit and plays the rest of the game out
+greedily, each side making its best play in turn. A play that goes out also
+earns twice the points on the opponent's rack, and the playout counts that
+when it picks a play. Older versions picked by score alone. At 4 plies
+that misjudged this endgame: it scored it a 1-point win for Matthew, so
+`B14 E(N)` didn't look like a tie for Jim, and LAG was counted as a win.
+Searched 5 plies or more, the endgame comes out a tie either way.
+
+To check it, load the endgame and solve it at 4 plies and to the end:
+
+```
+load cgp BEDEL10/R1R9U2/O1IT1Q5OM2/W1BIDI4YUM2/N2XI5AT3/E3G4T1R3/S1VOILE2OKA3/T1L1T1DISPACED1/2Y6AWE1O1/9Z1s1FA/14R/13GO/12PAH/1E1JUVIE4UTA/INRO3FLENCHES AEEINRS/?AGNNO 372/389 0 lex CSW21;
+endgame -plies 4
+endgame -plies 25
+```
+
+Both report a value of +17 for Jim, the 17 points he is behind: a tie.
+
+The eventuality itself is `peg -only-solve "13M P.." -eventuality LAG
+-endgameplies 4`. On its own it takes far longer than GRL below (about half
+an hour on 12 threads): a loss is settled by the first reply that beats us,
+but a draw or a win has to try every one of Jim's replies (413 here), each
+with its own nested pre-endgame. Right after the play's `peg` it is quick:
+the engine keeps the nested pre-endgames that solve found.
 
 #### Examining a specific permutation: GRL
 
@@ -457,22 +501,24 @@ Therefore, for the case that GRL is in the bag, in that order, the move P(AH) ca
 
 ##### Showing specific result for this permutation
 
-If you run `peg -only-solve "13M P.." -eventuality GRL` it will
-solve this particular play for only this eventuality. Note: this solve will be single-threaded, so it might not be as fast as you'd expect. On my computer this takes a
-bit over a minute:
-
+If you run `peg -only-solve "13M P.." -eventuality GRL -endgameplies 4` it will
+solve this particular play for only this eventuality, at 4 plies alone (an
+eventuality is never solved with iterative deepening). Jim's replies are
+shared out over the threads; on a 16-core machine this takes about ten
+seconds:
 
 ```
 ═══════════════════════════════════════════════════
- Eventuality verdict: LOSS for 13M P..
+ Eventuality verdict: LOSS for 13M P(AH)
+ Bag order: GRL (bags are written in the order their tiles are drawn)
 ═══════════════════════════════════════════════════
 
- We play  13M P.. +32
-   Rack before: ?ANNOPY   Bag before: [LRG]   Opp: AEEEINS
-   Rack after:  ?AGNNOY   Bag after:  [LR]
+ We play  13M P(AH) +32
+   Rack before: ?ANNOPY   Bag before: [GRL]   Opp: AEEEINS
+   Rack after:  ?AGNNOY   Bag after:  [RL]
 
- Opp replies checked: 8
- Decisive reply: 10J .A. +22
+ Opp replies checked: 9
+ Decisive reply: 10J (Z)A(s) +22
    Opp rack after: EEEINRS   Bag after: [L]
 
  ── Nested pre-endgame (depth 1) ──
@@ -480,15 +526,38 @@ bit over a minute:
    Unseen pool: E×3 I L N R S
    Best play under uncertainty:  1H ANONYm +43
      E ×3       → WIN
+     I          → WIN
      L          → LOSS   ← actual bag content
      N          → WIN
      R          → WIN
-     I          → WIN
      S          → WIN
    Verdict at depth 1: LOSS
 
 ═══════════════════════════════════════════════════
+(written to peg-trace.txt)
+
+Winner: 13M P..
+Play                Wins    %Win    Spread   Outcomes
+13M P(AH)           0.0     0.00             👎: GRL
+❌ marks plays cut off early
+[] brackets indicate order does not matter
 ```
+
+We play P(AH) and draw the G. The ninth reply tried, Jim's `10J (Z)A(s)`
+(another 22-point reply, besides KAWA, that beats us), draws the R and leaves
+the L in the bag. In Matthew's nested pre-endgame, `1H ANONYm` is best: it
+wins with every tile left in the bag but the L, which is the one there.
+Bags are written in the order their tiles are drawn. The explanation is also
+written to `peg-trace.txt` (or the file `-trace-file` names), followed by the
+engine's own lines.
+
+After a `peg` of the same position and settings, an eventuality comes back
+much faster: the engine keeps the nested pre-endgames the solve found, and
+the eventuality reads them instead of solving them again.
+
+In the app, the pre-endgame's settings have "Only this order of the bag":
+with "Only your plays" on and one play pinned (or played there), it solves
+and explains that order alone.
 
 This shows you exactly why this was labeled a loss.
 
@@ -545,15 +614,21 @@ draw, or we keep a tile we need. By default every turn, nested or not, considers
 our pass. Two passes in a row end the game, so a pass adds little to the search.
 
 With this option on, our pass is left out of a nested sub-PEG's candidates
-*except* right after the opponent passed, so the bounded "pass → pass → game
-ends" branch is still evaluated. Our pass as a top-level candidate and the
-opponent's passes are always considered. With the default `-max-tiles-left 1` a
-nested sub-PEG always follows the opponent's pass, so the option changes nothing
-there.
+(and of the plays we choose from past `-max-nested-depth`) *except* right
+after the opponent passed, so the bounded "pass → pass → game ends" branch is
+still evaluated, or when a pass is our only move. Our pass as a top-level
+candidate and the opponent's passes are always considered. With the default
+`-max-tiles-left 1` a nested sub-PEG always follows the opponent's pass, so the
+option changes nothing there; it speeds up plays that leave two or more tiles
+in the bag, such as P(AH) above with `-only-solve`. It can miss a pass that
+wins.
 
 ```
 peg -skip-deep-pass true
 ```
+
+In the app it is "Skip your passes in later turns" in the pre-endgame's
+settings.
 
 ### `-max-tiles-left 1` (default)
 
@@ -584,10 +659,9 @@ move with `-only-solve`, it will be solved even if it leaves many tiles in the b
 
 ### Clarity on output
 
-The solve-start log (`preendgame-solve-called`) records `nested-depth-limit`,
-`skip-deep-pass`, and `max-tiles-left` so you know which approximations are in
-effect. The `peg-status` ticker (printed every 60 seconds) shows live performance
-counters.
+While `peg` runs, `peg output` shows each play's results after the last
+endgame depth it finished, marked preliminary: the deeper endgames can still
+change them. `peg stop` stops it with those results.
 
 ## Further options
 

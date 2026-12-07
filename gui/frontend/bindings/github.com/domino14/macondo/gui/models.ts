@@ -2958,6 +2958,13 @@ export class PegSettings {
     "nested": number | null;
 
     /**
+     * SkipDeepPass: at those later turns, our pass is tried only right
+     * after the opponent's (or when it's our only move): faster where plays
+     * leave tiles in the bag, and it can miss a pass that wins.
+     */
+    "skipDeepPass": boolean;
+
+    /**
      * Cutoff stops a play once it can't be the best (nil: on; the plays it
      * doesn't stop have the same results); SkipLoss at its first loss;
      * NoTiebreak skips the spread tiebreak between plays that win as
@@ -2979,6 +2986,14 @@ export class PegSettings {
      */
     "oppRack": string;
 
+    /**
+     * Eventuality, for a search of one play (OnlyPinned, one pinned or
+     * played): only this order of the bag (its tiles in the order they are
+     * drawn) is solved and explained (PegExplainOne; for a search, not
+     * saved).
+     */
+    "eventuality": string;
+
     /** Creates a new PegSettings instance. */
     constructor($$source: Partial<PegSettings> = {}) {
         if (!("plies" in $$source)) {
@@ -2992,6 +3007,9 @@ export class PegSettings {
         }
         if (!("nested" in $$source)) {
             this["nested"] = null;
+        }
+        if (!("skipDeepPass" in $$source)) {
+            this["skipDeepPass"] = false;
         }
         if (!("cutoff" in $$source)) {
             this["cutoff"] = null;
@@ -3007,6 +3025,9 @@ export class PegSettings {
         }
         if (!("oppRack" in $$source)) {
             this["oppRack"] = "";
+        }
+        if (!("eventuality" in $$source)) {
+            this["eventuality"] = "";
         }
 
         Object.assign(this, $$source);

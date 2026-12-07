@@ -140,6 +140,13 @@ pub const Engine = struct {
     /// The endgame threads' caches, kept between solves.
     endgame_workspace: ?endgame.Workspace = null,
     tt: ttable.Table = .{},
+    /// Whose entries the endgame table holds (quickTable): the quick
+    /// searches' of one lexicon, letter distribution and board, or 0
+    /// (none yet, or a `go endgame`'s).
+    tt_quick: u64 = 0,
+    /// The nested pre-endgames' results, kept from one `go peg` to the
+    /// next (peg.NestedCache).
+    peg_cache: peg.NestedCache = .{},
     /// What runs the value net (set by the adapter; null: none).
     ml_backend: ?ml_evaluator.Backend = null,
     /// The backend for a net on a Triton server (option TritonUrl).
@@ -167,6 +174,7 @@ pub const Engine = struct {
         if (self.zobrist) |*z| z.deinit(self.gpa);
         if (self.endgame_workspace) |*w| w.deinit();
         self.tt.deinit(self.gpa);
+        self.peg_cache.deinit(self.gpa);
         self.store.deinit();
         self.gpa.free(self.options.data_path);
         self.gpa.free(self.options.lexicon);
@@ -738,6 +746,27 @@ pub const Engine = struct {
         // A pre-endgame table other than the lexicon's.
         if (p.pegFile().len > 0) try out.print(" preendgame={s}", .{p.pegFile()});
         try out.writeAll("\n");
+    }
+
+    /// Readies the endgame table for the quick searches of positions like
+    /// `p`: the pre-endgame's and a sim's endgame leaves, which value
+    /// positions alike (a fixed depth, the window (-1, 1), no sure bounds).
+    /// Their entries are kept from search to search, so that an eventuality
+    /// after the pre-endgame of its position finds its endgames there. The
+    /// table is made anew when it has none, or entries of another lexicon,
+    /// letter distribution or board, or of a `go endgame` (whose searches
+    /// value positions otherwise).
+    pub fn quickTable(self: *Engine, p: *const Position) Allocator.Error!void {
+        try self.ensureZobrist(p.board.dim);
+        var h: std.hash.Wyhash = .init(1);
+        h.update(std.mem.asBytes(&@intFromPtr(p.lexicon)));
+        h.update(std.mem.asBytes(&p.lexicon.bytes.len));
+        h.update(std.mem.asBytes(&@intFromPtr(p.dist)));
+        h.update(std.mem.asBytes(&p.board.dim));
+        const tag = h.final() | 1;
+        if (self.tt.slots.len > 0 and self.tt_quick == tag) return;
+        try self.tt.reset(self.gpa, @as(u64, self.options.hash_mb) << 20);
+        self.tt_quick = tag;
     }
 
     pub fn ensureZobrist(self: *Engine, dim: usize) Allocator.Error!void {

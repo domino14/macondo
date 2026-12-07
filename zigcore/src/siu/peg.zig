@@ -49,6 +49,8 @@ pub fn goPeg(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
             opts.early_cutoff = true;
         } else if (std.mem.eql(u8, key, "skiploss")) {
             opts.skip_loss = true;
+        } else if (std.mem.eql(u8, key, "skipdeeppass")) {
+            opts.skip_deep_pass = true;
         } else if (std.mem.eql(u8, key, "outcomes")) {
             outcomes = true;
         } else if (std.mem.eql(u8, key, "depth")) {
@@ -88,8 +90,9 @@ pub fn goPeg(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
     defer if (!started) gpa.free(also_moves);
     for (also.items, also_moves) |text, *m| m.* = try givenPegMove(gpa, p, text) orelse return fail(out, "bad-move", text);
 
-    try self.ensureZobrist(p.board.dim);
-    try self.tt.reset(gpa, @as(u64, self.options.hash_mb) << 20);
+    // The table and the nested pre-endgames' results are kept from the
+    // last `go peg` where they hold (Engine.quickTable, peg.NestedCache).
+    try self.quickTable(p);
     const search = try gpa.create(PegSearch);
     defer if (!started) gpa.destroy(search);
     search.* = .{
@@ -109,6 +112,7 @@ pub fn goPeg(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
     opts.only = search.only;
     opts.also = search.also;
     opts.known_opp = search.known[0..num_known];
+    opts.cache = &self.peg_cache;
     opts.progress = .{ .ctx = search, .report = PegSearch.report };
     search.solver = peg.Solver.init(gpa, p, &self.zobrist.?, &self.tt, opts) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -492,6 +496,55 @@ test "go peg also: a play solved whatever it leaves, and reported" {
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info peg move "));
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info peg move 1A.A(T) points "));
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "bestmove "));
+}
+
+/// The endgames of a `go peg`'s `info peg status done` line.
+fn doneEndgames(t: *TestEngine) !u64 {
+    var lines = t.lines();
+    while (lines.next()) |l| {
+        if (!std.mem.startsWith(u8, l, "info peg status done ")) continue;
+        var it = std.mem.tokenizeScalar(u8, l, ' ');
+        while (it.next()) |w| {
+            if (std.mem.eql(u8, w, "endgames")) return std.fmt.parseInt(u64, it.next() orelse "", 10);
+        }
+    }
+    return error.NoStatus;
+}
+
+test "go peg keeps its table and nested results for the next go peg" {
+    const pos = "position cgp 1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/ 370/341 0 lex CSW19;";
+    // On its own, the eventuality solves its nested pre-endgames.
+    const cold = blk: {
+        var t: TestEngine = undefined;
+        try t.init();
+        defer t.deinit();
+        try t.send(pos);
+        if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
+        try t.send("go peg only 6F.(A)X(E) eventuality EI depth 2");
+        t.engine.waitSearch();
+        break :blk try doneEndgames(&t);
+    };
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send(pos);
+    try t.send("go peg only 6F.(A)X(E) depth 2 noid");
+    t.engine.waitSearch();
+    try testing.expect(t.engine.peg_cache.count() > 0);
+    const tag = t.engine.tt_quick;
+    try testing.expect(tag != 0);
+    // After the play's solve, the eventuality finds them.
+    try t.clear();
+    try t.send("go peg only 6F.(A)X(E) eventuality EI depth 2");
+    t.engine.waitSearch();
+    try testing.expect(try doneEndgames(&t) < cold);
+    try testing.expectEqual(tag, t.engine.tt_quick);
+    // A `go endgame` values positions otherwise: the next quick search
+    // makes the table anew.
+    try t.send("position cgp 5BERGS5/4PA3U5/2QAID3R5/3BEE3F2S2/1P1ET2VIATIC2/MA1TAW3c2H2/ES3IS2E2A2/AT1FOLIA4V2/LI1L1EX1E6/1N1O1D2N2Y3/1GNU2C1JETE3/2ER2OHO2N3/2O3GOY6/1INDOW1U7/4DORR7 IKLMTZ/ 0/0 0 -lex NWL20");
+    try t.send("go endgame depth 2");
+    t.engine.waitSearch();
+    try testing.expectEqual(0, t.engine.tt_quick);
 }
 
 test "go peg explains an eventuality" {

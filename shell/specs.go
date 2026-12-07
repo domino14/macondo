@@ -214,6 +214,8 @@ func init() {
 				Help: "also solve this play, whatever it leaves in the bag, never cut off, and show it (repeatable)"},
 			{Name: "skip-loss", Type: OptBool, Values: boolValues, Engine: "skiploss", EngineValue: engineBoolFlag,
 				Help: "skip each play as soon as a losing outcome is found"},
+			{Name: "skip-deep-pass", Type: OptBool, Values: boolValues, Engine: "skipdeeppass", EngineValue: engineBoolFlag,
+				Help: "at our later turns with tiles in the bag, pass only right after the opponent's pass (faster; can miss a winning pass)"},
 			{Name: "early-cutoff", Type: OptBool, Values: boolValues, Engine: "cutoff", EngineValue: engineBoolFlag,
 				Help: "prune plays known to be worse than the best found (default true)"},
 			{Name: "skip-tiebreaker", Type: OptBool, Values: boolValues, Engine: "notiebreak", EngineValue: engineBoolFlag,

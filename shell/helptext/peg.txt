@@ -120,6 +120,16 @@ Options:
     as it finds a loss. This can save some time if all you want to find are wins
     (or perhaps ties).
 
+    -skip-deep-pass true
+
+    At our later turns with tiles still in the bag (a nested pre-endgame's
+    plays, and the play past -max-nested-depth), try our pass only right after
+    the opponent passed, or when it is our only move. Our pass as a play of
+    the position and the opponent's passes are always tried. Faster when the
+    plays solved leave tiles in the bag (-only-solve, or -max-tiles-left 2 or
+    more); with the default -max-tiles-left 1 it changes nothing. It can miss
+    a pass that wins.
+
     -disable-id true
 
     Setting this option to true will disable iterative deepening. iterative
@@ -165,7 +175,8 @@ Options:
     our rack, the opponent's and the bag; what we draw; the opponent's reply
     that decides it and how many replies were tried to find it; and, at each
     later turn with tiles in the bag, the move chosen across the orderings we
-    can't tell apart and each ordering's verdict. Example:
+    can't tell apart and each ordering's verdict. It is solved at
+    -endgameplies alone, without iterative deepening. Example:
 
         peg -only-solve "13M P.." -eventuality GRL
 
