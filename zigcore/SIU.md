@@ -226,7 +226,7 @@ own parameters, by mode:
 | peg | `notiebreak`, `cutoff`, `skiploss`, `noid` | | No spread tiebreak; stop a play that can't be best; stop at its first loss; no iterative deepening |
 | peg | `also <m> ...` | | Plays solved and reported whatever `top` and `maxtilesleft` say, never stopped by the cutoffs, and solved by the tiebreak if tied for first and emptying the bag (Macondo's avoid-prune) |
 | peg | `outcomes` | | Each play's orderings with its line |
-| peg | `eventuality <tiles>` | | Solve one ordering and explain it |
+| peg | `eventuality <tiles>` | | Solve one ordering and explain it, at `depth` alone (no iterative deepening) |
 
 ### Gen
 

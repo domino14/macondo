@@ -115,6 +115,8 @@ pub const Options = struct {
     plies: u32 = 3,
     /// Solve at 1, 2, ... `plies` plies, each depth trying the plays in the
     /// order the last one ranked them (only the last depth's results count).
+    /// Not with an eventuality: its one play and ordering have no order to
+    /// learn, so it is solved at `plies` alone.
     iterative_deepening: bool = true,
     /// Only plays leaving at most this many tiles in the bag are solved
     /// (-1: all), unless `only` names the plays.
@@ -865,7 +867,7 @@ pub const Solver = struct {
 
         var last: ?Result = null;
         errdefer if (last) |*l| l.deinit(gpa);
-        self.plies = if (self.opts.iterative_deepening) 1 else self.opts.plies;
+        self.plies = if (self.opts.iterative_deepening and self.opts.eventuality == null) 1 else self.opts.plies;
         defer for (plays.items) |*p| {
             gpa.free(p.prev_loss);
             p.prev_loss = &.{};
@@ -2107,6 +2109,43 @@ test "an eventuality explained: two in the bag" {
         }
         try testing.expect(e.replies > 0);
     }
+}
+
+test "an eventuality is solved at its depth alone, deepening or not" {
+    const gpa = testing.allocator;
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const p = try testdata.position(&store, "1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/EEIOOST 370/341 0 lex CSW19;");
+    const only = try findMoves(gpa, &p, &.{"6F.(A)X(E)"});
+    defer gpa.free(only);
+    var z = try zobrist_mod.Zobrist.init(gpa, p.board.dim, @splat(1));
+    defer z.deinit(gpa);
+    var tt: ttable.Table = .{};
+    defer tt.deinit(gpa);
+    var ev: Draw = .{};
+    ev.len = @intCast(try p.dist.toMachineLetters("IE", &ev.tiles));
+    const Count = struct {
+        n: usize = 0,
+        fn report(ctx: ?*anyopaque, _: *const Result) void {
+            const c: *@This() = @ptrCast(@alignCast(ctx.?));
+            c.n += 1;
+        }
+    };
+    var endgames: [2]u64 = undefined;
+    for ([_]bool{ false, true }, &endgames) |id, *eg| {
+        try tt.reset(gpa, 0);
+        var count: Count = .{};
+        var s = try Solver.init(gpa, &p, &z, &tt, .{ .plies = 2, .iterative_deepening = id, .tiebreak = false, .only = only, .eventuality = ev, .progress = .{ .ctx = &count, .report = Count.report } });
+        defer s.deinit();
+        var res = try s.solve(null, null);
+        defer res.deinit(gpa);
+        try testing.expectEqual(2, res.plies);
+        try testing.expectEqual(1, count.n);
+        try testing.expectEqual(.loss, res.plays[0].outcomes[0].outcome);
+        eg.* = res.endgames;
+    }
+    try testing.expectEqual(endgames[0], endgames[1]);
 }
 
 test "an eventuality on four threads: the replies shared out" {
