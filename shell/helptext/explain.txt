@@ -122,7 +122,7 @@ explain [options] - Generate AI explanation for the current position
   3. In the shell:
      - setconfig genai-provider openrouter
      - setconfig openrouter-api-key sk-or-v1-...
-     - setconfig openrouter-model google/gemma-4-31b-it:free   (the default)
+     - setconfig openrouter-model nvidia/nemotron-3-ultra-550b-a55b:free   (the default)
 
   Model names are vendor/model, and most of the ":free" ones are served by
   whoever built the model - Google runs the free Gemma endpoint, Nvidia the
