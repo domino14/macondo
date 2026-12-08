@@ -220,8 +220,10 @@ func init() {
 				Help: "prune plays known to be worse than the best found (default true)"},
 			{Name: "skip-tiebreaker", Type: OptBool, Values: boolValues, Engine: "notiebreak", EngineValue: engineBoolFlag,
 				Help: "skip spread-based tiebreaker among equal-win plays"},
-			{Name: "disable-id", Type: OptBool, Values: boolValues, Engine: "noid", EngineValue: engineBoolFlag,
-				Help: "disable iterative deepening"},
+			{Name: "disable-id", Type: OptBool, Values: boolValues,
+				Help: "disable iterative deepening (the shell asks the engine for it otherwise)"},
+			{Name: "endgame-id", Type: OptBool, Values: boolValues, Engine: "endgameid", EngineValue: engineBoolFlag,
+				Help: "deepen each endgame inside a ply at a time, rather than searching it at -endgameplies alone (same results)"},
 			{Name: "eventuality", Type: OptString, Engine: "eventuality", EngineValue: func(_ *ShellController, v string) (string, error) { return strings.ToUpper(v), nil },
 				Help: "draw-order tile sequence (e.g. \"GRL\") to explain for the play named with -only-solve; see `help peg`"},
 			{Name: "trace-file", Type: OptString,
@@ -250,8 +252,8 @@ func init() {
 				}
 				return "", fmt.Errorf("unknown algorithm %q: auto, pvsplit or abdada", v)
 			}, Help: "how threads share the search: pvsplit (auto, the default) or abdada"},
-			{Name: "disable-id", Type: OptBool, Values: boolValues, Engine: "noid", EngineValue: engineBoolFlag,
-				Help: "no iterative deepening"},
+			{Name: "disable-id", Type: OptBool, Values: boolValues,
+				Help: "no iterative deepening (the shell asks the engine for it otherwise)"},
 			{Name: "first-win-optim", Type: OptBool, Values: boolValues, Engine: "firstwin", EngineValue: engineBoolFlag,
 				Help: "look only for a win, not the best spread"},
 			{Name: "heuristics", Type: OptBool, Default: true, Values: boolValues, Engine: "noheur", EngineValue: func(_ *ShellController, v string) (string, error) {

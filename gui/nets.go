@@ -142,15 +142,12 @@ type NetValue struct {
 // name. The opponent's turns since their last bingo are the record's (all
 // of them where it doesn't go back to one).
 func (s *GameService) NetValues(turns int, sius []string) ([]NetValue, string, error) {
-	g, sess, err := s.at(turns)
+	g, _, err := s.at(turns)
 	if err != nil {
 		return nil, "", err
 	}
 	if len(sius) == 0 {
 		return nil, "", nil
-	}
-	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
-		return nil, "", errors.New("the record doesn't say what the player on turn holds: set their rack")
 	}
 	if g.Playing() != pb.PlayState_PLAYING {
 		return nil, "", errors.New("the game is over here")

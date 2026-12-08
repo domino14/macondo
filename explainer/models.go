@@ -119,7 +119,8 @@ var Providers = []Provider{
 		Name: "openrouter", Label: "OpenRouter", KeyConfig: "openrouter-api-key",
 		Default: openRouterDefaultModel,
 		Models: []Model{
-			{ID: openRouterDefaultModel, Label: "Gemma 4 31B (free)", Price: &Price{}},
+			{ID: openRouterDefaultModel, Label: "Nemotron 3 Ultra (free)", Price: &Price{}},
+			{ID: "google/gemma-4-31b-it:free", Label: "Gemma 4 31B (free; often rate-limited)", Price: &Price{}},
 			{ID: "deepseek/deepseek-v4.1-flash", Label: "DeepSeek V4.1 Flash"},
 			{ID: "openai/gpt-6-luna", Label: "GPT-6 Luna"},
 			{ID: "anthropic/claude-haiku-5.5", Label: "Claude Haiku 5.5"},

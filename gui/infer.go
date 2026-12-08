@@ -304,12 +304,13 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 }
 
 // readPosition is the position a read of the position after turns is
-// made of: the game's, but for the rack on turn when the record doesn't
-// say it (the game deals one at random, a different one each time; the
-// read's leaves can't hold its tiles), which it leaves out.
+// made of: the game's, but with only the tiles known on the rack on turn
+// (the rest are drawn at random to show the position; the read's leaves
+// can't hold them).
 func readPosition(g *game.Game, sess *session.Session, turns int) string {
 	cgp := g.ToCGP(true)
-	if sess.RecordedRack(turns, g.PlayerOnTurn()) != "" {
+	known := sess.Known(turns, g.PlayerOnTurn())
+	if session.Drawn(g.RackLettersFor(g.PlayerOnTurn()), known, g.Alphabet()) == "" {
 		return cgp
 	}
 	f := strings.SplitN(cgp, " ", 3)
@@ -317,7 +318,7 @@ func readPosition(g *game.Game, sess *session.Session, turns int) string {
 		return cgp
 	}
 	_, theirs, _ := strings.Cut(f[1], "/")
-	return f[0] + " /" + theirs + " " + f[2]
+	return f[0] + " " + known + "/" + theirs + " " + f[2]
 }
 
 // InferFresh is whether the panel's read is of the position after turns

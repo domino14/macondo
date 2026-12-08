@@ -456,7 +456,7 @@ test "result queries after a sim and a pre-endgame" {
     // of the eight unseen (ACEIS; the bag holds one of AUY): each play's
     // orderings, and the orderings by the tile drawn.
     try t.send("position cgp 15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/ACEIS 356/378 0 lex NWL20;");
-    try t.send("go peg depth 1 noid");
+    try t.send("go peg depth 1");
     t.engine.waitSearch();
     try t.clear();
     try t.send("result outcomes N3.STEY");

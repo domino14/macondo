@@ -527,6 +527,11 @@ export class EndgameLine {
     "depth": number;
     "steps": EndgameStep[];
 
+    /**
+     * Played: its first move is the one made here in the game.
+     */
+    "played": boolean;
+
     /** Creates a new EndgameLine instance. */
     constructor($$source: Partial<EndgameLine> = {}) {
         if (!("spread" in $$source)) {
@@ -540,6 +545,9 @@ export class EndgameLine {
         }
         if (!("steps" in $$source)) {
             this["steps"] = [];
+        }
+        if (!("played" in $$source)) {
+            this["played"] = false;
         }
 
         Object.assign(this, $$source);
@@ -594,9 +602,16 @@ export class EndgameSettings {
     /**
      * NoID searches only at Plies, rather than deepening a ply at a time
      * (each depth ordering the moves for the next, and an answer when
-     * stopped).
+     * stopped): the engine's `id`, sent unless NoID.
      */
     "noID": boolean;
+
+    /**
+     * SolvePlayed solves the move made here in the game too (the engine's
+     * `also`), to compare with the best, as a game's analysis does; nil
+     * (as settings saved before it say) is yes.
+     */
+    "solvePlayed": boolean | null;
 
     /** Creates a new EndgameSettings instance. */
     constructor($$source: Partial<EndgameSettings> = {}) {
@@ -617,6 +632,9 @@ export class EndgameSettings {
         }
         if (!("noID" in $$source)) {
             this["noID"] = false;
+        }
+        if (!("solvePlayed" in $$source)) {
+            this["solvePlayed"] = null;
         }
 
         Object.assign(this, $$source);
@@ -698,6 +716,13 @@ export class EndgameUpdate {
      */
     "plies": number;
 
+    /**
+     * FirstWin: the search looked only for a win (EndgameSettings). Its
+     * spreads are then bounds, not values: a line's final spread says only
+     * whether it wins, ties or loses.
+     */
+    "firstWin": boolean;
+
     /** Creates a new EndgameUpdate instance. */
     constructor($$source: Partial<EndgameUpdate> = {}) {
         if (!("id" in $$source)) {
@@ -732,6 +757,9 @@ export class EndgameUpdate {
         }
         if (!("plies" in $$source)) {
             this["plies"] = 0;
+        }
+        if (!("firstWin" in $$source)) {
+            this["firstWin"] = false;
         }
 
         Object.assign(this, $$source);
@@ -1029,6 +1057,13 @@ export class ExplainUpdate {
     "compared": string;
 
     /**
+     * PlayedBest is that the move made here is the sim's best: the
+     * explanation then contrasts it with the runner-up, which Compared
+     * names (as it does a play asked about that is the best).
+     */
+    "playedBest": boolean;
+
+    /**
      * Read: the sim read the opponent's rack; Baseline: and was compared
      * with a sim without the read.
      */
@@ -1082,6 +1117,9 @@ export class ExplainUpdate {
         }
         if (!("compared" in $$source)) {
             this["compared"] = "";
+        }
+        if (!("playedBest" in $$source)) {
+            this["playedBest"] = false;
         }
         if (!("read" in $$source)) {
             this["read"] = false;
@@ -2988,9 +3026,17 @@ export class PegSettings {
     /**
      * NoID solves only at Plies, rather than at 1, 2, ... Plies plies (each
      * depth ranking the plays for the next's cutoffs, and an answer when
-     * stopped). One play's one order of the bag is always solved so.
+     * stopped): the engine's `id`, sent unless NoID. One play's one order
+     * of the bag is always solved so.
      */
     "noID": boolean;
+
+    /**
+     * EndgameID searches each endgame inside at 1, 2, ... Plies plies
+     * (the engine's `endgameid`), rather than at Plies alone, as Macondo's
+     * Go solver did. The results are the same; the time isn't.
+     */
+    "endgameID": boolean;
 
     /**
      * OnlyPinned solves only the user's pinned plays (and the one played).
@@ -3045,6 +3091,9 @@ export class PegSettings {
         }
         if (!("noID" in $$source)) {
             this["noID"] = false;
+        }
+        if (!("endgameID" in $$source)) {
+            this["endgameID"] = false;
         }
         if (!("onlyPinned" in $$source)) {
             this["onlyPinned"] = false;
@@ -3453,10 +3502,17 @@ export class Position {
     "tiles": Tile[];
 
     /**
-     * Rack is the rack of the player on turn, "" when the record doesn't
-     * say.
+     * Rack is the rack of the player on turn: the tiles the record knows on
+     * it, topped up at random while the game is on.
      */
     "rack": string;
+
+    /**
+     * Drawn is the tiles of Rack the record doesn't know: drawn at random
+     * from the unseen tiles to show the position and search it, the same
+     * each time (session.Session.At). "" when the whole rack is known.
+     */
+    "drawn": string;
 
     /**
      * Last are the squares the last play covered.
@@ -3490,6 +3546,9 @@ export class Position {
         if (!("rack" in $$source)) {
             this["rack"] = "";
         }
+        if (!("drawn" in $$source)) {
+            this["drawn"] = "";
+        }
         if (!("last" in $$source)) {
             this["last"] = [];
         }
@@ -3513,8 +3572,8 @@ export class Position {
         const $$createField2_0 = $$createType65;
         const $$createField3_0 = $$createType65;
         const $$createField4_0 = $$createType35;
-        const $$createField6_0 = $$createType76;
-        const $$createField7_0 = $$createType77;
+        const $$createField7_0 = $$createType76;
+        const $$createField8_0 = $$createType77;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("scores" in $$parsedSource) {
             $$parsedSource["scores"] = $$createField2_0($$parsedSource["scores"]);
@@ -3526,10 +3585,10 @@ export class Position {
             $$parsedSource["tiles"] = $$createField4_0($$parsedSource["tiles"]);
         }
         if ("last" in $$parsedSource) {
-            $$parsedSource["last"] = $$createField6_0($$parsedSource["last"]);
+            $$parsedSource["last"] = $$createField7_0($$parsedSource["last"]);
         }
         if ("unseen" in $$parsedSource) {
-            $$parsedSource["unseen"] = $$createField7_0($$parsedSource["unseen"]);
+            $$parsedSource["unseen"] = $$createField8_0($$parsedSource["unseen"]);
         }
         return new Position($$parsedSource as Partial<Position>);
     }
@@ -4317,13 +4376,16 @@ export class SimUpdate {
 
 /**
  * SpeedResult is a speed test's: moves a second on the threads it ran on,
- * and whether that is as fast as volunteering wants.
+ * whether that is as fast as volunteering wants, and when it ran (Unix
+ * ms). The last one is kept in SpeedFileName: volunteering needs a speed
+ * test once, not each time the app starts.
  */
 export class SpeedResult {
     "nps": number;
     "threads": number;
     "recommended": number;
     "fast": boolean;
+    "tested": number;
 
     /** Creates a new SpeedResult instance. */
     constructor($$source: Partial<SpeedResult> = {}) {
@@ -4338,6 +4400,9 @@ export class SpeedResult {
         }
         if (!("fast" in $$source)) {
             this["fast"] = false;
+        }
+        if (!("tested" in $$source)) {
+            this["tested"] = 0;
         }
 
         Object.assign(this, $$source);

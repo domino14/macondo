@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Group, Paper, Text, TextInput, Textarea } from "@mantine/core";
 import { useApp } from "../store";
 import { ChallengeDialog, TimePenalties } from "./Challenge";
+import { without } from "../tiles";
 
 // The turn shown, to edit: the rack of the player on turn, and the moves
 // other than a play (a play is typed on the board).
@@ -15,9 +16,9 @@ export function Turn() {
   const [swap, setSwap] = useState<string | null>(null);
   const [challenging, setChallenging] = useState(false);
   useEffect(() => {
-    setRackText(pos?.rack ?? "");
+    setRackText(without(pos?.rack ?? "", pos?.drawn ?? ""));
     setSwap(null);
-  }, [pos?.rack, turn, game]);
+  }, [pos?.rack, pos?.drawn, turn, game]);
   if (!game || !pos) return null;
   const who = game.players[pos.onTurn] ?? `Player ${pos.onTurn + 1}`;
   if (!pos.playing) {
@@ -57,12 +58,13 @@ export function Turn() {
             size="xs"
             style={{ flex: 1 }}
             aria-label="Rack"
-            placeholder="Rack unknown: type it, or play without it"
+            placeholder="Not known: type it, or just play"
             value={rack}
             onChange={(e) => setRackText(e.currentTarget.value.toUpperCase())}
-            styles={{ input: { fontFamily: "monospace", letterSpacing: 2 } }}
+            // Tiles spaced out in monospace; the placeholder, a sentence, as text.
+            styles={{ input: rack ? { fontFamily: "monospace", letterSpacing: 2 } : undefined }}
           />
-          <Button size="xs" variant="default" type="submit" disabled={!!busy || rack === (pos.rack ?? "")}>
+          <Button size="xs" variant="default" type="submit" disabled={!!busy || rack === without(pos.rack ?? "", pos.drawn ?? "")}>
             Set rack
           </Button>
         </Group>

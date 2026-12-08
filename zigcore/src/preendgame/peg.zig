@@ -114,10 +114,15 @@ pub const Options = struct {
     /// Endgame depth, in plies.
     plies: u32 = 3,
     /// Solve at 1, 2, ... `plies` plies, each depth trying the plays in the
-    /// order the last one ranked them (only the last depth's results count).
-    /// Not with an eventuality: its one play and ordering have no order to
-    /// learn, so it is solved at `plies` alone.
-    iterative_deepening: bool = true,
+    /// order the last one ranked them (only the last depth's results
+    /// count); else at `plies` alone. An eventuality's one play and
+    /// ordering have no order to learn, so for one it only costs time.
+    iterative_deepening: bool = false,
+    /// Search each endgame at 1, 2, ... `plies` plies; else at `plies`
+    /// alone, as Macondo's Go solver did. The results are the same either
+    /// way: solving plays it measured as fast or slower, explaining an
+    /// eventuality (deep endgames) faster.
+    endgame_deepening: bool = false,
     /// Only plays leaving at most this many tiles in the bag are solved
     /// (-1: all), unless `only` names the plays.
     max_tiles_left: i32 = 1,
@@ -952,7 +957,7 @@ pub const Solver = struct {
 
         var last: ?Result = null;
         errdefer if (last) |*l| l.deinit(gpa);
-        self.plies = if (self.opts.iterative_deepening and self.opts.eventuality == null) 1 else self.opts.plies;
+        self.plies = if (self.opts.iterative_deepening) 1 else self.opts.plies;
         defer for (plays.items) |*p| {
             gpa.free(p.prev_loss);
             p.prev_loss = &.{};
@@ -1426,11 +1431,13 @@ pub const Solver = struct {
         pos.scoreless_turns = n.scoreless;
         pos.max_scoreless_turns = 2;
         pos.last_move = null;
-        // Macondo's quick search: a fixed depth, the window (-1, 1) unless
-        // the spread is wanted, and no sure bounds. A forced pass takes no
-        // ply, and the playouts count what going out earns, as in MAGPIE's
-        // searches (not Go's).
+        // Macondo's quick search: a fixed depth (deepened to it or not:
+        // Options.endgame_deepening), the window (-1, 1) unless the spread
+        // is wanted, and no sure bounds. A forced pass takes no ply, and the
+        // playouts count what going out earns, as in MAGPIE's searches (not
+        // Go's).
         const opts: endgame.Options = .{
+            .iterative_deepening = self.opts.endgame_deepening,
             .first_win = !full,
             .sure_out = false,
             .precise_pure = false,
@@ -2201,7 +2208,7 @@ test "an eventuality explained: two in the bag" {
     }
 }
 
-test "an eventuality is solved at its depth alone, deepening or not" {
+test "deepening is the caller's: an eventuality deepens when asked, and the endgames when asked, with the same results" {
     const gpa = testing.allocator;
     const testdata = @import("../testing/testdata.zig");
     var store = testdata.store();
@@ -2222,20 +2229,46 @@ test "an eventuality is solved at its depth alone, deepening or not" {
             c.n += 1;
         }
     };
-    var endgames: [2]u64 = undefined;
-    for ([_]bool{ false, true }, &endgames) |id, *eg| {
+    // Off unless asked for.
+    {
+        const o: Options = .{};
+        try testing.expect(!o.iterative_deepening);
+        try testing.expect(!o.endgame_deepening);
+    }
+    // The eventuality: one depth reported without deepening, one a depth
+    // with it; the endgames inside deepening or not. Its outcome is the
+    // same every way.
+    for ([_]bool{ false, true }) |id| for ([_]bool{ false, true }) |eg_id| {
         try tt.reset(gpa, 0);
         var count: Count = .{};
-        var s = try Solver.init(gpa, &p, &z, &tt, .{ .plies = 2, .iterative_deepening = id, .tiebreak = false, .only = only, .eventuality = ev, .progress = .{ .ctx = &count, .report = Count.report } });
+        var s = try Solver.init(gpa, &p, &z, &tt, .{ .plies = 2, .iterative_deepening = id, .endgame_deepening = eg_id, .tiebreak = false, .only = only, .eventuality = ev, .progress = .{ .ctx = &count, .report = Count.report } });
         defer s.deinit();
         var res = try s.solve(null, null);
         defer res.deinit(gpa);
         try testing.expectEqual(2, res.plies);
-        try testing.expectEqual(1, count.n);
+        try testing.expectEqual(@as(usize, if (id) 2 else 1), count.n);
         try testing.expectEqual(.loss, res.plays[0].outcomes[0].outcome);
-        eg.* = res.endgames;
+    };
+    // Every ordering of the play, the endgames deepening or not.
+    var outcomes: [2][]Outcome = undefined;
+    var n: usize = 0;
+    defer for (outcomes[0..n]) |o| gpa.free(o);
+    for ([_]bool{ false, true }, &outcomes) |eg_id, *out| {
+        try tt.reset(gpa, 0);
+        var s = try Solver.init(gpa, &p, &z, &tt, .{ .plies = 2, .tiebreak = false, .only = only, .endgame_deepening = eg_id });
+        defer s.deinit();
+        var res = try s.solve(null, null);
+        defer res.deinit(gpa);
+        var all: std.ArrayList(Outcome) = .empty;
+        defer all.deinit(gpa);
+        for (res.plays) |pl| {
+            for (pl.outcomes) |o| try all.append(gpa, o.outcome);
+        }
+        out.* = try all.toOwnedSlice(gpa);
+        n += 1;
     }
-    try testing.expectEqual(endgames[0], endgames[1]);
+    try testing.expect(outcomes[0].len > 1);
+    try testing.expectEqualSlices(Outcome, outcomes[0], outcomes[1]);
 }
 
 test "an eventuality on four threads: the replies shared out" {

@@ -362,7 +362,7 @@ export function Load(source: string): $CancellablePromise<$models.GameView | nul
  * a listed move is (its notation, score, leave and tiles), to sim: a play
  * at coords ("8D" across, "D8" down) of word ("." for a tile on the
  * board, a blank in lower case), an exchange of tiles, or a pass. The
- * rack on turn must be known, and hold it.
+ * rack on turn (its known tiles topped up at random) must hold it.
  */
 export function MoveAt(turns: number, kind: string, coords: string, word: string, tiles: string): $CancellablePromise<$models.GenMove | null> {
     return $Call.ByID(2565443995, turns, kind, coords, word, tiles).then(($result: any) => {

@@ -416,6 +416,8 @@ fn solvePeg(gpa: Allocator, shared: Shared, state: *State, p: *const Position, p
     var solver = peg.Solver.init(gpa, p, shared.zobrist, tt, .{
         .threads = 1,
         .plies = plies,
+        .iterative_deepening = true,
+        .endgame_deepening = true,
         .early_cutoff = true,
         .known_opp = known[0..num_known],
     }) catch |err| switch (err) {

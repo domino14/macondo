@@ -13,6 +13,7 @@ import (
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/siuengine"
 )
 
@@ -46,8 +47,12 @@ type EndgameSettings struct {
 	Estimate *bool `yaml:"estimate,omitempty" json:"estimate"`
 	// NoID searches only at Plies, rather than deepening a ply at a time
 	// (each depth ordering the moves for the next, and an answer when
-	// stopped).
+	// stopped): the engine's `id`, sent unless NoID.
 	NoID bool `yaml:"no-id" json:"noID"`
+	// SolvePlayed solves the move made here in the game too (the engine's
+	// `also`), to compare with the best, as a game's analysis does; nil
+	// (as settings saved before it say) is yes.
+	SolvePlayed *bool `yaml:"solve-played,omitempty" json:"solvePlayed"`
 	// TableMB is the memory for the search's table, in MB (0: the app's
 	// default), from the app's engine settings. A bigger one helps a hard
 	// endgame, and costs time to clear before each search.
@@ -72,6 +77,8 @@ type EndgameLine struct {
 	Exact  bool          `json:"exact"`
 	Depth  int           `json:"depth"`
 	Steps  []EndgameStep `json:"steps"`
+	// Played: its first move is the one made here in the game.
+	Played bool `json:"played"`
 }
 
 // EndgameUpdate is how an endgame search stands: of which position, whether
@@ -93,13 +100,20 @@ type EndgameUpdate struct {
 	// Plies are the plies asked for: a search that ends at a smaller
 	// depth was stopped (by its time limit, or Stop).
 	Plies int `json:"plies"`
+	// FirstWin: the search looked only for a win (EndgameSettings). Its
+	// spreads are then bounds, not values: a line's final spread says only
+	// whether it wins, ties or loses.
+	FirstWin bool `json:"firstWin"`
 }
 
 // endgame is the endgame search running, or the last one.
 type endgame struct {
-	mu     sync.Mutex
-	u      EndgameUpdate
-	g      *game.Game
+	mu sync.Mutex
+	u  EndgameUpdate
+	g  *game.Game
+	// The move made here in the game, solved too (SolvePlayed); nil if
+	// none.
+	played *move.Move
 	lines  []string
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -118,9 +132,6 @@ func (s *GameService) Endgame(turns int, st EndgameSettings) (*EndgameUpdate, er
 	}
 	if g.Bag().TilesRemaining() > 0 {
 		return nil, errors.New("there are tiles in the bag: an endgame is a position with none")
-	}
-	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
-		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
 	}
 	es := s.engineSettings()
 	st.Threads, st.TableMB = own(st.Threads, es.Threads), own(st.TableMB, es.EndgameTableMB)
@@ -141,13 +152,19 @@ func (s *GameService) Endgame(turns int, st EndgameSettings) (*EndgameUpdate, er
 		return nil, err
 	}
 	eg := &endgame{g: g, done: make(chan struct{})}
+	if st.SolvePlayed == nil || *st.SolvePlayed {
+		if m := playedAt(g, sess, turns); m != nil {
+			eg.played = m
+			args += " also " + siuengine.MoveToSIU(m, g.Board(), g.Alphabet())
+		}
+	}
 	s.mu.Lock()
 	s.simID++
 	plies := st.Plies
 	if plies <= 0 {
 		plies = 25
 	}
-	eg.u = EndgameUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Spread: g.CurrentSpread(), Plies: plies}
+	eg.u = EndgameUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Spread: g.CurrentSpread(), Plies: plies, FirstWin: st.FirstWin}
 	s.endgame = eg
 	s.mu.Unlock()
 	// The opponent's rack is what's unseen, the bag being empty.
@@ -273,7 +290,13 @@ func (eg *endgame) result() {
 // line is an engine's line as the app shows it: each move read on the
 // board as it stands then.
 func (eg *endgame) line(el siuengine.EndgameLine) (EndgameLine, bool) {
-	return endgameLine(eg.g, el, 0)
+	l, ok := endgameLine(eg.g, el, 0)
+	if ok && eg.played != nil && len(el.Line) > 0 {
+		if m, err := siuengine.MoveFromSIU(eg.g, el.Line[0]); err == nil && m.Equals(eg.played, false, true) {
+			l.Played = true
+		}
+	}
+	return l, ok
 }
 
 // endgameLine is an engine's endgame line from g's position, each move read
@@ -328,8 +351,9 @@ func endgameArgs(st EndgameSettings) (string, error) {
 	if st.Estimate != nil && !*st.Estimate {
 		b.WriteString(" noheur")
 	}
-	if st.NoID {
-		b.WriteString(" noid")
+	// The engine doesn't deepen unless asked.
+	if !st.NoID {
+		b.WriteString(" id")
 	}
 	return b.String(), nil
 }

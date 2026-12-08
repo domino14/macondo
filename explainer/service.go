@@ -40,9 +40,11 @@ type Config struct {
 const (
 	openRouterBaseURL = "https://openrouter.ai/api/v1"
 	// A free model, so that a new key explains a position without any further
-	// configuration. Free models come and go; when this one goes, OpenRouter
-	// says so plainly and `setconfig openrouter-model` picks another.
-	openRouterDefaultModel = "google/gemma-4-31b-it:free"
+	// configuration: Nvidia's free Nemotron 3 Ultra, which answers where the
+	// free Gemma is nearly always rate-limited upstream, and explains well.
+	// Free models come and go; when this one goes, OpenRouter says so plainly
+	// and `setconfig openrouter-model` picks another.
+	openRouterDefaultModel = "nvidia/nemotron-3-ultra-550b-a55b:free"
 )
 
 // Service provides the main explainer service
@@ -428,7 +430,7 @@ func (s *Service) createOpenRouterClient() (interfaces.LLM, error) {
 	// comes back for one is a 400 that doesn't say which part was wrong.
 	if !strings.Contains(model, "/") {
 		log.Warn().Str("model", model).Msg(
-			"openrouter model names look like vendor/model (google/gemma-4-31b-it:free); " +
+			"openrouter model names look like vendor/model (nvidia/nemotron-3-ultra-550b-a55b:free); " +
 				"this one is likely to be rejected")
 	}
 	log.Info().Str("model", model).Str("base_url", baseURL).Msg("Using OpenRouter model")

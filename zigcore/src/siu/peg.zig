@@ -41,8 +41,10 @@ pub fn goPeg(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
     var max_plays: usize = std.math.maxInt(usize);
     var time_ms: u64 = 0;
     while (params.it.next()) |key| {
-        if (std.mem.eql(u8, key, "noid")) {
-            opts.iterative_deepening = false;
+        if (std.mem.eql(u8, key, "id")) {
+            opts.iterative_deepening = true;
+        } else if (std.mem.eql(u8, key, "endgameid")) {
+            opts.endgame_deepening = true;
         } else if (std.mem.eql(u8, key, "notiebreak")) {
             opts.tiebreak = false;
         } else if (std.mem.eql(u8, key, "cutoff")) {
@@ -447,13 +449,13 @@ test "go peg also: a phony that stood is solved" {
     try t.send("position cgp 15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/AACEISU 356/378 0 lex NWL20;");
     if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
     // QX isn't a word: the move generator doesn't make it.
-    try t.send("go peg depth 1 noid also 2D.(Q)X");
+    try t.send("go peg depth 1 also 2D.(Q)X");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info peg move 2D.(Q)X ") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "bestmove ") != null);
     // `also` is the one way to keep a play; `avoid` is gone.
     try t.clear();
-    try t.send("go peg depth 1 noid avoid 2D.(Q)X");
+    try t.send("go peg depth 1 avoid 2D.(Q)X");
     try testing.expectEqualStrings("info string error bad-go avoid\n", t.out.written());
 }
 
@@ -466,7 +468,7 @@ test "go peg with a known opponent rack" {
     // TestKnownTilesPEG).
     try t.send("position cgp 15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/AACEISU 356/378 0 lex NWL20;");
     if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
-    try t.send("go peg depth 2 noid top 1 outcomes");
+    try t.send("go peg depth 2 top 1 outcomes");
     t.engine.waitSearch();
     try t.send("go peg maxtiles 9");
     var lines = t.lines();
@@ -485,11 +487,11 @@ test "go peg also: a play solved whatever it leaves, and reported" {
     // solved; A(T) plays one tile and leaves one.
     try t.send("position cgp 1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/ 370/341 0 lex CSW19;");
     if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
-    try t.send("go peg depth 1 noid top 1 maxtilesleft 0");
+    try t.send("go peg depth 1 top 1 maxtilesleft 0");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info peg move 1A.A(T) ") == null);
     try t.clear();
-    try t.send("go peg depth 1 noid top 1 maxtilesleft 0 also 1A.A(T)");
+    try t.send("go peg depth 1 top 1 maxtilesleft 0 also 1A.A(T)");
     t.engine.waitSearch();
     var lines = t.lines();
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info peg status done "));
@@ -528,7 +530,7 @@ test "go peg keeps its table and nested results for the next go peg" {
     try t.init();
     defer t.deinit();
     try t.send(pos);
-    try t.send("go peg only 6F.(A)X(E) depth 2 noid");
+    try t.send("go peg only 6F.(A)X(E) depth 2");
     t.engine.waitSearch();
     try testing.expect(t.engine.peg_cache.count() > 0);
     const tag = t.engine.tt_quick;
@@ -555,7 +557,7 @@ test "go peg explains an eventuality" {
     if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
     // We draw the I, the opponent the last E (one of two unseen: the
     // ordering counts twice), and bingoes.
-    try t.send("go peg only 6F.(A)X(E) eventuality IE depth 1 noid");
+    try t.send("go peg only 6F.(A)X(E) eventuality IE depth 1");
     t.engine.waitSearch();
     var lines = t.lines();
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info peg status done depth 1 endgames "));
@@ -573,9 +575,9 @@ test "go peg runs in the background: progress, stop and movetime" {
     try t.send("position cgp 15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/AACEISU 356/378 0 lex NWL20;");
     if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
 
-    // Deepening to 2 plies: depth 1's plays (the best, as `top 1` says)
-    // and its line, then the result.
-    try t.send("go peg depth 2 top 1");
+    // Deepening to 2 plies (`id`): depth 1's plays (the best, as `top 1`
+    // says) and its line, then the result.
+    try t.send("go peg depth 2 top 1 id");
     t.engine.waitSearch();
     var lines = t.lines();
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info pegplay depth 1 move "));
@@ -583,13 +585,23 @@ test "go peg runs in the background: progress, stop and movetime" {
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info peg status done depth 2 endgames "));
     try testing.expectEqualStrings("info peg move N3.STEY points 1 win 1 draw 0 loss 0 spread 10", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("bestmove N3.STEY", TestEngine.nextLine(&lines));
+    // Without it, depth 2 alone, to the same result; and so with the
+    // endgames inside deepening (`endgameid`).
+    for ([_][]const u8{ "go peg depth 2 top 1", "go peg depth 2 top 1 endgameid" }) |go| {
+        try t.clear();
+        try t.send(go);
+        t.engine.waitSearch();
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), " depth 1 ") == null);
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), "info peg status done depth 2 endgames ") != null);
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), "info peg move N3.STEY points 1 win 1 draw 0 loss 0 spread 10\nbestmove N3.STEY\n") != null);
+    }
 
     // Every ordering at 6 plies (the opponent's rack unknown) takes far
     // longer than the test: stop ends it with what it has, and only stop,
     // isready and quit are taken meanwhile.
     try t.send("position cgp 15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/ 356/378 0 lex NWL20;");
     try t.clear();
-    try t.send("go peg depth 6");
+    try t.send("go peg depth 6 id");
     try testing.expect(t.engine.search != null);
     try t.send("isready");
     try t.send("gen");
@@ -602,7 +614,7 @@ test "go peg runs in the background: progress, stop and movetime" {
 
     // A time limit stops it by itself.
     try t.clear();
-    try t.send("go peg depth 6 movetime 200");
+    try t.send("go peg depth 6 movetime 200 id");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info peg status movetime ") != null);
     try testing.expect(std.mem.endsWith(u8, t.out.written(), "\n") and std.mem.indexOf(u8, t.out.written(), "bestmove ") != null);

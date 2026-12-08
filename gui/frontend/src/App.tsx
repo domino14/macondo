@@ -60,7 +60,7 @@ import { UpdateNotice } from "./panels/UpdateNotice";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
-import { splitRack } from "./board/minimal";
+import { knownFirst, splitRack, tileFace, without } from "./tiles";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { useApp } from "./store";
@@ -467,6 +467,8 @@ function BoardPane() {
     if (arrow) return pos.rack;
     return leave(pos.rack, recorded);
   }, [pos.rack, placed, lineShown, shownMove, arrow, recorded]);
+  // The tiles the record knows first, then those drawn at random, faded.
+  const shownRack = useMemo(() => knownFirst(rack, pos.rack ?? "", pos.drawn ?? ""), [rack, pos.rack, pos.drawn]);
   const fullView = useApp((s) => s.fullView);
   const heatLabel = useApp((s) => s.heatLabel);
   // The position in words, over the board in the full view and its
@@ -484,7 +486,11 @@ function BoardPane() {
           ? `${rec.move.trim()} for ${rec.score}`
           : "";
     let line = turn < game.turns.length || pos.playing ? `Move ${turn + 1}, ${who(pos.onTurn)}` : "Game over";
-    if (pos.rack) line += ` with ${pos.rack}`;
+    if (pos.rack) {
+      const known = without(pos.rack, pos.drawn ?? "");
+      const n = splitRack(pos.drawn ?? "").length;
+      line += n ? ` with ${known || "no tiles known"} and ${n} drawn at random` : ` with ${pos.rack}`;
+    }
     if (move) line += `: ${move}${pos.rack ? `, keeping ${rack || "nothing"}` : ""}`;
     lines.push(line);
     if (detailsPlay && heat && heatLabel) lines.push(heatLabel);
@@ -498,7 +504,8 @@ function BoardPane() {
         tiles={pos.tiles}
         last={pos.last as [number, number][]}
         preview={preview}
-        rack={rack}
+        rack={shownRack.rack}
+        rackFaded={shownRack.faded}
         alphabet={game.alphabet}
         view={view}
         style={look.style}
@@ -601,7 +608,8 @@ function RackBox() {
   const busy = useApp((s) => s.busy);
   const { setRack, editRack } = useApp.getState();
   const pos = game.positions[turn];
-  const [rack, setText] = useState(pos.rack ?? "");
+  // The tiles the record knows, without those drawn at random.
+  const [rack, setText] = useState(without(pos.rack ?? "", pos.drawn ?? ""));
   const who = game.players[pos.onTurn] ?? `Player ${pos.onTurn + 1}`;
   // The tiles a rack can hold: those unseen to the player on turn, with
   // their own; less those in the box already.
@@ -627,12 +635,12 @@ function RackBox() {
               w={34}
               px={0}
               disabled={(left.get(a.letter) ?? 0) <= 0 || inBox.length >= 7}
-              onClick={() => setText(rack + (a.letter.length > 1 ? `[${a.letter}]` : a.letter))}
+              onClick={() => setText(rack + a.letter)}
             >
-              {a.letter}
+              {tileFace(a.letter)}
             </Button>
           ))}
-        <Button size="compact-sm" variant="subtle" onClick={() => setText(inBox.slice(0, -1).map((l) => (l.length > 1 ? `[${l}]` : l)).join(""))} disabled={!inBox.length}>
+        <Button size="compact-sm" variant="subtle" onClick={() => setText(inBox.slice(0, -1).join(""))} disabled={!inBox.length}>
           ⌫
         </Button>
       </Group>
@@ -684,7 +692,7 @@ function BlankPicker() {
           .filter((a) => a.letter !== "?")
           .map((a) => (
             <Button key={a.letter} size="compact-sm" variant="default" ff="monospace" w={34} px={0} onClick={() => placeBlank(a.letter)}>
-              {a.letter.toLowerCase()}
+              {tileFace(a.letter).toLowerCase()}
             </Button>
           ))}
       </Group>

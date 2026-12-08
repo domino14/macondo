@@ -220,18 +220,21 @@ own parameters, by mode:
 | infer | `carry <power>`, `carrybag <n>` | 0, 0 | A two-turn read (below), with at least n tiles in the bag (0 power: none) |
 | endgame | `depth <n>`, `top <n>` | 25, 1 | |
 | endgame | `winout` | | Before searching, play the move that goes out and wins by the most, if any |
-| endgame | `stable <n>` | | Stop once the best move has been the same for n depths in a row |
-| endgame | `noid`, `noheur`, `nolists`, `alldepths` | | No iterative deepening; no greedy playout at the horizon; no incremental move lists; every depth |
+| endgame | `id` | off | Iterative deepening: search at 1 ply, then more, up to `depth`, so a search stopped by `movetime` or `stop` answers with the last depth it finished; without it the search is at `depth` alone |
+| endgame | `stable <n>` | | Stop once the best move has been the same for n depths in a row (with `id`) |
+| endgame | `noheur`, `nolists`, `alldepths` | | No greedy playout at the horizon; no incremental move lists; every depth (with `id`) |
 | endgame | `noforcedpass`, `nosureout`, `noprecisepure` | | Value searches short of the game's end as Macondo does |
 | endgame | `goorder`, `magpieorder`, `checklists`, `abdada`, `pvsplit`, ... | | For the cross-checks (`endgameFlag` in `src/siu/endgame.zig`) |
 | peg | `depth <n>`, `top <n>` | 3, all | Plies of each endgame |
 | peg | `maxtilesleft <n>` | 1 | Only plays leaving at most n tiles in the bag (-1: all) |
 | peg | `nested <n>` | 1 | Levels of our later turns with tiles in the bag that are solved (-1: all) |
-| peg | `notiebreak`, `cutoff`, `skiploss`, `noid` | | No spread tiebreak; stop a play that can't be best; stop at its first loss; no iterative deepening |
+| peg | `id` | off | Iterative deepening: solve at 1 ply, then 2, up to `depth`, each depth ranking the plays for the next one's cutoffs, and a solve stopped answering with the last depth it finished; without it, at `depth` alone |
+| peg | `endgameid` | off | Search each endgame inside at 1 ply, then more, up to `depth`, rather than at `depth` alone (as Macondo's Go solver did): the same results, in more or less time |
+| peg | `notiebreak`, `cutoff`, `skiploss` | | No spread tiebreak; stop a play that can't be best; stop at its first loss |
 | peg | `skipdeeppass` | | At our later turns with tiles in the bag, try our pass only right after the opponent's (or when it is our only move): faster where plays leave tiles in the bag, and it can miss a pass that wins |
 | peg | `also <m> ...` | | Plays solved and reported whatever `top` and `maxtilesleft` say, never stopped by the cutoffs, and solved by the tiebreak if tied for first and emptying the bag (Macondo's avoid-prune) |
 | peg | `outcomes` | | Each play's orderings with its line |
-| peg | `eventuality <tiles>` | | Solve one ordering and explain it, at `depth` alone (no iterative deepening) |
+| peg | `eventuality <tiles>` | | Solve one ordering and explain it (`id` adds shallower passes it has no use for: send it without) |
 
 ### Gen
 

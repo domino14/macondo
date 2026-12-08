@@ -19,10 +19,12 @@ import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { GenMove, NetValue, PegUpdate, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { posKey, useApp } from "../store";
 import { EndgameSettingsModal, EndgameView } from "./Endgame";
-import { ExplainSettingsModal } from "./Explain";
+import { ExplainSettingsModal, useExplainGate } from "./Explain";
 import { PegSettingsModal, PegView, pegRank, usePegShown } from "./Peg";
+import type { PegSelection } from "./Peg";
 import { PegStart } from "./PegStart";
 import { SimSettingsModal } from "./SimSettingsModal";
+import { splitRack } from "../tiles";
 
 // The pre-endgame is offered with at most this many tiles in the bag (past
 // that it is very slow), and before a sim with at most pegFirst.
@@ -55,6 +57,8 @@ export function Moves() {
   // The pre-endgame's settings were opened from the play picker, which
   // they go back to when closed.
   const [pegBack, setPegBack] = useState(false);
+  // What the picker had selected, for the settings opened from it.
+  const [pegSelection, setPegSelection] = useState<PegSelection | null>(null);
   const pos = game.positions[turn];
   // With the bag empty, the endgame's searched instead of simmed; with a
   // few tiles in it, the pre-endgame can be solved too (first, with one or
@@ -107,30 +111,33 @@ export function Moves() {
   // opened again rather than paid for again.
   const explainOK = pos.playing && pos.inBag >= 2;
   const explainHere = explain && explain.line === game.line && explain.turn === turn ? explain : null;
+  // Asking a model costs money: confirmed first.
+  const [askExplain, explainGate] = useExplainGate();
   const explainButton = (
-    <Tooltip
-      label={
-        !canSearch
-          ? "Set the rack of the player on turn to explain"
-          : explainHere && (explainHere.running || explainHere.stage === "done")
-            ? "Show the explanation"
-            : simHere && !simHere.running && simHere.plays.length
-              ? "Have a language model explain why the sim's best play is best"
-              : "Sim, then have a language model explain why the best play is best"
-      }
-    >
-      <Button
-        size="compact-xs"
-        variant="default"
-        leftSection={explainHere?.running ? <Loader size={10} /> : <IconSparkles size={12} />}
-        onClick={() =>
-          explainHere && (explainHere.running || explainHere.stage === "done") ? useApp.getState().openExplain(true) : useApp.getState().startExplain()
+    <>
+      <Tooltip
+        label={
+          !canSearch
+            ? "Set the rack of the player on turn to explain"
+            : explainHere && (explainHere.running || explainHere.stage === "done")
+              ? "Show the explanation"
+              : simHere && !simHere.running && simHere.plays.length
+                ? "Have a language model explain why the sim's best play is best"
+                : "Sim, then have a language model explain why the best play is best"
         }
-        disabled={!canSearch || (running && !explainHere?.running)}
       >
-        Explain
-      </Button>
-    </Tooltip>
+        <Button
+          size="compact-xs"
+          variant="default"
+          leftSection={explainHere?.running ? <Loader size={10} /> : <IconSparkles size={12} />}
+          onClick={() => (explainHere && (explainHere.running || explainHere.stage === "done") ? useApp.getState().openExplain(true) : askExplain())}
+          disabled={!canSearch || (running && !explainHere?.running)}
+        >
+          Explain
+        </Button>
+      </Tooltip>
+      {explainGate}
+    </>
   );
 
   return (
@@ -253,6 +260,7 @@ export function Moves() {
       <SimSettingsModal opened={settings === "sim"} onClose={() => setSettings(null)} />
       <PegSettingsModal
         opened={settings === "peg"}
+        selection={pegBack ? pegSelection : null}
         onClose={() => {
           setSettings(null);
           if (pegBack) {
@@ -264,8 +272,9 @@ export function Moves() {
       <PegStart
         opened={pegStart}
         onClose={() => setPegStart(false)}
-        onSettings={() => {
+        onSettings={(sel) => {
           setPegStart(false);
+          setPegSelection(sel);
           setPegBack(true);
           setSettings("peg");
         }}
@@ -300,7 +309,7 @@ export function Moves() {
             {running
               ? "The engine is busy with another position."
               : pos.rack
-                ? `For ${game.players[pos.onTurn]}'s ${pos.rack}`
+                ? `For ${game.players[pos.onTurn]}'s ${pos.rack}${pos.drawn ? ` (${splitRack(pos.drawn).length} of them drawn at random)` : ""}`
                 : "The record doesn't say this player's rack."}
           </Text>
         </Stack>

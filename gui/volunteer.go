@@ -58,12 +58,55 @@ type VolunteerSetup struct {
 }
 
 // SpeedResult is a speed test's: moves a second on the threads it ran on,
-// and whether that is as fast as volunteering wants.
+// whether that is as fast as volunteering wants, and when it ran (Unix
+// ms). The last one is kept in SpeedFileName: volunteering needs a speed
+// test once, not each time the app starts.
 type SpeedResult struct {
 	NPS         float64 `json:"nps"`
 	Threads     int     `json:"threads"`
 	Recommended int     `json:"recommended"`
 	Fast        bool    `json:"fast"`
+	Tested      int64   `json:"tested"`
+}
+
+// SpeedFileName is the last speed test's file, in Macondo's config folder.
+const SpeedFileName = "speed-test.json"
+
+func (s *GameService) speedPath() string {
+	if s.settingsPath == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(s.settingsPath), SpeedFileName)
+}
+
+// lastSpeed is the last speed test's result: this run's, else the one
+// kept in the file; nil if the computer was never tested.
+func (s *GameService) lastSpeed() *SpeedResult {
+	s.mu.Lock()
+	r := s.speed
+	s.mu.Unlock()
+	if r != nil {
+		return r
+	}
+	path := s.speedPath()
+	if path == "" {
+		return nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	r = &SpeedResult{}
+	if err := json.Unmarshal(b, r); err != nil || r.NPS <= 0 {
+		return nil
+	}
+	s.mu.Lock()
+	if s.speed == nil {
+		s.speed = r
+	}
+	r = s.speed
+	s.mu.Unlock()
+	return r
 }
 
 // VolunteerUpdate is how volunteering stands: whether it's on, and
@@ -113,9 +156,7 @@ type volunteering struct {
 
 // VolunteerSetup is what the volunteer page shows before volunteering.
 func (s *GameService) VolunteerSetup() VolunteerSetup {
-	s.mu.Lock()
-	speed := s.speed
-	s.mu.Unlock()
+	speed := s.lastSpeed()
 	return VolunteerSetup{
 		HasKey:      s.cfg.GetString(config.ConfigWooglesApiKey) != "",
 		KeyURL:      strings.TrimSuffix(s.cfg.GetString(config.ConfigWooglesURL), "/") + "/settings/api",
@@ -150,10 +191,17 @@ func (s *GameService) SpeedTest(threads int) (*SpeedResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &SpeedResult{NPS: nps, Threads: threads, Recommended: volunteer.RecommendedNPS, Fast: nps >= volunteer.RecommendedNPS}
+	r := &SpeedResult{NPS: nps, Threads: threads, Recommended: volunteer.RecommendedNPS, Fast: nps >= volunteer.RecommendedNPS,
+		Tested: time.Now().UnixMilli()}
 	s.mu.Lock()
 	s.speed = r
 	s.mu.Unlock()
+	if path := s.speedPath(); path != "" {
+		b, _ := json.MarshalIndent(r, "", "  ")
+		if err := os.WriteFile(path, append(b, '\n'), 0o600); err != nil {
+			log.Warn().Err(err).Msg("could not keep the speed test's result")
+		}
+	}
 	return r, nil
 }
 
@@ -172,6 +220,13 @@ func (s *GameService) StartVolunteer(threads int) (*VolunteerUpdate, error) {
 	key := s.cfg.GetString(config.ConfigWooglesApiKey)
 	if key == "" {
 		return nil, errors.New("set your Woogles API key first")
+	}
+	// A speed test it passed, once: a slow computer would take too long
+	// over each game.
+	if r := s.lastSpeed(); r == nil {
+		return nil, errors.New("test this computer's speed first")
+	} else if !r.Fast {
+		return nil, fmt.Errorf("this computer simmed %.0f moves a second, fewer than the %d volunteering needs: see the speed test's advice, then test again", r.NPS, r.Recommended)
 	}
 	if u := s.VolunteerState(); u != nil && u.Running {
 		return nil, errors.New("volunteering already")

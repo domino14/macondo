@@ -494,7 +494,8 @@ func TestEndgame(t *testing.T) {
 	_, err = s.Endgame(turn-1, EndgameSettings{Plies: 4})
 	is.True(err != nil) // tiles in the bag
 
-	_, err = s.Endgame(turn, EndgameSettings{Plies: 6, Top: 2})
+	no := false
+	_, err = s.Endgame(turn, EndgameSettings{Plies: 6, Top: 2, SolvePlayed: &no})
 	is.NoErr(err)
 	_, err = s.Moves(turn, 10)
 	is.True(err != nil) // the engine is solving
@@ -516,6 +517,64 @@ func TestEndgame(t *testing.T) {
 	t.Logf("turn %d: best %+d exact %v depth %d: %s; spread now %+d", turn, last.Best.Spread, last.Best.Exact, last.Best.Depth, last.Best.Steps[0].Move.Move, last.Spread)
 	_, err = s.Moves(turn, 10)
 	is.NoErr(err)
+}
+
+// The move made in the game is solved too (as a game's analysis does), and
+// its line marked, unless the settings say not to.
+func TestEndgamePlayed(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	updates := make(chan EndgameUpdate, 1000)
+	s := &GameService{cfg: cfg, engine: engine, onEndgame: func(u EndgameUpdate) { updates <- u }}
+	solve := func(turn int, st EndgameSettings) EndgameUpdate {
+		_, err := s.Endgame(turn, st)
+		is.NoErr(err)
+		var last EndgameUpdate
+		for last = range updates {
+			if !last.Running {
+				break
+			}
+		}
+		is.Equal(last.Error, "")
+		is.True(last.Best != nil)
+		return last
+	}
+	played := func(u EndgameUpdate) []EndgameLine {
+		var out []EndgameLine
+		for _, l := range append([]EndgameLine{*u.Best}, u.Others...) {
+			if l.Played {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	// One played move is the best (doug_v_emely's turn 25), one 9 points
+	// worse (noah_vs_mishu's turn 28): either way its line is found and
+	// marked, once.
+	for _, c := range []struct {
+		gcg  string
+		turn int
+		best bool
+	}{{"../gcgio/testdata/doug_v_emely.gcg", 25, true}, {"../gcgio/testdata/noah_vs_mishu.gcg", 28, false}} {
+		v, err := s.Load(c.gcg)
+		is.NoErr(err)
+		u := solve(c.turn, EndgameSettings{Plies: 6})
+		pl := played(u)
+		is.Equal(len(pl), 1)
+		is.Equal(strings.TrimSpace(pl[0].Steps[0].Move.Move), strings.TrimSpace(v.Turns[c.turn].Move))
+		is.Equal(u.Best.Played, c.best)
+		if !c.best {
+			is.Equal(u.Best.Spread-pl[0].Spread, 9)
+			// Not asked for: not solved.
+			no := false
+			is.Equal(len(played(solve(c.turn, EndgameSettings{Plies: 6, SolvePlayed: &no}))), 0)
+		}
+	}
 }
 
 // The app's engine starts with a 1 GB table for endgame searches (not the

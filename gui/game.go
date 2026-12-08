@@ -69,9 +69,13 @@ type Position struct {
 	// down wrong before here (nil if they're the scores).
 	Written []int  `json:"written"`
 	Tiles   []Tile `json:"tiles"`
-	// Rack is the rack of the player on turn, "" when the record doesn't
-	// say.
+	// Rack is the rack of the player on turn: the tiles the record knows on
+	// it, topped up at random while the game is on.
 	Rack string `json:"rack"`
+	// Drawn is the tiles of Rack the record doesn't know: drawn at random
+	// from the unseen tiles to show the position and search it, the same
+	// each time (session.Session.At). "" when the whole rack is known.
+	Drawn string `json:"drawn"`
 	// Last are the squares the last play covered.
 	Last [][2]int `json:"last"`
 	// Unseen is each letter's count not on the board or the rack on turn.
@@ -539,7 +543,7 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 			// through shown, as the shell writes moves.
 			v.Turns[t].Move = eventMove(h.Events[t], g, v.Turns[t].Move)
 		}
-		pos := position(g, ld, t, sess.RecordedRack(t, g.PlayerOnTurn()))
+		pos := position(g, ld, t, sess.Known(t, g.PlayerOnTurn()))
 		if off := sess.Written(t); off != [2]int{} {
 			pos.Written = []int{pos.Scores[0] + off[0], pos.Scores[1] + off[1]}
 		}
@@ -557,17 +561,24 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 	return v, nil
 }
 
-// position is the game after some turns; rack is the rack the record
-// gives the player on turn ("" if it doesn't say: the game's random one
-// isn't shown, nor taken from the unseen tiles).
-func position(g *game.Game, ld *tilemapping.LetterDistribution, turns int, rack string) Position {
+// position is the game after some turns; known is the tiles the record
+// knows on the rack of the player on turn. While the game is on, the rack
+// shown is the game's, those tiles topped up at random (Drawn says which
+// were drawn); once it's over, the known tiles alone.
+func position(g *game.Game, ld *tilemapping.LetterDistribution, turns int, known string) Position {
 	tm := ld.TileMapping()
 	b := g.Board()
+	rack, drawn := known, ""
+	if g.Playing() == pb.PlayState_PLAYING {
+		rack = g.RackLettersFor(g.PlayerOnTurn())
+		drawn = session.Drawn(rack, known, tm)
+	}
 	pos := Position{
 		Turns:   turns,
 		OnTurn:  g.PlayerOnTurn(),
 		Scores:  []int{g.PointsFor(0), g.PointsFor(1)},
 		Rack:    rack,
+		Drawn:   drawn,
 		InBag:   g.Bag().TilesRemaining(),
 		Playing: g.Playing() == pb.PlayState_PLAYING,
 		Unseen:  map[string]int{},
@@ -638,12 +649,9 @@ func turnOf(e *pb.GameEvent) Turn {
 // Moves lists the moves of the player on turn after turns of the game's
 // turns, best first by static equity, at most n of them.
 func (s *GameService) Moves(turns, n int) ([]GenMove, error) {
-	g, sess, err := s.at(turns)
+	g, _, err := s.at(turns)
 	if err != nil {
 		return nil, err
-	}
-	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
-		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
 	}
 	if s.simming() {
 		return nil, errors.New("the engine is simming: stop the sim first")

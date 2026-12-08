@@ -191,6 +191,9 @@ func New(cfg *config.Config, ng NewGame) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The record says which tiles it's played with (Spanish's, say), as a
+	// game the engine is given must.
+	h.LetterDistribution = g.Rules().LetterDistributionName()
 	return newSession(g.Rules(), h), nil
 }
 
@@ -224,12 +227,18 @@ func (s *Session) Rules() *game.GameRules { return s.rules }
 // before its event t, and at Turns() at its end.
 func (s *Session) Turns() int { return len(s.lines.cur.history.Events) }
 
-// At is the game at a turn, made from a copy of the record.
+// At is the game at a turn, made from a copy of the record, each rack
+// the tiles known on it topped up at random (see fill).
 func (s *Session) At(turn int) (*game.Game, error) {
 	if turn < 0 || turn > s.Turns() {
 		return nil, fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
 	}
-	return s.newGame(clone(s.lines.cur.history), turn)
+	g, err := s.newGame(clone(s.lines.cur.history), turn)
+	if err != nil {
+		return nil, err
+	}
+	s.fill(g, turn)
+	return g, nil
 }
 
 // LineAt is the game of a line (not only the current one) at a turn.
@@ -398,8 +407,17 @@ func (s *Session) Challenge(turn int, words []string, perWord bool) error {
 				bonus = 10 * (len(challenged) - 1)
 			}
 		}
-		_, err := g.ChallengeWords(challenged, bonus, 0)
-		return "", err
+		challenger := g.PlayerOnTurn()
+		if _, err := g.ChallengeWords(challenged, bonus, 0); err != nil {
+			return "", err
+		}
+		// A challenge that cost the turn records the challenger's rack:
+		// only the tiles known on it, not a rack the game dealt them.
+		evts := g.History().Events
+		if e := evts[len(evts)-1]; e.Type == pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS && int(e.PlayerIndex) == challenger {
+			e.Rack = s.Known(turn, challenger)
+		}
+		return "", nil
 	})
 }
 
@@ -639,10 +657,11 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 }
 
 // edit makes an edit on a copy of the current line, at a turn, and keeps
-// the copy only if the edit succeeds (see keep). The copy then knows the
-// racks that are known: at its end the opponent's if the line knew it
-// there, not the mover's (they drew tiles; f may say otherwise, as a pass
-// does).
+// the copy only if the edit succeeds (see keep). The copy then knows, at
+// its end, the tiles known on each rack: what a player's moves in the edit
+// left them (a play's or an exchange's leave, a passed rack, a phony's
+// tiles taken back; not the tiles they drew), and for a player who made
+// none, the rack the line knew there.
 func (s *Session) edit(turn int, f func(*game.Game) (moverRack string, err error)) error {
 	if turn < 0 || turn > s.Turns() {
 		return fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
@@ -655,16 +674,24 @@ func (s *Session) edit(turn int, f func(*game.Game) (moverRack string, err error
 	if g.Playing() == pb.PlayState_GAME_OVER {
 		return errors.New("the game is over")
 	}
-	known := []string{"", ""}
+	before := []string{"", ""}
 	if turn == s.Turns() {
-		copy(known, s.lines.cur.history.LastKnownRacks)
+		copy(before, s.lines.cur.history.LastKnownRacks)
 	}
-	mover := g.PlayerOnTurn()
-	rack, err := f(g)
-	if err != nil {
+	if _, err := f(g); err != nil {
 		return err
 	}
-	known[mover] = rack
+	evts := g.History().Events
+	alph := g.Alphabet()
+	known := []string{"", ""}
+	for p := range known {
+		known[p] = before[p]
+		if r, moved := lastKnownOf(evts[min(turn, len(evts)):], p, alph); moved {
+			known[p] = r
+		} else if turn < s.Turns() {
+			known[p] = lastKnown(evts, p, alph)
+		}
+	}
 	h.LastKnownRacks = known
 	s.lines.Keep(turn, h)
 	return nil
@@ -703,8 +730,36 @@ func (s *Session) holdRack(g *game.Game, turn int, rack string, need func() ([]t
 			return err
 		}
 		return setRack(g, p, r)
-	case s.RecordedRack(turn, p) != "" || need == nil:
+	case need == nil:
 		return nil
+	case s.RecordedRack(turn, p) != "":
+		// The record's rack, or, where it knows only some of the tiles
+		// (a leave) and the move needs others, those and the others,
+		// drawn from the unseen tiles.
+		known, err := tilemapping.ToMachineLetters(s.RecordedRack(turn, p), g.Alphabet())
+		if err != nil {
+			return err
+		}
+		tiles, err := need()
+		if err != nil {
+			return err
+		}
+		if _, err := tilemapping.Leave(known, tiles, false); err == nil || len(known) >= game.RackTileLimit {
+			return nil
+		}
+		have := map[tilemapping.MachineLetter]int{}
+		for _, t := range known {
+			have[t]++
+		}
+		both := slices.Clone(known)
+		for _, t := range tiles {
+			if have[t] > 0 {
+				have[t]--
+			} else {
+				both = append(both, t)
+			}
+		}
+		return setRack(g, p, both)
 	default:
 		tiles, err := need()
 		if err != nil {

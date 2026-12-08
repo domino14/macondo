@@ -95,6 +95,7 @@ func Start(path string, opts Options) (*Engine, error) {
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
 		for sc.Scan() {
+			e.trace("<", sc.Text())
 			e.lines <- sc.Text()
 		}
 		close(e.lines)
@@ -162,10 +163,41 @@ func (e *Engine) handshake(opts Options) error {
 }
 
 func (e *Engine) send(line string) error {
+	e.trace(">", line)
 	if _, err := io.WriteString(e.stdin, line+"\n"); err != nil {
 		return fmt.Errorf("siuengine: %w", err)
 	}
 	return nil
+}
+
+// TraceEnv names a file that, when set, gets every line sent to an engine
+// (">") and every line it answers ("<"), with the time and the engine's
+// process id: to see what a program asks the engine.
+const TraceEnv = "MACONDO_SIU_LOG"
+
+var traceFile = sync.OnceValue(func() *os.File {
+	path := os.Getenv(TraceEnv)
+	if path == "" {
+		return nil
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "siuengine: %s: %v\n", TraceEnv, err)
+		return nil
+	}
+	return f
+})
+
+var traceMu sync.Mutex
+
+func (e *Engine) trace(dir, line string) {
+	f := traceFile()
+	if f == nil {
+		return
+	}
+	traceMu.Lock()
+	defer traceMu.Unlock()
+	fmt.Fprintf(f, "%s %d %s %s\n", time.Now().Format("15:04:05.000"), e.cmd.Process.Pid, dir, line)
 }
 
 // RefusedError is an engine's error line (`info string error <Msg>`): a

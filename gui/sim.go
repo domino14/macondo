@@ -200,9 +200,6 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	if err != nil {
 		return nil, err
 	}
-	if sess.RecordedRack(turns, g.PlayerOnTurn()) == "" {
-		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
-	}
 	if g.Playing() != pb.PlayState_PLAYING {
 		return nil, errors.New("the game is over here")
 	}
@@ -734,15 +731,11 @@ func (s *GameService) SimPlayStats(siu string) (*simstats.PlayStats, error) {
 // a listed move is (its notation, score, leave and tiles), to sim: a play
 // at coords ("8D" across, "D8" down) of word ("." for a tile on the
 // board, a blank in lower case), an exchange of tiles, or a pass. The
-// rack on turn must be known, and hold it.
+// rack on turn (its known tiles topped up at random) must hold it.
 func (s *GameService) MoveAt(turns int, kind, coords, word, tiles string) (*GenMove, error) {
-	g, sess, err := s.at(turns)
+	g, _, err := s.at(turns)
 	if err != nil {
 		return nil, err
-	}
-	p := g.PlayerOnTurn()
-	if sess.RecordedRack(turns, p) == "" {
-		return nil, errors.New("the record doesn't say what the player on turn holds: set their rack")
 	}
 	m, err := makeMove(g, kind, coords, word, tiles)
 	if err != nil {

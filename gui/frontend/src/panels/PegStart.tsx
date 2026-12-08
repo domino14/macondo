@@ -5,6 +5,7 @@ import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { GenMove } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { posKey, useApp } from "../store";
 import { orderProblem } from "./pegSettings";
+import type { PegSelection } from "./Peg";
 
 // From this many tiles in the bag, solving every play takes far too long:
 // the plays are picked to begin with, and every play is a warned choice.
@@ -19,7 +20,7 @@ type Choice = { move: GenMove; why: string; on: boolean };
 // play, chosen to begin with when there are few tiles in the bag and
 // warned against when there are more (pegSlowFrom). For one play, only one order of the bag can be solved, and
 // explained. The settings it opens come back to it, the plays still picked.
-export function PegStart({ opened, onClose, onSettings }: { opened: boolean; onClose: () => void; onSettings: () => void }) {
+export function PegStart({ opened, onClose, onSettings }: { opened: boolean; onClose: () => void; onSettings: (sel: PegSelection) => void }) {
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
   const sim = useApp((s) => s.sim);
@@ -188,7 +189,7 @@ export function PegStart({ opened, onClose, onSettings }: { opened: boolean; onC
             size="xs"
             onClick={() => {
               inSettings.current = true;
-              onSettings();
+              onSettings({ every: all, plays: solving, oneOrder: ordered });
             }}
           >
             Pre-endgame settings
