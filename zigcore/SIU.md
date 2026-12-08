@@ -271,13 +271,18 @@ sends their numbers.
   128 rollouts each, then mostly the leader and its closest challenger,
   until the leader is told apart, or `bestcap`, `cap`, the game decided,
   `stop` or `movetime`. No play is dropped. Samples fold in a fixed order,
-  so the result is the same on any number of threads. Bag cycles are off
+  so the result is the same on any number of threads (not with endgame
+  leaves: below). Bag cycles are off
   with known opponent tiles or an inference, as in Macondo.
 - **Endgame leaves**: a rollout that empties the bag (two tiles or fewer
   in it) is scored by a 2-ply result-only search, as Macondo's sims do;
   only endgames within 60 points, each once a sim (one store for all the
   threads), deepening, and valued at the deepest depth finished if a
   million positions (`leafnodes`) stop it first (Macondo: 100 ms).
+  The searches share the engine's endgame table, kept from sim to sim: a
+  leaf's winner is exact, but the size of its final spread, and whether
+  `leafnodes` stops it, depend on what the table already holds, so sims
+  with leaves can differ a little from run to run and by thread count.
 - **Enumerated endgames** (`leafenum <n>`): a play that empties the bag
   is scored by every endgame it can lead to (which of the unseen tiles
   the opponent holds, the player drawing the rest), each as likely as the

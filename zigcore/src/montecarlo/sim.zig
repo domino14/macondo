@@ -11,7 +11,12 @@
 //! generator and random source, run as a std.Io group. A best-arm run gives
 //! the same result on any number of workers; a plain run on one worker
 //! gives exactly Go's single-threaded statistics, and on several workers
-//! Go's statistics in distribution.
+//! Go's statistics in distribution. Not with endgame leaves: their
+//! searches share a transposition table (kept from sim to sim), and a
+//! search for who wins finds the final spread's size, and gives up at
+//! leaf_node_limit, depending on what the table already holds; so the
+//! leaves' spreads, and the results, depend on the order the workers
+//! searched in and on what was searched before.
 //!
 //! The opponent's racks can come from a read of their last play
 //! (setPosterior). In a position with at most leaf_max_bag tiles in the
@@ -439,7 +444,8 @@ pub const leaf_plies = 2;
 pub const leaf_default_margin = 60;
 /// A search past this many positions gives up, and the rollout plays on
 /// with static moves (Go stops one after 100 ms; a count of positions
-/// keeps the result the same on every machine).
+/// doesn't depend on the machine's speed, though it depends on what the
+/// shared table holds: see the top of this file).
 pub const leaf_node_limit = 1_000_000;
 /// How deep the endgames of enumerated plays (Sim.leaf_enum) are searched
 /// unless set: deepening to it, and kept at the deepest depth finished if
@@ -944,6 +950,9 @@ pub const Sim = struct {
                 try self.enum_lines.appendSlice(gpa, job.line[0..job.len]);
                 try self.enum_results.append(gpa, .{ .final = job.final, .start = start, .len = job.len });
             }
+            // A progress report reads the plays under stats_mutex.
+            if (io) |x| self.stats_mutex.lockUncancelable(x);
+            defer if (io) |x| self.stats_mutex.unlock(x);
             self.plays[mine[0].play].exact = .{ .win = win, .equity = final - @as(f64, @floatFromInt(self.initial_spread)), .first = first };
             self.enum_plays += 1;
         }
@@ -1202,6 +1211,8 @@ pub const Sim = struct {
             const chunk = jobs.items[start..@min(start + chunk_len, jobs.items.len)];
             @memset(done, false);
             var claimed: std.atomic.Value(usize) = .init(0);
+            // The first worker to fail records why; read after the await.
+            var failing: std.atomic.Value(bool) = .init(false);
             var failed: ?anyerror = null;
             const Ctx = struct {
                 sim: *Sim,
@@ -1211,6 +1222,7 @@ pub const Sim = struct {
                 done: []bool,
                 claimed: *std.atomic.Value(usize),
                 stop: ?*const std.atomic.Value(bool),
+                failing: *std.atomic.Value(bool),
                 failed: *?anyerror,
 
                 fn run(c: *const @This(), worker: usize) void {
@@ -1219,14 +1231,14 @@ pub const Sim = struct {
                         const j = c.claimed.fetchAdd(1, .monotonic);
                         if (j >= c.chunk.len) return;
                         c.rewards[j] = c.sim.baiSample(worker, c.chunk[j].arm, c.chunk[j].ordinal, &c.held[j]) catch |err| {
-                            c.failed.* = err;
+                            if (!c.failing.swap(true, .monotonic)) c.failed.* = err;
                             return;
                         };
                         c.done[j] = true;
                     }
                 }
             };
-            const ctx: Ctx = .{ .sim = self, .chunk = chunk, .held = held, .rewards = rewards, .done = done, .claimed = &claimed, .stop = stop, .failed = &failed };
+            const ctx: Ctx = .{ .sim = self, .chunk = chunk, .held = held, .rewards = rewards, .done = done, .claimed = &claimed, .stop = stop, .failing = &failing, .failed = &failed };
             if (self.workers.len == 1) {
                 ctx.run(0);
             } else {
@@ -1235,7 +1247,10 @@ pub const Sim = struct {
                 ctx.run(0);
                 group.await(io) catch {};
             }
-            // In the jobs' order, up to the first not drawn.
+            // In the jobs' order, up to the first not drawn; under
+            // stats_mutex, which a progress report reads the plays under.
+            self.stats_mutex.lockUncancelable(io);
+            defer self.stats_mutex.unlock(io);
             for (chunk, 0..) |job, j| {
                 if (!done[j]) {
                     // Drawn ahead of one cut short: its record is not
@@ -1523,9 +1538,7 @@ pub const Worker = struct {
     pub fn iterate(self: *Worker, io: ?std.Io, iteration: u64) Allocator.Error!void {
         self.dealOpponent();
         self.log_plays.clearRetainingCapacity();
-        defer if (self.sim.log) |log| self.writeRecord(io, log, iteration) catch {
-            log.failed = true;
-        };
+        defer if (self.sim.log) |log| self.writeRecord(io, log, iteration) catch log.fail(io);
         for (self.sim.plays, self.stats, 0..) |*p, *ws, i| {
             if (p.ignored) continue;
             const start = if (io) |x| std.Io.Timestamp.now(x, .awake) else null;
@@ -2532,7 +2545,7 @@ test "a play that empties the bag is scored by every endgame it can lead to, eac
     try testing.expectEqual(n, sim.enum_results.items.len);
 }
 
-test "enumerated endgames: the same on any number of workers, none past the limit or when stopped" {
+test "enumerated endgames played out: the same on any number of workers, none past the limit or when stopped" {
     var f: EnumFixture = undefined;
     try f.init();
     defer f.deinit();
@@ -2588,6 +2601,72 @@ test "enumerated endgames: the same on any number of workers, none past the limi
         try sim.enumerateLeaves(null, null);
         try testing.expectEqual(0, sim.enum_plays);
     }
+}
+
+test "endgame leaves shared by workers searching at once: each kept whole, as its own search found it" {
+    var f: EnumFixture = undefined;
+    try f.init();
+    defer f.deinit();
+    // The endgames of the plays that empty the bag, one by one.
+    var ref = try f.sim(1);
+    defer ref.destroy();
+    ref.leaf_enum_depth = ref.leaf_depth;
+    ref.leaf_enum_close = 0;
+    try ref.enumerateLeaves(null, null);
+    try testing.expectEqual(4, ref.enum_plays);
+
+    // Rollouts on four workers meet the same endgames, searching them and
+    // reading them back from the store at the same time (run with
+    // -Dtsan=true to check for races).
+    var sim = try f.sim(4);
+    defer sim.destroy();
+    sim.leaf_enum = 0;
+    try sim.run(testing.io, .{ .iterations = 300 });
+    const searches = sim.leaf_searches.load(.monotonic);
+    try testing.expect(sim.leaf_hits.load(.monotonic) > 0);
+    try testing.expectEqual(0, sim.leaf_failures.load(.monotonic));
+    // Each endgame once (two workers may search one at once; one keeps it).
+    const st = &sim.leaf_store;
+    try testing.expect(st.count() > 0 and st.count() <= searches);
+    // Lines laid end to end, none torn.
+    var total: usize = 0;
+    var it = st.results.valueIterator();
+    while (it.next()) |e| {
+        try testing.expect(e.start + e.len <= st.lines.items.len);
+        total += e.len;
+    }
+    try testing.expectEqual(st.lines.items.len, total);
+
+    // Every kept endgame of an emptying play is the one enumerated: the
+    // same winner (a result-only search bounds a final spread it doesn't
+    // need, so only its sign is compared).
+    const lv = sim.leaves.?;
+    const u = f.unseen();
+    var met: usize = 0;
+    for (ref.plays) |*p| {
+        const ex = p.exact orelse continue;
+        for (ref.enum_splits, 0..) |*s, j| {
+            var g = f.game;
+            g.pos.racks[1] = s.opp;
+            g.bag.len = 0;
+            for (u.counts, s.opp.counts, 0..) |n, o, ml| {
+                for (0..n - o) |_| {
+                    g.bag.tiles[g.bag.len] = @intCast(ml);
+                    g.bag.len += 1;
+                }
+            }
+            g.play(&p.move);
+            const pos = Worker.leafPosition(&g);
+            const dim = pos.board.dim;
+            const key: LeafKey = .{ .spread = pos.scores[0] - pos.scores[1], .hash = lv.zobrist.hash(pos.board.squares[0 .. dim * dim], &pos.racks[0], &pos.racks[1], pos.dist.size, false, pos.scoreless_turns) };
+            const kept = st.results.get(key) orelse continue;
+            met += 1;
+            // The store is the opponent's (on turn); the enumeration ours.
+            const want = ref.enum_results.items[ex.first + j].final;
+            try testing.expectEqual(std.math.sign(want), -std.math.sign(kept.final));
+        }
+    }
+    try testing.expect(met > 10);
 }
 
 test "enumerated endgames are dealt as the opponent's known tiles or read leaves say" {

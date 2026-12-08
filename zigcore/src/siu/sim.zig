@@ -408,7 +408,6 @@ pub const Search = struct {
     infer_ms: u64 = 0,
     infer_stop: std.atomic.Value(bool) = .init(false),
     inferring: std.atomic.Value(bool) = .init(false),
-    infer_timed_out: bool = false,
     /// Ends the enumeration of endgames (Sim.leaf_enum) at half the time
     /// limit, or on `stop`: the rollouts get the rest.
     enum_stop: std.atomic.Value(bool) = .init(false),
@@ -527,7 +526,10 @@ pub const Search = struct {
             };
             r.result = res;
             var w: Writer = .fixed(&line);
-            if (res.stopped) w.print("info infer status {s}\n", .{if (s.infer_timed_out or s.timed_out) "movetime" else "stopped"}) catch return;
+            // Stopped without a `stop`: by a time limit, the read's or the
+            // search's. (A flag of this task's own: the timer's is the
+            // other thread's.)
+            if (res.stopped) w.print("info infer status {s}\n", .{if (s.bg.requested.load(.seq_cst)) "stopped" else "movetime"}) catch return;
             writeInferSummary(&res, &w) catch return;
             e.writeLine(std.mem.trimEnd(u8, w.buffered(), "\n")) catch {};
         }
@@ -563,7 +565,9 @@ pub const Search = struct {
             if (s.time_ms > 0) {
                 const left = @as(i64, @intCast(s.time_ms)) - now;
                 if (left <= 0) {
-                    if (!s.bg.stop.load(.monotonic)) s.timed_out = true;
+                    // (`requested` is set first by a `stop`, and read here
+                    // on the thread that reports the status.)
+                    if (!s.bg.requested.load(.seq_cst)) s.timed_out = true;
                     s.bg.stop.store(true, .monotonic);
                 } else wait_ms = @min(wait_ms, left);
                 // The endgames' enumeration gets at most half the time.
@@ -580,7 +584,6 @@ pub const Search = struct {
                 if (s.infer_ms > 0 and !s.infer_stop.load(.monotonic)) {
                     const left = @as(i64, @intCast(s.infer_ms)) - now;
                     if (left <= 0) {
-                        s.infer_timed_out = true;
                         s.infer_stop.store(true, .monotonic);
                     } else wait_ms = @min(wait_ms, left);
                 }

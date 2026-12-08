@@ -43,6 +43,13 @@ pub const Log = struct {
             self.failed = true;
         };
     }
+
+    /// Stops the log: a record could not be made.
+    pub fn fail(self: *Log, io: ?std.Io) void {
+        if (io) |x| self.mutex.lockUncancelable(x);
+        defer if (io) |x| self.mutex.unlock(x);
+        self.failed = true;
+    }
 };
 
 /// A move of a rollout as the log has it: LogPlay.

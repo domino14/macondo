@@ -2483,11 +2483,17 @@ pub const Solver = struct {
         }
     }
 
-    /// Positions searched by every thread, playouts left out.
+    /// Positions searched by every thread, playouts left out: only once
+    /// the helpers have stopped.
     fn searchedNodes(self: *const Solver) u64 {
-        var n = self.nodes - self.playout_nodes;
-        for (self.helpers) |h| n += h.nodes - h.playout_nodes;
+        var n = self.ownNodes();
+        for (self.helpers) |h| n += h.ownNodes();
         return n;
+    }
+
+    /// Positions this thread searched, playouts left out.
+    fn ownNodes(self: *const Solver) u64 {
+        return self.nodes - self.playout_nodes;
     }
 
     /// The root position's key.
@@ -2673,7 +2679,9 @@ pub const Solver = struct {
                     }
                 }.less);
             }
-            result = .{ .value = val -% @as(i16, @intCast(self.initial_spread)), .line = pv, .depth = p, .nodes = self.searchedNodes() };
+            // ABDADA's helpers count their nodes as they run: theirs are
+            // read only once they have stopped (solve).
+            result = .{ .value = val -% @as(i16, @intCast(self.initial_spread)), .line = pv, .depth = p, .nodes = if (shared != null) self.ownNodes() else self.searchedNodes() };
             if (root_pure) {
                 result.depth = plies;
                 result.exact = true;
