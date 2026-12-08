@@ -117,6 +117,16 @@ type SimPlay struct {
 	Endgames   int     `json:"endgames"`
 	EndgameWin float64 `json:"endgameWin"`
 	RolloutMs  float64 `json:"rolloutMs"`
+	// Exact: the play empties the bag and is scored by every endgame it
+	// can lead to, so its win % and equity have no sampling error. Of
+	// those endgames: how many, how many it loses and ties, and the
+	// chance (%) the deal leads to a loss or a tie.
+	Exact         bool    `json:"exact"`
+	ExactEndgames int     `json:"exactEndgames"`
+	ExactLost     int     `json:"exactLost"`
+	ExactTied     int     `json:"exactTied"`
+	ExactLostPct  float64 `json:"exactLostPct"`
+	ExactTiedPct  float64 `json:"exactTiedPct"`
 }
 
 // SimExtra is a play of the user's to sim besides the best (in the
@@ -159,6 +169,21 @@ type SimUpdate struct {
 	Ms      int       `json:"ms"`
 	Nodes   int       `json:"nodes"`
 	Plays   []SimPlay `json:"plays"`
+	// After a first round of rollouts, the sim searches every endgame of
+	// the plays that empty the bag still in the running (EnumJobs /
+	// EnumPerPlay of the EnumEmptying that empty it): EnumSearched of
+	// EnumJobs so far (0 of 0 when it doesn't), EnumPerPlay endgames for
+	// each of those plays; EnumRunning while it does, the rollouts
+	// waiting.
+	EnumSearched int  `json:"enumSearched"`
+	EnumJobs     int  `json:"enumJobs"`
+	EnumPerPlay  int  `json:"enumPerPlay"`
+	EnumEmptying int  `json:"enumEmptying"`
+	EnumRunning  bool `json:"enumRunning"`
+	// RolloutMs is the time since the rollouts started (after a read or an
+	// enumeration of endgames), which their speed (Nodes) is measured over;
+	// 0 before, or from an engine that doesn't say.
+	RolloutMs int `json:"rolloutMs"`
 	// Rollouts are every play's rollouts, and Threads the threads the sim
 	// ran on, once it's done (0: the engine doesn't say).
 	Rollouts int `json:"rollouts"`
@@ -406,6 +431,12 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 		sm.flush()
 		sm.u.Ms, _ = strconv.Atoi(field(f, "time"))
 		sm.u.Nodes, _ = strconv.Atoi(field(f, "nodes"))
+		sm.u.EnumSearched, _ = strconv.Atoi(field(f, "enumsearches"))
+		sm.u.EnumJobs, _ = strconv.Atoi(field(f, "enumjobs"))
+		sm.u.EnumPerPlay, _ = strconv.Atoi(field(f, "enumendgames"))
+		sm.u.EnumEmptying, _ = strconv.Atoi(field(f, "enumemptying"))
+		sm.u.EnumRunning = field(f, "enumrunning") == "1"
+		sm.u.RolloutMs, _ = strconv.Atoi(field(f, "rolloutms"))
 	case len(f) >= 3 && f[0] == "info" && (f[1] == "infer" || f[1] == "infer-carry"):
 		// The read's lines come once it's done, the sim starting.
 		sm.readLines = append(sm.readLines, l)
@@ -426,12 +457,19 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 			if st.TimeMs > 0 {
 				sm.u.Ms = int(st.TimeMs)
 			}
+			if st.Nodes > 0 {
+				sm.u.Nodes = int(st.Nodes)
+			}
+			if st.RolloutMs > 0 {
+				sm.u.RolloutMs = int(st.RolloutMs)
+			}
 		}
 	case len(f) >= 4 && f[0] == "info" && f[1] == "sim" && f[2] == "move":
 		if p, ok := siuengine.ParseSimPlay(l); ok {
 			if gm, ok := sm.moves[p.Move]; ok {
 				sp := SimPlay{Move: gm, Win: p.WinPct, WinSE: p.WinPctSE, Equity: p.Equity, EquitySE: p.EquitySE, Iters: p.Iters, Matched: sm.matched[p.Move],
-					Endgames: p.EndgameRollouts, EndgameWin: p.EndgameWinPct, RolloutMs: p.RolloutMs}
+					Endgames: p.EndgameRollouts, EndgameWin: p.EndgameWinPct, RolloutMs: p.RolloutMs, Exact: p.Exact,
+					ExactEndgames: p.ExactEndgames, ExactLost: p.ExactLost, ExactTied: p.ExactTied, ExactLostPct: p.ExactLostPct, ExactTiedPct: p.ExactTiedPct}
 				for _, pl := range p.Plies {
 					sp.Plies = append(sp.Plies, SimPly{Score: pl.Score, Stdev: pl.Stdev, Bingo: pl.BingoPct, Iters: pl.Iters, Searched: pl.Searched})
 				}
@@ -510,7 +548,7 @@ func simLine(g *game.Game, st SimSettings) (string, string, error) {
 	}
 	fmt.Fprintf(&b, " leaves %d", b01(st.EndgameLeaves))
 	if st.EndgameLeaves {
-		fmt.Fprintf(&b, " leafbag %d", leafBag(st.EndgameLeavesBag))
+		fmt.Fprintf(&b, " leafbag %d leafenum %d", leafBag(st.EndgameLeavesBag), defaultLeafEnum)
 	}
 	if st.Infer {
 		b.WriteString(" useinference")
@@ -772,6 +810,11 @@ func makeMove(g *game.Game, kind, coords, word, tiles string) (*move.Move, error
 // defaultLeafBag is how full the bag may be, by default, for a sim's
 // rollouts to search the endgames they reach: 7, as the game analyzer's.
 const defaultLeafBag = 7
+
+// defaultLeafEnum: a play that empties the bag is scored by every endgame
+// it can lead to, when there are at most this many (the engine's
+// leafenum, as the game analyzer's; zigcore/DECISIONS.md).
+const defaultLeafEnum = 1000
 
 // leafBag is a setting's bag for endgame searches, 0 the default's.
 func leafBag(n int) int {

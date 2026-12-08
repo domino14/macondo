@@ -50,7 +50,11 @@ const TestEngine = @import("testing.zig").TestEngine;
 /// and the endgames their last plies reach too; `leafplies <n>`: the
 /// searches n plies deep, 0 to play them out greedily; `leafmargin <n>`:
 /// only endgames whose player on turn leads or trails by n points or
-/// fewer, 60 by default, are searched). Progress lines as it
+/// fewer, 60 by default, are searched; `leafnodes <n>`: the most
+/// positions a search visits). `leafenum <n>`: a play that empties the
+/// bag is scored by every endgame it can lead to, if there are at most n
+/// (`leafenumplies`, `leafenumclose`: how deep they are searched, and
+/// which; see Sim.leaf_enum). Progress lines as it
 /// runs, then a status line, one `info sim` line per play, best first, and
 /// `bestmove`.
 pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) Error!void {
@@ -74,6 +78,10 @@ pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
     var leaf_bag: ?u32 = null;
     var leaf_depth: ?u32 = null;
     var leaf_margin: ?u32 = null;
+    var leaf_enum: ?u32 = null;
+    var leaf_enum_depth: ?u32 = null;
+    var leaf_enum_close: ?u32 = null;
+    var leaf_nodes: ?u64 = null;
     var summarize = true;
     var log_path: ?[]const u8 = null;
     var top: usize = std.math.maxInt(usize);
@@ -129,6 +137,14 @@ pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
             leaf_depth = try params.int(u32, 0, endgame.max_variant) orelse return fail(out, "bad-go", key);
         } else if (std.mem.eql(u8, key, "leafmargin")) {
             leaf_margin = try params.int(u32, 0, 10_000) orelse return fail(out, "bad-go", key);
+        } else if (std.mem.eql(u8, key, "leafenum")) {
+            leaf_enum = try params.int(u32, 0, 10_000) orelse return fail(out, "bad-go", key);
+        } else if (std.mem.eql(u8, key, "leafenumplies")) {
+            leaf_enum_depth = try params.int(u32, 0, endgame.max_variant) orelse return fail(out, "bad-go", key);
+        } else if (std.mem.eql(u8, key, "leafenumclose")) {
+            leaf_enum_close = try params.int(u32, 0, 10_000) orelse return fail(out, "bad-go", key);
+        } else if (std.mem.eql(u8, key, "leafnodes")) {
+            leaf_nodes = try params.int(u64, 1, std.math.maxInt(u64)) orelse return fail(out, "bad-go", key);
         } else if (std.mem.eql(u8, key, "top")) {
             top = try params.int(usize, 1, std.math.maxInt(usize)) orelse return fail(out, "bad-go", key);
         } else if (std.mem.eql(u8, key, "summaries")) {
@@ -213,6 +229,10 @@ pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
     }
     if (leaf_depth) |d| sim.leaf_depth = d;
     if (leaf_margin) |m| sim.leaf_margin = @intCast(m);
+    if (leaf_enum) |v| sim.leaf_enum = v;
+    if (leaf_enum_depth) |v| sim.leaf_enum_depth = v;
+    if (leaf_enum_close) |v| sim.leaf_enum_close = v;
+    if (leaf_nodes) |v| sim.leaf_nodes = v;
     if (leaves and sim.leavesApply()) {
         // The endgame leaves' searches share the engine's table, kept
         // from sim to sim as Go keeps its (and with the pre-endgame's,
@@ -289,6 +309,8 @@ pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
         .infer_ms = infer_ms,
         .log = log,
     };
+    sim.enum_stop = &search.enum_stop;
+    sim.first_round_stop = &search.first_round_stop;
     self.startSearch(&search.bg, Search.runBg);
 }
 
@@ -310,6 +332,7 @@ pub fn writeSimLine(sn: *const sim_mod.Sim.Snapshot, rack: *const tiles.Rack, b:
     if (sn.endgame.n > 0) try out.print(" endgames {d} endgamewp {d}", .{ sn.endgame.n, sn.endgame.mean() * 100 });
     if (sn.ns > 0) try out.print(" rollouttime {d}", .{@as(f64, @floatFromInt(sn.ns)) / 1e6});
     if (sn.ignored) try out.writeAll(" pruned 1");
+    if (sn.exact) |ex| try out.print(" exact 1 exactendgames {d} exactlost {d} exacttied {d} exactlostpct {d} exacttiedpct {d}", .{ ex.endgames, ex.lost, ex.tied, ex.lost_chance * 100, ex.tied_chance * 100 });
     for (sn.scores[0..sn.plies], sn.bingos[0..sn.plies], sn.searched[0..sn.plies], 1..) |*sc, *bi, *se, k| {
         if (sc.n == 0) break;
         try out.print(" ply{d}score {d} ply{d}sd {d} ply{d}bingo {d} ply{d}iters {d}", .{ k, sc.mean(), k, @sqrt(sc.variance()), k, bi.mean() * 100, k, sc.n });
@@ -386,7 +409,12 @@ pub const Search = struct {
     infer_ms: u64 = 0,
     infer_stop: std.atomic.Value(bool) = .init(false),
     inferring: std.atomic.Value(bool) = .init(false),
-    infer_timed_out: bool = false,
+    /// Ends the enumeration of endgames (Sim.leaf_enum) at half the time
+    /// limit, or on `stop`: the rollouts get the rest.
+    enum_stop: std.atomic.Value(bool) = .init(false),
+    /// Ends the first round of rollouts before the enumeration at a
+    /// quarter of the time (Sim.first_round_stop).
+    first_round_stop: std.atomic.Value(bool) = .init(false),
     /// The rollouts' summary, merged from the workers' when first asked
     /// for.
     summary: ?summary_mod.Summary = null,
@@ -502,7 +530,10 @@ pub const Search = struct {
             };
             r.result = res;
             var w: Writer = .fixed(&line);
-            if (res.stopped) w.print("info infer status {s}\n", .{if (s.infer_timed_out or s.timed_out) "movetime" else "stopped"}) catch return;
+            // Stopped without a `stop`: by a time limit, the read's or the
+            // search's. (A flag of this task's own: the timer's is the
+            // other thread's.)
+            if (res.stopped) w.print("info infer status {s}\n", .{if (s.bg.requested.load(.seq_cst)) "stopped" else "movetime"}) catch return;
             writeInferSummary(&res, &w) catch return;
             e.writeLine(std.mem.trimEnd(u8, w.buffered(), "\n")) catch {};
         }
@@ -538,9 +569,25 @@ pub const Search = struct {
             if (s.time_ms > 0) {
                 const left = @as(i64, @intCast(s.time_ms)) - now;
                 if (left <= 0) {
-                    if (!s.bg.stop.load(.monotonic)) s.timed_out = true;
+                    // (`requested` is set first by a `stop`, and read here
+                    // on the thread that reports the status.)
+                    if (!s.bg.requested.load(.seq_cst)) s.timed_out = true;
                     s.bg.stop.store(true, .monotonic);
                 } else wait_ms = @min(wait_ms, left);
+                // The endgames' enumeration gets at most half the time.
+                if (!s.enum_stop.load(.monotonic)) {
+                    const enum_left = @as(i64, @intCast(s.time_ms / 2)) - now;
+                    if (enum_left <= 0) s.enum_stop.store(true, .monotonic) else wait_ms = @min(wait_ms, enum_left);
+                }
+                // The first round before it at most a quarter.
+                if (!s.first_round_stop.load(.monotonic)) {
+                    const first_left = @as(i64, @intCast(s.time_ms / 4)) - now;
+                    if (first_left <= 0) s.first_round_stop.store(true, .monotonic) else wait_ms = @min(wait_ms, first_left);
+                }
+            }
+            if (s.bg.stop.load(.monotonic)) {
+                s.enum_stop.store(true, .monotonic);
+                s.first_round_stop.store(true, .monotonic);
             }
             const inferring = s.inferring.load(.acquire);
             if (inferring) {
@@ -549,7 +596,6 @@ pub const Search = struct {
                 if (s.infer_ms > 0 and !s.infer_stop.load(.monotonic)) {
                     const left = @as(i64, @intCast(s.infer_ms)) - now;
                     if (left <= 0) {
-                        s.infer_timed_out = true;
                         s.infer_stop.store(true, .monotonic);
                     } else wait_ms = @min(wait_ms, left);
                 }
@@ -585,10 +631,20 @@ pub const Search = struct {
         const pr = s.sim.progress(e.io, order, s.snaps);
         const ms = @max(s.elapsedMs(), 1);
         const nodes = s.sim.nodes();
+        // The speed is the rollouts': from when they started, not from a
+        // read or an enumeration of endgames before them.
+        const rollout_ms = s.sim.rolloutMs(e.io);
+        const nps: u64 = if (rollout_ms > 0) nodes * 1000 / rollout_ms else 0;
         e.out_mutex.lockUncancelable(e.io);
         defer e.out_mutex.unlock(e.io);
         const out = e.out;
-        out.print("info progress time {d} nodes {d} nps {d} iters {d}", .{ ms, nodes, @divTrunc(@as(i64, @intCast(nodes)) * 1000, ms), pr.rollouts }) catch return;
+        out.print("info progress time {d} nodes {d} nps {d} iters {d} rolloutms {d}", .{ ms, nodes, nps, pr.rollouts, rollout_ms }) catch return;
+        // The enumerated endgames searched so far, of all those to search,
+        // whether the enumeration is under way (the rollouts wait for
+        // it), and the plays that empty the bag (those the first round
+        // left in the running are enumerated).
+        const enum_jobs = s.sim.enum_total.load(.monotonic);
+        if (enum_jobs > 0) out.print(" enumsearches {d} enumjobs {d} enumendgames {d} enumrunning {d} enumemptying {d}", .{ s.sim.enum_finished.load(.monotonic), enum_jobs, s.sim.enum_per_play.load(.monotonic), @intFromBool(s.sim.enum_running.load(.monotonic)), s.sim.enum_emptying.load(.monotonic) }) catch return;
         if (pr.best) |m| {
             out.print(" wp {d} eq {d} best ", .{ pr.win * 100, pr.equity }) catch return;
             m.formatOn(&s.board, s.dist, out) catch return;
@@ -634,7 +690,13 @@ pub const Search = struct {
         var rollouts: u64 = 0;
         for (order) |play| rollouts += play.stats.win.n;
         const iters = if (s.bai_result) |res| res.samples else rollouts;
-        out.print("info sim status {s} iters {d} rollouts {d} time {d} threads {d}\n", .{ s.status(), iters, rollouts, s.elapsedMs(), s.sim.workers.len }) catch return;
+        out.print("info sim status {s} iters {d} rollouts {d} time {d} threads {d} nodes {d} rolloutms {d}", .{ s.status(), iters, rollouts, s.elapsedMs(), s.sim.workers.len, s.sim.nodes(), s.sim.rolloutMs(e.io) }) catch return;
+        if (s.sim.leaves != null) {
+            const sim = s.sim;
+            out.print(" leafsearches {d} leafhits {d} leaffailures {d} leaftime {d}", .{ sim.leaf_searches.load(.monotonic), sim.leaf_hits.load(.monotonic), sim.leaf_failures.load(.monotonic), sim.leaf_ns.load(.monotonic) / std.time.ns_per_ms }) catch return;
+            if (sim.enum_searches > 0) out.print(" enumplays {d} enumendgames {d} enumsearches {d} enumquick {d} enumtime {d} enumqueued {d} enumemptying {d}", .{ sim.enum_plays, sim.enum_splits.len, sim.enum_searches, sim.enum_quick.load(.monotonic), sim.enum_ns / std.time.ns_per_ms, sim.enum_queued, sim.enum_emptying.load(.monotonic) }) catch return;
+        }
+        out.writeAll("\n") catch return;
         for (order, 0..) |play, i| {
             if (i < s.top or isAlso(s.also, &play.move)) writeSimLine(&.of(play), &s.rack, &s.board, s.dist, out) catch return;
         }
@@ -855,6 +917,86 @@ test "go sim leafmargin: endgames further apart are searched too" {
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error bad-go leafmargin") != null);
 }
 
+test "go sim leafenum: a play that empties the bag is scored by every endgame it can lead to" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    // Woogles 8uqr76g6p2: HastyBot to play ?ACNNRW, three in the bag. F3
+    // CANN draws them all. With RRT drawn (3 deals in 120) the endgame is
+    // a tie, which needs a setup play at its third ply ((F)LACK eW
+    // (GAWSIE)R R(A)T ED): searched 2 plies and played out greedily, it is
+    // a win, and CANN wins every time; searched 4, it wins 98.75%.
+    try t.send("position cgp 7O2AHOLD/1P4YUP1IO3/1U4AMA1NE3/1T4JAR1ED3/1T4E1GOE4/GO5SOX5/A3H1VAE6/W2LOGONS6/S1QIN1LI7/IBIDEM1FIZ5/E3YU1I1ERF3/5T1E7/1sTIVIEST6/5N9/4BEAU7 ?ACNNRW/ 365/345 0 lex CSW24;");
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
+    for ([_]struct { plies: u32, wp: f64 }{ .{ .plies = 2, .wp = 100 }, .{ .plies = 4, .wp = 98.75 } }) |c| {
+        try t.clear();
+        var cmd: [160]u8 = undefined;
+        try t.send(try std.fmt.bufPrint(&cmd, "go sim seed 1 depth 2 iterations 3 leafbag 7 leafenum 100 leafenumplies {d} only F3.CANN only D12.W(I)N", .{c.plies}));
+        t.engine.waitSearch();
+        var after_status = false;
+        var seen: usize = 0;
+        var lines = t.lines();
+        while (lines.next()) |l| {
+            if (std.mem.startsWith(u8, l, "info sim status ")) {
+                after_status = true;
+                // The unseen tiles split 64 ways (three of them R); one
+                // play empties the bag.
+                try testing.expectEqual(1, try simToken(l, "enumplays"));
+                try testing.expectEqual(64, try simToken(l, "enumendgames"));
+                try testing.expectEqual(64, try simToken(l, "enumsearches"));
+            }
+            if (!after_status or !std.mem.startsWith(u8, l, "info sim move ")) continue;
+            seen += 1;
+            if (std.mem.startsWith(u8, l, "info sim move F3.CANN ")) {
+                try testing.expect(std.mem.indexOf(u8, l, " exact 1") != null);
+                try testing.expectApproxEqAbs(c.wp, try simToken(l, "wp"), 1e-9);
+                // Every rollout is one of the endgames, scored by them all.
+                try testing.expectEqual(0, try simToken(l, "wpse"));
+                try testing.expectEqual(3, try simToken(l, "endgames"));
+                // What it measured: 64 endgames; at 4 plies the one tie,
+                // 3 deals in 120.
+                try testing.expectEqual(64, try simToken(l, "exactendgames"));
+                try testing.expectEqual(0, try simToken(l, "exactlost"));
+                try testing.expectEqual(@as(f64, if (c.plies == 4) 1 else 0), try simToken(l, "exacttied"));
+                try testing.expectApproxEqAbs(@as(f64, if (c.plies == 4) 2.5 else 0), try simToken(l, "exacttiedpct"), 1e-9);
+            } else {
+                // W(I)N plays two tiles and keeps one in the bag: sampled.
+                try testing.expect(std.mem.indexOf(u8, l, " exact 1") == null);
+            }
+        }
+        try testing.expectEqual(2, seen);
+    }
+    // With a time limit, the enumeration gets half of it: searched 25
+    // plies deep, the 8 plays of 15 that empty the bag take half a minute,
+    // and those not scored in time are sampled.
+    try t.clear();
+    try t.send("go sim seed 1 depth 2 candidates 15 stopcondition 99 leafbag 7 leafenum 100 leafenumplies 25 leafenumclose 0 movetime 1000");
+    t.engine.waitSearch();
+    {
+        const out = t.out.written();
+        const at = std.mem.indexOf(u8, out, "info sim status ") orelse return error.TestUnexpectedResult;
+        const st = out[at..std.mem.indexOfScalarPos(u8, out, at, '\n').?];
+        try testing.expect(try simToken(st, "time") < 5000);
+        try testing.expect(try simToken(st, "enumtime") < 2000);
+        const plays = simToken(st, "enumplays") catch 0;
+        try testing.expect(plays < 8);
+        var exact: f64 = 0;
+        var lines = t.lines();
+        var after_status = false;
+        while (lines.next()) |l| {
+            if (std.mem.startsWith(u8, l, "info sim status ")) after_status = true;
+            if (after_status and std.mem.startsWith(u8, l, "info sim move ") and std.mem.indexOf(u8, l, " exact 1") != null) exact += 1;
+        }
+        try testing.expectEqual(plays, exact);
+    }
+    try t.clear();
+    try t.send("go sim depth 2 iterations 2 leafenum -1");
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error bad-go leafenum") != null);
+    try t.clear();
+    try t.send("go sim depth 2 iterations 2 leafenumplies 26");
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error bad-go leafenumplies") != null);
+}
+
 test "go sim runs in the background" {
     var t: TestEngine = undefined;
     try t.init();
@@ -934,7 +1076,8 @@ test "go sim runs in the background" {
     try t.send("go sim depth 2 candidates 4 iterations 30 also ex.BEIMOQS");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info sim status iterations iters 150 rollouts 150 time ") != null);
-    try testing.expect(std.mem.indexOf(u8, t.out.written(), " threads 2\n") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " threads 2 nodes ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " rolloutms ") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "iters 30 ") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), " ply1score ") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), " ply2bingo ") != null);

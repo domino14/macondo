@@ -3,8 +3,11 @@
 //! bucket (one cache line). A store replaces the entry of the same
 //! position, else an empty one, else the shallowest (pure entries first).
 //! Lookups and stores are lockless: a slot's two words are read and
-//! written atomically, the first last, and a read that sees the first word
-//! change is dropped.
+//! written atomically, the first stored as the two XORed (Hyatt's
+//! lockless hashing). A read of words from different stores (two threads
+//! storing to one slot at once, a store under way, or reads seen out of
+//! order) unXORs to a stray key, and the entry is not found: an entry's
+//! move is always its own position's. zigcore/DECISIONS.md.
 
 const std = @import("std");
 
@@ -92,12 +95,13 @@ pub const Table = struct {
         self.* = undefined;
     }
 
-    inline fn load(self: *const Table, idx: u64) ?Entry {
+    /// The entry in slot `idx`: one whose words came from different
+    /// stores has a stray key, which no lookup matches (but once in 2^40).
+    inline fn load(self: *const Table, idx: u64) Entry {
         const s = &self.slots[idx];
-        const w1 = @atomicLoad(u64, &s.word1, .monotonic);
+        const x = @atomicLoad(u64, &s.word1, .monotonic);
         const w2 = @atomicLoad(u64, &s.word2, .monotonic);
-        if (@atomicLoad(u64, &s.word1, .monotonic) != w1) return null;
-        return .{ .word1 = w1, .word2 = w2 };
+        return .{ .word1 = x ^ w2, .word2 = w2 };
     }
 
     /// What identifies a position within its bucket.
@@ -123,7 +127,7 @@ pub const Table = struct {
         const base = (zval & self.mask) & ~@as(u64, bucket_size - 1);
         const want = bucketHash(zval);
         for (0..bucket_size) |i| {
-            const e = self.load(base + i) orelse continue;
+            const e = self.load(base + i);
             if (!e.valid()) continue;
             if (fullHash(e, zval) == want) {
                 return e;
@@ -144,7 +148,8 @@ pub const Table = struct {
         var victim_rank: usize = std.math.maxInt(usize);
         for (0..bucket_size) |i| {
             var rank: usize = 0;
-            if (self.load(base + i)) |e| {
+            {
+                const e = self.load(base + i);
                 if (e.valid()) {
                     if (fullHash(e, zval) == want) {
                         victim = base + i;
@@ -161,7 +166,7 @@ pub const Table = struct {
         const w1 = (top4 << 32) | (@as(u64, @as(u16, @bitCast(score))) << 16) | (@as(u64, fifth) << 8) | flag_and_depth;
         const s = &self.slots[victim];
         @atomicStore(u64, &s.word2, play, .monotonic);
-        @atomicStore(u64, &s.word1, w1, .release);
+        @atomicStore(u64, &s.word1, w1 ^ play, .monotonic);
     }
 };
 
@@ -196,6 +201,25 @@ test "store, look up and replace" {
     for (1..5) |i| t.store(key + (@as(u64, i) << 40), 0, (exact << 6) | @as(u8, @intCast(i + 3)), 0, false);
     try std.testing.expect(!t.lookup(key).valid());
     try std.testing.expect(t.lookup(key + (2 << 40)).valid());
+}
+
+test "an entry whose words come from different stores is not found" {
+    const gpa = std.testing.allocator;
+    var t: Table = .{};
+    defer t.deinit(gpa);
+    try t.resetPower(gpa, 12);
+    const key: u64 = 0x1234_5678_9abc_def0;
+    t.store(key, 7, (exact << 6) | 2, 9, false);
+    const idx = for (t.slots, 0..) |s, i| {
+        if (s.word1 != 0) break i;
+    } else unreachable;
+    // Another store's move with this one's first word (two threads storing
+    // to the slot at once): not this position's entry, nor anyone's.
+    @atomicStore(u64, &t.slots[idx].word2, 1234, .monotonic);
+    try std.testing.expect(!t.lookup(key).valid());
+    // Its own move back: found again.
+    @atomicStore(u64, &t.slots[idx].word2, 9, .monotonic);
+    try std.testing.expectEqual(9, t.lookup(key).play());
 }
 
 test "a table smaller than 2^24 entries" {

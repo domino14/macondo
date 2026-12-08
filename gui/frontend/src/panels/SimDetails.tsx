@@ -7,6 +7,7 @@ import type { FollowupFamily, LaneStats, PlayStats } from "../../bindings/github
 import { tilesOf } from "../editor/notation";
 import { tileFace } from "../tiles";
 import { type Pin, posKey, useApp } from "../store";
+import { exactDetail, winText } from "../simText";
 
 // A sim's details, beside the board: a play's rollouts by ply, every
 // play's at a ply, what follows the play (the opponent's replies, the
@@ -57,9 +58,20 @@ export function SimDetails() {
             maxDropdownHeight={300}
           />
           <Group gap="xs">
-            <Badge variant="light">{play.win.toFixed(1)}% to win ±{(z99 * play.winSE).toFixed(1)}</Badge>
+            {play.exact ? (
+              <Tooltip multiline w={320} label={exactDetail(play)}>
+                <Badge variant="light" color="teal">
+                  {winText(play.win)}% to win · exact
+                </Badge>
+              </Tooltip>
+            ) : (
+              <Badge variant="light">
+                {winText(play.win)}% to win ±{(z99 * play.winSE).toFixed(1)}
+              </Badge>
+            )}
             <Badge variant="light" color="gray">
-              equity {play.equity.toFixed(1)} ±{(z99 * play.equitySE).toFixed(1)}
+              equity {play.equity.toFixed(1)}
+              {play.exact ? "" : ` ±${(z99 * play.equitySE).toFixed(1)}`}
             </Badge>
             <Badge variant="light" color="gray">
               {play.iters.toLocaleString()} rollouts
@@ -71,7 +83,11 @@ export function SimDetails() {
               <Tooltip
                 multiline
                 w={280}
-                label={`${play.endgames.toLocaleString()} of the play's rollouts reached an empty bag and were scored by searching the endgame rather than played on; this player won ${play.endgameWin.toFixed(1)}% of them.`}
+                label={
+                  play.exact
+                    ? `Every one of the play's ${play.endgames.toLocaleString()} rollouts met one of its searched endgames and followed its line; the play's win % is its endgames' own.`
+                    : `${play.endgames.toLocaleString()} of the play's rollouts reached an empty bag and were scored by searching the endgame rather than played on; this player won ${play.endgameWin.toFixed(1)}% of them.`
+                }
               >
                 <Badge variant="light" color="grape">
                   {play.endgames.toLocaleString()} endgames searched · {play.endgameWin.toFixed(1)}% won
@@ -145,7 +161,7 @@ export function SimDetails() {
 // The plays to pick from: the user's pinned ones first, then the sim's,
 // by win %.
 function playOptions(sim: SimUpdate, pinned: Pin[]) {
-  const label = (p: SimPlay) => `${p.move.move.trim()} · ${p.win.toFixed(1)}% · ${p.equity.toFixed(1)}`;
+  const label = (p: SimPlay) => `${p.move.move.trim()} · ${winText(p.win)}% · ${p.equity.toFixed(1)}`;
   const mine = new Set(pinned.map((p) => p.move.siu));
   const yours = sim.plays.filter((p) => mine.has(p.move.siu));
   const rest = sim.plays.filter((p) => !mine.has(p.move.siu));
@@ -254,7 +270,7 @@ function Compare({ sim, current }: { sim: SimUpdate; current: string }) {
                   style={{ cursor: "pointer" }}
                 >
                   <Table.Td ff="monospace">{p.move.move.trim()}</Table.Td>
-                  <Table.Td ta="right">{p.win.toFixed(1)}</Table.Td>
+                  <Table.Td ta="right">{winText(p.win)}</Table.Td>
                   <Table.Td ta="right">{pl ? pl.score.toFixed(2) : ""}</Table.Td>
                   <Table.Td ta="right">{pl ? pl.stdev.toFixed(2) : ""}</Table.Td>
                   <Table.Td ta="right">{pl ? pl.bingo.toFixed(2) : ""}</Table.Td>

@@ -729,7 +729,7 @@ func TestSimLeafBag(t *testing.T) {
 	g := s.mustAt(t, 2)
 	_, args, err := simLine(g, SimSettings{Stop: "99", EndgameLeaves: true})
 	is.NoErr(err)
-	is.True(strings.Contains(args, " leaves 1 leafbag 7"))
+	is.True(strings.Contains(args, " leaves 1 leafbag 7 leafenum 1000"))
 	_, args, err = simLine(g, SimSettings{Stop: "99", EndgameLeaves: true, EndgameLeavesBag: 3})
 	is.NoErr(err)
 	is.True(strings.Contains(args, " leaves 1 leafbag 3"))
@@ -872,7 +872,7 @@ func TestReadThenRackSet(t *testing.T) {
 func TestSimReportCounts(t *testing.T) {
 	is := is.New(t)
 	sm := &sim{moves: map[string]GenMove{"8D.WINDY": {Siu: "8D.WINDY"}}, plies: map[string][]siuengine.SimPly{}, matched: map[string]bool{}}
-	_, ok := sm.read("info sim status threshold iters 3000 rollouts 6000 time 2000 threads 8")
+	_, ok := sm.read("info sim status threshold iters 3000 rollouts 6000 time 2000 threads 8 nodes 90000 rolloutms 1500")
 	is.True(!ok)
 	u, ok := sm.read("info sim move 8D.WINDY score 32 leave NV wp 61.25 wpse 0.40 eq 31.5 eqse 0.2 iters 3000 " +
 		"endgames 412 endgamewp 63.2 rollouttime 5120 ply1score 30.1 ply1sd 12.3 ply1bingo 8.5 ply1iters 2990")
@@ -881,6 +881,8 @@ func TestSimReportCounts(t *testing.T) {
 	is.Equal(u.Rollouts, 6000)
 	is.Equal(u.Threads, 8)
 	is.Equal(u.Ms, 2000)
+	is.Equal(u.Nodes, 90000)
+	is.Equal(u.RolloutMs, 1500)
 	p := u.Plays[0]
 	is.Equal(p.Endgames, 412)
 	is.Equal(p.EndgameWin, 63.2)
@@ -896,6 +898,37 @@ func TestSimReportCounts(t *testing.T) {
 	is.Equal(u.Plays[0].Endgames, 0)
 	is.Equal(u.Plays[0].RolloutMs, 0.0)
 	is.Equal(u.Plays[0].Plies[0].Iters, 0)
+	is.Equal(u.EnumJobs, 0)
+	is.True(!u.Plays[0].Exact)
+}
+
+// A sim searching every endgame of the plays that empty the bag still in
+// the running after its first round: how far it has got, then the plays
+// it scored so.
+func TestSimEnumeratedEndgames(t *testing.T) {
+	is := is.New(t)
+	sm := &sim{moves: map[string]GenMove{"1H.(T)INGLERS": {Siu: "1H.(T)INGLERS"}}, plies: map[string][]siuengine.SimPly{}, matched: map[string]bool{}}
+	_, ok := sm.read("info progress time 3000 nodes 0 nps 0 iters 256 enumsearches 336 enumjobs 1976 enumendgames 988 enumrunning 1 enumemptying 5")
+	is.True(!ok)
+	u, ok := sm.read("info sim move 1H.(T)INGLERS score 80 leave - wp 41.2 wpse 4 eq 3 eqse 1 iters 128")
+	is.True(ok)
+	is.Equal(u.EnumSearched, 336)
+	is.Equal(u.EnumJobs, 1976)
+	is.Equal(u.EnumPerPlay, 988)
+	is.Equal(u.EnumEmptying, 5)
+	is.True(u.EnumRunning)
+	is.True(!u.Plays[0].Exact)
+
+	_, ok = sm.read("info sim status best-arm-limit iters 11376 rollouts 22752 time 99261 threads 4 enumplays 1 enumendgames 988 enumsearches 1588 enumquick 626 enumtime 90000")
+	is.True(!ok)
+	u, ok = sm.read("info sim move 1H.(T)INGLERS score 80 leave - wp 32.44 wpse 0 eq 67.03 eqse 0 iters 10018 endgames 10018 endgamewp 32.44 exact 1 exactendgames 988 exactlost 640 exacttied 3 exactlostpct 67.1 exacttiedpct 0.4")
+	is.True(ok)
+	is.True(u.Plays[0].Exact)
+	is.Equal(u.Plays[0].ExactEndgames, 988)
+	is.Equal(u.Plays[0].ExactLost, 640)
+	is.Equal(u.Plays[0].ExactTied, 3)
+	is.Equal(u.Plays[0].ExactLostPct, 67.1)
+	is.Equal(u.Plays[0].Win, 32.44)
 }
 
 // The engine's info: nothing while it isn't running; once it is, what it

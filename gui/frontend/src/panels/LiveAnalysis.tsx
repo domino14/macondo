@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Badge, Group, NumberInput, Table, Text } from "@mantine/core";
 import type { AnalyzedTurn, GameView, LivePlay } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { winText } from "../simText";
 
 // A game's analysis as it goes, as the volunteer screen and the game's
 // analysis panel show it: the sim's leading plays, and the turns analyzed.
@@ -54,7 +55,7 @@ export function LivePlays({ plays, onHover }: { plays: LivePlay[]; onHover: (p: 
                 </Badge>
               )}
             </Table.Td>
-            <Table.Td ta="right">{p.win.toFixed(1)}</Table.Td>
+            <Table.Td ta="right">{winText(p.win)}</Table.Td>
             <Table.Td ta="right">{p.equity.toFixed(1)}</Table.Td>
             <Table.Td ta="right">{count(p.iters)}</Table.Td>
           </Table.Tr>

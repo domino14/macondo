@@ -316,7 +316,8 @@ pub const InferSearch = struct {
             if (s.time_ms > 0) {
                 const left = @as(i64, @intCast(s.time_ms)) - s.started.durationTo(std.Io.Clock.Timestamp.now(io, .awake)).raw.toMilliseconds();
                 if (left <= 0) {
-                    if (!s.bg.stop.load(.monotonic)) s.timed_out = true;
+                    // (`requested` is set first by a `stop`.)
+                    if (!s.bg.requested.load(.seq_cst)) s.timed_out = true;
                     s.bg.stop.store(true, .monotonic);
                 } else timeout = .{ .duration = .{ .raw = .fromMilliseconds(left), .clock = .awake } };
             }

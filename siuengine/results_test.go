@@ -23,7 +23,12 @@ func TestParseSimPlay(t *testing.T) {
 	}
 	// Without them (an engine before them, or no endgames searched).
 	p, _ = ParseSimPlay("info sim move 8D.RETAINS score 76 leave - wp 61.2 wpse 0.9 eq 74.1 eqse 1.1 iters 400 pruned 1 ply1score 30 ply1sd 10 ply1bingo 12")
-	if p.EndgameRollouts != 0 || p.RolloutMs != 0 || !p.Pruned || len(p.Plies) != 1 || p.Plies[0].Iters != 0 {
+	if p.EndgameRollouts != 0 || p.RolloutMs != 0 || !p.Pruned || p.Exact || len(p.Plies) != 1 || p.Plies[0].Iters != 0 {
+		t.Errorf("got %+v", p)
+	}
+	// A play scored by every endgame it can lead to.
+	p, _ = ParseSimPlay("info sim move 1H.(T)INGLERS score 80 leave - wp 32.4 wpse 0 eq 67.0 eqse 0 iters 10018 endgames 10018 endgamewp 32.4 exact 1 exactendgames 988 exactlost 640 exacttied 3 exactlostpct 67.1 exacttiedpct 0.4 ply1score 26.3")
+	if !p.Exact || p.WinPct != 32.4 || p.Iters != 10018 || len(p.Plies) != 1 || p.ExactEndgames != 988 || p.ExactLost != 640 || p.ExactTied != 3 || p.ExactLostPct != 67.1 || p.ExactTiedPct != 0.4 {
 		t.Errorf("got %+v", p)
 	}
 }
@@ -32,12 +37,12 @@ func TestFinalSimStatus(t *testing.T) {
 	lines := []string{
 		"info sim status stop iters 10",
 		"info sim move 8D.RETAINS score 76 leave - wp 61.2 wpse 0.9 eq 74.1 eqse 1.1 iters 400",
-		"info sim status threshold iters 5120 rollouts 10944 time 8851 threads 16",
+		"info sim status threshold iters 5120 rollouts 10944 time 8851 threads 16 nodes 812000 rolloutms 6200",
 		"info sim move 8D.RETAINS score 76 leave - wp 61.4 wpse 0.4 eq 74.3 eqse 0.5 iters 3300",
 		"bestmove 8D.RETAINS",
 	}
 	st, ok := FinalSimStatus(lines)
-	want := SimStatus{Reason: "threshold", Iters: 5120, Rollouts: 10944, TimeMs: 8851, Threads: 16}
+	want := SimStatus{Reason: "threshold", Iters: 5120, Rollouts: 10944, TimeMs: 8851, Threads: 16, Nodes: 812000, RolloutMs: 6200}
 	if !ok || st != want {
 		t.Errorf("got %+v %v, want %+v", st, ok, want)
 	}

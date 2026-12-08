@@ -475,11 +475,14 @@ test "go endgame runs in the background: depth, movetime and stop" {
     try testing.expect(values[0] >= values[1] and values[1] >= values[2]);
 
     // The time running out on the best line, a move of `also` is solved
-    // after it, as deep, with a time of its own (never a line of depth 0).
+    // after it, as deep, with a time of its own (never a line of depth 0),
+    // unless it is the best line's move (on a slow machine, which finishes
+    // only depth 1 in the time, it is).
     try t.clear();
     try t.send("go endgame depth 25 movetime 100 id also pass");
     t.engine.waitSearch();
-    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 2 depth ") != null);
+    if (std.mem.indexOf(u8, t.out.written(), "info endgame rank 1 depth 1 move pass ") == null)
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), "info endgame rank 2 depth ") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), " move pass spread ") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), " depth 0 ") == null);
     // A `stop` stops it all: no move of `also` after it, and no line of

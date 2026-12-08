@@ -463,7 +463,9 @@ pub fn goAuto(self: *Engine, p: *const Position, params: *Params, out: *Writer) 
             std.mem.eql(u8, key, "stopcondition") or std.mem.eql(u8, key, "leaves") or std.mem.eql(u8, key, "cap") or
             std.mem.eql(u8, key, "bestcap") or std.mem.eql(u8, key, "summaries") or std.mem.eql(u8, key, "infertau") or
             std.mem.eql(u8, key, "infertaucap") or std.mem.eql(u8, key, "inferiterations") or std.mem.eql(u8, key, "carry") or
-            std.mem.eql(u8, key, "carrybag") or std.mem.eql(u8, key, "leafbag") or std.mem.eql(u8, key, "leafplies"))
+            std.mem.eql(u8, key, "carrybag") or std.mem.eql(u8, key, "leafbag") or std.mem.eql(u8, key, "leafplies") or
+            std.mem.eql(u8, key, "leafmargin") or std.mem.eql(u8, key, "leafnodes") or std.mem.eql(u8, key, "leafenum") or
+            std.mem.eql(u8, key, "leafenumplies") or std.mem.eql(u8, key, "leafenumclose"))
         {
             const v = params.it.next() orelse return fail(out, "bad-go", key);
             try sim_args.print(gpa, " {s} {s}", .{ key, v });
@@ -848,7 +850,7 @@ const default_game_hash_mb = 256;
 
 /// `go auto`'s turn limit in ms (the bot Lambda's), its sims' candidates
 /// and depth before the late game, and its reads' budget and time limit.
-const default_auto_ms = 180_000;
+pub const default_auto_ms = 180_000;
 const default_auto_candidates = 100;
 const default_auto_sim_plies = 5;
 const default_auto_infer_budget = 1000;
@@ -1349,6 +1351,20 @@ test "go auto: the elite bot's search for the position" {
         try t.send("go auto candidates 3 cap 20 bestcap 40 inferbudget 0 seed 3 leafbag 7 leafplies 1");
         t.engine.waitSearch();
         try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error") == null);
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), "\nbestmove ") != null);
+    }
+
+    // The sim's enumerated endgames (Woogles 8uqr76g6p2, three in the
+    // bag): passed on, and CANN, which draws them all, enumerated.
+    try t.clear();
+    try t.send("position cgp 7O2AHOLD/1P4YUP1IO3/1U4AMA1NE3/1T4JAR1ED3/1T4E1GOE4/GO5SOX5/A3H1VAE6/W2LOGONS6/S1QIN1LI7/IBIDEM1FIZ5/E3YU1I1ERF3/5T1E7/1sTIVIEST6/5N9/4BEAU7 ?ACNNRW/ 365/345 0 lex CSW24;");
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") == null) {
+        try t.send("go auto cap 20 bestcap 40 inferbudget 0 seed 1 leafbag 7 leafmargin 60 leafnodes 1000000 leafenum 100 leafenumplies 4 leafenumclose 25 only F3.CANN only D12.W(I)N");
+        t.engine.waitSearch();
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error") == null);
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), " enumplays 1 enumendgames 64 ") != null);
+        // The one play that empties the bag leads, and is in the running.
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), " enumqueued 1 enumemptying 1") != null);
         try testing.expect(std.mem.indexOf(u8, t.out.written(), "\nbestmove ") != null);
     }
 
