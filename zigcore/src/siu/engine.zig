@@ -161,7 +161,11 @@ pub const Engine = struct {
             .io = io,
             .version = version,
             .options = .{ .data_path = try gpa.dupe(u8, "./data") },
-            .store = .init(gpa, source),
+            .store = st: {
+                var s: data.Store = .init(gpa, source);
+                s.io = io;
+                break :st s;
+            },
             .out = out,
         };
     }

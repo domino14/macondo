@@ -222,6 +222,10 @@ pub const Store = struct {
     word_map_clock: u64 = 0,
     /// Told what happens to word maps, if set.
     word_map_observer: ?WordMapObserver = null,
+    /// What rack info tables are made with (rackInfoTable): the engine's
+    /// Io, and how many tasks (the adapter sets the machine's cores).
+    io: ?std.Io = null,
+    table_threads: usize = 1,
 
     pub fn init(gpa: Allocator, source: Source) Store {
         return .{ .gpa = gpa, .source = source };
@@ -324,14 +328,13 @@ pub const Store = struct {
         } else |err| if (err != error.FileNotFound) return err;
         if (bytes.len == 0) {
             if (mode != .always) return null;
-            const threads = std.Thread.getCpuCount() catch 1;
             const made = rit_mod.make(self.gpa, .{
                 .ld = ld,
                 .kwg_bytes = lex.bytes,
                 .klv = &leaves.klv,
                 .klv_bytes = leaves.bytes,
                 .word_map = word_map,
-            }, threads) catch |err| switch (err) {
+            }, self.io, self.table_threads) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => return null,
             };

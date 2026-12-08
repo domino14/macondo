@@ -40,6 +40,8 @@ pub fn main(init: std.process.Init) !void {
     // The engine writes (and flushes) responses itself: a search running
     // in the background writes while commands are read.
     var engine = try macondo.siu.Engine.init(gpa, io, macondo.version, files.source(), &stdout_writer.interface);
+    // A rack info table is made on every core (about 20 s for English).
+    engine.store.table_threads = std.Thread.getCpuCount() catch 1;
     defer engine.deinit();
     engine.ml_backend = ort.backend();
     engine.triton_backend = triton.backend();

@@ -368,7 +368,7 @@ fn benchRit(init: std.process.Init, args: []const []const u8) !void {
     var out_buf: [512]u8 = undefined;
     var w: Io.File.Writer = .init(.stdout(), io, &out_buf);
     const start = Io.Timestamp.now(io, .awake);
-    const bytes = try macondo.rit.make(gpa, .{ .ld = ld, .kwg_bytes = lex.bytes, .klv = &leaves.klv, .klv_bytes = leaves.bytes, .word_map = word_map }, threads);
+    const bytes = try macondo.rit.make(gpa, .{ .ld = ld, .kwg_bytes = lex.bytes, .klv = &leaves.klv, .klv_bytes = leaves.bytes, .word_map = word_map }, io, threads);
     defer gpa.free(bytes);
     const ns = start.durationTo(Io.Timestamp.now(io, .awake)).nanoseconds;
     const rit = try macondo.rit.Rit.init(bytes);
