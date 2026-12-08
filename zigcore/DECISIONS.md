@@ -146,7 +146,11 @@ time taken from the rollouts is worth it.
   limit instead. Measured: `go auto
   movetime 2000` on 4 threads over 84 positions with 1 to 7 in the bag,
   pre-endgames and sims with endgame leaves included, ended at most
-  0.25 s late.
+  0.25 s late. Those positions had no last move, so no read of the
+  opponent: the read stops between its mini-sims (not between batches
+  of 64, which once took 12 to 17 s for a read given half a second, on
+  one or two cores without a word map) and keeps those it measured; a
+  read then ends at most one mini-sim late (about 0.3 s in that case).
 - **A sim that runs out of time** before telling the best play apart
   plays its leader: the play with the highest mean reward (mostly win
   %) so far. Rollouts are dealt to the plays in rounds, so their counts
