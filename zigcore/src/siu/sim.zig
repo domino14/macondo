@@ -623,6 +623,10 @@ pub const Search = struct {
         defer e.out_mutex.unlock(e.io);
         const out = e.out;
         out.print("info progress time {d} nodes {d} nps {d} iters {d}", .{ ms, nodes, @divTrunc(@as(i64, @intCast(nodes)) * 1000, ms), pr.rollouts }) catch return;
+        // The enumerated endgames searched so far, of all those to search:
+        // the rollouts wait for them.
+        const enum_jobs = s.sim.enum_total.load(.monotonic);
+        if (enum_jobs > 0) out.print(" enumsearches {d} enumjobs {d}", .{ s.sim.enum_finished.load(.monotonic), enum_jobs }) catch return;
         if (pr.best) |m| {
             out.print(" wp {d} eq {d} best ", .{ pr.win * 100, pr.equity }) catch return;
             m.formatOn(&s.board, s.dist, out) catch return;

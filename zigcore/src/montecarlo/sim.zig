@@ -463,6 +463,12 @@ pub const EndgameLeaves = struct {
 /// A leaf's position (the board, both racks, the scoreless turns) and the
 /// spread of the player on turn, which its result depends on.
 const LeafKey = struct { hash: u64, spread: i32 };
+
+/// The key of the endgame `pos` (the player on turn first).
+fn leafKey(lv: EndgameLeaves, pos: *const Position) LeafKey {
+    const dim = pos.board.dim;
+    return .{ .spread = pos.scores[0] - pos.scores[1], .hash = lv.zobrist.hash(pos.board.squares[0 .. dim * dim], &pos.racks[0], &pos.racks[1], pos.dist.size, false, pos.scoreless_turns) };
+}
 /// A cached leaf whose search gave up.
 const leaf_failed = std.math.minInt(i32);
 
@@ -638,6 +644,10 @@ pub const Sim = struct {
     enum_plays: u32 = 0,
     enum_searches: u64 = 0,
     enum_ns: u64 = 0,
+    /// Endgames to enumerate, and those done so far: for progress
+    /// reports while the enumeration runs.
+    enum_total: std.atomic.Value(u64) = .init(0),
+    enum_finished: std.atomic.Value(u64) = .init(0),
     /// Set (summarize) when the rollouts are summarized: the workers' own
     /// summaries in plain runs, this one in best-arm runs (added to as
     /// samples fold, in order). summaryOf merges them.
@@ -861,6 +871,11 @@ pub const Sim = struct {
         if (self.enum_done) return;
         self.enum_done = true;
         if (self.leaf_enum == 0 or self.leaves == null) return;
+        // The workers keep what they search in the leaf store, under its
+        // lock if they run at once.
+        const run_io = self.run_io;
+        if (io) |x| self.run_io = x;
+        defer self.run_io = run_io;
         const gpa = self.gpa;
         const started = if (io) |x| std.Io.Timestamp.now(x, .awake) else null;
         defer if (started) |t| {
@@ -891,6 +906,7 @@ pub const Sim = struct {
             for (0..sp.len) |j| try jobs.append(gpa, .{ .play = @intCast(i), .split = @intCast(j) });
         }
         if (jobs.items.len == 0) return;
+        self.enum_total.store(jobs.items.len, .monotonic);
         var claimed: std.atomic.Value(usize) = .init(0);
         var failed: std.atomic.Value(bool) = .init(false);
         const Ctx = struct {
@@ -956,6 +972,15 @@ pub const Sim = struct {
             self.plays[mine[0].play].exact = .{ .win = win, .equity = final - @as(f64, @floatFromInt(self.initial_spread)), .first = first };
             self.enum_plays += 1;
         }
+    }
+
+    /// Keeps an endgame leaf's result (the final spread for the player on
+    /// turn, leaf_failed for a search that gave up) and line for every
+    /// worker, while there is room.
+    fn keepLeaf(self: *Sim, key: LeafKey, final: i32, line: []const Move) Allocator.Error!void {
+        if (self.run_io) |x| self.leaf_mutex.lockUncancelable(x);
+        defer if (self.run_io) |x| self.leaf_mutex.unlock(x);
+        try self.leaf_store.put(self.gpa, key, final, line);
     }
 
     /// The leaf of an enumerated play's rollout whose opponent holds `opp`.
@@ -1755,8 +1780,7 @@ pub const Worker = struct {
         if (g.pos.racks[on].num_tiles == 0 or g.pos.racks[1 - on].num_tiles == 0) return null;
         const pos = leafPosition(g);
         const spread = pos.scores[0] - pos.scores[1];
-        const dim = pos.board.dim;
-        const key: LeafKey = .{ .spread = spread, .hash = lv.zobrist.hash(pos.board.squares[0 .. dim * dim], &pos.racks[0], &pos.racks[1], pos.dist.size, false, pos.scoreless_turns) };
+        const key = leafKey(lv, &pos);
         var line: []const Move = &.{};
         const io = sim.run_io;
         const kept = blk: {
@@ -1778,11 +1802,7 @@ pub const Worker = struct {
             if (v == leaf_failed) _ = sim.leaf_failures.fetchAdd(1, .monotonic);
             break :blk if (v == leaf_failed) v else v + spread;
         };
-        if (kept == null) {
-            if (io) |x| sim.leaf_mutex.lockUncancelable(x);
-            defer if (io) |x| sim.leaf_mutex.unlock(x);
-            try sim.leaf_store.put(sim.gpa, key, final, line);
-        }
+        if (kept == null) try sim.keepLeaf(key, final, line);
         if (final == leaf_failed) return null;
         const win: f64 = if (final > 0) 1 else if (final < 0) 0 else 0.5;
         if (on != sim.initial_player) return .{ .win = 1 - win, .final = -final, .line = line };
@@ -1839,6 +1859,10 @@ pub const Worker = struct {
         } else v = try self.searchLeafUntil(&pos, depth, stop, &line);
         // Out of time: the play is sampled.
         if (stop) |st| if (st.load(.monotonic)) return;
+        // A searched endgame is kept for the rollouts as well: those of a
+        // play the enumeration runs out of time for read it rather than
+        // search it again (as deep as the enumeration searched it).
+        if (v != leaf_failed and depth > 0) try sim.keepLeaf(leafKey(sim.leaves.?, &pos), v + spread, line);
         if (v == leaf_failed and depth > 0) v = try self.searchLeaf(&pos, 0, &line);
         // (A playout always gives a value: both players hold tiles.)
         if (v == leaf_failed) return;
@@ -1848,6 +1872,7 @@ pub const Worker = struct {
         @memcpy(job.line[0..n], line[0..n]);
         job.len = @intCast(n);
         job.done = true;
+        _ = sim.enum_finished.fetchAdd(1, .monotonic);
     }
 
     /// Searches the endgame `pos` (the player on turn first) `depth`
@@ -2603,6 +2628,71 @@ test "enumerated endgames played out: the same on any number of workers, none pa
     }
 }
 
+test "enumerated endgames are kept for the rollouts, so a play the enumeration didn't finish reads them" {
+    var f: EnumFixture = undefined;
+    try f.init();
+    defer f.deinit();
+    var sim = try f.sim(1);
+    defer sim.destroy();
+    sim.leaf_enum_depth = sim.leaf_depth;
+    try sim.enumerateLeaves(null, null);
+    // Counted as they are searched: every one, for the four plays.
+    const n = sim.enum_splits.len;
+    try testing.expectEqual(4 * n, sim.enum_total.load(.monotonic));
+    try testing.expectEqual(4 * n, sim.enum_finished.load(.monotonic));
+    try testing.expectEqual(4 * n, sim.enum_searches);
+    // Each within the margin is in the store, with its winner.
+    const lv = sim.leaves.?;
+    const u = f.unseen();
+    var kept: usize = 0;
+    for (sim.plays[0..4]) |*p| {
+        const ex = p.exact.?;
+        for (sim.enum_splits, 0..) |*s, j| {
+            var g = f.game;
+            g.pos.racks[1] = s.opp;
+            g.bag.len = 0;
+            for (u.counts, s.opp.counts, 0..) |c, o, ml| {
+                for (0..c - o) |_| {
+                    g.bag.tiles[g.bag.len] = @intCast(ml);
+                    g.bag.len += 1;
+                }
+            }
+            g.play(&p.move);
+            const pos = Worker.leafPosition(&g);
+            const spread = pos.scores[0] - pos.scores[1];
+            const e = sim.leaf_store.results.get(leafKey(lv, &pos));
+            try testing.expectEqual(spread <= sim.leaf_margin and spread >= -sim.leaf_margin, e != null);
+            const k = e orelse continue;
+            kept += 1;
+            try testing.expectEqual(std.math.sign(sim.enum_results.items[ex.first + j].final), -std.math.sign(k.final));
+        }
+    }
+    try testing.expect(kept > 0);
+    // A play whose enumeration didn't finish is sampled: its rollouts
+    // read the endgames it searched, searching none again.
+    sim.plays[0].exact = null;
+    const w = &sim.workers[0];
+    const searches = sim.leaf_searches.load(.monotonic);
+    var hits: u64 = 0;
+    for (0..20) |_| {
+        w.dealOpponent();
+        const before = sim.leaf_hits.load(.monotonic);
+        const r = try w.rollout(0);
+        if (r.leaf) hits += sim.leaf_hits.load(.monotonic) - before;
+    }
+    try testing.expect(hits > 0);
+    try testing.expectEqual(searches, sim.leaf_searches.load(.monotonic));
+
+    // On four workers at once (run with -Dtsan=true to check the store's
+    // lock): the same endgames kept.
+    var sim4 = try f.sim(4);
+    defer sim4.destroy();
+    sim4.leaf_enum_depth = sim4.leaf_depth;
+    try sim4.enumerateLeaves(testing.io, null);
+    try testing.expectEqual(4 * n, sim4.enum_finished.load(.monotonic));
+    try testing.expectEqual(kept, sim4.leaf_store.count());
+}
+
 test "endgame leaves shared by workers searching at once: each kept whole, as its own search found it" {
     var f: EnumFixture = undefined;
     try f.init();
@@ -2657,9 +2747,7 @@ test "endgame leaves shared by workers searching at once: each kept whole, as it
             }
             g.play(&p.move);
             const pos = Worker.leafPosition(&g);
-            const dim = pos.board.dim;
-            const key: LeafKey = .{ .spread = pos.scores[0] - pos.scores[1], .hash = lv.zobrist.hash(pos.board.squares[0 .. dim * dim], &pos.racks[0], &pos.racks[1], pos.dist.size, false, pos.scoreless_turns) };
-            const kept = st.results.get(key) orelse continue;
+            const kept = st.results.get(leafKey(lv, &pos)) orelse continue;
             met += 1;
             // The store is the opponent's (on turn); the enumeration ours.
             const want = ref.enum_results.items[ex.first + j].final;

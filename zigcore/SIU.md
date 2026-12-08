@@ -322,6 +322,10 @@ sends their numbers.
     lead to, the searches, those the 2-ply search settled, and the
     enumeration's time.
   - `exact 1` on a play's line: it is scored by its enumerated endgames.
+  - `info progress ... enumsearches <n> enumjobs <n>`: with enumerated
+    endgames, those searched so far of all there are to search. The
+    rollouts start once they are all searched, or at half the
+    `movetime`; meanwhile every play shows 0 rollouts.
 - **Status reasons**: `threshold`, `cutoff` (decided), `sample-limit`,
   `best-arm-limit`, `iterations`, `movetime`, `stop`, `decided` (the game
   was over).

@@ -87,8 +87,12 @@ happen to meet (`leafenum`, the most endgames a play may have).
 - **Time:** with a `movetime`, enumeration runs first and gets at most
   half of it, so that the rollouts (which every play needs, including
   those that don't empty the bag) get the rest. A play whose endgames
-  weren't all searched by then is sampled as before. Without a
-  `movetime` it runs to the end. Half is chosen, not measured.
+  weren't all searched by then is sampled as before, and the endgames
+  it did search aren't lost: each is kept in the sim's leaf store as
+  it's searched, so that play's rollouts read the ones they meet
+  (searched as deep as enumeration searched them) instead of searching
+  them again. Without a `movetime` it runs to the end. Half is chosen,
+  not measured.
 
 Measured on 36 positions with 1 to 3 in the bag (10 candidates,
 best-arm at 99%, 16 threads, a fresh engine for each run so no table
@@ -143,6 +147,11 @@ time taken from the rollouts is worth it.
   movetime 2000` on 4 threads over 84 positions with 1 to 7 in the bag,
   pre-endgames and sims with endgame leaves included, ended at most
   0.25 s late.
+- **A sim that runs out of time** before telling the best play apart
+  plays its leader: the play with the highest mean reward (mostly win
+  %) so far. Rollouts are dealt to the plays in rounds, so their counts
+  are close when it stops: a short turn makes a noisier choice, never a
+  missing one. A play enumeration finished keeps its exact numbers.
 - **The game analyzer has no time limit** on its sims: they stop when
   the best play is clear at 99% or at the rollout cap, or when the user
   cancels. The volunteer's heartbeats keep the job while it runs.
