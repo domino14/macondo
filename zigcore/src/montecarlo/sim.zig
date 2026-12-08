@@ -605,8 +605,10 @@ pub const Sim = struct {
     leaf_hits: std.atomic.Value(u64) = .init(0),
     leaf_failures: std.atomic.Value(u64) = .init(0),
     leaf_ns: std.atomic.Value(u64) = .init(0),
-    /// The `io` of the run in progress, plain or best-arm.
+    /// The `io` of the run in progress, plain or best-arm, and its stop
+    /// flag (which the rollouts' endgame searches heed too).
     run_io: ?std.Io = null,
+    run_stop: ?*const std.atomic.Value(bool) = null,
     /// Plays that empty the bag are scored by searching every endgame
     /// they can lead to, weighed by how likely the deal makes each, rather
     /// than by sampling them, when there are at most this many (which
@@ -1012,6 +1014,8 @@ pub const Sim = struct {
         self.stats_mutex.unlock(io);
         self.run_io = io;
         defer self.run_io = null;
+        self.run_stop = opts.stop;
+        defer self.run_stop = null;
         try self.enumerateLeaves(io, opts.stop);
         // Set by the first worker to run out of memory; the others stop.
         var failed: std.atomic.Value(bool) = .init(false);
@@ -1139,6 +1143,8 @@ pub const Sim = struct {
         defer self.bai_io = null;
         self.run_io = io;
         defer self.run_io = null;
+        self.run_stop = opts.stop;
+        defer self.run_stop = null;
         try self.enumerateLeaves(io, opts.stop);
         self.rotations = 1;
         if (opts.bag_cycle and self.posterior == null and self.known_opp_len == 0) {
@@ -1798,8 +1804,16 @@ pub const Worker = struct {
             defer if (started) |t| {
                 _ = sim.leaf_ns.fetchAdd(elapsedNs(io.?, t), .monotonic);
             };
-            const v = try self.searchLeaf(&pos, sim.leaf_depth, &line);
-            if (v == leaf_failed) _ = sim.leaf_failures.fetchAdd(1, .monotonic);
+            // Stopped (the time is up), the search gives up at once rather
+            // than at its position limit (seconds, on a slow machine), and
+            // the rollout plays on with static moves.
+            const v = try self.searchLeafUntil(&pos, sim.leaf_depth, sim.run_stop, &line);
+            if (v == leaf_failed) {
+                const stopped = if (sim.run_stop) |st| st.load(.monotonic) else false;
+                // Not this endgame's result: nothing is kept.
+                if (stopped) return null;
+                _ = sim.leaf_failures.fetchAdd(1, .monotonic);
+            }
             break :blk if (v == leaf_failed) v else v + spread;
         };
         if (kept == null) try sim.keepLeaf(key, final, line);
@@ -2691,6 +2705,33 @@ test "enumerated endgames are kept for the rollouts, so a play the enumeration d
     try sim4.enumerateLeaves(testing.io, null);
     try testing.expectEqual(4 * n, sim4.enum_finished.load(.monotonic));
     try testing.expectEqual(kept, sim4.leaf_store.count());
+}
+
+test "a stopped run's rollouts give up their endgame searches at once, keeping nothing" {
+    var f: EnumFixture = undefined;
+    try f.init();
+    defer f.deinit();
+    var sim = try f.sim(1);
+    defer sim.destroy();
+    sim.leaf_enum = 0;
+    const w = &sim.workers[0];
+    // Stopped: the search gives up, the rollout plays on, nothing kept
+    // and no failure counted (the endgame wasn't too big, time was up).
+    var stop: std.atomic.Value(bool) = .init(true);
+    sim.run_stop = &stop;
+    w.dealOpponent();
+    const r = try w.rollout(0);
+    try testing.expect(!r.leaf);
+    // (Each ply it plays on tries again, and gives up again.)
+    try testing.expect(sim.leaf_searches.load(.monotonic) >= 1);
+    try testing.expectEqual(0, sim.leaf_failures.load(.monotonic));
+    try testing.expectEqual(0, sim.leaf_store.count());
+    // Running: the same endgame searched and kept.
+    stop.store(false, .monotonic);
+    const r2 = try w.rollout(0);
+    try testing.expect(r2.leaf);
+    try testing.expectEqual(1, sim.leaf_store.count());
+    sim.run_stop = null;
 }
 
 test "endgame leaves shared by workers searching at once: each kept whole, as its own search found it" {
