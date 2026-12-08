@@ -71,9 +71,9 @@ const noShrink = { flexShrink: 0 };
 
 // The columns beside the board, and the window width from which there are
 // two of them (the scorecard's on the left).
-const leftWidth = 450;
+const leftWidth = 360;
 const rightWidth = 330;
-const threeColumns = 1250;
+const threeColumns = 1200;
 
 export default function App() {
   const volunteering = useApp((s) => !!s.volunteer?.running);
