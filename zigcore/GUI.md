@@ -202,7 +202,7 @@ opponent's, which the engine can make (`go gen` for the other side).
 ## Milestones
 
 1. **Skeleton:** the Wails app in `gui/`; the board (top-down and 3D,
-   with the change between them, in the classic and minimal styles)
+   with the change between them, in its styles)
    drawing a loaded game; going through it; the move list; the app's
    icon. Loading games (`gamesource/`) is shared with the shell.
 2. **Entering moves:** typing and dragging, racks, unknown racks,
@@ -226,8 +226,10 @@ Checked off in the commit that finishes each item.
 **1. Skeleton**
 
 - [x] The Wails 3 app in `gui/`, built and tested in CI
-- [x] The board: top-down and 3D with the change between them, classic and
-      minimal styles, tile and board colors
+- [x] The board: top-down and 3D with the change between them, in three
+      styles: Lagoon (flat, teal; the default), Woogles (woogles.io's board
+      in its dark mode) and Studio (macondo render's, with tile and board
+      colors)
 - [x] Loading games (`gamesource`): GCG files, Woogles, cross-tables, a
       GCG's URL, a CGP
 - [x] Going through a game: keys, the scorecard

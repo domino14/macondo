@@ -21,11 +21,26 @@ export type Pin = { move: GenMove; match: boolean };
 export function posKey(s: { game: GameView | null; turn: number }): string {
   return `${s.game?.line ?? 0}:${s.turn}`;
 }
-export type BoardStyle = "minimal" | "classic";
+// The board's styles: Lagoon (flat, teal; the default), Woogles
+// (woogles.io's board in its dark mode) and Studio (macondo render's, lit
+// by a photo studio).
+export type BoardStyle = "woogles" | "lagoon" | "studio";
 
 // The board's look.
 type Look = { style: BoardStyle; tileColor: string; boardColor: string };
-const lookDefaults: Look = { style: "minimal", tileColor: "orange", boardColor: "jade" };
+const lookDefaults: Look = { style: "lagoon", tileColor: "orange", boardColor: "jade" };
+
+// A saved style by its name now: Lagoon was "minimal", Studio "classic".
+function boardStyle(s: string | undefined): BoardStyle {
+  switch (s) {
+    case "studio":
+    case "classic":
+      return "studio";
+    case "woogles":
+      return "woogles";
+  }
+  return "lagoon";
+}
 const newGameDefaults = new NewGameOptions({ players: ["Player 1", "Player 2"], lexicon: "", variant: "classic", challenge: "double" });
 
 type State = {
@@ -837,7 +852,7 @@ export const useApp = create<State>((set, get) => ({
 
   applySettings: (s) => {
     set({
-      look: { ...lookDefaults, ...(s.look ?? {}) } as Look,
+      look: { ...lookDefaults, ...(s.look ?? {}), style: boardStyle(s.look?.style) } as Look,
       simSettings: withSimDefaults(s.sim),
       endgameSettings: withEndgameDefaults(s.endgame),
       inferSettings: withInferDefaults(s.infer),

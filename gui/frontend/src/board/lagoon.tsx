@@ -9,7 +9,8 @@ import { splitRack, tileFace } from "../tiles";
 import { unseenAt } from "./unseen";
 import { normalMaps } from "./textures";
 
-// The minimal style: flat squares, short rounded tiles, flat letters.
+// The Lagoon style (it was "minimal"): flat squares, short rounded tiles,
+// flat letters.
 
 // Where a square's center is: the board lies in the xy plane, row 0 at the
 // top, facing the camera (+z).
@@ -175,7 +176,7 @@ export function FlatRack({
 }
 
 // The unseen tiles beside the board (the full view), a little smaller.
-export function MinimalUnseen({ tiles, dim, scores }: { tiles: string[]; dim: number; scores: Map<string, number> }) {
+export function LagoonUnseen({ tiles, dim, scores }: { tiles: string[]; dim: number; scores: Map<string, number> }) {
   const tint = useTint();
   const x0 = dim / 2 + 1.2;
   return (

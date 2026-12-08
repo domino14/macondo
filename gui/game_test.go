@@ -370,7 +370,7 @@ func TestSettings(t *testing.T) {
 	is.True(st.Sim == nil)
 
 	want := Settings{
-		Look:    &Look{Style: "minimal", TileColor: "white", BoardColor: "jade"},
+		Look:    &Look{Style: "lagoon", TileColor: "white", BoardColor: "jade"},
 		NewGame: &NewGameOptions{Players: []string{"Amaranta", "Rebeca"}, Lexicon: "CSW24", Variant: "classic", Challenge: "5pt"},
 		Sim:     &SimSettings{Plies: 5, Candidates: 100, Stop: "99", BestCap: 10000, Cycle: true, EndgameLeaves: true, OppRack: "QZ"},
 	}

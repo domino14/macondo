@@ -3,20 +3,21 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
-import { ClassicLights, ClassicScene, surface } from "./classic";
+import { StudioLights, StudioScene, surface } from "./studio";
 import type { Arrow } from "../editor/placement";
 import { Clickable } from "./Clickable";
 import { colors } from "./colors";
 import { Mono, useTint } from "./mono";
-import { FlatRack, MinimalUnseen, Squares, TileMesh, at } from "./minimal";
-import { classicUnseenX } from "./classic";
+import { FlatRack, LagoonUnseen, Squares, TileMesh, at } from "./lagoon";
+import { studioUnseenX } from "./studio";
+import { WooglesScene } from "./woogles";
 import { UNSEEN_WIDTH, unseenTiles } from "./unseen";
 import type { BoardStyle, View } from "../store";
 
 // The camera: far away with a narrow field of view for the top-down view,
 // which then looks orthographic; nearer, wider and tilted for 3D. The
 // change between them animates (a dolly zoom). One square is one unit in
-// both styles, so the framing is the same.
+// every style, so the framing is the same.
 // The board is drawn only when something changes (the canvas's frameloop
 // is "demand"): each frame is costly where the web view copies it out
 // (WebKitGTK on NVIDIA), and frames drawn for nothing hold up clicks and
@@ -172,7 +173,7 @@ function ArrowMark({ arrow, dim, z }: { arrow: Arrow; dim: number; z: number }) 
 
 // The tiles on the board, apart from the play being placed, which changes
 // with each key.
-const MinimalTiles = memo(function MinimalTiles({ tiles, last, dim }: { tiles: Tile[]; last: Set<number>; dim: number }) {
+const LagoonTiles = memo(function LagoonTiles({ tiles, last, dim }: { tiles: Tile[]; last: Set<number>; dim: number }) {
   const tint = useTint();
   return (
     <>
@@ -226,7 +227,7 @@ const HeatOverlay = memo(function HeatOverlay({ heat, z }: { heat: Heat; z: numb
   );
 });
 
-function MinimalScene({
+function LagoonScene({
   bonuses,
   tiles,
   last,
@@ -257,7 +258,7 @@ function MinimalScene({
       <ambientLight intensity={1.1} />
       <directionalLight position={[6, 10, 24]} intensity={1.6} />
       <Squares bonuses={bonuses} />
-      <MinimalTiles tiles={tiles} last={last} dim={dim} />
+      <LagoonTiles tiles={tiles} last={last} dim={dim} />
       {preview.map((t) => {
         const [x, y] = at(t.row, t.col, dim);
         return (
@@ -293,7 +294,7 @@ function MinimalScene({
       <Clickable onClick={onRack}>
         <FlatRack rack={rack} faded={rackFaded} dim={dim} scores={scores} onTile={onRackTile} />
       </Clickable>
-      <MinimalUnseen tiles={unseen} dim={dim} scores={scores} />
+      <LagoonUnseen tiles={unseen} dim={dim} scores={scores} />
     </>
   );
 }
@@ -351,12 +352,12 @@ export function Board({
   unseen?: Record<string, number | undefined> | null;
 }) {
   const dim = bonuses.length;
-  const z = style === "classic" ? surface(dim) : 0;
+  const z = style === "studio" ? surface(dim) : 0;
   const lastSet = useMemo(() => new Set(last.map(([r, c]) => r * dim + c)), [last, dim]);
   const scores = useMemo(() => new Map(alphabet.map((a) => [a.letter, a.score])), [alphabet]);
   const shownUnseen = useMemo(() => (unseen ? unseenTiles(alphabet, unseen) : []), [alphabet, unseen]);
   const props = { bonuses, tiles, last: lastSet, preview, rack, rackFaded, scores, onRack, onRackTile, reply, unseen: shownUnseen };
-  const span = unseen ? { from: -(dim + 2.2) / 2, to: (style === "classic" ? classicUnseenX(dim) : dim / 2 + 1.2) + UNSEEN_WIDTH + 0.6 } : null;
+  const span = unseen ? { from: -(dim + 2.2) / 2, to: (style === "studio" ? studioUnseenX(dim) : dim / 2 + 1.2) + UNSEEN_WIDTH + 0.6 } : null;
   return (
     <Canvas frameloop="demand" camera={{ position: [0, 0, 400], fov: 2 }} dpr={[1, 2]} gl={{ antialias: true }} shadows="soft">
       <Mono.Provider value={!!heat}>
@@ -364,16 +365,19 @@ export function Board({
       <CameraRig view={view} dim={dim} free={freeCamera} reset={cameraReset} span={span} />
       <Snapshot />
       {freeCamera && <FreeCamera />}
-      {style === "classic" ? (
+      {style === "studio" ? (
         <>
-          <ClassicLights />
-          <ClassicScene {...props} tileColor={tileColor} boardColor={boardColor} flatRack={view === "top"} />
+          <StudioLights />
+          <StudioScene {...props} tileColor={tileColor} boardColor={boardColor} flatRack={view === "top"} />
         </>
+      ) : style === "lagoon" ? (
+        <LagoonScene {...props} />
       ) : (
-        <MinimalScene {...props} />
+        <WooglesScene {...props} arrow={arrow} />
       )}
       {onSquare && <Picker dim={dim} z={z} onSquare={onSquare} />}
-      {arrow && <ArrowMark arrow={arrow} dim={dim} z={z} />}
+      {/* The Woogles style draws its own, as liwords does. */}
+      {arrow && style !== "woogles" && <ArrowMark arrow={arrow} dim={dim} z={z} />}
       {heat && heat.dim === dim && <HeatOverlay heat={heat} z={z} />}
       </Mono.Provider>
     </Canvas>
