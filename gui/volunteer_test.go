@@ -101,6 +101,14 @@ func TestVolunteer(t *testing.T) {
 	_, err := s.StartVolunteer(1)
 	is.True(err != nil) // no key
 	cfg.Set(config.ConfigWooglesApiKey, "key")
+	_, err = s.StartVolunteer(1)
+	is.True(err != nil) // no speed test
+	s.speed = &SpeedResult{NPS: 1, Threads: 1, Recommended: 2}
+	_, err = s.StartVolunteer(1)
+	is.True(err != nil) // too slow
+	// A passing test, so a slow test runner can volunteer.
+	fast := &SpeedResult{NPS: 1e6, Threads: 1, Recommended: 2, Fast: true}
+	s.speed = fast
 	u0, err := s.StartVolunteer(1)
 	is.NoErr(err)
 	is.True(u0.Running)
@@ -150,6 +158,7 @@ func TestVolunteer(t *testing.T) {
 	is.True(r.NPS > 0)
 	is.Equal(r.Threads, 1)
 	is.Equal(s.VolunteerSetup().Speed, r)
+	s.speed = fast // whatever this computer's speed
 
 	h, err := s.VolunteerHistory(1, 10)
 	is.NoErr(err)

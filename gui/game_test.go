@@ -74,7 +74,7 @@ func TestLoadAndMoves(t *testing.T) {
 }
 
 // An edit at an earlier turn cuts the game there; a rack the record
-// doesn't know isn't shown.
+// doesn't know is drawn at random, and marked as drawn.
 func TestEdit(t *testing.T) {
 	is := is.New(t)
 	s := &GameService{cfg: config.DefaultConfig()}
@@ -88,7 +88,9 @@ func TestEdit(t *testing.T) {
 	is.Equal(len(v.Turns), 1)
 	is.Equal(len(v.Positions), 2)
 	is.Equal(len(v.Positions[1].Last), 4)
-	is.Equal(v.Positions[1].Rack, "") // emely's rack isn't known here
+	// emely's rack isn't known here: all of it is drawn.
+	is.Equal(len(v.Positions[1].Rack), 7)
+	is.Equal(v.Positions[1].Drawn, v.Positions[1].Rack)
 	_, err = s.Play(1, "", "8Z", "QI")
 	is.True(err != nil)
 	v, err = s.SetRack(1, 1, "AEEGILD")
@@ -199,7 +201,8 @@ func TestScores(t *testing.T) {
 	is.Equal(g.PointsFor(0), 66)
 }
 
-// A new game starts with no turns, being played, no rack known.
+// A new game starts with no turns, being played, no rack known: the one
+// shown is drawn.
 func TestNew(t *testing.T) {
 	is := is.New(t)
 	s := &GameService{cfg: config.DefaultConfig()}
@@ -210,7 +213,8 @@ func TestNew(t *testing.T) {
 	is.Equal(len(v.Turns), 0)
 	is.Equal(len(v.Positions), 1)
 	is.True(v.Positions[0].Playing)
-	is.Equal(v.Positions[0].Rack, "")
+	is.Equal(len(v.Positions[0].Rack), 7)
+	is.Equal(v.Positions[0].Drawn, v.Positions[0].Rack)
 	is.Equal(v.Players, []string{"Amaranta", "Rebeca"})
 	is.Equal(v.Challenge, "void")
 	is.Equal(v.Lexicon, "NWL23")
@@ -331,7 +335,9 @@ func TestSim(t *testing.T) {
 	is.True(len(tiles) > 0)
 	for _, tc := range tiles {
 		is.True(tc.Chance > 0 && tc.Chance <= 100)
-		is.True(tc.Expected >= tc.Chance/100)
+		// Equal when no rack held two: the percentage's rounding may
+		// put the chance a last digit above.
+		is.True(tc.Expected >= tc.Chance/100-1e-12)
 	}
 	// A search since, and they're gone.
 	_, err = s.Moves(7, 10)
