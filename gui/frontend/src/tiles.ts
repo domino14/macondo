@@ -99,3 +99,18 @@ export function tileKeysNote(letters: string[]): string {
   for (const [k, t] of tileKeys(letters)) by.set(t, [...(by.get(t) ?? []), k]);
   return [...by].map(([t, ks]) => `${ks.join(" or ")} types ${tileFace(t)}`).join(", ");
 }
+
+// tiles in the order of order (a shuffled rack), as far as it has them,
+// the rest after.
+export function inOrder(tiles: string[], order: string[]): string[] {
+  const pool = [...tiles];
+  const out: string[] = [];
+  for (const t of order) {
+    const i = pool.indexOf(t);
+    if (i >= 0) {
+      out.push(t);
+      pool.splice(i, 1);
+    }
+  }
+  return [...out, ...pool];
+}

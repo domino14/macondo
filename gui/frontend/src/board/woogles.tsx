@@ -8,6 +8,7 @@ import { at } from "./lagoon";
 import { useTint } from "./mono";
 import { splitRack, tileFace } from "../tiles";
 import { unseenAt } from "./unseen";
+import { RackButtons } from "./RackButtons";
 
 // The Woogles style: the board of woogles.io (liwords) in its dark mode,
 // with its default board and tiles. Squares of flat color on a dark grid,
@@ -303,6 +304,13 @@ export const WooglesTiles = memo(function WooglesTiles({ tiles, last, dim }: { t
   );
 });
 
+// The rack's buttons, either side of it, as liwords has them.
+function WooglesRackButtons({ rack, dim }: { rack: string; dim: number }) {
+  const y = -(dim / 2 + 1.35);
+  const x = (Math.max(RACK_SLOTS, splitRack(rack).length) * RACK_PITCH) / 2 + 0.6;
+  return <RackButtons left={[-x, y, 0.2]} right={[x, y, 0.2]} />;
+}
+
 // The rack below the board: liwords' bigger rack tiles in a row, centered,
 // on nothing (its rack is the page). The row's whole width is clickable,
 // tiles or not.
@@ -375,6 +383,7 @@ export function WooglesScene({
   reply = [],
   unseen = [],
   arrow = null,
+  rackButtons = false,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -388,6 +397,7 @@ export function WooglesScene({
   reply?: Tile[];
   unseen?: string[];
   arrow?: Arrow | null;
+  rackButtons?: boolean;
 }) {
   const dim = bonuses.length;
   const placed = (ts: Tile[], colors: TileColors, key: string) =>
@@ -407,6 +417,7 @@ export function WooglesScene({
       <Clickable onClick={onRack}>
         <WooglesRack rack={rack} faded={rackFaded} dim={dim} scores={scores} onTile={onRackTile} />
       </Clickable>
+      {rackButtons && <WooglesRackButtons rack={rack} dim={dim} />}
       <WooglesUnseen tiles={unseen} dim={dim} scores={scores} />
     </>
   );

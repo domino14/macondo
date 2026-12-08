@@ -6,6 +6,7 @@ import { bonusLabel, colors } from "./colors";
 import { glyph } from "./glyphs";
 import { useTint } from "./mono";
 import { splitRack, tileFace } from "../tiles";
+import { RackButtons } from "./RackButtons";
 import { unseenAt } from "./unseen";
 import { normalMaps } from "./textures";
 
@@ -121,6 +122,13 @@ export const Squares = memo(function Squares({ bonuses }: { bonuses: string[][] 
 const SLOTS = 7;
 const PITCH = 1.05;
 const woodGrain = new THREE.Vector2(0.6, 0.6);
+
+// The rack's buttons, either side of it.
+export function FlatRackButtons({ rack, dim }: { rack: string; dim: number }) {
+  const y = -(dim / 2 + 1.5);
+  const x = (Math.max(SLOTS, splitRack(rack).length) * PITCH + 0.75) / 2 + 0.7;
+  return <RackButtons left={[-x, y, 0.3]} right={[x, y, 0.3]} />;
+}
 
 export function FlatRack({
   rack,

@@ -248,6 +248,14 @@ type State = {
   backspace: () => void;
   space: () => void;
   cancelPlay: () => void;
+  // recallTiles takes back the tiles placed this turn (the arrow back
+  // where they started), or a move picked off the board.
+  recallTiles: () => void;
+  // shuffleRack shuffles the rack shown at the position (rackOrder).
+  shuffleRack: () => void;
+  // The order the rack of a position (key, as posKey) was shuffled to, its
+  // tiles each once.
+  rackOrder: { key: string; tiles: string[] } | null;
   commitPlay: () => Promise<void>;
   // commitMove plays a move from the engine's list.
   commitMove: (m: GenMove) => Promise<void>;
@@ -339,6 +347,7 @@ export const useApp = create<State>((set, get) => ({
   heat: null,
   reply: null,
   pinned: {},
+  rackOrder: null,
   endgame: null,
   endgameSettings: endgameDefaults,
   peg: null,
@@ -952,6 +961,22 @@ export const useApp = create<State>((set, get) => ({
   },
 
   cancelPlay: () => set({ arrow: null, placed: [], blankFor: false }),
+  recallTiles: () => {
+    const { placed, arrow } = get();
+    if (placed.length) {
+      const first = placed[0];
+      set({ placed: [], blankFor: false, arrow: { row: first.row, col: first.col, down: arrow?.down ?? false } });
+    } else if (get().selected) set({ selected: null });
+  },
+  shuffleRack: () => {
+    const { game, turn } = get();
+    const tiles = splitRack(game?.positions[turn]?.rack ?? "");
+    for (let i = tiles.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
+    }
+    if (tiles.length > 1) set({ rackOrder: { key: posKey(get()), tiles } });
+  },
 
   commitPlay: async () => {
     const { game, turn, arrow, placed } = get();

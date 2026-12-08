@@ -8,7 +8,7 @@ import type { Arrow } from "../editor/placement";
 import { Clickable } from "./Clickable";
 import { colors } from "./colors";
 import { Mono, useTint } from "./mono";
-import { FlatRack, LagoonUnseen, Squares, TileMesh, at } from "./lagoon";
+import { FlatRack, FlatRackButtons, LagoonUnseen, Squares, TileMesh, at } from "./lagoon";
 import { studioUnseenX } from "./studio";
 import { WooglesScene } from "./woogles";
 import { UNSEEN_WIDTH, unseenTiles } from "./unseen";
@@ -59,6 +59,9 @@ function CameraRig({ view, dim, free, reset, span }: { view: View; dim: number; 
     if (free) cam.up.set(0, 0, 1);
     else cam.up.set(0, 1, 0);
     cam.lookAt(cx, cy, 0);
+    // Now, not at the render: what's drawn in the page at a point of the
+    // scene (the rack's buttons) is placed with it before then.
+    cam.updateMatrixWorld();
     // Loose, the camera may come close or go far.
     cam.near = free ? 0.1 : Math.max(0.1, d - 30);
     cam.far = free ? d + 400 : d + 30;
@@ -239,6 +242,7 @@ function LagoonScene({
   onRackTile,
   reply = [],
   unseen = [],
+  rackButtons = false,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -251,6 +255,7 @@ function LagoonScene({
   onRackTile?: (letter: string) => void;
   reply?: Tile[];
   unseen?: string[];
+  rackButtons?: boolean;
 }) {
   const dim = bonuses.length;
   return (
@@ -294,6 +299,7 @@ function LagoonScene({
       <Clickable onClick={onRack}>
         <FlatRack rack={rack} faded={rackFaded} dim={dim} scores={scores} onTile={onRackTile} />
       </Clickable>
+      {rackButtons && <FlatRackButtons rack={rack} dim={dim} />}
       <LagoonUnseen tiles={unseen} dim={dim} scores={scores} />
     </>
   );
@@ -320,6 +326,7 @@ export function Board({
   freeCamera = false,
   cameraReset = 0,
   unseen = null,
+  rackButtons = false,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -350,13 +357,15 @@ export function Board({
   cameraReset?: number;
   // The unseen tiles, by letter, laid beside the board (the full view).
   unseen?: Record<string, number | undefined> | null;
+  // The rack's buttons (take back, shuffle) at its ends.
+  rackButtons?: boolean;
 }) {
   const dim = bonuses.length;
   const z = style === "studio" ? surface(dim) : 0;
   const lastSet = useMemo(() => new Set(last.map(([r, c]) => r * dim + c)), [last, dim]);
   const scores = useMemo(() => new Map(alphabet.map((a) => [a.letter, a.score])), [alphabet]);
   const shownUnseen = useMemo(() => (unseen ? unseenTiles(alphabet, unseen) : []), [alphabet, unseen]);
-  const props = { bonuses, tiles, last: lastSet, preview, rack, rackFaded, scores, onRack, onRackTile, reply, unseen: shownUnseen };
+  const props = { bonuses, tiles, last: lastSet, preview, rack, rackFaded, scores, onRack, onRackTile, reply, unseen: shownUnseen, rackButtons };
   const span = unseen ? { from: -(dim + 2.2) / 2, to: (style === "studio" ? studioUnseenX(dim) : dim / 2 + 1.2) + UNSEEN_WIDTH + 0.6 } : null;
   return (
     <Canvas frameloop="demand" camera={{ position: [0, 0, 400], fov: 2 }} dpr={[1, 2]} gl={{ antialias: true }} shadows="soft">

@@ -7,6 +7,7 @@ import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models
 import { glyph } from "./glyphs";
 import { RoundedBox } from "@react-three/drei";
 import { splitRack, tileFace } from "../tiles";
+import { RackButtons } from "./RackButtons";
 import { Clickable } from "./Clickable";
 import { unseenAt } from "./unseen";
 import { useTint } from "./mono";
@@ -380,6 +381,20 @@ function StudioRack({
   );
 }
 
+// The rack's buttons, either side of it: the flat rack's (the top-down
+// view's) or the standing one's.
+function StudioRackButtons({ rack, S, flat }: { rack: string; S: number; flat: boolean }) {
+  if (flat) {
+    const x = (Math.max(7, splitRack(rack).length) * (S + 0.3) + 3.4) / 2 + S * 0.7;
+    const z = BOARD_THICKNESS / 2 + FLAT_RACK.height;
+    return <RackButtons left={[-x, FLAT_RACK.y, z]} right={[x, FLAT_RACK.y, z]} />;
+  }
+  const x = RACK.width / 2 + S * 0.7;
+  const y = RACK.y - RACK.depth / 2;
+  const z = RACK.z + RACK.height / 2;
+  return <RackButtons left={[-x, y, z]} right={[x, y, z]} />;
+}
+
 // The rack lying flat below the board, for the top-down view, where the
 // standing rack is seen edge on: a wooden tray with a slot for each of the
 // seven tiles a rack holds, the tiles lying in them.
@@ -519,6 +534,7 @@ export function StudioScene({
   onRackTile,
   reply = [],
   unseen = [],
+  rackButtons = false,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -534,6 +550,7 @@ export function StudioScene({
   onRack?: () => void;
   onRackTile?: (letter: string) => void;
   reply?: Tile[];
+  rackButtons?: boolean;
 }) {
   const dim = bonuses.length;
   const S = squareSize(dim);
@@ -560,6 +577,7 @@ export function StudioScene({
           <StudioRack rack={rack} faded={rackFaded} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} />
         )}
       </Clickable>
+      {rackButtons && <StudioRackButtons rack={rack} S={S} flat={flatRack} />}
     </group>
   );
 }

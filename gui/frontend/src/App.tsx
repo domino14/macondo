@@ -61,10 +61,10 @@ import { UpdateNotice } from "./panels/UpdateNotice";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
-import { knownFirst, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
+import { inOrder, knownFirst, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
-import { useApp } from "./store";
+import { posKey, useApp } from "./store";
 import type { BoardStyle } from "./store";
 
 // A header item that keeps its size when the header is short of room.
@@ -192,6 +192,9 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   useHotkeys([
     ["ArrowLeft", () => step(-1)],
     ["ArrowRight", () => step(1)],
+    // The rack's buttons' keys, as on liwords.
+    ["ArrowDown", () => useApp.getState().recallTiles()],
+    ["ArrowUp", () => useApp.getState().shuffleRack()],
     [",", () => step(-1)],
     [".", () => step(1)],
     ["PageUp", () => step(-1)],
@@ -510,8 +513,16 @@ function BoardPane() {
     if (arrow) return pos.rack;
     return leave(pos.rack, recorded);
   }, [pos.rack, placed, lineShown, shownMove, arrow, recorded]);
-  // The tiles the record knows first, then those drawn at random, faded.
-  const shownRack = useMemo(() => knownFirst(rack, pos.rack ?? "", pos.drawn ?? ""), [rack, pos.rack, pos.drawn]);
+  // The tiles the record knows first, then those drawn at random, faded;
+  // each in the order the rack was shuffled to, if it was.
+  const rackOrder = useApp((s) => (s.rackOrder && s.rackOrder.key === posKey(s) ? s.rackOrder.tiles : null));
+  const shownRack = useMemo(() => {
+    const r = knownFirst(rack, pos.rack ?? "", pos.drawn ?? "");
+    if (!rackOrder) return r;
+    const tiles = splitRack(r.rack);
+    const k = tiles.length - r.faded;
+    return { rack: [...inOrder(tiles.slice(0, k), rackOrder), ...inOrder(tiles.slice(k), rackOrder)].join(""), faded: r.faded };
+  }, [rack, pos.rack, pos.drawn, rackOrder]);
   const fullView = useApp((s) => s.fullView);
   const heatLabel = useApp((s) => s.heatLabel);
   // The position in words, over the board in the full view and its
@@ -558,6 +569,7 @@ function BoardPane() {
         onSquare={pos.playing ? clickSquare : undefined}
         onRack={pos.playing && !arrow ? () => editRack(true) : undefined}
         onRackTile={pos.playing && arrow ? clickRackTile : undefined}
+        rackButtons={pos.playing && !!pos.rack}
         heat={detailsPlay ? heat : null}
         reply={lineShown && !placed.length ? lineShown.theirs : detailsPlay && reply ? reply.tiles : []}
         freeCamera={view === "3d" && freeCamera}
