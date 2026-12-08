@@ -452,23 +452,27 @@ function SimTable({ sim }: { sim: SimUpdate }) {
                   <Table.Td ff="monospace">{m.leave}</Table.Td>
                   <Table.Td ta="right">{m.score}</Table.Td>
                   <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                    {p.iters === 0 && !p.exact ? (
+                    {p.exact ? (
+                      // The whole cell: the number is what's explained.
+                      <Tooltip multiline w={320} label={exactDetail(p)}>
+                        <span style={{ cursor: "help" }}>
+                          {winText(p.win)}
+                          <Text span size="xs" c="teal">
+                            {" "}exact
+                          </Text>
+                        </span>
+                      </Tooltip>
+                    ) : p.iters === 0 ? (
                       <Text span c="dimmed">
                         –
                       </Text>
                     ) : (
-                      winText(p.win)
-                    )}
-                    {p.iters === 0 && !p.exact ? null : p.exact ? (
-                      <Tooltip multiline w={320} label={exactDetail(p)}>
-                        <Text span size="xs" c="teal">
-                          {" "}exact
+                      <>
+                        {winText(p.win)}
+                        <Text span size="xs" c="dimmed">
+                          {" "}±{(z99 * p.winSE).toFixed(1)}
                         </Text>
-                      </Tooltip>
-                    ) : (
-                      <Text span size="xs" c="dimmed">
-                        {" "}±{(z99 * p.winSE).toFixed(1)}
-                      </Text>
+                      </>
                     )}
                   </Table.Td>
                   <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
