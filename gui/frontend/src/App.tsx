@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import { Analysis, Batch, Endgame, Explain, Infer, Peg, Sim, Volunteer } from "../bindings/events";
+import type { GameView } from "../bindings/github.com/domino14/macondo/gui/models";
 import { Events } from "@wailsio/runtime";
 import {
   ActionIcon,
@@ -60,7 +61,7 @@ import { UpdateNotice } from "./panels/UpdateNotice";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
-import { knownFirst, splitRack, tileFace, without } from "./tiles";
+import { knownFirst, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { useApp } from "./store";
@@ -74,6 +75,17 @@ const noShrink = { flexShrink: 0 };
 const leftWidth = 360;
 const rightWidth = 330;
 const threeColumns = 1200;
+
+// The tile a key types on the board, or null: a letter, or a key of
+// tileKeys (Spanish's 1 for CH; Shift, asking for a blank, doesn't change
+// which: Shift+1 is 1).
+function typed(e: KeyboardEvent, game: GameView | null): string | null {
+  const key = /^Digit[0-9]$/.test(e.code) ? e.code.slice(5) : e.code === "BracketLeft" ? "[" : e.key;
+  if (key.length !== 1) return null;
+  const letters = (game?.alphabet ?? []).map((a) => a.letter);
+  if (tileKeys(letters).some(([k]) => k === key.toUpperCase())) return typedTile(key, letters);
+  return /\p{L}/u.test(key) ? key.toUpperCase() : null;
+}
 
 export default function App() {
   const volunteering = useApp((s) => !!s.volunteer?.running);
@@ -157,7 +169,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       if (s.blankFor) {
         // The blank's letter, picked by typing it.
         if (e.key === "Escape") s.placeBlank(null);
-        else if (e.key.length === 1 && /\p{L}/u.test(e.key)) s.placeBlank(e.key.toUpperCase());
+        else if (typed(e, s.game)) s.placeBlank(typed(e, s.game));
         else return;
         e.preventDefault();
         e.stopPropagation();
@@ -167,7 +179,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       else if (e.key === "Escape") s.cancelPlay();
       else if (e.key === "Backspace") s.backspace();
       else if (e.key === " ") s.space();
-      else if (e.key.length === 1 && /\p{L}/u.test(e.key)) s.type(e.key, e.shiftKey);
+      else if (typed(e, s.game)) s.type(typed(e, s.game)!, e.shiftKey);
       else return;
       e.preventDefault();
       e.stopPropagation();

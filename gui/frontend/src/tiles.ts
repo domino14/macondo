@@ -64,19 +64,38 @@ export function knownFirst(shown: string, full: string, drawn: string): { rack: 
   return { rack: [...k, ...d].join(""), faded: d.length };
 }
 
-// Keys for tiles of several letters, where the key's own letter isn't a
-// tile: Catalan's QU on Q, L·L on W, NY on Y.
-const keyTiles: Record<string, string> = { Q: "QU", W: "L·L", Y: "NY" };
+// Keys for tiles a keyboard doesn't have, used where the key's own
+// letter isn't a tile: Catalan's QU on Q, L·L on W, NY on Y and Ç on K,
+// and Spanish's CH, LL and RR on 1, 2 and 3, and on K, [ and W: Woogles'
+// keys.
+const keyTiles: [string, string][] = [
+  ["Q", "QU"],
+  ["W", "L·L"],
+  ["Y", "NY"],
+  ["K", "Ç"],
+  ["1", "[CH]"],
+  ["2", "[LL]"],
+  ["3", "[RR]"],
+  ["K", "[CH]"],
+  ["[", "[LL]"],
+  ["W", "[RR]"],
+];
 
-// The keys an alphabet types its tiles of several letters with: key and
-// tile.
+// The keys an alphabet types tiles with: key and tile.
 export function tileKeys(letters: string[]): [string, string][] {
-  return Object.entries(keyTiles).filter(([k, t]) => letters.includes(t) && !letters.includes(k));
+  return keyTiles.filter(([k, t]) => letters.includes(t) && !letters.includes(k));
 }
 
 // The tile a key types (upper case) in an alphabet: its letter, or a tile
-// of several letters on it.
+// on it.
 export function typedTile(key: string, letters: string[]): string {
   const k = key.toUpperCase();
   return tileKeys(letters).find(([kk]) => kk === k)?.[1] ?? k;
+}
+
+// What tileKeys says, for people: "1 or K types CH, …".
+export function tileKeysNote(letters: string[]): string {
+  const by = new Map<string, string[]>();
+  for (const [k, t] of tileKeys(letters)) by.set(t, [...(by.get(t) ?? []), k]);
+  return [...by].map(([t, ks]) => `${ks.join(" or ")} types ${tileFace(t)}`).join(", ");
 }
