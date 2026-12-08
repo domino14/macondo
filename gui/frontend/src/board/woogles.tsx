@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { Arrow } from "../editor/placement";
 import { Clickable } from "./Clickable";
-import { glyphOnLine, glyphRun } from "./glyphs";
+import { cssEm, glyphOnLine, glyphRun } from "./glyphs";
 import { at } from "./lagoon";
 import { useTint } from "./mono";
 import { splitRack, tileFace } from "../tiles";
@@ -14,7 +14,7 @@ import { unseenAt } from "./unseen";
 // no bonus labels but the center's star, low tiles with Roboto Mono
 // letters, the coordinates in Courier Prime. The colors are liwords'
 // (color_modes.scss, dark), as are the sizes: a square there is 34 pixels,
-// its letters 0.68 of it, its points a third of those. Drawn as it is
+// its letters 0.68 of it (in CSS ems), its points 2.8 times smaller. Drawn as it is
 // there from above, without lighting (the board's and the tops' colors are
 // exactly liwords'), but for the tiles' sides, which the 3D view shows.
 
@@ -78,8 +78,10 @@ const SLAB = 0.3;
 // The tiles: as wide as a square, their corners rounded 7%, low.
 const TILE = 1;
 const TILE_DEPTH = 0.14;
-const LETTER = 0.68;
-const POINTS = 0.23;
+// liwords' letters are 0.68 of a tile, its points 2.8 times smaller, in
+// CSS ems: a three.js typeface's size is 72/100 of one.
+const LETTER = 0.68 / cssEm;
+const POINTS = 0.68 / 2.8 / cssEm;
 // The rack's tiles are liwords' 44 pixels to the board's 34, 4 apart.
 const RACK_SCALE = 44 / 34;
 const RACK_PITCH = 48 / 34;
@@ -175,8 +177,10 @@ export function WooglesTile({
   const fade = { transparent: faded, opacity: faded ? 0.6 : 1 };
   const k = faded ? "faded" : "solid";
   const face = tileFace(letter).toUpperCase();
-  // Tiles of several letters are squeezed across, as liwords does.
+  // Tiles of several letters are squeezed across, as liwords does; three
+  // (Catalan's L·L) set -1em apart first, each back over the one before.
   const squeeze = face.length >= 3 ? 1 / 1.8 : face.length === 2 ? 1 / 1.5 : 1;
+  const letters = (em: number) => (face.length >= 3 ? glyphRun(face, em, "mono", -1, "center") : glyphOnLine(face, em, "mono"));
   const top = TILE_DEPTH + 0.002;
   const s = size / TILE;
   return (
@@ -190,13 +194,13 @@ export function WooglesTile({
           <mesh geometry={disc}>
             <meshBasicMaterial key={"disc" + k} color={tint(colors.blank)} toneMapped={false} {...fade} />
           </mesh>
-          <mesh geometry={glyphOnLine(face, LETTER * 0.9, "mono")} position={[0, -0.02, 0.002]} scale={[squeeze, 1, 1]}>
+          <mesh geometry={letters(LETTER * 0.9)} position={[0, -0.02, 0.002]} scale={[squeeze, 1, 1]}>
             <meshBasicMaterial key={"letter" + k} color={tint(colors.blankText)} toneMapped={false} {...fade} />
           </mesh>
         </group>
       ) : (
         <>
-          <mesh geometry={glyphOnLine(face, LETTER, "mono")} position={[0, 0.03, top]} scale={[squeeze, 1, 1]}>
+          <mesh geometry={letters(LETTER)} position={[0, 0.03, top]} scale={[squeeze, 1, 1]}>
             <meshBasicMaterial key={"letter" + k} color={tint(colors.text)} toneMapped={false} {...fade} />
           </mesh>
           {score > 0 && (
