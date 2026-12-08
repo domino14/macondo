@@ -43,7 +43,8 @@ func MoveFromSIU(g *game.Game, text string) (*move.Move, error) {
 	if err := checkSquares(g, coords, word); err != nil {
 		return nil, fmt.Errorf("siuengine: move %q: %w", text, err)
 	}
-	m, err := g.CreateAndScorePlacementMove(coords, throughAsDots(word), rack.String(), false)
+	tiles, _ := siuTiles(word, alph) // read by checkSquares
+	m, err := g.CreateAndScorePlacementMove(coords, throughAsDots(tiles), rack.String(), false)
 	if err != nil {
 		return nil, fmt.Errorf("siuengine: move %q: %w", text, err)
 	}
@@ -58,90 +59,125 @@ func checkSquares(g *game.Game, coords, word string) error {
 	b := g.Board()
 	dim := b.Dim()
 	alph := g.Alphabet()
-	i, through := 0, false
+	tiles, err := siuTiles(word, alph)
+	if err != nil {
+		return err
+	}
+	for i, t := range tiles {
+		r, c := row, col+i
+		if vertical {
+			r, c = row+i, col
+		}
+		if r < 0 || c < 0 || r >= dim || c >= dim {
+			return fmt.Errorf("off the board")
+		}
+		on := b.GetLetter(r, c)
+		if !t.through {
+			if on != 0 {
+				return fmt.Errorf("a tile placed on a square holding one (through tiles go in parentheses)")
+			}
+			continue
+		}
+		if on == 0 || on != t.ml {
+			return fmt.Errorf("square played through holds %q, not %q", on.UserVisible(alph, false), t.text)
+		}
+	}
+	return nil
+}
+
+// A tile of a play in SIU's notation: as written, the letter it is, and
+// whether it's played through (in parentheses).
+type siuTile struct {
+	text    string
+	ml      tilemapping.MachineLetter
+	through bool
+}
+
+// siuTiles reads a tile play's word, a tile a square: a letter, a tile of
+// several letters in brackets (`[CH]`), or one written bare where it can't
+// be read as other tiles (Catalan's `QU`, `L·L`, `NY`: the CGP spec's
+// rule), the longest tile of the alphabet first; those in parentheses are
+// played through.
+func siuTiles(word string, alph *tilemapping.TileMapping) ([]siuTile, error) {
+	longest := 1
+	for ml := tilemapping.MachineLetter(1); ml < tilemapping.MachineLetter(alph.NumLetters()); ml++ {
+		longest = max(longest, utf8.RuneCountInString(alph.Letter(ml)))
+	}
+	var tiles []siuTile
+	through := false
 	for pos := 0; pos < len(word); {
-		var tile string
 		switch c := word[pos]; c {
 		case '(':
 			if through {
-				return fmt.Errorf("nested parentheses")
+				return nil, fmt.Errorf("nested parentheses")
 			}
 			through = true
 			pos++
 			continue
 		case ')':
 			if !through {
-				return fmt.Errorf("unopened parenthesis")
+				return nil, fmt.Errorf("unopened parenthesis")
 			}
 			through = false
 			pos++
 			continue
 		case '.':
-			return fmt.Errorf("a square played through is its letter in parentheses, not a dot")
+			return nil, fmt.Errorf("a square played through is its letter in parentheses, not a dot")
 		case '[':
 			end := strings.IndexByte(word[pos:], ']')
 			if end < 0 {
-				return fmt.Errorf("unclosed bracket")
+				return nil, fmt.Errorf("unclosed bracket")
 			}
-			tile = word[pos : pos+end+1]
+			tile := word[pos : pos+end+1]
+			// The alphabet's letter has its brackets (Spanish), or not.
+			mls, err := tilemapping.ToMachineLetters(tile, alph)
+			if err != nil || len(mls) != 1 {
+				mls, err = tilemapping.ToMachineLetters(strings.Trim(tile, "[]"), alph)
+			}
+			if err != nil || len(mls) != 1 {
+				return nil, fmt.Errorf("tile %q", tile)
+			}
+			tiles = append(tiles, siuTile{tile, mls[0], through})
 			pos += end + 1
-		default:
-			_, size := utf8.DecodeRuneInString(word[pos:])
-			tile = word[pos : pos+size]
-			pos += size
-		}
-		r, c := row, col+i
-		if vertical {
-			r, c = row+i, col
-		}
-		i++
-		if r < 0 || c < 0 || r >= dim || c >= dim {
-			return fmt.Errorf("off the board")
-		}
-		on := b.GetLetter(r, c)
-		if !through {
-			if on != 0 {
-				return fmt.Errorf("a tile placed on a square holding one (through tiles go in parentheses)")
-			}
 			continue
 		}
-		mls, err := tilemapping.ToMachineLetters(strings.Trim(tile, "[]"), alph)
-		if err != nil || len(mls) != 1 {
-			mls, err = tilemapping.ToMachineLetters(tile, alph)
+		// The longest run of letters from here that is one tile.
+		ends := make([]int, 0, longest)
+		for e := pos; len(ends) < longest && e < len(word); {
+			_, size := utf8.DecodeRuneInString(word[e:])
+			e += size
+			ends = append(ends, e)
 		}
-		if err != nil || len(mls) != 1 {
-			return fmt.Errorf("tile %q", tile)
+		found := false
+		for k := len(ends) - 1; k >= 0; k-- {
+			tile := word[pos:ends[k]]
+			if mls, err := tilemapping.ToMachineLetters(tile, alph); err == nil && len(mls) == 1 && mls[0] != 0 {
+				tiles = append(tiles, siuTile{tile, mls[0], through})
+				pos = ends[k]
+				found = true
+				break
+			}
 		}
-		if on == 0 || on != mls[0] {
-			return fmt.Errorf("square played through holds %q, not %q", on.UserVisible(alph, false), tile)
+		if !found {
+			_, size := utf8.DecodeRuneInString(word[pos:])
+			return nil, fmt.Errorf("tile %q", word[pos:pos+size])
 		}
 	}
 	if through {
-		return fmt.Errorf("unclosed parenthesis")
+		return nil, fmt.Errorf("unclosed parenthesis")
 	}
-	return nil
+	return tiles, nil
 }
 
-// throughAsDots writes each tile in parentheses as a dot, a bracketed
-// multi-character tile as one: Macondo's notation, which the game reads.
-func throughAsDots(word string) string {
+// throughAsDots writes each tile in parentheses as a dot, the others as
+// written: Macondo's notation, which the game reads.
+func throughAsDots(tiles []siuTile) string {
 	var b strings.Builder
-	depth, bracket := 0, false
-	for _, r := range word {
-		switch {
-		case r == '(':
-			depth++
-		case r == ')':
-			depth--
-		case depth == 0:
-			b.WriteRune(r)
-		case r == '[':
-			bracket = true
-		case r == ']':
-			bracket = false
+	for _, t := range tiles {
+		if t.through {
 			b.WriteByte('.')
-		case !bracket:
-			b.WriteByte('.')
+		} else {
+			b.WriteString(t.text)
 		}
 	}
 	return b.String()

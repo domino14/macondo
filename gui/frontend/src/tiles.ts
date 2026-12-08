@@ -1,10 +1,18 @@
 // Tiles as the app writes them, as Macondo does: one letter each ("A", a
-// blank's "a", "?"), or a tile of several letters in brackets, "[CH]"
-// (Spanish and Catalan), the way the alphabet, racks, the unseen tiles and
-// plays have it.
+// blank's "a", "?"), or a tile of several letters, bracketed where it
+// could be read as other tiles (Spanish's "[CH]") and bare where it
+// can't (Catalan's "QU", "L·L", "NY", as the CGP spec allows), the way
+// the alphabet, racks, the unseen tiles and plays have it.
+
+// The game's tiles of several letters written bare (upper case, longest
+// first), which a run of tiles is read with; set as a game loads.
+let bare: string[] = [];
+export function setTileLetters(letters: string[]) {
+  bare = letters.filter((l) => l.length > 1 && !l.startsWith("[")).sort((a, b) => b.length - a.length);
+}
 
 // A rack's (or any run of tiles') tiles: "[CH]AE?" is "[CH]", "A", "E",
-// "?".
+// "?"; in Catalan, "EQUL·L" is "E", "QU", "L·L" (a blank's "qu" too).
 export function splitRack(rack: string): string[] {
   const out: string[] = [];
   for (let i = 0; i < rack.length; i++) {
@@ -12,12 +20,18 @@ export function splitRack(rack: string): string[] {
     if (j > i) {
       out.push(rack.slice(i, j + 1));
       i = j;
+      continue;
+    }
+    const m = bare.find((t) => rack.slice(i, i + t.length).toUpperCase() === t);
+    if (m) {
+      out.push(rack.slice(i, i + m.length));
+      i += m.length - 1;
     } else out.push(rack[i]);
   }
   return out;
 }
 
-// A tile's face, as it's drawn: "[CH]" is "CH".
+// A tile's face, as it's drawn: "[CH]" is "CH", "QU" itself.
 export function tileFace(tile: string): string {
   return tile.length > 1 ? tile.replace(/[[\]]/g, "") : tile;
 }

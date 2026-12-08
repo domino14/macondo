@@ -10,6 +10,7 @@ import { pegDefaults, withPegDefaults } from "./panels/pegSettings";
 import { simDefaults, withSimDefaults } from "./panels/simSettings";
 import { saveSettings } from "./settings";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
+import { setTileLetters, splitRack } from "./tiles";
 
 export type View = "top" | "3d";
 
@@ -925,8 +926,9 @@ export const useApp = create<State>((set, get) => ({
     // one topped up at random doesn't bind what's played.
     if (pos.rack && !pos.drawn) {
       const left = leave(pos.rack, placed);
-      if (!blank && !left.includes(letter)) blank = true;
-      if (blank && !left.includes("?")) return;
+      const tiles = splitRack(left);
+      if (!blank && !tiles.includes(letter)) blank = true;
+      if (blank && !tiles.includes("?")) return;
     }
     const next = place(grid(pos.tiles ?? [], game.dim), arrow, placed, letter, blank);
     if (next) set(next);
@@ -1013,6 +1015,12 @@ export const useApp = create<State>((set, get) => ({
   deleteLine: (id) => edit(set, get, () => GameService.DeleteLine(id), get().turn),
   promoteLine: (id) => edit(set, get, () => GameService.PromoteLine(id), get().turn),
 }));
+
+// Runs of tiles are read with the game's alphabet (its bare tiles of
+// several letters), whichever way the game came.
+useApp.subscribe((s, prev) => {
+  if (s.game?.alphabet !== prev.game?.alphabet) setTileLetters((s.game?.alphabet ?? []).map((a) => a.letter));
+});
 
 // persist writes the settings to the settings file.
 function persist(set: (s: Partial<State>) => void, get: () => State) {

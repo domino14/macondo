@@ -65,6 +65,31 @@ func TestMoveFromSIU(t *testing.T) {
 	}
 }
 
+// Catalan's QU, L·L and NY are written bare (the CGP spec's rule), a
+// square each: JONQUET is six tiles, not seven.
+func TestMoveFromSIUCatalan(t *testing.T) {
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	g, err := cgp.ParseCGP(cfg, "15/15/15/15/15/15/15/4I10/15/15/15/15/15/15/15 EJNOQUT/ 0/0 0 lex DISC2; ld catalan;")
+	is.NoErr(err)
+	g.RecalculateBoard()
+	m, err := MoveFromSIU(g.Game, "E2.JONQUET(I)")
+	is.NoErr(err)
+	is.Equal(m.TilesPlayed(), 6)
+	is.Equal(m.Tiles().UserVisiblePlayedTiles(g.Alphabet()), "JONQUET.")
+	// And played through, bare or bracketed, and a blank's.
+	g, err = cgp.ParseCGP(cfg, "15/15/15/15/15/15/15/4QU10/15/15/15/15/15/15/15 AEL?/ 0/0 0 lex DISC2; ld catalan;")
+	is.NoErr(err)
+	g.RecalculateBoard()
+	for _, play := range []string{"E7.A(QU)EL", "E7.A([QU])EL", "E7.A(QU)El·l"} {
+		m, err = MoveFromSIU(g.Game, play)
+		is.NoErr(err)
+		is.Equal(m.TilesPlayed(), 3)
+	}
+	_, err = MoveFromSIU(g.Game, "E7.AQUEL")
+	is.True(err != nil)
+}
+
 func TestEngineSearch(t *testing.T) {
 	is := is.New(t)
 	path := enginePath(t)
