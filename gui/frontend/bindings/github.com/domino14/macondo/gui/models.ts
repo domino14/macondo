@@ -81,7 +81,7 @@ export class AnalysisSettings {
 
     /**
      * EndgameLeavesBag is how full the bag may be for the sims' rollouts
-     * to search the endgames they reach (0: 7).
+     * to search the endgames they reach (0: 7; below 0: none).
      */
     "endgameLeavesBag": number;
 
@@ -339,7 +339,7 @@ export class BatchSettings {
 
     /**
      * EndgameLeavesBag is how full the bag may be for the sims' rollouts
-     * to search the endgames they reach (0: 7).
+     * to search the endgames they reach (0: 7; below 0: none).
      */
     "endgameLeavesBag": number;
 
@@ -991,10 +991,12 @@ export class ExplainProvider {
 /**
  * ExplainSettings are who explains: a provider (its name, as the config's
  * genai-provider; "" is that setting) and its model ("" the provider's
- * default, a cheap one); and whether to compare the best play with the
- * move the record makes there (nil: yes), or (Vs, in the engine's
- * notation, not kept) with another play the sim simmed. The providers' API
- * keys are kept in Macondo's config.yaml.
+ * default, a cheap one); and what the best play is compared with (Vs, not
+ * kept): "" the move the record makes there (unless Compare is false),
+ * explainVsRunnerUp the sim's second best, explainVsNone nothing, else a
+ * play in the engine's notation, simmed with the others. A play compared
+ * with that is the sim's best is contrasted with the runner-up instead.
+ * The providers' API keys are kept in Macondo's config.yaml.
  */
 export class ExplainSettings {
     "provider": string;
@@ -4185,7 +4187,8 @@ export class SimSettings {
 
     /**
      * EndgameLeaves searches the endgames rollouts reach, from positions
-     * with EndgameLeavesBag tiles or fewer in the bag (0: 7) rather than
+     * with EndgameLeavesBag tiles or fewer in the bag (0: 7; below 0: none,
+     * as EndgameLeaves off) rather than
      * playing them out statically: much slower with more in the bag (a
      * sim takes about 17 times as long from 3 to 7), and right about 99
      * times in 100 against exact solves.

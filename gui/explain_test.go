@@ -80,6 +80,20 @@ func TestExplain(t *testing.T) {
 	is.Equal(u2.Stage, "done")
 	is.Equal(u2.Compared, other.Move)
 
+	// With the sim's runner-up, and with nothing.
+	u, err = s.Explain(7, ExplainSettings{Provider: "deepseek", Vs: explainVsRunnerUp}, sim, nil)
+	is.NoErr(err)
+	is.True(u.Reused)
+	u2 = wait()
+	is.Equal(u2.Stage, "done")
+	is.Equal(u2.Compared, s.SimState().Plays[1].Move.Move)
+	u, err = s.Explain(7, ExplainSettings{Provider: "deepseek", Vs: explainVsNone}, sim, nil)
+	is.NoErr(err)
+	is.True(u.Reused)
+	u2 = wait()
+	is.Equal(u2.Stage, "done")
+	is.Equal(u2.Compared, "")
+
 	// Reading the opponent's rack, at the next turn of doug's (no sim of
 	// it yet): a sim without the read first.
 	read := sim
