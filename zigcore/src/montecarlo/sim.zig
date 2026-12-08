@@ -1117,12 +1117,13 @@ pub const Sim = struct {
             }
             if (!all) continue;
             const first: u32 = @intCast(self.enum_results.items.len);
-            var win: f64 = 0;
+            var won: f64 = 0;
+            var total: f64 = 0;
             var final: f64 = 0;
             var ex: Exact = .{ .win = 0, .equity = 0, .first = first, .endgames = @intCast(sp.len) };
             for (mine, sp) |*job, s| {
-                const w: f64 = if (job.final > 0) 1 else if (job.final < 0) 0 else 0.5;
-                win += s.weight * w;
+                total += s.weight;
+                if (job.final > 0) won += s.weight;
                 if (job.final < 0) {
                     ex.lost += 1;
                     ex.lost_chance += s.weight;
@@ -1138,8 +1139,14 @@ pub const Sim = struct {
             // A progress report reads the plays under stats_mutex.
             if (io) |x| self.stats_mutex.lockUncancelable(x);
             defer if (io) |x| self.stats_mutex.unlock(x);
-            ex.win = win;
-            ex.equity = final - @as(f64, @floatFromInt(self.initial_spread));
+            // Over the weights' sum, which is 1 only to within rounding: a
+            // play that wins (or loses) every endgame is exactly 100% (or
+            // 0%), not a hair short of it.
+            const n: u32 = @intCast(sp.len);
+            ex.win = if (ex.lost == 0 and ex.tied == 0) 1 else if (ex.lost == n) 0 else (won + ex.tied_chance / 2) / total;
+            ex.lost_chance /= total;
+            ex.tied_chance /= total;
+            ex.equity = final / total - @as(f64, @floatFromInt(self.initial_spread));
             self.plays[mine[0].play].exact = ex;
             self.enum_plays += 1;
         }
