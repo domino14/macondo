@@ -13,12 +13,22 @@ Keeping it current:
   and a test fails.
 - Write it for a reader who wasn't there: no dates, machine names or
   plans. Measurements say what was measured, on what, and how many.
+- Say which numbers were measured and which were only chosen, so that a
+  chosen one is known to be open to a measurement.
 
 ## Sims: endgame leaves
 
 `src/montecarlo/sim.zig`. A rollout that empties the bag (from a position
 with at most `leafbag` tiles in it) stops there, and the endgame is scored
 by a search instead of by playing static moves to the end.
+
+Ported from the Go engine's sims, which chose 2 plies, the 60-point
+margin and 1 or 2 in the bag; those were chosen, not measured. What
+was measured there: static moves name the wrong winner in about one
+close endgame in twelve, and a bot searching its sims' endgames with 2
+in the bag beat one that didn't by about 0.6 points of win % (two sets of
+positions, 51.09 ± 0.99 and 50.41 ± 0.64), its decisions taking about 3.7
+times as long.
 
 - **The search is result-only.** It looks for who wins (a window of -1 to
   1 around a tie), 2 plies deep, then plays the rest out greedily. The
@@ -28,7 +38,10 @@ by a search instead of by playing static moves to the end.
   leads or trails by more than 60 are taken as decided and played out.
 - **A search is bounded by positions, not time:** it stops at a million
   positions and keeps the deepest depth it finished (deepening one depth
-  at a time). A count doesn't depend on the machine's speed. Deepening
+  at a time). A count doesn't depend on the machine's speed (Go stopped
+  a search at 100 ms). The million is chosen, not measured: at the
+  half-million positions a second one thread searches a 7-tile endgame,
+  about 2 s. Deepening
   is built in, not an option: without it, searches took about twice as
   long, as each depth orders the next one's moves.
 - **One store of results per sim**, shared by its threads under a mutex:
@@ -56,6 +69,13 @@ happen to meet (`leafenum`, the most endgames a play may have).
   tiles, or from an inference's leaves. Repeated letters merge racks:
   three in the bag with 10 unseen is 120 deals, but 64 endgames when
   three of the unseen tiles are R.
+- **At most 1000 endgames a play** (the analyzer's and app's
+  `leafenum`); a play with more is sampled. Chosen, not measured: with n
+  in the bag there are at most C(n+7, 7) endgames (8, 36, 120, 330, 792
+  for 1 to 5; 1716 and 3432 for 6 and 7), so every play that empties a
+  bag of 5 or fewer is enumerated, and one that empties 6 or 7 only when
+  repeated letters bring it under 1000. What the cap really does is
+  bound a play's work at 1000 searches.
 - **Two plies first, four for the close ones.** Every endgame is searched
   2 plies; one that ends within 25 points either way is searched again 4
   plies deep. Endgames past the 60-point margin are played out greedily.
@@ -68,7 +88,7 @@ happen to meet (`leafenum`, the most endgames a play may have).
   half of it, so that the rollouts (which every play needs, including
   those that don't empty the bag) get the rest. A play whose endgames
   weren't all searched by then is sampled as before. Without a
-  `movetime` it runs to the end.
+  `movetime` it runs to the end. Half is chosen, not measured.
 
 Measured on 36 positions with 1 to 3 in the bag (10 candidates,
 best-arm at 99%, 16 threads, a fresh engine for each run so no table
@@ -86,6 +106,15 @@ error is the mean error on the plays that empty the bag.
 - Depth does about half the work; enumeration removes most of the rest.
   At 2 plies it costs the same as sampling, and enumeration that deepens
   only the close endgames took two thirds of sampled 4-ply's time.
+- With 4 to 7 in the bag (12 positions each, same settings) the sims
+  took the same time with enumeration as without: few candidates empty
+  a bag that full (no position with 6 in it had one), and the endgames
+  after a bingo are mostly past the 60-point margin, played out in
+  microseconds (a bag of 7: 856 endgames in 0.3 s). The longest
+  enumeration was 2.9 s, with 5 in the bag. The worst case is a close
+  game where several plays empty a full bag: up to 1000 4-ply searches
+  a play (about 100 ms each on one thread), tens of seconds on 16
+  threads. That case wasn't among the positions measured.
 - The case that started it: Woogles game 8uqr76g6p2, CANN with three in
   the bag. Its one tied endgame needs a setup play at the third ply, so
   2-ply searches called CANN a sure win; 4-ply enumeration gives 98.75%.
@@ -121,7 +150,9 @@ time taken from the rollouts is worth it.
   clock, at most 180 s, and never more than the Lambda's own deadline
   less 25 s. The 25 s cover the engine overrunning (stopped 5 s past
   the limit, given up on 5 s later), the static move it falls back on (on
-  a new engine if the old one died), and sending the move. The deadline
+  a new engine if the old one died), and sending the move. The 5 s and 25
+  s are chosen: 5 s is twenty times the longest overrun measured, and 25
+  s leaves 15 s for the fallback and the send. The deadline
   comes with the request, so this holds whatever timeout the Lambda is
   deployed with.
 
