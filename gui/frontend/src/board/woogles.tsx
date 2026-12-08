@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { Arrow } from "../editor/placement";
 import { Clickable } from "./Clickable";
-import { glyphOnLine } from "./glyphs";
+import { glyphOnLine, glyphRun } from "./glyphs";
 import { at } from "./lagoon";
 import { useTint } from "./mono";
 import { splitRack, tileFace } from "../tiles";
@@ -200,7 +200,7 @@ export function WooglesTile({
             <meshBasicMaterial key={"letter" + k} color={tint(colors.text)} toneMapped={false} {...fade} />
           </mesh>
           {score > 0 && (
-            <mesh geometry={glyphOnLine(String(score), points, "mono", 0.004, "right")} position={[0.43, -0.27, top]}>
+            <mesh geometry={glyphRun(String(score), points, "mono", -0.13)} position={[0.43, -0.27, top]}>
               <meshBasicMaterial key={"points" + k} color={tint(colors.text)} toneMapped={false} {...fade} />
             </mesh>
           )}

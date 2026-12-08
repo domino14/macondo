@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { FontLoader } from "three/examples/jsm/loaders/FontLoader.js";
 import { TextGeometry } from "three/examples/jsm/geometries/TextGeometry.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import droidBold from "three/examples/fonts/droid/droid_sans_bold.typeface.json";
 import droidRegular from "three/examples/fonts/droid/droid_sans_regular.typeface.json";
 import robotoMonoBold from "./assets/roboto_mono_bold.typeface.json";
@@ -63,6 +64,35 @@ export function glyphOnLine(text: string, size: number, font: GlyphFont, depth =
     g.translate(x, (-capHeight(font) * size) / 2, 0);
     g.computeBoundingBox();
     lineCache.set(key, g);
+  }
+  return g;
+}
+
+// glyphRun is a short text set as CSS sets it with letter-spacing (in
+// ems, after each character, the last too), its box's right edge on the
+// origin and its capitals' middle on the line: how Woogles sets a tile's
+// points, -0.13em apart, which draws a 10 close in to the tile's corner,
+// clear of its letter.
+const runCache = new Map<string, THREE.BufferGeometry>();
+export function glyphRun(text: string, size: number, font: GlyphFont, spacing: number, depth = 0.004): THREE.BufferGeometry {
+  const key = [text, size, depth, font, spacing].join("|");
+  let g = runCache.get(key);
+  if (!g) {
+    const f = fonts[font];
+    const data = (f as any).data as { resolution: number; glyphs: Record<string, { ha: number }> };
+    const parts: THREE.BufferGeometry[] = [];
+    let pen = 0;
+    for (const c of text) {
+      const p = new TextGeometry(c, { font: f, size, depth, curveSegments: 8 });
+      p.translate(pen, 0, 0);
+      parts.push(p);
+      pen += ((data.glyphs[c]?.ha ?? 0) / data.resolution) * size + spacing * size;
+    }
+    g = parts.length === 1 ? parts[0] : mergeGeometries(parts)!;
+    if (parts.length > 1) parts.forEach((p) => p.dispose());
+    g.translate(-pen, (-capHeight(font) * size) / 2, 0);
+    g.computeBoundingBox();
+    runCache.set(key, g);
   }
   return g;
 }
