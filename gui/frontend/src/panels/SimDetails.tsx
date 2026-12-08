@@ -7,7 +7,7 @@ import type { FollowupFamily, LaneStats, PlayStats } from "../../bindings/github
 import { tilesOf } from "../editor/notation";
 import { tileFace } from "../tiles";
 import { type Pin, posKey, useApp } from "../store";
-import { exactTip } from "./Moves";
+import { exactTip, winText } from "../simText";
 
 // A sim's details, beside the board: a play's rollouts by ply, every
 // play's at a ply, what follows the play (the opponent's replies, the
@@ -61,11 +61,13 @@ export function SimDetails() {
             {play.exact ? (
               <Tooltip multiline w={300} label={exactTip}>
                 <Badge variant="light" color="teal">
-                  {play.win.toFixed(1)}% to win · exact
+                  {winText(play.win)}% to win · exact
                 </Badge>
               </Tooltip>
             ) : (
-              <Badge variant="light">{play.win.toFixed(1)}% to win ±{(z99 * play.winSE).toFixed(1)}</Badge>
+              <Badge variant="light">
+                {winText(play.win)}% to win ±{(z99 * play.winSE).toFixed(1)}
+              </Badge>
             )}
             <Badge variant="light" color="gray">
               equity {play.equity.toFixed(1)}
@@ -159,7 +161,7 @@ export function SimDetails() {
 // The plays to pick from: the user's pinned ones first, then the sim's,
 // by win %.
 function playOptions(sim: SimUpdate, pinned: Pin[]) {
-  const label = (p: SimPlay) => `${p.move.move.trim()} · ${p.win.toFixed(1)}% · ${p.equity.toFixed(1)}`;
+  const label = (p: SimPlay) => `${p.move.move.trim()} · ${winText(p.win)}% · ${p.equity.toFixed(1)}`;
   const mine = new Set(pinned.map((p) => p.move.siu));
   const yours = sim.plays.filter((p) => mine.has(p.move.siu));
   const rest = sim.plays.filter((p) => !mine.has(p.move.siu));
@@ -268,7 +270,7 @@ function Compare({ sim, current }: { sim: SimUpdate; current: string }) {
                   style={{ cursor: "pointer" }}
                 >
                   <Table.Td ff="monospace">{p.move.move.trim()}</Table.Td>
-                  <Table.Td ta="right">{p.win.toFixed(1)}</Table.Td>
+                  <Table.Td ta="right">{winText(p.win)}</Table.Td>
                   <Table.Td ta="right">{pl ? pl.score.toFixed(2) : ""}</Table.Td>
                   <Table.Td ta="right">{pl ? pl.stdev.toFixed(2) : ""}</Table.Td>
                   <Table.Td ta="right">{pl ? pl.bingo.toFixed(2) : ""}</Table.Td>

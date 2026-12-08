@@ -25,6 +25,7 @@ import type { PegSelection } from "./Peg";
 import { PegStart } from "./PegStart";
 import { SimSettingsModal } from "./SimSettingsModal";
 import { splitRack } from "../tiles";
+import { exactTip, rankNote, rankingTip, winText } from "../simText";
 
 // The pre-endgame is offered with at most this many tiles in the bag (past
 // that it is very slow), and before a sim with at most pegFirst.
@@ -370,10 +371,6 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
 // The 99% confidence interval's half-width in standard errors.
 const z99 = 2.576;
 
-// What "exact" on a play's numbers means.
-export const exactTip =
-  "This play empties the bag: it is scored by every endgame it can lead to, each searched and weighed by how likely the opponent is to hold that rack, so its numbers have no sampling error.";
-
 // Whether the sim is still searching the endgames of the plays that empty
 // the bag (before any rollout).
 function enumerating(sim: SimUpdate): boolean {
@@ -392,6 +389,7 @@ function SimTable({ sim }: { sim: SimUpdate }) {
     <>
       <SimStatus sim={sim} />
       <ReadNote sim={sim} />
+      <RankNote sim={sim} />
       <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
         <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
           <Table.Thead>
@@ -399,7 +397,11 @@ function SimTable({ sim }: { sim: SimUpdate }) {
               <Table.Th>Move</Table.Th>
               <Table.Th>Leave</Table.Th>
               <Table.Th ta="right">Score</Table.Th>
-              <Table.Th ta="right">Win %</Table.Th>
+              <Table.Th ta="right">
+                <Tooltip multiline w={320} label={rankingTip}>
+                  <span style={{ textDecoration: "underline dotted" }}>Win %</span>
+                </Tooltip>
+              </Table.Th>
               <Table.Th ta="right">Equity</Table.Th>
               <Table.Th ta="right">Rollouts</Table.Th>
               {net && <NetHeader net={net.net} />}
@@ -435,7 +437,7 @@ function SimTable({ sim }: { sim: SimUpdate }) {
                   <Table.Td ff="monospace">{m.leave}</Table.Td>
                   <Table.Td ta="right">{m.score}</Table.Td>
                   <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                    {p.win.toFixed(1)}
+                    {winText(p.win)}
                     {p.exact ? (
                       <Tooltip multiline w={300} label={exactTip}>
                         <Text span size="xs" c="teal">
@@ -471,6 +473,20 @@ function SimTable({ sim }: { sim: SimUpdate }) {
         </Group>
       </ScrollArea>
     </>
+  );
+}
+
+// Why plays that seem out of order by win % aren't: the leaders all but
+// certain to win (or lose), ranked by equity.
+function RankNote({ sim }: { sim: SimUpdate }) {
+  const note = rankNote(sim.plays);
+  if (!note) return null;
+  return (
+    <Tooltip multiline w={320} label={rankingTip}>
+      <Text size="xs" c="dimmed" px={8}>
+        {note}
+      </Text>
+    </Tooltip>
   );
 }
 
@@ -650,7 +666,7 @@ function Pinned({ peg }: { peg: PegUpdate | null }) {
             )}
             {r && shown && (
               <Text size="xs" c="dimmed" pl={20}>
-                #{rank + 1} of {shown.plays.length} · {r.win.toFixed(1)}% {r.exact ? "exact" : `±${(z99 * r.winSE).toFixed(1)}`} · equity{" "}
+                #{rank + 1} of {shown.plays.length} · {winText(r.win)}% {r.exact ? "exact" : `±${(z99 * r.winSE).toFixed(1)}`} · equity{" "}
                 {r.equity.toFixed(1)} ·{" "}
                 {r.iters.toLocaleString()} rollouts
                 {r.matched && !shown.running && (r.iters >= most ? " (= the leader)" : " (not topped up: the sim was stopped)")}
