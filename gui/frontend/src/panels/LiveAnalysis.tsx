@@ -117,21 +117,22 @@ export function AnalyzedTurns({ turns, game, onClick }: { turns: AnalyzedTurn[];
 }
 
 // How full the bag may be for a sim's rollouts to search the endgames they
-// reach, rather than play them out statically.
+// reach, rather than play them out statically; 0 none. Stored as the Go
+// settings have it: 0 the default (7), below 0 none.
 export function LeafBagInput({ value, onChange, disabled, w, size }: { value: number; onChange: (n: number) => void; disabled?: boolean; w?: number; size?: "xs" | "sm" }) {
   return (
     <NumberInput
       size={size}
       w={w}
       label="Search endgames from"
-      description="Tiles in the bag or fewer: rollouts from there search the endgames they reach (more is slower: about 17 times from 7)"
+      description="Tiles in the bag or fewer: rollouts from there search the endgames they reach (more is slower: about 17 times from 7); 0 searches none"
       rightSection={<Text size="xs" c="dimmed">in the bag</Text>}
       rightSectionWidth={70}
-      min={1}
+      min={0}
       max={20}
       disabled={disabled}
-      value={value > 0 ? value : 7}
-      onChange={(v) => onChange(typeof v === "number" ? Math.max(1, v) : 7)}
+      value={value < 0 ? 0 : value > 0 ? value : 7}
+      onChange={(v) => onChange(typeof v === "number" ? (v <= 0 ? -1 : v) : 7)}
     />
   );
 }

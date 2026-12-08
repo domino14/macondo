@@ -737,6 +737,13 @@ func TestSimLeafBag(t *testing.T) {
 	is.NoErr(err)
 	is.True(strings.Contains(args, " leaves 0"))
 	is.True(!strings.Contains(args, "leafbag"))
+	// The app's 0, from no tiles: none.
+	_, args, err = simLine(g, SimSettings{Stop: "99", EndgameLeaves: true, EndgameLeavesBag: -1})
+	is.NoErr(err)
+	is.True(strings.Contains(args, " leaves 0"))
+	is.True(!strings.Contains(args, "leafbag"))
+	is.Equal(leafBag(-1), -1)
+	is.Equal(leafBag(0), 7)
 }
 
 func (s *GameService) mustAt(t *testing.T, turn int) *game.Game {

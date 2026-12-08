@@ -56,7 +56,8 @@ type SimSettings struct {
 	// engine settings (settings.go).
 	Threads int `yaml:"-" json:"-"`
 	// EndgameLeaves searches the endgames rollouts reach, from positions
-	// with EndgameLeavesBag tiles or fewer in the bag (0: 7) rather than
+	// with EndgameLeavesBag tiles or fewer in the bag (0: 7; below 0: none,
+	// as EndgameLeaves off) rather than
 	// playing them out statically: much slower with more in the bag (a
 	// sim takes about 17 times as long from 3 to 7), and right about 99
 	// times in 100 against exact solves.
@@ -239,7 +240,7 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	if err != nil {
 		return nil, err
 	}
-	if st.EndgameLeaves {
+	if st.searchesEndgames() {
 		mb := st.TableMB
 		if mb <= 0 {
 			mb = config.SimTableMB()
@@ -546,8 +547,8 @@ func simLine(g *game.Game, st SimSettings) (string, string, error) {
 	if st.Threads > 0 {
 		fmt.Fprintf(&b, " threads %d", st.Threads)
 	}
-	fmt.Fprintf(&b, " leaves %d", b01(st.EndgameLeaves))
-	if st.EndgameLeaves {
+	fmt.Fprintf(&b, " leaves %d", b01(st.searchesEndgames()))
+	if st.searchesEndgames() {
 		fmt.Fprintf(&b, " leafbag %d leafenum %d", leafBag(st.EndgameLeavesBag), defaultLeafEnum)
 	}
 	if st.Infer {
@@ -807,6 +808,11 @@ func makeMove(g *game.Game, kind, coords, word, tiles string) (*move.Move, error
 	return nil, fmt.Errorf("no kind of move %q", kind)
 }
 
+// searchesEndgames: the rollouts search the endgames they reach.
+func (st SimSettings) searchesEndgames() bool {
+	return st.EndgameLeaves && leafBag(st.EndgameLeavesBag) > 0
+}
+
 // defaultLeafBag is how full the bag may be, by default, for a sim's
 // rollouts to search the endgames they reach: 7, as the game analyzer's.
 const defaultLeafBag = 7
@@ -816,9 +822,13 @@ const defaultLeafBag = 7
 // leafenum, as the game analyzer's; zigcore/DECISIONS.md).
 const defaultLeafEnum = 1000
 
-// leafBag is a setting's bag for endgame searches, 0 the default's.
+// leafBag is a setting's bag for endgame searches: 0 the default's, below
+// 0 (the app's 0) none, -1.
 func leafBag(n int) int {
-	if n <= 0 {
+	switch {
+	case n < 0:
+		return -1
+	case n == 0:
 		return defaultLeafBag
 	}
 	return n
