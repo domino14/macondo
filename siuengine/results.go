@@ -27,7 +27,17 @@ type SimPlay struct {
 	// The time the play's rollouts took, in milliseconds, over all threads.
 	RolloutMs float64
 	Pruned    bool
-	Plies     []SimPly
+	// Exact: the play empties the bag and was scored by every endgame it
+	// can lead to (the engine's leafenum), so its win % and equity have
+	// no sampling error. Of those endgames: how many, how many it loses
+	// and ties, and how likely the deal is to lead to a loss or a tie (%).
+	Exact         bool
+	ExactEndgames int
+	ExactLost     int
+	ExactTied     int
+	ExactLostPct  float64
+	ExactTiedPct  float64
+	Plies         []SimPly
 }
 
 // SimPly is what the rollouts made at a ply after the play: the mean and
@@ -70,6 +80,18 @@ func ParseSimPlay(line string) (SimPlay, bool) {
 			p.RolloutMs = x
 		case "pruned":
 			p.Pruned = v == "1"
+		case "exact":
+			p.Exact = v == "1"
+		case "exactendgames":
+			p.ExactEndgames = int(x)
+		case "exactlost":
+			p.ExactLost = int(x)
+		case "exacttied":
+			p.ExactTied = int(x)
+		case "exactlostpct":
+			p.ExactLostPct = x
+		case "exacttiedpct":
+			p.ExactTiedPct = x
 		default:
 			var k int
 			var what string
@@ -96,13 +118,17 @@ func ParseSimPlay(line string) (SimPlay, bool) {
 }
 
 // SimStatus is a sim's status line: `info sim status <reason> iters <n>
-// [rollouts <n> time <ms> threads <n>]`. Iters counts a best-arm run's
-// samples (a bag cycle is one), Rollouts every rollout, TimeMs the time
-// since the sim began (a read first included).
+// [rollouts <n> time <ms> threads <n> nodes <n> rolloutms <ms>]`. Iters
+// counts a best-arm run's samples (a bag cycle is one), Rollouts every
+// rollout, TimeMs the time since the sim began (a read first included),
+// Nodes the moves the rollouts made, RolloutMs the time since they
+// started (after a read or an enumeration of endgames): their speed is
+// Nodes over RolloutMs.
 type SimStatus struct {
 	Reason                  string
 	Iters, Rollouts, TimeMs int64
 	Threads                 int
+	Nodes, RolloutMs        int64
 }
 
 // FinalSimStatus is the last status line of a sim's lines.
@@ -124,6 +150,10 @@ func FinalSimStatus(lines []string) (SimStatus, bool) {
 				st.TimeMs = n
 			case "threads":
 				st.Threads = int(n)
+			case "nodes":
+				st.Nodes = n
+			case "rolloutms":
+				st.RolloutMs = n
 			}
 		}
 		return st, true

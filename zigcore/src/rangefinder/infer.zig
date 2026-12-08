@@ -317,7 +317,7 @@ pub fn infer(gpa: Allocator, io: ?std.Io, p: *const Position, live_seed: [32]u8,
     f.io = io;
     defer f.deinit();
     f.run() catch |err| switch (err) {
-        // Stopped between batches: the posterior from what was measured.
+        // Stopped: the posterior from the batches measured.
         error.Stopped => {
             f.stopped = true;
             try f.finalize();
@@ -804,6 +804,8 @@ const Finder = struct {
     enumerated: bool = false,
     stopped: bool = false,
     sims: u64 = 0,
+    /// The jobs measureAll measured (the first ones; all unless stopped).
+    batch_measured: usize = 0,
     current_round: u32 = 0,
     draws: std.ArrayList(Draw) = .empty,
 
@@ -966,8 +968,7 @@ const Finder = struct {
         while (left > 0) {
             const batch = jobs[0..@min(left, batch_size)];
             for (batch) |*j| self.drawPrior(j);
-            try self.measureAll(batch);
-            for (batch) |*j| try self.recordSample(j.leave.slice(), j.likelihood, 1);
+            try self.measureAndRecord(batch);
             left -= @intCast(batch.len);
         }
         try self.finalize();
@@ -1090,26 +1091,54 @@ const Finder = struct {
         job.game = self.dealer;
     }
 
+    /// Whether the read has been told to stop.
+    fn stopSet(self: *const Finder) bool {
+        const st = self.opts.stop orelse return false;
+        return st.load(.monotonic);
+    }
+
     /// Runs the jobs' mini-sims, on the io's threads when there are several.
+    /// A stop is heeded between mini-sims, not only between batches (a
+    /// batch of 64 took 12 s on two cores without a word map, against a
+    /// read's half a second): the jobs measured by then are the first
+    /// `batch_measured` (the rest not), and error.Stopped is returned.
     fn measureAll(self: *Finder, jobs: []Job) Error!void {
-        if (self.opts.stop) |st| {
-            if (st.load(.monotonic)) return error.Stopped;
-        }
-        self.sims += jobs.len;
+        self.batch_measured = 0;
+        if (self.stopSet()) return error.Stopped;
+        self.batch_measured = self.measureJobs(jobs) catch |err| return err;
+        self.sims += self.batch_measured;
+        if (self.batch_measured < jobs.len) return error.Stopped;
+    }
+
+    /// measureAll, recording each job measured as a sample of weight 1.
+    fn measureAndRecord(self: *Finder, jobs: []Job) Error!void {
+        const stopped = if (self.measureAll(jobs)) false else |err| if (err == error.Stopped) true else return err;
+        for (jobs[0..self.batch_measured]) |*j| try self.recordSample(j.leave.slice(), j.likelihood, 1);
+        if (stopped) return error.Stopped;
+    }
+
+    /// The jobs' mini-sims until done or stopped: how many were measured
+    /// (the first ones).
+    fn measureJobs(self: *Finder, jobs: []Job) Error!usize {
         const threads = @min(self.opts.threads, jobs.len);
-        const io = self.io orelse {
-            for (jobs) |*j| j.likelihood = try self.measure(&j.game);
-            return;
-        };
-        if (threads <= 1) {
-            for (jobs) |*j| j.likelihood = try self.measure(&j.game);
-            return;
+        if (self.io == null or threads <= 1) {
+            for (jobs, 0..) |*j, i| {
+                if (self.stopSet()) return i;
+                j.likelihood = try self.measure(&j.game);
+            }
+            return jobs.len;
         }
+        const io = self.io.?;
         var next: std.atomic.Value(usize) = .init(0);
         var failed: std.atomic.Value(bool) = .init(false);
+        var halted: std.atomic.Value(bool) = .init(false);
         const W = struct {
-            fn go(f: *const Finder, js: []Job, nx: *std.atomic.Value(usize), fl: *std.atomic.Value(bool)) void {
-                while (!fl.load(.monotonic)) {
+            fn go(f: *const Finder, js: []Job, nx: *std.atomic.Value(usize), fl: *std.atomic.Value(bool), ht: *std.atomic.Value(bool)) void {
+                while (!fl.load(.monotonic) and !ht.load(.monotonic)) {
+                    if (f.stopSet()) {
+                        ht.store(true, .monotonic);
+                        return;
+                    }
                     const i = nx.fetchAdd(1, .monotonic);
                     if (i >= js.len) return;
                     js[i].likelihood = f.measure(&js[i].game) catch {
@@ -1120,10 +1149,12 @@ const Finder = struct {
             }
         };
         var group: std.Io.Group = .init;
-        for (1..threads) |_| group.concurrent(io, W.go, .{ self, jobs, &next, &failed }) catch break;
-        W.go(self, jobs, &next, &failed);
+        for (1..threads) |_| group.concurrent(io, W.go, .{ self, jobs, &next, &failed, &halted }) catch break;
+        W.go(self, jobs, &next, &failed, &halted);
         group.await(io) catch {};
         if (failed.load(.monotonic)) return error.OutOfMemory;
+        // Every job claimed was measured: those before the claim counter.
+        return @min(next.load(.monotonic), jobs.len);
     }
 
     fn inferEnumerated(self: *Finder) Error!void {
@@ -1166,8 +1197,7 @@ const Finder = struct {
                 j.leave = l.leave;
                 self.dealLeave(j);
             }
-            try self.measureAll(batch);
-            for (batch) |*j| try self.recordSample(j.leave.slice(), j.likelihood, 1);
+            try self.measureAndRecord(batch);
             at += batch.len;
         }
         try self.finalize();
@@ -1913,6 +1943,35 @@ test "known tiles: a leave known whole, an exchange, and what can't be read" {
     // The whole rack known, or more tiles known than were kept.
     try std.testing.expectError(error.RackKnown, check(&try knownTilesPosition(&store, "ACEEGOQ", "12B.JIVE 36")));
     try std.testing.expectError(error.KnownNotKept, check(&try knownTilesPosition(&store, "EERR", "12B.JIVE 36")));
+}
+
+test "a read told to stop stops between mini-sims, keeping those it measured" {
+    const testdata = @import("../testing/testdata.zig");
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+    var store = testdata.store();
+    defer store.deinit();
+    const wt = try store.winTable(testdata.data_path);
+    const p = try knownTilesPosition(&store, "", "12B.JIVE 36");
+    // One batch of 64 long mini-sims, stopped 50 ms in: once it waited for
+    // the whole batch (12 s on two cores for a read given half a second).
+    var stop: std.atomic.Value(bool) = .init(false);
+    const Stopper = struct {
+        fn run(i: std.Io, st: *std.atomic.Value(bool)) void {
+            i.sleep(.fromMilliseconds(50), .awake) catch {};
+            st.store(true, .monotonic);
+        }
+    };
+    var stopper = try io.concurrent(Stopper.run, .{ io, &stop });
+    defer stopper.await(io);
+    var res = try infer(gpa, io, &p, game_mod.deriveSeed(1, 0), 1, wt, .{ .budget = 64, .max_rounds = 0, .sim_iters = 5000, .stop = &stop });
+    defer res.deinit(gpa);
+    try std.testing.expect(res.stopped);
+    try std.testing.expect(res.sims < 64);
+    // Those it measured are in the read.
+    var mini_sims: u64 = 0;
+    for (res.measurements) |m| mini_sims += m.count;
+    try std.testing.expectEqual(res.sims, mini_sims);
 }
 
 test "each leave's prior, likelihood and source, lookups, and bits" {

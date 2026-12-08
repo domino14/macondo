@@ -29,6 +29,21 @@ var nc *nats.Conn
 
 const HardTimeLimit = 180 // max time per turn in seconds
 
+// lambdaReserve is the part of the Lambda's time a search never gets: for
+// the engine to stop past its time limit (twice zigStopGrace at worst),
+// the static move if the search failed (on a new engine if the old one
+// died), and sending the move.
+const lambdaReserve = 25 * time.Second
+
+// turnLimit is the search's time: what the bot's clock allows (want), but
+// never past the Lambda's deadline less lambdaReserve, if it has one.
+func turnLimit(want time.Duration, deadline time.Time, hasDeadline bool, now time.Time) time.Duration {
+	if !hasDeadline {
+		return want
+	}
+	return max(min(want, deadline.Sub(now)-lambdaReserve), 0)
+}
+
 func HandleRequest(ctx context.Context, evt lambdaevent.LambdaEvent) (string, error) {
 	// Return something but we have to block till we're done.
 
@@ -84,7 +99,7 @@ func HandleRequest(ctx context.Context, evt lambdaevent.LambdaEvent) (string, er
 // is quick (on a new engine if the old one died). Other bot types, and no
 // engine, are errors. It returns the move as an event and its short
 // description.
-func decide(_ context.Context, logger zerolog.Logger, evt lambdaevent.LambdaEvent) (*pb.GameEvent, string, error) {
+func decide(ctx context.Context, logger zerolog.Logger, evt lambdaevent.LambdaEvent) (*pb.GameEvent, string, error) {
 	g, err := cgp.ParseCGP(cfg, evt.CGP)
 	if err != nil {
 		return nil, "", err
@@ -126,6 +141,11 @@ func decide(_ context.Context, logger zerolog.Logger, evt lambdaevent.LambdaEven
 	g.RecalculateBoard()
 	botType := pb.BotRequest_BotCode(evt.BotType)
 	limit := time.Duration(maxTimeShouldTake * float64(time.Second))
+	deadline, hasDeadline := ctx.Deadline()
+	if l := turnLimit(limit, deadline, hasDeadline, time.Now()); l < limit {
+		logger.Info().Dur("limit", l).Time("lambda-deadline", deadline).Msg("time-capped-by-lambda-deadline")
+		limit = l
+	}
 	m, err := zigMove(logger, g.Game, evt.CGP, botType, limit)
 	if errors.Is(err, errNoZigEngine) || errors.Is(err, errBotType) {
 		return nil, "", err

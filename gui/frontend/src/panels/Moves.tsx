@@ -25,6 +25,7 @@ import type { PegSelection } from "./Peg";
 import { PegStart } from "./PegStart";
 import { SimSettingsModal } from "./SimSettingsModal";
 import { splitRack } from "../tiles";
+import { exactDetail, rankNote, rankingTip, winText } from "../simText";
 
 // The pre-endgame is offered with at most this many tiles in the bag (past
 // that it is very slow), and before a sim with at most pegFirst.
@@ -370,6 +371,29 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
 // The 99% confidence interval's half-width in standard errors.
 const z99 = 2.576;
 
+// What the sim searches after its first round of rollouts: every endgame
+// of the plays that empty the bag still in the running (all with the same
+// number of endgames).
+function enumText(sim: SimUpdate): string {
+  const per = sim.enumPerPlay;
+  const plays = per > 0 ? Math.round(sim.enumJobs / per) : 0;
+  const of = sim.enumEmptying;
+  const endgames = `${per.toLocaleString()} endgame${per === 1 ? "" : "s"}${plays > 1 ? " each" : ""}`;
+  let which: string;
+  if (plays === 0) which = "the plays that empty the bag";
+  else if (of > plays)
+    which = `the ${plays === 1 ? "one" : plays.toLocaleString()} of ${of.toLocaleString()} plays that empty the bag still in the running, ${endgames}`;
+  else if (plays === 1) which = `the one play that empties the bag, ${endgames}`;
+  else which = `the ${plays.toLocaleString()} plays that empty the bag, ${endgames}`;
+  return `Searching every endgame of ${which} · ${sim.enumSearched.toLocaleString()} of ${sim.enumJobs.toLocaleString()} searched`;
+}
+
+// Whether the sim is searching the endgames of the plays that empty the
+// bag (its rollouts waiting).
+function enumerating(sim: SimUpdate): boolean {
+  return sim.running && sim.enumRunning;
+}
+
 function SimTable({ sim }: { sim: SimUpdate }) {
   const selected = useApp((s) => s.selected);
   const game = useApp((s) => s.game)!;
@@ -382,6 +406,7 @@ function SimTable({ sim }: { sim: SimUpdate }) {
     <>
       <SimStatus sim={sim} />
       <ReadNote sim={sim} />
+      <RankNote sim={sim} />
       <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
         <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
           <Table.Thead>
@@ -389,7 +414,11 @@ function SimTable({ sim }: { sim: SimUpdate }) {
               <Table.Th>Move</Table.Th>
               <Table.Th>Leave</Table.Th>
               <Table.Th ta="right">Score</Table.Th>
-              <Table.Th ta="right">Win %</Table.Th>
+              <Table.Th ta="right">
+                <Tooltip multiline w={320} label={rankingTip}>
+                  <span style={{ textDecoration: "underline dotted" }}>Win %</span>
+                </Tooltip>
+              </Table.Th>
               <Table.Th ta="right">Equity</Table.Th>
               <Table.Th ta="right">Rollouts</Table.Th>
               {net && <NetHeader net={net.net} />}
@@ -425,16 +454,42 @@ function SimTable({ sim }: { sim: SimUpdate }) {
                   <Table.Td ff="monospace">{m.leave}</Table.Td>
                   <Table.Td ta="right">{m.score}</Table.Td>
                   <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                    {p.win.toFixed(1)}
-                    <Text span size="xs" c="dimmed">
-                      {" "}±{(z99 * p.winSE).toFixed(1)}
-                    </Text>
+                    {p.exact ? (
+                      // The whole cell: the number is what's explained.
+                      <Tooltip multiline w={320} label={exactDetail(p)}>
+                        <span style={{ cursor: "help" }}>
+                          {winText(p.win)}
+                          <Text span size="xs" c="teal">
+                            {" "}exact
+                          </Text>
+                        </span>
+                      </Tooltip>
+                    ) : p.iters === 0 ? (
+                      <Text span c="dimmed">
+                        –
+                      </Text>
+                    ) : (
+                      <>
+                        {winText(p.win)}
+                        <Text span size="xs" c="dimmed">
+                          {" "}±{(z99 * p.winSE).toFixed(1)}
+                        </Text>
+                      </>
+                    )}
                   </Table.Td>
                   <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                    {p.equity.toFixed(1)}
-                    <Text span size="xs" c="dimmed">
-                      {" "}±{(z99 * p.equitySE).toFixed(1)}
-                    </Text>
+                    {p.iters === 0 && !p.exact ? (
+                      <Text span c="dimmed">
+                        –
+                      </Text>
+                    ) : (
+                      p.equity.toFixed(1)
+                    )}
+                    {!p.exact && p.iters > 0 && (
+                      <Text span size="xs" c="dimmed">
+                        {" "}±{(z99 * p.equitySE).toFixed(1)}
+                      </Text>
+                    )}
                   </Table.Td>
                   <Table.Td ta="right">{p.iters.toLocaleString()}</Table.Td>
                   {net && <NetCell v={net.values[m.siu]} />}
@@ -454,6 +509,20 @@ function SimTable({ sim }: { sim: SimUpdate }) {
   );
 }
 
+// Why plays that seem out of order by win % aren't: the leaders all but
+// certain to win (or lose), ranked by equity.
+function RankNote({ sim }: { sim: SimUpdate }) {
+  const note = rankNote(sim.plays);
+  if (!note) return null;
+  return (
+    <Tooltip multiline w={320} label={rankingTip}>
+      <Text size="xs" c="dimmed" px={8}>
+        {note}
+      </Text>
+    </Tooltip>
+  );
+}
+
 // How the sim stands, in a light bar: running (blue, a spinner: time,
 // rollouts, speed, what stops it), done (green, a check: why it stopped),
 // stopped (gray), or failed (red).
@@ -462,7 +531,12 @@ function SimStatus({ sim }: { sim: SimUpdate }) {
   // may be several rollouts), else the plays' own.
   const rollouts = sim.rollouts > 0 ? sim.rollouts : sim.plays.reduce((n, p) => n + p.iters, 0);
   const secs = sim.ms / 1000;
-  const speed = sim.ms > 0 && sim.nodes > 0 ? `${Math.round((sim.nodes * 1000) / sim.ms / 1000).toLocaleString()}k moves/s` : "";
+  // Moves made in the rollouts (an endgame search's positions aren't
+  // counted), over the time since they started: not a read or an
+  // enumeration of endgames before them.
+  const overMs = sim.rolloutMs > 0 ? sim.rolloutMs : sim.ms;
+  const perSec = overMs > 0 ? (sim.nodes * 1000) / overMs : 0;
+  const speed = perSec >= 10000 ? `${Math.round(perSec / 1000).toLocaleString()}k moves/s` : perSec >= 1 ? `${Math.round(perSec).toLocaleString()} moves/s` : "";
   const facts = [
     secs > 0 ? `${secs.toFixed(0)} s` : "",
     rollouts ? `${rollouts.toLocaleString()} rollouts` : "",
@@ -476,6 +550,12 @@ function SimStatus({ sim }: { sim: SimUpdate }) {
     [color, icon, text] = ["red", <IconAlertTriangle size={14} />, `The sim failed: ${sim.error}`];
   } else if (sim.running && sim.reading) {
     [color, icon, text] = ["blue", <Loader size={12} color="blue" />, `Reading the opponent's leave first${secs > 0 ? ` · ${secs.toFixed(0)} s` : "…"}`];
+  } else if (enumerating(sim)) {
+    [color, icon, text] = [
+      "blue",
+      <Loader size={12} color="blue" />,
+      `${enumText(sim)}${secs > 0 ? ` · ${secs.toFixed(0)} s` : ""}`,
+    ];
   } else if (sim.running) {
     [color, icon, text] = [
       "blue",
@@ -624,7 +704,8 @@ function Pinned({ peg }: { peg: PegUpdate | null }) {
             )}
             {r && shown && (
               <Text size="xs" c="dimmed" pl={20}>
-                #{rank + 1} of {shown.plays.length} · {r.win.toFixed(1)}% ±{(z99 * r.winSE).toFixed(1)} · equity {r.equity.toFixed(1)} ·{" "}
+                #{rank + 1} of {shown.plays.length} · {winText(r.win)}% {r.exact ? "exact" : `±${(z99 * r.winSE).toFixed(1)}`} · equity{" "}
+                {r.equity.toFixed(1)} ·{" "}
                 {r.iters.toLocaleString()} rollouts
                 {r.matched && !shown.running && (r.iters >= most ? " (= the leader)" : " (not topped up: the sim was stopped)")}
               </Text>

@@ -2376,8 +2376,9 @@ export class LivePlay {
 }
 
 /**
- * Look is the board's look: its style (classic or minimal), and the
- * classic style's tile and board colors.
+ * Look is the board's look: its style (woogles, lagoon or studio; older
+ * files say minimal or classic, which the app reads), and the studio
+ * style's tile and board colors.
  */
 export class Look {
     "style": string;
@@ -3995,6 +3996,19 @@ export class SimPlay {
     "endgameWin": number;
     "rolloutMs": number;
 
+    /**
+     * Exact: the play empties the bag and is scored by every endgame it
+     * can lead to, so its win % and equity have no sampling error. Of
+     * those endgames: how many, how many it loses and ties, and the
+     * chance (%) the deal leads to a loss or a tie.
+     */
+    "exact": boolean;
+    "exactEndgames": number;
+    "exactLost": number;
+    "exactTied": number;
+    "exactLostPct": number;
+    "exactTiedPct": number;
+
     /** Creates a new SimPlay instance. */
     constructor($$source: Partial<SimPlay> = {}) {
         if (!("move" in $$source)) {
@@ -4029,6 +4043,24 @@ export class SimPlay {
         }
         if (!("rolloutMs" in $$source)) {
             this["rolloutMs"] = 0;
+        }
+        if (!("exact" in $$source)) {
+            this["exact"] = false;
+        }
+        if (!("exactEndgames" in $$source)) {
+            this["exactEndgames"] = 0;
+        }
+        if (!("exactLost" in $$source)) {
+            this["exactLost"] = 0;
+        }
+        if (!("exactTied" in $$source)) {
+            this["exactTied"] = 0;
+        }
+        if (!("exactLostPct" in $$source)) {
+            this["exactLostPct"] = 0;
+        }
+        if (!("exactTiedPct" in $$source)) {
+            this["exactTiedPct"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -4284,6 +4316,27 @@ export class SimUpdate {
     "plays": SimPlay[];
 
     /**
+     * After a first round of rollouts, the sim searches every endgame of
+     * the plays that empty the bag still in the running (EnumJobs /
+     * EnumPerPlay of the EnumEmptying that empty it): EnumSearched of
+     * EnumJobs so far (0 of 0 when it doesn't), EnumPerPlay endgames for
+     * each of those plays; EnumRunning while it does, the rollouts
+     * waiting.
+     */
+    "enumSearched": number;
+    "enumJobs": number;
+    "enumPerPlay": number;
+    "enumEmptying": number;
+    "enumRunning": boolean;
+
+    /**
+     * RolloutMs is the time since the rollouts started (after a read or an
+     * enumeration of endgames), which their speed (Nodes) is measured over;
+     * 0 before, or from an engine that doesn't say.
+     */
+    "rolloutMs": number;
+
+    /**
      * Rollouts are every play's rollouts, and Threads the threads the sim
      * ran on, once it's done (0: the engine doesn't say).
      */
@@ -4335,6 +4388,24 @@ export class SimUpdate {
         if (!("plays" in $$source)) {
             this["plays"] = [];
         }
+        if (!("enumSearched" in $$source)) {
+            this["enumSearched"] = 0;
+        }
+        if (!("enumJobs" in $$source)) {
+            this["enumJobs"] = 0;
+        }
+        if (!("enumPerPlay" in $$source)) {
+            this["enumPerPlay"] = 0;
+        }
+        if (!("enumEmptying" in $$source)) {
+            this["enumEmptying"] = 0;
+        }
+        if (!("enumRunning" in $$source)) {
+            this["enumRunning"] = false;
+        }
+        if (!("rolloutMs" in $$source)) {
+            this["rolloutMs"] = 0;
+        }
         if (!("rollouts" in $$source)) {
             this["rollouts"] = 0;
         }
@@ -4362,13 +4433,13 @@ export class SimUpdate {
      */
     static createFrom($$source: any = {}): SimUpdate {
         const $$createField10_0 = $$createType106;
-        const $$createField15_0 = $$createType43;
+        const $$createField21_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plays" in $$parsedSource) {
             $$parsedSource["plays"] = $$createField10_0($$parsedSource["plays"]);
         }
         if ("read" in $$parsedSource) {
-            $$parsedSource["read"] = $$createField15_0($$parsedSource["read"]);
+            $$parsedSource["read"] = $$createField21_0($$parsedSource["read"]);
         }
         return new SimUpdate($$parsedSource as Partial<SimUpdate>);
     }

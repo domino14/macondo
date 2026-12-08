@@ -51,6 +51,10 @@ const (
 // 10-second init phase.
 const preloadTimeout = 8 * time.Second
 
+// zigStopGrace is how long a search may run past its time limit before
+// it is stopped, and then before it is given up on.
+const zigStopGrace = 5 * time.Second
+
 func envOr(name, def string) string {
 	if v := os.Getenv(name); v != "" {
 		return v
@@ -75,6 +79,12 @@ func zigGoArgs(bt pb.BotRequest_BotCode) (string, bool) {
 	}
 	if n, err := strconv.Atoi(os.Getenv("MACONDO_SIM_LEAF_BAG")); err == nil && n > 0 {
 		args += fmt.Sprintf(" leafbag %d", n)
+		// A play that empties the bag scored by every endgame it can lead
+		// to (zigcore/DECISIONS.md), as the analyzer's: more accurate than
+		// the endgames its rollouts happen to meet, and no slower at the
+		// same depth, but its close endgames are searched 4 plies, which
+		// takes time from the rollouts. Off until a match says it helps.
+		// args += " leafenum 1000"
 	}
 	return args, true
 }
@@ -111,6 +121,10 @@ func startZigEngine(logger zerolog.Logger) error {
 		return err
 	}
 	logger.Info().Str("engine", e.Name).Dur("took", time.Since(start)).Msg("zig-engine-started")
+	// A search keeps to its movetime within a second or so; one that
+	// doesn't is stopped, then given up on, soon enough for the static
+	// move to make the Lambda's deadline (lambdaReserve).
+	e.StopGrace = zigStopGrace
 	zigEngine = e
 	return nil
 }

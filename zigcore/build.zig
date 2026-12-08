@@ -43,6 +43,8 @@ pub fn build(b: *std.Build) void {
             .{ .name = "build_options", .module = options.createModule() },
         },
     });
+    // For the tests that hold DECISIONS.md to the constants it states.
+    core.addAnonymousImport("DECISIONS.md", .{ .root_source_file = b.path("DECISIONS.md") });
 
     // The native stdio adapter. It links the system's C library where
     // there is one to load ONNX Runtime with (the value net); static musl

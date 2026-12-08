@@ -271,12 +271,32 @@ sends their numbers.
   128 rollouts each, then mostly the leader and its closest challenger,
   until the leader is told apart, or `bestcap`, `cap`, the game decided,
   `stop` or `movetime`. No play is dropped. Samples fold in a fixed order,
-  so the result is the same on any number of threads. Bag cycles are off
+  so the result is the same on any number of threads (not with endgame
+  leaves: below). Bag cycles are off
   with known opponent tiles or an inference, as in Macondo.
 - **Endgame leaves**: a rollout that empties the bag (two tiles or fewer
   in it) is scored by a 2-ply result-only search, as Macondo's sims do;
-  only endgames within 60 points, each once a sim, giving up after a
-  million positions (Macondo: 100 ms).
+  only endgames within 60 points, each once a sim (one store for all the
+  threads), deepening, and valued at the deepest depth finished if a
+  million positions (`leafnodes`) stop it first (Macondo: 100 ms).
+  The searches share the engine's endgame table, kept from sim to sim: a
+  leaf's winner is exact, but the size of its final spread, and whether
+  `leafnodes` stops it, depend on what the table already holds, so sims
+  with leaves can differ a little from run to run and by thread count.
+- **Enumerated endgames** (`leafenum <n>`): a play that empties the bag
+  is scored by every endgame it can lead to (which of the unseen tiles
+  the opponent holds, the player drawing the rest), each as likely as the
+  sim deals it (at random, from the opponent's known tiles, or from an
+  inference's leaves), when there are at most n of them, rather than by
+  the endgames its rollouts happen to meet. They are searched before the
+  rollouts, `leafenumplies` deep (4), after a 2-ply search finds them
+  within `leafenumclose` points (25; 0 searches them all deep); those
+  further apart than `leafmargin` are played out greedily. With a
+  `movetime`, the enumeration gets at most half of it; a play whose
+  endgames weren't all searched by then is sampled. The play's rollouts
+  each meet one of its endgames and count the play's own win % and
+  equity: its numbers have no sampling error. What it costs and gains:
+  DECISIONS.md.
 - **What the result lines add** to the spec's:
   - `info sim move ... iters <n> [endgames <n> endgamewp <pct>]
     [rollouttime <ms>] ... ply<k>iters <n>`: how many of the play's
@@ -291,9 +311,41 @@ sends their numbers.
     scored by the search all the same. Past the line, it reaches no
     further ply.
   - `info sim status <reason> iters <n> rollouts <n> time <ms> threads
-    <n>`: `iters` is a best-arm run's samples (a bag cycle's rollouts are
-    one sample), `rollouts` every rollout, `time` the milliseconds since `go`
-    (a read first included).
+    <n> nodes <n> rolloutms <ms> [leafsearches <n> leafhits <n> leaffailures <n> leaftime <ms>]
+    [enumplays <n> enumendgames <n> enumsearches <n> enumquick <n>
+    enumtime <ms> enumqueued <n> enumemptying <n>]`: `iters` is a best-arm run's samples (a bag cycle's
+    rollouts are one sample), `rollouts` every rollout, `time` the
+    milliseconds since `go` (a read first included), `nodes` the moves
+    the rollouts made and `rolloutms` the milliseconds since they
+    started (after a read; an enumeration of endgames left out): their speed.
+    Progress lines carry `rolloutms` too, and their `nps` is over it.
+    With endgame leaves:
+    the endgames searched, those found already searched, the searches
+    that finished no depth, and their time added up over the threads;
+    with enumerated endgames, the plays scored so, the endgames each can
+    lead to, the searches, those the 2-ply search settled, the
+    enumeration's time, and the plays queued to be enumerated of those
+    that empty the bag.
+  - `exact 1 exactendgames <n> exactlost <n> exacttied <n> exactlostpct
+    <pct> exacttiedpct <pct>` on a play's line: it is scored by its
+    enumerated endgames; of them, how many it loses and ties, and how
+    likely the deal is to lead to a loss or a tie (why an exact play can
+    be short of 100%).
+  - `info progress ... enumsearches <n> enumjobs <n> enumendgames <n>
+    enumrunning <0|1> enumemptying <n>`: with enumerated endgames, those
+    searched so far of all there are to search (the plays queued times
+    the endgames each has, `enumendgames`; `leafenum` caps the endgames
+    a play may have), whether the enumeration is under way, and the
+    plays that empty the bag. A first round of rollouts comes first (a
+    best-arm run's minimum samples, 128 iterations of a plain run; at
+    most a quarter of the `movetime`); the plays that empty the bag and
+    are still in the running after it (within three standard errors of
+    the leader's win %, or given with `also`) are enumerated, best
+    first, until done or half the `movetime`; then the rollouts go on,
+    an enumerated play's first-round rollouts scored again by its
+    endgames. A first round cut short before every play has 8 rollouts
+    queues all the plays that empty the bag, in the candidates' order.
+    (zigcore/DECISIONS.md.)
 - **Status reasons**: `threshold`, `cutoff` (decided), `sample-limit`,
   `best-arm-limit`, `iterations`, `movetime`, `stop`, `decided` (the game
   was over).
@@ -472,7 +524,8 @@ turn, at most 20000) with the posterior from what it measured, and the
 sim has the rest. `inferbudget <n>` (0: no read), `depth`, `top`, `only`,
 `also`, `threads`, `firstwin` (endgame), and the sim's `seed`,
 `candidates`, `iterations`, `stopcondition`, `cap`, `bestcap`, `leaves`,
-`leafbag`, `leafplies`, `summaries`, `infertau`, `infertaucap`,
+`leafbag`, `leafplies`, `leafmargin`, `leafnodes`, `leafenum`,
+`leafenumplies`, `leafenumclose`, `summaries`, `infertau`, `infertaucap`,
 `inferiterations`, `carry` and `carrybag` are passed on; any other
 parameter refuses the `go`.
 

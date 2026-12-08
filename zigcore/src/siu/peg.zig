@@ -237,7 +237,8 @@ pub const PegSearch = struct {
             if (s.time_ms > 0) {
                 const left = @as(i64, @intCast(s.time_ms)) - now;
                 if (left <= 0) {
-                    if (!s.bg.stop.load(.monotonic)) s.timed_out = true;
+                    // (`requested` is set first by a `stop`.)
+                    if (!s.bg.requested.load(.seq_cst)) s.timed_out = true;
                     s.bg.stop.store(true, .monotonic);
                 } else wait_ms = @min(wait_ms, left);
             }

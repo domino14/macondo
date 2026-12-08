@@ -165,16 +165,17 @@ pub const Inputs = struct {
     word_map: *const wmp.Wmp,
 };
 
-pub const MakeError = Allocator.Error || error{ IncompatibleDistribution, ThreadFailed };
+pub const MakeError = Allocator.Error || error{IncompatibleDistribution};
 
 /// Makes the table for every full rack `inputs.ld` can draw, on `threads`
-/// threads (1 for none). Returns the file's bytes.
-pub fn make(gpa: Allocator, inputs: Inputs, threads: usize) MakeError![]align(16) u8 {
+/// tasks of `io` (on the calling thread alone without one). Returns the
+/// file's bytes.
+pub fn make(gpa: Allocator, inputs: Inputs, io: ?std.Io, threads: usize) MakeError![]align(16) u8 {
     if (inputs.ld.size > wmp.max_alphabet_size) return error.IncompatibleDistribution;
     var racks: std.ArrayList(BitRack) = .empty;
     defer racks.deinit(gpa);
     try enumerateRacks(gpa, inputs.ld, 0, rack_size, 0, &racks);
-    return build(gpa, inputs, racks.items, threads, true);
+    return build(gpa, inputs, racks.items, io, threads, true);
 }
 
 /// A table of `racks` only (full racks of the distribution), with the
@@ -183,10 +184,10 @@ pub fn make(gpa: Allocator, inputs: Inputs, threads: usize) MakeError![]align(16
 /// by rack instead of by the flipped walk.
 pub fn makeFor(gpa: Allocator, inputs: Inputs, racks: []const BitRack) MakeError![]align(16) u8 {
     if (inputs.ld.size > wmp.max_alphabet_size) return error.IncompatibleDistribution;
-    return build(gpa, inputs, racks, 1, false);
+    return build(gpa, inputs, racks, null, 1, false);
 }
 
-fn build(gpa: Allocator, inputs: Inputs, racks_in: []const BitRack, threads: usize, whole: bool) MakeError![]align(16) u8 {
+fn build(gpa: Allocator, inputs: Inputs, racks_in: []const BitRack, io: ?std.Io, threads: usize, whole: bool) MakeError![]align(16) u8 {
     const ld = inputs.ld;
     const racks: struct { items: []const BitRack } = .{ .items = racks_in };
     const n: u32 = @intCast(racks.items.len);
@@ -228,20 +229,19 @@ fn build(gpa: Allocator, inputs: Inputs, racks_in: []const BitRack, threads: usi
     // Each entry on its own (in parallel), then the multi-playthrough
     // masks over the whole table.
     const all = entries[0..n];
-    const workers = @max(1, @min(threads, 256));
+    const workers = if (io == null) 1 else @max(1, threads);
     if (workers == 1) {
         computeEntries(inputs, all);
     } else {
-        var handles: [256]std.Thread = undefined;
-        var spawned: usize = 0;
-        defer for (handles[0..spawned]) |t| t.join();
+        // A part the Io can't run beside this thread is done on it.
+        var group: std.Io.Group = .init;
         const chunk = (all.len + workers - 1) / workers;
         var i: usize = 0;
         while (i < all.len) : (i += chunk) {
             const part = all[i..@min(all.len, i + chunk)];
-            handles[spawned] = std.Thread.spawn(.{}, computeEntries, .{ inputs, part }) catch return error.ThreadFailed;
-            spawned += 1;
+            group.concurrent(io.?, computeEntries, .{ inputs, part }) catch computeEntries(inputs, part);
         }
+        group.await(io.?) catch {};
     }
     const rit = Rit.init(bytes) catch unreachable;
     if (whole) {
@@ -532,6 +532,8 @@ const Fixture = struct {
     store: @import("data.zig").Store,
     pos: @import("../board/position.zig").Position,
     games: std.ArrayList(game_mod.Game) = .empty,
+    /// The games' full racks, the table's.
+    racks: std.ArrayList(BitRack) = .empty,
     bytes: []align(16) u8 = &.{},
     rit: Rit = undefined,
 
@@ -546,8 +548,7 @@ const Fixture = struct {
         var gen = movegen.Generator.init(testing.allocator, &self.pos.board, lex.kwg, self.pos.dist);
         defer gen.deinit();
         gen.word_map = self.pos.word_map;
-        var racks: std.ArrayList(BitRack) = .empty;
-        defer racks.deinit(testing.allocator);
+        const racks = &self.racks;
         for (0..4) |seed| {
             var g: game_mod.Game = .start(&self.pos, @splat(@intCast(seed + 40)), false);
             gen.board = &g.pos.board;
@@ -574,6 +575,7 @@ const Fixture = struct {
     fn deinit(self: *Fixture) void {
         testing.allocator.free(self.bytes);
         self.games.deinit(testing.allocator);
+        self.racks.deinit(testing.allocator);
         self.store.deinit();
     }
 };
@@ -629,6 +631,17 @@ test "table entries are what the generator works out" {
         }
         gen.best_only = false;
     }
+}
+
+test "a table made on several tasks is the one made on one" {
+    var f: Fixture = .{ .store = undefined, .pos = undefined };
+    try f.init();
+    defer f.deinit();
+    const leaves = (try f.store.leavesFor(build_options.data_path, "NWL20", false)).?;
+    const inputs: Inputs = .{ .ld = f.pos.dist, .kwg_bytes = f.pos.lexicon.bytes, .klv = &leaves.klv, .klv_bytes = leaves.bytes, .word_map = f.pos.word_map.? };
+    const bytes = try build(testing.allocator, inputs, f.racks.items, testing.io, 4, false);
+    defer testing.allocator.free(bytes);
+    try testing.expectEqualSlices(u8, f.bytes, bytes);
 }
 
 test "the best move is the same with the table" {
