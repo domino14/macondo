@@ -265,7 +265,7 @@ export function PrelimNote({ peg }: { peg: PegUpdate }) {
 }
 
 // The columns of the pre-endgame's plays, header and rows alike.
-const pegColumns = "minmax(0, 1fr) 76px 76px 64px";
+const pegColumns = "minmax(0, 1fr) 46px 42px 46px";
 const pegRow = 26;
 
 export function PegView({ peg }: { peg: PegUpdate }) {
@@ -273,8 +273,56 @@ export function PegView({ peg }: { peg: PegUpdate }) {
   const exploreOpen = useApp((s) => s.exploreOpen);
   const { select, commitMove, openExplore } = useApp.getState();
   const plays = peg.plays ?? [];
-  // Every play, however many: the list draws those in view.
-  const at = selected ? plays.findIndex((p) => p.move.siu === selected.siu) : -1;
+  // Every play, however many: the list draws those in view. The user's
+  // pinned plays stay on top, with their rank, so they can be found and
+  // compared; the rest follow, best first.
+  const pins = plays.filter((p) => p.pinned);
+  const rest = pins.length ? plays.filter((p) => !p.pinned) : plays;
+  const ranks = new Map(plays.map((p, i) => [p.move.siu, i]));
+  const at = selected ? rest.findIndex((p) => p.move.siu === selected.siu) : -1;
+  const row = (p: PegPlay, rank: number, pin: boolean) => {
+    const n = p.wins + p.draws + p.losses;
+    const on = selected?.siu === p.move.siu;
+    return (
+      <div
+        key={p.move.siu}
+        className={"vrow" + (on ? " on" : "") + (pin ? " pin" : "")}
+        style={{ gridTemplateColumns: pegColumns, height: pegRow, opacity: p.cut ? 0.55 : 1 }}
+        onClick={() => {
+          select(on ? null : p.move);
+          // The panel, open, shows the play picked.
+          if (!on && exploreOpen) openExplore(p.move.siu);
+        }}
+        onDoubleClick={() => commitMove(p.move)}
+      >
+        <span className="mono" style={{ fontWeight: p.move.bingo ? 700 : undefined }}>
+          {pin && <span className="rank" title={`Its rank: #${rank + 1} of ${plays.length}`}>#{rank + 1}</span>}
+          {p.pinned && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
+          {p.move.move.trim()}
+          <span className="dim">{p.move.score}</span>
+        </span>
+        {p.cut ? (
+          <span className="note" title="Stopped once it couldn't be the best play">
+            <IconScissors size={12} />
+            cut off
+          </span>
+        ) : n === 0 ? (
+          <span className="note dim" title="It leaves more tiles in the bag than the pre-endgame settings solve plays for">
+            not solved
+          </span>
+        ) : (
+          <>
+            <span className="r">
+              {p.points}
+              <span className="dim">/{n}</span>
+            </span>
+            <span className="r">{pct(p, n).toFixed(1)}</span>
+            <span className="r">{p.hasSpread ? (p.spread > 0 ? "+" : "") + p.spread.toFixed(1) : ""}</span>
+          </>
+        )}
+      </div>
+    );
+  };
   return (
     <>
       <PegStatus peg={peg} />
@@ -285,62 +333,18 @@ export function PegView({ peg }: { peg: PegUpdate }) {
             <div className="vrow" style={{ gridTemplateColumns: pegColumns, height: pegRow }}>
               <span>Play</span>
               <Tooltip label={`Orders of the bag the play is sure to win, a sure draw counting half. ${pegAssumes("you", "your opponent")}`} multiline maw={360}>
-                <span className="r">Sure wins</span>
+                <span className="r">Wins</span>
               </Tooltip>
-              <span className="r">Sure-win %</span>
+              <Tooltip label="The sure wins' share of the orders">
+                <span className="r">%</span>
+              </Tooltip>
               <Tooltip label="The average final spread over the orders, for plays the tiebreak solved for spread">
                 <span className="r">Spread</span>
               </Tooltip>
             </div>
           </div>
-          <VirtualRows
-            items={plays}
-            rowHeight={pegRow}
-            scrollTo={at}
-            style={{ flex: 1 }}
-            row={(p) => {
-              const n = p.wins + p.draws + p.losses;
-              const on = selected?.siu === p.move.siu;
-              return (
-                <div
-                  key={p.move.siu}
-                  className={on ? "vrow on" : "vrow"}
-                  style={{ gridTemplateColumns: pegColumns, height: pegRow, opacity: p.cut ? 0.55 : 1 }}
-                  onClick={() => {
-                    select(on ? null : p.move);
-                    // The panel, open, shows the play picked.
-                    if (!on && exploreOpen) openExplore(p.move.siu);
-                  }}
-                  onDoubleClick={() => commitMove(p.move)}
-                >
-                  <span className="mono" style={{ fontWeight: p.move.bingo ? 700 : undefined }}>
-                    {p.pinned && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
-                    {p.move.move.trim()}
-                    <span className="dim">{p.move.score}</span>
-                  </span>
-                  {p.cut ? (
-                    <span className="note" title="Stopped once it couldn't be the best play">
-                      <IconScissors size={12} />
-                      cut off
-                    </span>
-                  ) : n === 0 ? (
-                    <span className="note dim" title="It leaves more tiles in the bag than the pre-endgame settings solve plays for">
-                      not solved
-                    </span>
-                  ) : (
-                    <>
-                      <span className="r">
-                        {p.points}
-                        <span className="dim">/{n}</span>
-                      </span>
-                      <span className="r">{pct(p, n).toFixed(1)}</span>
-                      <span className="r">{p.hasSpread ? (p.spread > 0 ? "+" : "") + p.spread.toFixed(1) : ""}</span>
-                    </>
-                  )}
-                </div>
-              );
-            }}
-          />
+          {pins.length > 0 && <div className="vrows-pins">{pins.map((p) => row(p, ranks.get(p.move.siu) ?? 0, true))}</div>}
+          <VirtualRows items={rest} rowHeight={pegRow} scrollTo={at} style={{ flex: 1 }} row={(p) => row(p, 0, false)} />
           <Text size="xs" c="dimmed" mt={4}>
             {plays.length} plays. Click a play to show it on the board; double-click it to play it. Explore, above, for the orders of the bag each play is sure to win and can lose.
           </Text>

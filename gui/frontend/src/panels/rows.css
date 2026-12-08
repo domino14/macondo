@@ -58,3 +58,39 @@
   justify-content: flex-end;
   gap: 4px;
 }
+
+/* The user's pinned plays, kept above the list whatever their rank (shown
+   beside them): marked by a bar, not colored like a leader. */
+.vrows-pins {
+  scrollbar-gutter: stable;
+  overflow: hidden;
+  border-bottom: 2px solid var(--mantine-color-default-border);
+}
+.vrow.pin {
+  box-shadow: inset 3px 0 0 var(--mantine-color-blue-5);
+  background: var(--mantine-color-default-hover);
+}
+.vrow.pin.on {
+  background: var(--mantine-color-teal-light);
+}
+.vrow .rank {
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+  min-width: 2.5em;
+}
+tr.sim-pin > td:first-child {
+  box-shadow: inset 3px 0 0 var(--mantine-color-blue-5);
+}
+/* The same in the sim table. */
+tr.sim-pin {
+  background: var(--mantine-color-default-hover);
+}
+tr.sim-pin:has(+ tr:not(.sim-pin)) > td {
+  border-bottom: 2px solid var(--mantine-color-default-border);
+}
+.sim-rank {
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+  min-width: 2.5em;
+  font-family: var(--mantine-font-family);
+}

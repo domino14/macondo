@@ -108,6 +108,50 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
   const plays = peg.plays ?? [];
   const nCut = plays.filter((p) => p.cut).length;
   const listed = cut ? plays : plays.filter((p) => !p.cut || p.move.siu === play?.move.siu);
+  // The user's pinned plays stay on top, with their rank; the rest follow.
+  const pins = listed.filter((p) => p.pinned);
+  const rest = pins.length ? listed.filter((p) => !p.pinned) : listed;
+  const ranks = new Map(plays.map((p, i) => [p.move.siu, i]));
+  const row = (p: PegPlay, rank: number, pin: boolean) => {
+    const n = p.wins + p.draws + p.losses;
+    const on = p.move.siu === play?.move.siu;
+    return (
+      <div
+        key={p.move.siu}
+        className={"vrow" + (on ? " on" : "") + (pin ? " pin" : "")}
+        style={{ gridTemplateColumns: exploreColumns, height: exploreRow, opacity: p.cut ? 0.55 : 1 }}
+        onClick={() => {
+          openExplore(p.move.siu);
+          select(p.move);
+        }}
+      >
+        <span className="mono" style={{ fontWeight: p.move.bingo ? 700 : undefined }}>
+          {pin && <span className="rank" title={`Its rank: #${rank + 1} of ${plays.length}`}>#{rank + 1}</span>}
+          {p.pinned && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
+          {p.move.move.trim()}
+          <span className="dim">{p.move.score}</span>
+        </span>
+        {p.cut ? (
+          <span className="note">
+            <IconScissors size={12} />
+            cut off
+          </span>
+        ) : n === 0 ? (
+          <span className="note dim" title="It leaves more tiles in the bag than the pre-endgame settings solve plays for">
+            not solved
+          </span>
+        ) : (
+          <>
+            <span className="r">
+              {p.points}
+              <span className="dim">/{n}</span>
+            </span>
+            <Record p={p} w={90} />
+          </>
+        )}
+      </div>
+    );
+  };
   return (
     <>
       <PegStatus peg={peg} />
@@ -130,51 +174,8 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
             <span>Sure win · sure draw · can lose</span>
           </div>
         </div>
-        <VirtualRows
-          items={listed}
-          rowHeight={exploreRow}
-          scrollTo={listed.findIndex((p) => p.move.siu === play?.move.siu)}
-          style={{ flex: 1 }}
-          row={(p) => {
-            const n = p.wins + p.draws + p.losses;
-            const on = p.move.siu === play?.move.siu;
-            return (
-              <div
-                key={p.move.siu}
-                className={on ? "vrow on" : "vrow"}
-                style={{ gridTemplateColumns: exploreColumns, height: exploreRow, opacity: p.cut ? 0.55 : 1 }}
-                onClick={() => {
-                  openExplore(p.move.siu);
-                  select(p.move);
-                }}
-              >
-                <span className="mono" style={{ fontWeight: p.move.bingo ? 700 : undefined }}>
-                  {p.pinned && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
-                  {p.move.move.trim()}
-                  <span className="dim">{p.move.score}</span>
-                </span>
-                {p.cut ? (
-                  <span className="note">
-                    <IconScissors size={12} />
-                    cut off
-                  </span>
-                ) : n === 0 ? (
-                  <span className="note dim" title="It leaves more tiles in the bag than the pre-endgame settings solve plays for">
-                    not solved
-                  </span>
-                ) : (
-                  <>
-                    <span className="r">
-                      {p.points}
-                      <span className="dim">/{n}</span>
-                    </span>
-                    <Record p={p} w={90} />
-                  </>
-                )}
-              </div>
-            );
-          }}
-        />
+        {pins.length > 0 && <div className="vrows-pins">{pins.map((p) => row(p, ranks.get(p.move.siu) ?? 0, true))}</div>}
+        <VirtualRows items={rest} rowHeight={exploreRow} scrollTo={rest.findIndex((p) => p.move.siu === play?.move.siu)} style={{ flex: 1 }} row={(p) => row(p, 0, false)} />
       </Stack>
       <Divider />
       <ScrollArea style={{ flex: 1, minHeight: 0 }}>
