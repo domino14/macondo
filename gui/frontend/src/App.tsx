@@ -127,7 +127,8 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   // (in view when a panel opens over the right), the board, the turn
   // and the moves on the right. A narrower one: all of them on the right.
   const wide = useMediaQuery(`(min-width: ${threeColumns}px)`, true);
-  const left = wide ? leftWidth : 0;
+  // The left column, with a game to show in it.
+  const left = wide && game ? leftWidth : 0;
   const notice = useApp((s) => s.notice);
   const [starting, setStarting] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -192,7 +193,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   ]);
 
   return (
-    <AppShell header={{ height: 56 }} navbar={wide ? { width: leftWidth, breakpoint: 0 } : undefined} aside={{ width: rightWidth, breakpoint: 0 }} padding={0}>
+    <AppShell header={{ height: 56 }} navbar={left ? { width: left, breakpoint: 0 } : undefined} aside={{ width: rightWidth, breakpoint: 0 }} padding={0}>
       <AppShell.Header px="md">
         <Group h="100%" justify="space-between" wrap="nowrap">
           {/* The source box gives way when the header is short of room;
@@ -361,7 +362,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
         </div>
       </AppShell.Main>
 
-      {wide && game && (
+      {left > 0 && (
         <AppShell.Navbar p="sm">
           <Stack h="100%" gap="sm">
             <Players />
