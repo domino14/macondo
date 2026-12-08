@@ -310,6 +310,7 @@ pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
         .log = log,
     };
     sim.enum_stop = &search.enum_stop;
+    sim.first_round_stop = &search.first_round_stop;
     self.startSearch(&search.bg, Search.runBg);
 }
 
@@ -411,6 +412,9 @@ pub const Search = struct {
     /// Ends the enumeration of endgames (Sim.leaf_enum) at half the time
     /// limit, or on `stop`: the rollouts get the rest.
     enum_stop: std.atomic.Value(bool) = .init(false),
+    /// Ends the first round of rollouts before the enumeration at a
+    /// quarter of the time (Sim.first_round_stop).
+    first_round_stop: std.atomic.Value(bool) = .init(false),
     /// The rollouts' summary, merged from the workers' when first asked
     /// for.
     summary: ?summary_mod.Summary = null,
@@ -575,8 +579,16 @@ pub const Search = struct {
                     const enum_left = @as(i64, @intCast(s.time_ms / 2)) - now;
                     if (enum_left <= 0) s.enum_stop.store(true, .monotonic) else wait_ms = @min(wait_ms, enum_left);
                 }
+                // The first round before it at most a quarter.
+                if (!s.first_round_stop.load(.monotonic)) {
+                    const first_left = @as(i64, @intCast(s.time_ms / 4)) - now;
+                    if (first_left <= 0) s.first_round_stop.store(true, .monotonic) else wait_ms = @min(wait_ms, first_left);
+                }
             }
-            if (s.bg.stop.load(.monotonic)) s.enum_stop.store(true, .monotonic);
+            if (s.bg.stop.load(.monotonic)) {
+                s.enum_stop.store(true, .monotonic);
+                s.first_round_stop.store(true, .monotonic);
+            }
             const inferring = s.inferring.load(.acquire);
             if (inferring) {
                 // The read ends on `stop`, at the time limit, or at its own.
@@ -627,10 +639,12 @@ pub const Search = struct {
         defer e.out_mutex.unlock(e.io);
         const out = e.out;
         out.print("info progress time {d} nodes {d} nps {d} iters {d} rolloutms {d}", .{ ms, nodes, nps, pr.rollouts, rollout_ms }) catch return;
-        // The enumerated endgames searched so far, of all those to search:
-        // the rollouts wait for them.
+        // The enumerated endgames searched so far, of all those to search,
+        // whether the enumeration is under way (the rollouts wait for
+        // it), and the plays that empty the bag (those the first round
+        // left in the running are enumerated).
         const enum_jobs = s.sim.enum_total.load(.monotonic);
-        if (enum_jobs > 0) out.print(" enumsearches {d} enumjobs {d} enumendgames {d}", .{ s.sim.enum_finished.load(.monotonic), enum_jobs, s.sim.enum_per_play.load(.monotonic) }) catch return;
+        if (enum_jobs > 0) out.print(" enumsearches {d} enumjobs {d} enumendgames {d} enumrunning {d} enumemptying {d}", .{ s.sim.enum_finished.load(.monotonic), enum_jobs, s.sim.enum_per_play.load(.monotonic), @intFromBool(s.sim.enum_running.load(.monotonic)), s.sim.enum_emptying.load(.monotonic) }) catch return;
         if (pr.best) |m| {
             out.print(" wp {d} eq {d} best ", .{ pr.win * 100, pr.equity }) catch return;
             m.formatOn(&s.board, s.dist, out) catch return;
@@ -680,7 +694,7 @@ pub const Search = struct {
         if (s.sim.leaves != null) {
             const sim = s.sim;
             out.print(" leafsearches {d} leafhits {d} leaffailures {d} leaftime {d}", .{ sim.leaf_searches.load(.monotonic), sim.leaf_hits.load(.monotonic), sim.leaf_failures.load(.monotonic), sim.leaf_ns.load(.monotonic) / std.time.ns_per_ms }) catch return;
-            if (sim.enum_searches > 0) out.print(" enumplays {d} enumendgames {d} enumsearches {d} enumquick {d} enumtime {d}", .{ sim.enum_plays, sim.enum_splits.len, sim.enum_searches, sim.enum_quick.load(.monotonic), sim.enum_ns / std.time.ns_per_ms }) catch return;
+            if (sim.enum_searches > 0) out.print(" enumplays {d} enumendgames {d} enumsearches {d} enumquick {d} enumtime {d} enumqueued {d} enumemptying {d}", .{ sim.enum_plays, sim.enum_splits.len, sim.enum_searches, sim.enum_quick.load(.monotonic), sim.enum_ns / std.time.ns_per_ms, sim.enum_queued, sim.enum_emptying.load(.monotonic) }) catch return;
         }
         out.writeAll("\n") catch return;
         for (order, 0..) |play, i| {

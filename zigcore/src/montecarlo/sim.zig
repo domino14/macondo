@@ -23,8 +23,10 @@
 //! bag, a rollout that empties it stops there and searches the endgame
 //! (endgame leaves); from any other position the rollouts play to the
 //! end with static moves. A play that empties the bag can instead be
-//! scored by every endgame it can lead to, searched before the rollouts
-//! (leaf_enum, splits.zig). Go's other stopping rules are not ported.
+//! scored by every endgame it can lead to, searched after a first round
+//! of rollouts if it is still in the running (leaf_enum,
+//! enum_contention_z, splits.zig). Go's other stopping rules are not
+//! ported.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -362,7 +364,15 @@ pub const RunOptions = struct {
     iterations: u64 = 0,
     /// Set to stop the run (a stop command, a time limit).
     stop: ?*const std.atomic.Value(bool) = null,
+    /// Set to end the run early, for another to go on from (a first
+    /// round's share of a time limit).
+    pause: ?*const std.atomic.Value(bool) = null,
 };
+
+fn isSet(flag: ?*const std.atomic.Value(bool)) bool {
+    const f = flag orelse return false;
+    return f.load(.monotonic);
+}
 
 pub const default_bai_min_samples = 128;
 pub const default_bai_cap_per_play = 1500;
@@ -459,6 +469,19 @@ pub const leaf_node_limit = 1_000_000;
 /// leaf_node_limit stops the search first.
 pub const leaf_enum_plies = 4;
 pub const leaf_enum_default_close = 25;
+/// The plays that empty the bag are enumerated after a first round of
+/// rollouts (a best-arm run's minimum samples, a plain run's
+/// enum_first_round iterations), and only those it leaves in the running:
+/// a play given with `also`, or one whose win probability is within
+/// enum_contention_z standard errors of the leader's. Over 27 positions
+/// with one to five in the bag, five seeds each, a z of 3 never left out
+/// the best of them (zigcore/DECISIONS.md).
+pub const enum_contention_z = 3.0;
+pub const enum_first_round = 128;
+/// A first round cut short (by its share of a time limit) with fewer
+/// rollouts a play than this ranks nothing: the plays are enumerated in
+/// the candidates' order, all of them.
+pub const enum_min_ranked = 8;
 
 /// What a sim's endgame leaves are searched with: a transposition table
 /// and its keys, shared by the workers (the table is lockless).
@@ -587,6 +610,8 @@ pub const Sim = struct {
     /// merged when read.
     plain_running: bool = false,
     bai_stop: ?*const std.atomic.Value(bool) = null,
+    /// Ends a best-arm run's first round early (Sim.first_round_stop).
+    bai_pause: ?*const std.atomic.Value(bool) = null,
     /// Set (setEndgameLeaves) when the rollouts search their endgames.
     leaves: ?EndgameLeaves = null,
     /// The most tiles the bag may hold for the rollouts to search their
@@ -622,7 +647,8 @@ pub const Sim = struct {
     /// tiles the opponent holds: the player draws the rest); 0 never. Those
     /// within leaf_margin are searched leaf_enum_depth deep (deepening,
     /// and kept at the deepest depth finished), the others played out
-    /// greedily. Before the rollouts, on the workers (enumerateLeaves).
+    /// greedily. On the workers, after a first round of rollouts
+    /// (enum_contention_z), or before any (enumerateLeaves).
     leaf_enum: u32 = 0,
     leaf_enum_depth: u32 = leaf_enum_plies,
     /// With a margin, each enumerated endgame is searched leaf_plies deep
@@ -640,8 +666,17 @@ pub const Sim = struct {
     /// Set to end the enumeration (a share of a time limit): the plays
     /// not yet scored are sampled.
     enum_stop: ?*const std.atomic.Value(bool) = null,
+    /// Set to end the first round of rollouts, before the enumeration (a
+    /// share of a time limit), leaving the enumeration time of its own.
+    first_round_stop: ?*const std.atomic.Value(bool) = null,
     /// The endgames have been enumerated (or found not to apply).
     enum_done: bool = false,
+    /// Plays that empty the bag, and those queued to be enumerated (all
+    /// of them, or those the first round left in the running).
+    enum_emptying: std.atomic.Value(u32) = .init(0),
+    enum_queued: u32 = 0,
+    /// An enumeration is under way: for progress reports.
+    enum_running: std.atomic.Value(bool) = .init(false),
     /// The splits of the unseen tiles, and each enumerated play's results
     /// (Exact.first) and lines.
     enum_splits: []splits_mod.Split = &.{},
@@ -663,6 +698,11 @@ pub const Sim = struct {
     /// before): their speed is measured from then, not from a read or an
     /// enumeration before them.
     rollouts_start_ns: std.atomic.Value(u64) = .init(0),
+    /// The enumeration's time once the rollouts had started (ns), and when
+    /// one under way then began (0 if none is): left out of the rollouts'
+    /// time.
+    enum_paused_ns: std.atomic.Value(u64) = .init(0),
+    enum_since_ns: std.atomic.Value(u64) = .init(0),
     /// Set (summarize) when the rollouts are summarized: the workers' own
     /// summaries in plain runs, this one in best-arm runs (added to as
     /// samples fold, in order). summaryOf merges them.
@@ -878,14 +918,127 @@ pub const Sim = struct {
         done: bool = false,
     };
 
+    /// What the player doesn't see: the bag and the opponent's rack.
+    fn unseenTiles(self: *const Sim) tiles.Rack {
+        const g = &self.workers[0].start;
+        var unseen = g.pos.racks[1 - self.initial_player];
+        for (g.bag.tiles[0..g.bag.len]) |ml| unseen.add(ml);
+        return unseen;
+    }
+
+    /// Whether `p` empties the bag, which holds `bag` tiles once the
+    /// opponent's rack is dealt, and so can be enumerated.
+    fn emptiesBag(p: *const Play, bag: u32) bool {
+        return !p.ignored and p.move.kind == .play and p.move.tiles_played >= bag;
+    }
+
+    /// Makes the splits of the unseen tiles the enumeration scores the
+    /// plays that empty the bag by (Sim.enum_splits), and counts those
+    /// plays; returns the bag they empty, or null if nothing is to be
+    /// enumerated (no endgame leaves, no play that empties the bag, or
+    /// more splits than leaf_enum).
+    fn prepareEnum(self: *Sim) Allocator.Error!?u32 {
+        if (self.leaf_enum == 0 or self.leaves == null) return null;
+        const unseen = self.unseenTiles();
+        if (unseen.num_tiles <= game_mod.rack_tile_limit) return null;
+        const bag = unseen.num_tiles - game_mod.rack_tile_limit;
+        var emptying: u32 = 0;
+        for (self.plays) |*p| {
+            if (emptiesBag(p, bag)) emptying += 1;
+        }
+        self.enum_emptying.store(emptying, .monotonic);
+        if (emptying == 0) return null;
+        if (self.enum_splits.len == 0) {
+            // The opponent's racks as the rollouts deal them: from the
+            // read's leaves, the tiles known to be theirs, or at random.
+            const gpa = self.gpa;
+            var kept: std.ArrayList(splits_mod.Kept) = .empty;
+            defer kept.deinit(gpa);
+            if (self.posterior) |*p| {
+                for (p.leaves) |*l| try kept.append(gpa, .{ .tiles = l.slice(), .weight = l.weight });
+            } else if (self.known_opp_len > 0) {
+                try kept.append(gpa, .{ .tiles = self.knownOpp() });
+            }
+            self.enum_splits = try splits_mod.make(gpa, &unseen, kept.items, self.leaf_enum) orelse return null;
+        }
+        return bag;
+    }
+
     /// Scores the plays that empty the bag by every endgame they can lead
-    /// to (leaf_enum), searched on the workers; once a sim, before its
-    /// rollouts. A play whose endgames aren't all searched (`stop` set
-    /// first) is sampled as the others are.
+    /// to (leaf_enum), all of them in the candidates' order, searched on
+    /// the workers; once a sim. A play whose endgames aren't all searched
+    /// (`stop` set first) is sampled as the others are. (Runs enumerate
+    /// after a first round of rollouts instead: see enum_contention_z.)
     pub fn enumerateLeaves(self: *Sim, io: ?std.Io, stop: ?*const std.atomic.Value(bool)) Allocator.Error!void {
         if (self.enum_done) return;
         self.enum_done = true;
-        if (self.leaf_enum == 0 or self.leaves == null) return;
+        const bag = try self.prepareEnum() orelse return;
+        var order: std.ArrayList(u32) = .empty;
+        defer order.deinit(self.gpa);
+        for (self.plays, 0..) |*p, i| {
+            if (emptiesBag(p, bag)) try order.append(self.gpa, @intCast(i));
+        }
+        try self.enumeratePlays(io, stop, order.items);
+    }
+
+    /// The plays that empty the bag that a first round of rollouts leaves
+    /// in the running (see enum_contention_z), best first by its win
+    /// probabilities; all of them in the candidates' order if it was cut
+    /// short before it could rank them. The caller frees them.
+    fn contenders(self: *const Sim, bag: u32) Allocator.Error![]u32 {
+        const gpa = self.gpa;
+        var order: std.ArrayList(u32) = .empty;
+        errdefer order.deinit(gpa);
+        var thick = true;
+        var leader: ?*const Play = null;
+        for (self.plays, 0..) |*p, i| {
+            if (p.ignored) continue;
+            if (emptiesBag(p, bag)) {
+                try order.append(gpa, @intCast(i));
+                if (p.stats.win.n < enum_min_ranked) thick = false;
+            }
+            if (p.stats.win.n > 0 and (leader == null or p.stats.win.mean() > leader.?.stats.win.mean())) leader = p;
+        }
+        if (!thick or leader == null) return order.toOwnedSlice(gpa);
+        const lead = leader.?;
+        const lead_se = winError(&lead.stats.win);
+        var n: usize = 0;
+        for (order.items) |i| {
+            const p = &self.plays[i];
+            const gap = lead.stats.win.mean() - p.stats.win.mean();
+            const se = winError(&p.stats.win);
+            if (p.also or gap <= enum_contention_z * @sqrt(se * se + lead_se * lead_se)) {
+                order.items[n] = i;
+                n += 1;
+            }
+        }
+        order.shrinkRetainingCapacity(n);
+        const Ctx = struct {
+            plays: []const Play,
+            fn above(c: @This(), a: u32, b: u32) bool {
+                return c.plays[a].stats.win.mean() > c.plays[b].stats.win.mean();
+            }
+        };
+        std.sort.insertion(u32, order.items, Ctx{ .plays = self.plays }, Ctx.above);
+        return order.toOwnedSlice(gpa);
+    }
+
+    /// The standard error of a win probability from its rollouts, a win
+    /// and a loss added (so that one never seen to lose or win still has
+    /// one).
+    fn winError(st: *const Stat) f64 {
+        const n: f64 = @floatFromInt(st.n);
+        const p = (st.mean() * n + 1) / (n + 2);
+        return @sqrt(p * (1 - p) / n);
+    }
+
+    /// Scores the plays `order` names (each empties the bag), in that
+    /// order, by every endgame they can lead to; see enumerateLeaves.
+    fn enumeratePlays(self: *Sim, io: ?std.Io, stop: ?*const std.atomic.Value(bool), order: []const u32) Allocator.Error!void {
+        self.enum_queued = @intCast(order.len);
+        if (order.len == 0) return;
+        self.enum_running.store(true, .monotonic);
+        defer self.enum_running.store(false, .monotonic);
         // The workers keep what they search in the leaf store, under its
         // lock if they run at once.
         const run_io = self.run_io;
@@ -896,31 +1049,23 @@ pub const Sim = struct {
         defer if (started) |t| {
             self.enum_ns = elapsedNs(io.?, t);
         };
-        // What the player doesn't see: the bag and the opponent's rack.
-        const g = &self.workers[0].start;
-        var unseen = g.pos.racks[1 - self.initial_player];
-        for (g.bag.tiles[0..g.bag.len]) |ml| unseen.add(ml);
-        if (unseen.num_tiles <= game_mod.rack_tile_limit) return;
-        const bag = unseen.num_tiles - game_mod.rack_tile_limit;
-        // The opponent's racks as the rollouts deal them: from the read's
-        // leaves, the tiles known to be theirs, or at random.
-        var kept: std.ArrayList(splits_mod.Kept) = .empty;
-        defer kept.deinit(gpa);
-        if (self.posterior) |*p| {
-            for (p.leaves) |*l| try kept.append(gpa, .{ .tiles = l.slice(), .weight = l.weight });
-        } else if (self.known_opp_len > 0) {
-            try kept.append(gpa, .{ .tiles = self.knownOpp() });
-        }
-        const sp = try splits_mod.make(gpa, &unseen, kept.items, self.leaf_enum) orelse return;
-        self.enum_splits = sp;
+        // Once the rollouts have started, their time leaves this out.
+        const paused = if (io != null and self.rollouts_start_ns.load(.monotonic) != 0) started else null;
+        if (paused) |t| self.enum_since_ns.store(@intCast(@max(t.nanoseconds, 1)), .monotonic);
+        defer if (paused) |t| {
+            // (A progress report between the two counts the enumeration's
+            // time as the rollouts' for a moment.)
+            self.enum_since_ns.store(0, .monotonic);
+            _ = self.enum_paused_ns.fetchAdd(elapsedNs(io.?, t), .monotonic);
+        };
+        const unseen = self.unseenTiles();
+        const sp = self.enum_splits;
 
         var jobs: std.ArrayList(EnumJob) = .empty;
         defer jobs.deinit(gpa);
-        for (self.plays, 0..) |*p, i| {
-            if (p.ignored or p.move.kind != .play or p.move.tiles_played < bag) continue;
-            for (0..sp.len) |j| try jobs.append(gpa, .{ .play = @intCast(i), .split = @intCast(j) });
+        for (order) |i| {
+            for (0..sp.len) |j| try jobs.append(gpa, .{ .play = i, .split = @intCast(j) });
         }
-        if (jobs.items.len == 0) return;
         self.enum_per_play.store(sp.len, .monotonic);
         self.enum_total.store(jobs.items.len, .monotonic);
         var claimed: std.atomic.Value(usize) = .init(0);
@@ -1013,7 +1158,11 @@ pub const Sim = struct {
         const start = self.rollouts_start_ns.load(.monotonic);
         if (start == 0) return 0;
         const now: u64 = @intCast(@max(std.Io.Timestamp.now(io, .awake).nanoseconds, 0));
-        return (now -| start) / std.time.ns_per_ms;
+        // Less an enumeration after the first round of rollouts.
+        var paused = self.enum_paused_ns.load(.monotonic);
+        const since = self.enum_since_ns.load(.monotonic);
+        if (since != 0) paused += now -| since;
+        return (now -| start -| paused) / std.time.ns_per_ms;
     }
 
     /// Keeps an endgame leaf's result (the final spread for the player on
@@ -1045,19 +1194,48 @@ pub const Sim = struct {
 
     /// A plain run: each worker takes iterations (a new opponent rack,
     /// then a rollout of every play not ignored) until `opts` says to
-    /// stop. The plays' statistics are then the workers' merged.
+    /// stop. The plays' statistics are then the workers' merged. With
+    /// endgames to enumerate (leaf_enum), the first enum_first_round
+    /// iterations run first, then the plays they leave in the running are
+    /// enumerated and their rollouts so far scored again by their
+    /// endgames.
     pub fn run(self: *Sim, io: std.Io, opts: RunOptions) Allocator.Error!void {
-        self.claimed.store(self.iterations, .monotonic);
-        self.finished.store(self.iterations, .monotonic);
         self.stats_mutex.lockUncancelable(io);
         self.plain_running = true;
         self.stats_mutex.unlock(io);
+        defer {
+            self.stats_mutex.lockUncancelable(io);
+            self.collectLocked(io);
+            self.plain_running = false;
+            self.stats_mutex.unlock(io);
+        }
         self.run_io = io;
         defer self.run_io = null;
         self.run_stop = opts.stop;
         defer self.run_stop = null;
-        try self.enumerateLeaves(io, opts.stop);
         self.markRolloutsStart(io);
+        if (!self.enum_done) {
+            self.enum_done = true;
+            if (try self.prepareEnum()) |bag| {
+                var first = self.iterations + enum_first_round;
+                if (opts.iterations > 0) first = @min(first, opts.iterations);
+                try self.runWorkers(io, .{ .iterations = first, .stop = opts.stop, .pause = self.first_round_stop });
+                if (!isSet(opts.stop)) {
+                    self.collect(io);
+                    const order = try self.contenders(bag);
+                    defer self.gpa.free(order);
+                    try self.enumeratePlays(io, opts.stop, order);
+                    try self.rescorePlain(io, order);
+                }
+            }
+        }
+        try self.runWorkers(io, opts);
+    }
+
+    /// The workers' iterations, until `opts` says to stop.
+    fn runWorkers(self: *Sim, io: std.Io, opts: RunOptions) Allocator.Error!void {
+        self.claimed.store(self.iterations, .monotonic);
+        self.finished.store(self.iterations, .monotonic);
         // Set by the first worker to run out of memory; the others stop.
         var failed: std.atomic.Value(bool) = .init(false);
         if (self.workers.len == 1) {
@@ -1069,11 +1247,35 @@ pub const Sim = struct {
             group.await(io) catch {};
         }
         self.iterations = self.finished.load(.monotonic);
-        self.stats_mutex.lockUncancelable(io);
-        self.collectLocked(io);
-        self.plain_running = false;
-        self.stats_mutex.unlock(io);
         if (failed.load(.monotonic)) return error.OutOfMemory;
+    }
+
+    /// A plain run's enumerated plays (those of `order` scored): their
+    /// rollouts so far replaced by as many on worker 0 that meet their
+    /// endgames (from new deals: a plain run's aren't kept), as if they
+    /// had been enumerated from the start. Their summaries and rollout
+    /// logs keep the rollouts as they were made.
+    fn rescorePlain(self: *Sim, io: std.Io, order: []const u32) Allocator.Error!void {
+        const w0 = &self.workers[0];
+        for (order) |i| {
+            if (self.plays[i].exact == null) continue;
+            const n = self.plays[i].stats.win.n;
+            for (self.workers) |*w| {
+                w.mutex.lockUncancelable(io);
+                defer w.mutex.unlock(io);
+                w.stats[i].reset();
+            }
+            for (0..n) |_| {
+                w0.dealOpponent();
+                const start = std.Io.Timestamp.now(io, .awake);
+                var r = try w0.rollout(i);
+                r.ns = elapsedNs(io, start);
+                w0.mutex.lockUncancelable(io);
+                defer w0.mutex.unlock(io);
+                w0.stats[i].add(&r);
+            }
+        }
+        self.collect(io);
     }
 
     /// Makes the plays' statistics those of every worker merged. With
@@ -1186,7 +1388,6 @@ pub const Sim = struct {
         defer self.run_io = null;
         self.run_stop = opts.stop;
         defer self.run_stop = null;
-        try self.enumerateLeaves(io, opts.stop);
         self.markRolloutsStart(io);
         self.rotations = 1;
         if (opts.bag_cycle and self.posterior == null and self.known_opp_len == 0) {
@@ -1206,16 +1407,47 @@ pub const Sim = struct {
             .sample = baiSample,
             .commit = baiCommit,
             .similar = baiSimilar,
-            .stop = if (opts.stop != null) baiStop else null,
+            .stop = if (opts.stop != null or self.first_round_stop != null) baiStop else null,
         };
-        const res = try runner.run(io, self.workers.len, .{
+        const run_opts: bai.Options = .{
             .delta = opts.delta,
             .sample_minimum = @intCast(min_samples),
             .cutoff = bai_cutoff,
             .sample_limit = (opts.cap_per_play * n + rot - 1) / rot,
             .best_arm_limit = if (opts.best_play_cap > 0) (opts.best_play_cap + rot - 1) / rot else 0,
             .round_size = @intCast(@max((bai.default_round_size + rot / 2) / rot, 1)),
-        }, cb);
+        };
+        var first_res: ?bai.Result = null;
+        if (!self.enum_done) {
+            self.enum_done = true;
+            if (try self.prepareEnum()) |bag| {
+                // The first round: every play's minimum samples, nothing
+                // ending it sooner but a stop or its share of the time.
+                var first = run_opts;
+                first.delta = 0;
+                first.cutoff = 0;
+                first.best_arm_limit = 0;
+                const initial = n * min_samples;
+                first.sample_limit = if (run_opts.sample_limit > 0) @min(run_opts.sample_limit, initial) else initial;
+                self.bai_pause = self.first_round_stop;
+                const r = runner.run(io, self.workers.len, first, cb);
+                self.bai_pause = null;
+                first_res = try r;
+                if (isSet(opts.stop)) {
+                    first_res.?.status = .canceled;
+                } else {
+                    // Then the plays it leaves in the running, enumerated
+                    // and their samples so far scored again by their
+                    // endgames, and the run goes on.
+                    first_res = null;
+                    const order = try self.contenders(bag);
+                    defer self.gpa.free(order);
+                    try self.enumeratePlays(io, opts.stop, order);
+                    try self.rescoreBai(io, &runner, order);
+                }
+            }
+        }
+        const res = first_res orelse try runner.run(io, self.workers.len, run_opts, cb);
         // Under stats_mutex: a progress report ranks the plays by it.
         self.stats_mutex.lockUncancelable(io);
         self.winner = res.best;
@@ -1363,6 +1595,38 @@ pub const Sim = struct {
     }
 
     fn baiSample(self: *Sim, worker: usize, arm: usize, ordinal: u64, held: *Sample) anyerror!f64 {
+        return self.drawSample(worker, arm, ordinal, held, true);
+    }
+
+    /// A best-arm run's enumerated plays (those of `order` scored): their
+    /// samples so far drawn again, now meeting their endgames, into their
+    /// statistics and the runner's, as if they had been enumerated from
+    /// the start. Their summaries and rollout logs keep the rollouts as
+    /// they were made. Between runs, on worker 0.
+    fn rescoreBai(self: *Sim, io: std.Io, runner: *bai.Runner(Sample), order: []const u32) !void {
+        // A progress report reads the plays' statistics under the
+        // runner's lock.
+        runner.mutex.lockUncancelable(io);
+        defer runner.mutex.unlock(io);
+        var values: std.ArrayList(f64) = .empty;
+        defer values.deinit(self.gpa);
+        for (order) |i| {
+            if (self.plays[i].exact == null) continue;
+            const p = &self.plays[i];
+            p.stats.reset();
+            values.clearRetainingCapacity();
+            for (0..runner.count(i)) |o| {
+                var held: Sample = undefined;
+                try values.append(self.gpa, try self.drawSample(0, i, o, &held, false));
+                for (held.rollouts[0..held.n]) |*r| p.stats.add(r);
+            }
+            try runner.rescore(i, values.items);
+        }
+    }
+
+    /// Sample `ordinal` of play `arm` on `worker`: its rollouts, held, and
+    /// its reward; with `log`, its record held for the rollout log.
+    fn drawSample(self: *Sim, worker: usize, arm: usize, ordinal: u64, held: *Sample, log: bool) anyerror!f64 {
         const w = &self.workers[worker];
         var buf: [40]u8 = undefined;
         buf[0..32].* = self.bai_seed;
@@ -1386,7 +1650,7 @@ pub const Sim = struct {
             held.rollouts[rotation] = r;
             // A cycle's first rollout is its record (and says nothing of
             // the opponent's rack, which a cycle deals at random).
-            if (self.log != null and rotation == 0) held.log = try self.holdRecord(w, ordinal, if (self.rotations == 1) known else &.{});
+            if (log and self.log != null and rotation == 0) held.log = try self.holdRecord(w, ordinal, if (self.rotations == 1) known else &.{});
             sum += baiReward(r.win, r.equity + @as(f64, @floatFromInt(self.initial_spread)), default_bai_spread_weight);
         }
         return if (self.rotations == 1) sum else sum / @as(f64, @floatFromInt(self.rotations));
@@ -1439,8 +1703,8 @@ pub const Sim = struct {
     }
 
     fn baiStop(self: *Sim) bai.Status {
-        const s = self.bai_stop orelse return .none;
-        return if (s.load(.monotonic)) .canceled else .none;
+        if (isSet(self.bai_stop) or isSet(self.bai_pause)) return .canceled;
+        return .none;
     }
 
     /// The plays best first (sortPlaysByWinRate with the ignored plays
@@ -1592,7 +1856,7 @@ pub const Worker = struct {
     fn loop(self: *Worker, io: ?std.Io, opts: RunOptions, failed: *std.atomic.Value(bool)) void {
         const sim = self.sim;
         while (true) {
-            if (opts.stop) |s| if (s.load(.monotonic)) return;
+            if (isSet(opts.stop) or isSet(opts.pause)) return;
             if (failed.load(.monotonic)) return;
             const n = sim.claimed.fetchAdd(1, .monotonic);
             if (opts.iterations > 0 and n >= opts.iterations) return;
@@ -2903,5 +3167,135 @@ test "enumerated endgames are dealt as the opponent's known tiles or read leaves
             sum += s.weight;
         }
         try testing.expectApproxEqAbs(1, sum, 1e-12);
+    }
+}
+
+test "a first round of rollouts leaves in the running the plays within three standard errors of the leader, best first" {
+    var f: EnumFixture = undefined;
+    try f.init();
+    defer f.deinit();
+    var sim = try f.sim(1);
+    defer sim.destroy();
+    const bag = (try sim.prepareEnum()).?;
+    try testing.expectEqual(4, sim.enum_emptying.load(.monotonic));
+    // Win probabilities over 128 rollouts: play 4 (which doesn't empty
+    // the bag) leads at 0.60; a standard error is about 0.043.
+    const wins = [_]f64{ 0.40, 0.55, 0.30, 0.50, 0.60, 0.20 };
+    for (sim.plays, wins) |*p, w| {
+        const won: usize = @intFromFloat(@round(w * 128));
+        for (0..128) |k| p.stats.win.push(if (k < won) 1 else 0);
+    }
+    const order = try sim.contenders(bag);
+    defer testing.allocator.free(order);
+    // 0.30 is out (0.30 behind, seven errors); 0.40 too (0.20, over 3.3).
+    try testing.expectEqualSlices(u32, &.{ 1, 3 }, order);
+
+    // A play given with `also` is enumerated however far behind.
+    sim.plays[2].also = true;
+    const also = try sim.contenders(bag);
+    defer testing.allocator.free(also);
+    try testing.expectEqualSlices(u32, &.{ 1, 3, 2 }, also);
+    sim.plays[2].also = false;
+
+    // Too few rollouts to rank by (a first round cut short): every play
+    // that empties the bag, in the candidates' order.
+    var thin = try f.sim(1);
+    defer thin.destroy();
+    _ = (try thin.prepareEnum()).?;
+    for (thin.plays, wins) |*p, w| {
+        for (0..enum_min_ranked - 1) |_| p.stats.win.push(w);
+    }
+    const all = try thin.contenders(bag);
+    defer testing.allocator.free(all);
+    try testing.expectEqualSlices(u32, &.{ 0, 1, 2, 3 }, all);
+}
+
+test "a best-arm run enumerating after its first round ends as one that enumerated first" {
+    var f: EnumFixture = undefined;
+    try f.init();
+    defer f.deinit();
+    // Played out greedily, the rollouts and the endgames are the same
+    // whatever the shared table holds; every play kept, so that all four
+    // that empty the bag are enumerated either way.
+    const opts: BaiOptions = .{ .delta = 0.01, .cap_per_play = 400, .min_samples = 64 };
+    var first = try f.sim(1);
+    defer first.destroy();
+    var after = try f.sim(3);
+    defer after.destroy();
+    for ([_]*Sim{ first, after }) |s| {
+        s.leaf_depth = 0;
+        s.leaf_enum_depth = 0;
+        for (s.plays) |*p| p.also = true;
+    }
+    try first.enumerateLeaves(testing.io, null);
+    const want = try first.runBai(testing.io, opts);
+    const got = try after.runBai(testing.io, opts);
+    try testing.expectEqual(4, after.enum_queued);
+    try testing.expectEqual(4, after.enum_plays);
+    try testing.expectEqual(want, got);
+    try testing.expectEqual(first.winner, after.winner);
+    for (first.plays, after.plays) |*a, *b| {
+        try testing.expectEqual(a.stats.win.n, b.stats.win.n);
+        try testing.expectEqual(a.stats.win.mean(), b.stats.win.mean());
+        try testing.expectEqual(a.stats.equity.mean(), b.stats.equity.mean());
+        try testing.expectEqual(a.exact == null, b.exact == null);
+        // An enumerated play's every rollout is its endgames' value.
+        if (b.exact) |ex| {
+            try testing.expectEqual(ex.win, b.stats.win.mean());
+            try testing.expectEqual(0, b.stats.win.variance());
+        }
+    }
+    // The rollouts' time leaves out the enumeration between their rounds.
+    try testing.expect(after.enum_paused_ns.load(.monotonic) > 0);
+    try testing.expectEqual(0, first.enum_paused_ns.load(.monotonic));
+}
+
+test "a plain run enumerating after its first round scores those plays' rollouts so far by their endgames" {
+    var f: EnumFixture = undefined;
+    try f.init();
+    defer f.deinit();
+    var sim = try f.sim(2);
+    defer sim.destroy();
+    sim.leaf_depth = 0;
+    sim.leaf_enum_depth = 0;
+    for (sim.plays) |*p| p.also = true;
+    try sim.run(testing.io, .{ .iterations = enum_first_round + 40 });
+    try testing.expectEqual(enum_first_round + 40, sim.iterations);
+    try testing.expectEqual(4, sim.enum_plays);
+    for (sim.plays) |*p| {
+        try testing.expectEqual(enum_first_round + 40, p.stats.win.n);
+        if (p.exact) |ex| {
+            try testing.expectEqual(ex.win, p.stats.win.mean());
+            try testing.expectEqual(ex.equity, p.stats.equity.mean());
+        }
+    }
+}
+
+test "a first round cut short by its share of the time enumerates in the candidates' order; a stop, nothing" {
+    var f: EnumFixture = undefined;
+    try f.init();
+    defer f.deinit();
+    {
+        var sim = try f.sim(2);
+        defer sim.destroy();
+        sim.leaf_depth = 0;
+        sim.leaf_enum_depth = 0;
+        var pause: std.atomic.Value(bool) = .init(true);
+        sim.first_round_stop = &pause;
+        _ = try sim.runBai(testing.io, .{ .delta = 0.01, .cap_per_play = 200, .min_samples = 64 });
+        // No rollouts to rank by: all four, and the run went on.
+        try testing.expectEqual(4, sim.enum_queued);
+        try testing.expectEqual(4, sim.enum_plays);
+        for (sim.plays[0..4]) |*p| try testing.expectEqual(p.exact.?.win, p.stats.win.mean());
+        try testing.expect(sim.iterations > 0);
+    }
+    {
+        var sim = try f.sim(2);
+        defer sim.destroy();
+        var stop: std.atomic.Value(bool) = .init(true);
+        const res = try sim.runBai(testing.io, .{ .delta = 0.01, .cap_per_play = 200, .min_samples = 64, .stop = &stop });
+        try testing.expectEqual(bai.Status.canceled, res.status);
+        try testing.expectEqual(0, sim.enum_queued);
+        for (sim.plays) |*p| try testing.expect(p.exact == null);
     }
 }

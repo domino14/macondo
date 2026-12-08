@@ -24,5 +24,8 @@ test "DECISIONS.md states the sims' and bots' constants as they are" {
     try expectRow("leaf_node_limit", sim.leaf_node_limit);
     try expectRow("leaf_enum_plies", sim.leaf_enum_plies);
     try expectRow("leaf_enum_default_close", sim.leaf_enum_default_close);
+    try expectRow("enum_contention_z", sim.enum_contention_z);
+    try expectRow("enum_first_round", sim.enum_first_round);
+    try expectRow("enum_min_ranked", sim.enum_min_ranked);
     try expectRow("default_auto_ms", autoplay.default_auto_ms);
 }

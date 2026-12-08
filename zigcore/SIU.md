@@ -313,29 +313,39 @@ sends their numbers.
   - `info sim status <reason> iters <n> rollouts <n> time <ms> threads
     <n> nodes <n> rolloutms <ms> [leafsearches <n> leafhits <n> leaffailures <n> leaftime <ms>]
     [enumplays <n> enumendgames <n> enumsearches <n> enumquick <n>
-    enumtime <ms>]`: `iters` is a best-arm run's samples (a bag cycle's
+    enumtime <ms> enumqueued <n> enumemptying <n>]`: `iters` is a best-arm run's samples (a bag cycle's
     rollouts are one sample), `rollouts` every rollout, `time` the
     milliseconds since `go` (a read first included), `nodes` the moves
     the rollouts made and `rolloutms` the milliseconds since they
-    started (after a read, or an enumeration of endgames): their speed.
+    started (after a read; an enumeration of endgames left out): their speed.
     Progress lines carry `rolloutms` too, and their `nps` is over it.
     With endgame leaves:
     the endgames searched, those found already searched, the searches
     that finished no depth, and their time added up over the threads;
     with enumerated endgames, the plays scored so, the endgames each can
-    lead to, the searches, those the 2-ply search settled, and the
-    enumeration's time.
+    lead to, the searches, those the 2-ply search settled, the
+    enumeration's time, and the plays queued to be enumerated of those
+    that empty the bag.
   - `exact 1 exactendgames <n> exactlost <n> exacttied <n> exactlostpct
     <pct> exacttiedpct <pct>` on a play's line: it is scored by its
     enumerated endgames; of them, how many it loses and ties, and how
     likely the deal is to lead to a loss or a tie (why an exact play can
     be short of 100%).
-  - `info progress ... enumsearches <n> enumjobs <n> enumendgames <n>`:
-    with enumerated endgames, those searched so far of all there are to
-    search (the plays that empty the bag times the endgames each has,
-    `enumendgames`; `leafenum` caps the endgames a play may have). The
-    rollouts start once they are all searched, or at half the
-    `movetime`; meanwhile every play shows 0 rollouts.
+  - `info progress ... enumsearches <n> enumjobs <n> enumendgames <n>
+    enumrunning <0|1> enumemptying <n>`: with enumerated endgames, those
+    searched so far of all there are to search (the plays queued times
+    the endgames each has, `enumendgames`; `leafenum` caps the endgames
+    a play may have), whether the enumeration is under way, and the
+    plays that empty the bag. A first round of rollouts comes first (a
+    best-arm run's minimum samples, 128 iterations of a plain run; at
+    most a quarter of the `movetime`); the plays that empty the bag and
+    are still in the running after it (within three standard errors of
+    the leader's win %, or given with `also`) are enumerated, best
+    first, until done or half the `movetime`; then the rollouts go on,
+    an enumerated play's first-round rollouts scored again by its
+    endgames. A first round cut short before every play has 8 rollouts
+    queues all the plays that empty the bag, in the candidates' order.
+    (zigcore/DECISIONS.md.)
 - **Status reasons**: `threshold`, `cutoff` (decided), `sample-limit`,
   `best-arm-limit`, `iterations`, `movetime`, `stop`, `decided` (the game
   was over).

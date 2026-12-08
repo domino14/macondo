@@ -4316,13 +4316,18 @@ export class SimUpdate {
     "plays": SimPlay[];
 
     /**
-     * Before the rollouts, the sim searches every endgame of the plays
-     * that empty the bag: EnumSearched of EnumJobs so far (0 of 0 when
-     * it doesn't), EnumPerPlay endgames for each of those plays.
+     * After a first round of rollouts, the sim searches every endgame of
+     * the plays that empty the bag still in the running (EnumJobs /
+     * EnumPerPlay of the EnumEmptying that empty it): EnumSearched of
+     * EnumJobs so far (0 of 0 when it doesn't), EnumPerPlay endgames for
+     * each of those plays; EnumRunning while it does, the rollouts
+     * waiting.
      */
     "enumSearched": number;
     "enumJobs": number;
     "enumPerPlay": number;
+    "enumEmptying": number;
+    "enumRunning": boolean;
 
     /**
      * RolloutMs is the time since the rollouts started (after a read or an
@@ -4392,6 +4397,12 @@ export class SimUpdate {
         if (!("enumPerPlay" in $$source)) {
             this["enumPerPlay"] = 0;
         }
+        if (!("enumEmptying" in $$source)) {
+            this["enumEmptying"] = 0;
+        }
+        if (!("enumRunning" in $$source)) {
+            this["enumRunning"] = false;
+        }
         if (!("rolloutMs" in $$source)) {
             this["rolloutMs"] = 0;
         }
@@ -4422,13 +4433,13 @@ export class SimUpdate {
      */
     static createFrom($$source: any = {}): SimUpdate {
         const $$createField10_0 = $$createType106;
-        const $$createField19_0 = $$createType43;
+        const $$createField21_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plays" in $$parsedSource) {
             $$parsedSource["plays"] = $$createField10_0($$parsedSource["plays"]);
         }
         if ("read" in $$parsedSource) {
-            $$parsedSource["read"] = $$createField19_0($$parsedSource["read"]);
+            $$parsedSource["read"] = $$createField21_0($$parsedSource["read"]);
         }
         return new SimUpdate($$parsedSource as Partial<SimUpdate>);
     }

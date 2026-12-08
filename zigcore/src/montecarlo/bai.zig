@@ -565,6 +565,38 @@ pub fn Runner(comptime Held: type) type {
             self.cond.broadcast(io);
         }
 
+        /// Between runs, replaces `arm`'s folded samples with `values`
+        /// (one for each, in ordinal order), its statistics and those it
+        /// shares with the other arms then as if it had been drawn so; its
+        /// samples drawn and not yet folded are drawn again. For an arm
+        /// that comes to be scored another way part of the way through
+        /// (a sim's play whose endgames are enumerated after its first
+        /// rollouts).
+        pub fn rescore(self: *Self, arm: usize, values: []const f64) error{SampleOutOfRange}!void {
+            std.debug.assert(self.in_flight == 0);
+            const a = &self.arms[arm];
+            std.debug.assert(values.len == a.num_samples);
+            // Its products with the other arms' samples, added again by
+            // record as each sample goes back in.
+            const n = self.arms.len;
+            for (0..n) |j| {
+                if (j != arm) self.cross[@min(arm, j) * n + @max(arm, j)] = 0;
+            }
+            a.* = .{ .num_scheduled = a.num_scheduled };
+            for (values, 0..) |v, o| {
+                try a.add(v);
+                self.record(arm, o, v);
+            }
+            for (self.live.items) |rd| {
+                for (rd.slots.items[rd.folded..], rd.state.items[rd.folded..]) |*sl, *st| {
+                    if (sl.arm != arm or st.* != slot_done) continue;
+                    st.* = slot_free;
+                    rd.claimed = 0;
+                }
+            }
+            _ = self.updateAstar();
+        }
+
         fn bestArmLimitReached(self: *const Self, limit: u64) bool {
             const a = self.astar orelse return false;
             return limit > 0 and self.arms[a].num_samples >= limit;
@@ -714,6 +746,63 @@ test "cutoff and best-arm limit" {
     const res2 = try s.run(testing.io, 1, .{ .delta = 0.01, .sample_minimum = 4, .best_arm_limit = 200 }, cb2);
     try testing.expectEqual(Status.best_arm_limit, res2.status);
     try testing.expect(s.count(res2.best) >= 200);
+}
+
+/// Arm 1 scored as Bernoulli's until rescored, then a constant (as a
+/// sim's play whose endgames come to be enumerated); paused once `pause`
+/// samples are drawn, until it is rescored.
+const Rescored = struct {
+    b: Bernoulli,
+    value: f64,
+    pause: u32,
+    drawn: *std.atomic.Value(u32),
+    exact: bool = false,
+
+    fn sample(self: *const Rescored, worker: usize, arm: usize, ordinal: u64, held: *void) anyerror!f64 {
+        _ = self.drawn.fetchAdd(1, .monotonic);
+        if (arm == 1 and self.exact) return self.value;
+        return self.b.sample(worker, arm, ordinal, held);
+    }
+
+    fn stop(self: *const Rescored) Status {
+        return if (!self.exact and self.drawn.load(.monotonic) >= self.pause) .canceled else .none;
+    }
+};
+
+test "an arm rescored between runs is as if it had been drawn so from the start" {
+    const probs = [_]f64{ 0.42, 0.47, 0.45, 0.30 };
+    const b: Bernoulli = .{ .probs = &probs, .seed = 9 };
+    var drawn: std.atomic.Value(u32) = .init(0);
+    // Paused partway through its initial phase on several workers, so that
+    // some samples are drawn and not folded; arm 1 rescored, then run on.
+    var r = try Runner(void).init(testing.allocator, 4);
+    defer r.deinit();
+    var s: Rescored = .{ .b = b, .value = 0.46, .pause = 90, .drawn = &drawn };
+    const cb: Callbacks(*const Rescored, void) = .{ .ctx = &s, .sample = Rescored.sample, .stop = Rescored.stop };
+    var res = try r.run(testing.io, 4, .{ .delta = 0, .sample_minimum = 64 }, cb);
+    try testing.expectEqual(Status.canceled, res.status);
+    try testing.expect(r.count(1) > 0 and r.total < 4 * 64);
+    const vals = try testing.allocator.alloc(f64, r.count(1));
+    defer testing.allocator.free(vals);
+    @memset(vals, s.value);
+    try r.rescore(1, vals);
+    s.exact = true;
+    try testing.expectApproxEqAbs(s.value, r.mean(1), 1e-9);
+    res = try r.run(testing.io, 3, .{ .delta = 0.01, .sample_minimum = 64, .sample_limit = 3000 }, cb);
+
+    // The same as a runner whose arm 1 was the constant from the start.
+    var want = try Runner(void).init(testing.allocator, 4);
+    defer want.deinit();
+    const wres = try want.run(testing.io, 1, .{ .delta = 0.01, .sample_minimum = 64, .sample_limit = 3000 }, cb);
+    try testing.expectEqual(wres, res);
+    for (0..4) |i| {
+        try testing.expectEqual(want.count(i), r.count(i));
+        try testing.expectEqual(want.arms[i].sum, r.arms[i].sum);
+        try testing.expectEqual(want.arms[i].sum_squares, r.arms[i].sum_squares);
+    }
+    try testing.expectEqualSlices(i64, want.cross, r.cross);
+    try testing.expectEqualSlices(i64, want.prefix, r.prefix);
+    try testing.expectEqualSlices(i64, want.prefix_squares, r.prefix_squares);
 }
 
 test "the same result on any number of workers" {

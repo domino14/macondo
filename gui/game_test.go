@@ -902,18 +902,21 @@ func TestSimReportCounts(t *testing.T) {
 	is.True(!u.Plays[0].Exact)
 }
 
-// A sim searching every endgame of the plays that empty the bag before
-// its rollouts: how far it has got, then the plays it scored so.
+// A sim searching every endgame of the plays that empty the bag still in
+// the running after its first round: how far it has got, then the plays
+// it scored so.
 func TestSimEnumeratedEndgames(t *testing.T) {
 	is := is.New(t)
 	sm := &sim{moves: map[string]GenMove{"1H.(T)INGLERS": {Siu: "1H.(T)INGLERS"}}, plies: map[string][]siuengine.SimPly{}, matched: map[string]bool{}}
-	_, ok := sm.read("info progress time 3000 nodes 0 nps 0 iters 0 enumsearches 336 enumjobs 1976 enumendgames 988")
+	_, ok := sm.read("info progress time 3000 nodes 0 nps 0 iters 256 enumsearches 336 enumjobs 1976 enumendgames 988 enumrunning 1 enumemptying 5")
 	is.True(!ok)
-	u, ok := sm.read("info sim move 1H.(T)INGLERS score 80 leave - wp 0 wpse 0 eq 0 eqse 0 iters 0")
+	u, ok := sm.read("info sim move 1H.(T)INGLERS score 80 leave - wp 41.2 wpse 4 eq 3 eqse 1 iters 128")
 	is.True(ok)
 	is.Equal(u.EnumSearched, 336)
 	is.Equal(u.EnumJobs, 1976)
 	is.Equal(u.EnumPerPlay, 988)
+	is.Equal(u.EnumEmptying, 5)
+	is.True(u.EnumRunning)
 	is.True(!u.Plays[0].Exact)
 
 	_, ok = sm.read("info sim status best-arm-limit iters 11376 rollouts 22752 time 99261 threads 4 enumplays 1 enumendgames 988 enumsearches 1588 enumquick 626 enumtime 90000")

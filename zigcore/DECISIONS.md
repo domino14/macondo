@@ -60,8 +60,9 @@ times as long.
 ### Enumerated endgames
 
 A candidate play that empties the bag is scored by every endgame it can
-lead to, before the rollouts, rather than by the endgames its rollouts
-happen to meet (`leafenum`, the most endgames a play may have).
+lead to rather than by the endgames its rollouts happen to meet
+(`leafenum`, the most endgames a play may have), if a first round of
+rollouts leaves it in the running.
 
 - **The endgames** are the distinct racks of 7 the opponent can hold from
   the unseen tiles (the player draws the rest), each weighted by how
@@ -84,15 +85,33 @@ happen to meet (`leafenum`, the most endgames a play may have).
 - **The play's numbers are exact** for the depth: no sampling error. Its
   rollouts still each meet one of its endgames and follow that
   endgame's line, so the per-ply details keep working.
-- **Time:** with a `movetime`, enumeration runs first and gets at most
-  half of it, so that the rollouts (which every play needs, including
-  those that don't empty the bag) get the rest. A play whose endgames
-  weren't all searched by then is sampled as before, and the endgames
-  it did search aren't lost: each is kept in the sim's leaf store as
-  it's searched, so that play's rollouts read the ones they meet
-  (searched as deep as enumeration searched them) instead of searching
-  them again. Without a `movetime` it runs to the end. Half is chosen,
-  not measured.
+- **Only the plays still in the running.** The rollouts start first: a
+  best-arm sim's minimum samples (128 a play), a plain sim's first 128
+  iterations, with 2-ply endgame searches as usual. Then the plays that
+  empty the bag whose win % is within 3 standard errors of the leader's
+  (a play given with `also`, such as the analyzer's played move,
+  always) are enumerated, best first, and the run goes on. With 100
+  candidates there can be tens of thousands of endgames otherwise,
+  most of them of plays far behind.
+- **The first round isn't wasted.** An enumerated play's first-round
+  samples are drawn again (the same deals, now meeting its enumerated
+  endgames, which takes no search), so its statistics are as if it had
+  been enumerated from the start; a test checks that a best-arm run ends
+  exactly as one that enumerated first. The other plays keep their
+  samples. Rollout summaries and logs keep the rollouts as they were
+  played.
+- **Time:** with a `movetime`, the first round gets at most a quarter of
+  it and enumeration runs until half of it, so that the rollouts (which
+  every play needs, including those that don't empty the bag) get the
+  rest. A first round cut short before every play has 8 rollouts ranks
+  nothing: every play that empties the bag is queued, in the candidates'
+  (static equity) order. A play whose endgames weren't all searched by
+  half the time is sampled as before, and the endgames it did search
+  aren't lost: each is kept in the sim's leaf store as it's searched, so
+  that play's rollouts read the ones they meet instead of searching them
+  again (unless a first-round search of the same endgame got there
+  first). Without a `movetime` it runs to the end. The quarter and half
+  are chosen, not measured.
 
 Measured on 36 positions with 1 to 3 in the bag (10 candidates,
 best-arm at 99%, 16 threads, a fresh engine for each run so no table
@@ -123,6 +142,38 @@ error is the mean error on the plays that empty the bag.
   the bag. Its one tied endgame needs a setup play at the third ply, so
   2-ply searches called CANN a sure win; 4-ply enumeration gives 98.75%.
 
+The 3 standard errors, measured on the 27 of 60 positions (1 to 5 in the
+bag, 10 candidates) with at least two plays that empty the bag, 5 seeds
+each: 128 rollouts a play with 2-ply endgame searches, against the
+plays' endgames searched 25 plies deep.
+
+| Standard errors | Runs leaving out the best play that empties the bag | Its plays enumerated |
+|---|---|---|
+| 1 | 4 of 135 | 70% |
+| 2 | 4 of 135 | 74% |
+| 3 | 0 of 135 | 78% |
+| 4 | 0 of 135 | 81% |
+
+The 4 misses were one position where the leader, which doesn't empty
+the bag, wins 12.3% and the play left out 3.3%: they cost nothing.
+
+Enumerating only the plays in the running, against enumerating them all
+before the rollouts (same settings as above, 4-ply within 25):
+
+| Positions | Candidates | Time | Endgames searched | Same top play |
+|---|---|---|---|---|
+| 60, 1 to 5 in the bag | 10 | 0.88× | 0.77× | 60/60 |
+| 36, 1 to 3 in the bag | 100 | 0.70× | 0.46× | 36/36 |
+
+- On the plays within 2 points of the best the win % error is the same
+  (0.033). The plays left out are sampled like any play that doesn't
+  empty the bag, and the further behind, the fewer rollouts the
+  best-arm sim gives them: the error on plays 2 to 10 points behind went
+  from 0.19 to 0.43, on those more than 10 behind from 1.0 to 4.1.
+- The worst case is still a decided game: when every play wins, every
+  play that empties the bag is within 3 errors of the leader, and all
+  are enumerated (66 of 69 in one position, 54 s, as before).
+
 Who uses it: the game analyzer and the app's sims (`leafenum 1000`). The
 bots don't (the Lambda's line is commented out) until a match says the
 time taken from the rollouts is worth it.
@@ -137,6 +188,9 @@ time taken from the rollouts is worth it.
 | `leaf_node_limit` | 1000000 | Positions a leaf search may visit |
 | `leaf_enum_plies` | 4 | Depth of a close enumerated endgame |
 | `leaf_enum_default_close` | 25 | What counts as close |
+| `enum_contention_z` | 3 | Standard errors from the leader a play may be and be enumerated |
+| `enum_first_round` | 128 | A plain sim's first round, in iterations |
+| `enum_min_ranked` | 8 | Fewer first-round rollouts rank nothing |
 | `analyzerLeafEnum` | 1000 | The analyzer's `leafenum` (the app's too) |
 
 ## Time limits
@@ -159,6 +213,7 @@ time taken from the rollouts is worth it.
   %) so far. Rollouts are dealt to the plays in rounds, so their counts
   are close when it stops: a short turn makes a noisier choice, never a
   missing one. A play enumeration finished keeps its exact numbers.
+  Stopped during its first round, a sim enumerates nothing.
 - **The game analyzer has no time limit** on its sims: they stop when
   the best play is clear at 99% or at the rollout cap, or when the user
   cancels. The volunteer's heartbeats keep the job while it runs.

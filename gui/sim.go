@@ -169,12 +169,17 @@ type SimUpdate struct {
 	Ms      int       `json:"ms"`
 	Nodes   int       `json:"nodes"`
 	Plays   []SimPlay `json:"plays"`
-	// Before the rollouts, the sim searches every endgame of the plays
-	// that empty the bag: EnumSearched of EnumJobs so far (0 of 0 when
-	// it doesn't), EnumPerPlay endgames for each of those plays.
-	EnumSearched int `json:"enumSearched"`
-	EnumJobs     int `json:"enumJobs"`
-	EnumPerPlay  int `json:"enumPerPlay"`
+	// After a first round of rollouts, the sim searches every endgame of
+	// the plays that empty the bag still in the running (EnumJobs /
+	// EnumPerPlay of the EnumEmptying that empty it): EnumSearched of
+	// EnumJobs so far (0 of 0 when it doesn't), EnumPerPlay endgames for
+	// each of those plays; EnumRunning while it does, the rollouts
+	// waiting.
+	EnumSearched int  `json:"enumSearched"`
+	EnumJobs     int  `json:"enumJobs"`
+	EnumPerPlay  int  `json:"enumPerPlay"`
+	EnumEmptying int  `json:"enumEmptying"`
+	EnumRunning  bool `json:"enumRunning"`
 	// RolloutMs is the time since the rollouts started (after a read or an
 	// enumeration of endgames), which their speed (Nodes) is measured over;
 	// 0 before, or from an engine that doesn't say.
@@ -429,6 +434,8 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 		sm.u.EnumSearched, _ = strconv.Atoi(field(f, "enumsearches"))
 		sm.u.EnumJobs, _ = strconv.Atoi(field(f, "enumjobs"))
 		sm.u.EnumPerPlay, _ = strconv.Atoi(field(f, "enumendgames"))
+		sm.u.EnumEmptying, _ = strconv.Atoi(field(f, "enumemptying"))
+		sm.u.EnumRunning = field(f, "enumrunning") == "1"
 		sm.u.RolloutMs, _ = strconv.Atoi(field(f, "rolloutms"))
 	case len(f) >= 3 && f[0] == "info" && (f[1] == "infer" || f[1] == "infer-carry"):
 		// The read's lines come once it's done, the sim starting.

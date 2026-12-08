@@ -371,25 +371,27 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
 // The 99% confidence interval's half-width in standard errors.
 const z99 = 2.576;
 
-// What the sim searches before its rollouts: every endgame of the plays
-// that empty the bag (all with the same number of endgames).
+// What the sim searches after its first round of rollouts: every endgame
+// of the plays that empty the bag still in the running (all with the same
+// number of endgames).
 function enumText(sim: SimUpdate): string {
   const per = sim.enumPerPlay;
   const plays = per > 0 ? Math.round(sim.enumJobs / per) : 0;
-  const of = sim.plays.length.toLocaleString();
-  const which =
-    plays === 1
-      ? `the one play of ${of} that empties the bag, ${per.toLocaleString()} endgames`
-      : plays > 1
-        ? `the ${plays.toLocaleString()} of ${of} plays that empty the bag, ${per.toLocaleString()} endgames each`
-        : "the plays that empty the bag";
-  return `Searching every endgame of ${which}, before the rollouts · ${sim.enumSearched.toLocaleString()} of ${sim.enumJobs.toLocaleString()} searched`;
+  const of = sim.enumEmptying;
+  const endgames = `${per.toLocaleString()} endgame${per === 1 ? "" : "s"}${plays > 1 ? " each" : ""}`;
+  let which: string;
+  if (plays === 0) which = "the plays that empty the bag";
+  else if (of > plays)
+    which = `the ${plays === 1 ? "one" : plays.toLocaleString()} of ${of.toLocaleString()} plays that empty the bag still in the running, ${endgames}`;
+  else if (plays === 1) which = `the one play that empties the bag, ${endgames}`;
+  else which = `the ${plays.toLocaleString()} plays that empty the bag, ${endgames}`;
+  return `Searching every endgame of ${which} · ${sim.enumSearched.toLocaleString()} of ${sim.enumJobs.toLocaleString()} searched`;
 }
 
-// Whether the sim is still searching the endgames of the plays that empty
-// the bag (before any rollout).
+// Whether the sim is searching the endgames of the plays that empty the
+// bag (its rollouts waiting).
 function enumerating(sim: SimUpdate): boolean {
-  return sim.running && sim.enumJobs > 0 && sim.plays.every((p) => p.iters === 0);
+  return sim.running && sim.enumRunning;
 }
 
 function SimTable({ sim }: { sim: SimUpdate }) {

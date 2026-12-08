@@ -1363,6 +1363,8 @@ test "go auto: the elite bot's search for the position" {
         t.engine.waitSearch();
         try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error") == null);
         try testing.expect(std.mem.indexOf(u8, t.out.written(), " enumplays 1 enumendgames 64 ") != null);
+        // The one play that empties the bag leads, and is in the running.
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), " enumqueued 1 enumemptying 1") != null);
         try testing.expect(std.mem.indexOf(u8, t.out.written(), "\nbestmove ") != null);
     }
 
