@@ -175,6 +175,10 @@ type SimUpdate struct {
 	EnumSearched int `json:"enumSearched"`
 	EnumJobs     int `json:"enumJobs"`
 	EnumPerPlay  int `json:"enumPerPlay"`
+	// RolloutMs is the time since the rollouts started (after a read or an
+	// enumeration of endgames), which their speed (Nodes) is measured over;
+	// 0 before, or from an engine that doesn't say.
+	RolloutMs int `json:"rolloutMs"`
 	// Rollouts are every play's rollouts, and Threads the threads the sim
 	// ran on, once it's done (0: the engine doesn't say).
 	Rollouts int `json:"rollouts"`
@@ -425,6 +429,7 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 		sm.u.EnumSearched, _ = strconv.Atoi(field(f, "enumsearches"))
 		sm.u.EnumJobs, _ = strconv.Atoi(field(f, "enumjobs"))
 		sm.u.EnumPerPlay, _ = strconv.Atoi(field(f, "enumendgames"))
+		sm.u.RolloutMs, _ = strconv.Atoi(field(f, "rolloutms"))
 	case len(f) >= 3 && f[0] == "info" && (f[1] == "infer" || f[1] == "infer-carry"):
 		// The read's lines come once it's done, the sim starting.
 		sm.readLines = append(sm.readLines, l)
@@ -444,6 +449,12 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 			sm.u.Rollouts, sm.u.Threads = int(st.Rollouts), st.Threads
 			if st.TimeMs > 0 {
 				sm.u.Ms = int(st.TimeMs)
+			}
+			if st.Nodes > 0 {
+				sm.u.Nodes = int(st.Nodes)
+			}
+			if st.RolloutMs > 0 {
+				sm.u.RolloutMs = int(st.RolloutMs)
 			}
 		}
 	case len(f) >= 4 && f[0] == "info" && f[1] == "sim" && f[2] == "move":

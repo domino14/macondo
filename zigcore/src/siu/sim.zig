@@ -619,10 +619,14 @@ pub const Search = struct {
         const pr = s.sim.progress(e.io, order, s.snaps);
         const ms = @max(s.elapsedMs(), 1);
         const nodes = s.sim.nodes();
+        // The speed is the rollouts': from when they started, not from a
+        // read or an enumeration of endgames before them.
+        const rollout_ms = s.sim.rolloutMs(e.io);
+        const nps: u64 = if (rollout_ms > 0) nodes * 1000 / rollout_ms else 0;
         e.out_mutex.lockUncancelable(e.io);
         defer e.out_mutex.unlock(e.io);
         const out = e.out;
-        out.print("info progress time {d} nodes {d} nps {d} iters {d}", .{ ms, nodes, @divTrunc(@as(i64, @intCast(nodes)) * 1000, ms), pr.rollouts }) catch return;
+        out.print("info progress time {d} nodes {d} nps {d} iters {d} rolloutms {d}", .{ ms, nodes, nps, pr.rollouts, rollout_ms }) catch return;
         // The enumerated endgames searched so far, of all those to search:
         // the rollouts wait for them.
         const enum_jobs = s.sim.enum_total.load(.monotonic);
@@ -672,7 +676,7 @@ pub const Search = struct {
         var rollouts: u64 = 0;
         for (order) |play| rollouts += play.stats.win.n;
         const iters = if (s.bai_result) |res| res.samples else rollouts;
-        out.print("info sim status {s} iters {d} rollouts {d} time {d} threads {d}", .{ s.status(), iters, rollouts, s.elapsedMs(), s.sim.workers.len }) catch return;
+        out.print("info sim status {s} iters {d} rollouts {d} time {d} threads {d} nodes {d} rolloutms {d}", .{ s.status(), iters, rollouts, s.elapsedMs(), s.sim.workers.len, s.sim.nodes(), s.sim.rolloutMs(e.io) }) catch return;
         if (s.sim.leaves != null) {
             const sim = s.sim;
             out.print(" leafsearches {d} leafhits {d} leaffailures {d} leaftime {d}", .{ sim.leaf_searches.load(.monotonic), sim.leaf_hits.load(.monotonic), sim.leaf_failures.load(.monotonic), sim.leaf_ns.load(.monotonic) / std.time.ns_per_ms }) catch return;
@@ -1058,7 +1062,8 @@ test "go sim runs in the background" {
     try t.send("go sim depth 2 candidates 4 iterations 30 also ex.BEIMOQS");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info sim status iterations iters 150 rollouts 150 time ") != null);
-    try testing.expect(std.mem.indexOf(u8, t.out.written(), " threads 2\n") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " threads 2 nodes ") != null);
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), " rolloutms ") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "iters 30 ") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), " ply1score ") != null);
     try testing.expect(std.mem.indexOf(u8, t.out.written(), " ply2bingo ") != null);

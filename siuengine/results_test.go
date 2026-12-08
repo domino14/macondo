@@ -37,12 +37,12 @@ func TestFinalSimStatus(t *testing.T) {
 	lines := []string{
 		"info sim status stop iters 10",
 		"info sim move 8D.RETAINS score 76 leave - wp 61.2 wpse 0.9 eq 74.1 eqse 1.1 iters 400",
-		"info sim status threshold iters 5120 rollouts 10944 time 8851 threads 16",
+		"info sim status threshold iters 5120 rollouts 10944 time 8851 threads 16 nodes 812000 rolloutms 6200",
 		"info sim move 8D.RETAINS score 76 leave - wp 61.4 wpse 0.4 eq 74.3 eqse 0.5 iters 3300",
 		"bestmove 8D.RETAINS",
 	}
 	st, ok := FinalSimStatus(lines)
-	want := SimStatus{Reason: "threshold", Iters: 5120, Rollouts: 10944, TimeMs: 8851, Threads: 16}
+	want := SimStatus{Reason: "threshold", Iters: 5120, Rollouts: 10944, TimeMs: 8851, Threads: 16, Nodes: 812000, RolloutMs: 6200}
 	if !ok || st != want {
 		t.Errorf("got %+v %v, want %+v", st, ok, want)
 	}

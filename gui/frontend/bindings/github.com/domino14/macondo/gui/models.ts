@@ -4325,6 +4325,13 @@ export class SimUpdate {
     "enumPerPlay": number;
 
     /**
+     * RolloutMs is the time since the rollouts started (after a read or an
+     * enumeration of endgames), which their speed (Nodes) is measured over;
+     * 0 before, or from an engine that doesn't say.
+     */
+    "rolloutMs": number;
+
+    /**
      * Rollouts are every play's rollouts, and Threads the threads the sim
      * ran on, once it's done (0: the engine doesn't say).
      */
@@ -4385,6 +4392,9 @@ export class SimUpdate {
         if (!("enumPerPlay" in $$source)) {
             this["enumPerPlay"] = 0;
         }
+        if (!("rolloutMs" in $$source)) {
+            this["rolloutMs"] = 0;
+        }
         if (!("rollouts" in $$source)) {
             this["rollouts"] = 0;
         }
@@ -4412,13 +4422,13 @@ export class SimUpdate {
      */
     static createFrom($$source: any = {}): SimUpdate {
         const $$createField10_0 = $$createType106;
-        const $$createField18_0 = $$createType43;
+        const $$createField19_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plays" in $$parsedSource) {
             $$parsedSource["plays"] = $$createField10_0($$parsedSource["plays"]);
         }
         if ("read" in $$parsedSource) {
-            $$parsedSource["read"] = $$createField18_0($$parsedSource["read"]);
+            $$parsedSource["read"] = $$createField19_0($$parsedSource["read"]);
         }
         return new SimUpdate($$parsedSource as Partial<SimUpdate>);
     }

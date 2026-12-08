@@ -659,6 +659,10 @@ pub const Sim = struct {
     enum_finished: std.atomic.Value(u64) = .init(0),
     /// The endgames each enumerated play has (the same for every one).
     enum_per_play: std.atomic.Value(u64) = .init(0),
+    /// When the first run's rollouts started (the awake clock, in ns; 0
+    /// before): their speed is measured from then, not from a read or an
+    /// enumeration before them.
+    rollouts_start_ns: std.atomic.Value(u64) = .init(0),
     /// Set (summarize) when the rollouts are summarized: the workers' own
     /// summaries in plain runs, this one in best-arm runs (added to as
     /// samples fold, in order). summaryOf merges them.
@@ -996,6 +1000,22 @@ pub const Sim = struct {
         }
     }
 
+    /// Notes when the rollouts start, the first time they do.
+    fn markRolloutsStart(self: *Sim, io: std.Io) void {
+        if (self.rollouts_start_ns.load(.monotonic) != 0) return;
+        const now = std.Io.Timestamp.now(io, .awake).nanoseconds;
+        self.rollouts_start_ns.store(@intCast(@max(now, 1)), .monotonic);
+    }
+
+    /// Milliseconds since the rollouts started (0 if they haven't). Safe
+    /// to call while the sim runs.
+    pub fn rolloutMs(self: *const Sim, io: std.Io) u64 {
+        const start = self.rollouts_start_ns.load(.monotonic);
+        if (start == 0) return 0;
+        const now: u64 = @intCast(@max(std.Io.Timestamp.now(io, .awake).nanoseconds, 0));
+        return (now -| start) / std.time.ns_per_ms;
+    }
+
     /// Keeps an endgame leaf's result (the final spread for the player on
     /// turn, leaf_failed for a search that gave up) and line for every
     /// worker, while there is room.
@@ -1037,6 +1057,7 @@ pub const Sim = struct {
         self.run_stop = opts.stop;
         defer self.run_stop = null;
         try self.enumerateLeaves(io, opts.stop);
+        self.markRolloutsStart(io);
         // Set by the first worker to run out of memory; the others stop.
         var failed: std.atomic.Value(bool) = .init(false);
         if (self.workers.len == 1) {
@@ -1166,6 +1187,7 @@ pub const Sim = struct {
         self.run_stop = opts.stop;
         defer self.run_stop = null;
         try self.enumerateLeaves(io, opts.stop);
+        self.markRolloutsStart(io);
         self.rotations = 1;
         if (opts.bag_cycle and self.posterior == null and self.known_opp_len == 0) {
             const g = &self.workers[0].start;

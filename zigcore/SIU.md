@@ -311,11 +311,15 @@ sends their numbers.
     scored by the search all the same. Past the line, it reaches no
     further ply.
   - `info sim status <reason> iters <n> rollouts <n> time <ms> threads
-    <n> [leafsearches <n> leafhits <n> leaffailures <n> leaftime <ms>]
+    <n> nodes <n> rolloutms <ms> [leafsearches <n> leafhits <n> leaffailures <n> leaftime <ms>]
     [enumplays <n> enumendgames <n> enumsearches <n> enumquick <n>
     enumtime <ms>]`: `iters` is a best-arm run's samples (a bag cycle's
     rollouts are one sample), `rollouts` every rollout, `time` the
-    milliseconds since `go` (a read first included). With endgame leaves:
+    milliseconds since `go` (a read first included), `nodes` the moves
+    the rollouts made and `rolloutms` the milliseconds since they
+    started (after a read, or an enumeration of endgames): their speed.
+    Progress lines carry `rolloutms` too, and their `nps` is over it.
+    With endgame leaves:
     the endgames searched, those found already searched, the searches
     that finished no depth, and their time added up over the threads;
     with enumerated endgames, the plays scored so, the endgames each can

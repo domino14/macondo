@@ -530,8 +530,10 @@ function SimStatus({ sim }: { sim: SimUpdate }) {
   const rollouts = sim.rollouts > 0 ? sim.rollouts : sim.plays.reduce((n, p) => n + p.iters, 0);
   const secs = sim.ms / 1000;
   // Moves made in the rollouts (an endgame search's positions aren't
-  // counted), so a sim that mostly searches endgames shows few.
-  const perSec = sim.ms > 0 ? (sim.nodes * 1000) / sim.ms : 0;
+  // counted), over the time since they started: not a read or an
+  // enumeration of endgames before them.
+  const overMs = sim.rolloutMs > 0 ? sim.rolloutMs : sim.ms;
+  const perSec = overMs > 0 ? (sim.nodes * 1000) / overMs : 0;
   const speed = perSec >= 10000 ? `${Math.round(perSec / 1000).toLocaleString()}k moves/s` : perSec >= 1 ? `${Math.round(perSec).toLocaleString()} moves/s` : "";
   const facts = [
     secs > 0 ? `${secs.toFixed(0)} s` : "",
