@@ -2376,8 +2376,9 @@ export class LivePlay {
 }
 
 /**
- * Look is the board's look: its style (classic or minimal), and the
- * classic style's tile and board colors.
+ * Look is the board's look: its style (woogles, lagoon or studio; older
+ * files say minimal or classic, which the app reads), and the studio
+ * style's tile and board colors.
  */
 export class Look {
     "style": string;
@@ -3233,6 +3234,13 @@ export class PegUpdate {
      */
     "prelim": boolean;
 
+    /**
+     * Same: a progress report, without the plays, which are those last
+     * sent (thousands of them, at times: sent once a depth, not each
+     * second).
+     */
+    "same": boolean;
+
     /** Creates a new PegUpdate instance. */
     constructor($$source: Partial<PegUpdate> = {}) {
         if (!("id" in $$source)) {
@@ -3282,6 +3290,9 @@ export class PegUpdate {
         }
         if (!("prelim" in $$source)) {
             this["prelim"] = false;
+        }
+        if (!("same" in $$source)) {
+            this["same"] = false;
         }
 
         Object.assign(this, $$source);

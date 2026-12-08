@@ -25,6 +25,7 @@ import type { PegSelection } from "./Peg";
 import { PegStart } from "./PegStart";
 import { SimSettingsModal } from "./SimSettingsModal";
 import { splitRack } from "../tiles";
+import { useGrowing } from "./VirtualRows";
 
 // The pre-endgame is offered with at most this many tiles in the bag (past
 // that it is very slow), and before a sim with at most pegFirst.
@@ -378,6 +379,9 @@ function SimTable({ sim }: { sim: SimUpdate }) {
   const played = game.turns[turn]?.move;
   const pins = useApp((s) => s.pinned[posKey(s)]) ?? [];
   const net = useNet();
+  // Drawn a hundred rows at a time, as they're scrolled to: a sim of
+  // many plays redraws them every second.
+  const [n, more] = useGrowing<HTMLTableRowElement>(sim.plays.length, 100);
   return (
     <>
       <SimStatus sim={sim} />
@@ -396,7 +400,7 @@ function SimTable({ sim }: { sim: SimUpdate }) {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {sim.plays.map((p) => {
+            {sim.plays.slice(0, n).map((p) => {
               const m = p.move;
               const on = selected?.move === m.move;
               const pinned = pins.some((x) => x.move.siu === m.siu);
@@ -441,6 +445,7 @@ function SimTable({ sim }: { sim: SimUpdate }) {
                 </Table.Tr>
               );
             })}
+            {n < sim.plays.length && <tr ref={more} style={{ height: 1 }} />}
           </Table.Tbody>
         </Table>
         <Group justify="center" my="xs" gap="xs">

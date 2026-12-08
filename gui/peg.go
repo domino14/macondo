@@ -161,6 +161,10 @@ type PegUpdate struct {
 	Plays     []PegPlay `json:"plays"`
 	// Prelim: the plays are a depth's before the last, the search running.
 	Prelim bool `json:"prelim"`
+	// Same: a progress report, without the plays, which are those last
+	// sent (thousands of them, at times: sent once a depth, not each
+	// second).
+	Same bool `json:"same"`
 }
 
 // pegSearch is the pre-endgame running, or the last one.
@@ -444,7 +448,10 @@ func (ps *pegSearch) read(l string) (PegUpdate, bool) {
 	case "progress":
 		ps.u.Ms = max(ps.u.Ms, atoi("time"))
 		ps.u.Endgames = max(ps.u.Endgames, atoi("endgames"))
-		return ps.update(), true
+		// The plays shown change only at a depth's line, which sends them.
+		u := ps.u
+		u.Prelim, u.Same = len(ps.prelim) > 0, true
+		return u, true
 	case "peg":
 		switch f[2] {
 		case "depth":

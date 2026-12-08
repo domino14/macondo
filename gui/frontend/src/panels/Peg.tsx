@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Badge,
   Button,
@@ -8,12 +8,10 @@ import {
   Loader,
   Modal,
   NumberInput,
-  ScrollArea,
   Select,
   SimpleGrid,
   Stack,
   Switch,
-  Table,
   Text,
   TextInput,
   Tooltip,
@@ -23,6 +21,7 @@ import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { PegSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { EndgameStep, PegExplanation, PegOutcome, PegPlay, PegStep, PegUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
+import { VirtualRows } from "./VirtualRows";
 import { pegDefaults } from "./pegSettings";
 import { splitRack, tileFace } from "../tiles";
 
@@ -265,113 +264,88 @@ export function PrelimNote({ peg }: { peg: PegUpdate }) {
   );
 }
 
-// How many plays the table shows before "show all".
-const shownFirst = 30;
+// The columns of the pre-endgame's plays, header and rows alike.
+const pegColumns = "minmax(0, 1fr) 76px 76px 64px";
+const pegRow = 26;
 
 export function PegView({ peg }: { peg: PegUpdate }) {
   const selected = useApp((s) => s.selected);
   const exploreOpen = useApp((s) => s.exploreOpen);
   const { select, commitMove, openExplore } = useApp.getState();
-  const [all, setAll] = useState(false);
   const plays = peg.plays ?? [];
-  const shown = all ? plays : plays.filter((p, i) => i < shownFirst || p.pinned);
+  // Every play, however many: the list draws those in view.
+  const at = selected ? plays.findIndex((p) => p.move.siu === selected.siu) : -1;
   return (
     <>
       <PegStatus peg={peg} />
       {peg.prelim && <PrelimNote peg={peg} />}
-      <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-        {plays.length > 0 && (
-          <Table highlightOnHover verticalSpacing={3} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Play</Table.Th>
-                <Table.Th ta="right">
-                  <Tooltip label={`Orders of the bag the play is sure to win, a sure draw counting half. ${pegAssumes("you", "your opponent")}`} multiline maw={360}>
-                    <span>Sure wins</span>
-                  </Tooltip>
-                </Table.Th>
-                <Table.Th ta="right">Sure-win %</Table.Th>
-                <Table.Th ta="right">
-                  <Tooltip label="The average final spread over the orders, for plays the tiebreak solved for spread">
-                    <span>Spread</span>
-                  </Tooltip>
-                </Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {shown.map((p) => {
-                const n = p.wins + p.draws + p.losses;
-                const on = selected?.siu === p.move.siu;
-                return (
-                  <Fragment key={p.move.siu}>
-                    <Table.Tr
-                      onClick={() => {
-                        select(on ? null : p.move);
-                        // The panel, open, shows the play picked.
-                        if (!on && exploreOpen) openExplore(p.move.siu);
-                      }}
-                      onDoubleClick={() => commitMove(p.move)}
-                      bg={on ? "var(--mantine-color-teal-light)" : undefined}
-                      style={{ cursor: "pointer", opacity: p.cut ? 0.55 : 1 }}
-                    >
-                      <Table.Td ff="monospace" fw={p.move.bingo ? 700 : undefined}>
-                        <Group gap={4} wrap="nowrap">
-                          {p.pinned && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
-                          {p.move.move.trim()}
-                          <Text span size="xs" c="dimmed">
-                            {p.move.score}
-                          </Text>
-                        </Group>
-                      </Table.Td>
-                      {p.cut ? (
-                        <Table.Td colSpan={3} ta="right">
-                          <Tooltip label="Stopped once it couldn't be the best play">
-                            <Group gap={4} justify="flex-end" wrap="nowrap">
-                              <IconScissors size={12} />
-                              <Text size="xs">cut off</Text>
-                            </Group>
-                          </Tooltip>
-                        </Table.Td>
-                      ) : n === 0 ? (
-                        <Table.Td colSpan={3} ta="right">
-                          <Tooltip label="It leaves more tiles in the bag than the pre-endgame settings solve plays for">
-                            <Text size="xs" c="dimmed">
-                              not solved
-                            </Text>
-                          </Tooltip>
-                        </Table.Td>
-                      ) : (
-                        <>
-                          <Table.Td ta="right">
-                            {p.points}
-                            <Text span size="xs" c="dimmed">
-                              /{n}
-                            </Text>
-                          </Table.Td>
-                          <Table.Td ta="right">{pct(p, n).toFixed(1)}</Table.Td>
-                          <Table.Td ta="right">{p.hasSpread ? (p.spread > 0 ? "+" : "") + p.spread.toFixed(1) : ""}</Table.Td>
-                        </>
-                      )}
-                    </Table.Tr>
-                  </Fragment>
-                );
-              })}
-            </Table.Tbody>
-          </Table>
-        )}
-        {shown.length < plays.length && (
-          <Group justify="center" my="xs">
-            <Button size="compact-xs" variant="subtle" onClick={() => setAll(true)}>
-              Show all {plays.length} plays
-            </Button>
-          </Group>
-        )}
-        {plays.length > 0 && (
+      {plays.length > 0 && (
+        <>
+          <div className="vrows-head">
+            <div className="vrow" style={{ gridTemplateColumns: pegColumns, height: pegRow }}>
+              <span>Play</span>
+              <Tooltip label={`Orders of the bag the play is sure to win, a sure draw counting half. ${pegAssumes("you", "your opponent")}`} multiline maw={360}>
+                <span className="r">Sure wins</span>
+              </Tooltip>
+              <span className="r">Sure-win %</span>
+              <Tooltip label="The average final spread over the orders, for plays the tiebreak solved for spread">
+                <span className="r">Spread</span>
+              </Tooltip>
+            </div>
+          </div>
+          <VirtualRows
+            items={plays}
+            rowHeight={pegRow}
+            scrollTo={at}
+            style={{ flex: 1 }}
+            row={(p) => {
+              const n = p.wins + p.draws + p.losses;
+              const on = selected?.siu === p.move.siu;
+              return (
+                <div
+                  key={p.move.siu}
+                  className={on ? "vrow on" : "vrow"}
+                  style={{ gridTemplateColumns: pegColumns, height: pegRow, opacity: p.cut ? 0.55 : 1 }}
+                  onClick={() => {
+                    select(on ? null : p.move);
+                    // The panel, open, shows the play picked.
+                    if (!on && exploreOpen) openExplore(p.move.siu);
+                  }}
+                  onDoubleClick={() => commitMove(p.move)}
+                >
+                  <span className="mono" style={{ fontWeight: p.move.bingo ? 700 : undefined }}>
+                    {p.pinned && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
+                    {p.move.move.trim()}
+                    <span className="dim">{p.move.score}</span>
+                  </span>
+                  {p.cut ? (
+                    <span className="note" title="Stopped once it couldn't be the best play">
+                      <IconScissors size={12} />
+                      cut off
+                    </span>
+                  ) : n === 0 ? (
+                    <span className="note dim" title="It leaves more tiles in the bag than the pre-endgame settings solve plays for">
+                      not solved
+                    </span>
+                  ) : (
+                    <>
+                      <span className="r">
+                        {p.points}
+                        <span className="dim">/{n}</span>
+                      </span>
+                      <span className="r">{pct(p, n).toFixed(1)}</span>
+                      <span className="r">{p.hasSpread ? (p.spread > 0 ? "+" : "") + p.spread.toFixed(1) : ""}</span>
+                    </>
+                  )}
+                </div>
+              );
+            }}
+          />
           <Text size="xs" c="dimmed" mt={4}>
-            Click a play to show it on the board; double-click it to play it. Explore, above, for the orders of the bag each play is sure to win and can lose.
+            {plays.length} plays. Click a play to show it on the board; double-click it to play it. Explore, above, for the orders of the bag each play is sure to win and can lose.
           </Text>
-        )}
-      </ScrollArea>
+        </>
+      )}
     </>
   );
 }
@@ -453,47 +427,47 @@ export function Order({ o, color, on, onClick }: { o: PegOutcome; color: string;
     (ours.length ? `You draw ${tileList(ours)}${ours.length === 2 ? " (in either order)" : ours.length > 2 ? " (in any order)" : ""}` : "You draw nothing") +
     (then.length ? `, ${leaving(then)}` : "") +
     (o.count > 1 ? `. ${o.count} orderings: the bag holds more than one of a tile, or tiles nobody draws.` : ".");
+  // A plain title, not a Tooltip: there can be thousands of these.
   return (
-    <Tooltip label={tip} multiline maw={320}>
-      <span
-        onClick={onClick}
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 3,
-          padding: "2px 4px",
-          borderRadius: 5,
-          cursor: "pointer",
-          border: `1px solid var(--mantine-color-${color}-${on ? "filled" : "light"})`,
-          background: on ? `var(--mantine-color-${color}-light)` : undefined,
-        }}
-      >
-        {ours.length > 0 && (
-          <span
-            style={{
-              display: "inline-flex",
-              gap: 1,
-              padding: 2,
-              borderRadius: 4,
-              border: "1.5px solid var(--mantine-color-violet-filled)",
-              background: "var(--mantine-color-violet-light)",
-            }}
-          >
-            {ours.map((t, i) => (
-              <Mini key={i} t={t} />
-            ))}
-          </span>
-        )}
-        {then.map((t, i) => (
-          <Mini key={i} t={t} />
-        ))}
-        {o.count > 1 && (
-          <Text span size="xs" c="dimmed">
-            ×{o.count}
-          </Text>
-        )}
-      </span>
-    </Tooltip>
+    <span
+      title={tip}
+      onClick={onClick}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 3,
+        padding: "2px 4px",
+        borderRadius: 5,
+        cursor: "pointer",
+        border: `1px solid var(--mantine-color-${color}-${on ? "filled" : "light"})`,
+        background: on ? `var(--mantine-color-${color}-light)` : undefined,
+      }}
+    >
+      {ours.length > 0 && (
+        <span
+          style={{
+            display: "inline-flex",
+            gap: 1,
+            padding: 2,
+            borderRadius: 4,
+            border: "1.5px solid var(--mantine-color-violet-filled)",
+            background: "var(--mantine-color-violet-light)",
+          }}
+        >
+          {ours.map((t, i) => (
+            <Mini key={i} t={t} />
+          ))}
+        </span>
+      )}
+      {then.map((t, i) => (
+        <Mini key={i} t={t} />
+      ))}
+      {o.count > 1 && (
+        <Text span size="xs" c="dimmed">
+          ×{o.count}
+        </Text>
+      )}
+    </span>
   );
 }
 

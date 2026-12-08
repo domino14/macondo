@@ -1,0 +1,60 @@
+/* A list of rows drawn with plain elements (VirtualRows), laid out as a
+   table: a header and rows on the same grid. */
+.vrows {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  min-height: 0;
+}
+.vrows-head {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 700;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.vrow {
+  display: grid;
+  align-items: center;
+  column-gap: 6px;
+  padding: 0 6px;
+  font-size: var(--mantine-font-size-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.vrows-head .vrow {
+  cursor: default;
+  border-bottom: none;
+}
+.vrows .vrow:hover {
+  background: var(--mantine-color-default-hover);
+}
+.vrow.on,
+.vrows .vrow.on:hover {
+  background: var(--mantine-color-teal-light);
+}
+.vrow .r {
+  text-align: right;
+}
+.vrow .dim {
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+}
+.vrow .mono {
+  font-family: var(--mantine-font-family-monospace);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.vrow .note {
+  grid-column: 2 / -1;
+  text-align: right;
+  font-size: var(--mantine-font-size-xs);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}

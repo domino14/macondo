@@ -635,6 +635,12 @@ export const useApp = create<State>((set, get) => ({
   onPeg: (u) => {
     const s = get().peg;
     if (s && u.id < s.id) return;
+    // A progress report keeps the plays it has (the same array, so the
+    // lists showing them aren't drawn again).
+    if (u.same && s && s.id === u.id) {
+      set({ peg: { ...u, plays: s.plays, prelim: s.prelim } as PegUpdate });
+      return;
+    }
     set({ peg: u });
   },
   setPegSettings: (s) => {

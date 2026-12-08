@@ -1,22 +1,25 @@
-import { ActionIcon, Alert, Button, Group, Menu, NumberInput, Popover, ScrollArea, Select, Stack, Table, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Alert, Button, Group, Menu, NumberInput, Popover, ScrollArea, Select, Stack, Text, Tooltip } from "@mantine/core";
 import { IconCornerDownRight, IconDots, IconNote } from "@tabler/icons-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
 import type { GameView, Turn } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { mistakeColors } from "./LiveAnalysis";
+import "./scorecard.css";
 
-// The game's turns. Clicking one goes to the position before it: its
-// board, the rack it was played from, and the move shown on the board, to
-// look at or replace. The last row is the position after the last move.
-// Under a move, the moves other lines make there instead (variations, or
-// the main line from a variation); clicking one goes to that line.
+// The game's turns, as a scoresheet: the first player's on the left, the
+// second's on the right, a round to a row. Each turn shows its move and
+// the total after it, and below them the rack and the move's score.
+// Clicking one goes to the position before it: its board, the rack it was
+// played from, and the move shown on the board, to look at or replace.
+// The last entry is the position after the last move. Under a round, the
+// moves other lines make there instead (variations, or the main line from
+// a variation); clicking one goes to that line.
 export function Scorecard() {
   const game = useApp((s) => s.game)!;
   const turn = useApp((s) => s.turn);
   const setTurn = useApp((s) => s.setTurn);
   const switchLine = useApp((s) => s.switchLine);
-  const current = useRef<HTMLTableRowElement>(null);
+  const current = useRef<HTMLDivElement>(null);
   // The game's analysis, if it's of this line: each turn's mistake.
   const analysis = useApp((s) => s.analysis);
   const mistakes = useMemo(() => {
@@ -26,6 +29,20 @@ export function Scorecard() {
   }, [analysis, game.line]);
   const n = game.turns.length;
   const end = game.positions[n];
+  // The rounds: each player's turns side by side. A player's turns in a
+  // row (a play and its challenge bonus, say) share a cell; the first
+  // player's next turn starts a round.
+  const rounds = useMemo(() => {
+    const out: [number[], number[]][] = [];
+    const put = (i: number, p: number) => {
+      let r = out[out.length - 1];
+      if (!r || (p === 0 && r[1].length > 0)) out.push((r = [[], []]));
+      r[p === 0 ? 0 : 1].push(i);
+    };
+    game.turns.forEach((t, i) => put(i, t.player));
+    if (end.playing) put(n, end.onTurn);
+    return out;
+  }, [game.turns, end, n]);
   // In braces: scrollIntoView may return a promise, which React would take
   // for the effect's cleanup.
   useEffect(() => {
@@ -35,114 +52,96 @@ export function Scorecard() {
     (game.branches ?? [])
       .filter((b) => b.turn === i)
       .map((b) => (
-        <Table.Tr key={`b${i}-${b.line}`} onClick={() => switchLine(b.line, i)} style={{ cursor: "pointer" }}>
-          <Table.Td />
-          <Table.Td colSpan={2}>
-            <Group gap={4} wrap="nowrap">
-              <IconCornerDownRight size={14} color="var(--mantine-color-dimmed)" />
-              <Text size="xs" c="dimmed" truncate>
-                {lineName(b.line)}
-              </Text>
-            </Group>
-          </Table.Td>
-          <Table.Td ff="monospace" c="dimmed">
-            {b.move}
-          </Table.Td>
-          <Table.Td ta="right" c="dimmed">
-            {b.score}
-          </Table.Td>
-          <Table.Td />
-        </Table.Tr>
+        <div key={`b${i}-${b.line}`} className="sc-branch" onClick={() => switchLine(b.line, i)}>
+          <IconCornerDownRight size={14} color="var(--mantine-color-dimmed)" style={{ flex: "none" }} />
+          <Text size="xs" c="dimmed" truncate style={{ flex: 1 }}>
+            {lineName(b.line)}
+          </Text>
+          <span className="sc-mono">{b.move}</span>
+          <span>{b.score}</span>
+        </div>
       ));
+  const entry = (i: number) => {
+    const shown = turn === i;
+    const props = { ref: shown ? current : undefined, onClick: () => setTurn(i), className: shown ? "sc-entry on" : "sc-entry" };
+    if (i === n)
+      return (
+        <div key={i} {...props}>
+          <div className="sc-line">
+            <span className="sc-dim" style={{ fontStyle: "italic" }}>
+              to play
+            </span>
+          </div>
+          <div className="sc-line sc-dim">
+            <span className="sc-mono">{end.rack}</span>
+          </div>
+        </div>
+      );
+    const t = game.turns[i];
+    return (
+      <div key={i} {...props}>
+        <div className="sc-line">
+          <span className="sc-move sc-mono" style={{ fontWeight: t.bingo ? 700 : undefined }} title={t.move}>
+            {t.move}
+          </span>
+          {t.note && (
+            <Tooltip label={<span style={{ whiteSpace: "pre-wrap" }}>{t.note}</span>} multiline maw={300}>
+              <IconNote size={13} color="var(--mantine-color-dimmed)" style={{ flex: "none" }} />
+            </Tooltip>
+          )}
+          {mistakes.has(i) && (
+            <Tooltip label={`A ${mistakes.get(i)!.toLowerCase()} mistake`}>
+              <span style={{ width: 8, height: 8, borderRadius: 4, flex: "none", background: `var(--mantine-color-${mistakeColors[mistakes.get(i)!]}-6)` }} />
+            </Tooltip>
+          )}
+        </div>
+        <div className="sc-line">
+          <span className="sc-move sc-mono sc-dim">{t.rack}</span>
+          <span className="sc-score sc-dim">
+            <Score t={t} i={i} />
+          </span>
+          <span className="sc-total">
+            {t.sheet != null ? (
+              <Tooltip label={`${t.sheet} as written down`}>
+                <span>
+                  {t.cumulative}
+                  <Text span size="xs" c="dimmed">
+                    {" "}
+                    ({t.sheet})
+                  </Text>
+                </span>
+              </Tooltip>
+            ) : (
+              t.cumulative
+            )}
+          </span>
+        </div>
+      </div>
+    );
+  };
   return (
     <Stack h="100%" gap={4}>
       {(game.lines ?? []).length > 1 && <Lines game={game} turn={turn} />}
       {game.misscored > 0 && <Misscored game={game} />}
-      <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-        <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm">
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>#</Table.Th>
-              <Table.Th>Player</Table.Th>
-              <Table.Th>Rack</Table.Th>
-              <Table.Th>Move</Table.Th>
-              <Table.Th ta="right">Score</Table.Th>
-              <Table.Th ta="right">Total</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {game.turns.map((t, i) => (
-              <Fragment key={i}>
-                <Row i={i} shown={turn === i} rowRef={current} onClick={() => setTurn(i)}>
-                  <Table.Td>
-                    <Text size="sm" truncate maw={72}>
-                      {game.players[t.player]}
-                    </Text>
-                  </Table.Td>
-                  <Table.Td ff="monospace">{t.rack}</Table.Td>
-                  <Table.Td ff="monospace" fw={t.bingo ? 700 : undefined} style={{ whiteSpace: "nowrap" }}>
-                    <Group gap={4} wrap="nowrap">
-                      {t.move}
-                      {t.note && (
-                        <Tooltip label={<span style={{ whiteSpace: "pre-wrap" }}>{t.note}</span>} multiline maw={300}>
-                          <IconNote size={14} color="var(--mantine-color-dimmed)" style={{ flex: "none" }} />
-                        </Tooltip>
-                      )}
-                      {mistakes.has(i) && (
-                        <Tooltip label={`A ${mistakes.get(i)!.toLowerCase()} mistake`}>
-                          <span style={{ width: 8, height: 8, borderRadius: 4, flex: "none", background: `var(--mantine-color-${mistakeColors[mistakes.get(i)!]}-6)` }} />
-                        </Tooltip>
-                      )}
-                    </Group>
-                  </Table.Td>
-                  <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                    <Score t={t} i={i} />
-                  </Table.Td>
-                  <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                    {t.sheet != null ? (
-                      <Tooltip label={`${t.sheet} as written down`}>
-                        <span>
-                          {t.cumulative}
-                          <Text span size="xs" c="dimmed">
-                            {" "}
-                            ({t.sheet})
-                          </Text>
-                        </span>
-                      </Tooltip>
-                    ) : (
-                      t.cumulative
-                    )}
-                  </Table.Td>
-                </Row>
-                {branches(i)}
-              </Fragment>
-            ))}
-            <Row i={n} shown={turn === n} rowRef={current} onClick={() => setTurn(n)}>
-              {end.playing ? (
-                <>
-                  <Table.Td>
-                    <Text size="sm" truncate maw={72}>
-                      {game.players[end.onTurn]}
-                    </Text>
-                  </Table.Td>
-                  <Table.Td ff="monospace">{end.rack}</Table.Td>
-                  <Table.Td colSpan={3}>
-                    <Text size="sm" c="dimmed" fs="italic">
-                      to play
-                    </Text>
-                  </Table.Td>
-                </>
-              ) : (
-                <Table.Td colSpan={5}>
-                  <Text size="sm" c="dimmed" fs="italic">
-                    game over
-                  </Text>
-                </Table.Td>
-              )}
-            </Row>
-            {branches(n)}
-          </Table.Tbody>
-        </Table>
+      <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
+        <div className="sc">
+          {rounds.map(([left, right], k) => (
+            <Fragment key={k}>
+              <div className="sc-round">
+                <span className="sc-num">{k + 1}</span>
+                <div className="sc-cell">{left.map(entry)}</div>
+                <div className="sc-cell">{right.map(entry)}</div>
+              </div>
+              {[...left, ...right].map(branches)}
+            </Fragment>
+          ))}
+          {!end.playing && (
+            <div ref={turn === n ? current : undefined} className={turn === n ? "sc-over on" : "sc-over"} onClick={() => setTurn(n)}>
+              game over
+            </div>
+          )}
+          {!end.playing && branches(n)}
+        </div>
       </ScrollArea>
     </Stack>
   );
@@ -304,26 +303,5 @@ function Lines({ game, turn }: { game: GameView; turn: number }) {
         </Menu.Dropdown>
       </Menu>
     </Group>
-  );
-}
-
-function Row({
-  i,
-  shown,
-  rowRef,
-  onClick,
-  children,
-}: {
-  i: number;
-  shown: boolean;
-  rowRef: React.RefObject<HTMLTableRowElement | null>;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Table.Tr ref={shown ? rowRef : undefined} onClick={onClick} bg={shown ? "var(--mantine-color-teal-light)" : undefined} style={{ cursor: "pointer" }}>
-      <Table.Td c="dimmed">{i + 1}</Table.Td>
-      {children}
-    </Table.Tr>
   );
 }

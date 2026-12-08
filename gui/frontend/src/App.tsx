@@ -69,6 +69,12 @@ import type { BoardStyle } from "./store";
 // A header item that keeps its size when the header is short of room.
 const noShrink = { flexShrink: 0 };
 
+// The columns beside the board, and the window width from which there are
+// two of them (the scorecard's on the left).
+const leftWidth = 300;
+const rightWidth = 440;
+const threeColumns = 1200;
+
 export default function App() {
   const volunteering = useApp((s) => !!s.volunteer?.running);
   const [source, setSource] = useState("");
@@ -117,6 +123,11 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   const { load, openFile, step, setTurn, toggleView, clearError, setLook, openVolunteer, exportGCG, copyCGP, clearNotice } = useApp.getState();
   // A narrow window: the header's buttons without their labels.
   const roomy = useMediaQuery("(min-width: 992px)", true);
+  // A wide window: three columns, the scorecard and the bag on the left
+  // (in view when a panel opens over the right), the board, the turn
+  // and the moves on the right. A narrower one: all of them on the right.
+  const wide = useMediaQuery(`(min-width: ${threeColumns}px)`, true);
+  const left = wide ? leftWidth : 0;
   const notice = useApp((s) => s.notice);
   const [starting, setStarting] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -181,7 +192,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   ]);
 
   return (
-    <AppShell header={{ height: 56 }} aside={{ width: 460, breakpoint: 0 }} padding={0}>
+    <AppShell header={{ height: 56 }} navbar={wide ? { width: leftWidth, breakpoint: 0 } : undefined} aside={{ width: rightWidth, breakpoint: 0 }} padding={0}>
       <AppShell.Header px="md">
         <Group h="100%" justify="space-between" wrap="nowrap">
           {/* The source box gives way when the header is short of room;
@@ -205,7 +216,14 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 onChange={(e) => setSource(e.currentTarget.value)}
               />
             </form>
-            <Button size="xs" variant="default" style={noShrink} onClick={() => source.trim() && load(source.trim())} loading={busy?.startsWith("Loading")}>
+            <Button
+              size="xs"
+              variant="default"
+              style={noShrink}
+              onClick={() => source.trim() && load(source.trim())}
+              loading={busy?.startsWith("Loading")}
+              disabled={!source.trim()}
+            >
               Load
             </Button>
             <Tooltip label="Open a GCG or CGP file (Ctrl+O)">
@@ -327,7 +345,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       </AppShell.Header>
 
       <AppShell.Main style={{ height: "100vh" }}>
-        <div style={fullView ? { position: "fixed", inset: 0, zIndex: 250, background: "#1a1b1e" } : { position: "absolute", inset: "56px 460px 0 0" }}>
+        <div style={fullView ? { position: "fixed", inset: 0, zIndex: 250, background: "#1a1b1e" } : { position: "absolute", inset: `56px ${rightWidth}px 0 ${left}px` }}>
           {game && game.positions[turn] ? (
             <BoardPane />
           ) : (
@@ -343,6 +361,16 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
         </div>
       </AppShell.Main>
 
+      {wide && game && (
+        <AppShell.Navbar p="sm">
+          <Stack h="100%" gap="sm">
+            <Players />
+            <ScorecardSection />
+            <Unseen />
+          </Stack>
+        </AppShell.Navbar>
+      )}
+
       <AppShell.Aside p="sm">
         <Stack h="100%" gap="sm">
           {notice && (
@@ -357,27 +385,27 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               {error}
             </Alert>
           )}
-          {game && (
-            <>
-              <Players />
-              <Turn />
-              {/* The scorecard over the moves, both in view: the scorecard
-                  takes about 40% of the room, the moves the rest. */}
-              <Stack gap={2} style={{ flex: "4 1 0", minHeight: 120 }}>
-                <Group justify="space-between" wrap="nowrap">
-                  <Section>Scorecard</Section>
-                  <AnalysisButton />
-                </Group>
-                <div style={{ flex: 1, minHeight: 0 }}>
-                  <Scorecard />
+          {game &&
+            (wide ? (
+              <>
+                <Turn />
+                <div style={{ flex: 1, minHeight: 120 }}>
+                  <Moves />
                 </div>
-              </Stack>
-              <div style={{ flex: "6 1 0", minHeight: 120 }}>
-                <Moves />
-              </div>
-              <Unseen />
-            </>
-          )}
+              </>
+            ) : (
+              <>
+                <Players />
+                <Turn />
+                {/* The scorecard over the moves, both in view: the scorecard
+                    takes about 40% of the room, the moves the rest. */}
+                <ScorecardSection flex="4 1 0" />
+                <div style={{ flex: "6 1 0", minHeight: 120 }}>
+                  <Moves />
+                </div>
+                <Unseen />
+              </>
+            ))}
         </Stack>
       </AppShell.Aside>
       <NewGame opened={starting} onClose={() => setStarting(false)} />
@@ -699,6 +727,21 @@ function BlankPicker() {
           ))}
       </Group>
     </Paper>
+  );
+}
+
+// The scorecard, under its title and the game's analysis button.
+function ScorecardSection({ flex = "1 1 0" }: { flex?: string }) {
+  return (
+    <Stack gap={2} style={{ flex, minHeight: 120 }}>
+      <Group justify="space-between" wrap="nowrap">
+        <Section>Scorecard</Section>
+        <AnalysisButton />
+      </Group>
+      <div style={{ flex: 1, minHeight: 0 }}>
+        <Scorecard />
+      </div>
+    </Stack>
   );
 }
 
