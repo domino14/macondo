@@ -3234,6 +3234,13 @@ export class PegUpdate {
      */
     "prelim": boolean;
 
+    /**
+     * Same: a progress report, without the plays, which are those last
+     * sent (thousands of them, at times: sent once a depth, not each
+     * second).
+     */
+    "same": boolean;
+
     /** Creates a new PegUpdate instance. */
     constructor($$source: Partial<PegUpdate> = {}) {
         if (!("id" in $$source)) {
@@ -3283,6 +3290,9 @@ export class PegUpdate {
         }
         if (!("prelim" in $$source)) {
             this["prelim"] = false;
+        }
+        if (!("same" in $$source)) {
+            this["same"] = false;
         }
 
         Object.assign(this, $$source);

@@ -39,7 +39,7 @@ func TestPeg(t *testing.T) {
 		if !last.Running {
 			break
 		}
-		if last.Prelim {
+		if last.Prelim && !last.Same {
 			// Depth 1's plays, while depth 2 is solved.
 			prelim = true
 			is.Equal(len(last.Plays), 2)
@@ -259,9 +259,17 @@ func TestPegPrelim(t *testing.T) {
 	is.Equal(u.Plays[0].Move.Siu, "8D.QI")
 	is.Equal(u.Plays[0].Points, 2.0)
 	is.True(u.Plays[1].Cut)
+	// A progress report leaves them out: they're those sent.
+	u, ok = ps.read("info progress time 1000 nodes 5 nps 5 endgames 12")
+	is.True(ok)
+	is.True(u.Same)
+	is.True(u.Prelim)
+	is.Equal(len(u.Plays), 0)
+	is.Equal(u.Endgames, 12)
 	// The next depth's plays replace them once its line comes.
 	ps.read("info pegplay depth 2 move 8D.QI points 3 win 3 draw 0 loss 0")
 	u, _ = ps.read("info peg depth 2 endgames 20 time 9 best 8D.QI points 3")
+	is.True(!u.Same)
 	is.Equal(len(u.Plays), 1)
 	is.Equal(u.Plays[0].Points, 3.0)
 	// Done: the final plays, not preliminary.

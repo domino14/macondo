@@ -161,6 +161,10 @@ type PegUpdate struct {
 	Plays     []PegPlay `json:"plays"`
 	// Prelim: the plays are a depth's before the last, the search running.
 	Prelim bool `json:"prelim"`
+	// Same: a progress report, without the plays, which are those last
+	// sent (thousands of them, at times: sent once a depth, not each
+	// second).
+	Same bool `json:"same"`
 }
 
 // pegSearch is the pre-endgame running, or the last one.
@@ -444,7 +448,10 @@ func (ps *pegSearch) read(l string) (PegUpdate, bool) {
 	case "progress":
 		ps.u.Ms = max(ps.u.Ms, atoi("time"))
 		ps.u.Endgames = max(ps.u.Endgames, atoi("endgames"))
-		return ps.update(), true
+		// The plays shown change only at a depth's line, which sends them.
+		u := ps.u
+		u.Prelim, u.Same = len(ps.prelim) > 0, true
+		return u, true
 	case "peg":
 		switch f[2] {
 		case "depth":
@@ -544,11 +551,11 @@ func (ps *pegSearch) addOutcome(f []string) {
 		draw = ""
 	}
 	p := &ps.plays[i]
-	tiles := []rune(draw)
+	tiles := bagTiles(draw, ps.g)
 	n := min(pegDrawn(p.Move), len(tiles))
 	ours := slices.Clone(tiles[:n])
 	slices.Sort(ours)
-	o := PegOutcome{Ours: string(ours), Then: string(tiles[n:]), Result: res, Count: count, Draw: draw}
+	o := PegOutcome{Ours: strings.Join(ours, ""), Then: strings.Join(tiles[n:], ""), Result: res, Count: count, Draw: draw}
 	for k := range p.Outcomes {
 		if q := &p.Outcomes[k]; q.Ours == o.Ours && q.Then == o.Then {
 			q.Count += o.Count
@@ -556,6 +563,22 @@ func (ps *pegSearch) addOutcome(f []string) {
 		}
 	}
 	p.Outcomes = append(p.Outcomes, o)
+}
+
+// bagTiles is an order of the bag's tiles, a tile each: read with g's
+// alphabet, whose tiles of several letters (Catalan's QU) are one; a
+// letter each without a game.
+func bagTiles(draw string, g *game.Game) []string {
+	if g != nil {
+		if mls, err := tilemapping.ToMachineLetters(draw, g.Alphabet()); err == nil {
+			out := make([]string, len(mls))
+			for i, ml := range mls {
+				out[i] = ml.UserVisible(g.Alphabet(), false)
+			}
+			return out
+		}
+	}
+	return strings.Split(draw, "")
 }
 
 // pegDrawn is how many tiles a play draws from the bag: the tiles it
@@ -757,7 +780,7 @@ func (s *GameService) PegExplainOne(turns int, st PegSettings, pins []string) (*
 // explainOrdering explains play siu of g (the position cgp, with settings
 // st) when the bag's tiles come out in the order draw.
 func (s *GameService) explainOrdering(g *game.Game, cgp string, st PegSettings, siu, draw string) (*PegExplanation, error) {
-	if n := g.Bag().TilesRemaining(); len([]rune(draw)) != n {
+	if n := g.Bag().TilesRemaining(); len(bagTiles(draw, g)) != n {
 		return nil, fmt.Errorf("an ordering of the bag is %d tiles, not %q", n, draw)
 	}
 	// One order of the bag has nothing for shallower passes to rank:

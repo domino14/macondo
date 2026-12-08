@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Group, Paper, Text, TextInput, Textarea } from "@mantine/core";
 import { useApp } from "../store";
 import { ChallengeDialog, TimePenalties } from "./Challenge";
-import { without } from "../tiles";
+import { tileKeysNote, without } from "../tiles";
 
 // The turn shown, to edit: the rack of the player on turn, and the moves
 // other than a play (a play is typed on the board).
@@ -33,12 +33,14 @@ export function Turn() {
   }
   const prev = turn > 0 ? game.turns[turn - 1] : null;
   const here = game.turns[turn];
+  const keys = tileKeysNote(game.alphabet.map((a) => a.letter));
   const after = game.turns.length - turn - 1;
   const challenged = prev?.kind === "play" ? word(prev.move.split(" ")[0], pos.tiles ?? []) : "";
   return (
     <Paper withBorder p="xs">
       <Text size="sm" mb={6}>
         <b>{who}</b> to play. Click a square and type a word; Shift for a blank, Enter plays.
+        {keys && ` ${keys}.`}
       </Text>
       {here && (
         <Text size="sm" c="dimmed" mb={6}>

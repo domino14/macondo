@@ -23,6 +23,7 @@ import type { InferPairs, InferRanks, InferTile, InferUpdate } from "../../bindi
 import type { InferLeave } from "../../bindings/github.com/domino14/macondo/siuengine/models";
 import { useApp } from "../store";
 import { InferSettingsModal } from "./InferSettingsModal";
+import { useGrowing } from "./VirtualRows";
 
 // A read of the opponent's leave from their last play, beside the board:
 // what it was, each tile's chance against a random rack's, the likeliest
@@ -379,6 +380,8 @@ function Leaves({ r }: { r: InferUpdate }) {
   }, [contains, source, n, filtered, r.id]);
   const leaves = filtered ? (res?.leaves ?? []) : r.top.slice(0, n);
   const top = Math.max(...leaves.map((l) => l.prob), 1e-9);
+  // Drawn a hundred rows at a time, as they're scrolled to.
+  const [drawn, more] = useGrowing<HTMLTableRowElement>(leaves.length, 100, leaves);
   let cum = 0;
   return (
     <Stack gap="xs">
@@ -426,7 +429,7 @@ function Leaves({ r }: { r: InferUpdate }) {
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {leaves.map((l) => {
+          {leaves.slice(0, drawn).map((l) => {
             cum += l.prob;
             return (
               <Table.Tr key={l.leave}>
@@ -449,6 +452,7 @@ function Leaves({ r }: { r: InferUpdate }) {
               </Table.Tr>
             );
           })}
+          {drawn < leaves.length && <tr ref={more} style={{ height: 1 }} />}
         </Table.Tbody>
       </Table>
       {filtered && res && leaves.length === 0 && (

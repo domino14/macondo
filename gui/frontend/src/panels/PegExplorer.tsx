@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { ActionIcon, Badge, Button, Divider, Drawer, Group, ScrollArea, SegmentedControl, Stack, Switch, Table, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Badge, Button, Divider, Drawer, Group, ScrollArea, SegmentedControl, Stack, Switch, Text, Tooltip } from "@mantine/core";
 import { IconArrowLeft, IconChevronLeft, IconChevronRight, IconPinFilled, IconScissors } from "@tabler/icons-react";
 import type { PegOutcome, PegPlay, PegUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
+import { VirtualRows, useGrowing } from "./VirtualRows";
 import { splitRack, tileFace } from "../tiles";
 import { ByTile, Explanation, Order, PegStatus, PrelimNote, pct, pegAssumes, pegRecord, results, usePegShown } from "./Peg";
 
@@ -96,6 +97,10 @@ export function PegExplorer() {
   );
 }
 
+// The columns of the plays' list, header and rows alike.
+const exploreColumns = "minmax(0, 1fr) 76px 200px";
+const exploreRow = 26;
+
 // The plays, and below them the one picked.
 function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
   const { openExplore, select } = useApp.getState();
@@ -103,6 +108,50 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
   const plays = peg.plays ?? [];
   const nCut = plays.filter((p) => p.cut).length;
   const listed = cut ? plays : plays.filter((p) => !p.cut || p.move.siu === play?.move.siu);
+  // The user's pinned plays stay on top, with their rank; the rest follow.
+  const pins = listed.filter((p) => p.pinned);
+  const rest = pins.length ? listed.filter((p) => !p.pinned) : listed;
+  const ranks = new Map(plays.map((p, i) => [p.move.siu, i]));
+  const row = (p: PegPlay, rank: number, pin: boolean) => {
+    const n = p.wins + p.draws + p.losses;
+    const on = p.move.siu === play?.move.siu;
+    return (
+      <div
+        key={p.move.siu}
+        className={"vrow" + (on ? " on" : "") + (pin ? " pin" : "")}
+        style={{ gridTemplateColumns: exploreColumns, height: exploreRow, opacity: p.cut ? 0.55 : 1 }}
+        onClick={() => {
+          openExplore(p.move.siu);
+          select(p.move);
+        }}
+      >
+        <span className="mono" style={{ fontWeight: p.move.bingo ? 700 : undefined }}>
+          {pin && <span className="rank" title={`Its rank: #${rank + 1} of ${plays.length}`}>#{rank + 1}</span>}
+          {p.pinned && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
+          {p.move.move.trim()}
+          <span className="dim">{p.move.score}</span>
+        </span>
+        {p.cut ? (
+          <span className="note">
+            <IconScissors size={12} />
+            cut off
+          </span>
+        ) : n === 0 ? (
+          <span className="note dim" title="It leaves more tiles in the bag than the pre-endgame settings solve plays for">
+            not solved
+          </span>
+        ) : (
+          <>
+            <span className="r">
+              {p.points}
+              <span className="dim">/{n}</span>
+            </span>
+            <Record p={p} w={90} />
+          </>
+        )}
+      </div>
+    );
+  };
   return (
     <>
       <PegStatus peg={peg} />
@@ -116,76 +165,17 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
             label={`Show the ${nCut} play${nCut === 1 ? "" : "s"} cut off (stopped once they couldn't be best)`}
           />
         )}
-        <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-          <Table highlightOnHover verticalSpacing={3} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Play</Table.Th>
-                <Table.Th ta="right">
-                  <Tooltip label={`Orders of the bag the play is sure to win, a sure draw counting half. ${pegAssumes("you", "your opponent")}`} multiline maw={360}>
-                    <span>Sure wins</span>
-                  </Tooltip>
-                </Table.Th>
-                <Table.Th>Sure win · sure draw · can lose</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {listed.map((p) => {
-                const n = p.wins + p.draws + p.losses;
-                const on = p.move.siu === play?.move.siu;
-                return (
-                  <Table.Tr
-                    key={p.move.siu}
-                    onClick={() => {
-                      openExplore(p.move.siu);
-                      select(p.move);
-                    }}
-                    bg={on ? "var(--mantine-color-teal-light)" : undefined}
-                    style={{ cursor: "pointer", opacity: p.cut ? 0.55 : 1 }}
-                  >
-                    <Table.Td ff="monospace" fw={p.move.bingo ? 700 : undefined}>
-                      <Group gap={4} wrap="nowrap">
-                        {p.pinned && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
-                        {p.move.move.trim()}
-                        <Text span size="xs" c="dimmed">
-                          {p.move.score}
-                        </Text>
-                      </Group>
-                    </Table.Td>
-                    {p.cut ? (
-                      <Table.Td colSpan={2} ta="right">
-                        <Group gap={4} justify="flex-end" wrap="nowrap">
-                          <IconScissors size={12} />
-                          <Text size="xs">cut off</Text>
-                        </Group>
-                      </Table.Td>
-                    ) : n === 0 ? (
-                      <Table.Td colSpan={2} ta="right">
-                        <Tooltip label="It leaves more tiles in the bag than the pre-endgame settings solve plays for">
-                          <Text size="xs" c="dimmed">
-                            not solved
-                          </Text>
-                        </Tooltip>
-                      </Table.Td>
-                    ) : (
-                      <>
-                        <Table.Td ta="right">
-                          {p.points}
-                          <Text span size="xs" c="dimmed">
-                            /{n}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td>
-                          <Record p={p} w={90} />
-                        </Table.Td>
-                      </>
-                    )}
-                  </Table.Tr>
-                );
-              })}
-            </Table.Tbody>
-          </Table>
-        </ScrollArea>
+        <div className="vrows-head">
+          <div className="vrow" style={{ gridTemplateColumns: exploreColumns, height: exploreRow }}>
+            <span>Play</span>
+            <Tooltip label={`Orders of the bag the play is sure to win, a sure draw counting half. ${pegAssumes("you", "your opponent")}`} multiline maw={360}>
+              <span className="r">Sure wins</span>
+            </Tooltip>
+            <span>Sure win · sure draw · can lose</span>
+          </div>
+        </div>
+        {pins.length > 0 && <div className="vrows-pins">{pins.map((p) => row(p, ranks.get(p.move.siu) ?? 0, true))}</div>}
+        <VirtualRows items={rest} rowHeight={exploreRow} scrollTo={rest.findIndex((p) => p.move.siu === play?.move.siu)} style={{ flex: 1 }} row={(p) => row(p, 0, false)} />
       </Stack>
       <Divider />
       <ScrollArea style={{ flex: 1, minHeight: 0 }}>
@@ -290,41 +280,65 @@ function PlayView({ play, inBag, prelim }: { play: PegPlay; inBag: number; preli
           )}
           {[...results]
             .sort((a, b) => (a.key === "loss" ? -1 : b.key === "loss" ? 1 : a.key === "draw" ? -1 : 1))
-            .map((r) => {
-              const rs = ordered({ ...play, outcomes: picked } as PegPlay).filter((o) => o.result === r.key);
-              if (!rs.length) return null;
-              const count = rs.reduce((a, o) => a + o.count, 0);
-              const groups = new Map<string, PegOutcome[]>();
-              for (const o of rs) {
-                const k = group === "ours" ? o.ours : group === "then" ? o.then : "";
-                groups.set(k, [...(groups.get(k) ?? []), o]);
-              }
-              return (
-                <Stack key={r.key} gap={4}>
-                  <Group gap={6}>
-                    <Badge color={r.color} variant="light" size="sm">
-                      {r.label} {count}
-                    </Badge>
-                  </Group>
-                  {[...groups.entries()].map(([k, os]) => (
-                    <Group key={k} gap={6} align="flex-start" wrap="nowrap">
-                      {group !== "all" && (
-                        <Text size="xs" c="dimmed" w={96} style={{ flexShrink: 0, paddingTop: 3 }}>
-                          {group === "ours" ? `You draw ${k || "nothing"}` : k ? `${k} stays in the bag` : "Nothing stays"}
-                        </Text>
-                      )}
-                      <Group gap={4}>
-                        {os.map((o) => (
-                          <Order key={o.draw} o={o} color={r.color} on={false} onClick={() => explainOrder(play, o)} />
-                        ))}
-                      </Group>
-                    </Group>
-                  ))}
-                </Stack>
-              );
-            })}
+            .map((r) => (
+              <ResultOrders
+                key={r.key}
+                r={r}
+                outcomes={ordered({ ...play, outcomes: picked } as PegPlay).filter((o) => o.result === r.key)}
+                group={group}
+                onOrder={(o) => explainOrder(play, o)}
+              />
+            ))}
         </>
       )}
+    </Stack>
+  );
+}
+
+// A result's orders of the bag (sure wins, say), grouped as asked. There
+// can be thousands: they're drawn a few hundred at a time, as they're
+// scrolled to.
+function ResultOrders({
+  r,
+  outcomes,
+  group,
+  onOrder,
+}: {
+  r: (typeof results)[number];
+  outcomes: PegOutcome[];
+  group: "all" | "ours" | "then";
+  onOrder: (o: PegOutcome) => void;
+}) {
+  const [n, more] = useGrowing<HTMLDivElement>(outcomes.length, 300, outcomes);
+  if (!outcomes.length) return null;
+  const count = outcomes.reduce((a, o) => a + o.count, 0);
+  const groups = new Map<string, PegOutcome[]>();
+  for (const o of outcomes.slice(0, n)) {
+    const k = group === "ours" ? o.ours : group === "then" ? o.then : "";
+    groups.set(k, [...(groups.get(k) ?? []), o]);
+  }
+  return (
+    <Stack gap={4}>
+      <Group gap={6}>
+        <Badge color={r.color} variant="light" size="sm">
+          {r.label} {count}
+        </Badge>
+      </Group>
+      {[...groups.entries()].map(([k, os]) => (
+        <Group key={k} gap={6} align="flex-start" wrap="nowrap">
+          {group !== "all" && (
+            <Text size="xs" c="dimmed" w={96} style={{ flexShrink: 0, paddingTop: 3 }}>
+              {group === "ours" ? `You draw ${k || "nothing"}` : k ? `${k} stays in the bag` : "Nothing stays"}
+            </Text>
+          )}
+          <Group gap={4}>
+            {os.map((o) => (
+              <Order key={o.draw} o={o} color={r.color} on={false} onClick={() => onOrder(o)} />
+            ))}
+          </Group>
+        </Group>
+      ))}
+      {n < outcomes.length && <div ref={more} style={{ height: 1 }} />}
     </Stack>
   );
 }

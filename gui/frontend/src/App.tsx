@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import { Analysis, Batch, Endgame, Explain, Infer, Peg, Sim, Volunteer } from "../bindings/events";
+import type { GameView } from "../bindings/github.com/domino14/macondo/gui/models";
 import { Events } from "@wailsio/runtime";
 import {
   ActionIcon,
@@ -60,7 +61,7 @@ import { UpdateNotice } from "./panels/UpdateNotice";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
-import { knownFirst, splitRack, tileFace, without } from "./tiles";
+import { knownFirst, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { useApp } from "./store";
@@ -68,6 +69,23 @@ import type { BoardStyle } from "./store";
 
 // A header item that keeps its size when the header is short of room.
 const noShrink = { flexShrink: 0 };
+
+// The columns beside the board, and the window width from which there are
+// two of them (the scorecard's on the left).
+const leftWidth = 360;
+const rightWidth = 330;
+const threeColumns = 1200;
+
+// The tile a key types on the board, or null: a letter, or a key of
+// tileKeys (Spanish's 1 for CH; Shift, asking for a blank, doesn't change
+// which: Shift+1 is 1).
+function typed(e: KeyboardEvent, game: GameView | null): string | null {
+  const key = /^Digit[0-9]$/.test(e.code) ? e.code.slice(5) : e.code === "BracketLeft" ? "[" : e.key;
+  if (key.length !== 1) return null;
+  const letters = (game?.alphabet ?? []).map((a) => a.letter);
+  if (tileKeys(letters).some(([k]) => k === key.toUpperCase())) return typedTile(key, letters);
+  return /\p{L}/u.test(key) ? key.toUpperCase() : null;
+}
 
 export default function App() {
   const volunteering = useApp((s) => !!s.volunteer?.running);
@@ -117,6 +135,12 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   const { load, openFile, step, setTurn, toggleView, clearError, setLook, openVolunteer, exportGCG, copyCGP, clearNotice } = useApp.getState();
   // A narrow window: the header's buttons without their labels.
   const roomy = useMediaQuery("(min-width: 992px)", true);
+  // A wide window: three columns, the scorecard and the bag on the left
+  // (in view when a panel opens over the right), the board, the turn
+  // and the moves on the right. A narrower one: all of them on the right.
+  const wide = useMediaQuery(`(min-width: ${threeColumns}px)`, true);
+  // The left column, with a game to show in it.
+  const left = wide && game ? leftWidth : 0;
   const notice = useApp((s) => s.notice);
   const [starting, setStarting] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -145,7 +169,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       if (s.blankFor) {
         // The blank's letter, picked by typing it.
         if (e.key === "Escape") s.placeBlank(null);
-        else if (e.key.length === 1 && /\p{L}/u.test(e.key)) s.placeBlank(e.key.toUpperCase());
+        else if (typed(e, s.game)) s.placeBlank(typed(e, s.game));
         else return;
         e.preventDefault();
         e.stopPropagation();
@@ -155,7 +179,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       else if (e.key === "Escape") s.cancelPlay();
       else if (e.key === "Backspace") s.backspace();
       else if (e.key === " ") s.space();
-      else if (e.key.length === 1 && /\p{L}/u.test(e.key)) s.type(e.key, e.shiftKey);
+      else if (typed(e, s.game)) s.type(typed(e, s.game)!, e.shiftKey);
       else return;
       e.preventDefault();
       e.stopPropagation();
@@ -181,7 +205,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   ]);
 
   return (
-    <AppShell header={{ height: 56 }} aside={{ width: 460, breakpoint: 0 }} padding={0}>
+    <AppShell header={{ height: 56 }} navbar={left ? { width: left, breakpoint: 0 } : undefined} aside={{ width: rightWidth, breakpoint: 0 }} padding={0}>
       <AppShell.Header px="md">
         <Group h="100%" justify="space-between" wrap="nowrap">
           {/* The source box gives way when the header is short of room;
@@ -205,7 +229,14 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 onChange={(e) => setSource(e.currentTarget.value)}
               />
             </form>
-            <Button size="xs" variant="default" style={noShrink} onClick={() => source.trim() && load(source.trim())} loading={busy?.startsWith("Loading")}>
+            <Button
+              size="xs"
+              variant="default"
+              style={noShrink}
+              onClick={() => source.trim() && load(source.trim())}
+              loading={busy?.startsWith("Loading")}
+              disabled={!source.trim()}
+            >
               Load
             </Button>
             <Tooltip label="Open a GCG or CGP file (Ctrl+O)">
@@ -327,7 +358,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       </AppShell.Header>
 
       <AppShell.Main style={{ height: "100vh" }}>
-        <div style={fullView ? { position: "fixed", inset: 0, zIndex: 250, background: "#1a1b1e" } : { position: "absolute", inset: "56px 460px 0 0" }}>
+        <div style={fullView ? { position: "fixed", inset: 0, zIndex: 250, background: "#1a1b1e" } : { position: "absolute", inset: `56px ${rightWidth}px 0 ${left}px` }}>
           {game && game.positions[turn] ? (
             <BoardPane />
           ) : (
@@ -343,6 +374,16 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
         </div>
       </AppShell.Main>
 
+      {left > 0 && (
+        <AppShell.Navbar p="sm">
+          <Stack h="100%" gap="sm">
+            <Players />
+            <ScorecardSection />
+            <Unseen />
+          </Stack>
+        </AppShell.Navbar>
+      )}
+
       <AppShell.Aside p="sm">
         <Stack h="100%" gap="sm">
           {notice && (
@@ -357,27 +398,27 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               {error}
             </Alert>
           )}
-          {game && (
-            <>
-              <Players />
-              <Turn />
-              {/* The scorecard over the moves, both in view: the scorecard
-                  takes about 40% of the room, the moves the rest. */}
-              <Stack gap={2} style={{ flex: "4 1 0", minHeight: 120 }}>
-                <Group justify="space-between" wrap="nowrap">
-                  <Section>Scorecard</Section>
-                  <AnalysisButton />
-                </Group>
-                <div style={{ flex: 1, minHeight: 0 }}>
-                  <Scorecard />
+          {game &&
+            (wide ? (
+              <>
+                <Turn />
+                <div style={{ flex: 1, minHeight: 120 }}>
+                  <Moves />
                 </div>
-              </Stack>
-              <div style={{ flex: "6 1 0", minHeight: 120 }}>
-                <Moves />
-              </div>
-              <Unseen />
-            </>
-          )}
+              </>
+            ) : (
+              <>
+                <Players />
+                <Turn />
+                {/* The scorecard over the moves, both in view: the scorecard
+                    takes about 40% of the room, the moves the rest. */}
+                <ScorecardSection flex="4 1 0" />
+                <div style={{ flex: "6 1 0", minHeight: 120 }}>
+                  <Moves />
+                </div>
+                <Unseen />
+              </>
+            ))}
         </Stack>
       </AppShell.Aside>
       <NewGame opened={starting} onClose={() => setStarting(false)} />
@@ -699,6 +740,21 @@ function BlankPicker() {
           ))}
       </Group>
     </Paper>
+  );
+}
+
+// The scorecard, under its title and the game's analysis button.
+function ScorecardSection({ flex = "1 1 0" }: { flex?: string }) {
+  return (
+    <Stack gap={2} style={{ flex, minHeight: 120 }}>
+      <Group justify="space-between" wrap="nowrap">
+        <Section>Scorecard</Section>
+        <AnalysisButton />
+      </Group>
+      <div style={{ flex: 1, minHeight: 0 }}>
+        <Scorecard />
+      </div>
+    </Stack>
   );
 }
 

@@ -1,0 +1,77 @@
+/* The scoresheet: a round to a row, the first player's turn on the left,
+   the second's on the right. */
+.sc {
+  font-size: var(--mantine-font-size-sm);
+}
+.sc-round {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.sc-num {
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+  padding-top: 4px;
+}
+.sc-cell + .sc-cell {
+  border-left: 1px solid var(--mantine-color-default-border);
+}
+.sc-entry {
+  padding: 3px 5px;
+  cursor: pointer;
+}
+.sc-entry:hover,
+.sc-branch:hover,
+.sc-over:hover {
+  background: var(--mantine-color-default-hover);
+}
+.sc-entry.on,
+.sc-over.on {
+  background: var(--mantine-color-teal-light);
+}
+.sc-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  min-width: 0;
+}
+.sc-dim {
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+}
+.sc-mono {
+  font-family: var(--mantine-font-family-monospace);
+}
+.sc-move {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.sc-score {
+  margin-left: auto;
+  flex: none;
+}
+.sc-total {
+  font-weight: 700;
+  flex: none;
+  min-width: 28px;
+  text-align: right;
+}
+.sc-branch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 2px 20px;
+  cursor: pointer;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.sc-over {
+  padding: 4px 26px;
+  font-style: italic;
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+}

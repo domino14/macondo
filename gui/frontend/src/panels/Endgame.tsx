@@ -4,6 +4,7 @@ import { IconAlertTriangle, IconCircleCheckFilled, IconPlayerStopFilled } from "
 import { EndgameSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { EndgameLine, EndgameUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
+import { useGrowing } from "./VirtualRows";
 import { endgameDefaults } from "./endgameSettings";
 
 // The endgame: the engine's search of a position with the bag empty,
@@ -346,9 +347,11 @@ function LineTable({ line, me, them }: { line: EndgameLine; me: string; them: st
 
 function OtherMoves({ lines, eg, me, them }: { lines: EndgameLine[]; eg: EndgameUpdate; me: string; them: string }) {
   const [open, setOpen] = useState<number | null>(null);
+  // Drawn a hundred at a time, as they're scrolled to: there can be many.
+  const [n, more] = useGrowing<HTMLDivElement>(lines.length, 100);
   return (
     <Stack gap={2}>
-      {lines.map((l, i) => (
+      {lines.slice(0, n).map((l, i) => (
         <div key={i}>
           <Group gap="xs" style={{ cursor: "pointer" }} onClick={() => setOpen(open === i ? null : i)}>
             <Text size="sm" ff="monospace">
@@ -364,6 +367,7 @@ function OtherMoves({ lines, eg, me, them }: { lines: EndgameLine[]; eg: Endgame
           {open === i && <LineTable line={l} me={me} them={them} />}
         </div>
       ))}
+      {n < lines.length && <div ref={more} style={{ height: 1 }} />}
     </Stack>
   );
 }

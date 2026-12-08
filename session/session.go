@@ -721,8 +721,21 @@ func (s *Session) Parts(l *Line) int { return s.lines.Parts(l) }
 // holdRack gives the player on turn the rack they play from: rack if
 // given, else the record's, else (need, if not nil) exactly the tiles the
 // move needs.
+//
+// With the bag empty, a rack not given is the one shown (At), and the
+// opponent's too: no tiles are left to draw, so the tiles a player holds
+// decide the game's end. Its unseen tiles are the two racks; a player
+// playing only the tiles their move needs would go out holding tiles they
+// were shown, and the other would hold none to count against them.
 func (s *Session) holdRack(g *game.Game, turn int, rack string, need func() ([]tilemapping.MachineLetter, error)) error {
 	p := g.PlayerOnTurn()
+	if rack == "" {
+		if shown, err := s.At(turn); err == nil && shown.Bag().TilesRemaining() == 0 && shown.Playing() == pb.PlayState_PLAYING {
+			if racks, ok := shownRacks(shown, p, need); ok && g.SetRacksForBoth(racks) == nil {
+				return nil
+			}
+		}
+	}
 	switch {
 	case rack != "":
 		r, err := tilemapping.ToMachineLetters(strings.ToUpper(rack), g.Alphabet())
@@ -767,6 +780,47 @@ func (s *Session) holdRack(g *game.Game, turn int, rack string, need func() ([]t
 		}
 		return setRack(g, p, tiles)
 	}
+}
+
+// shownRacks is the racks of shown, a game with the bag empty, for player
+// p to make a move from: as shown, but where the move needs tiles shown on
+// the other's rack (all of them unseen to p), p holds those, with as many
+// of their own as make up their rack, and the other the rest.
+func shownRacks(shown *game.Game, p int, need func() ([]tilemapping.MachineLetter, error)) ([]*tilemapping.Rack, bool) {
+	alph := shown.Alphabet()
+	own, other := shown.RackFor(p).TilesOn(), shown.RackFor(1-p).TilesOn()
+	if need != nil {
+		tiles, err := need()
+		if err != nil {
+			return nil, false
+		}
+		if _, err := tilemapping.Leave(own, tiles, false); err != nil {
+			unseen := append(slices.Clone(own), other...)
+			if _, err := tilemapping.Leave(unseen, tiles, false); err != nil {
+				return nil, false
+			}
+			mine := slices.Clone(tiles)
+			for _, t := range own {
+				if len(mine) >= len(own) {
+					break
+				}
+				// Each of their own the move doesn't take already.
+				if _, err := tilemapping.Leave(unseen, append(slices.Clone(mine), t), false); err == nil {
+					mine = append(mine, t)
+				}
+			}
+			rest, err := tilemapping.Leave(unseen, mine, false)
+			if err != nil {
+				return nil, false
+			}
+			own, other = mine, rest
+		}
+	}
+	racks := make([]*tilemapping.Rack, 2)
+	racks[p], racks[1-p] = tilemapping.NewRack(alph), tilemapping.NewRack(alph)
+	racks[p].Set(own)
+	racks[1-p].Set(other)
+	return racks, true
 }
 
 func setRack(g *game.Game, player int, tiles []tilemapping.MachineLetter) error {

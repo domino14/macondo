@@ -16,7 +16,7 @@ import {
   IconTopologyRing2,
 } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
-import type { GenMove, NetValue, PegUpdate, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
+import type { GenMove, NetValue, PegUpdate, SimPlay, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { posKey, useApp } from "../store";
 import { EndgameSettingsModal, EndgameView } from "./Endgame";
 import { ExplainSettingsModal, useExplainGate } from "./Explain";
@@ -25,6 +25,7 @@ import type { PegSelection } from "./Peg";
 import { PegStart } from "./PegStart";
 import { SimSettingsModal } from "./SimSettingsModal";
 import { splitRack } from "../tiles";
+import { useGrowing } from "./VirtualRows";
 import { exactDetail, rankNote, rankingTip, winText } from "../simText";
 
 // The pre-endgame is offered with at most this many tiles in the bag (past
@@ -402,6 +403,91 @@ function SimTable({ sim }: { sim: SimUpdate }) {
   const played = game.turns[turn]?.move;
   const pins = useApp((s) => s.pinned[posKey(s)]) ?? [];
   const net = useNet();
+  // Drawn a hundred rows at a time, as they're scrolled to: a sim of
+  // many plays redraws them every second.
+  const [n, more] = useGrowing<HTMLTableRowElement>(sim.plays.length, 100);
+  // The user's pinned plays and the one played here stay on top, with
+  // their rank, so they can be found and compared; the rest follow.
+  const pinned = (m: GenMove) => pins.some((x) => x.move.siu === m.siu);
+  const isPlayed = (m: GenMove) => played !== undefined && normalize(m.move) === normalize(played);
+  const first = sim.plays.filter((p) => pinned(p.move) || isPlayed(p.move));
+  const rest = first.length ? sim.plays.filter((p) => !first.includes(p)) : sim.plays;
+  const ranks = new Map(sim.plays.map((p, i) => [p.move.siu, i]));
+  const row = (p: SimPlay, rank: number, top: boolean) => {
+    const m = p.move;
+    const on = selected?.move === m.move;
+    return (
+      <Table.Tr
+        key={m.move}
+        onClick={() => select(on ? null : m)}
+        onDoubleClick={() => commitMove(m)}
+        className={top ? "sim-pin" : undefined}
+        bg={on ? "var(--mantine-color-teal-light)" : undefined}
+        style={{ cursor: "pointer" }}
+      >
+        <Table.Td ff="monospace" fw={m.bingo ? 700 : undefined}>
+          <Group gap={4} wrap="nowrap">
+            {top && (
+              <span className="sim-rank" title={`Its rank: #${rank + 1} of ${sim.plays.length}`}>
+                #{rank + 1}
+              </span>
+            )}
+            <Tooltip label="The move played here" disabled={!isPlayed(m)}>
+              <span style={{ textDecoration: isPlayed(m) ? "underline dotted" : undefined }}>{m.move.trim()}</span>
+            </Tooltip>
+            {pinned(m) && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
+            {p.matched && (
+              <Tooltip label="Simmed as much as the leader, on the same luck">
+                <IconEqual size={12} color="var(--mantine-color-teal-5)" />
+              </Tooltip>
+            )}
+          </Group>
+        </Table.Td>
+        <Table.Td ff="monospace">{m.leave}</Table.Td>
+        <Table.Td ta="right">{m.score}</Table.Td>
+        <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+          {p.exact ? (
+            // The whole cell: the number is what's explained.
+            <Tooltip multiline w={320} label={exactDetail(p)}>
+              <span style={{ cursor: "help" }}>
+                {winText(p.win)}
+                <Text span size="xs" c="teal">
+                  {" "}exact
+                </Text>
+              </span>
+            </Tooltip>
+          ) : p.iters === 0 ? (
+            <Text span c="dimmed">
+              –
+            </Text>
+          ) : (
+            <>
+              {winText(p.win)}
+              <Text span size="xs" c="dimmed">
+                {" "}±{(z99 * p.winSE).toFixed(1)}
+              </Text>
+            </>
+          )}
+        </Table.Td>
+        <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+          {p.iters === 0 && !p.exact ? (
+            <Text span c="dimmed">
+              –
+            </Text>
+          ) : (
+            p.equity.toFixed(1)
+          )}
+          {!p.exact && p.iters > 0 && (
+            <Text span size="xs" c="dimmed">
+              {" "}±{(z99 * p.equitySE).toFixed(1)}
+            </Text>
+          )}
+        </Table.Td>
+        <Table.Td ta="right">{p.iters.toLocaleString()}</Table.Td>
+        {net && <NetCell v={net.values[m.siu]} />}
+      </Table.Tr>
+    );
+  };
   return (
     <>
       <SimStatus sim={sim} />
@@ -425,77 +511,9 @@ function SimTable({ sim }: { sim: SimUpdate }) {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {sim.plays.map((p) => {
-              const m = p.move;
-              const on = selected?.move === m.move;
-              const pinned = pins.some((x) => x.move.siu === m.siu);
-              const isPlayed = played !== undefined && normalize(m.move) === normalize(played);
-              return (
-                <Table.Tr
-                  key={m.move}
-                  onClick={() => select(on ? null : m)}
-                  onDoubleClick={() => commitMove(m)}
-                  bg={on ? "var(--mantine-color-teal-light)" : undefined}
-                  style={{ cursor: "pointer" }}
-                >
-                  <Table.Td ff="monospace" fw={m.bingo ? 700 : undefined}>
-                    <Group gap={4} wrap="nowrap">
-                      <Tooltip label="The move played here" disabled={!isPlayed}>
-                        <span style={{ textDecoration: isPlayed ? "underline dotted" : undefined }}>{m.move.trim()}</span>
-                      </Tooltip>
-                      {pinned && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
-                      {p.matched && (
-                        <Tooltip label="Simmed as much as the leader, on the same luck">
-                          <IconEqual size={12} color="var(--mantine-color-teal-5)" />
-                        </Tooltip>
-                      )}
-                    </Group>
-                  </Table.Td>
-                  <Table.Td ff="monospace">{m.leave}</Table.Td>
-                  <Table.Td ta="right">{m.score}</Table.Td>
-                  <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                    {p.exact ? (
-                      // The whole cell: the number is what's explained.
-                      <Tooltip multiline w={320} label={exactDetail(p)}>
-                        <span style={{ cursor: "help" }}>
-                          {winText(p.win)}
-                          <Text span size="xs" c="teal">
-                            {" "}exact
-                          </Text>
-                        </span>
-                      </Tooltip>
-                    ) : p.iters === 0 ? (
-                      <Text span c="dimmed">
-                        –
-                      </Text>
-                    ) : (
-                      <>
-                        {winText(p.win)}
-                        <Text span size="xs" c="dimmed">
-                          {" "}±{(z99 * p.winSE).toFixed(1)}
-                        </Text>
-                      </>
-                    )}
-                  </Table.Td>
-                  <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                    {p.iters === 0 && !p.exact ? (
-                      <Text span c="dimmed">
-                        –
-                      </Text>
-                    ) : (
-                      p.equity.toFixed(1)
-                    )}
-                    {!p.exact && p.iters > 0 && (
-                      <Text span size="xs" c="dimmed">
-                        {" "}±{(z99 * p.equitySE).toFixed(1)}
-                      </Text>
-                    )}
-                  </Table.Td>
-                  <Table.Td ta="right">{p.iters.toLocaleString()}</Table.Td>
-                  {net && <NetCell v={net.values[m.siu]} />}
-                </Table.Tr>
-              );
-            })}
+            {first.map((p) => row(p, ranks.get(p.move.siu) ?? 0, true))}
+            {rest.slice(0, n).map((p) => row(p, 0, false))}
+            {n < rest.length && <tr ref={more} style={{ height: 1 }} />}
           </Table.Tbody>
         </Table>
         <Group justify="center" my="xs" gap="xs">
