@@ -950,6 +950,9 @@ test "go sim leafenum: a play that empties the bag is scored by every endgame it
             if (std.mem.startsWith(u8, l, "info sim move F3.CANN ")) {
                 try testing.expect(std.mem.indexOf(u8, l, " exact 1") != null);
                 try testing.expectApproxEqAbs(c.wp, try simToken(l, "wp"), 1e-9);
+                // Winning every endgame, it wins 100%, not a hair less (the
+                // deals' weights add up to 1 only to within rounding).
+                if (c.plies == 2) try testing.expectEqual(100, try simToken(l, "wp"));
                 // Every rollout is one of the endgames, scored by them all.
                 try testing.expectEqual(0, try simToken(l, "wpse"));
                 try testing.expectEqual(3, try simToken(l, "endgames"));
