@@ -86,7 +86,8 @@ type AnalysisConfig struct {
 	// SimLeafBag is how full the bag may be for a sim's rollouts to search
 	// the endgames they reach (2 plies, then greedy playouts) instead of
 	// playing them out statically: right about 99 times in 100 against
-	// exact solves, at about 17 times the sim's time. 0: the engine's (2).
+	// exact solves, at about 17 times the sim's time. 0: the engine's (2);
+	// below 0: none.
 	SimLeafBag int
 
 	// Pre-endgame (1 tile in bag) - uses PEG solver
@@ -897,8 +898,11 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 	// search the endgames they reach (analyzerLeafPlies deep, then greedy
 	// playouts) instead of playing them out statically: right about 99 times
 	// in 100 against exact solves, at about 17 times the sim's time.
+	// Below 0, none: played out statically.
 	if a.analysisCfg.SimLeafBag > 0 {
 		args += fmt.Sprintf(" leafbag %d leafplies %d leafenum %d", a.analysisCfg.SimLeafBag, analyzerLeafPlies, analyzerLeafEnum)
+	} else if a.analysisCfg.SimLeafBag < 0 {
+		args += " leaves 0"
 	}
 	if a.analysisCfg.Threads > 0 {
 		args += fmt.Sprintf(" threads %d", a.analysisCfg.Threads)

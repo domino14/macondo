@@ -81,7 +81,7 @@ export class AnalysisSettings {
 
     /**
      * EndgameLeavesBag is how full the bag may be for the sims' rollouts
-     * to search the endgames they reach (0: 7).
+     * to search the endgames they reach (0: none).
      */
     "endgameLeavesBag": number;
 
@@ -339,7 +339,7 @@ export class BatchSettings {
 
     /**
      * EndgameLeavesBag is how full the bag may be for the sims' rollouts
-     * to search the endgames they reach (0: 7).
+     * to search the endgames they reach (0: none).
      */
     "endgameLeavesBag": number;
 
@@ -567,8 +567,8 @@ export class EndgameLine {
 }
 
 /**
- * EndgameSettings are what an endgame search does. Zero values are the
- * engine's defaults (or none) where not said.
+ * EndgameSettings are what an endgame search does: each number as it says
+ * (0 none or no limit); the defaults are DefaultSettings'.
  */
 export class EndgameSettings {
     /**
@@ -594,10 +594,9 @@ export class EndgameSettings {
 
     /**
      * Estimate values lines past the depth with a greedy playout to the
-     * end (the engine's heuristics); nil (as settings saved before it
-     * say) is yes.
+     * end (the engine's heuristics).
      */
-    "estimate": boolean | null;
+    "estimate": boolean;
 
     /**
      * NoID searches only at Plies, rather than deepening a ply at a time
@@ -608,10 +607,9 @@ export class EndgameSettings {
 
     /**
      * SolvePlayed solves the move made here in the game too (the engine's
-     * `also`), to compare with the best, as a game's analysis does; nil
-     * (as settings saved before it say) is yes.
+     * `also`), to compare with the best, as a game's analysis does.
      */
-    "solvePlayed": boolean | null;
+    "solvePlayed": boolean;
 
     /** Creates a new EndgameSettings instance. */
     constructor($$source: Partial<EndgameSettings> = {}) {
@@ -628,13 +626,13 @@ export class EndgameSettings {
             this["firstWin"] = false;
         }
         if (!("estimate" in $$source)) {
-            this["estimate"] = null;
+            this["estimate"] = false;
         }
         if (!("noID" in $$source)) {
             this["noID"] = false;
         }
         if (!("solvePlayed" in $$source)) {
-            this["solvePlayed"] = null;
+            this["solvePlayed"] = false;
         }
 
         Object.assign(this, $$source);
@@ -991,15 +989,15 @@ export class ExplainProvider {
 /**
  * ExplainSettings are who explains: a provider (its name, as the config's
  * genai-provider; "" is that setting) and its model ("" the provider's
- * default, a cheap one); and whether to compare the best play with the
- * move the record makes there (nil: yes), or (Vs, in the engine's
- * notation, not kept) with another play the sim simmed. The providers' API
- * keys are kept in Macondo's config.yaml.
+ * default, a cheap one); and what the best play is compared with (Vs, not
+ * kept): "" the move the record makes there, explainVsRunnerUp the sim's second best, explainVsNone nothing, else a
+ * play in the engine's notation, simmed with the others. A play compared
+ * with that is the sim's best is contrasted with the runner-up instead.
+ * The providers' API keys are kept in Macondo's config.yaml.
  */
 export class ExplainSettings {
     "provider": string;
     "model": string;
-    "compare": boolean | null;
     "vs": string;
 
     /** Creates a new ExplainSettings instance. */
@@ -1009,9 +1007,6 @@ export class ExplainSettings {
         }
         if (!("model" in $$source)) {
             this["model"] = "";
-        }
-        if (!("compare" in $$source)) {
-            this["compare"] = null;
         }
         if (!("vs" in $$source)) {
             this["vs"] = "";
@@ -1657,37 +1652,38 @@ export class InferRanks {
 }
 
 /**
- * InferSettings are what a read does. Zero values are the defaults.
+ * InferSettings are what a read does: each number as it says (0 none or
+ * no limit); the defaults are DefaultSettings'.
  */
 export class InferSettings {
     /**
-     * Budget is the mini-sims it runs (0: 1,000, the elite bot's read);
-     * with ByTime, as many as fit in MaxTime.
+     * Budget is the mini-sims it runs (at least 1); with ByTime, as many
+     * as fit in MaxTime.
      */
     "budget": number;
     "byTime": boolean;
 
     /**
      * MaxTime stops the read after this many seconds, with what it
-     * measured (0: no limit; with ByTime, 10 seconds).
+     * measured (0: no limit; ByTime needs one).
      */
     "maxTime": number;
 
     /**
-     * Tau pins the softmax temperature (0: by the tiles in the bag), TauCap
-     * caps it (nil: the engine's 0.1; 0: none).
+     * Tau pins the softmax temperature (0: by the tiles in the bag, as the
+     * engine has it), TauCap caps it (0: no cap).
      */
     "tau": number;
-    "tauCap": number | null;
+    "tauCap": number;
 
     /**
-     * A mini-sim's iterations, plays and plies (0: 200, 10, 2), and the
-     * refinement rounds drawn from the posterior (nil: 6).
+     * A mini-sim's iterations, plays and plies (each at least 1), and the
+     * refinement rounds drawn from the posterior.
      */
     "iterations": number;
     "plays": number;
     "plies": number;
-    "rounds": number | null;
+    "rounds": number;
 
     /**
      * Carry makes a two-turn read: the read of the opponent's play before
@@ -1712,7 +1708,7 @@ export class InferSettings {
             this["tau"] = 0;
         }
         if (!("tauCap" in $$source)) {
-            this["tauCap"] = null;
+            this["tauCap"] = 0;
         }
         if (!("iterations" in $$source)) {
             this["iterations"] = 0;
@@ -1724,7 +1720,7 @@ export class InferSettings {
             this["plies"] = 0;
         }
         if (!("rounds" in $$source)) {
-            this["rounds"] = null;
+            this["rounds"] = 0;
         }
         if (!("carry" in $$source)) {
             this["carry"] = 0;
@@ -2979,12 +2975,12 @@ export class PegPlay {
 }
 
 /**
- * PegSettings are what a pre-endgame search does. Zero values are the
- * defaults where not said; the pointers' nil is.
+ * PegSettings are what a pre-endgame search does: each number as it says;
+ * the defaults are DefaultSettings'.
  */
 export class PegSettings {
     /**
-     * Plies are how deep each endgame is searched (default 3); past them
+     * Plies are how deep each endgame is searched (at least 1); past them
      * it is played out greedily.
      */
     "plies": number;
@@ -2996,15 +2992,15 @@ export class PegSettings {
 
     /**
      * MaxTilesLeft: only plays leaving at most this many tiles in the bag
-     * (default 1; 0: only plays that empty it; -1: all).
+     * (0: only plays that empty it; -1: all).
      */
-    "maxTilesLeft": number | null;
+    "maxTilesLeft": number;
 
     /**
      * Nested: how many of our later turns with tiles still in the bag are
-     * solved (default 1; -1: all).
+     * solved (-1: all).
      */
-    "nested": number | null;
+    "nested": number;
 
     /**
      * SkipDeepPass: at those later turns, our pass is tried only right
@@ -3014,13 +3010,11 @@ export class PegSettings {
     "skipDeepPass": boolean;
 
     /**
-     * Cutoff stops a play once it can't be the best (nil: on; the plays it
-     * doesn't stop have the same results); SkipLoss at its first loss;
-     * NoTiebreak skips the spread tiebreak between plays that win as
-     * often. (The cutoff was saved as `cutoff`, off by default, before it
-     * was on by default: that key is no longer read.)
+     * Cutoff stops a play once it can't be the best (the plays it doesn't
+     * stop have the same results); SkipLoss at its first loss; NoTiebreak
+     * skips the spread tiebreak between plays that win as often.
      */
-    "cutoff": boolean | null;
+    "cutoff": boolean;
     "skipLoss": boolean;
     "noTiebreak": boolean;
 
@@ -3073,16 +3067,16 @@ export class PegSettings {
             this["maxTime"] = 0;
         }
         if (!("maxTilesLeft" in $$source)) {
-            this["maxTilesLeft"] = null;
+            this["maxTilesLeft"] = 0;
         }
         if (!("nested" in $$source)) {
-            this["nested"] = null;
+            this["nested"] = 0;
         }
         if (!("skipDeepPass" in $$source)) {
             this["skipDeepPass"] = false;
         }
         if (!("cutoff" in $$source)) {
-            this["cutoff"] = null;
+            this["cutoff"] = false;
         }
         if (!("skipLoss" in $$source)) {
             this["skipLoss"] = false;
@@ -4144,8 +4138,8 @@ export class SimPly {
 }
 
 /**
- * SimSettings are what a sim does. Zero values are the engine's defaults
- * (or none) where not said.
+ * SimSettings are what a sim does: each number as it says (0 none or no
+ * limit); the defaults are DefaultSettings'.
  */
 export class SimSettings {
     /**
@@ -4154,8 +4148,8 @@ export class SimSettings {
     "plies": number;
 
     /**
-     * Candidates are how many plays are simmed: the best by static
-     * equity (0: 100). The move the record makes there is simmed too.
+     * Candidates are how many plays are simmed (at least 1): the best by
+     * static equity. The move the record makes there is simmed too.
      */
     "candidates": number;
 
@@ -4184,24 +4178,24 @@ export class SimSettings {
     "maxTime": number;
 
     /**
-     * EndgameLeaves searches the endgames rollouts reach, from positions
-     * with EndgameLeavesBag tiles or fewer in the bag (0: 7) rather than
-     * playing them out statically: much slower with more in the bag (a
-     * sim takes about 17 times as long from 3 to 7), and right about 99
-     * times in 100 against exact solves.
+     * EndgameLeavesBag searches the endgames rollouts reach, from
+     * positions with this many tiles or fewer in the bag (0: none),
+     * rather than playing them out statically: much slower with more in
+     * the bag (a sim takes about 17 times as long from 3 to 7), and right
+     * about 99 times in 100 against exact solves.
      */
-    "endgameLeaves": boolean;
     "endgameLeavesBag": number;
 
     /**
-     * Infer reads the opponent's leave from their last play first, with
-     * InferBudget mini-sims (0: 1,000; with InferTime alone, as many as
-     * fit in it), InferTime a cap on it, and deals their racks from the
-     * read; Carry weighs the read by the read of their play before (a
-     * two-turn read, 0 none, 1 at its word), with at least CarryBag tiles
-     * in the bag. InferTau pins the read's temperature (0: by the bag),
-     * InferTauCap caps it (nil: the engine's), InferIterations are a
-     * mini-sim's (0: 200): a read made on its own, simmed from.
+     * Infer reads the opponent's leave from their last play first, and
+     * deals their racks from the read: InferBudget mini-sims (0: no limit,
+     * as many as fit in InferTime), InferTime a cap on it in seconds (0:
+     * none; a read needs one or the other). Carry weighs the read by the
+     * read of their play before (a two-turn read, 0 none, 1 at its word),
+     * with at least CarryBag tiles in the bag. InferTau pins the read's
+     * temperature (0: by the tiles in the bag, as the engine has it),
+     * InferTauCap caps it (0: no cap), InferIterations are a mini-sim's (at
+     * least 1).
      */
     "infer": boolean;
     "inferBudget": number;
@@ -4209,15 +4203,14 @@ export class SimSettings {
     "carry": number;
     "carryBag": number;
     "inferTau": number;
-    "inferTauCap": number | null;
+    "inferTauCap": number;
     "inferIterations": number;
 
     /**
      * MatchPlayed sims the move the record makes there as much as the
-     * leader, on the same luck, as a play matched (SimExtra) is; nil (as
-     * settings saved before it say) is yes.
+     * leader, on the same luck, as a play matched (SimExtra) is.
      */
-    "matchPlayed": boolean | null;
+    "matchPlayed": boolean;
 
     /**
      * OppRack are tiles known to be on the opponent's rack (for a sim, not
@@ -4255,9 +4248,6 @@ export class SimSettings {
         if (!("maxTime" in $$source)) {
             this["maxTime"] = 0;
         }
-        if (!("endgameLeaves" in $$source)) {
-            this["endgameLeaves"] = false;
-        }
         if (!("endgameLeavesBag" in $$source)) {
             this["endgameLeavesBag"] = 0;
         }
@@ -4280,13 +4270,13 @@ export class SimSettings {
             this["inferTau"] = 0;
         }
         if (!("inferTauCap" in $$source)) {
-            this["inferTauCap"] = null;
+            this["inferTauCap"] = 0;
         }
         if (!("inferIterations" in $$source)) {
             this["inferIterations"] = 0;
         }
         if (!("matchPlayed" in $$source)) {
-            this["matchPlayed"] = null;
+            this["matchPlayed"] = false;
         }
         if (!("oppRack" in $$source)) {
             this["oppRack"] = "";

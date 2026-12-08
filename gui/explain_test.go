@@ -37,7 +37,7 @@ func TestExplain(t *testing.T) {
 		}
 		return u
 	}
-	sim := SimSettings{Plies: 2, Candidates: 5, MaxTime: 3}
+	sim := simWith(func(st *SimSettings) { st.Plies, st.Candidates, st.MaxTime, st.EndgameLeavesBag = 2, 5, 3, 0 })
 
 	// No key, no explanation.
 	_, err = s.Explain(7, ExplainSettings{Provider: "deepseek"}, sim, nil)
@@ -62,8 +62,7 @@ func TestExplain(t *testing.T) {
 	is.Equal(s.ExplainState().Text, u2.Text)
 
 	// Again: the sim shown, finished, is explained; and not compared.
-	no := false
-	u, err = s.Explain(7, ExplainSettings{Provider: "deepseek", Compare: &no}, sim, nil)
+	u, err = s.Explain(7, ExplainSettings{Provider: "deepseek", Vs: explainVsNone}, sim, nil)
 	is.NoErr(err)
 	is.True(u.Reused)
 	is.Equal(u.Stage, "asking")
@@ -80,10 +79,24 @@ func TestExplain(t *testing.T) {
 	is.Equal(u2.Stage, "done")
 	is.Equal(u2.Compared, other.Move)
 
+	// With the sim's runner-up, and with nothing.
+	u, err = s.Explain(7, ExplainSettings{Provider: "deepseek", Vs: explainVsRunnerUp}, sim, nil)
+	is.NoErr(err)
+	is.True(u.Reused)
+	u2 = wait()
+	is.Equal(u2.Stage, "done")
+	is.Equal(u2.Compared, s.SimState().Plays[1].Move.Move)
+	u, err = s.Explain(7, ExplainSettings{Provider: "deepseek", Vs: explainVsNone}, sim, nil)
+	is.NoErr(err)
+	is.True(u.Reused)
+	u2 = wait()
+	is.Equal(u2.Stage, "done")
+	is.Equal(u2.Compared, "")
+
 	// Reading the opponent's rack, at the next turn of doug's (no sim of
 	// it yet): a sim without the read first.
 	read := sim
-	read.Infer, read.InferTime = true, 2
+	read.Infer, read.InferBudget, read.InferTime = true, 0, 2
 	_, err = s.Explain(9, ExplainSettings{Provider: "deepseek"}, read, nil)
 	is.NoErr(err)
 	stages := map[string]bool{}

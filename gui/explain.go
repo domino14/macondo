@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,15 +37,27 @@ func init() {
 
 // ExplainSettings are who explains: a provider (its name, as the config's
 // genai-provider; "" is that setting) and its model ("" the provider's
-// default, a cheap one); and whether to compare the best play with the
-// move the record makes there (nil: yes), or (Vs, in the engine's
-// notation, not kept) with another play the sim simmed. The providers' API
-// keys are kept in Macondo's config.yaml.
+// default, a cheap one); and what the best play is compared with (Vs, not
+// kept): "" the move the record makes there, explainVsRunnerUp the sim's second best, explainVsNone nothing, else a
+// play in the engine's notation, simmed with the others. A play compared
+// with that is the sim's best is contrasted with the runner-up instead.
+// The providers' API keys are kept in Macondo's config.yaml.
 type ExplainSettings struct {
 	Provider string `yaml:"provider,omitempty" json:"provider"`
 	Model    string `yaml:"model,omitempty" json:"model"`
-	Compare  *bool  `yaml:"compare,omitempty" json:"compare"`
 	Vs       string `yaml:"-" json:"vs"`
+}
+
+// What an explanation's best play may be compared with, besides the move
+// made and a play (ExplainSettings.Vs).
+const (
+	explainVsRunnerUp = "runner-up"
+	explainVsNone     = "none"
+)
+
+// explainVsPlay: vs names a play.
+func explainVsPlay(vs string) bool {
+	return vs != "" && vs != explainVsRunnerUp && vs != explainVsNone
 }
 
 // ExplainUpdate is how an explanation stands: of which position, its
@@ -176,6 +189,16 @@ func (s *GameService) Explain(turns int, st ExplainSettings, sim SimSettings, ex
 	s.StopExplain()
 	line := sess.Line().ID
 	reuse := s.finishedSim(line, turns)
+	// A play to compare with is simmed with the others: a finished sim
+	// without it is simmed again.
+	if explainVsPlay(st.Vs) {
+		if reuse != nil && !reuse.simmed(st.Vs) {
+			reuse = nil
+		}
+		if !slices.ContainsFunc(extra, func(x SimExtra) bool { return x.Siu == st.Vs }) {
+			extra = append(slices.Clone(extra), SimExtra{Siu: st.Vs, Match: true})
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ex := &explanation{cancel: cancel, done: make(chan struct{})}
 	s.mu.Lock()
@@ -317,13 +340,17 @@ func (s *GameService) explainRun(ctx context.Context, ex *explanation, turns int
 	// The play compared with: the one asked for, else the one made there.
 	compared := ""
 	vs, fromHistory := made, true
-	if st.Vs != "" {
+	switch {
+	case st.Vs == explainVsNone:
+		vs = nil
+	case st.Vs == explainVsRunnerUp:
+		// The best, which the explainer contrasts with the runner-up.
+		vs, fromHistory = cands[0].Move, false
+	case st.Vs != "":
 		if vs, err = siuengine.MoveFromSIU(sm.g, st.Vs); err != nil {
 			return nil, fmt.Errorf("%s: %w", st.Vs, err)
 		}
 		fromHistory = false
-	} else if st.Compare != nil && !*st.Compare {
-		vs = nil
 	}
 	if vs != nil {
 		siu := siuengine.MoveToSIU(vs, sm.g.Board(), sm.g.Alphabet())
@@ -333,7 +360,7 @@ func (s *GameService) explainRun(ctx context.Context, ex *explanation, turns int
 				compared = c.Play
 			}
 		}
-		if compared == "" && st.Vs != "" {
+		if compared == "" && explainVsPlay(st.Vs) {
 			return nil, errors.New("the sim didn't sim the play to compare with")
 		}
 	}
@@ -408,8 +435,7 @@ func explainSim(st SimSettings) SimSettings {
 		st.BestCap = 10000
 	}
 	st.LastRead = false
-	yes := true
-	st.MatchPlayed = &yes
+	st.MatchPlayed = true
 	st.Cycle = true
 	return st
 }
@@ -448,6 +474,13 @@ func (s *GameService) explainSimRun(ctx context.Context, turns int, st SimSettin
 // finishedSim is the sim shown if it is of the position after turns of
 // the line, over (finished or stopped), and its results still the
 // engine's; else nil.
+// simmed: the sim has the play siu among its plays.
+func (sm *sim) simmed(siu string) bool {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	return slices.ContainsFunc(sm.u.Plays, func(p SimPlay) bool { return p.Move.Siu == siu })
+}
+
 func (s *GameService) finishedSim(line, turns int) *sim {
 	s.mu.Lock()
 	sm, uses := s.sim, s.engineUses

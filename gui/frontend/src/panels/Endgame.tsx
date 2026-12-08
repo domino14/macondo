@@ -5,7 +5,6 @@ import { EndgameSettings } from "../../bindings/github.com/domino14/macondo/gui/
 import type { EndgameLine, EndgameUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { useGrowing } from "./VirtualRows";
-import { endgameDefaults } from "./endgameSettings";
 
 // The endgame: the engine's search of a position with the bag empty,
 // shown as it deepens (the best line at each depth it finishes), then its
@@ -58,23 +57,23 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
               onChange={(e) => set({ noID: !e.currentTarget.checked })}
             />
             {/* Without deepening a deep search can run long; at 4 plies or
-                fewer it's quick either way. An unset depth is 25. */}
-            {st.noID && (st.plies || 25) > 4 && (
+                fewer it's quick either way. */}
+            {st.noID && st.plies > 4 && (
               <Alert color="yellow" p="xs" icon={<IconAlertTriangle size={16} />}>
-                Without it, the search goes straight to {st.plies || 25} plies, rather than finding the answer at fewer plies first and stopping once
+                Without it, the search goes straight to {st.plies} plies, rather than finding the answer at fewer plies first and stopping once
                 it's exact, so it can take far longer. Set a lower endgame depth, or turn iterative deepening back on.
               </Alert>
             )}
             <Switch
               label="Solve the move played here"
               description="When the game has a move made here, solve it too and compare it with the best, as a game's analysis does"
-              checked={st.solvePlayed !== false}
+              checked={st.solvePlayed}
               onChange={(e) => set({ solvePlayed: e.currentTarget.checked })}
             />
             <Switch
               label="Estimate past the depth"
               description="Value lines that don't end in time by playing them out greedily"
-              checked={st.estimate !== false}
+              checked={st.estimate}
               onChange={(e) => set({ estimate: e.currentTarget.checked })}
             />
           </Stack>
@@ -93,7 +92,7 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
         </Fieldset>
       </SimpleGrid>
       <Group justify="space-between" mt="lg">
-        <Button variant="subtle" onClick={() => setSt(endgameDefaults)}>
+        <Button variant="subtle" onClick={() => setSt(new EndgameSettings(useApp.getState().defaults.endgame ?? {}))}>
           Restore defaults
         </Button>
         <Group gap="xs">

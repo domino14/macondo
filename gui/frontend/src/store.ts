@@ -3,11 +3,6 @@ import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import { Window } from "@wailsio/runtime";
 import { AnalysisSettings, BatchSettings, EndgameSettings, EngineSettings, ExplainSettings, GenMove, InferSettings, NetSettings, NewGameOptions, PegPlay, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
 import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, InferUpdate, NetValue, PegExplanation, PegOutcome, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
-import { endgameDefaults, withEndgameDefaults } from "./panels/endgameSettings";
-import { explainDefaults, withExplainDefaults } from "./panels/explainSettings";
-import { inferDefaults, withInferDefaults } from "./panels/inferSettings";
-import { pegDefaults, withPegDefaults } from "./panels/pegSettings";
-import { simDefaults, withSimDefaults } from "./panels/simSettings";
 import { saveSettings } from "./settings";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
 import { setTileLetters, splitRack, typedTile } from "./tiles";
@@ -29,7 +24,6 @@ export type BoardStyle = "woogles" | "lagoon" | "studio";
 
 // The board's look.
 type Look = { style: BoardStyle; tileColor: string; boardColor: string };
-const lookDefaults: Look = { style: "lagoon", tileColor: "orange", boardColor: "jade" };
 
 // A saved style by its name now: Lagoon was "minimal", Studio "classic".
 function boardStyle(s: string | undefined): BoardStyle {
@@ -42,9 +36,10 @@ function boardStyle(s: string | undefined): BoardStyle {
   }
   return "lagoon";
 }
-const newGameDefaults = new NewGameOptions({ players: ["Player 1", "Player 2"], lexicon: "", variant: "classic", challenge: "double" });
 
 type State = {
+  // The defaults of every setting, Go's (DefaultSettings), read first.
+  defaults: Settings;
   game: GameView | null;
   // The position shown: how many of the game's turns have been played.
   turn: number;
@@ -317,7 +312,8 @@ export const useApp = create<State>((set, get) => ({
   movesTurn: null,
   selected: null,
   sim: null,
-  simSettings: simDefaults,
+  defaults: new Settings(),
+  simSettings: new SimSettings(),
   engineSettings: new EngineSettings(),
   netSettings: null,
   netValues: {},
@@ -342,44 +338,44 @@ export const useApp = create<State>((set, get) => ({
       set({ netBusy: false });
     }
   },
-  newGameOptions: newGameDefaults,
+  newGameOptions: new NewGameOptions(),
   details: null,
   heat: null,
   reply: null,
   pinned: {},
   rackOrder: null,
   endgame: null,
-  endgameSettings: endgameDefaults,
+  endgameSettings: new EndgameSettings(),
   peg: null,
-  pegSettings: pegDefaults,
+  pegSettings: new PegSettings(),
   searchShown: "sim",
   eventuality: null,
   exploreOpen: false,
   explorePlay: null,
   explain: null,
   explainOpen: false,
-  explainSettings: explainDefaults,
+  explainSettings: new ExplainSettings(),
   analysis: null,
   analysisOpen: false,
-  analysisSettings: new AnalysisSettings({ player: "", endgameLeavesBag: 7 }),
+  analysisSettings: new AnalysisSettings(),
   analysisFollow: true,
   volunteer: null,
   volunteerGame: null,
-  volunteerSettings: new VolunteerSettings({ threads: 0 }),
+  volunteerSettings: new VolunteerSettings(),
   volunteerOpen: false,
   libraryOpen: false,
   notice: null,
   scoresAsWritten: false,
   batch: null,
-  batchSettings: new BatchSettings({ player: "", again: false, endgameLeavesBag: 7 }),
+  batchSettings: new BatchSettings(),
   infer: null,
-  inferSettings: inferDefaults,
+  inferSettings: new InferSettings(),
   inferOpen: false,
   lineShown: null,
   view: "top",
   freeCamera: false,
   cameraReset: 0,
-  look: lookDefaults,
+  look: { style: "lagoon", tileColor: "", boardColor: "" },
   busy: null,
   error: null,
   arrow: null,
@@ -866,19 +862,24 @@ export const useApp = create<State>((set, get) => ({
     set({ batch: u });
   },
 
+  // The settings read (Go's: the file's over the defaults, every section
+  // said but the nets'), each section as it is; what a search is asked
+  // for besides (the opponent's tiles, a batch's games) starts empty.
   applySettings: (s) => {
+    const d = get().defaults;
+    const look = s.look ?? d.look;
     set({
-      look: { ...lookDefaults, ...(s.look ?? {}), style: boardStyle(s.look?.style) } as Look,
-      simSettings: withSimDefaults(s.sim),
-      endgameSettings: withEndgameDefaults(s.endgame),
-      inferSettings: withInferDefaults(s.infer),
-      pegSettings: withPegDefaults(s.peg),
-      explainSettings: withExplainDefaults(s.explain),
-      volunteerSettings: new VolunteerSettings({ threads: 0, ...(s.volunteer ?? {}) }),
-      analysisSettings: new AnalysisSettings({ player: "", ...(s.analysis ?? {}), endgameLeavesBag: s.analysis?.endgameLeavesBag || 7 }),
-      batchSettings: new BatchSettings({ player: "", again: false, ...(s.batch ?? {}), endgameLeavesBag: s.batch?.endgameLeavesBag || 7, name: "", sources: [] }),
-      newGameOptions: new NewGameOptions({ ...newGameDefaults, ...(s.newGame ?? {}) }),
-      engineSettings: new EngineSettings(s.engine ?? {}),
+      look: { style: boardStyle(look?.style), tileColor: look?.tileColor ?? "", boardColor: look?.boardColor ?? "" },
+      simSettings: new SimSettings({ ...(s.sim ?? d.sim), oppRack: "", cycle: true }),
+      endgameSettings: new EndgameSettings(s.endgame ?? d.endgame ?? {}),
+      inferSettings: new InferSettings(s.infer ?? d.infer ?? {}),
+      pegSettings: new PegSettings({ ...(s.peg ?? d.peg), oppRack: "", eventuality: "", onlyPinned: false }),
+      explainSettings: new ExplainSettings({ ...(s.explain ?? d.explain), vs: "" }),
+      volunteerSettings: new VolunteerSettings(s.volunteer ?? d.volunteer ?? {}),
+      analysisSettings: new AnalysisSettings(s.analysis ?? d.analysis ?? {}),
+      batchSettings: new BatchSettings({ ...(s.batch ?? d.batch), name: "", sources: [] }),
+      newGameOptions: new NewGameOptions(s.newGame ?? d.newGame ?? {}),
+      engineSettings: new EngineSettings(s.engine ?? d.engine ?? {}),
       netSettings: s.nets ? new NetSettings(s.nets) : null,
     });
   },

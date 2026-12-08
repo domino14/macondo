@@ -13,7 +13,6 @@ import {
   ScrollArea,
   Select,
   Stack,
-  Switch,
   Text,
   TextInput,
   Typography,
@@ -24,7 +23,7 @@ import remarkGfm from "remark-gfm";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { ExplainSettings, type ExplainProvider, type ExplainUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { Model, Price } from "../../bindings/github.com/domino14/macondo/explainer/models";
-import { useApp } from "../store";
+import { posKey, useApp } from "../store";
 
 // What a typical explanation sends and gets back, in tokens (the prompt,
 // sent again with each of the model's calls of its tools, and a few
@@ -75,41 +74,88 @@ function typicalCost(p: Price | null | undefined): string {
   return `about ${usd((typicalIn * now.in + typicalOut * now.out) / 1e6)}`;
 }
 
-// A gate before an explanation, which a model is paid for: ask(vs)
-// shows who it would be sent to and about what it costs, and starts it
-// once confirmed; a model run on this computer starts at once. The
-// returned element (the dialog) goes in the page.
-export function useExplainGate(): [(vs?: string) => void, React.ReactElement] {
+// What the best play may be compared with: the move played there (or
+// the runner-up, if it's the best), the sim's runner-up, nothing, or a
+// play (its notation), as ExplainSettings.vs has them.
+const vsPlayed = "";
+const vsRunnerUp = "runner-up";
+const vsNone = "none";
+
+// The plays an explanation can compare the best with at the position
+// shown, and which by default: the user's pinned play, else the move
+// played there (the runner-up if it turns out to be the best), else the
+// runner-up. A finished sim of the position offers its plays too.
+function useCompareChoices(): { data: { group: string; items: { value: string; label: string }[] }[]; first: string } {
+  const game = useApp((s) => s.game);
+  const turn = useApp((s) => s.turn);
+  const pins = useApp((s) => s.pinned[posKey(s)]) ?? [];
+  const sim = useApp((s) => s.sim);
+  const played = game?.turns[turn]?.move.trim();
+  const pinned = pins.map((p) => ({ value: p.move.siu, label: `${p.move.move.trim()} (pinned)` }));
+  const usual = [
+    ...(played ? [{ value: vsPlayed, label: `${played}, the move played (or the runner-up, if it's the best)` }] : []),
+    { value: vsRunnerUp, label: "The sim's runner-up" },
+    { value: vsNone, label: "Nothing" },
+  ];
+  const simmed = game && sim && !sim.running && sim.line === game.line && sim.turn === turn ? sim : null;
+  const taken = new Set(pinned.map((p) => p.value));
+  const others = (simmed?.plays ?? []).slice(1).filter((p) => !taken.has(p.move.siu)).map((p) => ({ value: p.move.siu, label: p.move.move.trim() }));
+  const data = [
+    ...(pinned.length ? [{ group: "Your pinned plays", items: pinned }] : []),
+    { group: "Compare with", items: usual },
+    ...(others.length ? [{ group: "Another of the sim's plays", items: others }] : []),
+  ];
+  return { data, first: pinned[0]?.value ?? (played ? vsPlayed : vsRunnerUp) };
+}
+
+// A gate before an explanation: ask() shows who it would be sent to and
+// about what it costs (a model run on this computer is free), and what
+// the best play is compared with (useCompareChoices), and starts it once
+// confirmed. The returned element (the dialog) goes in the page.
+export function useExplainGate(): [() => void, React.ReactElement] {
   const settings = useApp((s) => s.explainSettings);
   const [providers] = useProviders(true);
-  const [pending, setPending] = useState<{ vs?: string } | null>(null);
+  const [open, setOpen] = useState(false);
+  const { data, first } = useCompareChoices();
+  const [vs, setVs] = useState(first);
   const provider = providers.find((p) => p.name === settings.provider) ?? providers.find((p) => p.configured) ?? null;
   const modelID = settings.model || provider?.default || "";
   const model = provider?.models?.find((m) => m.id === modelID);
-  const cost = typicalCost(model?.price);
-  const start = (vs?: string) => useApp.getState().startExplain(vs);
-  const ask = (vs?: string) => (provider?.local ? start(vs) : setPending({ vs }));
+  const cost = provider?.local ? "free" : typicalCost(model?.price);
+  const ask = () => {
+    setVs(first);
+    setOpen(true);
+  };
   const dialog = (
-    <Modal opened={pending !== null} onClose={() => setPending(null)} title="Ask a language model?" size="sm" centered>
+    <Modal opened={open} onClose={() => setOpen(false)} title="Explain the best play?" size="md" centered>
       <Stack gap="sm">
         <Text size="sm">
-          Send this position to {provider?.label ?? "the provider set"} ({model?.label ?? modelID})?{" "}
+          {provider?.local ? "Ask" : "Send this position to"} {provider?.label ?? "the provider set"} ({model?.label ?? modelID})?{" "}
           {cost === "free" ? "It's free." : cost ? `An explanation costs ${cost}.` : "The app doesn't know what it costs."}
         </Text>
+        <Select
+          label="Compare the best play with"
+          description="The explanation says why the best play beats it"
+          data={data}
+          value={vs}
+          onChange={(v) => v !== null && setVs(v)}
+          allowDeselect={false}
+          searchable
+          comboboxProps={{ withinPortal: true }}
+        />
         <Group justify="flex-end" gap="xs">
-          <Button size="xs" variant="default" onClick={() => setPending(null)}>
+          <Button size="xs" variant="default" onClick={() => setOpen(false)}>
             No
           </Button>
           <Button
             size="xs"
             data-autofocus
             onClick={() => {
-              const vs = pending?.vs;
-              setPending(null);
-              start(vs);
+              setOpen(false);
+              useApp.getState().startExplain(vs);
             }}
           >
-            Yes, send it
+            {provider?.local ? "Explain" : "Yes, send it"}
           </Button>
         </Group>
       </Stack>
@@ -131,8 +177,8 @@ function useProviders(opened: boolean): [ExplainProvider[], () => void] {
 }
 
 // Who explains: a provider (its API key kept in Macondo's config.yaml) and
-// one of its models, the cheapest by default; and what the best play is
-// compared with.
+// one of its models, the cheapest by default. What the best play is
+// compared with is asked each time (useExplainGate).
 export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const saved = useApp((s) => s.explainSettings);
   const setExplainSettings = useApp((s) => s.setExplainSettings);
@@ -318,12 +364,6 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
             OpenRouter's list of models didn't load: {orError}
           </Text>
         )}
-        <Switch
-          label="Compare the best play with the move made there"
-          description="When the game's record has one; the explanation then says why the best play beats it"
-          checked={st.compare !== false}
-          onChange={(e) => set({ compare: e.currentTarget.checked })}
-        />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Cancel
@@ -362,20 +402,12 @@ export function Explanation() {
   const ex = useApp((s) => s.explain);
   const open = useApp((s) => s.explainOpen);
   const game = useApp((s) => s.game);
-  const sim = useApp((s) => s.sim);
   const { openExplain, stopExplain, setTurn } = useApp.getState();
   const [providers] = useProviders(open);
   const [askExplain, explainGate] = useExplainGate();
   const [showPrompt, setShowPrompt] = useState(false);
-  const [vs, setVs] = useState<string | null>(null);
-  useEffect(() => {
-    setShowPrompt(false);
-    setVs(null);
-  }, [ex?.id]);
+  useEffect(() => setShowPrompt(false), [ex?.id]);
   const label = providers.find((p) => p.name === ex?.provider)?.label ?? ex?.provider ?? "";
-  // The sim explained, while it's still the one shown: its plays, to
-  // compare another with.
-  const simmed = ex && sim && !sim.running && sim.line === ex.line && sim.turn === ex.turn ? sim : null;
 
   return (
     <Drawer
@@ -454,19 +486,7 @@ export function Explanation() {
                 </Typography>
                 <Cost ex={ex} label={label} />
                 <Group gap="xs" align="flex-end" wrap="nowrap">
-                  {simmed && (
-                    <Select
-                      size="xs"
-                      style={{ flex: 1 }}
-                      label="Compared with"
-                      placeholder={ex.compared ? `${ex.compared}, as before` : "Another play of the sim's"}
-                      data={simmed.plays.slice(1).map((p) => ({ value: p.move.siu, label: p.move.move.trim() }))}
-                      value={vs}
-                      onChange={setVs}
-                      searchable
-                    />
-                  )}
-                  <Button size="xs" variant="default" onClick={() => askExplain(vs ?? undefined)}>
+                  <Button size="xs" variant="default" onClick={askExplain}>
                     Explain again
                   </Button>
                   {explainGate}

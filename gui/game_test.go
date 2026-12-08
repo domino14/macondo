@@ -74,7 +74,7 @@ func TestLoadAndMoves(t *testing.T) {
 }
 
 // An edit at an earlier turn cuts the game there; a rack the record
-// doesn't know isn't shown.
+// doesn't know is drawn at random, and marked as drawn.
 func TestEdit(t *testing.T) {
 	is := is.New(t)
 	s := &GameService{cfg: config.DefaultConfig()}
@@ -88,7 +88,9 @@ func TestEdit(t *testing.T) {
 	is.Equal(len(v.Turns), 1)
 	is.Equal(len(v.Positions), 2)
 	is.Equal(len(v.Positions[1].Last), 4)
-	is.Equal(v.Positions[1].Rack, "") // emely's rack isn't known here
+	// emely's rack isn't known here: all of it is drawn.
+	is.Equal(len(v.Positions[1].Rack), 7)
+	is.Equal(v.Positions[1].Drawn, v.Positions[1].Rack)
 	_, err = s.Play(1, "", "8Z", "QI")
 	is.True(err != nil)
 	v, err = s.SetRack(1, 1, "AEEGILD")
@@ -199,7 +201,8 @@ func TestScores(t *testing.T) {
 	is.Equal(g.PointsFor(0), 66)
 }
 
-// A new game starts with no turns, being played, no rack known.
+// A new game starts with no turns, being played, no rack known: the one
+// shown is drawn.
 func TestNew(t *testing.T) {
 	is := is.New(t)
 	s := &GameService{cfg: config.DefaultConfig()}
@@ -210,7 +213,8 @@ func TestNew(t *testing.T) {
 	is.Equal(len(v.Turns), 0)
 	is.Equal(len(v.Positions), 1)
 	is.True(v.Positions[0].Playing)
-	is.Equal(v.Positions[0].Rack, "")
+	is.Equal(len(v.Positions[0].Rack), 7)
+	is.Equal(v.Positions[0].Drawn, v.Positions[0].Rack)
 	is.Equal(v.Players, []string{"Amaranta", "Rebeca"})
 	is.Equal(v.Challenge, "void")
 	is.Equal(v.Lexicon, "NWL23")
@@ -268,7 +272,7 @@ func TestSim(t *testing.T) {
 	is.NoErr(err)
 
 	// doug's AAEINRU at turn 7: he played 9G EAU.
-	u, err := s.Sim(7, SimSettings{Plies: 2, Candidates: 5, Stop: "99", MaxTime: 3, EndgameLeaves: true, Cycle: true}, nil)
+	u, err := s.Sim(7, simWith(func(st *SimSettings) { st.Plies, st.Candidates, st.MaxTime, st.BestCap = 2, 5, 3, 0 }), nil)
 	is.NoErr(err)
 	is.True(u.Running)
 	is.Equal(u.Turn, 7)
@@ -331,7 +335,9 @@ func TestSim(t *testing.T) {
 	is.True(len(tiles) > 0)
 	for _, tc := range tiles {
 		is.True(tc.Chance > 0 && tc.Chance <= 100)
-		is.True(tc.Expected >= tc.Chance/100)
+		// Equal when no rack held two: the percentage's rounding may
+		// put the chance a last digit above.
+		is.True(tc.Expected >= tc.Chance/100-1e-12)
 	}
 	// A search since, and they're gone.
 	_, err = s.Moves(7, 10)
@@ -341,7 +347,9 @@ func TestSim(t *testing.T) {
 
 	// Stopped: no time limit, no stopping rule. A progress report comes
 	// once a second.
-	_, err = s.Sim(7, SimSettings{Plies: 2, Candidates: 3}, nil)
+	_, err = s.Sim(7, simWith(func(st *SimSettings) {
+		st.Plies, st.Candidates, st.Stop, st.BestCap, st.Cycle, st.EndgameLeavesBag = 2, 3, "", 0, false, 0
+	}), nil)
 	is.NoErr(err)
 	first := <-updates
 	is.True(first.Running)
@@ -367,12 +375,12 @@ func TestSettings(t *testing.T) {
 	st, err := s.Settings()
 	is.NoErr(err)
 	is.True(!st.Saved)
-	is.True(st.Sim == nil)
+	is.Equal(*st.Sim, *DefaultSettings().Sim) // no file: the defaults
 
 	want := Settings{
 		Look:    &Look{Style: "lagoon", TileColor: "white", BoardColor: "jade"},
 		NewGame: &NewGameOptions{Players: []string{"Amaranta", "Rebeca"}, Lexicon: "CSW24", Variant: "classic", Challenge: "5pt"},
-		Sim:     &SimSettings{Plies: 5, Candidates: 100, Stop: "99", BestCap: 10000, Cycle: true, EndgameLeaves: true, OppRack: "QZ"},
+		Sim:     &SimSettings{Plies: 5, Candidates: 100, Stop: "99", BestCap: 10000, Cycle: true, EndgameLeavesBag: 7, OppRack: "QZ"},
 	}
 	is.NoErr(s.SaveSettings(want))
 	b, err := os.ReadFile(path)
@@ -388,7 +396,7 @@ func TestSettings(t *testing.T) {
 	is.Equal(st.NewGame.Players, want.NewGame.Players)
 	is.Equal(st.Sim.Plies, 5)
 	is.Equal(st.Sim.OppRack, "")
-	is.Equal(st.Sim.Cycle, false)
+	is.Equal(st.Sim.Cycle, true) // not saved: the default
 
 	is.NoErr(os.WriteFile(path, []byte("look: [nonsense"), 0o600))
 	_, err = s.Settings()
@@ -423,7 +431,7 @@ func TestSimExtra(t *testing.T) {
 	_, err = s.MoveAt(7, "exchange", "", "", "Q")
 	is.True(err != nil)
 
-	_, err = s.Sim(7, SimSettings{Plies: 2, Candidates: 3, Stop: "99", MaxTime: 5, Cycle: true, EndgameLeaves: true},
+	_, err = s.Sim(7, simWith(func(st *SimSettings) { st.Plies, st.Candidates, st.MaxTime, st.BestCap = 2, 3, 5, 0 }),
 		[]SimExtra{{Siu: eau.Siu, Match: true}, {Siu: exch.Siu}})
 	is.NoErr(err)
 	var last SimUpdate
@@ -491,11 +499,10 @@ func TestEndgame(t *testing.T) {
 		}
 	}
 	is.True(turn > 0)
-	_, err = s.Endgame(turn-1, EndgameSettings{Plies: 4})
+	_, err = s.Endgame(turn-1, egWith(func(st *EndgameSettings) { st.Plies = 4 }))
 	is.True(err != nil) // tiles in the bag
 
-	no := false
-	_, err = s.Endgame(turn, EndgameSettings{Plies: 6, Top: 2, SolvePlayed: &no})
+	_, err = s.Endgame(turn, egWith(func(st *EndgameSettings) { st.Plies, st.Top, st.SolvePlayed = 6, 2, false }))
 	is.NoErr(err)
 	_, err = s.Moves(turn, 10)
 	is.True(err != nil) // the engine is solving
@@ -563,7 +570,7 @@ func TestEndgamePlayed(t *testing.T) {
 	}{{"../gcgio/testdata/doug_v_emely.gcg", 25, true}, {"../gcgio/testdata/noah_vs_mishu.gcg", 28, false}} {
 		v, err := s.Load(c.gcg)
 		is.NoErr(err)
-		u := solve(c.turn, EndgameSettings{Plies: 6})
+		u := solve(c.turn, egWith(func(st *EndgameSettings) { st.Plies = 6 }))
 		pl := played(u)
 		is.Equal(len(pl), 1)
 		is.Equal(strings.TrimSpace(pl[0].Steps[0].Move.Move), strings.TrimSpace(v.Turns[c.turn].Move))
@@ -571,8 +578,7 @@ func TestEndgamePlayed(t *testing.T) {
 		if !c.best {
 			is.Equal(u.Best.Spread-pl[0].Spread, 9)
 			// Not asked for: not solved.
-			no := false
-			is.Equal(len(played(solve(c.turn, EndgameSettings{Plies: 6, SolvePlayed: &no}))), 0)
+			is.Equal(len(played(solve(c.turn, egWith(func(st *EndgameSettings) { st.Plies, st.SolvePlayed = 6, false })))), 0)
 		}
 	}
 }
@@ -619,10 +625,10 @@ func TestInfer(t *testing.T) {
 	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
 	is.NoErr(err)
 	// Turn 0: nothing to read.
-	_, err = s.Infer(0, InferSettings{})
+	_, err = s.Infer(0, *DefaultSettings().Infer)
 	is.True(err != nil)
 	// After emely's 7C GALE (turn 2), doug reads her leave.
-	st := InferSettings{Budget: 200, Threads: 2}
+	st := inferWith(func(st *InferSettings) { st.Budget, st.Threads = 200, 2 })
 	u, err := s.Infer(2, st)
 	is.NoErr(err)
 	is.True(u.Running)
@@ -683,7 +689,10 @@ func TestSimRead(t *testing.T) {
 		}
 		return first, last
 	}
-	st := SimSettings{Plies: 2, Candidates: 5, Stop: "99", BestCap: 100, Infer: true, InferBudget: 100, Threads: 2}
+	st := simWith(func(st *SimSettings) {
+		st.Plies, st.Candidates, st.BestCap, st.EndgameLeavesBag = 2, 5, 100, 0
+		st.Infer, st.InferBudget, st.Threads = true, 100, 2
+	})
 
 	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
 	is.NoErr(err)
@@ -709,17 +718,21 @@ func TestSimRead(t *testing.T) {
 	is.Equal(last.Read.Sims, 0)
 	is.True(last.Read.Leaves > 0)
 
-	// No budget and no time: the app's 1,000.
-	_, args, err := simLine(s.mustAt(t, 2), SimSettings{Infer: true})
+	// The default budget, 1,000; a time alone (no budget); neither.
+	_, args, err := simLine(s.mustAt(t, 2), simWith(func(st *SimSettings) { st.Infer = true }))
 	is.NoErr(err)
 	is.True(strings.Contains(args, " inferbudget 1000"))
-	_, args, err = simLine(s.mustAt(t, 2), SimSettings{Infer: true, InferTime: 5})
+	_, args, err = simLine(s.mustAt(t, 2), simWith(func(st *SimSettings) { st.Infer, st.InferBudget, st.InferTime = true, 0, 5 }))
 	is.NoErr(err)
 	is.True(!strings.Contains(args, "inferbudget"))
+	is.True(strings.Contains(args, " infertime 5000"))
+	_, _, err = simLine(s.mustAt(t, 2), simWith(func(st *SimSettings) { st.Infer, st.InferBudget = true, 0 }))
+	is.True(err != nil)
 }
 
-// A sim searches the endgames its rollouts reach from 7 in the bag, or as
-// many as asked, or plays them out.
+// A sim searches the endgames its rollouts reach from 7 in the bag (the
+// default), or as many as asked, or (0) plays them out; a game analysis's
+// 0 is none too, below 0 for the analyzer.
 func TestSimLeafBag(t *testing.T) {
 	is := is.New(t)
 	s := &GameService{cfg: config.DefaultConfig()}
@@ -727,16 +740,18 @@ func TestSimLeafBag(t *testing.T) {
 		t.Skipf("no lexicon data: %v", err)
 	}
 	g := s.mustAt(t, 2)
-	_, args, err := simLine(g, SimSettings{Stop: "99", EndgameLeaves: true})
+	_, args, err := simLine(g, *DefaultSettings().Sim)
 	is.NoErr(err)
 	is.True(strings.Contains(args, " leaves 1 leafbag 7 leafenum 1000"))
-	_, args, err = simLine(g, SimSettings{Stop: "99", EndgameLeaves: true, EndgameLeavesBag: 3})
+	_, args, err = simLine(g, simWith(func(st *SimSettings) { st.EndgameLeavesBag = 3 }))
 	is.NoErr(err)
 	is.True(strings.Contains(args, " leaves 1 leafbag 3"))
-	_, args, err = simLine(g, SimSettings{Stop: "99"})
+	_, args, err = simLine(g, simWith(func(st *SimSettings) { st.EndgameLeavesBag = 0 }))
 	is.NoErr(err)
 	is.True(strings.Contains(args, " leaves 0"))
 	is.True(!strings.Contains(args, "leafbag"))
+	is.Equal(analyzerLeafBag(0), -1)
+	is.Equal(analyzerLeafBag(7), 7)
 }
 
 func (s *GameService) mustAt(t *testing.T, turn int) *game.Game {
@@ -772,12 +787,14 @@ func TestSimFromRead(t *testing.T) {
 		}}
 	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
 	is.NoErr(err)
-	st := SimSettings{Plies: 2, Candidates: 5, Stop: "99", BestCap: 100, Threads: 2, LastRead: true}
+	st := simWith(func(st *SimSettings) {
+		st.Plies, st.Candidates, st.BestCap, st.Threads, st.LastRead, st.EndgameLeavesBag = 2, 5, 100, 2, true, 0
+	})
 	// No read yet.
 	_, err = s.Sim(2, st, nil)
 	is.True(err != nil)
 
-	_, err = s.Infer(2, InferSettings{Budget: 150, Threads: 2})
+	_, err = s.Infer(2, inferWith(func(st *InferSettings) { st.Budget, st.Threads = 150, 2 }))
 	is.NoErr(err)
 	r := <-reads
 	is.True(r.Read != nil)
@@ -839,7 +856,7 @@ func TestReadThenRackSet(t *testing.T) {
 	is.True(strings.HasPrefix(strings.Fields(pos)[1], "/"))
 	g2, _, _ := s.at(1)
 	is.Equal(readPosition(g2, sess, 1), pos)
-	_, err = s.Infer(1, InferSettings{Budget: 50, Threads: 2})
+	_, err = s.Infer(1, inferWith(func(st *InferSettings) { st.Budget, st.Threads = 50, 2 }))
 	is.NoErr(err)
 	r := <-reads
 	is.True(r.Read != nil)
@@ -850,12 +867,14 @@ func TestReadThenRackSet(t *testing.T) {
 	_, err = s.SetRack(1, 1, "AELNOQT")
 	is.NoErr(err)
 	is.True(!s.InferFresh(1))
-	st := SimSettings{Plies: 2, Candidates: 10, Stop: "99", BestCap: 50, Threads: 2, LastRead: true}
+	st := simWith(func(st *SimSettings) {
+		st.Plies, st.Candidates, st.BestCap, st.Threads, st.LastRead, st.EndgameLeavesBag = 2, 10, 50, 2, true, 0
+	})
 	_, err = s.Sim(1, st, nil)
 	is.True(err != nil && strings.Contains(err.Error(), "read again"))
 
 	// Read again: fresh, and simmed from.
-	_, err = s.Infer(1, InferSettings{Budget: 50, Threads: 2})
+	_, err = s.Infer(1, inferWith(func(st *InferSettings) { st.Budget, st.Threads = 50, 2 }))
 	is.NoErr(err)
 	<-reads
 	is.True(s.InferFresh(1))

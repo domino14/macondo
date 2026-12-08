@@ -26,10 +26,10 @@ func TestPeg(t *testing.T) {
 	s := &GameService{cfg: cfg, engine: engine, onPeg: func(u PegUpdate) { updates <- u }}
 	_, err := s.Load("15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/ 356/378 0 lex NWL20;")
 	is.NoErr(err)
-	_, err = s.Peg(0, PegSettings{OnlyPinned: true}, nil)
+	_, err = s.Peg(0, pegWith(func(st *PegSettings) { st.OnlyPinned = true }), nil)
 	is.True(err != nil) // no plays of the user's
 
-	_, err = s.Peg(0, PegSettings{Plies: 2, Threads: 4, OnlyPinned: true}, []string{"13L.ONYX", "13J.EXONS"})
+	_, err = s.Peg(0, pegWith(func(st *PegSettings) { st.Plies, st.Threads, st.OnlyPinned = 2, 4, true }), []string{"13L.ONYX", "13J.EXONS"})
 	is.NoErr(err)
 	_, err = s.Moves(0, 10)
 	is.True(err != nil) // the engine is solving
@@ -106,7 +106,7 @@ func TestPeg(t *testing.T) {
 
 	// Every play, at depth 1, with one of the user's that leaves too many
 	// tiles in the bag: there all the same.
-	_, err = s.Peg(0, PegSettings{Plies: 1, Threads: 4, MaxTilesLeft: new(0)}, []string{"13J.EXONS"})
+	_, err = s.Peg(0, pegWith(func(st *PegSettings) { st.Plies, st.Threads, st.MaxTilesLeft = 1, 4, 0 }), []string{"13J.EXONS"})
 	is.NoErr(err)
 	for last = range updates {
 		if !last.Running {
@@ -164,7 +164,7 @@ func TestPegReply(t *testing.T) {
 	if err != nil {
 		t.Skipf("no CSW19 data: %v", err)
 	}
-	_, err = s.Peg(0, PegSettings{Plies: 1, Threads: 2, OnlyPinned: true}, []string{"6F.(A)X(E)"})
+	_, err = s.Peg(0, pegWith(func(st *PegSettings) { st.Plies, st.Threads, st.OnlyPinned = 1, 2, true }), []string{"6F.(A)X(E)"})
 	is.NoErr(err)
 	var last PegUpdate
 	for last = range updates {
@@ -222,7 +222,7 @@ func TestPegExplainOne(t *testing.T) {
 	if err != nil {
 		t.Skipf("no CSW19 data: %v", err)
 	}
-	st := PegSettings{Plies: 1, Threads: 2, OnlyPinned: true, Eventuality: "ie"}
+	st := pegWith(func(st *PegSettings) { st.Plies, st.Threads, st.OnlyPinned, st.Eventuality = 1, 2, true, "ie" })
 	x, err := s.PegExplainOne(0, st, []string{"6F.(A)X(E)"})
 	is.NoErr(err)
 	is.Equal(x.Draw, "IE")
@@ -235,11 +235,11 @@ func TestPegExplainOne(t *testing.T) {
 	is.True(x.Endgame != nil)
 
 	// One play, and only it.
-	_, err = s.PegExplainOne(0, PegSettings{Plies: 1, Eventuality: "IE"}, []string{"6F.(A)X(E)"})
+	_, err = s.PegExplainOne(0, pegWith(func(st *PegSettings) { st.Plies, st.Eventuality = 1, "IE" }), []string{"6F.(A)X(E)"})
 	is.True(err != nil)
 	_, err = s.PegExplainOne(0, st, nil)
 	is.True(err != nil)
-	_, err = s.PegExplainOne(0, PegSettings{Plies: 1, OnlyPinned: true, Eventuality: "IEE"}, []string{"6F.(A)X(E)"})
+	_, err = s.PegExplainOne(0, pegWith(func(st *PegSettings) { st.Plies, st.OnlyPinned, st.Eventuality = 1, true, "IEE" }), []string{"6F.(A)X(E)"})
 	is.True(err != nil)
 }
 
@@ -280,21 +280,16 @@ func TestPegPrelim(t *testing.T) {
 	is.Equal(len(u.Plays), 1)
 }
 
-// The early cutoff is on unless turned off: settings saved before it was
-// on by default (`cutoff: false`, the old default) read as on.
+// The early cutoff is on by default, and saved as early-cutoff.
 func TestPegCutoffDefault(t *testing.T) {
 	is := is.New(t)
-	is.True(PegSettings{}.cutoff())
-	off := false
-	is.True(!PegSettings{Cutoff: &off}.cutoff())
-	var st PegSettings
-	is.NoErr(yaml.Unmarshal([]byte("plies: 3\ncutoff: false\n"), &st))
-	is.True(st.cutoff())
+	is.True(DefaultSettings().Peg.Cutoff)
+	st := *DefaultSettings().Peg
 	is.NoErr(yaml.Unmarshal([]byte("plies: 3\nearly-cutoff: false\n"), &st))
-	is.True(!st.cutoff())
-	b, err := yaml.Marshal(PegSettings{Plies: 3})
+	is.True(!st.Cutoff)
+	b, err := yaml.Marshal(*DefaultSettings().Peg)
 	is.NoErr(err)
-	is.True(!strings.Contains(string(b), "cutoff")) // unset: not saved
+	is.True(strings.Contains(string(b), "early-cutoff: true"))
 }
 
 // The user's plays in a pre-endgame: the move played there, unless left
@@ -330,19 +325,19 @@ func TestNoIDArgs(t *testing.T) {
 	// pre-endgame's and the endgame's deepening unless NoID, and the
 	// endgames inside a pre-endgame only with EndgameID.
 	has := func(args, w string) bool { return strings.Contains(args+" ", " "+w+" ") }
-	_, args, err := pegLine(g, PegSettings{})
+	_, args, err := pegLine(g, *DefaultSettings().Peg)
 	is.NoErr(err)
 	is.True(has(args, "id"))
 	is.True(!has(args, "endgameid"))
-	_, args, err = pegLine(g, PegSettings{NoID: true, EndgameID: true})
+	_, args, err = pegLine(g, pegWith(func(st *PegSettings) { st.NoID, st.EndgameID = true, true }))
 	is.NoErr(err)
 	is.True(!has(args, "id"))
 	is.True(has(args, "endgameid"))
 
-	args, err = endgameArgs(EndgameSettings{})
+	args, err = endgameArgs(*DefaultSettings().Endgame)
 	is.NoErr(err)
 	is.True(has(args, "id"))
-	args, err = endgameArgs(EndgameSettings{NoID: true})
+	args, err = endgameArgs(egWith(func(st *EndgameSettings) { st.NoID = true }))
 	is.NoErr(err)
 	is.True(!has(args, "id"))
 }
