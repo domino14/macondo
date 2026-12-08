@@ -184,7 +184,7 @@ func TestToCGP(t *testing.T) {
 
 	g, err := NewFromHistory(gameHistory, rules, len(gameHistory.Events))
 	is.NoErr(err)
-	is.Equal(g.ToCGP(false), "15/15/15/15/15/15/7DORMINE1/5IBEX6/15/15/15/15/15/15/15 EEHKNOQ/?DEMOOW 26/75 0 lex CSW19;")
+	is.Equal(g.ToCGP(false), "15/15/15/15/15/15/7DORMINE1/5IBEX6/15/15/15/15/15/15/15 EEHKNOQ/?DEMOOW 26/75 0 lex CSW19; ld english;")
 }
 
 // The variant and the board go in the CGP when they aren't the classic
@@ -245,7 +245,7 @@ func TestToCGPWithOppRack(t *testing.T) {
 	g, err = NewFromHistory(gameHistory, rules, 23)
 	is.NoErr(err)
 	// opp has blank in rack
-	is.Equal(g.ToCGP(true), "15/9J5/5F3UT4/1SQUARER1TAD3/5I3EMO3/5ZEK2EW3/6MITT1N3/7DOWLY3/5OX1POI4/3ALBUGoS5/3HAO1U7/2CIG2L7/2O2HALON5/1DIETARY7/EINA11 CENNRRT/?DEENOP 316/224 1 lex CSW19; lm phony.B2.DE(S)PONEd 0;")
+	is.Equal(g.ToCGP(true), "15/9J5/5F3UT4/1SQUARER1TAD3/5I3EMO3/5ZEK2EW3/6MITT1N3/7DOWLY3/5OX1POI4/3ALBUGoS5/3HAO1U7/2CIG2L7/2O2HALON5/1DIETARY7/EINA11 CENNRRT/?DEENOP 316/224 1 lex CSW19; ld english; lm phony.B2.DE(S)PONEd 0;")
 
 }
 

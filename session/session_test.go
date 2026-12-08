@@ -42,7 +42,7 @@ func TestLoad(t *testing.T) {
 }
 
 // A play at an earlier turn starts a variation, and the main line stays;
-// the mover's new rack isn't known.
+// of the mover's new rack, only the leave is known.
 func TestPlayStartsVariation(t *testing.T) {
 	is := is.New(t)
 	s := load(t)
@@ -57,7 +57,8 @@ func TestPlayStartsVariation(t *testing.T) {
 	is.Equal(e.Position, "8G")
 	is.Equal(e.Score, int32(16)) // W4 I1 N1 D2, doubled on the star
 	is.Equal(e.Rack, "DINNVWY")
-	is.Equal(s.History().LastKnownRacks, []string{"", ""})
+	is.Equal(sorted(s.History().LastKnownRacks[0]), "NVY")
+	is.Equal(s.History().LastKnownRacks[1], "")
 	r, err := s.Rack(1)
 	is.NoErr(err)
 	is.Equal(r, "")
@@ -99,12 +100,13 @@ func TestExchangeAndPass(t *testing.T) {
 	is.Equal(s.History().Events[1].Type, pb.GameEvent_PASS)
 	is.Equal(s.History().LastKnownRacks[1], "ADEEGIL")
 
-	// A pass by a player whose rack isn't known records none.
+	// A pass by a player whose rack isn't recorded records what's known
+	// of it: the exchange's leave.
 	is.NoErr(s.Pass(2, ""))
-	is.Equal(s.History().Events[2].Rack, "")
-	is.Equal(s.History().LastKnownRacks[0], "")
+	is.Equal(sorted(s.History().Events[2].Rack), "DINN")
+	is.Equal(sorted(s.History().LastKnownRacks[0]), "DINN")
 
-	// An unknown rack can't exchange tiles it doesn't hold.
+	// A rack known only in part can't exchange tiles it doesn't hold.
 	is.True(s.Exchange(2, "ABC", "XYZ") != nil)
 }
 
@@ -222,7 +224,7 @@ func TestVariations(t *testing.T) {
 	is.Equal(s.Line(), v1)
 	is.NoErr(s.Pass(3, ""))
 	is.Equal(s.Turns(), 4)
-	is.Equal(s.History().Events[3].Rack, "") // emely's rack isn't known
+	is.Equal(sorted(s.History().Events[3].Rack), "DEI") // what emely's last move left
 	is.Equal(len(s.Lines()), 2)
 
 	// A variation of the variation.
@@ -487,7 +489,7 @@ func TestKnownLeaveAndFill(t *testing.T) {
 	rack := g.RackLettersFor(0)
 	is.Equal(len(rack), 7)
 	is.Equal(len(Drawn(rack, s.Known(2, 0), g.Alphabet())), 3)
-	is.Equal(g.RackFor(1).NumTiles(), 7) // the opponent's, all drawn
+	is.Equal(int(g.RackFor(1).NumTiles()), 7) // the opponent's, all drawn
 	again, err := s.At(2)
 	is.NoErr(err)
 	is.Equal(again.RackLettersFor(0), rack)
