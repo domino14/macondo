@@ -23,7 +23,12 @@ func TestParseSimPlay(t *testing.T) {
 	}
 	// Without them (an engine before them, or no endgames searched).
 	p, _ = ParseSimPlay("info sim move 8D.RETAINS score 76 leave - wp 61.2 wpse 0.9 eq 74.1 eqse 1.1 iters 400 pruned 1 ply1score 30 ply1sd 10 ply1bingo 12")
-	if p.EndgameRollouts != 0 || p.RolloutMs != 0 || !p.Pruned || len(p.Plies) != 1 || p.Plies[0].Iters != 0 {
+	if p.EndgameRollouts != 0 || p.RolloutMs != 0 || !p.Pruned || p.Exact || len(p.Plies) != 1 || p.Plies[0].Iters != 0 {
+		t.Errorf("got %+v", p)
+	}
+	// A play scored by every endgame it can lead to.
+	p, _ = ParseSimPlay("info sim move 1H.(T)INGLERS score 80 leave - wp 32.4 wpse 0 eq 67.0 eqse 0 iters 10018 endgames 10018 endgamewp 32.4 exact 1 ply1score 26.3")
+	if !p.Exact || p.WinPct != 32.4 || p.Iters != 10018 || len(p.Plies) != 1 {
 		t.Errorf("got %+v", p)
 	}
 }

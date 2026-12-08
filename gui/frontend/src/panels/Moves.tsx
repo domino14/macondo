@@ -370,6 +370,16 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
 // The 99% confidence interval's half-width in standard errors.
 const z99 = 2.576;
 
+// What "exact" on a play's numbers means.
+export const exactTip =
+  "This play empties the bag: it is scored by every endgame it can lead to, each searched and weighed by how likely the opponent is to hold that rack, so its numbers have no sampling error.";
+
+// Whether the sim is still searching the endgames of the plays that empty
+// the bag (before any rollout).
+function enumerating(sim: SimUpdate): boolean {
+  return sim.running && sim.enumJobs > 0 && sim.plays.every((p) => p.iters === 0);
+}
+
 function SimTable({ sim }: { sim: SimUpdate }) {
   const selected = useApp((s) => s.selected);
   const game = useApp((s) => s.game)!;
@@ -426,15 +436,25 @@ function SimTable({ sim }: { sim: SimUpdate }) {
                   <Table.Td ta="right">{m.score}</Table.Td>
                   <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
                     {p.win.toFixed(1)}
-                    <Text span size="xs" c="dimmed">
-                      {" "}±{(z99 * p.winSE).toFixed(1)}
-                    </Text>
+                    {p.exact ? (
+                      <Tooltip multiline w={300} label={exactTip}>
+                        <Text span size="xs" c="teal">
+                          {" "}exact
+                        </Text>
+                      </Tooltip>
+                    ) : (
+                      <Text span size="xs" c="dimmed">
+                        {" "}±{(z99 * p.winSE).toFixed(1)}
+                      </Text>
+                    )}
                   </Table.Td>
                   <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
                     {p.equity.toFixed(1)}
-                    <Text span size="xs" c="dimmed">
-                      {" "}±{(z99 * p.equitySE).toFixed(1)}
-                    </Text>
+                    {!p.exact && (
+                      <Text span size="xs" c="dimmed">
+                        {" "}±{(z99 * p.equitySE).toFixed(1)}
+                      </Text>
+                    )}
                   </Table.Td>
                   <Table.Td ta="right">{p.iters.toLocaleString()}</Table.Td>
                   {net && <NetCell v={net.values[m.siu]} />}
@@ -476,6 +496,12 @@ function SimStatus({ sim }: { sim: SimUpdate }) {
     [color, icon, text] = ["red", <IconAlertTriangle size={14} />, `The sim failed: ${sim.error}`];
   } else if (sim.running && sim.reading) {
     [color, icon, text] = ["blue", <Loader size={12} color="blue" />, `Reading the opponent's leave first${secs > 0 ? ` · ${secs.toFixed(0)} s` : "…"}`];
+  } else if (enumerating(sim)) {
+    [color, icon, text] = [
+      "blue",
+      <Loader size={12} color="blue" />,
+      `Searching every endgame of the plays that empty the bag, before the rollouts · ${sim.enumSearched.toLocaleString()} of ${sim.enumJobs.toLocaleString()}${secs > 0 ? ` · ${secs.toFixed(0)} s` : ""}`,
+    ];
   } else if (sim.running) {
     [color, icon, text] = [
       "blue",
@@ -624,7 +650,8 @@ function Pinned({ peg }: { peg: PegUpdate | null }) {
             )}
             {r && shown && (
               <Text size="xs" c="dimmed" pl={20}>
-                #{rank + 1} of {shown.plays.length} · {r.win.toFixed(1)}% ±{(z99 * r.winSE).toFixed(1)} · equity {r.equity.toFixed(1)} ·{" "}
+                #{rank + 1} of {shown.plays.length} · {r.win.toFixed(1)}% {r.exact ? "exact" : `±${(z99 * r.winSE).toFixed(1)}`} · equity{" "}
+                {r.equity.toFixed(1)} ·{" "}
                 {r.iters.toLocaleString()} rollouts
                 {r.matched && !shown.running && (r.iters >= most ? " (= the leader)" : " (not topped up: the sim was stopped)")}
               </Text>

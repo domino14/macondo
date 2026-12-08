@@ -896,6 +896,29 @@ func TestSimReportCounts(t *testing.T) {
 	is.Equal(u.Plays[0].Endgames, 0)
 	is.Equal(u.Plays[0].RolloutMs, 0.0)
 	is.Equal(u.Plays[0].Plies[0].Iters, 0)
+	is.Equal(u.EnumJobs, 0)
+	is.True(!u.Plays[0].Exact)
+}
+
+// A sim searching every endgame of the plays that empty the bag before
+// its rollouts: how far it has got, then the plays it scored so.
+func TestSimEnumeratedEndgames(t *testing.T) {
+	is := is.New(t)
+	sm := &sim{moves: map[string]GenMove{"1H.(T)INGLERS": {Siu: "1H.(T)INGLERS"}}, plies: map[string][]siuengine.SimPly{}, matched: map[string]bool{}}
+	_, ok := sm.read("info progress time 3000 nodes 0 nps 0 iters 0 enumsearches 336 enumjobs 1976")
+	is.True(!ok)
+	u, ok := sm.read("info sim move 1H.(T)INGLERS score 80 leave - wp 0 wpse 0 eq 0 eqse 0 iters 0")
+	is.True(ok)
+	is.Equal(u.EnumSearched, 336)
+	is.Equal(u.EnumJobs, 1976)
+	is.True(!u.Plays[0].Exact)
+
+	_, ok = sm.read("info sim status best-arm-limit iters 11376 rollouts 22752 time 99261 threads 4 enumplays 1 enumendgames 988 enumsearches 1588 enumquick 626 enumtime 90000")
+	is.True(!ok)
+	u, ok = sm.read("info sim move 1H.(T)INGLERS score 80 leave - wp 32.44 wpse 0 eq 67.03 eqse 0 iters 10018 endgames 10018 endgamewp 32.44 exact 1")
+	is.True(ok)
+	is.True(u.Plays[0].Exact)
+	is.Equal(u.Plays[0].Win, 32.44)
 }
 
 // The engine's info: nothing while it isn't running; once it is, what it

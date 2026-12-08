@@ -117,6 +117,9 @@ type SimPlay struct {
 	Endgames   int     `json:"endgames"`
 	EndgameWin float64 `json:"endgameWin"`
 	RolloutMs  float64 `json:"rolloutMs"`
+	// Exact: the play empties the bag and is scored by every endgame it
+	// can lead to, so its win % and equity have no sampling error.
+	Exact bool `json:"exact"`
 }
 
 // SimExtra is a play of the user's to sim besides the best (in the
@@ -159,6 +162,11 @@ type SimUpdate struct {
 	Ms      int       `json:"ms"`
 	Nodes   int       `json:"nodes"`
 	Plays   []SimPlay `json:"plays"`
+	// Before the rollouts, the sim searches every endgame of the plays
+	// that empty the bag: EnumSearched of EnumJobs so far (0 of 0 when
+	// it doesn't).
+	EnumSearched int `json:"enumSearched"`
+	EnumJobs     int `json:"enumJobs"`
 	// Rollouts are every play's rollouts, and Threads the threads the sim
 	// ran on, once it's done (0: the engine doesn't say).
 	Rollouts int `json:"rollouts"`
@@ -406,6 +414,8 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 		sm.flush()
 		sm.u.Ms, _ = strconv.Atoi(field(f, "time"))
 		sm.u.Nodes, _ = strconv.Atoi(field(f, "nodes"))
+		sm.u.EnumSearched, _ = strconv.Atoi(field(f, "enumsearches"))
+		sm.u.EnumJobs, _ = strconv.Atoi(field(f, "enumjobs"))
 	case len(f) >= 3 && f[0] == "info" && (f[1] == "infer" || f[1] == "infer-carry"):
 		// The read's lines come once it's done, the sim starting.
 		sm.readLines = append(sm.readLines, l)
@@ -431,7 +441,7 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 		if p, ok := siuengine.ParseSimPlay(l); ok {
 			if gm, ok := sm.moves[p.Move]; ok {
 				sp := SimPlay{Move: gm, Win: p.WinPct, WinSE: p.WinPctSE, Equity: p.Equity, EquitySE: p.EquitySE, Iters: p.Iters, Matched: sm.matched[p.Move],
-					Endgames: p.EndgameRollouts, EndgameWin: p.EndgameWinPct, RolloutMs: p.RolloutMs}
+					Endgames: p.EndgameRollouts, EndgameWin: p.EndgameWinPct, RolloutMs: p.RolloutMs, Exact: p.Exact}
 				for _, pl := range p.Plies {
 					sp.Plies = append(sp.Plies, SimPly{Score: pl.Score, Stdev: pl.Stdev, Bingo: pl.BingoPct, Iters: pl.Iters, Searched: pl.Searched})
 				}

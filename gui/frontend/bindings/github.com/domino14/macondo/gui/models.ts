@@ -3995,6 +3995,12 @@ export class SimPlay {
     "endgameWin": number;
     "rolloutMs": number;
 
+    /**
+     * Exact: the play empties the bag and is scored by every endgame it
+     * can lead to, so its win % and equity have no sampling error.
+     */
+    "exact": boolean;
+
     /** Creates a new SimPlay instance. */
     constructor($$source: Partial<SimPlay> = {}) {
         if (!("move" in $$source)) {
@@ -4029,6 +4035,9 @@ export class SimPlay {
         }
         if (!("rolloutMs" in $$source)) {
             this["rolloutMs"] = 0;
+        }
+        if (!("exact" in $$source)) {
+            this["exact"] = false;
         }
 
         Object.assign(this, $$source);
@@ -4284,6 +4293,14 @@ export class SimUpdate {
     "plays": SimPlay[];
 
     /**
+     * Before the rollouts, the sim searches every endgame of the plays
+     * that empty the bag: EnumSearched of EnumJobs so far (0 of 0 when
+     * it doesn't).
+     */
+    "enumSearched": number;
+    "enumJobs": number;
+
+    /**
      * Rollouts are every play's rollouts, and Threads the threads the sim
      * ran on, once it's done (0: the engine doesn't say).
      */
@@ -4335,6 +4352,12 @@ export class SimUpdate {
         if (!("plays" in $$source)) {
             this["plays"] = [];
         }
+        if (!("enumSearched" in $$source)) {
+            this["enumSearched"] = 0;
+        }
+        if (!("enumJobs" in $$source)) {
+            this["enumJobs"] = 0;
+        }
         if (!("rollouts" in $$source)) {
             this["rollouts"] = 0;
         }
@@ -4362,13 +4385,13 @@ export class SimUpdate {
      */
     static createFrom($$source: any = {}): SimUpdate {
         const $$createField10_0 = $$createType106;
-        const $$createField15_0 = $$createType43;
+        const $$createField17_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plays" in $$parsedSource) {
             $$parsedSource["plays"] = $$createField10_0($$parsedSource["plays"]);
         }
         if ("read" in $$parsedSource) {
-            $$parsedSource["read"] = $$createField15_0($$parsedSource["read"]);
+            $$parsedSource["read"] = $$createField17_0($$parsedSource["read"]);
         }
         return new SimUpdate($$parsedSource as Partial<SimUpdate>);
     }

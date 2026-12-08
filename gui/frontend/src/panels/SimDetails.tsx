@@ -7,6 +7,7 @@ import type { FollowupFamily, LaneStats, PlayStats } from "../../bindings/github
 import { tilesOf } from "../editor/notation";
 import { tileFace } from "../tiles";
 import { type Pin, posKey, useApp } from "../store";
+import { exactTip } from "./Moves";
 
 // A sim's details, beside the board: a play's rollouts by ply, every
 // play's at a ply, what follows the play (the opponent's replies, the
@@ -57,9 +58,18 @@ export function SimDetails() {
             maxDropdownHeight={300}
           />
           <Group gap="xs">
-            <Badge variant="light">{play.win.toFixed(1)}% to win ±{(z99 * play.winSE).toFixed(1)}</Badge>
+            {play.exact ? (
+              <Tooltip multiline w={300} label={exactTip}>
+                <Badge variant="light" color="teal">
+                  {play.win.toFixed(1)}% to win · exact
+                </Badge>
+              </Tooltip>
+            ) : (
+              <Badge variant="light">{play.win.toFixed(1)}% to win ±{(z99 * play.winSE).toFixed(1)}</Badge>
+            )}
             <Badge variant="light" color="gray">
-              equity {play.equity.toFixed(1)} ±{(z99 * play.equitySE).toFixed(1)}
+              equity {play.equity.toFixed(1)}
+              {play.exact ? "" : ` ±${(z99 * play.equitySE).toFixed(1)}`}
             </Badge>
             <Badge variant="light" color="gray">
               {play.iters.toLocaleString()} rollouts
@@ -71,7 +81,11 @@ export function SimDetails() {
               <Tooltip
                 multiline
                 w={280}
-                label={`${play.endgames.toLocaleString()} of the play's rollouts reached an empty bag and were scored by searching the endgame rather than played on; this player won ${play.endgameWin.toFixed(1)}% of them.`}
+                label={
+                  play.exact
+                    ? `Every one of the play's ${play.endgames.toLocaleString()} rollouts met one of its searched endgames and followed its line; the play's win % is its endgames' own.`
+                    : `${play.endgames.toLocaleString()} of the play's rollouts reached an empty bag and were scored by searching the endgame rather than played on; this player won ${play.endgameWin.toFixed(1)}% of them.`
+                }
               >
                 <Badge variant="light" color="grape">
                   {play.endgames.toLocaleString()} endgames searched · {play.endgameWin.toFixed(1)}% won

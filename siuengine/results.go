@@ -27,7 +27,11 @@ type SimPlay struct {
 	// The time the play's rollouts took, in milliseconds, over all threads.
 	RolloutMs float64
 	Pruned    bool
-	Plies     []SimPly
+	// Exact: the play empties the bag and was scored by every endgame it
+	// can lead to (the engine's leafenum), so its win % and equity have
+	// no sampling error.
+	Exact bool
+	Plies []SimPly
 }
 
 // SimPly is what the rollouts made at a ply after the play: the mean and
@@ -70,6 +74,8 @@ func ParseSimPlay(line string) (SimPlay, bool) {
 			p.RolloutMs = x
 		case "pruned":
 			p.Pruned = v == "1"
+		case "exact":
+			p.Exact = v == "1"
 		default:
 			var k int
 			var what string
