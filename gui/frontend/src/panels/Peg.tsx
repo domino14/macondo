@@ -22,7 +22,6 @@ import { PegSettings } from "../../bindings/github.com/domino14/macondo/gui/mode
 import type { EndgameStep, PegExplanation, PegOutcome, PegPlay, PegStep, PegUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { VirtualRows } from "./VirtualRows";
-import { pegDefaults } from "./pegSettings";
 import { splitRack, tileFace } from "../tiles";
 
 // The pre-endgame: with a few tiles in the bag, each play valued over every
@@ -83,7 +82,7 @@ export function PegSettingsModal({ opened, onClose, selection }: { opened: boole
               min={1}
               max={25}
               value={st.plies}
-              onChange={(v) => set({ plies: num(v) || 3 })}
+              onChange={(v) => set({ plies: num(v) })}
             />
             <Select
               label="Plays that leave tiles in the bag"
@@ -93,7 +92,7 @@ export function PegSettingsModal({ opened, onClose, selection }: { opened: boole
               )}
               disabled={!!off.maxTilesLeft}
               data={tileChoices(5, "Any number (slow)")}
-              value={String(st.maxTilesLeft ?? 1)}
+              value={String(st.maxTilesLeft)}
               onChange={(v) => v !== null && set({ maxTilesLeft: Number(v) })}
               allowDeselect={false}
             />
@@ -101,7 +100,7 @@ export function PegSettingsModal({ opened, onClose, selection }: { opened: boole
               label="Later turns with tiles in the bag"
               description="After a play that leaves tiles, how many more of your turns before the bag empties are solved; past them, only plays that empty it"
               data={tileChoices(3, "All (slow)")}
-              value={String(st.nested ?? 1)}
+              value={String(st.nested)}
               onChange={(v) => v !== null && set({ nested: Number(v) })}
               allowDeselect={false}
             />
@@ -141,7 +140,7 @@ export function PegSettingsModal({ opened, onClose, selection }: { opened: boole
                 off.cutoff,
               )}
               disabled={!!off.cutoff}
-              checked={st.cutoff ?? true}
+              checked={st.cutoff}
               onChange={(e) => set({ cutoff: e.currentTarget.checked })}
             />
             <Switch
@@ -181,7 +180,7 @@ export function PegSettingsModal({ opened, onClose, selection }: { opened: boole
         </Stack>
       </SimpleGrid>
       <Group justify="space-between" mt="lg">
-        <Button variant="subtle" onClick={() => setSt(new PegSettings({ ...pegDefaults, oppRack: st.oppRack }))}>
+        <Button variant="subtle" onClick={() => setSt(new PegSettings({ ...useApp.getState().defaults.peg, oppRack: st.oppRack }))}>
           Restore defaults
         </Button>
         <Group gap="xs">

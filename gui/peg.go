@@ -34,13 +34,12 @@ func init() {
 const (
 	pegMaxBag      = 6
 	pegPromotedBag = 2
-	pegDefaultPly  = 3
 )
 
-// PegSettings are what a pre-endgame search does. Zero values are the
-// defaults where not said; the pointers' nil is.
+// PegSettings are what a pre-endgame search does: each number as it says;
+// the defaults are DefaultSettings'.
 type PegSettings struct {
-	// Plies are how deep each endgame is searched (default 3); past them
+	// Plies are how deep each endgame is searched (at least 1); past them
 	// it is played out greedily.
 	Plies int `yaml:"plies" json:"plies"`
 	// MaxTime stops it after this many seconds, with the best it found.
@@ -49,23 +48,21 @@ type PegSettings struct {
 	// engine settings (settings.go).
 	Threads int `yaml:"-" json:"-"`
 	// MaxTilesLeft: only plays leaving at most this many tiles in the bag
-	// (default 1; 0: only plays that empty it; -1: all).
-	MaxTilesLeft *int `yaml:"max-tiles-left,omitempty" json:"maxTilesLeft"`
+	// (0: only plays that empty it; -1: all).
+	MaxTilesLeft int `yaml:"max-tiles-left" json:"maxTilesLeft"`
 	// Nested: how many of our later turns with tiles still in the bag are
-	// solved (default 1; -1: all).
-	Nested *int `yaml:"nested,omitempty" json:"nested"`
+	// solved (-1: all).
+	Nested int `yaml:"nested" json:"nested"`
 	// SkipDeepPass: at those later turns, our pass is tried only right
 	// after the opponent's (or when it's our only move): faster where plays
 	// leave tiles in the bag, and it can miss a pass that wins.
 	SkipDeepPass bool `yaml:"skip-deep-pass" json:"skipDeepPass"`
-	// Cutoff stops a play once it can't be the best (nil: on; the plays it
-	// doesn't stop have the same results); SkipLoss at its first loss;
-	// NoTiebreak skips the spread tiebreak between plays that win as
-	// often. (The cutoff was saved as `cutoff`, off by default, before it
-	// was on by default: that key is no longer read.)
-	Cutoff     *bool `yaml:"early-cutoff,omitempty" json:"cutoff"`
-	SkipLoss   bool  `yaml:"skip-loss" json:"skipLoss"`
-	NoTiebreak bool  `yaml:"no-tiebreak" json:"noTiebreak"`
+	// Cutoff stops a play once it can't be the best (the plays it doesn't
+	// stop have the same results); SkipLoss at its first loss; NoTiebreak
+	// skips the spread tiebreak between plays that win as often.
+	Cutoff     bool `yaml:"early-cutoff" json:"cutoff"`
+	SkipLoss   bool `yaml:"skip-loss" json:"skipLoss"`
+	NoTiebreak bool `yaml:"no-tiebreak" json:"noTiebreak"`
 	// NoID solves only at Plies, rather than at 1, 2, ... Plies plies (each
 	// depth ranking the plays for the next's cutoffs, and an answer when
 	// stopped): the engine's `id`, sent unless NoID. One play's one order
@@ -241,7 +238,7 @@ func (s *GameService) Peg(turns int, st PegSettings, pins []string) (*PegUpdate,
 	}
 	s.mu.Lock()
 	s.simID++
-	ps.u = PegUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Plies: pegPlies(st), InBag: inBag}
+	ps.u = PegUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Plies: st.Plies, InBag: inBag}
 	s.peg = ps
 	s.mu.Unlock()
 	if _, err := e.SetPosition(cgp); err != nil {
@@ -362,16 +359,6 @@ func (s *GameService) emitPeg(u PegUpdate) {
 	}
 }
 
-// cutoff is whether the early cutoff is on (by default, it is).
-func (st PegSettings) cutoff() bool { return st.Cutoff == nil || *st.Cutoff }
-
-func pegPlies(st PegSettings) int {
-	if st.Plies > 0 {
-		return st.Plies
-	}
-	return pegDefaultPly
-}
-
 // pegLine is a pre-endgame's position (the opponent's known tiles on
 // their rack) and the parameters of its go line.
 func pegLine(g *game.Game, st PegSettings) (string, string, error) {
@@ -386,7 +373,10 @@ func pegLine(g *game.Game, st PegSettings) (string, string, error) {
 		}
 	}
 	var b strings.Builder
-	plies := pegPlies(st)
+	plies := st.Plies
+	if plies < 1 {
+		return "", "", errors.New("a pre-endgame's endgames need at least one ply")
+	}
 	if plies > 25 {
 		return "", "", fmt.Errorf("%d plies is too deep for each endgame", plies)
 	}
@@ -397,22 +387,18 @@ func pegLine(g *game.Game, st PegSettings) (string, string, error) {
 	if st.Threads > 0 {
 		fmt.Fprintf(&b, " threads %d", st.Threads)
 	}
-	if st.MaxTilesLeft != nil {
-		if *st.MaxTilesLeft < -1 {
-			return "", "", errors.New("plays leaving at most -1 (all) or more tiles in the bag")
-		}
-		fmt.Fprintf(&b, " maxtilesleft %d", *st.MaxTilesLeft)
+	if st.MaxTilesLeft < -1 {
+		return "", "", errors.New("plays leaving at most -1 (all) or more tiles in the bag")
 	}
-	if st.Nested != nil {
-		if *st.Nested < -1 {
-			return "", "", errors.New("nested turns: -1 (all) or more")
-		}
-		fmt.Fprintf(&b, " nested %d", *st.Nested)
+	fmt.Fprintf(&b, " maxtilesleft %d", st.MaxTilesLeft)
+	if st.Nested < -1 {
+		return "", "", errors.New("nested turns: -1 (all) or more")
 	}
+	fmt.Fprintf(&b, " nested %d", st.Nested)
 	if st.SkipDeepPass {
 		b.WriteString(" skipdeeppass")
 	}
-	if st.cutoff() {
+	if st.Cutoff {
 		b.WriteString(" cutoff")
 	}
 	if st.SkipLoss {
@@ -784,8 +770,10 @@ func (s *GameService) explainOrdering(g *game.Game, cgp string, st PegSettings, 
 		return nil, fmt.Errorf("an ordering of the bag is %d tiles, not %q", n, draw)
 	}
 	// One order of the bag has nothing for shallower passes to rank:
-	// solved at the depth alone.
-	_, args, err := pegLine(g, PegSettings{Plies: st.Plies, Threads: st.Threads, Nested: st.Nested, SkipDeepPass: st.SkipDeepPass, NoID: true, EndgameID: st.EndgameID})
+	// solved at the depth alone. (The play is the engine's `also`, solved
+	// whatever the cutoff and the tiles it leaves.)
+	_, args, err := pegLine(g, PegSettings{Plies: st.Plies, Threads: st.Threads, MaxTilesLeft: 1, Nested: st.Nested,
+		SkipDeepPass: st.SkipDeepPass, Cutoff: true, NoID: true, EndgameID: st.EndgameID})
 	if err != nil {
 		return nil, err
 	}
@@ -867,7 +855,7 @@ func (s *GameService) explainEndgame(ctx context.Context, e *siuengine.Engine, x
 	if _, err := e.SetPosition(after.ToCGP(false)); err != nil {
 		return err
 	}
-	line := fmt.Sprintf("go endgame depth %d", pegPlies(st))
+	line := fmt.Sprintf("go endgame depth %d", st.Plies)
 	// Deepened as the pre-endgame's own endgames are.
 	if st.EndgameID {
 		line += " id"

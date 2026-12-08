@@ -17,7 +17,8 @@ import (
 // options, how sims, reads, endgame and pre-endgame searches run, and
 // who explains a position (the providers' keys are in config.yaml), and
 // how the app volunteers. A setting the file doesn't have is the app's
-// default. The volunteer's history is a file beside it (volunteer.go).
+// default (DefaultSettings, defaults.go). The volunteer's history is a
+// file beside it (volunteer.go).
 
 // Settings are the app's settings. Saved says whether they came from the
 // file (false: there is none yet).
@@ -75,10 +76,12 @@ func settingsFile() string {
 	return filepath.Join(dir, "macondo", SettingsFileName)
 }
 
-// Settings are the settings in the file; none (Saved false) if there's no
-// file yet.
+// Settings are the settings in the file, over the defaults; the defaults
+// alone (Saved false) if there's no file yet.
 func (s *GameService) Settings() (*Settings, error) {
-	st := &Settings{}
+	// The file read over the defaults: what it doesn't say, they do.
+	d := DefaultSettings()
+	st := &d
 	if s.settingsPath == "" {
 		return st, nil
 	}

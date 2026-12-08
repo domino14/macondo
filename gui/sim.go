@@ -32,13 +32,13 @@ func init() {
 	application.RegisterEvent[SimUpdate]("sim")
 }
 
-// SimSettings are what a sim does. Zero values are the engine's defaults
-// (or none) where not said.
+// SimSettings are what a sim does: each number as it says (0 none or no
+// limit); the defaults are DefaultSettings'.
 type SimSettings struct {
 	// Plies are the moves each rollout plays after the play.
 	Plies int `yaml:"plies" json:"plies"`
-	// Candidates are how many plays are simmed: the best by static
-	// equity (0: 100). The move the record makes there is simmed too.
+	// Candidates are how many plays are simmed (at least 1): the best by
+	// static equity. The move the record makes there is simmed too.
 	Candidates int `yaml:"candidates" json:"candidates"`
 	// Stop is the confidence a best-arm sim stops at, once the best play
 	// is told apart: 90, 95, 98, 99 or 99.9. "" sims until stopped.
@@ -55,38 +55,36 @@ type SimSettings struct {
 	// Threads are the threads it runs on (0: every core), from the app's
 	// engine settings (settings.go).
 	Threads int `yaml:"-" json:"-"`
-	// EndgameLeaves searches the endgames rollouts reach, from positions
-	// with EndgameLeavesBag tiles or fewer in the bag (0: 7; below 0: none,
-	// as EndgameLeaves off) rather than
-	// playing them out statically: much slower with more in the bag (a
-	// sim takes about 17 times as long from 3 to 7), and right about 99
-	// times in 100 against exact solves.
-	EndgameLeaves    bool `yaml:"endgame-leaves" json:"endgameLeaves"`
-	EndgameLeavesBag int  `yaml:"endgame-leaves-bag,omitempty" json:"endgameLeavesBag"`
+	// EndgameLeavesBag searches the endgames rollouts reach, from
+	// positions with this many tiles or fewer in the bag (0: none),
+	// rather than playing them out statically: much slower with more in
+	// the bag (a sim takes about 17 times as long from 3 to 7), and right
+	// about 99 times in 100 against exact solves.
+	EndgameLeavesBag int `yaml:"endgame-leaves-bag" json:"endgameLeavesBag"`
 	// TableMB is the memory for the table those endgames share, in MB
 	// (0: by the machine's memory, config.SimTableMB), from the app's
 	// engine settings.
 	TableMB int `yaml:"-" json:"-"`
-	// Infer reads the opponent's leave from their last play first, with
-	// InferBudget mini-sims (0: 1,000; with InferTime alone, as many as
-	// fit in it), InferTime a cap on it, and deals their racks from the
-	// read; Carry weighs the read by the read of their play before (a
-	// two-turn read, 0 none, 1 at its word), with at least CarryBag tiles
-	// in the bag. InferTau pins the read's temperature (0: by the bag),
-	// InferTauCap caps it (nil: the engine's), InferIterations are a
-	// mini-sim's (0: 200): a read made on its own, simmed from.
-	Infer           bool     `yaml:"infer" json:"infer"`
-	InferBudget     int      `yaml:"infer-budget" json:"inferBudget"`
-	InferTime       float64  `yaml:"infer-time" json:"inferTime"`
-	Carry           float64  `yaml:"carry" json:"carry"`
-	CarryBag        int      `yaml:"carry-bag,omitempty" json:"carryBag"`
-	InferTau        float64  `yaml:"infer-tau,omitempty" json:"inferTau"`
-	InferTauCap     *float64 `yaml:"infer-tau-cap,omitempty" json:"inferTauCap"`
-	InferIterations int      `yaml:"infer-iterations,omitempty" json:"inferIterations"`
+	// Infer reads the opponent's leave from their last play first, and
+	// deals their racks from the read: InferBudget mini-sims (0: no limit,
+	// as many as fit in InferTime), InferTime a cap on it in seconds (0:
+	// none; a read needs one or the other). Carry weighs the read by the
+	// read of their play before (a two-turn read, 0 none, 1 at its word),
+	// with at least CarryBag tiles in the bag. InferTau pins the read's
+	// temperature (0: by the tiles in the bag, as the engine has it),
+	// InferTauCap caps it (0: no cap), InferIterations are a mini-sim's (at
+	// least 1).
+	Infer           bool    `yaml:"infer" json:"infer"`
+	InferBudget     int     `yaml:"infer-budget" json:"inferBudget"`
+	InferTime       float64 `yaml:"infer-time" json:"inferTime"`
+	Carry           float64 `yaml:"carry" json:"carry"`
+	CarryBag        int     `yaml:"carry-bag" json:"carryBag"`
+	InferTau        float64 `yaml:"infer-tau" json:"inferTau"`
+	InferTauCap     float64 `yaml:"infer-tau-cap" json:"inferTauCap"`
+	InferIterations int     `yaml:"infer-iterations" json:"inferIterations"`
 	// MatchPlayed sims the move the record makes there as much as the
-	// leader, on the same luck, as a play matched (SimExtra) is; nil (as
-	// settings saved before it say) is yes.
-	MatchPlayed *bool `yaml:"match-played,omitempty" json:"matchPlayed"`
+	// leader, on the same luck, as a play matched (SimExtra) is.
+	MatchPlayed bool `yaml:"match-played" json:"matchPlayed"`
 	// OppRack are tiles known to be on the opponent's rack (for a sim, not
 	// kept).
 	OppRack string `yaml:"-" json:"oppRack"`
@@ -255,8 +253,8 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 		return nil, err
 	}
 	n := st.Candidates
-	if n <= 0 {
-		n = 100
+	if n < 1 {
+		return nil, errors.New("a sim needs at least one play to sim")
 	}
 	var readCGP string
 	if st.LastRead {
@@ -301,7 +299,7 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 		add(m, false)
 	}
 	if made != nil {
-		add(made, st.MatchPlayed == nil || *st.MatchPlayed)
+		add(made, st.MatchPlayed)
 	}
 	for _, x := range extra {
 		m, err := siuengine.MoveFromSIU(g, x.Siu)
@@ -524,11 +522,10 @@ func simLine(g *game.Game, st SimSettings) (string, string, error) {
 		}
 	}
 	var b strings.Builder
-	plies := st.Plies
-	if plies <= 0 {
-		plies = 2
+	if st.Plies < 1 {
+		return "", "", errors.New("a sim's rollouts need at least one ply")
 	}
-	fmt.Fprintf(&b, " depth %d", plies)
+	fmt.Fprintf(&b, " depth %d", st.Plies)
 	switch st.Stop {
 	case "":
 	case "90", "95", "98", "99", "99.9":
@@ -549,30 +546,31 @@ func simLine(g *game.Game, st SimSettings) (string, string, error) {
 	}
 	fmt.Fprintf(&b, " leaves %d", b01(st.searchesEndgames()))
 	if st.searchesEndgames() {
-		fmt.Fprintf(&b, " leafbag %d leafenum %d", leafBag(st.EndgameLeavesBag), defaultLeafEnum)
+		fmt.Fprintf(&b, " leafbag %d leafenum %d", st.EndgameLeavesBag, defaultLeafEnum)
 	}
 	if st.Infer {
 		b.WriteString(" useinference")
-		// A budget, else a time alone (as many mini-sims as fit), else
-		// the app's 1,000.
-		switch {
-		case st.InferBudget > 0:
+		// A budget, a time, or both (a budget stopped by the time).
+		if st.InferBudget <= 0 && st.InferTime <= 0 {
+			return "", "", errors.New("a read needs mini-sims or a time limit")
+		}
+		if st.InferBudget > 0 {
 			fmt.Fprintf(&b, " inferbudget %d", st.InferBudget)
-		case st.InferTime <= 0:
-			fmt.Fprintf(&b, " inferbudget %d", defaultInferBudget)
 		}
 		if st.InferTime > 0 {
 			fmt.Fprintf(&b, " infertime %d", int64(st.InferTime*1000))
 		}
+		if st.InferTau < 0 || st.InferTauCap < 0 {
+			return "", "", errors.New("a read's temperature and its cap can't be negative")
+		}
 		if st.InferTau > 0 {
 			fmt.Fprintf(&b, " infertau %g", st.InferTau)
 		}
-		if st.InferTauCap != nil {
-			fmt.Fprintf(&b, " infertaucap %g", max(*st.InferTauCap, 0))
+		fmt.Fprintf(&b, " infertaucap %g", st.InferTauCap)
+		if st.InferIterations < 1 {
+			return "", "", errors.New("a read's mini-sims need at least one iteration")
 		}
-		if st.InferIterations > 0 {
-			fmt.Fprintf(&b, " inferiterations %d", st.InferIterations)
-		}
+		fmt.Fprintf(&b, " inferiterations %d", st.InferIterations)
 		if st.Carry > 0 {
 			fmt.Fprintf(&b, " carry %g", st.Carry)
 			if st.CarryBag > 0 {
@@ -809,27 +807,19 @@ func makeMove(g *game.Game, kind, coords, word, tiles string) (*move.Move, error
 }
 
 // searchesEndgames: the rollouts search the endgames they reach.
-func (st SimSettings) searchesEndgames() bool {
-	return st.EndgameLeaves && leafBag(st.EndgameLeavesBag) > 0
-}
-
-// defaultLeafBag is how full the bag may be, by default, for a sim's
-// rollouts to search the endgames they reach: 7, as the game analyzer's.
-const defaultLeafBag = 7
+func (st SimSettings) searchesEndgames() bool { return st.EndgameLeavesBag > 0 }
 
 // defaultLeafEnum: a play that empties the bag is scored by every endgame
 // it can lead to, when there are at most this many (the engine's
 // leafenum, as the game analyzer's; zigcore/DECISIONS.md).
 const defaultLeafEnum = 1000
 
-// leafBag is a setting's bag for endgame searches: 0 the default's, below
-// 0 (the app's 0) none, -1.
-func leafBag(n int) int {
-	switch {
-	case n < 0:
+// analyzerLeafBag is a setting's bag for a game analysis's endgame
+// searches, as gameanalysis has it: 0, none, is below 0 there (its 0 is
+// the engine's default).
+func analyzerLeafBag(n int) int {
+	if n <= 0 {
 		return -1
-	case n == 0:
-		return defaultLeafBag
 	}
 	return n
 }

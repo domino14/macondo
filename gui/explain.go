@@ -38,15 +38,13 @@ func init() {
 // ExplainSettings are who explains: a provider (its name, as the config's
 // genai-provider; "" is that setting) and its model ("" the provider's
 // default, a cheap one); and what the best play is compared with (Vs, not
-// kept): "" the move the record makes there (unless Compare is false),
-// explainVsRunnerUp the sim's second best, explainVsNone nothing, else a
+// kept): "" the move the record makes there, explainVsRunnerUp the sim's second best, explainVsNone nothing, else a
 // play in the engine's notation, simmed with the others. A play compared
 // with that is the sim's best is contrasted with the runner-up instead.
 // The providers' API keys are kept in Macondo's config.yaml.
 type ExplainSettings struct {
 	Provider string `yaml:"provider,omitempty" json:"provider"`
 	Model    string `yaml:"model,omitempty" json:"model"`
-	Compare  *bool  `yaml:"compare,omitempty" json:"compare"`
 	Vs       string `yaml:"-" json:"vs"`
 }
 
@@ -353,8 +351,6 @@ func (s *GameService) explainRun(ctx context.Context, ex *explanation, turns int
 			return nil, fmt.Errorf("%s: %w", st.Vs, err)
 		}
 		fromHistory = false
-	case st.Compare != nil && !*st.Compare:
-		vs = nil
 	}
 	if vs != nil {
 		siu := siuengine.MoveToSIU(vs, sm.g.Board(), sm.g.Alphabet())
@@ -439,8 +435,7 @@ func explainSim(st SimSettings) SimSettings {
 		st.BestCap = 10000
 	}
 	st.LastRead = false
-	yes := true
-	st.MatchPlayed = &yes
+	st.MatchPlayed = true
 	st.Cycle = true
 	return st
 }

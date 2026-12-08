@@ -26,8 +26,8 @@ func init() {
 	application.RegisterEvent[EndgameUpdate]("endgame")
 }
 
-// EndgameSettings are what an endgame search does. Zero values are the
-// engine's defaults (or none) where not said.
+// EndgameSettings are what an endgame search does: each number as it says
+// (0 none or no limit); the defaults are DefaultSettings'.
 type EndgameSettings struct {
 	// Plies are the most moves the search looks ahead; it stops sooner
 	// once its answer is exact.
@@ -42,17 +42,15 @@ type EndgameSettings struct {
 	// FirstWin looks only for a win, not the best spread.
 	FirstWin bool `yaml:"first-win" json:"firstWin"`
 	// Estimate values lines past the depth with a greedy playout to the
-	// end (the engine's heuristics); nil (as settings saved before it
-	// say) is yes.
-	Estimate *bool `yaml:"estimate,omitempty" json:"estimate"`
+	// end (the engine's heuristics).
+	Estimate bool `yaml:"estimate" json:"estimate"`
 	// NoID searches only at Plies, rather than deepening a ply at a time
 	// (each depth ordering the moves for the next, and an answer when
 	// stopped): the engine's `id`, sent unless NoID.
 	NoID bool `yaml:"no-id" json:"noID"`
 	// SolvePlayed solves the move made here in the game too (the engine's
-	// `also`), to compare with the best, as a game's analysis does; nil
-	// (as settings saved before it say) is yes.
-	SolvePlayed *bool `yaml:"solve-played,omitempty" json:"solvePlayed"`
+	// `also`), to compare with the best, as a game's analysis does.
+	SolvePlayed bool `yaml:"solve-played" json:"solvePlayed"`
 	// TableMB is the memory for the search's table, in MB (0: the app's
 	// default), from the app's engine settings. A bigger one helps a hard
 	// endgame, and costs time to clear before each search.
@@ -152,7 +150,7 @@ func (s *GameService) Endgame(turns int, st EndgameSettings) (*EndgameUpdate, er
 		return nil, err
 	}
 	eg := &endgame{g: g, done: make(chan struct{})}
-	if st.SolvePlayed == nil || *st.SolvePlayed {
+	if st.SolvePlayed {
 		if m := playedAt(g, sess, turns); m != nil {
 			eg.played = m
 			args += " also " + siuengine.MoveToSIU(m, g.Board(), g.Alphabet())
@@ -160,11 +158,7 @@ func (s *GameService) Endgame(turns int, st EndgameSettings) (*EndgameUpdate, er
 	}
 	s.mu.Lock()
 	s.simID++
-	plies := st.Plies
-	if plies <= 0 {
-		plies = 25
-	}
-	eg.u = EndgameUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Spread: g.CurrentSpread(), Plies: plies, FirstWin: st.FirstWin}
+	eg.u = EndgameUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Spread: g.CurrentSpread(), Plies: st.Plies, FirstWin: st.FirstWin}
 	s.endgame = eg
 	s.mu.Unlock()
 	// The opponent's rack is what's unseen, the bag being empty.
@@ -329,8 +323,8 @@ func (eg *endgame) update() EndgameUpdate {
 func endgameArgs(st EndgameSettings) (string, error) {
 	var b strings.Builder
 	plies := st.Plies
-	if plies <= 0 {
-		plies = 25
+	if plies < 1 {
+		return "", errors.New("an endgame search needs at least one ply")
 	}
 	if plies > 100 {
 		return "", fmt.Errorf("%d plies is too deep", plies)
@@ -342,13 +336,16 @@ func endgameArgs(st EndgameSettings) (string, error) {
 	if st.Threads > 0 {
 		fmt.Fprintf(&b, " threads %d", st.Threads)
 	}
+	if st.Top < 1 {
+		return "", errors.New("an endgame search finds at least one first move")
+	}
 	if st.Top > 1 {
 		fmt.Fprintf(&b, " top %d", st.Top)
 	}
 	if st.FirstWin {
 		b.WriteString(" firstwin")
 	}
-	if st.Estimate != nil && !*st.Estimate {
+	if !st.Estimate {
 		b.WriteString(" noheur")
 	}
 	// The engine doesn't deepen unless asked.

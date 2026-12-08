@@ -58,7 +58,7 @@ func TestAnalyzeGame(t *testing.T) {
 	is.NoErr(err)
 	is.True(saved == nil)
 
-	u0, err := s.AnalyzeGame(AnalysisSettings{Threads: 1})
+	u0, err := s.AnalyzeGame(AnalysisSettings{Threads: 1, EndgameLeavesBag: 7})
 	is.NoErr(err)
 	is.True(u0.Running)
 	is.Equal(leafBag, 7) // endgames searched from 7 in the bag, by default
@@ -103,7 +103,7 @@ func TestAnalyzeGame(t *testing.T) {
 	is.Equal(saved.Report.Players[1].MistakeIndex, r.Players[1].MistakeIndex)
 
 	// One player's moves.
-	_, err = s.AnalyzeGame(AnalysisSettings{Player: "1", Threads: 1})
+	_, err = s.AnalyzeGame(AnalysisSettings{Player: "1", Threads: 1, EndgameLeavesBag: 7})
 	is.NoErr(err)
 	u = until(done)
 	is.Equal(len(u.Report.Turns), 2)
@@ -115,7 +115,7 @@ func TestAnalyzeGame(t *testing.T) {
 	saved, err = s.SavedAnalysis()
 	is.NoErr(err)
 	is.True(saved == nil)
-	_, err = s.AnalyzeGame(AnalysisSettings{Player: "0", Threads: 1})
+	_, err = s.AnalyzeGame(AnalysisSettings{Player: "0", Threads: 1, EndgameLeavesBag: 7})
 	is.NoErr(err)
 	u = until(done)
 	is.Equal(u.Saved, "")
@@ -123,7 +123,7 @@ func TestAnalyzeGame(t *testing.T) {
 
 	// Stopped.
 	s.tuneAnalysis = nil
-	_, err = s.AnalyzeGame(AnalysisSettings{Threads: 1})
+	_, err = s.AnalyzeGame(AnalysisSettings{Threads: 1, EndgameLeavesBag: 7})
 	is.NoErr(err)
 	s.StopAnalysis()
 	u = until(done)

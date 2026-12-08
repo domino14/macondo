@@ -16,7 +16,6 @@ import {
 import { SimSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { LeafBagInput } from "./LiveAnalysis";
 import { useApp } from "../store";
-import { simDefaults } from "./simSettings";
 
 // The sim's settings, grouped: the plays and the rollouts (plies,
 // endgames searched); when it stops; the opponent's rack (a read of their
@@ -30,7 +29,7 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
     setSt(saved);
   }, [opened, saved]);
   const set = (p: Partial<SimSettings>) => setSt(new SimSettings({ ...st, ...p }));
-  // A number input's value: blank is 0, the engine's default or none.
+  // A number input's value: blank is 0, none or no limit.
   const num = (v: string | number) => (typeof v === "number" ? v : Number(v) || 0);
   const blank = (v: number) => (v > 0 ? v : "");
   const bai = st.stop !== "";
@@ -60,16 +59,10 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
               <Switch
                 label="Match the move played"
                 description="Sim the move played there as much as the leader, on the same luck"
-                checked={st.matchPlayed !== false}
+                checked={st.matchPlayed}
                 onChange={(e) => set({ matchPlayed: e.currentTarget.checked })}
               />
-              <Switch
-                label="Search endgames"
-                description="Score rollouts that reach the endgame by searching it, not playing it out"
-                checked={st.endgameLeaves}
-                onChange={(e) => set({ endgameLeaves: e.currentTarget.checked })}
-              />
-              <LeafBagInput value={st.endgameLeavesBag} onChange={(n) => set({ endgameLeavesBag: n })} disabled={!st.endgameLeaves} />
+              <LeafBagInput value={st.endgameLeavesBag} onChange={(n) => set({ endgameLeavesBag: n })} />
             </Stack>
           </Fieldset>
 
@@ -149,8 +142,8 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
                   <Group grow align="flex-start">
                     <NumberInput
                       label="Mini-sims"
-                      description="The read's budget"
-                      placeholder="1000"
+                      description="The read's budget; blank, as many as fit in the time"
+                      placeholder="No limit"
                       min={0}
                       step={100}
                       value={blank(st.inferBudget)}
@@ -202,7 +195,7 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
       </SimpleGrid>
 
       <Group justify="space-between" mt="lg">
-        <Button variant="subtle" onClick={() => setSt(new SimSettings({ ...simDefaults, oppRack: st.oppRack }))}>
+        <Button variant="subtle" onClick={() => setSt(new SimSettings({ ...useApp.getState().defaults.sim, oppRack: st.oppRack, cycle: true }))}>
           Restore defaults
         </Button>
         <Group gap="xs">

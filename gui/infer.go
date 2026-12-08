@@ -28,37 +28,34 @@ func init() {
 	application.RegisterEvent[InferUpdate]("infer")
 }
 
-// InferSettings are what a read does. Zero values are the defaults.
+// InferSettings are what a read does: each number as it says (0 none or
+// no limit); the defaults are DefaultSettings'.
 type InferSettings struct {
-	// Budget is the mini-sims it runs (0: 1,000, the elite bot's read);
-	// with ByTime, as many as fit in MaxTime.
+	// Budget is the mini-sims it runs (at least 1); with ByTime, as many
+	// as fit in MaxTime.
 	Budget int  `yaml:"budget" json:"budget"`
 	ByTime bool `yaml:"by-time" json:"byTime"`
 	// MaxTime stops the read after this many seconds, with what it
-	// measured (0: no limit; with ByTime, 10 seconds).
+	// measured (0: no limit; ByTime needs one).
 	MaxTime float64 `yaml:"max-time" json:"maxTime"`
 	// Threads: from the app's engine settings (settings.go).
 	Threads int `yaml:"-" json:"-"`
-	// Tau pins the softmax temperature (0: by the tiles in the bag), TauCap
-	// caps it (nil: the engine's 0.1; 0: none).
-	Tau    float64  `yaml:"tau" json:"tau"`
-	TauCap *float64 `yaml:"tau-cap,omitempty" json:"tauCap"`
-	// A mini-sim's iterations, plays and plies (0: 200, 10, 2), and the
-	// refinement rounds drawn from the posterior (nil: 6).
-	Iterations int  `yaml:"iterations" json:"iterations"`
-	Plays      int  `yaml:"plays" json:"plays"`
-	Plies      int  `yaml:"plies" json:"plies"`
-	Rounds     *int `yaml:"rounds,omitempty" json:"rounds"`
+	// Tau pins the softmax temperature (0: by the tiles in the bag, as the
+	// engine has it), TauCap caps it (0: no cap).
+	Tau    float64 `yaml:"tau" json:"tau"`
+	TauCap float64 `yaml:"tau-cap" json:"tauCap"`
+	// A mini-sim's iterations, plays and plies (each at least 1), and the
+	// refinement rounds drawn from the posterior.
+	Iterations int `yaml:"iterations" json:"iterations"`
+	Plays      int `yaml:"plays" json:"plays"`
+	Plies      int `yaml:"plies" json:"plies"`
+	Rounds     int `yaml:"rounds" json:"rounds"`
 	// Carry makes a two-turn read: the read of the opponent's play before
 	// weighs this one, its likelihood to this power (0: none); only with
 	// at least CarryBag tiles in the bag.
 	Carry    float64 `yaml:"carry" json:"carry"`
 	CarryBag int     `yaml:"carry-bag" json:"carryBag"`
 }
-
-// defaultInferBudget is a read's mini-sims when it's given neither a
-// budget nor a time, in a sim or on its own (the shell's `infer`'s).
-const defaultInferBudget = 1000
 
 // inferShown is how many of the likeliest leaves a read lists.
 const inferShown = 100
@@ -627,45 +624,31 @@ func (s *GameService) InferLeave(leaves string) ([]siuengine.InferLeave, error) 
 // inferArgs are the parameters of a read's go line.
 func inferArgs(st InferSettings) (string, error) {
 	var b strings.Builder
-	maxTime := st.MaxTime
-	if st.ByTime {
-		if maxTime <= 0 {
-			maxTime = 10
-		}
-	} else {
-		budget := st.Budget
-		if budget <= 0 {
-			budget = defaultInferBudget
-		}
-		fmt.Fprintf(&b, " budget %d", budget)
+	switch {
+	case st.ByTime && st.MaxTime <= 0:
+		return "", errors.New("a read by time needs a time limit")
+	case !st.ByTime && st.Budget < 1:
+		return "", errors.New("a read needs at least one mini-sim")
+	case !st.ByTime:
+		fmt.Fprintf(&b, " budget %d", st.Budget)
 	}
-	if maxTime > 0 {
-		fmt.Fprintf(&b, " movetime %d", int64(maxTime*1000))
+	if st.MaxTime > 0 {
+		fmt.Fprintf(&b, " movetime %d", int64(st.MaxTime*1000))
 	}
 	if st.Threads > 0 {
 		fmt.Fprintf(&b, " threads %d", st.Threads)
 	}
-	if st.Tau < 0 {
-		return "", errors.New("tau can't be negative")
+	if st.Tau < 0 || st.TauCap < 0 {
+		return "", errors.New("the temperature and its cap can't be negative")
 	}
 	if st.Tau > 0 {
 		fmt.Fprintf(&b, " tau %g", st.Tau)
 	}
-	if st.TauCap != nil {
-		fmt.Fprintf(&b, " taucap %g", max(*st.TauCap, 0))
+	fmt.Fprintf(&b, " taucap %g", st.TauCap)
+	if st.Iterations < 1 || st.Plays < 1 || st.Plies < 1 {
+		return "", errors.New("a mini-sim needs at least one iteration, play and ply")
 	}
-	if st.Iterations > 0 {
-		fmt.Fprintf(&b, " iterations %d", st.Iterations)
-	}
-	if st.Plays > 0 {
-		fmt.Fprintf(&b, " plays %d", st.Plays)
-	}
-	if st.Plies > 0 {
-		fmt.Fprintf(&b, " plies %d", st.Plies)
-	}
-	if st.Rounds != nil {
-		fmt.Fprintf(&b, " rounds %d", max(*st.Rounds, 0))
-	}
+	fmt.Fprintf(&b, " iterations %d plays %d plies %d rounds %d", st.Iterations, st.Plays, st.Plies, max(st.Rounds, 0))
 	if st.Carry > 0 {
 		fmt.Fprintf(&b, " carry %g", st.Carry)
 		if st.CarryBag > 0 {

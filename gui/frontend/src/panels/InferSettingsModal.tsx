@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Button, Fieldset, Group, Modal, NumberInput, SegmentedControl, SimpleGrid, Slider, Stack, Switch, Text } from "@mantine/core";
 import { InferSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
-import { inferDefaults } from "./inferSettings";
 
 // A read's settings, grouped: how much it reads (mini-sims or a time);
 // the temperature that turns equity into how likely a play is; the
@@ -17,6 +16,7 @@ export function InferSettingsModal({ opened, onClose }: { opened: boolean; onClo
     setSt(saved);
   }, [opened, saved]);
   const set = (p: Partial<InferSettings>) => setSt(new InferSettings({ ...st, ...p }));
+  // A number as typed (blank is 0); 0 shown blank where it's none.
   const num = (v: string | number) => (typeof v === "number" ? v : Number(v) || 0);
   const blank = (v: number) => (v > 0 ? v : "");
 
@@ -29,7 +29,8 @@ export function InferSettingsModal({ opened, onClose }: { opened: boolean; onClo
               <SegmentedControl
                 fullWidth
                 value={st.byTime ? "time" : "budget"}
-                onChange={(v) => set({ byTime: v === "time" })}
+                // A read by time needs one: 10 seconds, if it had none.
+                onChange={(v) => set({ byTime: v === "time", maxTime: v === "time" && st.maxTime <= 0 ? 10 : st.maxTime })}
                 data={[
                   { label: "A number of mini-sims", value: "budget" },
                   { label: "For a time", value: "time" },
@@ -39,9 +40,8 @@ export function InferSettingsModal({ opened, onClose }: { opened: boolean; onClo
                 <NumberInput
                   label="Time"
                   description="Seconds: as many mini-sims as fit (a read of the same budget replays; a time doesn't)"
-                  placeholder="10"
-                  min={0}
-                  value={blank(st.maxTime)}
+                  min={1}
+                  value={st.maxTime}
                   onChange={(v) => set({ maxTime: num(v) })}
                 />
               ) : (
@@ -49,10 +49,9 @@ export function InferSettingsModal({ opened, onClose }: { opened: boolean; onClo
                   <NumberInput
                     label="Mini-sims"
                     description="Each measures how likely their play is with a leave"
-                    placeholder="1000"
-                    min={0}
+                    min={1}
                     step={100}
-                    value={blank(st.budget)}
+                    value={st.budget}
                     onChange={(v) => set({ budget: num(v) })}
                   />
                   <NumberInput
@@ -72,11 +71,10 @@ export function InferSettingsModal({ opened, onClose }: { opened: boolean; onClo
               <NumberInput
                 label="Refinement rounds"
                 description="Rounds that measure leaves drawn from the read so far"
-                placeholder="6"
                 min={0}
                 max={20}
-                value={st.rounds ?? ""}
-                onChange={(v) => set({ rounds: v === "" ? null : num(v) })}
+                value={st.rounds}
+                onChange={(v) => set({ rounds: num(v) })}
               />
             </Stack>
           </Fieldset>
@@ -98,13 +96,12 @@ export function InferSettingsModal({ opened, onClose }: { opened: boolean; onClo
                 )}
                 <NumberInput
                   label="Cap"
-                  description="Blank: 0.1; 0: none"
-                  placeholder="0.1"
+                  description="0: none"
                   min={0}
                   step={0.01}
                   decimalScale={3}
-                  value={st.tauCap ?? ""}
-                  onChange={(v) => set({ tauCap: v === "" ? null : num(v) })}
+                  value={st.tauCap}
+                  onChange={(v) => set({ tauCap: num(v) })}
                 />
               </Group>
             </Stack>
@@ -118,22 +115,20 @@ export function InferSettingsModal({ opened, onClose }: { opened: boolean; onClo
                 <NumberInput
                   label="Iterations"
                   description="At most, each"
-                  placeholder="200"
-                  min={0}
+                  min={1}
                   step={50}
-                  value={blank(st.iterations)}
+                  value={st.iterations}
                   onChange={(v) => set({ iterations: num(v) })}
                 />
                 <NumberInput
                   label="Plays"
                   description="Their best, and the play made"
-                  placeholder="10"
-                  min={0}
+                  min={1}
                   max={50}
-                  value={blank(st.plays)}
+                  value={st.plays}
                   onChange={(v) => set({ plays: num(v) })}
                 />
-                <NumberInput label="Plies" placeholder="2" min={0} max={5} value={blank(st.plies)} onChange={(v) => set({ plies: num(v) })} />
+                <NumberInput label="Plies" min={1} max={5} value={st.plies} onChange={(v) => set({ plies: num(v) })} />
               </Group>
             </Stack>
           </Fieldset>
@@ -175,7 +170,7 @@ export function InferSettingsModal({ opened, onClose }: { opened: boolean; onClo
       </SimpleGrid>
 
       <Group justify="space-between" mt="lg">
-        <Button variant="subtle" onClick={() => setSt(inferDefaults)}>
+        <Button variant="subtle" onClick={() => setSt(new InferSettings(useApp.getState().defaults.infer ?? {}))}>
           Restore defaults
         </Button>
         <Group gap="xs">
