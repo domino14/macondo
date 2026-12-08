@@ -10,7 +10,7 @@ import { pegDefaults, withPegDefaults } from "./panels/pegSettings";
 import { simDefaults, withSimDefaults } from "./panels/simSettings";
 import { saveSettings } from "./settings";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
-import { setTileLetters, splitRack } from "./tiles";
+import { setTileLetters, splitRack, typedTile } from "./tiles";
 
 export type View = "top" | "3d";
 
@@ -920,7 +920,8 @@ export const useApp = create<State>((set, get) => ({
     const { game, turn, arrow, placed } = get();
     const pos = game?.positions[turn];
     if (!game || !pos || !arrow) return;
-    letter = letter.toUpperCase();
+    // Q types Catalan's QU (W its L·L, Y its NY).
+    letter = typedTile(letter, game.alphabet.map((a) => a.letter));
     if (!game.alphabet.some((a) => a.letter === letter) || letter === "?") return;
     // A rack the record knows whole holds the letter, or a blank for it;
     // one topped up at random doesn't bind what's played.

@@ -63,3 +63,20 @@ export function knownFirst(shown: string, full: string, drawn: string): { rack: 
   }
   return { rack: [...k, ...d].join(""), faded: d.length };
 }
+
+// Keys for tiles of several letters, where the key's own letter isn't a
+// tile: Catalan's QU on Q, L·L on W, NY on Y.
+const keyTiles: Record<string, string> = { Q: "QU", W: "L·L", Y: "NY" };
+
+// The keys an alphabet types its tiles of several letters with: key and
+// tile.
+export function tileKeys(letters: string[]): [string, string][] {
+  return Object.entries(keyTiles).filter(([k, t]) => letters.includes(t) && !letters.includes(k));
+}
+
+// The tile a key types (upper case) in an alphabet: its letter, or a tile
+// of several letters on it.
+export function typedTile(key: string, letters: string[]): string {
+  const k = key.toUpperCase();
+  return tileKeys(letters).find(([kk]) => kk === k)?.[1] ?? k;
+}
