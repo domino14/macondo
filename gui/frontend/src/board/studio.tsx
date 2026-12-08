@@ -12,10 +12,12 @@ import { unseenAt } from "./unseen";
 import { useTint } from "./mono";
 import { normalMaps } from "./textures";
 
-// The classic style: liwords' 3D board (board3d/scene.ts), itself a port
-// of macondo render's template. Its units are kept: the board is 75 wide
-// whatever its size, a square 75 / dim; the caller scales the whole group
-// by 1 / square, so that a square is 1 as in the minimal style.
+// The Studio style (it was "classic"): liwords' 3D board
+// (board3d/scene.ts), itself a port of macondo render's template, lit by a
+// photo studio: the look to render pictures in. Its units are kept: the
+// board is 75 wide whatever its size, a square 75 / dim; the caller scales
+// the whole group by 1 / square, so that a square is 1 as in the other
+// styles.
 
 export const tileColors: Record<string, { hex: number; text: number }> = {
   orange: { hex: 0xff6b35, text: 0x000000 },
@@ -146,7 +148,7 @@ function darker(hex: number, factor: number): number {
   return c.getHex();
 }
 
-const ClassicTile = memo(function ClassicTile({
+const StudioTile = memo(function StudioTile({
   S,
   letter,
   score,
@@ -219,7 +221,7 @@ const ClassicTile = memo(function ClassicTile({
 
 // The board: its round base, raised squares with walls between them, the
 // bonus labels and the coordinates.
-const ClassicBoard = memo(function ClassicBoard({ bonuses, boardColor }: { bonuses: string[][]; boardColor: string }) {
+const StudioBoard = memo(function StudioBoard({ bonuses, boardColor }: { bonuses: string[][]; boardColor: string }) {
   const dim = bonuses.length;
   const S = squareSize(dim);
   const offset = (dim * S) / 2 - S / 2;
@@ -331,7 +333,7 @@ function rackBody(): THREE.ExtrudeGeometry {
   return rackGeometry;
 }
 
-function ClassicRack({
+function StudioRack({
   rack,
   faded = 0,
   S,
@@ -370,7 +372,7 @@ function ClassicRack({
       {letters.map((l, i) => (
         <group key={i} position={[-RACK.width / 2 + 2 * S + i * (S - 0.6), tileY, tileZ]} rotation={[theta, 0, 0]}>
           <Clickable onClick={onTile && (() => onTile(l))}>
-            <ClassicTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} faded={i >= letters.length - faded} />
+            <StudioTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} faded={i >= letters.length - faded} />
           </Clickable>
         </group>
       ))}
@@ -381,7 +383,7 @@ function ClassicRack({
 // The rack lying flat below the board, for the top-down view, where the
 // standing rack is seen edge on: a wooden tray with a slot for each of the
 // seven tiles a rack holds, the tiles lying in them.
-function ClassicFlatRack({
+function StudioFlatRack({
   rack,
   faded = 0,
   S,
@@ -426,7 +428,7 @@ function ClassicFlatRack({
       {letters.map((l, i) => (
         <group key={i} position={[x(i) - S / 2 + 0.375 + bevel.size, y - S / 2 + 0.125 + bevel.size, tray]}>
           <Clickable onClick={onTile && (() => onTile(l))}>
-            <ClassicTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} faded={i >= letters.length - faded} />
+            <StudioTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} faded={i >= letters.length - faded} />
           </Clickable>
         </group>
       ))}
@@ -457,7 +459,7 @@ const Table = memo(function Table() {
 // The lighting: macondo's lights, and the studio its tiles and board
 // reflect (an HDR image, as in liwords and macondo render). The studio
 // matters: a brighter one (three's RoomEnvironment) washes dark tiles out.
-export function ClassicLights() {
+export function StudioLights() {
   const { gl, scene, invalidate } = useThree();
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
@@ -502,7 +504,7 @@ export function ClassicLights() {
   );
 }
 
-export function ClassicScene({
+export function StudioScene({
   bonuses,
   tiles,
   last,
@@ -538,24 +540,24 @@ export function ClassicScene({
   return (
     <group scale={1 / S}>
       <Table />
-      <ClassicBoard bonuses={bonuses} boardColor={boardColor} />
-      <ClassicTiles tiles={tiles} last={last} dim={dim} tileColor={tileColor} />
-      <ClassicUnseen tiles={unseen} dim={dim} scores={scores} tileColor={tileColor} />
+      <StudioBoard bonuses={bonuses} boardColor={boardColor} />
+      <StudioTiles tiles={tiles} last={last} dim={dim} tileColor={tileColor} />
+      <StudioUnseen tiles={unseen} dim={dim} scores={scores} tileColor={tileColor} />
       {preview.map((t) => (
         <group key={"p" + (t.row * dim + t.col)} position={place(t, dim)}>
-          <ClassicTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight="preview" />
+          <StudioTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight="preview" />
         </group>
       ))}
       {reply.map((t) => (
         <group key={"r" + (t.row * dim + t.col)} position={place(t, dim)}>
-          <ClassicTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight="reply" />
+          <StudioTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight="reply" />
         </group>
       ))}
       <Clickable onClick={onRack}>
         {flatRack ? (
-          <ClassicFlatRack rack={rack} faded={rackFaded} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} />
+          <StudioFlatRack rack={rack} faded={rackFaded} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} />
         ) : (
-          <ClassicRack rack={rack} faded={rackFaded} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} />
+          <StudioRack rack={rack} faded={rackFaded} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} />
         )}
       </Clickable>
     </group>
@@ -564,13 +566,13 @@ export function ClassicScene({
 
 // The left edge of the unseen tiles, on the table to the right of the
 // board's disk, in squares.
-export const classicUnseenX = (dim: number) => 55 / squareSize(dim) + 0.8;
+export const studioUnseenX = (dim: number) => 55 / squareSize(dim) + 0.8;
 
 // The unseen tiles lying on the table beside the board (the full view).
-export function ClassicUnseen({ tiles, dim, scores, tileColor }: { tiles: string[]; dim: number; scores: Map<string, number>; tileColor: string }) {
+export function StudioUnseen({ tiles, dim, scores, tileColor }: { tiles: string[]; dim: number; scores: Map<string, number>; tileColor: string }) {
   const S = squareSize(dim);
   const k = 0.85;
-  const x0 = classicUnseenX(dim);
+  const x0 = studioUnseenX(dim);
   return (
     <>
       {tiles.map((l, i) => {
@@ -579,7 +581,7 @@ export function ClassicUnseen({ tiles, dim, scores, tileColor }: { tiles: string
         // about it.
         return (
           <group key={i} position={[x * S - k * (S / 2 - 0.375 - bevel.size), y * S - k * (S / 2 - 0.125 - bevel.size), -BOARD_THICKNESS / 2]} scale={k}>
-            <ClassicTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} />
+            <StudioTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} />
           </group>
         );
       })}
@@ -597,13 +599,13 @@ function place(t: Tile, dim: number): [number, number, number] {
 
 // The tiles on the board, apart from the play being placed, which changes
 // with each key.
-const ClassicTiles = memo(function ClassicTiles({ tiles, last, dim, tileColor }: { tiles: Tile[]; last: Set<number>; dim: number; tileColor: string }) {
+const StudioTiles = memo(function StudioTiles({ tiles, last, dim, tileColor }: { tiles: Tile[]; last: Set<number>; dim: number; tileColor: string }) {
   const S = squareSize(dim);
   return (
     <>
       {tiles.map((t) => (
         <group key={t.row * dim + t.col} position={place(t, dim)}>
-          <ClassicTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight={last.has(t.row * dim + t.col) ? "last" : null} />
+          <StudioTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight={last.has(t.row * dim + t.col) ? "last" : null} />
         </group>
       ))}
     </>

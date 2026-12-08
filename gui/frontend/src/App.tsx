@@ -42,7 +42,7 @@ import {
   IconSettings,
 } from "@tabler/icons-react";
 import { Board } from "./board/Board";
-import { boardColors, tileColors } from "./board/classic";
+import { boardColors, tileColors } from "./board/studio";
 import { Moves } from "./panels/Moves";
 import { Players } from "./panels/Players";
 import { Scorecard } from "./panels/Scorecard";
@@ -64,6 +64,7 @@ import { knownFirst, splitRack, tileFace, without } from "./tiles";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { useApp } from "./store";
+import type { BoardStyle } from "./store";
 
 // A header item that keeps its size when the header is short of room.
 const noShrink = { flexShrink: 0 };
@@ -280,13 +281,14 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                   <SegmentedControl
                     size="xs"
                     value={look.style}
-                    onChange={(v) => setLook({ style: v as "minimal" | "classic" })}
+                    onChange={(v) => setLook({ style: v as BoardStyle })}
                     data={[
-                      { label: "Classic", value: "classic" },
-                      { label: "Minimal", value: "minimal" },
+                      { label: "Lagoon", value: "lagoon" },
+                      { label: "Woogles", value: "woogles" },
+                      { label: "Studio", value: "studio" },
                     ]}
                   />
-                  {look.style === "classic" && (
+                  {look.style === "studio" && (
                     <>
                       <Select
                         size="xs"
