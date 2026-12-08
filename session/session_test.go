@@ -500,3 +500,61 @@ func TestKnownLeaveAndFill(t *testing.T) {
 	is.Equal(sorted(s.History().Events[2].Rack), "EINSZ")
 	is.Equal(sorted(s.History().LastKnownRacks[0]), "NS")
 }
+
+// A Catalan game played on the tiles the app dealt (the record knows only
+// the tiles played), to the bag's last tile: Player_1 is shown IOORTTV,
+// Player_2 DFM, the bag empty.
+const dealtGCG = `#character-encoding UTF-8
+#lexicon DISC2
+#game-type classic
+#tile-distribution catalan
+#player1 Player_1 Player 1
+#player2 Player_2 Player 2
+>Player_1: AEILNOR 8B ENLAIRO +66 66
+>Player_2: CEIMNY B4 CENYI.M +37 37
+>Player_1: AAII C1 IAIA +11 77
+>Player_2: ADEINTZ H6 AD.NITZE +74 111
+>Player_1: ?ADEPTT E4 DEsT.PAT +90 167
+>Player_2: IJQUR 2B J.QUIR +42 153
+>Player_1: ABCLORU 13G R.BOLCAU +80 247
+>Player_2: ACEENSS 14D ENCASES +91 244
+>Player_1: EENORRS A9 ENSORRE +77 324
+>Player_2: ABNSU G1 BANUS +28 272
+>Player_1: ?AEEGRS 1G .ARbEGES +92 416
+>Player_2: EL·LMNU 6H .NUL·LEM +18 290
+>Player_1: LX 10D L.X +32 448
+>Player_2: ÇEPS N10 ESP.Ç +36 326
+>Player_1: AEGIRSS O4 AGRISES +82 530
+>Player_2: AAHLU 15K HALAU +56 382
+`
+
+// With the bag empty, a move from a rack the record doesn't know is made
+// from the racks shown: the mover keeps what it doesn't play (known from
+// then on), and the other holds the rest.
+func TestBagEmptyHoldsShownRacks(t *testing.T) {
+	is := is.New(t)
+	path := filepath.Join(t.TempDir(), "dealt.gcg")
+	is.NoErr(os.WriteFile(path, []byte(dealtGCG), 0o600))
+	s, err := Load(config.DefaultConfig(), path)
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	g, err := s.At(16)
+	is.NoErr(err)
+	is.Equal(g.Bag().TilesRemaining(), 0)
+	shown := [2]string{g.RackLettersFor(0), g.RackLettersFor(1)}
+	is.Equal(len(shown[0]), 7)
+
+	// VOR.TO plays five of Player_1's seven (the tiles it needs, shown on
+	// either rack): two stay, the game goes on, and Player_2 holds the
+	// three left.
+	is.NoErr(s.Play(16, "", "L3", "VOR.TO"))
+	held := s.History().Events[16].Rack
+	is.Equal(len(held), 7)
+	g, err = s.At(17)
+	is.NoErr(err)
+	is.Equal(g.Playing(), pb.PlayState_PLAYING)
+	is.Equal(sorted(s.Known(17, 0)), sorted(g.RackLettersFor(0)))
+	is.Equal(len(g.RackLettersFor(0)), 2)
+	is.Equal(sorted(held+g.RackLettersFor(1)), sorted(shown[0]+shown[1]))
+}
