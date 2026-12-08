@@ -295,12 +295,8 @@ sends their numbers.
   `movetime`, the enumeration gets at most half of it; a play whose
   endgames weren't all searched by then is sampled. The play's rollouts
   each meet one of its endgames and count the play's own win % and
-  equity: its numbers have no sampling error. On 36 positions with one
-  to three in the bag (16 threads, 10 candidates, best-arm at 99%),
-  against the same enumeration searched 25 plies deep: a mean error of
-  0.30 points of win % (the 2-ply sampling's: 1.77) in 3 times the
-  sampling's time (2.3 times with one in the bag, 4.8 with two, 2.2 with
-  three); 6 plies deep within 40 points, 0.18 in 7.6 times.
+  equity: its numbers have no sampling error. What it costs and gains:
+  DECISIONS.md.
 - **What the result lines add** to the spec's:
   - `info sim move ... iters <n> [endgames <n> endgamewp <pct>]
     [rollouttime <ms>] ... ply<k>iters <n>`: how many of the play's
@@ -504,7 +500,8 @@ turn, at most 20000) with the posterior from what it measured, and the
 sim has the rest. `inferbudget <n>` (0: no read), `depth`, `top`, `only`,
 `also`, `threads`, `firstwin` (endgame), and the sim's `seed`,
 `candidates`, `iterations`, `stopcondition`, `cap`, `bestcap`, `leaves`,
-`leafbag`, `leafplies`, `summaries`, `infertau`, `infertaucap`,
+`leafbag`, `leafplies`, `leafmargin`, `leafnodes`, `leafenum`,
+`leafenumplies`, `leafenumclose`, `summaries`, `infertau`, `infertaucap`,
 `inferiterations`, `carry` and `carrybag` are passed on; any other
 parameter refuses the `go`.
 

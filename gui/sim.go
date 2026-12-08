@@ -510,7 +510,7 @@ func simLine(g *game.Game, st SimSettings) (string, string, error) {
 	}
 	fmt.Fprintf(&b, " leaves %d", b01(st.EndgameLeaves))
 	if st.EndgameLeaves {
-		fmt.Fprintf(&b, " leafbag %d", leafBag(st.EndgameLeavesBag))
+		fmt.Fprintf(&b, " leafbag %d leafenum %d", leafBag(st.EndgameLeavesBag), defaultLeafEnum)
 	}
 	if st.Infer {
 		b.WriteString(" useinference")
@@ -772,6 +772,11 @@ func makeMove(g *game.Game, kind, coords, word, tiles string) (*move.Move, error
 // defaultLeafBag is how full the bag may be, by default, for a sim's
 // rollouts to search the endgames they reach: 7, as the game analyzer's.
 const defaultLeafBag = 7
+
+// defaultLeafEnum: a play that empties the bag is scored by every endgame
+// it can lead to, when there are at most this many (the engine's
+// leafenum, as the game analyzer's; zigcore/DECISIONS.md).
+const defaultLeafEnum = 1000
 
 // leafBag is a setting's bag for endgame searches, 0 the default's.
 func leafBag(n int) int {

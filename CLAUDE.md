@@ -107,6 +107,11 @@ checklist) and `zigcore/SIU.md` (the engine's protocol, SIU; the spec is
   passed in, searches can be stopped and report progress through callbacks.
   Concurrency comes in as a `std.Io` (worker groups, mutexes, events),
   used for nothing else, so a WASM build can supply its own.
+- `zigcore/DECISIONS.md` says why the engine works as it does where the
+  choice wasn't obvious (sims' endgame leaves, time limits, concurrency,
+  how to measure). A change to a behavior it describes updates it in the
+  same commit, with the new measurement; its Numbers tables are checked
+  by tests. Add a section when a change settles a non-obvious choice.
 - The engine's answers are checked by its own tests and by golden files of
   the Go engine's answers, frozen before it was removed
   (`zigcore/src/golden/testdata`). A change that alters a golden answer

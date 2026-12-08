@@ -1,0 +1,185 @@
+# Engine decisions
+
+Why the engine works the way it does where the choice wasn't obvious: what
+was measured, what was chosen, and what was left out. SIU.md says what the
+commands do; this file says why. Each section names the code it is about.
+
+Keeping it current:
+
+- A change to a behavior described here updates this file in the same
+  commit, with the new measurement if the reason was one.
+- The **Numbers** tables are checked by tests (`src/decisions.zig`,
+  `cmd/lambda`, `gameanalysis`). Change a constant without its row here
+  and a test fails.
+- Write it for a reader who wasn't there: no dates, machine names or
+  plans. Measurements say what was measured, on what, and how many.
+
+## Sims: endgame leaves
+
+`src/montecarlo/sim.zig`. A rollout that empties the bag (from a position
+with at most `leafbag` tiles in it) stops there, and the endgame is scored
+by a search instead of by playing static moves to the end.
+
+- **The search is result-only.** It looks for who wins (a window of -1 to
+  1 around a tie), 2 plies deep, then plays the rest out greedily. The
+  winner is exact; the size of the final spread is an estimate, which the
+  rollout's equity uses.
+- **Only close endgames are searched.** Those where the player on turn
+  leads or trails by more than 60 are taken as decided and played out.
+- **A search is bounded by positions, not time:** it stops at a million
+  positions and keeps the deepest depth it finished (deepening one depth
+  at a time). A count doesn't depend on the machine's speed. Deepening
+  is built in, not an option: without it, searches took about twice as
+  long, as each depth orders the next one's moves.
+- **One store of results per sim**, shared by its threads under a mutex:
+  the rollouts meet the same few endgames, each searched once. A lookup
+  copies the line out while it holds the lock, since another thread's
+  store can move the buffer. Two threads missing the same endgame at once
+  both search it; the second result is dropped. On 16 threads this cut
+  searches 3 to 4 times but time only 11%: the shared table (below)
+  already made a repeat cheap.
+- **Sims with leaves aren't reproducible.** The searches share the
+  engine's endgame table, kept from sim to sim. What the table already
+  holds decides the spread's estimate and whether a search reaches its
+  position limit, so results differ a little from run to run and by
+  thread count. Making them reproducible would need a table per search.
+
+### Enumerated endgames
+
+A candidate play that empties the bag is scored by every endgame it can
+lead to, before the rollouts, rather than by the endgames its rollouts
+happen to meet (`leafenum`, the most endgames a play may have).
+
+- **The endgames** are the distinct racks of 7 the opponent can hold from
+  the unseen tiles (the player draws the rest), each weighted by how
+  likely the sim's deal makes it: at random, from the opponent's known
+  tiles, or from an inference's leaves. Repeated letters merge racks:
+  three in the bag with 10 unseen is 120 deals, but 64 endgames when
+  three of the unseen tiles are R.
+- **Two plies first, four for the close ones.** Every endgame is searched
+  2 plies; one that ends within 25 points either way is searched again 4
+  plies deep. Endgames past the 60-point margin are played out greedily.
+  Most of the time goes to the 4-ply searches (about 20 times a 2-ply
+  search of a 7-tile endgame), so the 25-point margin is the knob.
+- **The play's numbers are exact** for the depth: no sampling error. Its
+  rollouts still each meet one of its endgames and follow that
+  endgame's line, so the per-ply details keep working.
+- **Time:** with a `movetime`, enumeration runs first and gets at most
+  half of it, so that the rollouts (which every play needs, including
+  those that don't empty the bag) get the rest. A play whose endgames
+  weren't all searched by then is sampled as before. Without a
+  `movetime` it runs to the end.
+
+Measured on 36 positions with 1 to 3 in the bag (10 candidates,
+best-arm at 99%, 16 threads, a fresh engine for each run so no table
+was warm), against the same plays' endgames searched 25 plies deep. Win %
+error is the mean error on the plays that empty the bag.
+
+| Leaves | Time | Win % error | Top play right |
+|---|---|---|---|
+| 2-ply, sampled | 1.0× | 1.77 | 28/36 |
+| 2-ply, enumerated | 1.0× | 1.52 | 31/36 |
+| 4-ply where within 10, enumerated | 2.5× | 0.42 | 33/36 |
+| 4-ply where within 25, enumerated | 3.4× | 0.30 | 35/36 |
+| 4-ply, sampled | 5× | 0.82 | 27/36 |
+
+- Depth does about half the work; enumeration removes most of the rest.
+  At 2 plies it costs the same as sampling, and enumeration that deepens
+  only the close endgames took two thirds of sampled 4-ply's time.
+- The case that started it: Woogles game 8uqr76g6p2, CANN with three in
+  the bag. Its one tied endgame needs a setup play at the third ply, so
+  2-ply searches called CANN a sure win; 4-ply enumeration gives 98.75%.
+
+Who uses it: the game analyzer and the app's sims (`leafenum 1000`). The
+bots don't (the Lambda's line is commented out) until a match says the
+time taken from the rollouts is worth it.
+
+### Numbers
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `leaf_max_bag` | 2 | The engine's default `leafbag`; the analyzer and app use 7 |
+| `leaf_plies` | 2 | Depth of a sampled leaf's search |
+| `leaf_default_margin` | 60 | Endgames further apart are played out |
+| `leaf_node_limit` | 1000000 | Positions a leaf search may visit |
+| `leaf_enum_plies` | 4 | Depth of a close enumerated endgame |
+| `leaf_enum_default_close` | 25 | What counts as close |
+| `analyzerLeafEnum` | 1000 | The analyzer's `leafenum` (the app's too) |
+
+## Time limits
+
+- **The engine keeps to `movetime`.** Searches check their stop flag as
+  they go. A rollout's leaf search doesn't: it is bounded by its position
+  limit instead. Measured: `go auto
+  movetime 2000` on 4 threads over 84 positions with 1 to 7 in the bag,
+  pre-endgames and sims with endgame leaves included, ended at most
+  0.25 s late.
+- **The game analyzer has no time limit** on its sims: they stop when
+  the best play is clear at 99% or at the rollout cap, or when the user
+  cancels. The volunteer's heartbeats keep the job while it runs.
+- **The bot Lambda** (`cmd/lambda`) gives a turn its share of the bot's
+  clock, at most 180 s, and never more than the Lambda's own deadline
+  less 25 s. The 25 s cover the engine overrunning (stopped 5 s past
+  the limit, given up on 5 s later), the static move it falls back on (on
+  a new engine if the old one died), and sending the move. The deadline
+  comes with the request, so this holds whatever timeout the Lambda is
+  deployed with.
+
+### Numbers
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `default_auto_ms` | 180000 | `go auto`'s turn when no `movetime` is given |
+| `HardTimeLimit` | 180 | The Lambda's longest turn, in seconds |
+| `lambdaReserve` | 25s | The Lambda's time no search gets |
+| `zigStopGrace` | 5s | Past the limit before `stop`, then before giving up |
+
+## Concurrency
+
+Compute code gets threads only through the `std.Io` it is given (a WASM
+build supplies its own), and shares state only under a lock, through
+atomics, or across an await.
+
+- **Who locks what.** A sim's statistics: `stats_mutex`, which a progress
+  report holds while it reads the plays; each worker's own: its `mutex`.
+  The leaf store: `leaf_mutex`. The engine's output: `out_mutex`. Locks
+  are taken in one order (`stats_mutex`, then a runner's or worker's,
+  then a log's). The one held across an await is the output lock, while
+  the engine waits for a search that has finished writing.
+- **Results cross threads at awaits.** A task's results are read after
+  its group or future is awaited, never polled, except progress, which
+  reads atomics or takes the lock the writer holds. Counters a thread
+  keeps for itself (an endgame helper's node count) are summed only
+  after it has stopped.
+- **Labels from flags.** Whether a search was stopped by `stop` or by its
+  time comes from `requested`, which `stop` sets before the stop flag
+  and which nothing else sets, so no other flag has to cross threads.
+- **The endgame table is lockless** (`src/endgame/ttable.zig`). An entry
+  is two words, the second the best move. The first is stored XORed
+  with the second (Hyatt's lockless hashing): a read of words from two
+  different stores (two threads storing to one slot at once, a store
+  under way, reads seen out of order on ARM) unXORs to a stray key and
+  isn't found. Without it, a slot could end up holding one position's
+  value with another's move (harmless to values, as the move only orders
+  the search). Measured on the 86
+  golden endgames: on one thread, 4 plies, the same value, move and node
+  count for every one, in the same time; on 16 threads, 6 plies, the same
+  values and the same time (29.5 s against 29.8 to 31.1); and sims with
+  endgame leaves on 16 threads took the same time with the same results.
+- **Checking.** `zig build test -Dtsan=true` runs the tests under
+  ThreadSanitizer (the full suite takes over an hour; filter it).
+  Suppress `race:heap.SafeAllocator` (in a file named by `TSAN_OPTIONS=
+  suppressions=<file>`): Zig makes the mremap call itself, so the
+  sanitizer doesn't see the kernel hand one thread's freed address to
+  another. Tests that time a search (a 100 ms `movetime`) fail under the
+  sanitizer's slowdown.
+
+## Measuring speed
+
+- **A fresh engine for each configuration.** The engine keeps its
+  endgame table between `go`s, so configurations timed one after another
+  in one engine inherit each other's work. Doing that once made the
+  shared leaf store look 3 to 4 times faster when it was 11%.
+- **Nothing else running** on the machine, builds included.
+- **Optimized builds** (`-Doptimize=ReleaseFast`); a plain `zig build`
+  is a debug build, several times slower.

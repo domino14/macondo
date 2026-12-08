@@ -63,6 +63,7 @@ test {
     _ = @import("siu/autoplay.zig");
     _ = @import("siu/results.zig");
     _ = @import("siu/testing.zig");
+    _ = @import("decisions.zig");
     // Macondo's own answers, from when its Go engine was the reference.
     _ = @import("golden/golden.zig");
 }

@@ -57,6 +57,12 @@ const (
 	// analyzerLeafPlies is the depth of the endgame searches that score the
 	// sim's rollouts whose bag empties (then greedy playouts).
 	analyzerLeafPlies = 2
+
+	// analyzerLeafEnum: a candidate play that empties the bag is scored by
+	// every endgame it can lead to, when there are at most this many (the
+	// engine's leafenum; zigcore/DECISIONS.md), each searched 2 plies and
+	// the close ones 4.
+	analyzerLeafEnum = 1000
 )
 
 // AnalysisConfig holds configuration for game analysis
@@ -892,7 +898,7 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 	// playouts) instead of playing them out statically: right about 99 times
 	// in 100 against exact solves, at about 17 times the sim's time.
 	if a.analysisCfg.SimLeafBag > 0 {
-		args += fmt.Sprintf(" leafbag %d leafplies %d", a.analysisCfg.SimLeafBag, analyzerLeafPlies)
+		args += fmt.Sprintf(" leafbag %d leafplies %d leafenum %d", a.analysisCfg.SimLeafBag, analyzerLeafPlies, analyzerLeafEnum)
 	}
 	if a.analysisCfg.Threads > 0 {
 		args += fmt.Sprintf(" threads %d", a.analysisCfg.Threads)

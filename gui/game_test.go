@@ -729,7 +729,7 @@ func TestSimLeafBag(t *testing.T) {
 	g := s.mustAt(t, 2)
 	_, args, err := simLine(g, SimSettings{Stop: "99", EndgameLeaves: true})
 	is.NoErr(err)
-	is.True(strings.Contains(args, " leaves 1 leafbag 7"))
+	is.True(strings.Contains(args, " leaves 1 leafbag 7 leafenum 1000"))
 	_, args, err = simLine(g, SimSettings{Stop: "99", EndgameLeaves: true, EndgameLeavesBag: 3})
 	is.NoErr(err)
 	is.True(strings.Contains(args, " leaves 1 leafbag 3"))
