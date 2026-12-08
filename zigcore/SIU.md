@@ -321,9 +321,15 @@ sends their numbers.
     with enumerated endgames, the plays scored so, the endgames each can
     lead to, the searches, those the 2-ply search settled, and the
     enumeration's time.
-  - `exact 1` on a play's line: it is scored by its enumerated endgames.
-  - `info progress ... enumsearches <n> enumjobs <n>`: with enumerated
-    endgames, those searched so far of all there are to search. The
+  - `exact 1 exactendgames <n> exactlost <n> exacttied <n> exactlostpct
+    <pct> exacttiedpct <pct>` on a play's line: it is scored by its
+    enumerated endgames; of them, how many it loses and ties, and how
+    likely the deal is to lead to a loss or a tie (why an exact play can
+    be short of 100%).
+  - `info progress ... enumsearches <n> enumjobs <n> enumendgames <n>`:
+    with enumerated endgames, those searched so far of all there are to
+    search (the plays that empty the bag times the endgames each has,
+    `enumendgames`; `leafenum` caps the endgames a play may have). The
     rollouts start once they are all searched, or at half the
     `movetime`; meanwhile every play shows 0 rollouts.
 - **Status reasons**: `threshold`, `cutoff` (decided), `sample-limit`,

@@ -118,8 +118,15 @@ type SimPlay struct {
 	EndgameWin float64 `json:"endgameWin"`
 	RolloutMs  float64 `json:"rolloutMs"`
 	// Exact: the play empties the bag and is scored by every endgame it
-	// can lead to, so its win % and equity have no sampling error.
-	Exact bool `json:"exact"`
+	// can lead to, so its win % and equity have no sampling error. Of
+	// those endgames: how many, how many it loses and ties, and the
+	// chance (%) the deal leads to a loss or a tie.
+	Exact         bool    `json:"exact"`
+	ExactEndgames int     `json:"exactEndgames"`
+	ExactLost     int     `json:"exactLost"`
+	ExactTied     int     `json:"exactTied"`
+	ExactLostPct  float64 `json:"exactLostPct"`
+	ExactTiedPct  float64 `json:"exactTiedPct"`
 }
 
 // SimExtra is a play of the user's to sim besides the best (in the
@@ -164,9 +171,10 @@ type SimUpdate struct {
 	Plays   []SimPlay `json:"plays"`
 	// Before the rollouts, the sim searches every endgame of the plays
 	// that empty the bag: EnumSearched of EnumJobs so far (0 of 0 when
-	// it doesn't).
+	// it doesn't), EnumPerPlay endgames for each of those plays.
 	EnumSearched int `json:"enumSearched"`
 	EnumJobs     int `json:"enumJobs"`
+	EnumPerPlay  int `json:"enumPerPlay"`
 	// Rollouts are every play's rollouts, and Threads the threads the sim
 	// ran on, once it's done (0: the engine doesn't say).
 	Rollouts int `json:"rollouts"`
@@ -416,6 +424,7 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 		sm.u.Nodes, _ = strconv.Atoi(field(f, "nodes"))
 		sm.u.EnumSearched, _ = strconv.Atoi(field(f, "enumsearches"))
 		sm.u.EnumJobs, _ = strconv.Atoi(field(f, "enumjobs"))
+		sm.u.EnumPerPlay, _ = strconv.Atoi(field(f, "enumendgames"))
 	case len(f) >= 3 && f[0] == "info" && (f[1] == "infer" || f[1] == "infer-carry"):
 		// The read's lines come once it's done, the sim starting.
 		sm.readLines = append(sm.readLines, l)
@@ -441,7 +450,8 @@ func (sm *sim) read(l string) (SimUpdate, bool) {
 		if p, ok := siuengine.ParseSimPlay(l); ok {
 			if gm, ok := sm.moves[p.Move]; ok {
 				sp := SimPlay{Move: gm, Win: p.WinPct, WinSE: p.WinPctSE, Equity: p.Equity, EquitySE: p.EquitySE, Iters: p.Iters, Matched: sm.matched[p.Move],
-					Endgames: p.EndgameRollouts, EndgameWin: p.EndgameWinPct, RolloutMs: p.RolloutMs, Exact: p.Exact}
+					Endgames: p.EndgameRollouts, EndgameWin: p.EndgameWinPct, RolloutMs: p.RolloutMs, Exact: p.Exact,
+					ExactEndgames: p.ExactEndgames, ExactLost: p.ExactLost, ExactTied: p.ExactTied, ExactLostPct: p.ExactLostPct, ExactTiedPct: p.ExactTiedPct}
 				for _, pl := range p.Plies {
 					sp.Plies = append(sp.Plies, SimPly{Score: pl.Score, Stdev: pl.Stdev, Bingo: pl.BingoPct, Iters: pl.Iters, Searched: pl.Searched})
 				}

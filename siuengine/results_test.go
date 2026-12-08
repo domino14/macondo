@@ -27,8 +27,8 @@ func TestParseSimPlay(t *testing.T) {
 		t.Errorf("got %+v", p)
 	}
 	// A play scored by every endgame it can lead to.
-	p, _ = ParseSimPlay("info sim move 1H.(T)INGLERS score 80 leave - wp 32.4 wpse 0 eq 67.0 eqse 0 iters 10018 endgames 10018 endgamewp 32.4 exact 1 ply1score 26.3")
-	if !p.Exact || p.WinPct != 32.4 || p.Iters != 10018 || len(p.Plies) != 1 {
+	p, _ = ParseSimPlay("info sim move 1H.(T)INGLERS score 80 leave - wp 32.4 wpse 0 eq 67.0 eqse 0 iters 10018 endgames 10018 endgamewp 32.4 exact 1 exactendgames 988 exactlost 640 exacttied 3 exactlostpct 67.1 exacttiedpct 0.4 ply1score 26.3")
+	if !p.Exact || p.WinPct != 32.4 || p.Iters != 10018 || len(p.Plies) != 1 || p.ExactEndgames != 988 || p.ExactLost != 640 || p.ExactTied != 3 || p.ExactLostPct != 67.1 || p.ExactTiedPct != 0.4 {
 		t.Errorf("got %+v", p)
 	}
 }

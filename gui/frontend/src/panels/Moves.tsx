@@ -25,7 +25,7 @@ import type { PegSelection } from "./Peg";
 import { PegStart } from "./PegStart";
 import { SimSettingsModal } from "./SimSettingsModal";
 import { splitRack } from "../tiles";
-import { exactTip, rankNote, rankingTip, winText } from "../simText";
+import { exactDetail, rankNote, rankingTip, winText } from "../simText";
 
 // The pre-endgame is offered with at most this many tiles in the bag (past
 // that it is very slow), and before a sim with at most pegFirst.
@@ -371,6 +371,21 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
 // The 99% confidence interval's half-width in standard errors.
 const z99 = 2.576;
 
+// What the sim searches before its rollouts: every endgame of the plays
+// that empty the bag (all with the same number of endgames).
+function enumText(sim: SimUpdate): string {
+  const per = sim.enumPerPlay;
+  const plays = per > 0 ? Math.round(sim.enumJobs / per) : 0;
+  const of = sim.plays.length.toLocaleString();
+  const which =
+    plays === 1
+      ? `the one play of ${of} that empties the bag, ${per.toLocaleString()} endgames`
+      : plays > 1
+        ? `the ${plays.toLocaleString()} of ${of} plays that empty the bag, ${per.toLocaleString()} endgames each`
+        : "the plays that empty the bag";
+  return `Searching every endgame of ${which}, before the rollouts · ${sim.enumSearched.toLocaleString()} of ${sim.enumJobs.toLocaleString()} searched`;
+}
+
 // Whether the sim is still searching the endgames of the plays that empty
 // the bag (before any rollout).
 function enumerating(sim: SimUpdate): boolean {
@@ -437,9 +452,15 @@ function SimTable({ sim }: { sim: SimUpdate }) {
                   <Table.Td ff="monospace">{m.leave}</Table.Td>
                   <Table.Td ta="right">{m.score}</Table.Td>
                   <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                    {winText(p.win)}
-                    {p.exact ? (
-                      <Tooltip multiline w={300} label={exactTip}>
+                    {p.iters === 0 && !p.exact ? (
+                      <Text span c="dimmed">
+                        –
+                      </Text>
+                    ) : (
+                      winText(p.win)
+                    )}
+                    {p.iters === 0 && !p.exact ? null : p.exact ? (
+                      <Tooltip multiline w={320} label={exactDetail(p)}>
                         <Text span size="xs" c="teal">
                           {" "}exact
                         </Text>
@@ -451,8 +472,14 @@ function SimTable({ sim }: { sim: SimUpdate }) {
                     )}
                   </Table.Td>
                   <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                    {p.equity.toFixed(1)}
-                    {!p.exact && (
+                    {p.iters === 0 && !p.exact ? (
+                      <Text span c="dimmed">
+                        –
+                      </Text>
+                    ) : (
+                      p.equity.toFixed(1)
+                    )}
+                    {!p.exact && p.iters > 0 && (
                       <Text span size="xs" c="dimmed">
                         {" "}±{(z99 * p.equitySE).toFixed(1)}
                       </Text>
@@ -498,7 +525,10 @@ function SimStatus({ sim }: { sim: SimUpdate }) {
   // may be several rollouts), else the plays' own.
   const rollouts = sim.rollouts > 0 ? sim.rollouts : sim.plays.reduce((n, p) => n + p.iters, 0);
   const secs = sim.ms / 1000;
-  const speed = sim.ms > 0 && sim.nodes > 0 ? `${Math.round((sim.nodes * 1000) / sim.ms / 1000).toLocaleString()}k moves/s` : "";
+  // Moves made in the rollouts (an endgame search's positions aren't
+  // counted), so a sim that mostly searches endgames shows few.
+  const perSec = sim.ms > 0 ? (sim.nodes * 1000) / sim.ms : 0;
+  const speed = perSec >= 10000 ? `${Math.round(perSec / 1000).toLocaleString()}k moves/s` : perSec >= 1 ? `${Math.round(perSec).toLocaleString()} moves/s` : "";
   const facts = [
     secs > 0 ? `${secs.toFixed(0)} s` : "",
     rollouts ? `${rollouts.toLocaleString()} rollouts` : "",
@@ -516,7 +546,7 @@ function SimStatus({ sim }: { sim: SimUpdate }) {
     [color, icon, text] = [
       "blue",
       <Loader size={12} color="blue" />,
-      `Searching every endgame of the plays that empty the bag, before the rollouts · ${sim.enumSearched.toLocaleString()} of ${sim.enumJobs.toLocaleString()}${secs > 0 ? ` · ${secs.toFixed(0)} s` : ""}`,
+      `${enumText(sim)}${secs > 0 ? ` · ${secs.toFixed(0)} s` : ""}`,
     ];
   } else if (sim.running) {
     [color, icon, text] = [

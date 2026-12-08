@@ -331,7 +331,7 @@ pub fn writeSimLine(sn: *const sim_mod.Sim.Snapshot, rack: *const tiles.Rack, b:
     if (sn.endgame.n > 0) try out.print(" endgames {d} endgamewp {d}", .{ sn.endgame.n, sn.endgame.mean() * 100 });
     if (sn.ns > 0) try out.print(" rollouttime {d}", .{@as(f64, @floatFromInt(sn.ns)) / 1e6});
     if (sn.ignored) try out.writeAll(" pruned 1");
-    if (sn.exact) try out.writeAll(" exact 1");
+    if (sn.exact) |ex| try out.print(" exact 1 exactendgames {d} exactlost {d} exacttied {d} exactlostpct {d} exacttiedpct {d}", .{ ex.endgames, ex.lost, ex.tied, ex.lost_chance * 100, ex.tied_chance * 100 });
     for (sn.scores[0..sn.plies], sn.bingos[0..sn.plies], sn.searched[0..sn.plies], 1..) |*sc, *bi, *se, k| {
         if (sc.n == 0) break;
         try out.print(" ply{d}score {d} ply{d}sd {d} ply{d}bingo {d} ply{d}iters {d}", .{ k, sc.mean(), k, @sqrt(sc.variance()), k, bi.mean() * 100, k, sc.n });
@@ -626,7 +626,7 @@ pub const Search = struct {
         // The enumerated endgames searched so far, of all those to search:
         // the rollouts wait for them.
         const enum_jobs = s.sim.enum_total.load(.monotonic);
-        if (enum_jobs > 0) out.print(" enumsearches {d} enumjobs {d}", .{ s.sim.enum_finished.load(.monotonic), enum_jobs }) catch return;
+        if (enum_jobs > 0) out.print(" enumsearches {d} enumjobs {d} enumendgames {d}", .{ s.sim.enum_finished.load(.monotonic), enum_jobs, s.sim.enum_per_play.load(.monotonic) }) catch return;
         if (pr.best) |m| {
             out.print(" wp {d} eq {d} best ", .{ pr.win * 100, pr.equity }) catch return;
             m.formatOn(&s.board, s.dist, out) catch return;
@@ -935,6 +935,12 @@ test "go sim leafenum: a play that empties the bag is scored by every endgame it
                 // Every rollout is one of the endgames, scored by them all.
                 try testing.expectEqual(0, try simToken(l, "wpse"));
                 try testing.expectEqual(3, try simToken(l, "endgames"));
+                // What it measured: 64 endgames; at 4 plies the one tie,
+                // 3 deals in 120.
+                try testing.expectEqual(64, try simToken(l, "exactendgames"));
+                try testing.expectEqual(0, try simToken(l, "exactlost"));
+                try testing.expectEqual(@as(f64, if (c.plies == 4) 1 else 0), try simToken(l, "exacttied"));
+                try testing.expectApproxEqAbs(@as(f64, if (c.plies == 4) 2.5 else 0), try simToken(l, "exacttiedpct"), 1e-9);
             } else {
                 // W(I)N plays two tiles and keeps one in the bag: sampled.
                 try testing.expect(std.mem.indexOf(u8, l, " exact 1") == null);

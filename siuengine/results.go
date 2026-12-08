@@ -29,9 +29,15 @@ type SimPlay struct {
 	Pruned    bool
 	// Exact: the play empties the bag and was scored by every endgame it
 	// can lead to (the engine's leafenum), so its win % and equity have
-	// no sampling error.
-	Exact bool
-	Plies []SimPly
+	// no sampling error. Of those endgames: how many, how many it loses
+	// and ties, and how likely the deal is to lead to a loss or a tie (%).
+	Exact         bool
+	ExactEndgames int
+	ExactLost     int
+	ExactTied     int
+	ExactLostPct  float64
+	ExactTiedPct  float64
+	Plies         []SimPly
 }
 
 // SimPly is what the rollouts made at a ply after the play: the mean and
@@ -76,6 +82,16 @@ func ParseSimPlay(line string) (SimPlay, bool) {
 			p.Pruned = v == "1"
 		case "exact":
 			p.Exact = v == "1"
+		case "exactendgames":
+			p.ExactEndgames = int(x)
+		case "exactlost":
+			p.ExactLost = int(x)
+		case "exacttied":
+			p.ExactTied = int(x)
+		case "exactlostpct":
+			p.ExactLostPct = x
+		case "exacttiedpct":
+			p.ExactTiedPct = x
 		default:
 			var k int
 			var what string

@@ -279,6 +279,13 @@ pub const Exact = struct {
     win: f64,
     equity: f64,
     first: u32,
+    /// Its endgames, those it loses and ties, and how likely the deal is
+    /// to lead to a loss or a tie (0 to 1).
+    endgames: u32 = 0,
+    lost: u32 = 0,
+    tied: u32 = 0,
+    lost_chance: f64 = 0,
+    tied_chance: f64 = 0,
 };
 
 /// An enumerated endgame's result: the final spread for the sim's player,
@@ -650,6 +657,8 @@ pub const Sim = struct {
     /// reports while the enumeration runs.
     enum_total: std.atomic.Value(u64) = .init(0),
     enum_finished: std.atomic.Value(u64) = .init(0),
+    /// The endgames each enumerated play has (the same for every one).
+    enum_per_play: std.atomic.Value(u64) = .init(0),
     /// Set (summarize) when the rollouts are summarized: the workers' own
     /// summaries in plain runs, this one in best-arm runs (added to as
     /// samples fold, in order). summaryOf merges them.
@@ -908,6 +917,7 @@ pub const Sim = struct {
             for (0..sp.len) |j| try jobs.append(gpa, .{ .play = @intCast(i), .split = @intCast(j) });
         }
         if (jobs.items.len == 0) return;
+        self.enum_per_play.store(sp.len, .monotonic);
         self.enum_total.store(jobs.items.len, .monotonic);
         var claimed: std.atomic.Value(usize) = .init(0);
         var failed: std.atomic.Value(bool) = .init(false);
@@ -960,9 +970,17 @@ pub const Sim = struct {
             const first: u32 = @intCast(self.enum_results.items.len);
             var win: f64 = 0;
             var final: f64 = 0;
+            var ex: Exact = .{ .win = 0, .equity = 0, .first = first, .endgames = @intCast(sp.len) };
             for (mine, sp) |*job, s| {
                 const w: f64 = if (job.final > 0) 1 else if (job.final < 0) 0 else 0.5;
                 win += s.weight * w;
+                if (job.final < 0) {
+                    ex.lost += 1;
+                    ex.lost_chance += s.weight;
+                } else if (job.final == 0) {
+                    ex.tied += 1;
+                    ex.tied_chance += s.weight;
+                }
                 final += s.weight * @as(f64, @floatFromInt(job.final));
                 const start: u32 = @intCast(self.enum_lines.items.len);
                 try self.enum_lines.appendSlice(gpa, job.line[0..job.len]);
@@ -971,7 +989,9 @@ pub const Sim = struct {
             // A progress report reads the plays under stats_mutex.
             if (io) |x| self.stats_mutex.lockUncancelable(x);
             defer if (io) |x| self.stats_mutex.unlock(x);
-            self.plays[mine[0].play].exact = .{ .win = win, .equity = final - @as(f64, @floatFromInt(self.initial_spread)), .first = first };
+            ex.win = win;
+            ex.equity = final - @as(f64, @floatFromInt(self.initial_spread));
+            self.plays[mine[0].play].exact = ex;
             self.enum_plays += 1;
         }
     }
@@ -1074,10 +1094,10 @@ pub const Sim = struct {
         bingos: [max_plies]Stat,
         searched: [max_plies]Stat,
         /// Scored by every endgame it can lead to (Play.exact).
-        exact: bool = false,
+        exact: ?Exact = null,
 
         pub fn of(p: *const Play) Snapshot {
-            var s: Snapshot = .{ .move = p.move, .ignored = p.ignored, .exact = p.exact != null, .win = p.stats.win, .equity = p.stats.equity, .endgame = p.stats.endgame, .ns = p.stats.ns, .plies = p.stats.scores.len, .scores = undefined, .bingos = undefined, .searched = undefined };
+            var s: Snapshot = .{ .move = p.move, .ignored = p.ignored, .exact = p.exact, .win = p.stats.win, .equity = p.stats.equity, .endgame = p.stats.endgame, .ns = p.stats.ns, .plies = p.stats.scores.len, .scores = undefined, .bingos = undefined, .searched = undefined };
             @memcpy(s.scores[0..s.plies], p.stats.scores);
             @memcpy(s.bingos[0..s.plies], p.stats.bingos);
             @memcpy(s.searched[0..s.plies], p.stats.searched);

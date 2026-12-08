@@ -7,7 +7,7 @@ import type { FollowupFamily, LaneStats, PlayStats } from "../../bindings/github
 import { tilesOf } from "../editor/notation";
 import { tileFace } from "../tiles";
 import { type Pin, posKey, useApp } from "../store";
-import { exactTip, winText } from "../simText";
+import { exactDetail, winText } from "../simText";
 
 // A sim's details, beside the board: a play's rollouts by ply, every
 // play's at a ply, what follows the play (the opponent's replies, the
@@ -59,7 +59,7 @@ export function SimDetails() {
           />
           <Group gap="xs">
             {play.exact ? (
-              <Tooltip multiline w={300} label={exactTip}>
+              <Tooltip multiline w={320} label={exactDetail(play)}>
                 <Badge variant="light" color="teal">
                   {winText(play.win)}% to win · exact
                 </Badge>

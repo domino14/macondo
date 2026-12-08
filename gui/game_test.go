@@ -905,19 +905,24 @@ func TestSimReportCounts(t *testing.T) {
 func TestSimEnumeratedEndgames(t *testing.T) {
 	is := is.New(t)
 	sm := &sim{moves: map[string]GenMove{"1H.(T)INGLERS": {Siu: "1H.(T)INGLERS"}}, plies: map[string][]siuengine.SimPly{}, matched: map[string]bool{}}
-	_, ok := sm.read("info progress time 3000 nodes 0 nps 0 iters 0 enumsearches 336 enumjobs 1976")
+	_, ok := sm.read("info progress time 3000 nodes 0 nps 0 iters 0 enumsearches 336 enumjobs 1976 enumendgames 988")
 	is.True(!ok)
 	u, ok := sm.read("info sim move 1H.(T)INGLERS score 80 leave - wp 0 wpse 0 eq 0 eqse 0 iters 0")
 	is.True(ok)
 	is.Equal(u.EnumSearched, 336)
 	is.Equal(u.EnumJobs, 1976)
+	is.Equal(u.EnumPerPlay, 988)
 	is.True(!u.Plays[0].Exact)
 
 	_, ok = sm.read("info sim status best-arm-limit iters 11376 rollouts 22752 time 99261 threads 4 enumplays 1 enumendgames 988 enumsearches 1588 enumquick 626 enumtime 90000")
 	is.True(!ok)
-	u, ok = sm.read("info sim move 1H.(T)INGLERS score 80 leave - wp 32.44 wpse 0 eq 67.03 eqse 0 iters 10018 endgames 10018 endgamewp 32.44 exact 1")
+	u, ok = sm.read("info sim move 1H.(T)INGLERS score 80 leave - wp 32.44 wpse 0 eq 67.03 eqse 0 iters 10018 endgames 10018 endgamewp 32.44 exact 1 exactendgames 988 exactlost 640 exacttied 3 exactlostpct 67.1 exacttiedpct 0.4")
 	is.True(ok)
 	is.True(u.Plays[0].Exact)
+	is.Equal(u.Plays[0].ExactEndgames, 988)
+	is.Equal(u.Plays[0].ExactLost, 640)
+	is.Equal(u.Plays[0].ExactTied, 3)
+	is.Equal(u.Plays[0].ExactLostPct, 67.1)
 	is.Equal(u.Plays[0].Win, 32.44)
 }
 
