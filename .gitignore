@@ -12,6 +12,7 @@ log*.csv
 *.swp
 *.out
 *.svg
+!docs/assets/*.svg
 *.dot
 *.test
 *.csv.gz
