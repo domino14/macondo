@@ -30,6 +30,24 @@ def _gui_build(c, out, goos, goarch, tag):
     c.run(f'cd gui && go build -trimpath -tags production -ldflags "{ldflags}" -o {os.path.abspath(out)} .', env=env)
 
 
+# The newest x86-64 level a Linux binary may require: the engine is built
+# for x86-64-v2, and nothing else in the release may ask for more.
+_ISA_TOO_NEW = ("x86-64-v3", "x86-64-v4")
+
+
+def _check_isa(c, files):
+    # glibc refuses to start a program marked as needing an x86-64 level the
+    # CPU lacks ("CPU ISA level is lower than required"). A toolchain can
+    # mark it so on its own (Ubuntu 26.04's marked the app x86-64-v3), so
+    # the release checks what each binary asks for.
+    for f in files:
+        notes = c.run(f"readelf -n {f}", hide=True).stdout
+        for line in notes.splitlines():
+            if "ISA needed" in line and any(v in line for v in _ISA_TOO_NEW):
+                raise RuntimeError(f"{f} requires a newer CPU than x86-64-v2: {line.strip()}")
+        print(f"{f}: x86-64 level ok")
+
+
 def _mac_bundle(c, tag):
     # Macondo.app holds all of Macondo: the app (its program, macondo-gui),
     # the shell and the engine beside it in Contents/MacOS, the shipped
@@ -132,6 +150,7 @@ def build(c, target):
         _go_build(c, "macondo", "./cmd/shell", gitflags, "linux", "amd64")
         _zig_build(c, "macondo-zig", "x86_64-linux-gnu.2.28", "x86_64_v2", version=tag)
         _gui_build(c, "macondo-gui", "linux", "amd64", tag)
+        _check_isa(c, ["macondo", "macondo-zig", "macondo-gui"])
         c.run(f"zip -r macondo-{tag}-linux-x86_64.zip ./START-HERE.txt ./macondo-gui ./macondo ./macondo-zig {EXTRAS}")
         c.run("rm -f macondo macondo-zig macondo-gui")
     else:
