@@ -1,6 +1,6 @@
 # Pre-endgame
 
-- [Back to Manual](/macondo/manual)
+- [Back to Manual](/manual)
 - [Back to Main Page](/macondo)
 
 ## What is it?

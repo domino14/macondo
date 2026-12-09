@@ -1,6 +1,6 @@
 # Game analysis and the library
 
-- [Back to Manual](/macondo/manual)
+- [Back to Manual](/manual)
 - [Back to Main Page](/macondo)
 
 ## A game's analysis
@@ -44,4 +44,4 @@ The **Library** button at the top opens what the store holds:
   the last five. A game clicked on the chart opens.
 
 Games you analyze for Woogles as a volunteer aren't kept here: their
-analyses are on Woogles (see [Volunteering](/macondo/manual/volunteering.html)).
+analyses are on Woogles (see [Volunteering](/manual/volunteering.html)).

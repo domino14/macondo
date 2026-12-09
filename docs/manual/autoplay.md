@@ -1,6 +1,6 @@
 # Autoplay
 
-- [Back to Manual](/macondo/manual)
+- [Back to Manual](/manual)
 - [Back to Main Page](/macondo)
 
 ## What does autoplay do?
@@ -12,7 +12,7 @@ leave values to calculate equity.
 
 The NWL23 leave values can be found in `./data/strategy/NWL23/leaves.klv2`. Slightly different values for CSW24 are found in `./data/strategy/CSW24/leaves.klv2`.
 
-See [How to make leaves and GADDAG files](/macondo/manual/make_leaves_structure.html) for how
+See [How to make leaves and GADDAG files](/manual/make_leaves_structure.html) for how
 this file was created.
 
 ## Settings
