@@ -468,6 +468,7 @@ function BoardPane() {
   const view = useApp((s) => s.view);
   const look = useApp((s) => s.look);
   const selected = useApp((s) => s.selected);
+  const peek = useApp((s) => s.peek);
   const arrow = useApp((s) => s.arrow);
   const placed = useApp((s) => s.placed);
   const clickSquare = useApp((s) => s.clickSquare);
@@ -508,15 +509,18 @@ function BoardPane() {
     const squares = new Set((next.last ?? []).map(([r, c]) => r * game.dim + c));
     return (next.tiles ?? []).filter((t) => squares.has(t.row * game.dim + t.col));
   }, [game, turn, lifted]);
-  // Shown in the play's color: the tiles being placed, else the play the
-  // sim's details are of, else the move picked in the list, else (with no
-  // arrow out) the recorded move.
+  // Shown in the play's color: the tiles being placed, else the play
+  // pointed at in the analysis, else the play the sim's details are of,
+  // else the move picked in the list, else (with no arrow out) the
+  // recorded move.
   const preview = useMemo(
     () =>
       placed.length
         ? placed.map((p) => ({ row: p.row, col: p.col, letter: p.blank ? p.letter.toLowerCase() : p.letter, blank: p.blank, score: p.blank ? 0 : (scores.get(p.letter) ?? 0) }))
         : lineShown
           ? lineShown.mine
+          : peek
+          ? (peek.tiles ?? [])
           : detailsPlay
           ? (detailsPlay.move.tiles ?? [])
           : selected
@@ -524,12 +528,13 @@ function BoardPane() {
           : arrow
             ? []
             : recorded,
-    [placed, selected, scores, arrow, recorded, detailsPlay, lineShown],
+    [placed, selected, peek, scores, arrow, recorded, detailsPlay, lineShown],
   );
   // The rack keeps what the move on the board leaves: the tiles being
-  // placed, else a line's, else the play the sim's details are of or the
-  // move picked, else (with no arrow out) the recorded move's.
-  const shownMove = placed.length || lineShown ? null : (detailsPlay?.move ?? selected);
+  // placed, else a line's, else the play pointed at, the play the sim's
+  // details are of or the move picked, else (with no arrow out) the
+  // recorded move's.
+  const shownMove = placed.length || lineShown ? null : (peek ?? detailsPlay?.move ?? selected);
   const rack = useMemo(() => {
     if (!pos.rack) return "";
     if (placed.length) return leave(pos.rack, placed);
@@ -572,9 +577,9 @@ function BoardPane() {
     }
     if (move) line += `: ${move}${pos.rack ? `, keeping ${rack || "nothing"}` : ""}`;
     lines.push(line);
-    if (detailsPlay && heat && heatLabel) lines.push(heatLabel);
+    if (detailsPlay && !peek && heat && heatLabel) lines.push(heatLabel);
     return lines;
-  }, [game, turn, pos, arrow, shownMove, lineShown, placing, rack, detailsPlay, heat, heatLabel, lifted]);
+  }, [game, turn, pos, arrow, shownMove, lineShown, placing, rack, detailsPlay, peek, heat, heatLabel, lifted]);
 
   return (
     <>
@@ -595,8 +600,8 @@ function BoardPane() {
         onRack={pos.playing && !arrow ? () => editRack(true) : undefined}
         onRackTile={pos.playing && arrow ? clickRackTile : undefined}
         rackButtons={pos.playing && !!pos.rack}
-        heat={detailsPlay ? heat : null}
-        reply={lineShown && !placed.length ? lineShown.theirs : detailsPlay && reply ? reply.tiles : []}
+        heat={detailsPlay && !peek ? heat : null}
+        reply={lineShown && !placed.length ? lineShown.theirs : detailsPlay && !peek && reply ? reply.tiles : []}
         freeCamera={view === "3d" && freeCamera}
         cameraReset={cameraReset}
         unseen={fullView ? pos.unseen : null}
