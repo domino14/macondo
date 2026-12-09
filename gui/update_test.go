@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,15 +13,21 @@ import (
 	"github.com/domino14/macondo/installer"
 )
 
-// A fake GitHub whose latest release is tag.
+// A fake GitHub whose latest release is tag, its files for this system
+// (its zip and SHA256SUMS) up: a release is offered only then.
 func fakeReleases(t *testing.T, tag string) installer.Client {
+	zip, err := installer.AssetName(tag)
+	if err != nil {
+		t.Skip(err)
+	}
+	release := fmt.Sprintf(`{"tag_name": %q, "assets": [{"name": %q, "state": "uploaded"}, {"name": "SHA256SUMS", "state": "uploaded"}]}`, tag, zip)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/repos/" + installer.Repo + "/releases/latest":
-			w.Write([]byte(`{"tag_name": "` + tag + `", "assets": []}`))
+			w.Write([]byte(release))
 		case "/repos/" + installer.Repo + "/releases":
-			w.Write([]byte(`[{"tag_name": "` + tag + `", "assets": []}]`))
+			w.Write([]byte("[" + release + "]"))
 		default:
 			http.NotFound(w, r)
 		}
@@ -40,7 +47,8 @@ func TestUpdateStatus(t *testing.T) {
 	is.NoErr(os.MkdirAll(unpacked, 0o755))
 
 	s := &GameService{}
-	s.updater = updater{client: fakeReleases(t, "v0.16.0"), layout: &l, exe: filepath.Join(unpacked, installer.Exe("macondo-gui")), version: "v0.15.0"}
+	// As on Linux or Windows (macOS's offer is TestUpdateStatusMac's).
+	s.updater = updater{client: fakeReleases(t, "v0.16.0"), layout: &l, exe: filepath.Join(unpacked, installer.Exe("macondo-gui")), version: "v0.15.0", goos: "linux"}
 	st, err := s.CheckUpdate()
 	is.NoErr(err)
 	is.True(st.Release)
