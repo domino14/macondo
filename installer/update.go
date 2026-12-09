@@ -18,6 +18,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/domino14/macondo/internal/nowindow"
 )
 
 // Repo is the GitHub repository releases come from.
@@ -440,6 +442,7 @@ func (u *Update) Install(out io.Writer) error {
 		shell = filepath.Join(u.Dir, Exe("macondo"))
 	}
 	cmd := exec.Command(shell, "install", "--replace")
+	nowindow.Hide(cmd)
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("installing %s: %w", u.Release.Tag, err)

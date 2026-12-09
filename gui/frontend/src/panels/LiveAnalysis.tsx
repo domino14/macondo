@@ -32,8 +32,18 @@ export const searchNames: Record<string, string> = { sim: "Simming", peg: "Solvi
 export const mistakeColors: Record<string, string> = { Small: "yellow", Medium: "orange", Large: "red" };
 
 // The sim's leading plays, the move made highlighted; the one the pointer
-// is on is told to onHover.
-export function LivePlays({ plays, onHover }: { plays: LivePlay[]; onHover: (p: LivePlay | null) => void }) {
+// is on is told to onHover, and one clicked to onPick (picked: its siu).
+export function LivePlays({
+  plays,
+  onHover,
+  onPick,
+  picked,
+}: {
+  plays: LivePlay[];
+  onHover: (p: LivePlay | null) => void;
+  onPick?: (p: LivePlay) => void;
+  picked?: string;
+}) {
   return (
     <Table fz="xs" verticalSpacing={2} highlightOnHover>
       <Table.Thead>
@@ -46,7 +56,13 @@ export function LivePlays({ plays, onHover }: { plays: LivePlay[]; onHover: (p: 
       </Table.Thead>
       <Table.Tbody onMouseLeave={() => onHover(null)}>
         {plays.map((p) => (
-          <Table.Tr key={p.move.siu} onMouseEnter={() => onHover(p)} bg={p.played ? "var(--mantine-color-blue-light)" : undefined}>
+          <Table.Tr
+            key={p.move.siu}
+            onMouseEnter={() => onHover(p)}
+            onClick={onPick && (() => onPick(p))}
+            bg={picked === p.move.siu ? "var(--mantine-color-teal-light)" : p.played ? "var(--mantine-color-blue-light)" : undefined}
+            style={onPick ? { cursor: "pointer" } : undefined}
+          >
             <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>
               {p.move.move.trim()}{" "}
               {p.played && (

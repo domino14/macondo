@@ -8,21 +8,33 @@ import (
 	"strings"
 	"time"
 
+	wglconfig "github.com/domino14/word-golib/config"
+
+	"github.com/domino14/macondo/dataloaders"
 	"github.com/domino14/macondo/siuengine"
+	"github.com/domino14/macondo/turnplayer"
 )
 
 // The speed test: a 5-ply sim of an opening rack's 40 best plays for 5
 // seconds. A computer that makes RecommendedNPS moves a second in it
 // analyzes a game in good time.
 const (
-	speedTestCGP      = "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 ABEOQRU/BEEFGIR 0/0 0 lex NWL23; ld english;"
+	speedTestLexicon  = "NWL23"
+	speedTestCGP      = "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 ABEOQRU/BEEFGIR 0/0 0 lex " + speedTestLexicon + "; ld english;"
 	SpeedTestDuration = 5 * time.Second
 	RecommendedNPS    = 75000
 )
 
 // SpeedTest is how fast the engine sims on threads (0: every core), in
-// moves (nodes) a second.
-func SpeedTest(ctx context.Context, e *siuengine.Engine, threads int) (float64, error) {
+// moves (nodes) a second. The engine never downloads, so the speed test's
+// lexicon and leaves are fetched first if they aren't on disk.
+func SpeedTest(ctx context.Context, e *siuengine.Engine, cfg *wglconfig.Config, threads int) (float64, error) {
+	if err := turnplayer.EnsureKWG(speedTestLexicon, cfg); err != nil {
+		return 0, fmt.Errorf("getting lexicon %s: %w", speedTestLexicon, err)
+	}
+	if err := dataloaders.EnsureLeaves(cfg, "", speedTestLexicon); err != nil {
+		return 0, fmt.Errorf("getting leaves for %s: %w", speedTestLexicon, err)
+	}
 	if _, err := e.SetPosition(speedTestCGP); err != nil {
 		return 0, err
 	}

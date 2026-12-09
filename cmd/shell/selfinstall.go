@@ -16,7 +16,7 @@ import (
 // when that is this version or a newer one. It returns the installed shell
 // to start in place of this process, or "" to run from here. ask is nil
 // when no one is at a terminal: then it only says how to install.
-// installedVersion is the installed shell's version ("" if unknown).
+// installedVersion is the installed release's version ("" if unknown).
 func offerInstall(src, version string, l installer.Layout, installedVersion func() string,
 	ask func(string) string, out io.Writer) string {
 	if !installer.IsRelease(version) || l.Runs() || installer.FromCheckout(src) {

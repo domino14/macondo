@@ -48,6 +48,10 @@ export type State = {
   // The move picked in the list (the engine's moves, or a sim's plays),
   // shown on the board.
   selected: GenMove | null;
+  // A play pointed at in the analysis, shown on the board while the
+  // pointer is on it; unlike a move picked, nothing is offered to do with
+  // it (click it to pick it).
+  peek: GenMove | null;
   // The last sim (of the position it says), and the settings sims run
   // with.
   sim: SimUpdate | null;
@@ -139,6 +143,7 @@ export type State = {
   step: (delta: number) => void;
   genMoves: () => Promise<void>;
   select: (m: GenMove | null) => void;
+  setPeek: (m: GenMove | null) => void;
   // A sim of the position shown, with the sim settings, or those changed
   // by with (not saved).
   startSim: (with_?: Partial<SimSettings>) => Promise<void>;
@@ -299,6 +304,7 @@ const fresh = {
   moves: [],
   movesTurn: null,
   selected: null,
+  peek: null,
   arrow: null,
   placed: [],
   editingRack: false,
@@ -316,6 +322,7 @@ export const useApp = create<State>((set, get) => ({
   moves: [],
   movesTurn: null,
   selected: null,
+  peek: null,
   sim: null,
   defaults: new Settings(),
   simSettings: new SimSettings(),
@@ -452,7 +459,8 @@ export const useApp = create<State>((set, get) => ({
     }
   },
 
-  select: (m) => set(m ? { selected: m, arrow: null, placed: [] } : { selected: null, arrow: null, placed: [], lineShown: null }),
+  select: (m) => set(m ? { selected: m, peek: null, arrow: null, placed: [] } : { selected: null, peek: null, arrow: null, placed: [], lineShown: null }),
+  setPeek: (m) => set({ peek: m }),
 
   // A sim of the position shown; its updates come as "sim" events.
   startSim: async (with_) => {

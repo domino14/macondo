@@ -187,7 +187,7 @@ func (s *GameService) SpeedTest(threads int) (*SpeedResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	nps, err := volunteer.SpeedTest(context.Background(), e, threads)
+	nps, err := volunteer.SpeedTest(context.Background(), e, s.cfg.WGLConfig(), threads)
 	if err != nil {
 		return nil, err
 	}

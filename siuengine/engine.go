@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/domino14/macondo/internal/nowindow"
 )
 
 // Options are the engine options set when it starts. Zero values leave the
@@ -78,6 +80,7 @@ func (e *Engine) begin() error {
 // Start launches the engine at path, shakes hands and sets the options.
 func Start(path string, opts Options) (*Engine, error) {
 	cmd := exec.Command(path)
+	nowindow.Hide(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

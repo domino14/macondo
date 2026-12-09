@@ -143,7 +143,8 @@ function Start({ game, onStart }: { game: GameView; onStart: () => void }) {
 function Running({ game }: { game: GameView }) {
   const a = useApp((s) => s.analysis)!;
   const follow = useApp((s) => s.analysisFollow);
-  const { stopAnalysis, setAnalysisFollow, setTurn, select } = useApp.getState();
+  const { stopAnalysis, setAnalysisFollow, setTurn, select, setPeek } = useApp.getState();
+  const picked = useApp((s) => s.selected?.siu);
   const now = useNow();
   const p = a.progress;
   const turn = p.turn >= 0 ? game.turns[p.turn] : null;
@@ -181,10 +182,15 @@ function Running({ game }: { game: GameView }) {
             <LivePlays
               plays={p.plays}
               onHover={(lp) => {
-                // A play pointed at is shown on the board, at its turn.
-                if (lp && useApp.getState().turn === p.turn) select(lp.move);
-                else if (!lp) select(null);
+                // A play pointed at is shown on the board, at its turn;
+                // clicked, it's picked, to submit or pin.
+                if (lp && useApp.getState().turn === p.turn) setPeek(lp.move);
+                else if (!lp) setPeek(null);
               }}
+              onPick={(lp) => {
+                if (useApp.getState().turn === p.turn) select(picked === lp.move.siu ? null : lp.move);
+              }}
+              picked={picked}
             />
           )}
         </Stack>
@@ -391,7 +397,6 @@ function WinGraph({ game, report, turn, onTurn }: { game: GameView; report: Game
 // The turns analyzed: clicked, the board goes there, and the turn opens to
 // its best plays (pointed at, shown on the board) or its endgame's line.
 function ReportTurns({ game, report, turn, onTurn }: { game: GameView; report: GameReport; turn: number; onTurn: (t: number) => void }) {
-  const select = useApp((s) => s.select);
   return (
     <Table fz="xs" verticalSpacing={3} highlightOnHover>
       <Table.Thead>
@@ -426,7 +431,7 @@ function ReportTurns({ game, report, turn, onTurn }: { game: GameView; report: G
               <Table.Tr>
                 <Table.Td />
                 <Table.Td colSpan={4}>
-                  <TurnDetail t={t} onPlay={(m) => select(m)} />
+                  <TurnDetail t={t} />
                 </Table.Td>
               </Table.Tr>
             )}
@@ -464,7 +469,11 @@ function Notes({ t }: { t: TurnReport }) {
 }
 
 // A turn's best plays as its search compared them, or its endgame's line.
-function TurnDetail({ t, onPlay }: { t: TurnReport; onPlay: (m: TurnReport["best"] | null) => void }) {
+// A play pointed at is shown on the board; clicked, it's picked, to submit
+// or pin, and clicked again, put back.
+function TurnDetail({ t }: { t: TurnReport }) {
+  const { select, setPeek } = useApp.getState();
+  const picked = useApp((s) => s.selected?.siu);
   const peg = t.phase === "pre-endgame";
   return (
     <Stack gap={4} py={4}>
@@ -475,9 +484,15 @@ function TurnDetail({ t, onPlay }: { t: TurnReport; onPlay: (m: TurnReport["best
       </Text>
       {(t.plays ?? []).length > 0 && (
         <Table fz="xs" verticalSpacing={1} highlightOnHover withRowBorders={false}>
-          <Table.Tbody onMouseLeave={() => onPlay(null)}>
+          <Table.Tbody onMouseLeave={() => setPeek(null)}>
             {t.plays.map((p, i) => (
-              <Table.Tr key={i} onMouseEnter={() => p.move.tiles?.length && onPlay(p.move)} bg={p.played ? "var(--mantine-color-blue-light)" : undefined}>
+              <Table.Tr
+                key={i}
+                onMouseEnter={() => setPeek(p.move.tiles?.length ? p.move : null)}
+                onClick={() => select(picked === p.move.siu ? null : p.move)}
+                bg={picked === p.move.siu ? "var(--mantine-color-teal-light)" : p.played ? "var(--mantine-color-blue-light)" : undefined}
+                style={{ cursor: "pointer" }}
+              >
                 <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>
                   {p.move.move.trim()}{" "}
                   {p.played && (

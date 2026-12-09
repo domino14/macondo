@@ -76,6 +76,16 @@ func installProgram(src string, l Layout, out io.Writer) error {
 	for _, d := range retiredDirs {
 		os.RemoveAll(filepath.Join(l.App, d))
 	}
+	// The installed version, for InstalledVersion; one that can't be
+	// told is none.
+	mark := filepath.Join(l.App, programMark)
+	if Version != "" {
+		if err := os.WriteFile(mark, []byte(Version+"\n"), 0o644); err != nil {
+			return fmt.Errorf("installing the version file: %w", err)
+		}
+	} else {
+		os.Remove(mark)
+	}
 	fmt.Fprintf(out, "Installed the program in %s\n", l.App)
 	return installGUI(src, l, out)
 }
