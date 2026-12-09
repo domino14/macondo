@@ -24,8 +24,8 @@ Macondo is now a desktop app, on a new engine.
   Lexica (word graphs and leave values), value nets and ONNX Runtime are
   downloaded the first time they are needed.
 - The value nets run inside the engine, on your CPU or on a Triton server.
-- Pre-endgame values (like Quackle's, but fitted on 50,000 of Macondo's own
-  games) on by default, in move evaluation, sims and reads.
+- Pre-endgame values (like Quackle's, but fitted in two rounds of 50,000 of
+  Macondo's own games) on by default, in move evaluation, sims and reads.
 - The pre-endgame solver stops early on plays that can't do better, and
   finds results many times faster.
 - Sims in analysis search the endgames of their rollouts when the bag is
