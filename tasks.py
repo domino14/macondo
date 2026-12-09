@@ -1,5 +1,6 @@
 # A binary builder for Macondo
 
+import datetime
 import os
 
 from invoke import task
@@ -42,7 +43,7 @@ def _mac_bundle(c, tag):
     for b in ("macondo-gui", "macondo", "macondo-zig"):
         os.replace(b, f"{contents}/MacOS/{b}")
     with open("gui/build/darwin/Info.plist") as f:
-        plist = f.read().replace("@VERSION@", tag.lstrip("v"))
+        plist = f.read().replace("@VERSION@", tag.lstrip("v")).replace("@YEAR@", str(datetime.date.today().year))
     with open(f"{contents}/Info.plist", "w") as f:
         f.write(plist)
     c.run(f"cp gui/build/darwin/icon.icns {contents}/Resources/icon.icns")

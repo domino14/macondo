@@ -19,6 +19,7 @@ import {
   TextInput,
   Title,
   Tooltip,
+  UnstyledButton,
 } from "@mantine/core";
 import { useHotkeys, useMediaQuery } from "@mantine/hooks";
 import icon from "../../build/appicon.svg";
@@ -57,6 +58,7 @@ import { AnalysisButton, GameAnalysis } from "./panels/Analysis";
 import { LibraryButton, LibraryModal } from "./panels/Library";
 import { EngineInfo } from "./panels/EngineInfo";
 import { AppSettingsModal } from "./panels/AppSettings";
+import { AboutModal } from "./panels/About";
 import { UpdateNotice } from "./panels/UpdateNotice";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
@@ -145,6 +147,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   const notice = useApp((s) => s.notice);
   const [starting, setStarting] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const fullView = useApp((s) => s.fullView);
 
   // While the arrow is out, letters go to the board (before the hotkeys,
@@ -215,10 +218,16 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
           {/* The source box gives way when the header is short of room;
               the buttons keep their size. */}
           <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
-            <img src={icon} alt="" width={30} height={30} style={noShrink} />
-            <Title order={4} visibleFrom="lg">
-              Macondo
-            </Title>
+            <Tooltip label="About Macondo">
+              <UnstyledButton onClick={() => setAboutOpen(true)} aria-label="About Macondo" style={noShrink}>
+                <Group gap="xs" wrap="nowrap">
+                  <img src={icon} alt="" width={30} height={30} />
+                  <Title order={4} visibleFrom="lg">
+                    Macondo
+                  </Title>
+                </Group>
+              </UnstyledButton>
+            </Tooltip>
             <form
               style={{ flex: 1, minWidth: 120, maxWidth: 420 }}
               onSubmit={(e) => {
@@ -427,6 +436,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       </AppShell.Aside>
       <NewGame opened={starting} onClose={() => setStarting(false)} />
       <AppSettingsModal opened={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <AboutModal opened={aboutOpen} onClose={() => setAboutOpen(false)} />
       <SimDetails />
       <Inference />
       <PegExplorer />
