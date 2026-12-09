@@ -33,7 +33,11 @@ export type Step = {
   target?: Target;
   example?: string;
   needs?: Need[];
-  show?: { label: string; note?: string; run: (app: State) => Promise<void> | void };
+  show?: {
+    label: string;
+    note?: string;
+    run: (app: State) => Promise<void> | void;
+  };
   tryIt?: string;
   done?: (app: State) => boolean;
   // Text quoted in a box (markdown), and a note on where it's from.
@@ -52,7 +56,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const sorted = (rack: string) => [...rack].sort().join("");
 
 // A search's update is of the position shown.
-function here(u: { line: number; turn: number } | null | undefined, app: State): boolean {
+function here(
+  u: { line: number; turn: number } | null | undefined,
+  app: State,
+): boolean {
   return !!u && !!app.game && u.line === app.game.line && u.turn === app.turn;
 }
 
@@ -72,7 +79,12 @@ async function setRack(rack: string) {
 
 // Places a play on the board as you would: the arrow, then each letter,
 // slowly enough to watch.
-async function placePlay(row: number, col: number, down: boolean, letters: string) {
+async function placePlay(
+  row: number,
+  col: number,
+  down: boolean,
+  letters: string,
+) {
   const app = useApp.getState();
   app.cancelPlay();
   app.clickSquare(row, col);
@@ -93,7 +105,9 @@ async function pinPlay(coords: string, word: string) {
 }
 
 function played(app: State, move: string): boolean {
-  return !!app.game?.turns.some((t) => t.move.replace(/\s+/g, " ").trim() === move);
+  return !!app.game?.turns.some(
+    (t) => t.move.replace(/\s+/g, " ").trim() === move,
+  );
 }
 
 // The plays pinned to the position shown.
@@ -119,7 +133,11 @@ const atExample: Need = {
 
 // The rack on turn set (the example's position first).
 function rackSet(rack: string): Need {
-  return { label: `The rack set to ${rack}`, ok: (app) => rackIs(app, rack), setup: () => setRack(rack) };
+  return {
+    label: `The rack set to ${rack}`,
+    ok: (app) => rackIs(app, rack),
+    setup: () => setRack(rack),
+  };
 }
 
 // cesar's rack not set, as the example opens.
@@ -164,7 +182,10 @@ const inferPanel: Need = {
 // Josh's 2L P(O)ND, pinned and solved.
 const pondSolved: Need = {
   label: "A finished pre-endgame of 2L P(O)ND",
-  ok: (app) => here(app.peg, app) && !app.peg!.running && (app.peg!.plays?.length ?? 0) > 0,
+  ok: (app) =>
+    here(app.peg, app) &&
+    !app.peg!.running &&
+    (app.peg!.plays?.length ?? 0) > 0,
   waiting: (app) => here(app.peg, app) && app.peg!.running,
   setup: async () => {
     const m = await pinPlay("2L", "P.ND");
@@ -194,7 +215,8 @@ const volunteerPanel: Need = {
 export const chapters: Chapter[] = [
   {
     title: "Annotating a game",
-    blurb: "Racks, faded tiles and what the record keeps; plays, notes and variations.",
+    blurb:
+      "Racks, faded tiles and what the record keeps; plays, notes and variations.",
     steps: [
       {
         title: "A game on the board",
@@ -274,7 +296,7 @@ Also from the scorecard and the players:
 
 - **Rename** a player: click their name.
 - **A score written down wrong**: click the play's score and note what was written. Analyses use what the play is worth.
-- **The challenge rule**: click the lexicon's badge at the top.`,
+- **The challenge rule** of a GCG, which doesn't record it, is a guess: click the lexicon's badge at the top to set the rule the game was played under. A new game's rule, or a Woogles game's, is the game's own and can't change.`,
       },
       {
         title: "Variations, and the other moves",
@@ -288,7 +310,8 @@ Also from the scorecard and the players:
   },
   {
     title: "Simulating",
-    blurb: "Simulate, best-arm identification, pinning your own plays, and sims that search endgames.",
+    blurb:
+      "Simulate, best-arm identification, pinning your own plays, and sims that search endgames.",
     steps: [
       {
         title: "Simulate",
@@ -307,7 +330,7 @@ It needs a rack, and it sims the rack shown, so set yours first. The faded tiles
         example: "infer-safe",
         needs: [atExample, rackSet("FGIIIOU"), simDone],
         target: "moves",
-        text: `Plays are ranked by **win %**. Where two plays both win more than 99.5% of the time (or both less than 0.5%), they're ranked by **equity** (points, the leave and the rest) instead. The **±** after a number is its 99% confidence interval. **Rollouts** is how many times each play was played out, each a few plies deep (not to the end of the game).
+        text: `Plays are ranked by **win %**. Where two plays both win more than 99.5% of the time (or both less than 0.5%), they're ranked by **equity** (points, the leave and the rest) instead. The **±** after a number is its 99% confidence interval. **Rollouts** is how many times each play was played out, each a few plies deep (not necessarily to the end of the game).
 
 The line above the list says how the sim stands, and why it stopped: *the best play is clear at 99%*, a cap, the time, or you.
 
@@ -324,8 +347,19 @@ In **Simulation settings** (this gear): the confidence (90% to 99.9%), **Leader'
         title: "Pin your own plays",
         example: "infer-safe",
         needs: [atExample, rackSet("FGIIIOU")],
-        done: (app) => here(app.sim, app) && pins(app).some((p) => app.sim!.plays.some((x) => x.move.siu === p.move.siu)),
-        show: { label: "Show me", note: "Pins 13C IF and sims again", run: async () => { await pinPlay("13C", "IF"); await useApp.getState().startSim(); } },
+        done: (app) =>
+          here(app.sim, app) &&
+          pins(app).some((p) =>
+            app.sim!.plays.some((x) => x.move.siu === p.move.siu),
+          ),
+        show: {
+          label: "Show me",
+          note: "Pins 13C IF and sims again",
+          run: async () => {
+            await pinPlay("13C", "IF");
+            await useApp.getState().startSim();
+          },
+        },
         target: "pinned",
         text: `A play you want simmed that isn't among the 100, or one to compare fairly with the leader: **pin** it. Place it on the board (or pick it in the list) and press **Pin** in the bar under the board. It's simmed in every sim of this position, and the pre-endgame always solves it.
 
@@ -368,7 +402,8 @@ It's slower, about 17 times from 7; 0 turns it off. With 1 to 6 tiles in the bag
   },
   {
     title: "Reading tiles: inference",
-    blurb: "What the opponent kept, read from their last play, and sims dealt from that read.",
+    blurb:
+      "What the opponent kept, read from their last play, and sims dealt from that read.",
     steps: [
       {
         title: "What did they keep?",
@@ -413,13 +448,19 @@ The **bits** badge says how far the read moved from the tile counts alone. A rea
         title: "Sim with this read",
         example: "infer-safe",
         needs: [atExample, rackSet("FGIIIOU"), readDone, inferPanel],
-        done: (app) => here(app.sim, app) && here(app.infer, app) && app.sim!.id > app.infer!.id,
+        done: (app) =>
+          here(app.sim, app) &&
+          here(app.infer, app) &&
+          app.sim!.id > app.infer!.id,
         target: "sim-read",
         text: `**Sim with this read** sims the position with the opponent's racks **dealt from the read**, rather than at random: the sim plays against what they likely hold.
 
 One read deals one sim; read again to sim again.`,
         tryIt: "Press Sim with this read.",
-        show: { label: "Show me", run: (app) => app.startSim({ lastRead: true }) },
+        show: {
+          label: "Show me",
+          run: (app) => app.startSim({ lastRead: true }),
+        },
       },
       {
         title: "A read in every sim",
@@ -434,7 +475,8 @@ One read deals one sim; read again to sim again.`,
   },
   {
     title: "Explaining the best play",
-    blurb: "A language model says why the sim's best play is best, from what the sim saw.",
+    blurb:
+      "A language model says why the sim's best play is best, from what the sim saw.",
     steps: [
       {
         title: "Explain",
@@ -453,7 +495,11 @@ Macondo hands the model what the sim saw, and the facts it has checked against t
 The model writes it up as a player would. It's told to say only what that data supports.
 
 If the position has a finished sim, that's what's explained; otherwise the app sims first. **Show me** runs the sim here: you hold the Q, with 9 in the bag.`,
-        show: { label: "Show me", note: "Runs the sim (no language model is asked)", run: (app) => app.startSim() },
+        show: {
+          label: "Show me",
+          note: "Runs the sim (no language model is asked)",
+          run: (app) => app.startSim(),
+        },
       },
       {
         title: "An explanation",
@@ -479,7 +525,8 @@ After an explanation you can **Explain again**, compare the best play with the m
   },
   {
     title: "The pre-endgame",
-    blurb: "Every order the bag could be drawn in, an endgame solved for each: sure wins, and how to find them.",
+    blurb:
+      "Every order the bag could be drawn in, an endgame solved for each: sure wins, and how to find them.",
     steps: [
       {
         title: "Solving the bag",
@@ -518,7 +565,8 @@ Josh is wondering whether **P(O)ND** at 2L can lose. **Show me** pins it and sol
           note: "Pins 2L P(O)ND and solves it",
           run: async () => {
             const m = await pinPlay("2L", "P.ND");
-            if (m) await useApp.getState().startPeg({ plays: [m.siu], all: false });
+            if (m)
+              await useApp.getState().startPeg({ plays: [m.siu], all: false });
           },
         },
       },
@@ -545,7 +593,8 @@ Click an order to see how it plays out: your play and draw, **the reply that bea
       },
       {
         title: "One order of the bag at a time",
-        tryIt: "Pin 13M P(AH), and solve only the order GRL (or press Show me).",
+        tryIt:
+          "Pin 13M P(AH), and solve only the order GRL (or press Show me).",
         example: "peg-paha",
         needs: [atExample],
         done: (app) => app.eventuality?.draw === "GRL",
@@ -562,7 +611,10 @@ To see one order, pin the play and fill in **Only this order of the bag** in the
           note: "Pins 13M P(AH) and solves the bag GRL alone",
           run: async () => {
             const m = await pinPlay("13M", "P..");
-            if (m) await useApp.getState().startPeg({ plays: [m.siu], all: false, eventuality: "GRL" });
+            if (m)
+              await useApp
+                .getState()
+                .startPeg({ plays: [m.siu], all: false, eventuality: "GRL" });
           },
         },
       },
@@ -570,7 +622,8 @@ To see one order, pin the play and fill in **Only this order of the bag** in the
   },
   {
     title: "The endgame",
-    blurb: "With the bag empty: an exhaustive search, proven to the end of the game.",
+    blurb:
+      "With the bag empty: an exhaustive search, proven to the end of the game.",
     steps: [
       {
         title: "Solve endgame",
@@ -616,7 +669,8 @@ In **Endgame settings**: **Only look for a win** (faster, not the spread), **Bes
   },
   {
     title: "Analyzing a game",
-    blurb: "Every move compared with the engine's best: mistakes, chances, and the library.",
+    blurb:
+      "Every move compared with the engine's best: mistakes, chances, and the library.",
     steps: [
       {
         title: "Analyze game",
@@ -657,7 +711,8 @@ A graph shows the chances to win after each move, its dots colored by mistake; c
   },
   {
     title: "Volunteering",
-    blurb: "Lend your computer to Woogles: it analyzes players' games for them.",
+    blurb:
+      "Lend your computer to Woogles: it analyzes players' games for them.",
     steps: [
       {
         title: "What volunteering is",

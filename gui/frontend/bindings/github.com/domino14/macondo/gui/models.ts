@@ -1232,9 +1232,12 @@ export class GameView {
     "perWord": boolean;
 
     /**
-     * RuleLocks says, of each challenge rule the game can't change to,
-     * why: the challenges already ruled don't fit it.
+     * RuleGuessed is whether the challenge rule is a guess (the record
+     * doesn't say, or the game is from a position), which can be set once;
+     * a game's own rule can't change. RuleLocks says, of each rule the
+     * guess can't be set to, why: the challenges already ruled don't fit it.
      */
+    "ruleGuessed": boolean;
     "ruleLocks": { [_ in string]?: string };
     "players": string[];
     "dim": number;
@@ -1270,6 +1273,9 @@ export class GameView {
         }
         if (!("perWord" in $$source)) {
             this["perWord"] = false;
+        }
+        if (!("ruleGuessed" in $$source)) {
+            this["ruleGuessed"] = false;
         }
         if (!("ruleLocks" in $$source)) {
             this["ruleLocks"] = {};
@@ -1312,38 +1318,38 @@ export class GameView {
      * Creates a new GameView instance from a string or object.
      */
     static createFrom($$source: any = {}): GameView {
-        const $$createField4_0 = $$createType22;
-        const $$createField5_0 = $$createType7;
-        const $$createField7_0 = $$createType23;
-        const $$createField8_0 = $$createType25;
-        const $$createField9_0 = $$createType27;
-        const $$createField10_0 = $$createType29;
-        const $$createField12_0 = $$createType31;
-        const $$createField13_0 = $$createType33;
+        const $$createField5_0 = $$createType22;
+        const $$createField6_0 = $$createType7;
+        const $$createField8_0 = $$createType23;
+        const $$createField9_0 = $$createType25;
+        const $$createField10_0 = $$createType27;
+        const $$createField11_0 = $$createType29;
+        const $$createField13_0 = $$createType31;
+        const $$createField14_0 = $$createType33;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("ruleLocks" in $$parsedSource) {
-            $$parsedSource["ruleLocks"] = $$createField4_0($$parsedSource["ruleLocks"]);
+            $$parsedSource["ruleLocks"] = $$createField5_0($$parsedSource["ruleLocks"]);
         }
         if ("players" in $$parsedSource) {
-            $$parsedSource["players"] = $$createField5_0($$parsedSource["players"]);
+            $$parsedSource["players"] = $$createField6_0($$parsedSource["players"]);
         }
         if ("bonuses" in $$parsedSource) {
-            $$parsedSource["bonuses"] = $$createField7_0($$parsedSource["bonuses"]);
+            $$parsedSource["bonuses"] = $$createField8_0($$parsedSource["bonuses"]);
         }
         if ("alphabet" in $$parsedSource) {
-            $$parsedSource["alphabet"] = $$createField8_0($$parsedSource["alphabet"]);
+            $$parsedSource["alphabet"] = $$createField9_0($$parsedSource["alphabet"]);
         }
         if ("turns" in $$parsedSource) {
-            $$parsedSource["turns"] = $$createField9_0($$parsedSource["turns"]);
+            $$parsedSource["turns"] = $$createField10_0($$parsedSource["turns"]);
         }
         if ("positions" in $$parsedSource) {
-            $$parsedSource["positions"] = $$createField10_0($$parsedSource["positions"]);
+            $$parsedSource["positions"] = $$createField11_0($$parsedSource["positions"]);
         }
         if ("lines" in $$parsedSource) {
-            $$parsedSource["lines"] = $$createField12_0($$parsedSource["lines"]);
+            $$parsedSource["lines"] = $$createField13_0($$parsedSource["lines"]);
         }
         if ("branches" in $$parsedSource) {
-            $$parsedSource["branches"] = $$createField13_0($$parsedSource["branches"]);
+            $$parsedSource["branches"] = $$createField14_0($$parsedSource["branches"]);
         }
         return new GameView($$parsedSource as Partial<GameView>);
     }

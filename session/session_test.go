@@ -420,11 +420,10 @@ func TestChallengeRuleLocked(t *testing.T) {
 
 	// A challenge ruled here, in a variation, locks it too.
 	s = load(t)
-	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_SINGLE)) // only a phony off so far
-	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_DOUBLE))
-	is.NoErr(s.Challenge(1, nil, false)) // WINDY is good: emely loses her turn
+	is.NoErr(s.RuleFits(pb.ChallengeRule_SINGLE)) // only a phony off so far
+	is.NoErr(s.Challenge(1, nil, false))         // WINDY is good: emely loses her turn (double, the guess)
 	is.NoErr(s.Switch(0))
-	err = s.SetChallengeRule(pb.ChallengeRule_FIVE_POINT)
+	err = s.RuleFits(pb.ChallengeRule_FIVE_POINT)
 	is.True(err != nil)
 	is.True(strings.Contains(err.Error(), "move 2 cost a challenger of a good play their turn"))
 	is.Equal(s.RuleFits(pb.ChallengeRule_DOUBLE), nil)
@@ -557,4 +556,30 @@ func TestBagEmptyHoldsShownRacks(t *testing.T) {
 	is.Equal(sorted(s.Known(17, 0)), sorted(g.RackLettersFor(0)))
 	is.Equal(len(g.RackLettersFor(0)), 2)
 	is.Equal(sorted(held+g.RackLettersFor(1)), sorted(shown[0]+shown[1]))
+}
+
+// A game's challenge rule is its own: a new game's can't change; a guessed
+// one (a record that doesn't say, a position) is set once.
+func TestChallengeRuleGuessed(t *testing.T) {
+	is := is.New(t)
+	s, err := New(config.DefaultConfig(), NewGame{Lexicon: "NWL20", ChallengeRule: pb.ChallengeRule_DOUBLE})
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.True(!s.RuleGuessed())
+	is.True(s.SetChallengeRule(pb.ChallengeRule_SINGLE) != nil)
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_DOUBLE)
+
+	s = load(t) // a GCG: the rule's a guess
+	is.True(s.RuleGuessed())
+	is.True(s.SetChallengeRule(pb.ChallengeRule_VOID) != nil) // a phony in it: still a guess
+	is.True(s.RuleGuessed())
+	is.NoErr(s.SetChallengeRule(pb.ChallengeRule_SINGLE))
+	is.True(!s.RuleGuessed())
+	is.True(s.SetChallengeRule(pb.ChallengeRule_DOUBLE) != nil)
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_SINGLE)
+
+	s, err = Load(config.DefaultConfig(), "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 AEINRST/ 0/0 0 lex CSW21;")
+	is.NoErr(err)
+	is.True(s.RuleGuessed())
 }

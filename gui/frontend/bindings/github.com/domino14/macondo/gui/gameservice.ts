@@ -358,7 +358,8 @@ export function Library(q: $models.LibraryQuery): $CancellablePromise<$models.Li
 /**
  * Load loads a game: a GCG file's path, a Woogles game's or annotated
  * game's URL or woog:<id>, xt:<id> for cross-tables, or any URL of a GCG;
- * or a position to go on from: a CGP, or a .cgp file's path.
+ * or a position to go on from: a CGP, or a .cgp file's path; or one of
+ * the guide's examples, example:<name> (examples.go).
  */
 export function Load(source: string): $CancellablePromise<$models.GameView | null> {
     return $Call.ByID(3986999327, source).then(($result: any) => {
@@ -577,7 +578,8 @@ export function SavedAnalysis(): $CancellablePromise<$models.AnalysisUpdate | nu
 }
 
 /**
- * SetChallengeRule sets the game's challenge rule: void, single, double,
+ * SetChallengeRule sets the game's challenge rule, where it was guessed
+ * (session.SetChallengeRule): void, single, double,
  * triple, 5pt or 10pt.
  */
 export function SetChallengeRule(rule: string): $CancellablePromise<$models.GameView | null> {
