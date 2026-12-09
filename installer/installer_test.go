@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -194,7 +195,7 @@ func zipOf(t *testing.T, files map[string]string) []byte {
 	return b.Bytes()
 }
 
-// fakeGitHub serves a latest release tag with the zip for this system and
+// fakeGitHub serves one release, tag, with the zip for this system and
 // SHA256SUMS (sums, or the zip's true one if empty).
 func fakeGitHub(t *testing.T, tag string, zipBytes []byte, sums string) Client {
 	t.Helper()
@@ -209,14 +210,14 @@ func fakeGitHub(t *testing.T, tag string, zipBytes []byte, sums string) Client {
 	mux := http.NewServeMux()
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	mux.HandleFunc("/repos/"+Repo+"/releases/latest", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{
+	mux.HandleFunc("/repos/"+Repo+"/releases", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode([]map[string]any{{
 			"tag_name": tag,
 			"assets": []map[string]string{
-				{"name": name, "browser_download_url": srv.URL + "/dl/" + name},
-				{"name": "SHA256SUMS", "browser_download_url": srv.URL + "/dl/SHA256SUMS"},
+				{"name": name, "browser_download_url": srv.URL + "/dl/" + name, "state": "uploaded"},
+				{"name": "SHA256SUMS", "browser_download_url": srv.URL + "/dl/SHA256SUMS", "state": "uploaded"},
 			},
-		})
+		}})
 	})
 	mux.HandleFunc("/dl/"+name, func(w http.ResponseWriter, r *http.Request) { w.Write(zipBytes) })
 	mux.HandleFunc("/dl/SHA256SUMS", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, sums) })
@@ -227,7 +228,7 @@ func TestFetch(t *testing.T) {
 	ctx := context.Background()
 	zipBytes := zipOf(t, release("2"))
 	c := fakeGitHub(t, "v0.15.0", zipBytes, "")
-	rel, err := c.Latest(ctx)
+	rel, err := c.LatestFor(ctx, "v0.14.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +258,7 @@ func TestFetch(t *testing.T) {
 
 	// A zip that isn't the one the release lists is refused.
 	bad := fakeGitHub(t, "v0.15.0", zipBytes, strings.Repeat("0", 64)+"  "+mustAsset(t, "v0.15.0")+"\n")
-	rel, err = bad.Latest(ctx)
+	rel, err = bad.LatestFor(ctx, "v0.14.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,18 +294,29 @@ func TestIsRelease(t *testing.T) {
 }
 
 func TestLatestFor(t *testing.T) {
-	mux := http.NewServeMux()
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-	mux.HandleFunc("/repos/"+Repo+"/releases/latest", func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"tag_name": "v0.15.0"}`)
-	})
-	mux.HandleFunc("/repos/"+Repo+"/releases", func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `[{"tag_name": "v0.16.0-rc.2", "draft": true},
-			{"tag_name": "v0.16.0-rc.1"}, {"tag_name": "v0.15.0"},
-			{"tag_name": "v0.15.0-rc.1"}, {"tag_name": "nightly"}]`)
-	})
-	c := Client{HTTP: srv.Client(), APIBase: srv.URL}
+	// A release's files for this system: whole, missing, or one still
+	// uploading.
+	files := func(tag, sumsState string) string {
+		name := mustAsset(t, tag)
+		if sumsState == "missing" {
+			return fmt.Sprintf(`[{"name": %q, "state": "uploaded"}]`, name)
+		}
+		return fmt.Sprintf(`[{"name": %q, "state": "uploaded"}, {"name": "SHA256SUMS", "state": %q}]`, name, sumsState)
+	}
+	serve := func(releases string) Client {
+		mux := http.NewServeMux()
+		srv := httptest.NewServer(mux)
+		t.Cleanup(srv.Close)
+		mux.HandleFunc("/repos/"+Repo+"/releases", func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, releases)
+		})
+		return Client{HTTP: srv.Client(), APIBase: srv.URL}
+	}
+	c := serve(`[{"tag_name": "v0.16.0-rc.2", "draft": true, "assets": ` + files("v0.16.0-rc.2", "uploaded") + `},
+		{"tag_name": "v0.16.0-rc.1", "prerelease": true, "assets": ` + files("v0.16.0-rc.1", "uploaded") + `},
+		{"tag_name": "v0.15.0", "assets": ` + files("v0.15.0", "uploaded") + `},
+		{"tag_name": "v0.15.0-rc.1", "prerelease": true, "assets": ` + files("v0.15.0-rc.1", "uploaded") + `},
+		{"tag_name": "nightly", "assets": []}]`)
 	for running, want := range map[string]string{
 		"v0.14.0":               "v0.15.0",      // a release: releases only
 		"v0.15.0-rc.1":          "v0.16.0-rc.1", // a preview: previews too, never drafts
@@ -316,6 +328,27 @@ func TestLatestFor(t *testing.T) {
 		}
 		if rel.Tag != want {
 			t.Errorf("running %s: offered %s, want %s", running, rel.Tag, want)
+		}
+	}
+
+	// A release published but whose files aren't all up yet isn't offered:
+	// the newest one whose files are is.
+	for _, state := range []string{"open", "missing"} {
+		c := serve(`[{"tag_name": "v0.16.0-rc.2", "prerelease": true, "assets": ` + files("v0.16.0-rc.2", state) + `},
+			{"tag_name": "v0.16.0", "assets": ` + files("v0.16.0", state) + `},
+			{"tag_name": "v0.16.0-rc.1", "prerelease": true, "assets": ` + files("v0.16.0-rc.1", "uploaded") + `},
+			{"tag_name": "v0.15.0", "assets": ` + files("v0.15.0", "uploaded") + `}]`)
+		for running, want := range map[string]string{
+			"v0.15.0":      "v0.15.0", // not newer: nothing to offer yet
+			"v0.16.0-rc.1": "v0.16.0-rc.1",
+		} {
+			rel, err := c.LatestFor(context.Background(), running)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rel.Tag != want {
+				t.Errorf("SHA256SUMS %s, running %s: offered %s, want %s", state, running, rel.Tag, want)
+			}
 		}
 	}
 }

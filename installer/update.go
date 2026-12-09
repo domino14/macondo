@@ -44,12 +44,29 @@ var DefaultClient = Client{HTTP: http.DefaultClient, APIBase: "https://api.githu
 
 // githubRelease is a release as GitHub's API lists it.
 type githubRelease struct {
-	TagName string `json:"tag_name"`
-	Draft   bool   `json:"draft"`
-	Assets  []struct {
+	TagName    string `json:"tag_name"`
+	Draft      bool   `json:"draft"`
+	Prerelease bool   `json:"prerelease"`
+	Assets     []struct {
 		Name string `json:"name"`
 		URL  string `json:"browser_download_url"`
+		// "uploaded" once the file is whole; "open" while it uploads.
+		State string `json:"state"`
 	} `json:"assets"`
+}
+
+// ready says whether the release's files for this system are all up: its
+// zip (asset) and SHA256SUMS. The release workflow publishes a release
+// first and uploads its files after, so for a minute or so a new release
+// has none of them; it isn't offered until it has.
+func (r githubRelease) ready(asset string) bool {
+	need := map[string]bool{asset: true, "SHA256SUMS": true}
+	for _, a := range r.Assets {
+		if need[a.Name] && (a.State == "" || a.State == "uploaded") {
+			delete(need, a.Name)
+		}
+	}
+	return len(need) == 0
 }
 
 func (r githubRelease) release() *Release {
@@ -78,24 +95,13 @@ func (c Client) get(ctx context.Context, path string, v any) error {
 	return json.NewDecoder(resp.Body).Decode(v)
 }
 
-// Latest is the repository's latest release (never a preview: GitHub's
-// latest skips pre-releases).
-func (c Client) Latest(ctx context.Context) (*Release, error) {
-	var r githubRelease
-	if err := c.get(ctx, "/repos/"+Repo+"/releases/latest", &r); err != nil {
-		return nil, fmt.Errorf("latest release: %w", err)
-	}
-	return r.release(), nil
-}
-
 // LatestFor is the release to offer someone running the version running:
-// the latest release, or for someone on a preview the newest of the
-// recent releases and previews.
+// the newest release whose files for this system are up (see ready), or
+// for someone on a preview the newest of the recent releases and previews
+// whose files are up. Never a draft.
 func (c Client) LatestFor(ctx context.Context, running string) (*Release, error) {
 	cur, ok := version(running)
-	if !ok || cur.pre == nil {
-		return c.Latest(ctx)
-	}
+	previews := ok && cur.pre != nil
 	var rs []githubRelease
 	if err := c.get(ctx, "/repos/"+Repo+"/releases?per_page=30", &rs); err != nil {
 		return nil, fmt.Errorf("releases: %w", err)
@@ -104,7 +110,14 @@ func (c Client) LatestFor(ctx context.Context, running string) (*Release, error)
 	var bestV semver
 	for i, r := range rs {
 		v, ok := version(r.TagName)
-		if r.Draft || !ok {
+		if r.Draft || !ok || (!previews && (v.pre != nil || r.Prerelease)) {
+			continue
+		}
+		asset, err := AssetName(r.TagName)
+		if err != nil {
+			return nil, err
+		}
+		if !r.ready(asset) {
 			continue
 		}
 		if best == nil || v.compare(bestV) > 0 {
@@ -112,7 +125,7 @@ func (c Client) LatestFor(ctx context.Context, running string) (*Release, error)
 		}
 	}
 	if best == nil {
-		return nil, errors.New("no releases")
+		return nil, errors.New("no releases with files for this system")
 	}
 	return best.release(), nil
 }
