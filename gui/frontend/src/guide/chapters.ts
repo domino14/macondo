@@ -169,7 +169,7 @@ Also from the scorecard and the players:
         title: "Simulate",
         example: "infer-safe",
         target: "simulate",
-        text: `**Simulate** takes the **100 best plays** by static equity (and the move made at this turn, if the record has one) and plays each out over many random draws of the tiles you can't see: a **rollout**, 5 plies deep by default. Each play's win % and equity come from those games.
+        text: `**Simulate** takes the **100 best plays** by static equity (and the move made at this turn, if the record has one) plays each one out a few moves ahead, many times, each time on a random draw of the tiles you can't see. One such play-out is a **rollout**: the play, then 5 more moves (plies) by default, the two sides taking turns. A play's win % and equity come from where its rollouts end: the spread, the value of the tiles kept, and how many tiles are still unseen.
 
 It needs a rack, and it sims the rack shown, so set yours first. The faded tiles would be simmed as if they were yours.`,
         tryIt: "Set the rack to FGIIIOU and press Simulate.",
@@ -185,7 +185,7 @@ It needs a rack, and it sims the rack shown, so set yours first. The faded tiles
       {
         title: "Reading the results",
         target: "moves",
-        text: `Plays are ranked by **win %**. Where two plays both win more than 99.5% of the time (or both less than 0.5%), they're ranked by **equity** (points, the leave and the rest) instead. The **±** after a number is its 99% confidence interval. **Rollouts** is how many games each play was played out in.
+        text: `Plays are ranked by **win %**. Where two plays both win more than 99.5% of the time (or both less than 0.5%), they're ranked by **equity** (points, the leave and the rest) instead. The **±** after a number is its 99% confidence interval. **Rollouts** is how many times each play was played out, each a few plies deep (not to the end of the game).
 
 The line above the list says how the sim stands, and why it stopped: *the best play is clear at 99%*, a cap, the time, or you.
 
@@ -266,7 +266,7 @@ First, **set your rack**. A read is of the position as it stands, and setting a 
         target: "infer",
         text: `**Infer** reads what the opponent kept from their last play.
 
-For each leave frentz could have kept, a **mini-sim** of the position before his move plays his ten best plays and SAFE (2 plies, up to 200 games each). That measures how likely he'd be to play SAFE holding that leave. The engine assumes a strong player picks better plays more often, not that they always find the best one.
+For each leave frentz could have kept, a **mini-sim** of the position before his move plays his ten best plays and SAFE (rollouts 2 plies deep, up to 200 for each). That measures how likely he'd be to play SAFE holding that leave. The engine assumes a strong player picks better plays more often, not that they always find the best one.
 
 That likelihood, times the chance of having drawn the leave at all, gives the read. When there are too many leaves to measure, some are measured, the rest are estimated from how their parts did, and rounds of measurement refine the likeliest.`,
         tryIt: "Press Infer.",
