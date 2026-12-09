@@ -455,7 +455,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <VolunteerModal />
       <LibraryModal />
       <UpdateNotice />
-      <Guide rightWidth={rightWidth} />
+      <Guide leftWidth={left} rightWidth={rightWidth} />
     </AppShell>
   );
 }

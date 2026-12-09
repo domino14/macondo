@@ -36,8 +36,9 @@ type GuideState = {
   // them; the step of it.
   chapter: number | null;
   step: number;
-  // The panel at the left of the board or at its right; folded to its
-  // title bar.
+  // The panel at the bottom left, in the left column (off the board) when
+  // the window is wide enough to have one, or over the board's right;
+  // folded to its title bar.
   dock: "left" | "right";
   folded: boolean;
   // The example the guide opened, while it's the game in the app.
@@ -50,7 +51,7 @@ export const useGuide = create<GuideState>(() => ({
   open: false,
   chapter: null,
   step: 0,
-  dock: "right",
+  dock: "left",
   folded: false,
   opened: null,
   showing: false,
@@ -94,7 +95,7 @@ export function GuideButton({ compact }: { compact: boolean }) {
 
 // The guide's panel, over the board, and the ring around the control the
 // step points at.
-export function Guide({ rightWidth }: { rightWidth: number }) {
+export function Guide({ leftWidth, rightWidth }: { leftWidth: number; rightWidth: number }) {
   const g = useGuide();
   // F1 opens and closes it.
   useEffect(() => {
@@ -111,11 +112,14 @@ export function Guide({ rightWidth }: { rightWidth: number }) {
   if (!g.open) return null;
   const chapter = g.chapter === null ? null : chapters[g.chapter];
   const step = chapter?.steps[g.step];
-  const side = g.dock === "right" ? { right: rightWidth + 16 } : { left: 16 };
+  // In the left column, its width; with none, over the board's corner.
+  const inColumn = g.dock === "left" && leftWidth > 0;
+  const width = inColumn ? leftWidth - 16 : 400;
+  const side = g.dock === "right" ? { right: rightWidth + 16 } : { left: inColumn ? 8 : 16 };
   return (
     <>
       {step?.target && !g.folded && <Spotlight target={step.target} />}
-      <Paper className="guide-panel" withBorder shadow="xl" style={{ position: "fixed", bottom: 16, width: 400, zIndex: 400, ...side }}>
+      <Paper className="guide-panel" withBorder shadow="xl" style={{ position: "fixed", bottom: inColumn ? 8 : 16, width, zIndex: 400, ...side }}>
         <Group justify="space-between" wrap="nowrap" px="sm" py={6} className="guide-title">
           <UnstyledButton onClick={() => useGuide.setState({ chapter: null, step: 0, folded: false })}>
             <Group gap={6} wrap="nowrap">
