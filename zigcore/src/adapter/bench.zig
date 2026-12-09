@@ -377,7 +377,7 @@ fn benchRit(init: std.process.Init, args: []const []const u8) !void {
     if (args.len > 4 and !std.mem.eql(u8, args[4], "-")) {
         const f = try Io.Dir.cwd().createFile(io, args[4], .{});
         defer f.close(io);
-        try f.writePositionalAll(io, bytes, 0);
+        try @import("files.zig").writeAllAt(io, f, bytes, 0);
     }
     if (args.len > 5) try compareMagpieRit(io, gpa, &rit, args[5], &w.interface);
 }
