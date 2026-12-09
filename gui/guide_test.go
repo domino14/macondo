@@ -24,6 +24,7 @@ func TestGuideExamples(t *testing.T) {
 		minTurn int
 	}{
 		{"sim-qu", 9, false, 0},
+		{"sim-endgames", 7, false, 0},
 		{"peg-temp", 4, false, 0},
 		{"peg-paha", 3, false, 0},
 		{"endgame-kawas", 0, false, 0},
