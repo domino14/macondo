@@ -108,13 +108,14 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
   const plays = peg.plays ?? [];
   const nCut = plays.filter((p) => p.cut).length;
   const listed = cut ? plays : plays.filter((p) => !p.cut || p.move.siu === play?.move.siu);
-  // The user's pinned plays stay on top, with their rank; the rest follow.
-  const pins = listed.filter((p) => p.pinned);
-  const rest = pins.length ? listed.filter((p) => !p.pinned) : listed;
+  // The user's pinned plays sit at their rank, shown beside them, and
+  // stay in view at the top or bottom of the list when scrolled past.
   const ranks = new Map(plays.map((p, i) => [p.move.siu, i]));
-  const row = (p: PegPlay, rank: number, pin: boolean) => {
+  const row = (p: PegPlay) => {
     const n = p.wins + p.draws + p.losses;
     const on = p.move.siu === play?.move.siu;
+    const pin = p.pinned;
+    const rank = ranks.get(p.move.siu) ?? 0;
     return (
       <div
         key={p.move.siu}
@@ -174,8 +175,7 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
             <span>Sure win · sure draw · can lose</span>
           </div>
         </div>
-        {pins.length > 0 && <div className="vrows-pins">{pins.map((p) => row(p, ranks.get(p.move.siu) ?? 0, true))}</div>}
-        <VirtualRows items={rest} rowHeight={exploreRow} scrollTo={rest.findIndex((p) => p.move.siu === play?.move.siu)} style={{ flex: 1 }} row={(p) => row(p, 0, false)} />
+        <VirtualRows items={listed} rowHeight={exploreRow} scrollTo={listed.findIndex((p) => p.move.siu === play?.move.siu)} style={{ flex: 1 }} keep={(p) => p.pinned} row={row} />
       </Stack>
       <Divider />
       <ScrollArea style={{ flex: 1, minHeight: 0 }}>

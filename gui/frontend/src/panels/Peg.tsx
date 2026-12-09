@@ -272,16 +272,14 @@ export function PegView({ peg }: { peg: PegUpdate }) {
   const exploreOpen = useApp((s) => s.exploreOpen);
   const { select, commitMove, openExplore } = useApp.getState();
   const plays = peg.plays ?? [];
-  // Every play, however many: the list draws those in view. The user's
-  // pinned plays stay on top, with their rank, so they can be found and
-  // compared; the rest follow, best first.
-  const pins = plays.filter((p) => p.pinned);
-  const rest = pins.length ? plays.filter((p) => !p.pinned) : plays;
-  const ranks = new Map(plays.map((p, i) => [p.move.siu, i]));
-  const at = selected ? rest.findIndex((p) => p.move.siu === selected.siu) : -1;
-  const row = (p: PegPlay, rank: number, pin: boolean) => {
+  // Every play, however many, best first: the list draws those in view.
+  // The user's pinned plays sit at their rank, shown beside them, and stay
+  // in view at the top or bottom of the list when scrolled past.
+  const at = selected ? plays.findIndex((p) => p.move.siu === selected.siu) : -1;
+  const row = (p: PegPlay, rank: number) => {
     const n = p.wins + p.draws + p.losses;
     const on = selected?.siu === p.move.siu;
+    const pin = p.pinned;
     return (
       <div
         key={p.move.siu}
@@ -342,8 +340,7 @@ export function PegView({ peg }: { peg: PegUpdate }) {
               </Tooltip>
             </div>
           </div>
-          {pins.length > 0 && <div className="vrows-pins">{pins.map((p) => row(p, ranks.get(p.move.siu) ?? 0, true))}</div>}
-          <VirtualRows items={rest} rowHeight={pegRow} scrollTo={at} style={{ flex: 1 }} row={(p) => row(p, 0, false)} />
+          <VirtualRows items={plays} rowHeight={pegRow} scrollTo={at} style={{ flex: 1 }} keep={(p) => p.pinned} row={row} />
           <Text size="xs" c="dimmed" mt={4}>
             {plays.length} plays. Click a play to show it on the board; double-click it to play it. Explore, above, for the orders of the bag each play is sure to win and can lose.
           </Text>

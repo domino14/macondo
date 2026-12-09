@@ -71,10 +71,11 @@ import type { BoardStyle } from "./store";
 const noShrink = { flexShrink: 0 };
 
 // The columns beside the board, and the window width from which there are
-// two of them (the scorecard's on the left).
+// two of them (the scorecard's on the left), which leaves the board at
+// least 510 pixels.
 const leftWidth = 360;
-const rightWidth = 330;
-const threeColumns = 1200;
+const rightWidth = 500;
+const threeColumns = 1370;
 
 // The tile a key types on the board, or null: a letter, or a key of
 // tileKeys (Spanish's 1 for CH; Shift, asking for a blank, doesn't change
