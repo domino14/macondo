@@ -17,6 +17,7 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/session"
 	"github.com/domino14/macondo/siuengine"
+	"lukechampine.com/frand"
 )
 
 // The engine reads what the opponent kept from their last play (`go
@@ -269,7 +270,9 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 	go func() {
 		var lines []string
 		// Kept (`keep 1`), for a sim to deal from it ("Sim with this read").
-		err := e.Stream(ctx, fmt.Sprintf("go infer top %d keep 1%s", inferShown, args), "bestmove", func(l string) {
+		// Seeded afresh, as a sim is: the engine's default seed would give
+		// every read of a position the same draws.
+		err := e.Stream(ctx, fmt.Sprintf("go infer seed %d top %d keep 1%s", frand.Uint64n(1<<62), inferShown, args), "bestmove", func(l string) {
 			lines = append(lines, l)
 		})
 		if err == nil {

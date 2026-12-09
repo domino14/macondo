@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/domino14/word-golib/tilemapping"
+	"lukechampine.com/frand"
 
 	"github.com/domino14/macondo/inference"
 	"github.com/domino14/macondo/siuengine"
@@ -122,7 +123,9 @@ func (sc *ShellController) startEngineInfer(options CmdOptions) (*inferRead, err
 	sc.inferLogNext = false
 	go func() {
 		defer close(r.done)
-		_, lines, err := e.Search(cgp, fmt.Sprintf("infer top %d%s", inferShown, args), 24*time.Hour)
+		// Seeded afresh, as a sim is: the engine's default seed would give
+		// every read of a position the same draws.
+		_, lines, err := e.Search(cgp, fmt.Sprintf("infer seed %d top %d%s", frand.Uint64n(1<<62), inferShown, args), 24*time.Hour)
 		if err == nil {
 			var tl []string
 			tl, err = e.Command("result leavetiles")

@@ -469,7 +469,7 @@ One read deals one sim; read again to sim again.`,
 
 **Two-turn read** weighs the read by the read of their play before. After a pass, or a phony taken back, the earlier read is held over.
 
-**Inference settings** (the gear in the Inference panel) set a read's budget (1,000 mini-sims, or a time), its refinement rounds, and its **temperature**: how surely it assumes the opponent finds their best play, fitted to the tiles in the bag by default. A read by mini-sims gives the same answer every time; a read by time doesn't.`,
+**Inference settings** (the gear in the Inference panel) set a read's budget (1,000 mini-sims, or a time), its refinement rounds, and its **temperature**: how surely it assumes the opponent finds their best play, fitted to the tiles in the bag by default. Each read draws afresh, so two reads of a position differ a little; more mini-sims, less.`,
       },
     ],
   },
