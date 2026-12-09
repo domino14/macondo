@@ -29,8 +29,11 @@ jobs:
         include:
           - target: mac
             runs-on: macos-latest
+          # Linux builds on the oldest Ubuntu it supports: the app links
+          # the build machine's GTK, WebKitGTK and glibc, and Ubuntu 26.04's
+          # toolchain marks it as needing an x86-64-v3 CPU (tasks.py checks).
           - target: linux
-            runs-on: ubuntu-latest
+            runs-on: ubuntu-24.04
           - target: windows
             runs-on: windows-latest
     runs-on: ${{ matrix.runs-on }}
