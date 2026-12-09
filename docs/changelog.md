@@ -6,8 +6,9 @@ Macondo is now a desktop app, on a new engine.
   reads, endgames, pre-endgames, the bots and the value nets) moved from Go
   to a new engine, `macondo-zig`, which Macondo drives over SIU, an open
   protocol for crossword game engines. It is more than twice as fast as
-  v0.14: sims run about twice as fast, move generation is as fast as
-  MAGPIE's, and endgames and pre-endgames are several times faster.
+  v0.14, and as fast as MAGPIE in every mode: move generation, sims,
+  endgames and pre-endgames all run at MAGPIE's speed, and in our
+  measurements slightly faster.
 - **The desktop app**, for macOS, Windows and Linux:
     - A 2D and 3D board; games loaded from GCG files, Woogles and
       cross-tables, or entered by hand (racks, exchanges, passes,
