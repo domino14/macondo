@@ -3,6 +3,7 @@ package volunteer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -161,6 +162,18 @@ func TestCorruptGameIsReported(t *testing.T) {
 	is.Equal(o, Reported)
 	is.True(err != nil)
 	is.True(strings.Contains(q.failed, "AACDMOSUU"))
+}
+
+// A record that doesn't parse is reported too, with the parser's error,
+// rather than handed back to time out on every volunteer.
+func TestUnreadableGameIsReported(t *testing.T) {
+	is := is.New(t)
+	v, q := setup(t, fourTurns+">emely:  () -0 55\n")
+	o, err := v.Job(context.Background(), &worker.Job{JobID: "job1", GameID: "game1"})
+	is.Equal(o, Reported)
+	is.True(errors.Is(err, worker.ErrUnreadableGCG))
+	is.True(strings.Contains(q.failed, "failed to parse GCG"))
+	is.True(strings.Contains(q.failed, ">emely:  () -0 55"))
 }
 
 // With no game waiting the volunteer says so and waits; stopped, it ends

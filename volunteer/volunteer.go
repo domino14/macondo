@@ -167,6 +167,10 @@ func (v *Volunteer) Job(ctx context.Context, job *worker.Job) (Outcome, error) {
 	}()
 
 	history, err := v.Client.FetchGameHistory(ctx, job.GameID)
+	if errors.Is(err, worker.ErrUnreadableGCG) {
+		// Every volunteer would fail on it until the record changes.
+		return v.reportCorrupt(job, err)
+	}
 	if err != nil {
 		return HandedBack, fmt.Errorf("fetching the game: %w", err)
 	}
@@ -196,11 +200,7 @@ func (v *Volunteer) Job(ctx context.Context, job *worker.Job) (Outcome, error) {
 	}
 	// A corrupt record is reported before it can upset the analysis.
 	if vErr := gameanalysis.ValidateHistory(history, rules.LetterDistribution().TileMapping()); vErr != nil {
-		log.Warn().Err(vErr).Str("game-id", job.GameID).Msg("rejecting corrupt game")
-		if ferr := v.Client.FailJob(context.Background(), job.JobID, vErr.Error()); ferr != nil {
-			log.Warn().Err(ferr).Str("job-id", job.JobID).Msg("failed to report corrupt game to server")
-		}
-		return Reported, vErr
+		return v.reportCorrupt(job, vErr)
 	}
 	if v.Events.Game != nil {
 		v.Events.Game(job, history)
@@ -269,4 +269,15 @@ func (v *Volunteer) Job(ctx context.Context, job *worker.Job) (Outcome, error) {
 		return HandedBack, fmt.Errorf("sending the analysis: %w", err)
 	}
 	return Submitted, nil
+}
+
+// reportCorrupt tells Woogles the job's game record is corrupt, so the
+// players see why, and the job isn't given to another volunteer to fail the
+// same way.
+func (v *Volunteer) reportCorrupt(job *worker.Job, err error) (Outcome, error) {
+	log.Warn().Err(err).Str("game-id", job.GameID).Msg("rejecting corrupt game")
+	if ferr := v.Client.FailJob(context.Background(), job.JobID, err.Error()); ferr != nil {
+		log.Warn().Err(ferr).Str("job-id", job.JobID).Msg("failed to report corrupt game to server")
+	}
+	return Reported, err
 }
