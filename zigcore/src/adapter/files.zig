@@ -5,6 +5,25 @@ const std = @import("std");
 const Io = std.Io;
 const macondo = @import("macondo");
 
+/// The most one write asks of the system: macOS refuses (EINVAL) a write
+/// of more than 2 GiB - 1 bytes, as a rack info table (2.3 GB for English)
+/// would be, where Linux writes part of it.
+const max_write = 1 << 30;
+
+/// Writes all of bytes to file at offset, in writes the system takes.
+pub fn writeAllAt(io: Io, file: Io.File, bytes: []const u8, offset: u64) Io.File.WritePositionalError!void {
+    return writeInPieces(io, file, bytes, offset, max_write);
+}
+
+fn writeInPieces(io: Io, file: Io.File, bytes: []const u8, offset: u64, piece: usize) Io.File.WritePositionalError!void {
+    var done: usize = 0;
+    while (done < bytes.len) {
+        const n = @min(bytes.len - done, piece);
+        try file.writePositionalAll(io, bytes[done..][0..n], offset + done);
+        done += n;
+    }
+}
+
 /// Reads data files from disk for the engine.
 pub const Files = struct {
     io: Io,
@@ -28,7 +47,7 @@ pub const Files = struct {
 
         fn write(ctx: *anyopaque, bytes: []const u8) macondo.data.SaveError!void {
             const self: *Out = @ptrCast(@alignCast(ctx));
-            self.file.writePositionalAll(self.io, bytes, self.offset) catch return error.WriteFailed;
+            writeAllAt(self.io, self.file, bytes, self.offset) catch return error.WriteFailed;
             self.offset += bytes.len;
         }
 
@@ -119,7 +138,7 @@ pub const Files = struct {
         const path = std.fmt.bufPrint(&buf, "{s}/{s}", .{ data_path, rel_path }) catch return error.WriteFailed;
         var af = Io.Dir.cwd().createFileAtomic(self.io, path, .{ .replace = true }) catch return error.WriteFailed;
         defer af.deinit(self.io);
-        af.file.writePositionalAll(self.io, bytes, 0) catch return error.WriteFailed;
+        writeAllAt(self.io, af.file, bytes, 0) catch return error.WriteFailed;
         af.replace(self.io) catch return error.WriteFailed;
     }
 
@@ -194,3 +213,20 @@ pub const Files = struct {
         return buf;
     }
 };
+
+test "files: a write in pieces puts every byte where it goes" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const file = try tmp.dir.createFile(io, "out", .{ .read = true });
+    defer file.close(io);
+    const bytes = "the rack info table, in pieces";
+    // Pieces that divide it, that don't, and one bigger than it; after a
+    // gap at the start.
+    for ([_]usize{ 1, 3, 5, 64 }) |piece| {
+        try writeInPieces(io, file, bytes, 4, piece);
+        var got: [4 + bytes.len]u8 = undefined;
+        try std.testing.expectEqual(got.len, try file.readPositionalAll(io, &got, 0));
+        try std.testing.expectEqualStrings(bytes, got[4..]);
+    }
+}

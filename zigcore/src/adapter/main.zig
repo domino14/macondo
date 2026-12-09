@@ -61,5 +61,6 @@ pub fn main(init: std.process.Init) !void {
 }
 
 test {
+    _ = @import("files.zig");
     _ = @import("triton.zig");
 }
