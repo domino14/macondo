@@ -12,6 +12,7 @@ import {
   IconChevronDown,
   IconChevronUp,
   IconFlask,
+  IconInfoCircle,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarRightCollapse,
   IconMapPin,
@@ -215,6 +216,19 @@ function StepView({ chapter, step }: { chapter: Chapter; step: Step }) {
               {keys(step.text)}
             </Markdown>
           </div>
+          {step.quote && (
+            <Paper withBorder p="xs" className="guide-quote">
+              <div className="guide-text">
+                <Markdown remarkPlugins={[remarkGfm]}>{step.quote.text}</Markdown>
+              </div>
+              <Group gap={6} wrap="nowrap" align="flex-start" mt={4}>
+                <IconInfoCircle size={14} style={{ marginTop: 2, flexShrink: 0 }} />
+                <Text size="xs" c="dimmed">
+                  {step.quote.note}
+                </Text>
+              </Group>
+            </Paper>
+          )}
           {example && (
             <Group gap={6} wrap="nowrap">
               <ThemeIcon size="sm" variant="light" color={exampleOpen ? "teal" : "gray"}>
@@ -295,6 +309,7 @@ function Code({ children }: { children?: ReactNode }) {
 const exampleLabels: Record<string, string> = {
   "infer-safe": "a game in Collins, after frentz's SAFE (52 in the bag)",
   "sim-qu": "a Collins position with 9 in the bag, holding the Q",
+  "sim-endgames": "an NWL23 position with 7 in the bag, holding CKLNNRS",
   "peg-temp": "Josh Sokol – Noah Walton, 4 in the bag (NWL20)",
   "peg-paha": "Matthew Tunnicliffe – Jim Brennan, 3 in the bag (CSW21)",
   "endgame-kawas": "Jim Brennan's endgame against Matthew Tunnicliffe (CSW21)",

@@ -3,6 +3,7 @@ import type { State } from "../store";
 import { posKey, useApp } from "../store";
 import { without } from "../tiles";
 import type { Target } from "./targets";
+import quExplanation from "./explanations/sim-qu.md?raw";
 
 // The guide's chapters. A step's text is markdown; it can point at a
 // control (target), be on one of the examples built into the app
@@ -21,6 +22,8 @@ export type Step = {
   show?: { label: string; note?: string; run: (app: State) => Promise<void> | void };
   tryIt?: string;
   done?: (app: State) => boolean;
+  // Text quoted in a box (markdown), and a note on where it's from.
+  quote?: { text: string; note: string };
 };
 
 export type Chapter = { title: string; blurb: string; steps: Step[] };
@@ -227,11 +230,11 @@ Most of these come once the sim stops.`,
       },
       {
         title: "Near the end: sims that search endgames",
-        example: "sim-qu",
+        example: "sim-endgames",
         target: "simulate",
-        text: `Here the bag holds 9 tiles and you hold the Q. Many rollouts empty the bag, and from there the game is an endgame. Played out by plain rules, an endgame is often valued wrong.
+        text: `You hold **CKLNNRS**, 12 points up, with **7 in the bag**: the last turn an exchange is allowed. Whatever you do, the bag empties within a turn or two, and the game is decided in the endgame. Played out by plain rules, an endgame is often valued wrong, and here that's most of the game.
 
-With **Search endgames from 7 in the bag** (the default, in Simulation settings), a rollout that reaches an empty bag from 7 tiles or fewer **searches the endgame** it reaches rather than playing it out. That's right about 99 times in 100 against exact solves. And plays that empty the bag, close to the leader, are scored over **every** endgame they can lead to (up to 1,000), and show **exact**.
+With **Search endgames from 7 in the bag** (the default, in Simulation settings), a sim of a position with 7 tiles in the bag or fewer **searches the endgames** its rollouts reach, rather than playing them out. That's right about 99 times in 100 against exact solves. And plays that empty the bag, close to the leader, are scored over **every** endgame they can lead to (up to 1,000), and show **exact**.
 
 It's slower, about 17 times from 7; 0 turns it off. With 1 to 6 tiles in the bag, the **Pre-endgame** is there too, and solves them all.`,
         show: { label: "Show me", run: (app) => app.startSim() },
@@ -308,6 +311,50 @@ One read deals one sim; read again to sim again.`,
 **Two-turn read** weighs the read by the read of their play before. After a pass, or a phony taken back, the earlier read is held over.
 
 **Inference settings** (the gear in the Inference panel) set a read's budget (1,000 mini-sims, or a time), its refinement rounds, and its **temperature**: how surely it assumes the opponent finds their best play, fitted to the tiles in the bag by default. A read by mini-sims gives the same answer every time; a read by time doesn't.`,
+      },
+    ],
+  },
+  {
+    title: "Explaining the best play",
+    blurb: "A language model says why the sim's best play is best, from what the sim saw.",
+    steps: [
+      {
+        title: "Explain",
+        example: "sim-qu",
+        target: "explain",
+        text: `A sim says *which* play is best; **Explain** asks a language model *why*.
+
+Macondo hands the model what the sim saw, and the facts it has checked against the board:
+
+- each play's win %, equity and leave;
+- the opponent's likeliest replies, and where on the board they come;
+- your follow-up chances: a play the leave sets up, how often it comes up, for how much;
+- what separates the best play from the one it's compared with.
+
+The model writes it up as a player would. It's told to say only what that data supports.
+
+If the position has a finished sim, that's what's explained; otherwise the app sims first. **Show me** runs the sim here: you hold the Q, with 9 in the bag.`,
+        show: { label: "Show me", note: "Runs the sim (no language model is asked)", run: (app) => app.startSim() },
+      },
+      {
+        title: "An explanation",
+        example: "sim-qu",
+        text: `For this position, the sim picks **12K QU(ID)**: 34.1% to win, against 31.0% for **4B QU(A)D**. Asked why, a model answered:`,
+        quote: {
+          text: quExplanation,
+          note: "This explanation was written in advance, by DeepSeek V4 Pro (December 2026), for a sim of this position, and is shown here as it came; asking costs nothing in the guide. Your own sim can differ a little, and a model can explain it differently. For one of your own, set up a provider (next step).",
+        },
+      },
+      {
+        title: "Your own explanations",
+        target: "search-settings",
+        text: `**Explain** sends the position to the provider you choose in **Explanation settings** (in this gear): DeepSeek, Google Gemini, OpenAI, Anthropic, OpenRouter, or a model on this computer with llama.cpp. Paste your API key there; it's kept in Macondo's \`config.yaml\`, on this computer.
+
+Nothing is sent until you confirm. The app says which provider and model it would ask, and what the explanation will cost (usually well under a cent with the default models).
+
+To try it for free, make an account on **OpenRouter** (openrouter.ai) and use one of its free models, like **Nemotron 3 Ultra**, the default there. Or run a model on your own computer with llama.cpp.
+
+After an explanation you can **Explain again**, compare the best play with the move made, the runner-up or your pinned plays, and see exactly **what was sent to the model**.`,
       },
     ],
   },

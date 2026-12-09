@@ -23,6 +23,7 @@ export const targets = {
   details: "Above the moves, once a sim has run here",
   pinned: "Above the moves, once you have pinned a play",
   infer: "Above the moves, after the opponent's first move",
+  explain: "Above the moves, with 2 or more tiles in the bag",
   "sim-read": "In the Inference panel, once a read has finished",
   peg: "Above the moves, with 1 to 6 tiles in the bag",
   explore: "Above the moves, once a pre-endgame has results",

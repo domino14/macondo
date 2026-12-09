@@ -70,3 +70,7 @@
     box-shadow: 0 0 0 9px rgba(250, 204, 21, 0.05);
   }
 }
+.guide-quote {
+  background: var(--mantine-color-dark-6);
+  border-left: 3px solid var(--mantine-color-violet-5);
+}

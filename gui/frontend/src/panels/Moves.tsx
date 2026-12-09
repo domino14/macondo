@@ -133,6 +133,7 @@ export function Moves() {
         }
       >
         <Button
+          {...guide("explain")}
           size="compact-xs"
           variant="default"
           leftSection={explainHere?.running ? <Loader size={10} /> : <IconSparkles size={12} />}
