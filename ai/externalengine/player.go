@@ -12,6 +12,7 @@ import (
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+	"github.com/domino14/macondo/internal/nowindow"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/turnplayer"
 	"github.com/rs/zerolog/log"
@@ -70,6 +71,7 @@ func (p *ExternalEnginePlayer) BestPlay(ctx context.Context) (*move.Move, error)
 		"--rack="+rack,
 	)
 	cmd := exec.CommandContext(ctx, p.cfg.BinaryPath, args...)
+	nowindow.Hide(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

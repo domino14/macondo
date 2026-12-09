@@ -15,6 +15,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/domino14/macondo/internal/nowindow"
 )
 
 // The system the installer installs for: runtime.GOOS, but for tests.
@@ -159,7 +161,9 @@ func (l Layout) Runs() bool {
 func (l Layout) InstalledVersion() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	out, _ := exec.CommandContext(ctx, l.Shell(), "version").Output()
+	cmd := exec.CommandContext(ctx, l.Shell(), "version")
+	nowindow.Hide(cmd)
+	out, _ := cmd.Output()
 	for _, line := range strings.Split(string(out), "\n") {
 		if v := strings.TrimSpace(line); IsRelease(v) {
 			return v
