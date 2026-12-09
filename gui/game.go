@@ -231,13 +231,20 @@ type GameService struct {
 
 // Load loads a game: a GCG file's path, a Woogles game's or annotated
 // game's URL or woog:<id>, xt:<id> for cross-tables, or any URL of a GCG;
-// or a position to go on from: a CGP, or a .cgp file's path.
+// or a position to go on from: a CGP, or a .cgp file's path; or one of
+// the guide's examples, example:<name> (examples.go).
 func (s *GameService) Load(source string) (*GameView, error) {
 	source = strings.TrimSpace(source)
 	if source == "" {
 		return nil, errors.New("nothing to load")
 	}
-	sess, err := session.Load(s.cfg, source)
+	var sess *session.Session
+	var err error
+	if name, ok := exampleName(source); ok {
+		sess, err = loadExample(s.cfg, name)
+	} else {
+		sess, err = session.Load(s.cfg, source)
+	}
 	if err != nil {
 		return nil, err
 	}

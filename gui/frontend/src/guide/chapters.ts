@@ -1,0 +1,515 @@
+import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
+import type { State } from "../store";
+import { posKey, useApp } from "../store";
+import { without } from "../tiles";
+import type { Target } from "./targets";
+
+// The guide's chapters. A step's text is markdown; it can point at a
+// control (target), be on one of the examples built into the app
+// (gui/examples, loaded as example:<name>), show itself in the app (show:
+// its button opens the example first), and ask you to try something,
+// ticked once the app is in the state done describes.
+//
+// What a step says the app does is what the app does: change it with the
+// app. gui/guide_test.go checks the targets and the examples are there.
+
+export type Step = {
+  title: string;
+  text: string;
+  target?: Target;
+  example?: string;
+  show?: { label: string; note?: string; run: (app: State) => Promise<void> | void };
+  tryIt?: string;
+  done?: (app: State) => boolean;
+};
+
+export type Chapter = { title: string; blurb: string; steps: Step[] };
+
+// The position shown.
+function pos(app: State) {
+  return app.game?.positions[app.turn];
+}
+
+// The rack on turn is the record's, none of it drawn at random.
+function rackKnown(app: State): boolean {
+  const p = pos(app);
+  return !!p?.rack && !p.drawn;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Sets the rack of the player on turn, unless the record has it already.
+async function setRack(rack: string) {
+  const app = useApp.getState();
+  const p = pos(app);
+  if (!p) return;
+  if (without(p.rack ?? "", p.drawn ?? "") === rack && !p.drawn) return;
+  await app.setRack(p.onTurn, rack);
+}
+
+// Places a play on the board as you would: the arrow, then each letter,
+// slowly enough to watch.
+async function placePlay(row: number, col: number, down: boolean, letters: string) {
+  const app = useApp.getState();
+  app.cancelPlay();
+  app.clickSquare(row, col);
+  if (down) app.clickSquare(row, col);
+  for (const l of letters) {
+    await sleep(350);
+    useApp.getState().type(l, false);
+  }
+}
+
+// Pins the play of word at coords ("." for a tile on the board), as the
+// Pin button does.
+async function pinPlay(coords: string, word: string) {
+  const app = useApp.getState();
+  const m = await GameService.MoveAt(app.turn, "play", coords, word, "");
+  if (m) useApp.getState().pin(m);
+  return m;
+}
+
+function played(app: State, move: string): boolean {
+  return !!app.game?.turns.some((t) => t.move.replace(/\s+/g, " ").trim() === move);
+}
+
+export const chapters: Chapter[] = [
+  {
+    title: "Annotating a game",
+    blurb: "Racks, faded tiles and what the record keeps; plays, notes and variations.",
+    steps: [
+      {
+        title: "A game on the board",
+        example: "infer-safe",
+        target: "scorecard",
+        text: `This chapter uses an example: a Collins game up to frentz's **SAFE**, with cesar to play. Open it below (or press **Show me**).
+
+The scorecard lists each move, with its notes; click a move to go to it, or use <kbd>←</kbd> <kbd>→</kbd> (<kbd>Home</kbd> and <kbd>End</kbd> for the first and last turn).`,
+        show: { label: "Show me", run: () => {} },
+      },
+      {
+        title: "Faded tiles are tentative",
+        example: "infer-safe",
+        target: "board",
+        text: `Look at cesar's rack under the board: its tiles are **faded**. The record doesn't know them. A game record only keeps the tiles someone typed in, the tiles each move was made from, and what a move left behind.
+
+So that the position can be shown and searched, Macondo fills an unknown rack with tiles **drawn at random** from the unseen pool, and fades them. They are only a stand-in:
+
+- they are **never written to the GCG** or the game record;
+- they're redrawn when what's known changes (the opponent's rack is filled the same way);
+- a search runs on the rack shown, so a sim of a faded rack sims tiles that may not be yours.`,
+      },
+      {
+        title: "Set the rack",
+        example: "infer-safe",
+        target: "rack",
+        text: `To make the rack real, **set** it: type it in the rack box here and press **Set rack**. You can also click the rack on the board, or press <kbd>Space</kbd>, and type it there.
+
+Once set, the tiles are solid: the record has them, the GCG gets them, and searches use them. A rack you know only part of can be set too; the rest stays faded.`,
+        tryIt: "Set cesar's rack to FGIIIOU, the rack he had.",
+        done: rackKnown,
+        show: { label: "Show me", run: () => setRack("FGIIIOU") },
+      },
+      {
+        title: "Play a move",
+        example: "infer-safe",
+        target: "play-bar",
+        text: `Click a square for an arrow pointing across; click it again to point down. Then type the word: tiles already on the board are skipped, <kbd>Shift</kbd> with a letter plays a blank, <kbd>Backspace</kbd> takes a tile back. You can also click your rack's tiles one at a time.
+
+The bar under the board shows the play and its score (**Not a play yet** until it is one). <kbd>Enter</kbd> or **Submit** plays it, <kbd>Esc</kbd> cancels.
+
+With the rack set, you can only type what it holds (a letter it lacks uses the blank, if there is one). A faded rack doesn't limit you.`,
+        tryIt: "Play IF at 13C (click C13, type IF, press Enter).",
+        done: (app) => played(app, "13C IF"),
+        show: {
+          label: "Show me",
+          note: "Sets the rack, places IF at 13C; Submit is yours",
+          run: async () => {
+            await setRack("FGIIIOU");
+            await placePlay(12, 2, false, "IF");
+          },
+        },
+      },
+      {
+        title: "What the record keeps",
+        target: "save-gcg",
+        text: `Save the game as a GCG (<kbd>Ctrl</kbd>+<kbd>S</kbd>) and the move you just made reads
+
+\`>cesar: FGIIIOU 13C IF +39 207\`
+
+Had you played it without setting the rack, it would read \`>cesar: FI 13C IF +39 207\`: just the tiles played (or what a move before left him, plus those). The faded tiles are never written.
+
+One exception: once the bag is empty, both racks follow from what's been played, and an unset rack is taken from them.`,
+      },
+      {
+        title: "Notes, names and scores",
+        target: "note",
+        text: `Each move can have a **note**: write it in the panel on the right while the board shows the turn the move was made from. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves it, and the GCG keeps it. The scorecard shows a note's icon; hover it to read the note.
+
+Also from the scorecard and the players:
+
+- **Rename** a player: click their name.
+- **A score written down wrong**: click the play's score and note what was written. Analyses use what the play is worth.
+- **The challenge rule**: click the lexicon's badge at the top.`,
+      },
+      {
+        title: "Variations, and the other moves",
+        target: "other-moves",
+        text: `Go back to a turn that already has a move and play something else, and you start a **variation**: the line you were on stays, with the turns after it. Above the scorecard you choose the line shown, and its **…** menu makes a line the main one or deletes it. Save writes the line shown.
+
+**Pass**, **Exchange…** and **Challenge…** are here too. A challenge lists the play's words, says which are good in the lexicon, and takes the play off (or gives the bonus) by the game's rule.`,
+      },
+    ],
+  },
+  {
+    title: "Simulating",
+    blurb: "Simulate, best-arm identification, pinning your own plays, and sims that search endgames.",
+    steps: [
+      {
+        title: "Simulate",
+        example: "infer-safe",
+        target: "simulate",
+        text: `**Simulate** takes the **100 best plays** by static equity (and the move made at this turn, if the record has one) and plays each out over many random draws of the tiles you can't see: a **rollout**, 5 plies deep by default. Each play's win % and equity come from those games.
+
+It needs a rack, and it sims the rack shown, so set yours first. The faded tiles would be simmed as if they were yours.`,
+        tryIt: "Set the rack to FGIIIOU and press Simulate.",
+        done: (app) => !!app.sim,
+        show: {
+          label: "Show me",
+          run: async () => {
+            await setRack("FGIIIOU");
+            await useApp.getState().startSim();
+          },
+        },
+      },
+      {
+        title: "Reading the results",
+        target: "moves",
+        text: `Plays are ranked by **win %**. Where two plays both win more than 99.5% of the time (or both less than 0.5%), they're ranked by **equity** (points, the leave and the rest) instead. The **±** after a number is its 99% confidence interval. **Rollouts** is how many games each play was played out in.
+
+The line above the list says how the sim stands, and why it stopped: *the best play is clear at 99%*, a cap, the time, or you.
+
+Click a play to see it on the board, with its win %; <kbd>Enter</kbd> plays it.`,
+      },
+      {
+        title: "When it stops: best-arm identification",
+        target: "search-settings",
+        text: `By default a sim stops **once the best play is clear**. That's *best-arm identification* (BAI): rather than giving every play the same rollouts, it gives them to the leader and its closest challengers until the leader is told apart from all the others at the confidence set (99%). Plays that are clearly worse stop early, so the sim spends its time where the decision is.
+
+In **Simulation settings** (this gear): the confidence (90% to 99.9%), **Leader's rollout cap** (10,000), a **Rollout cap per play** (none), a **Time limit**, or **When I stop it** for a sim that runs until you press Stop. A best-arm sim gives the same result on any number of threads.`,
+      },
+      {
+        title: "Pin your own plays",
+        example: "infer-safe",
+        target: "pinned",
+        text: `A play you want simmed that isn't among the 100, or one to compare fairly with the leader: **pin** it. Place it on the board (or pick it in the list) and press **Pin** in the bar under the board. It's simmed in every sim of this position, and the pre-endgame always solves it.
+
+A pinned play is **matched to the leader** by default: when the sim ends, it gets as many rollouts as the leading play, on the same draws, so the two are compared on the same luck. (It isn't topped up if you stop the sim.) Untick **Match the leader** to sim it as any other.
+
+Pin before you simulate, or **Simulate** again to include it.`,
+        tryIt: "Pin 13C IF (the move cesar made) and Simulate again.",
+        done: (app) => !!app.sim && (app.pinned[posKey(app)]?.length ?? 0) > 0,
+        show: {
+          label: "Show me",
+          run: async () => {
+            await setRack("FGIIIOU");
+            await pinPlay("13C", "IF");
+            await useApp.getState().startSim();
+          },
+        },
+      },
+      {
+        title: "What the sim saw",
+        target: "details",
+        text: `**Details** opens what the sim saw of a play: its rollouts ply by ply (scores, bingos), all the plays side by side, the opponent's likeliest and best-scoring replies, a **heat map** of where they played, the score spread, the lanes the play opens, and the tiles the opponent was dealt.
+
+Most of these come once the sim stops.`,
+      },
+      {
+        title: "Near the end: sims that search endgames",
+        example: "sim-qu",
+        target: "simulate",
+        text: `Here the bag holds 9 tiles and you hold the Q. Many rollouts empty the bag, and from there the game is an endgame. Played out by plain rules, an endgame is often valued wrong.
+
+With **Search endgames from 7 in the bag** (the default, in Simulation settings), a rollout that reaches an empty bag from 7 tiles or fewer **searches the endgame** it reaches rather than playing it out. That's right about 99 times in 100 against exact solves. And plays that empty the bag, close to the leader, are scored over **every** endgame they can lead to (up to 1,000), and show **exact**.
+
+It's slower, about 17 times from 7; 0 turns it off. With 1 to 6 tiles in the bag, the **Pre-endgame** is there too, and solves them all.`,
+        show: { label: "Show me", run: (app) => app.startSim() },
+      },
+      {
+        title: "The other settings",
+        target: "settings",
+        text: `In **Simulation settings**: **Plays to sim** (100, up to 200), **Plies** (5), and **Match the move played** (the record's move here, matched to the leader).
+
+**Threads**, how many of the computer's cores searches use, are in the app's **Settings** (this gear), for every search: all of them unless you say otherwise.`,
+      },
+    ],
+  },
+  {
+    title: "Reading tiles: inference",
+    blurb: "What the opponent kept, read from their last play, and sims dealt from that read.",
+    steps: [
+      {
+        title: "What did they keep?",
+        example: "infer-safe",
+        target: "rack",
+        text: `frentz just played **SAFE**. What did he keep? **Infer** reads it from the play: a leave that makes SAFE a good play is likelier than one that makes it a mistake.
+
+First, **set your rack**. A read is of the position as it stands, and setting a rack afterwards makes it out of date (the tiles you can't see change).`,
+        tryIt: "Set the rack to FGIIIOU.",
+        done: rackKnown,
+        show: { label: "Show me", run: () => setRack("FGIIIOU") },
+      },
+      {
+        title: "Infer",
+        example: "infer-safe",
+        target: "infer",
+        text: `**Infer** reads what the opponent kept from their last play.
+
+For each leave frentz could have kept, a **mini-sim** of the position before his move plays his ten best plays and SAFE (2 plies, up to 200 games each). That measures how likely he'd be to play SAFE holding that leave. The engine assumes a strong player picks better plays more often, not that they always find the best one.
+
+That likelihood, times the chance of having drawn the leave at all, gives the read. When there are too many leaves to measure, some are measured, the rest are estimated from how their parts did, and rounds of measurement refine the likeliest.`,
+        tryIt: "Press Infer.",
+        done: (app) => !!app.infer,
+        show: {
+          label: "Show me",
+          run: async () => {
+            await setRack("FGIIIOU");
+            await useApp.getState().startInfer();
+          },
+        },
+      },
+      {
+        title: "Reading the read",
+        text: `The **Inference** panel shows:
+
+- **Tiles**: the chance he kept at least one of each tile, against a random rack's (the tick).
+- **Leaves**: the likeliest leaves, measured or estimated, with a filter for leaves holding a tile.
+- **Together**: the chance he kept each pair of tiles.
+- **Look up**: any leave's chance, or why it's ruled out.
+
+The **bits** badge says how far the read moved from the tile counts alone. A read of a play that says little (an exchange is read from leave values alone) moves less.`,
+      },
+      {
+        title: "Sim with this read",
+        target: "sim-read",
+        text: `**Sim with this read** sims the position with the opponent's racks **dealt from the read**, rather than at random: the sim plays against what they likely hold.
+
+One read deals one sim; read again to sim again.`,
+        tryIt: "Once the read finishes, press Sim with this read.",
+        done: (app) => !!app.sim && !!app.infer,
+        show: { label: "Show me", run: (app) => app.startSim({ lastRead: true }) },
+      },
+      {
+        title: "A read in every sim",
+        target: "search-settings",
+        text: `To read every time you sim: **Simulation settings → The opponent → Read their leave**. Each sim then reads first, by its mini-sims or its time, and deals the opponent's racks from that.
+
+**Two-turn read** weighs the read by the read of their play before. After a pass, or a phony taken back, the earlier read is held over.
+
+**Inference settings** (the gear in the Inference panel) set a read's budget (1,000 mini-sims, or a time), its refinement rounds, and its **temperature**: how surely it assumes the opponent finds their best play, fitted to the tiles in the bag by default. A read by mini-sims gives the same answer every time; a read by time doesn't.`,
+      },
+    ],
+  },
+  {
+    title: "The pre-endgame",
+    blurb: "Every order the bag could be drawn in, an endgame solved for each: sure wins, and how to find them.",
+    steps: [
+      {
+        title: "Solving the bag",
+        example: "peg-temp",
+        target: "peg",
+        text: `Josh holds DEFNNPT, 29 points up, with **4 tiles in the bag**. With 1 to 6 in the bag, **Pre-endgame** solves the end of the game exactly. For each play it tries every way the unseen tiles could be split between the bag and the opponent's rack, in every order they could be drawn. For each, it solves the endgame that follows, against every reply.
+
+That's how many orders of the bag a play is **sure to win**. With 1 or 2 tiles in the bag it's the main button; with more, it's beside Simulate.`,
+        show: { label: "Show me", run: () => {} },
+      },
+      {
+        title: "Exhaustive, and pessimistic",
+        text: `Like the endgame, the pre-endgame is **exhaustive**: every order of the bag, every reply, every endgame. Nothing is sampled or estimated (but past the endgame depth you set).
+
+It is also **pessimistic**. It counts **sure wins**: it assumes you play your best at every turn **without knowing the order of the bag**, and that your opponent replies **as if they knew it**.
+
+- A **sure win** is a win against any reply, so it's a win you can count on.
+- **Can lose** means the opponent has *a* reply that beats you even if you play your best. They'd have to find it, without knowing the bag, so it doesn't mean you must lose.
+- A sure draw counts half.
+
+A mode where both sides play their best without knowing the bag, each solving the pre-endgame from where they sit, isn't there yet.`,
+      },
+      {
+        title: "Pick the plays to solve",
+        example: "peg-temp",
+        target: "peg",
+        text: `With 3 or more in the bag, solving every play takes a very long time, so you pick the plays. **Pre-endgame** lists the move made here, the plays you've pinned, and the best plays by sim or equity.
+
+To solve a play that isn't listed, **pin** it: place it on the board and press **Pin**.
+
+Josh is wondering whether **P(O)ND** at 2L can lose. **Show me** pins it and solves it alone.`,
+        show: {
+          label: "Show me",
+          note: "Pins 2L P(O)ND and solves it",
+          run: async () => {
+            const m = await pinPlay("2L", "P.ND");
+            if (m) await useApp.getState().startPeg({ plays: [m.siu], all: false });
+          },
+        },
+      },
+      {
+        title: "Its settings",
+        target: "search-settings",
+        text: `In **Pre-endgame settings**:
+
+- **Endgame depth** (3): how deep each endgame is searched; past it, the game is played out greedily.
+- **Plays that leave tiles in the bag** (1): when solving every play, those leaving at most this many in the bag.
+- **Later turns with tiles in the bag** (1): after a play that leaves tiles, how many more of your turns with tiles still in the bag are solved as pre-endgames of their own.
+- **Iterative deepening** (on): solves at 1 ply, then 2, up to the depth. Each pass ranks the plays for the next, and a search stopped early answers with the last pass it finished.
+- **Stop plays that can't be best** (on): much faster with several plays. Those it stops show *cut off*.
+- **Spread tiebreak**, **Stop a play at the first order it can lose**, the opponent's known tiles, and a time limit.`,
+      },
+      {
+        title: "Why a play can lose: Explore",
+        target: "explore",
+        text: `**Explore** opens a pre-endgame's results in a bigger panel: each play's orders of the bag, grouped by what you draw or what stays in the bag. The tiles the play draws are boxed.
+
+Click an order to see how it plays out: your play and draw, **the reply that beats you** (the first found), your later turn if the bag isn't empty yet, and the endgame, down to the final score.`,
+      },
+      {
+        title: "One order of the bag at a time",
+        example: "peg-paha",
+        target: "peg",
+        text: `Matthew holds ?ANNOPY with **3 in the bag**, and played **P(AH)** at 13M. Solving it over every order of the bag takes hours. Most of that is Jim's replies that leave a tile in the bag, each followed by a pre-endgame of Matthew's own.
+
+To see one order, pin the play and fill in **Only this order of the bag** in the picker. Solving **GRL** (G drawn first, then R, then L) takes seconds:
+
+- Jim replies, and draws the R.
+- In his own 1-in-the-bag pre-endgame, Matthew's best play wins with every tile but one, and that one is the L left in the bag.
+- So for GRL, P(AH) **can lose**.`,
+        show: {
+          label: "Show me",
+          note: "Pins 13M P(AH) and solves the bag GRL alone",
+          run: async () => {
+            const m = await pinPlay("13M", "P..");
+            if (m) await useApp.getState().startPeg({ plays: [m.siu], all: false, eventuality: "GRL" });
+          },
+        },
+      },
+    ],
+  },
+  {
+    title: "The endgame",
+    blurb: "With the bag empty: an exhaustive search, proven to the end of the game.",
+    steps: [
+      {
+        title: "Solve endgame",
+        example: "endgame-kawas",
+        target: "endgame",
+        text: `The bag is empty, so both racks are known: Jim holds AEEINRS, Matthew ?AGNNO and leads by 17. **Solve endgame** searches it.`,
+        tryIt: "Press Solve endgame.",
+        done: (app) => !!app.endgame,
+        show: { label: "Show me", run: (app) => app.startEndgame() },
+      },
+      {
+        title: "Exhaustive, and proven",
+        target: "moves",
+        text: `The endgame search tries **every move** for both sides, each side playing its best against the other's best. When every line it weighed reaches the end of the game, the answer is **exact**: *Solved: exact*. No deeper search can change it, and it is the best result there is.
+
+Here it's a tie. Jim plays **(KAW)AS** for 35, Matthew goes out with **GOaNNA**, and the 10 points left on Jim's rack even the score.
+
+The line shown is the best play for each side to the end.`,
+      },
+      {
+        title: "Keep iterative deepening on",
+        target: "search-settings",
+        text: `**Iterative deepening** (on by default) searches 1 move ahead, then 2, then 3. That sounds slower but is much faster:
+
+- each depth **orders the moves for the next**, so the deeper searches cut off far more;
+- it **stops as soon as the answer is exact**, usually long before the 25 plies allowed;
+- stopped early, it answers with the last depth it finished.
+
+Turned off, it goes straight to 25 plies, which can take far longer.`,
+      },
+      {
+        title: "Past the depth",
+        text: `With fewer plies than the game needs, lines that don't reach the end are **estimated**: each side plays its best-scoring move until the game ends, and going out counts the points on the other rack. The result then says *not proven*, and the line fades past the search's depth.
+
+An estimate can be wrong. Searched 4 plies deep, this very endgame was once valued a 1-point win for Matthew; searched to the end, it's a tie. Leave the plies at 25 and the search goes as deep as it needs.
+
+In **Endgame settings**: **Only look for a win** (faster, not the spread), **Best first moves** (more than one, each searched on its own), and **Solve the move played here**, to see what the move made cost.`,
+      },
+    ],
+  },
+  {
+    title: "Analyzing a game",
+    blurb: "Every move compared with the engine's best: mistakes, chances, and the library.",
+    steps: [
+      {
+        title: "Analyze game",
+        example: "infer-safe",
+        target: "analyze",
+        text: `**Analyze game** compares every move with the best the engine finds:
+
+- a sim while there are more than 7 tiles in the bag, and a longer one down to 2;
+- the pre-endgame with 1;
+- the endgame with none.
+
+A game takes a few minutes, and nothing else can be searched meanwhile.
+
+Choose **Whose moves** (both players', or one's), and how soon its sims **search endgames** (from 7 in the bag), then **Analyze**. The board follows the turn being analyzed, unless you turn that off.`,
+        show: { label: "Show me", run: (app) => app.openAnalysis(true) },
+      },
+      {
+        title: "The report",
+        text: `For each player:
+
+- the **mistake index** (0.2 for each small mistake, 0.5 for a medium one, 1 for a large one: lower is better), and the rating it suggests;
+- how often they found the best move, and how much they lost on average;
+- the bingos missed.
+
+A graph shows the chances to win after each move, its dots colored by mistake; click one to go to the turn. In the table of turns, a row opens the best plays at that turn, with what was played.`,
+      },
+      {
+        title: "The library",
+        target: "library",
+        text: `A game loaded from Woogles, cross-tables, a web address or a GCG file, unedited, keeps its analysis, and shows it whenever it's loaded again. The **Library** lists them all: search by player or file, open a game with its analysis, and see each player's mistake index across their games.
+
+**Batches** analyze many games at once: GCG files, folders, or Woogles and cross-tables games, one per line, for both players or one.`,
+      },
+    ],
+  },
+  {
+    title: "Volunteering",
+    blurb: "Lend your computer to Woogles: it analyzes players' games for them.",
+    steps: [
+      {
+        title: "What volunteering is",
+        target: "volunteer",
+        text: `**Volunteer** lends your computer to Woogles. It analyzes players' games for them, one after another, and sends each analysis back to Woogles, where the players see it.
+
+The analyses are kept on Woogles. The app keeps only a history of which games you analyzed and how long each took.`,
+        show: { label: "Show me", run: (app) => app.openVolunteer(true) },
+      },
+      {
+        title: "Setting up",
+        target: "volunteer",
+        text: `Once:
+
+1. Paste your **Woogles API key** (on Woogles, under Settings, API) and save it.
+2. Choose the **threads**: fewer leave the computer freer, and each game takes longer.
+3. **Test this computer's speed**: a five-second sim on those threads. It needs about 75,000 moves a second.
+
+Then **Start volunteering**.`,
+      },
+      {
+        title: "While it volunteers",
+        text: `The app shows the game being analyzed, turn by turn, and how many games you've done. Nothing else can be done in it until you stop.
+
+**Stop volunteering** offers:
+
+- **After this game**: it's analyzed and sent first;
+- **Now**: the game goes back to Woogles for another volunteer.
+
+Thank you!`,
+      },
+    ],
+  },
+];

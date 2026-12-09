@@ -37,7 +37,7 @@ function boardStyle(s: string | undefined): BoardStyle {
   return "lagoon";
 }
 
-type State = {
+export type State = {
   // The defaults of every setting, Go's (DefaultSettings), read first.
   defaults: Settings;
   game: GameView | null;

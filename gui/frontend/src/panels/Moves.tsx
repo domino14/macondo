@@ -19,6 +19,7 @@ import {
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { GenMove, NetValue, PegUpdate, SimPlay, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { posKey, useApp } from "../store";
+import { guide } from "../guide/targets";
 import { EndgameSettingsModal, EndgameView } from "./Endgame";
 import { ExplainSettingsModal, useExplainGate } from "./Explain";
 import { PegSettingsModal, PegView, pegRank, usePegShown } from "./Peg";
@@ -78,6 +79,7 @@ export function Moves() {
   const simButton = (primary: boolean) => (
     <Tooltip label={canSearch ? "Sim the best plays" : "Set the rack of the player on turn to sim"}>
       <Button
+        {...guide("simulate")}
         size="compact-xs"
         variant={primary ? "filled" : "default"}
         leftSection={<IconPlayerPlayFilled size={12} />}
@@ -97,6 +99,7 @@ export function Moves() {
       }
     >
       <Button
+        {...guide("peg")}
         size="compact-xs"
         variant={primary ? "filled" : "default"}
         leftSection={<IconTopologyRing2 size={12} />}
@@ -144,7 +147,7 @@ export function Moves() {
   );
 
   return (
-    <Stack h="100%" gap={4}>
+    <Stack {...guide("moves")} h="100%" gap={4}>
       {/* The buttons wrap to another row when the panel is narrow; the
           settings stay at the right, on the first row. */}
       <Group justify="space-between" wrap="nowrap" align="flex-start" gap={6}>
@@ -163,7 +166,7 @@ export function Moves() {
             </Button>
           ) : endgame ? (
             <Tooltip label={canSearch ? "The bag is empty: search the endgame to its end" : "Set the rack of the player on turn to solve"}>
-              <Button size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={startEndgame} disabled={!canSearch}>
+              <Button {...guide("endgame")} size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={startEndgame} disabled={!canSearch}>
                 Solve endgame
               </Button>
             </Tooltip>
@@ -183,6 +186,7 @@ export function Moves() {
           {shown && (
             <Tooltip label="Each play by ply, the replies, the heat map">
               <Button
+                {...guide("details")}
                 size="compact-xs"
                 variant="default"
                 leftSection={<IconChartBar size={12} />}
@@ -196,6 +200,7 @@ export function Moves() {
           {pegShownNow && (pegShownNow.plays?.length ?? 0) > 0 && (
             <Tooltip label="The pre-endgame's results in a bigger panel: each play's orders of the bag, and how each plays out">
               <Button
+                {...guide("explore")}
                 size="compact-xs"
                 variant="light"
                 leftSection={<IconListSearch size={12} />}
@@ -213,6 +218,7 @@ export function Moves() {
           {!endgame && turn > 0 && pos.playing && (
             <Tooltip label="Read what the opponent kept from their last play">
               <Button
+                {...guide("infer")}
                 size="compact-xs"
                 variant="default"
                 leftSection={<IconEye size={12} />}
@@ -230,7 +236,7 @@ export function Moves() {
           )}
           {!endgame && explainOK && explainButton}
         </Group>
-        <Box style={{ flexShrink: 0 }}>
+        <Box {...guide("search-settings")} style={{ flexShrink: 0 }}>
           {!endgame ? (
             <Menu position="bottom-end" withinPortal>
               <Menu.Target>
@@ -698,7 +704,7 @@ function Pinned({ peg }: { peg: PegUpdate | null }) {
   const most = shown ? Math.max(0, ...shown.plays.map((p) => p.iters)) : 0;
   const missing = shown && pins.some((p) => !shown.plays.some((x) => x.move.siu === p.move.siu));
   return (
-    <Stack gap={2} px={6} py={4} style={{ borderRadius: 6, background: "var(--mantine-color-dark-6)" }}>
+    <Stack {...guide("pinned")} gap={2} px={6} py={4} style={{ borderRadius: 6, background: "var(--mantine-color-dark-6)" }}>
       <Group justify="space-between">
         <Text size="xs" fw={700} c="dimmed">
           Your plays

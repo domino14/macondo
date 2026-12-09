@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Group, Paper, Text, TextInput, Textarea } from "@mantine/core";
 import { useApp } from "../store";
+import { guide } from "../guide/targets";
 import { ChallengeDialog, TimePenalties } from "./Challenge";
 import { tileKeysNote, without } from "../tiles";
 
@@ -37,7 +38,7 @@ export function Turn() {
   const after = game.turns.length - turn - 1;
   const challenged = prev?.kind === "play" ? word(prev.move.split(" ")[0], pos.tiles ?? []) : "";
   return (
-    <Paper withBorder p="xs">
+    <Paper {...guide("turn-panel")} withBorder p="xs">
       <Text size="sm" mb={6}>
         <b>{who}</b> to play. Click a square and type a word; Shift for a blank, Enter plays.
         {keys && ` ${keys}.`}
@@ -50,6 +51,7 @@ export function Turn() {
       )}
       {here && <Note turn={turn} note={here.note} />}
       <form
+        {...guide("rack")}
         onSubmit={(e) => {
           e.preventDefault();
           setRack(pos.onTurn, rack);
@@ -71,7 +73,7 @@ export function Turn() {
           </Button>
         </Group>
       </form>
-      <Group gap="xs" mt={6}>
+      <Group {...guide("other-moves")} gap="xs" mt={6}>
         <Button size="xs" variant="default" onClick={pass} disabled={!!busy}>
           Pass
         </Button>
@@ -141,7 +143,7 @@ function Note({ turn, note }: { turn: number; note: string }) {
   useEffect(() => setText(note), [note, turn]);
   const changed = text.trim() !== note.trim();
   return (
-    <Group gap="xs" align="flex-end" wrap="nowrap" mb={6}>
+    <Group {...guide("note")} gap="xs" align="flex-end" wrap="nowrap" mb={6}>
       <Textarea
         size="xs"
         style={{ flex: 1 }}

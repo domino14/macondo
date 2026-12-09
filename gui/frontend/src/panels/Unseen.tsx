@@ -1,5 +1,6 @@
 import { Group, Text } from "@mantine/core";
 import { useApp } from "../store";
+import { guide } from "../guide/targets";
 import { tileFace } from "../tiles";
 
 // The tiles not on the board or the rack on turn: the bag and the
@@ -10,7 +11,7 @@ export function Unseen() {
   const pos = game.positions[turn];
   const total = Object.values(pos.unseen).reduce((a: number, b) => a + (b ?? 0), 0);
   return (
-    <div>
+    <div {...guide("unseen")}>
       <Text size="xs" c="dimmed" mb={4}>
         Unseen: {total} ({pos.inBag} in the bag)
       </Text>

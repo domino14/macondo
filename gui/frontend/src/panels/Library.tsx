@@ -26,6 +26,7 @@ import { IconBooks, IconFilePlus, IconFolderPlus, IconPlayerPlayFilled, IconPlay
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { BatchSettings, LibraryQuery, type BatchUpdate, type LibraryGame, type LibraryPage, type PlayerHistory } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
+import { guide } from "../guide/targets";
 import { LeafBagInput, count, duration, useNow } from "./LiveAnalysis";
 
 // The library: the games analyzed, kept in Macondo's analysis store (the
@@ -42,11 +43,12 @@ export function LibraryButton({ compact = false }: { compact?: boolean }) {
   return (
     <Tooltip label={running ? `Analyzing the batch ${batch!.name}` : "The games analyzed; batches of games to analyze"}>
       {compact ? (
-        <ActionIcon variant={running ? "light" : "default"} style={{ flexShrink: 0 }} onClick={() => openLibrary(true)} aria-label="Library">
+        <ActionIcon {...guide("library")} variant={running ? "light" : "default"} style={{ flexShrink: 0 }} onClick={() => openLibrary(true)} aria-label="Library">
           {running ? <Loader size={14} /> : <IconBooks size={18} />}
         </ActionIcon>
       ) : (
         <Button
+          {...guide("library")}
           size="xs"
           variant={running ? "light" : "default"}
           style={{ flexShrink: 0 }}

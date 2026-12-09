@@ -22,6 +22,7 @@ import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { InferPairs, InferRanks, InferTile, InferUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { InferLeave } from "../../bindings/github.com/domino14/macondo/siuengine/models";
 import { useApp } from "../store";
+import { guide } from "../guide/targets";
 import { InferSettingsModal } from "./InferSettingsModal";
 import { useGrowing } from "./VirtualRows";
 
@@ -112,6 +113,7 @@ export function Inference() {
                 w={280}
               >
                 <Button
+                  {...guide("sim-read")}
                   size="compact-xs"
                   variant="default"
                   disabled={!pos?.rack || shown.simmed || !fresh}
