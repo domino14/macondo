@@ -145,6 +145,34 @@ its commands. See the [manual](/manual) for more.
 - **The AI explainer**, which explains in plain words why a play is good.
 - **Volunteer mode:** lend your computer to analyze Woogles games.
 
+## Screenshots
+
+<style>
+  figure.shot { margin: 24px 0; }
+  figure.shot img { width: 100%; height: auto; border: 1px solid #333; }
+  figure.shot figcaption { font-size: 0.9em; margin-top: 6px; }
+</style>
+
+<figure class="shot">
+  <img src="/assets/screenshots/game-analysis.jpg" alt="Macondo's game analysis of a Woogles game, the board beside the analysis panel" width="1912" height="1019" loading="lazy">
+  <figcaption>Game analysis: every turn graded against Macondo's best play, with each player's mistake index and their chances to win after each move. Turn 6 is open to the plays its sim compared.</figcaption>
+</figure>
+
+<figure class="shot">
+  <img src="/assets/screenshots/read.png" alt="The Inference panel: a bar for each tile showing how likely the opponent kept it" width="744" height="521" loading="lazy">
+  <figcaption>A read of the opponent: which tiles Zachary Dang likely kept after playing O6 REIF, measured over all 277 possible leaves.</figcaption>
+</figure>
+
+<figure class="shot">
+  <img src="/assets/screenshots/sim-heat-map.png" alt="Sim details for a play, with a heat map over the board" width="1012" height="742" loading="lazy">
+  <figcaption>Sim details for B13 TON: a heat map of where the opponent's replies put their tiles, over 10,005 rollouts.</figcaption>
+</figure>
+
+<figure class="shot">
+  <img src="/assets/screenshots/endgame.png" alt="A finished game's analysis on another board style, an endgame turn open" width="1919" height="1024" loading="lazy">
+  <figcaption>An endgame in a game's analysis, on another board style: with the bag empty, Macondo solves the position and shows the best line, starting with H1 STIVE.</figcaption>
+</figure>
+
 ## More
 
 - [Manual / Documentation](/manual)
