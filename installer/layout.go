@@ -7,16 +7,12 @@
 package installer
 
 import (
-	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
-	"time"
-
-	"github.com/domino14/macondo/internal/nowindow"
 )
 
 // The system the installer installs for: runtime.GOOS, but for tests.
@@ -155,19 +151,38 @@ func (l Layout) Runs() bool {
 	return bin != "" && filepath.Dir(exe) == bin
 }
 
-// InstalledVersion is the installed shell's version, as `macondo version`
-// prints it (an older release prints it under its banner), or "" if it
-// can't be told.
+// The file beside the installed program (Linux, Windows) that names its
+// release; on macOS the bundle's Info.plist does.
+const programMark = "version"
+
+// bundleVersion is the version in a bundle's Info.plist (without its v).
+var bundleVersion = regexp.MustCompile(`<key>CFBundleShortVersionString</key>\s*<string>([^<]*)</string>`)
+
+// InstalledVersion is the installed release's version, or "" if it can't
+// be told: read from what the install left, as running the installed
+// shell to ask would open a console window on Windows. A release before
+// the version file was written (Linux, Windows) can't be told.
 func (l Layout) InstalledVersion() string {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, l.Shell(), "version")
-	nowindow.Hide(cmd)
-	out, _ := cmd.Output()
-	for _, line := range strings.Split(string(out), "\n") {
-		if v := strings.TrimSpace(line); IsRelease(v) {
-			return v
+	var v string
+	if goos == "darwin" {
+		b, err := os.ReadFile(filepath.Join(l.App, "Macondo.app", "Contents", "Info.plist"))
+		if err != nil {
+			return ""
 		}
+		m := bundleVersion.FindSubmatch(b)
+		if m == nil {
+			return ""
+		}
+		v = "v" + strings.TrimSpace(string(m[1]))
+	} else {
+		b, err := os.ReadFile(filepath.Join(l.App, programMark))
+		if err != nil {
+			return ""
+		}
+		v = strings.TrimSpace(string(b))
 	}
-	return ""
+	if !IsRelease(v) {
+		return ""
+	}
+	return v
 }

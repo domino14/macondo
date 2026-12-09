@@ -609,3 +609,57 @@ func TestMacPlace(t *testing.T) {
 		}
 	}
 }
+
+// The installed version is read from what the install left, never by
+// running the installed shell (a console window on Windows): the version
+// file beside the program, or on macOS the bundle's Info.plist.
+func TestInstalledVersion(t *testing.T) {
+	oldVersion := Version
+	t.Cleanup(func() { Version = oldVersion })
+
+	l := testLayout(t)
+	if got := l.InstalledVersion(); got != "" {
+		t.Errorf("nothing installed: %q", got)
+	}
+	src := t.TempDir()
+	writeFiles(t, src, release("1"))
+	Version = "v1.2.3"
+	if err := Install(src, l, false, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.InstalledVersion(); got != "v1.2.3" {
+		t.Errorf("installed v1.2.3: %q", got)
+	}
+	// A development build's version isn't a release's.
+	Version = "v1.2.3-4-gabcdef0"
+	if err := Install(src, l, true, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.InstalledVersion(); got != "" {
+		t.Errorf("a development build: %q", got)
+	}
+	// An older release's install, with no version file, can't be told.
+	Version = ""
+	if err := Install(src, l, true, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.InstalledVersion(); got != "" {
+		t.Errorf("no version file: %q", got)
+	}
+
+	useGOOS(t, "darwin")
+	mac := Layout{App: t.TempDir()}
+	writeFiles(t, mac.App, map[string]string{"Macondo.app/Contents/Info.plist": `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+    <key>CFBundleVersion</key>
+    <string>1.4.0-rc.2</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.4.0-rc.2</string>
+</dict>
+</plist>
+`})
+	if got := mac.InstalledVersion(); got != "v1.4.0-rc.2" {
+		t.Errorf("the bundle's: %q", got)
+	}
+}
