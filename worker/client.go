@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -269,6 +270,10 @@ func (c *WooglesClient) FailJob(ctx context.Context, jobID, errorMessage string)
 	return nil
 }
 
+// ErrUnreadableGCG is a game record that doesn't parse. Unlike a failed
+// fetch, it fails the same way for every volunteer.
+var ErrUnreadableGCG = errors.New("failed to parse GCG")
+
 // FetchGameHistory fetches the game history from Woogles
 func (c *WooglesClient) FetchGameHistory(ctx context.Context, gameID string) (*pb.GameHistory, error) {
 	url := c.baseURL + "/api/game_service.GameMetadataService/GetGCG"
@@ -308,7 +313,7 @@ func (c *WooglesClient) FetchGameHistory(ctx context.Context, gameID string) (*p
 
 	history, err := gcgio.ParseGCGFromReader(c.cfg, strings.NewReader(gcgObj.GCG))
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse GCG: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrUnreadableGCG, err)
 	}
 
 	return history, nil
