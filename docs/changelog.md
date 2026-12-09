@@ -1,3 +1,11 @@
+# v1.0.1 (December 2026)
+
+- **Updating finishes.** Once an update was installed, its "Restart now"
+  button kept spinning and could not be clicked. It can now. Updating from
+  v1.0.0 to this release still shows the spinning button (v1.0.0's notice
+  does the updating): the update is installed by then, so quit Macondo and
+  open it again.
+
 # v1.0.0 (December 2026)
 
 Macondo is now a desktop app, on a new engine.
