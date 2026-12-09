@@ -757,7 +757,7 @@ func (s *GameService) PegExplainOne(turns int, st PegSettings, pins []string) (*
 	st.Threads, st.TableMB = own(st.Threads, es.Threads), own(st.TableMB, es.PegTableMB)
 	draw := strings.ToUpper(strings.TrimSpace(st.Eventuality))
 	if !st.OnlyPinned {
-		return nil, errors.New("an order of the bag is explained for one play: turn on \"Only your plays\"")
+		return nil, errors.New("an order of the bag is explained for one play: pick only that play to solve")
 	}
 	plays, err := yourPegPlays(g, sess, turns, pins, st.SkipPlayed)
 	if err != nil {

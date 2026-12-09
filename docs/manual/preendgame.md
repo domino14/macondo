@@ -513,9 +513,9 @@ After a `peg` of the same position and settings, an eventuality comes back
 much faster: the engine keeps the nested pre-endgames the solve found, and
 the eventuality reads them instead of solving them again.
 
-In the app, the pre-endgame's settings have "Only this order of the bag":
-with "Only your plays" on and one play pinned (or played there), it solves
-and explains that order alone.
+In the app, the Pre-endgame button's play picker has "Only this order of
+the bag": with a single play picked (pin it, or it's the move played there),
+it solves and explains that order alone.
 
 This shows you exactly why this was labeled a loss.
 
