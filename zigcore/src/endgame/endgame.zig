@@ -1981,6 +1981,12 @@ pub const Solver = struct {
         var best_value: i16 = -huge;
         var best_move: SmallMove = .{};
         var placed: [board_mod.max_dim]MachineLetter = undefined;
+        // A result-only search (first_win) has only upper bounds for the
+        // moves of a node that fails low: the highest of them is no better
+        // a move than the others, often a pass, whose subtree cuts off
+        // soonest. Such a node's move, in its line and in the table, is
+        // the first one searched instead, the likeliest by the ordering.
+        var first: First = .{};
 
         // One ply above the leaves a node nearly always cuts off on its
         // first move, yet making its list costs far more than searching
@@ -2012,6 +2018,7 @@ pub const Solver = struct {
                 best_value = -value;
                 best_move = fr;
                 pv.update(fr, &child_pv, best_value -% @as(i16, @intCast(self.initial_spread)));
+                first.note(fr, &child_pv);
                 if (best_value >= beta) return self.storeNode(node_key, depth, best_value, alpha_orig, beta, our_spread, best_move, impure_at_entry, max_reach);
                 alpha = @max(alpha, best_value);
                 child_pv.clear();
@@ -2072,6 +2079,7 @@ pub const Solver = struct {
                 if (!out_reply.ready) try out_reply.init(self, on, our_spread);
                 if (m.tiles_played != stm_tiles and (!m.isPass() or self.scoreless == 0)) {
                     if (out_reply.bound(self, m, alpha)) |bound| {
+                        first.note(m, null);
                         if (@as(i16, @truncate(bound)) > best_value) {
                             best_value = @truncate(bound);
                             best_move = m;
@@ -2084,6 +2092,7 @@ pub const Solver = struct {
             if (keep_one_active and !m.isPass() and m.tiles_played == keep_one.rack_size - 1) {
                 const bound = try keep_one.bound(self, m, alpha);
                 if (bound <= alpha) {
+                    first.note(m, null);
                     if (@as(i16, @truncate(bound)) > best_value) {
                         best_value = @truncate(bound);
                         best_move = m;
@@ -2098,6 +2107,7 @@ pub const Solver = struct {
                 value = v;
                 self.nodes += 1;
                 child_pv.clear();
+                first.note(m, null);
                 max_reach = @max(max_reach, self.reach + 1);
                 if (-value > best_value) {
                     best_value = -value;
@@ -2131,6 +2141,7 @@ pub const Solver = struct {
                 continue;
             }
             max_reach = @max(max_reach, self.reach + 1);
+            first.note(m, &child_pv);
             if (-value > best_value) {
                 best_value = -value;
                 best_move = m;
@@ -2153,6 +2164,7 @@ pub const Solver = struct {
             const impure_before_child = self.impure;
             const value = try self.searchChild(m, node_key, depth, alpha, beta, idx == 0 and first_full, pv_node, &child_pv, false);
             max_reach = @max(max_reach, self.reach + 1);
+            first.note(m, &child_pv);
             if (-value > best_value) {
                 best_value = -value;
                 best_move = m;
@@ -2163,8 +2175,28 @@ pub const Solver = struct {
             if (best_value >= beta and self.opts.precise_pure) self.impure = impure_after_tt + (self.impure - impure_before_child);
         }
 
+        if (self.opts.first_win and best_value <= alpha_orig) {
+            if (first.move) |fm| {
+                best_move = fm;
+                pv.* = first.line;
+                pv.score = best_value -% @as(i16, @intCast(self.initial_spread));
+            }
+        }
         return self.storeNode(node_key, depth, best_value, alpha_orig, beta, our_spread, best_move, impure_at_entry, max_reach);
     }
+
+    /// The first move a node searched, and its line (see negamax).
+    const First = struct {
+        move: ?SmallMove = null,
+        line: Line = .{},
+
+        fn note(f: *First, m: SmallMove, child: ?*const Line) void {
+            if (f.move != null) return;
+            f.move = m;
+            const empty: Line = .{};
+            f.line.update(m, child orelse &empty, 0);
+        }
+    };
 
     /// Plays child `m` of the node `node_key` (the player on turn's move),
     /// searches it, and takes it back; returns its value, to its own
@@ -2669,8 +2701,13 @@ pub const Solver = struct {
             prev_value = val;
             const root_pure = self.impure == impure_before;
             // By this depth's values; MAGPIE's ordering keeps equal values
-            // in their last order (a stable sort).
-            if (self.opts.heuristics and self.opts.magpie_ordering and self.opts.lazy_order) {
+            // in their last order (a stable sort). Not after a result-only
+            // search that failed low: its values are upper bounds, which
+            // would put first the moves whose subtrees cut off soonest
+            // (see negamax's First).
+            if (self.opts.first_win and val <= alpha) {
+                // The order stays.
+            } else if (self.opts.heuristics and self.opts.magpie_ordering and self.opts.lazy_order) {
                 try self.sortStable(self.root_moves);
             } else {
                 std.mem.sortUnstable(SmallMove, self.root_moves, {}, struct {
@@ -3011,6 +3048,43 @@ test "a first-win solve on threads, again and again, says what one thread does" 
             try testing.expectEqual(want < 0, got < 0);
             try testing.expect(@abs(got) < 1000);
         }
+    }
+}
+
+test "a first-win solve the player on turn loses names a likely move, not the loosest bound" {
+    // Woogles game 8uqr76g6p2 (CSW24) after F3 CANN emptied the bag, the
+    // opponent to move with CDERRRT: they lose whatever they play. The
+    // sims' result-only searches named the move with the highest upper
+    // bound, here a pass (2 plies: "pass pass"), so the sim listed pass as
+    // the likeliest reply to CANN, 11.6% of the time. The move searched
+    // first is named instead, 12F (T)R(E)ED, the full search's best move;
+    // the values are as they were.
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const p = try testdata.position(&store, "7O2AHOLD/1P4YUP1IO3/1U3CAMA1NE3/1T3AJAR1ED3/1T3NE1GOE4/GO3N1SOX5/A3H1VAE6/W2LOGONS6/S1QIN1LI7/IBIDEM1FIZ5/E3YU1I1ERF3/5T1E7/1sTIVIEST6/5N9/4BEAU7 CDERRRT/?AKLRW 345/394 0 lex CSW24;");
+    var z = try zobrist_mod.Zobrist.init(testing.allocator, p.board.dim, @splat(1));
+    defer z.deinit(testing.allocator);
+    var tt: ttable.Table = .{};
+    defer tt.deinit(testing.allocator);
+    for ([_]struct { plies: u32, value: i16 }{ .{ .plies = 2, .value = 2 }, .{ .plies = 4, .value = 17 } }) |c| {
+        // The sims' leaf searches' options (montecarlo/sim.zig).
+        const s = try Solver.init(testing.allocator, &p, &z, &tt, .{ .tt_bytes = 0, .first_win = true, .sure_out = false, .precise_pure = false, .pruned_kwg = false, .complete_line = false });
+        defer s.deinit();
+        const r = try s.solve(c.plies, null, null);
+        try testing.expectEqual(c.value, r.value);
+        // Still a loss: the opponent trailed by 49.
+        try testing.expect(r.value < 49);
+        var moves: [max_variant]Move = undefined;
+        const n = try s.lineMoves(&r.line, &moves);
+        try testing.expect(n >= 1);
+        const m = moves[0];
+        try testing.expect(m.kind == .play);
+        try testing.expectEqual(false, m.vertical);
+        try testing.expectEqual(11, m.row);
+        try testing.expectEqual(5, m.col);
+        try testing.expectEqual(3, m.tiles_played);
+        try testing.expectEqual(23, m.score);
     }
 }
 

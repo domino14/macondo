@@ -307,7 +307,9 @@ sends their numbers.
     endgame search goes on, for these figures and the summaries
     (heatmap, lanes, follow-ups), with the moves of the line the search
     found, up to the sim's depth: the searched plies (`leafplies`), a
-    line a result-only search found rather than the best one. It is
+    line a result-only search found rather than the best one (a player
+    who loses whatever they play makes the move searched first, not a
+    pass because its bound was the loosest: DECISIONS.md). It is
     scored by the search all the same. Past the line, it reaches no
     further ply.
   - `info sim status <reason> iters <n> rollouts <n> time <ms> threads
