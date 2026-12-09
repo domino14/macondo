@@ -40,6 +40,7 @@ const less = "var(--mantine-color-orange-6)";
 export function Inference() {
   const open = useApp((s) => s.inferOpen);
   const infer = useApp((s) => s.infer);
+  const inferError = useApp((s) => s.inferError);
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
   const { openInfer, startInfer, stopInfer, startSim } = useApp.getState();
@@ -134,6 +135,11 @@ export function Inference() {
           </Group>
         </Group>
         <InferSettingsModal opened={settings} onClose={() => setSettings(false)} />
+        {inferError && (
+          <Alert p="xs" color="red" withCloseButton onClose={() => useApp.setState({ inferError: null })}>
+            <Text size="xs">{inferError}</Text>
+          </Alert>
+        )}
         {shown && <Status r={shown} />}
         {shown && !shown.running && !fresh && (
           <Alert p="xs" color="orange">

@@ -86,6 +86,8 @@ export type State = {
   infer: InferUpdate | null;
   inferSettings: InferSettings;
   inferOpen: boolean;
+  // Why the last read couldn't start, shown in its panel.
+  inferError: string | null;
   // Moves shown on the board over the position: the player on turn's and
   // the opponent's (an endgame's line, up to a move of it).
   lineShown: { mine: Tile[]; theirs: Tile[] } | null;
@@ -371,6 +373,7 @@ export const useApp = create<State>((set, get) => ({
   infer: null,
   inferSettings: new InferSettings(),
   inferOpen: false,
+  inferError: null,
   lineShown: null,
   view: "top",
   freeCamera: false,
@@ -386,7 +389,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Loading " + source, error: null });
     try {
       const game = await GameService.Load(source);
-      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
+      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
       // Its analysis, if one was saved.
       GameService.SavedAnalysis()
         .then((a) => {
@@ -404,7 +407,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Starting a game", error: null });
     try {
       const game = await GameService.New(o);
-      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
+      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
       return null;
     } catch (e) {
       return message(e);
@@ -544,12 +547,13 @@ export const useApp = create<State>((set, get) => ({
   startInfer: async () => {
     const { game, turn, inferSettings } = get();
     if (!game) return;
-    set({ error: null, inferOpen: true, details: null, heat: null, reply: null, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false });
+    set({ error: null, inferError: null, inferOpen: true, details: null, heat: null, reply: null, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false });
     try {
       const u = await GameService.Infer(turn, inferSettings);
       if (u) set({ infer: u });
     } catch (e) {
-      set({ error: message(e) });
+      // In the panel the read opened, not under it.
+      set({ inferError: message(e) });
     }
   },
   stopInfer: async () => {
