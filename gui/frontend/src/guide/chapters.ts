@@ -1,24 +1,38 @@
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { State } from "../store";
 import { posKey, useApp } from "../store";
-import { without } from "../tiles";
 import type { Target } from "./targets";
+import { openExample, useGuide } from "./state";
 import quExplanation from "./explanations/sim-qu.md?raw";
 
 // The guide's chapters. A step's text is markdown; it can point at a
 // control (target), be on one of the examples built into the app
-// (gui/examples, loaded as example:<name>), show itself in the app (show:
-// its button opens the example first), and ask you to try something,
-// ticked once the app is in the state done describes.
+// (gui/examples, loaded as example:<name>), and need the app in a state
+// (needs: each says how to get there, and the guide's "Set this up" does
+// it). A step to do asks you to try something (tryIt), is done once the
+// app is in the state done describes, and can show it (show); you go on
+// once it's done, or skip it.
 //
-// What a step says the app does is what the app does: change it with the
-// app. gui/guide_test.go checks the targets and the examples are there.
+// A step goes by the app as it is, never by the buttons pressed: what it
+// needs it checks. What a step says the app does is what the app does:
+// change it with the app. gui/guide_test.go checks the targets and the
+// examples are there.
+
+// What a step needs: its label, whether the app has it, whether the app
+// is on its way to it (a search running), and how to get it.
+export type Need = {
+  label: string;
+  ok: (app: State) => boolean;
+  waiting?: (app: State) => boolean;
+  setup: () => Promise<void> | void;
+};
 
 export type Step = {
   title: string;
   text: string;
   target?: Target;
   example?: string;
+  needs?: Need[];
   show?: { label: string; note?: string; run: (app: State) => Promise<void> | void };
   tryIt?: string;
   done?: (app: State) => boolean;
@@ -33,20 +47,26 @@ function pos(app: State) {
   return app.game?.positions[app.turn];
 }
 
-// The rack on turn is the record's, none of it drawn at random.
-function rackKnown(app: State): boolean {
-  const p = pos(app);
-  return !!p?.rack && !p.drawn;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const sorted = (rack: string) => [...rack].sort().join("");
+
+// A search's update is of the position shown.
+function here(u: { line: number; turn: number } | null | undefined, app: State): boolean {
+  return !!u && !!app.game && u.line === app.game.line && u.turn === app.turn;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// The rack of the player on turn, known whole and this one.
+function rackIs(app: State, rack: string): boolean {
+  const p = pos(app);
+  return !!p?.rack && !p.drawn && sorted(p.rack) === sorted(rack);
+}
 
 // Sets the rack of the player on turn, unless the record has it already.
 async function setRack(rack: string) {
   const app = useApp.getState();
   const p = pos(app);
-  if (!p) return;
-  if (without(p.rack ?? "", p.drawn ?? "") === rack && !p.drawn) return;
+  if (!p || rackIs(app, rack)) return;
   await app.setRack(p.onTurn, rack);
 }
 
@@ -76,6 +96,101 @@ function played(app: State, move: string): boolean {
   return !!app.game?.turns.some((t) => t.move.replace(/\s+/g, " ").trim() === move);
 }
 
+// The plays pinned to the position shown.
+const pins = (app: State) => app.pinned[posKey(app)] ?? [];
+
+// What steps need.
+
+// The position the example opened at (its line and turn).
+const atExample: Need = {
+  label: "The board at the example's position",
+  ok: (app) => {
+    const at = useGuide.getState().at;
+    return !!at && app.game?.line === at.line && app.turn === at.turn;
+  },
+  setup: async () => {
+    const at = useGuide.getState().at;
+    const app = useApp.getState();
+    if (!at || !app.game) return;
+    if (app.game.line !== at.line) await app.switchLine(at.line, at.turn);
+    else app.setTurn(at.turn);
+  },
+};
+
+// The rack on turn set (the example's position first).
+function rackSet(rack: string): Need {
+  return { label: `The rack set to ${rack}`, ok: (app) => rackIs(app, rack), setup: () => setRack(rack) };
+}
+
+// cesar's rack not set, as the example opens.
+const rackUnknown: Need = {
+  label: "cesar's rack not known (the example as it opens)",
+  ok: (app) => !!pos(app)?.drawn,
+  setup: () => openExample("infer-safe"),
+};
+
+// cesar has played IF at 13C, from FGIIIOU.
+const playedIF: Need = {
+  label: "cesar's 13C IF played, from FGIIIOU",
+  ok: (app) => played(app, "13C IF"),
+  setup: async () => {
+    await atExample.setup();
+    await setRack("FGIIIOU");
+    await placePlay(12, 2, false, "IF");
+    await useApp.getState().commitPlay();
+  },
+};
+
+const simDone: Need = {
+  label: "A finished sim of this position",
+  ok: (app) => here(app.sim, app) && !app.sim!.running && !app.sim!.error,
+  waiting: (app) => here(app.sim, app) && app.sim!.running,
+  setup: () => useApp.getState().startSim(),
+};
+
+const readDone: Need = {
+  label: "A finished read of the opponent's last play",
+  ok: (app) => here(app.infer, app) && !app.infer!.running && !!app.infer!.read,
+  waiting: (app) => here(app.infer, app) && app.infer!.running,
+  setup: () => useApp.getState().startInfer(),
+};
+
+const inferPanel: Need = {
+  label: "The Inference panel open",
+  ok: (app) => app.inferOpen,
+  setup: () => useApp.getState().openInfer(true),
+};
+
+// Josh's 2L P(O)ND, pinned and solved.
+const pondSolved: Need = {
+  label: "A finished pre-endgame of 2L P(O)ND",
+  ok: (app) => here(app.peg, app) && !app.peg!.running && (app.peg!.plays?.length ?? 0) > 0,
+  waiting: (app) => here(app.peg, app) && app.peg!.running,
+  setup: async () => {
+    const m = await pinPlay("2L", "P.ND");
+    if (m) await useApp.getState().startPeg({ plays: [m.siu], all: false });
+  },
+};
+
+const endgameDone: Need = {
+  label: "A finished endgame search",
+  ok: (app) => here(app.endgame, app) && !app.endgame!.running,
+  waiting: (app) => here(app.endgame, app) && app.endgame!.running,
+  setup: () => useApp.getState().startEndgame(),
+};
+
+const analysisPanel: Need = {
+  label: "The Game analysis panel open",
+  ok: (app) => app.analysisOpen,
+  setup: () => useApp.getState().openAnalysis(true),
+};
+
+const volunteerPanel: Need = {
+  label: "The Volunteer window open",
+  ok: (app) => app.volunteerOpen,
+  setup: () => useApp.getState().openVolunteer(true),
+};
+
 export const chapters: Chapter[] = [
   {
     title: "Annotating a game",
@@ -85,14 +200,14 @@ export const chapters: Chapter[] = [
         title: "A game on the board",
         example: "infer-safe",
         target: "scorecard",
-        text: `This chapter uses an example: a Collins game up to frentz's **SAFE**, with cesar to play. Open it below (or press **Show me**).
+        text: `This chapter uses an example: a Collins game up to frentz's **SAFE**, with cesar to play.
 
 The scorecard lists each move, with its notes; click a move to go to it, or use <kbd>←</kbd> <kbd>→</kbd> (<kbd>Home</kbd> and <kbd>End</kbd> for the first and last turn).`,
-        show: { label: "Show me", run: () => {} },
       },
       {
         title: "Faded tiles are tentative",
         example: "infer-safe",
+        needs: [atExample, rackUnknown],
         target: "board",
         text: `Look at cesar's rack under the board: its tiles are **faded**. The record doesn't know them. A game record only keeps the tiles someone typed in, the tiles each move was made from, and what a move left behind.
 
@@ -105,17 +220,19 @@ So that the position can be shown and searched, Macondo fills an unknown rack wi
       {
         title: "Set the rack",
         example: "infer-safe",
+        needs: [atExample],
+        done: (app) => rackIs(app, "FGIIIOU"),
         target: "rack",
         text: `To make the rack real, **set** it: type it in the rack box here and press **Set rack**. You can also click the rack on the board, or press <kbd>Space</kbd>, and type it there.
 
 Once set, the tiles are solid: the record has them, the GCG gets them, and searches use them. A rack you know only part of can be set too; the rest stays faded.`,
         tryIt: "Set cesar's rack to FGIIIOU, the rack he had.",
-        done: rackKnown,
         show: { label: "Show me", run: () => setRack("FGIIIOU") },
       },
       {
         title: "Play a move",
         example: "infer-safe",
+        needs: [atExample, rackSet("FGIIIOU")],
         target: "play-bar",
         text: `Click a square for an arrow pointing across; click it again to point down. Then type the word: tiles already on the board are skipped, <kbd>Shift</kbd> with a letter plays a blank, <kbd>Backspace</kbd> takes a tile back. You can also click your rack's tiles one at a time.
 
@@ -135,6 +252,8 @@ With the rack set, you can only type what it holds (a letter it lacks uses the b
       },
       {
         title: "What the record keeps",
+        example: "infer-safe",
+        needs: [playedIF],
         target: "save-gcg",
         text: `Save the game as a GCG (<kbd>Ctrl</kbd>+<kbd>S</kbd>) and the move you just made reads
 
@@ -146,6 +265,8 @@ One exception: once the bag is empty, both racks follow from what's been played,
       },
       {
         title: "Notes, names and scores",
+        example: "infer-safe",
+        needs: [playedIF, atExample],
         target: "note",
         text: `Each move can have a **note**: write it in the panel on the right while the board shows the turn the move was made from. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves it, and the GCG keeps it. The scorecard shows a note's icon; hover it to read the note.
 
@@ -157,6 +278,7 @@ Also from the scorecard and the players:
       },
       {
         title: "Variations, and the other moves",
+        example: "infer-safe",
         target: "other-moves",
         text: `Go back to a turn that already has a move and play something else, and you start a **variation**: the line you were on stays, with the turns after it. Above the scorecard you choose the line shown, and its **…** menu makes a line the main one or deletes it. Save writes the line shown.
 
@@ -171,22 +293,19 @@ Also from the scorecard and the players:
       {
         title: "Simulate",
         example: "infer-safe",
+        needs: [atExample, rackSet("FGIIIOU")],
+        tryIt: "Press Simulate.",
+        done: (app) => here(app.sim, app),
+        show: { label: "Show me", run: (app) => app.startSim() },
         target: "simulate",
         text: `**Simulate** takes the **100 best plays** by static equity (and the move made at this turn, if the record has one) plays each one out a few moves ahead, many times, each time on a random draw of the tiles you can't see. One such play-out is a **rollout**: the play, then 5 more moves (plies) by default, the two sides taking turns. A play's win % and equity come from where its rollouts end: the spread, the value of the tiles kept, and how many tiles are still unseen.
 
 It needs a rack, and it sims the rack shown, so set yours first. The faded tiles would be simmed as if they were yours.`,
-        tryIt: "Set the rack to FGIIIOU and press Simulate.",
-        done: (app) => !!app.sim,
-        show: {
-          label: "Show me",
-          run: async () => {
-            await setRack("FGIIIOU");
-            await useApp.getState().startSim();
-          },
-        },
       },
       {
         title: "Reading the results",
+        example: "infer-safe",
+        needs: [atExample, rackSet("FGIIIOU"), simDone],
         target: "moves",
         text: `Plays are ranked by **win %**. Where two plays both win more than 99.5% of the time (or both less than 0.5%), they're ranked by **equity** (points, the leave and the rest) instead. The **±** after a number is its 99% confidence interval. **Rollouts** is how many times each play was played out, each a few plies deep (not to the end of the game).
 
@@ -204,6 +323,9 @@ In **Simulation settings** (this gear): the confidence (90% to 99.9%), **Leader'
       {
         title: "Pin your own plays",
         example: "infer-safe",
+        needs: [atExample, rackSet("FGIIIOU")],
+        done: (app) => here(app.sim, app) && pins(app).some((p) => app.sim!.plays.some((x) => x.move.siu === p.move.siu)),
+        show: { label: "Show me", note: "Pins 13C IF and sims again", run: async () => { await pinPlay("13C", "IF"); await useApp.getState().startSim(); } },
         target: "pinned",
         text: `A play you want simmed that isn't among the 100, or one to compare fairly with the leader: **pin** it. Place it on the board (or pick it in the list) and press **Pin** in the bar under the board. It's simmed in every sim of this position, and the pre-endgame always solves it.
 
@@ -211,18 +333,11 @@ A pinned play is **matched to the leader** by default: when the sim ends, it get
 
 Pin before you simulate, or **Simulate** again to include it.`,
         tryIt: "Pin 13C IF (the move cesar made) and Simulate again.",
-        done: (app) => !!app.sim && (app.pinned[posKey(app)]?.length ?? 0) > 0,
-        show: {
-          label: "Show me",
-          run: async () => {
-            await setRack("FGIIIOU");
-            await pinPlay("13C", "IF");
-            await useApp.getState().startSim();
-          },
-        },
       },
       {
         title: "What the sim saw",
+        example: "infer-safe",
+        needs: [atExample, rackSet("FGIIIOU"), simDone],
         target: "details",
         text: `**Details** opens what the sim saw of a play: its rollouts ply by ply (scores, bingos), all the plays side by side, the opponent's likeliest and best-scoring replies, a **heat map** of where they played, the score spread, the lanes the play opens, and the tiles the opponent was dealt.
 
@@ -231,6 +346,9 @@ Most of these come once the sim stops.`,
       {
         title: "Near the end: sims that search endgames",
         example: "sim-endgames",
+        needs: [atExample],
+        tryIt: "Press Simulate.",
+        done: (app) => here(app.sim, app),
         target: "simulate",
         text: `You hold **CKLNNRS**, 12 points up, with **7 in the bag**: the last turn an exchange is allowed. Whatever you do, the bag empties within a turn or two, and the game is decided in the endgame. Played out by plain rules, an endgame is often valued wrong, and here that's most of the game.
 
@@ -255,17 +373,21 @@ It's slower, about 17 times from 7; 0 turns it off. With 1 to 6 tiles in the bag
       {
         title: "What did they keep?",
         example: "infer-safe",
+        needs: [atExample],
+        done: (app) => rackIs(app, "FGIIIOU"),
         target: "rack",
         text: `frentz just played **SAFE**. What did he keep? **Infer** reads it from the play: a leave that makes SAFE a good play is likelier than one that makes it a mistake.
 
 First, **set your rack**. A read is of the position as it stands, and setting a rack afterwards makes it out of date (the tiles you can't see change).`,
         tryIt: "Set the rack to FGIIIOU.",
-        done: rackKnown,
         show: { label: "Show me", run: () => setRack("FGIIIOU") },
       },
       {
         title: "Infer",
         example: "infer-safe",
+        needs: [atExample, rackSet("FGIIIOU")],
+        done: (app) => here(app.infer, app),
+        show: { label: "Show me", run: (app) => app.startInfer() },
         target: "infer",
         text: `**Infer** reads what the opponent kept from their last play.
 
@@ -273,17 +395,11 @@ For each leave frentz could have kept, a **mini-sim** of the position before his
 
 That likelihood, times the chance of having drawn the leave at all, gives the read. When there are too many leaves to measure, some are measured, the rest are estimated from how their parts did, and rounds of measurement refine the likeliest.`,
         tryIt: "Press Infer.",
-        done: (app) => !!app.infer,
-        show: {
-          label: "Show me",
-          run: async () => {
-            await setRack("FGIIIOU");
-            await useApp.getState().startInfer();
-          },
-        },
       },
       {
         title: "Reading the read",
+        example: "infer-safe",
+        needs: [atExample, rackSet("FGIIIOU"), readDone, inferPanel],
         text: `The **Inference** panel shows:
 
 - **Tiles**: the chance he kept at least one of each tile, against a random rack's (the tick).
@@ -295,12 +411,14 @@ The **bits** badge says how far the read moved from the tile counts alone. A rea
       },
       {
         title: "Sim with this read",
+        example: "infer-safe",
+        needs: [atExample, rackSet("FGIIIOU"), readDone, inferPanel],
+        done: (app) => here(app.sim, app) && here(app.infer, app) && app.sim!.id > app.infer!.id,
         target: "sim-read",
         text: `**Sim with this read** sims the position with the opponent's racks **dealt from the read**, rather than at random: the sim plays against what they likely hold.
 
 One read deals one sim; read again to sim again.`,
-        tryIt: "Once the read finishes, press Sim with this read.",
-        done: (app) => !!app.sim && !!app.infer,
+        tryIt: "Press Sim with this read.",
         show: { label: "Show me", run: (app) => app.startSim({ lastRead: true }) },
       },
       {
@@ -321,6 +439,7 @@ One read deals one sim; read again to sim again.`,
       {
         title: "Explain",
         example: "sim-qu",
+        needs: [atExample],
         target: "explain",
         text: `A sim says *which* play is best; **Explain** asks a language model *why*.
 
@@ -369,7 +488,6 @@ After an explanation you can **Explain again**, compare the best play with the m
         text: `Josh holds DEFNNPT, 29 points up, with **4 tiles in the bag**. With 1 to 6 in the bag, **Pre-endgame** solves the end of the game exactly. For each play it tries every way the unseen tiles could be split between the bag and the opponent's rack, in every order they could be drawn. For each, it solves the endgame that follows, against every reply.
 
 That's how many orders of the bag a play is **sure to win**. With 1 or 2 tiles in the bag it's the main button; with more, it's beside Simulate.`,
-        show: { label: "Show me", run: () => {} },
       },
       {
         title: "Exhaustive, and pessimistic",
@@ -385,7 +503,10 @@ A mode where both sides play their best without knowing the bag, each solving th
       },
       {
         title: "Pick the plays to solve",
+        tryIt: "Pin 2L P(O)ND and solve it alone (or press Show me).",
         example: "peg-temp",
+        needs: [atExample],
+        done: (app) => here(app.peg, app),
         target: "peg",
         text: `With 3 or more in the bag, solving every play takes a very long time, so you pick the plays. **Pre-endgame** lists the move made here, the plays you've pinned, and the best plays by sim or equity.
 
@@ -415,6 +536,8 @@ Josh is wondering whether **P(O)ND** at 2L can lose. **Show me** pins it and sol
       },
       {
         title: "Why a play can lose: Explore",
+        example: "peg-temp",
+        needs: [atExample, pondSolved],
         target: "explore",
         text: `**Explore** opens a pre-endgame's results in a bigger panel: each play's orders of the bag, grouped by what you draw or what stays in the bag. The tiles the play draws are boxed.
 
@@ -422,7 +545,10 @@ Click an order to see how it plays out: your play and draw, **the reply that bea
       },
       {
         title: "One order of the bag at a time",
+        tryIt: "Pin 13M P(AH), and solve only the order GRL (or press Show me).",
         example: "peg-paha",
+        needs: [atExample],
+        done: (app) => app.eventuality?.draw === "GRL",
         target: "peg",
         text: `Matthew holds ?ANNOPY with **3 in the bag**, and played **P(AH)** at 13M. Solving it over every order of the bag takes hours. Most of that is Jim's replies that leave a tile in the bag, each followed by a pre-endgame of Matthew's own.
 
@@ -449,14 +575,17 @@ To see one order, pin the play and fill in **Only this order of the bag** in the
       {
         title: "Solve endgame",
         example: "endgame-kawas",
+        needs: [atExample],
+        done: (app) => here(app.endgame, app),
         target: "endgame",
         text: `The bag is empty, so both racks are known: Jim holds AEEINRS, Matthew ?AGNNO and leads by 17. **Solve endgame** searches it.`,
         tryIt: "Press Solve endgame.",
-        done: (app) => !!app.endgame,
         show: { label: "Show me", run: (app) => app.startEndgame() },
       },
       {
         title: "Exhaustive, and proven",
+        example: "endgame-kawas",
+        needs: [atExample, endgameDone],
         target: "moves",
         text: `The endgame search tries **every move** for both sides, each side playing its best against the other's best. When every line it weighed reaches the end of the game, the answer is **exact**: *Solved: exact*. No deeper search can change it, and it is the best result there is.
 
@@ -492,6 +621,8 @@ In **Endgame settings**: **Only look for a win** (faster, not the spread), **Bes
       {
         title: "Analyze game",
         example: "infer-safe",
+        tryIt: "Open the game's analysis.",
+        done: (app) => app.analysisOpen,
         target: "analyze",
         text: `**Analyze game** compares every move with the best the engine finds:
 
@@ -506,6 +637,7 @@ Choose **Whose moves** (both players', or one's), and how soon its sims **search
       },
       {
         title: "The report",
+        needs: [analysisPanel],
         text: `For each player:
 
 - the **mistake index** (0.2 for each small mistake, 0.5 for a medium one, 1 for a large one: lower is better), and the rating it suggests;
@@ -529,6 +661,8 @@ A graph shows the chances to win after each move, its dots colored by mistake; c
     steps: [
       {
         title: "What volunteering is",
+        tryIt: "Open the Volunteer window.",
+        done: (app) => app.volunteerOpen,
         target: "volunteer",
         text: `**Volunteer** lends your computer to Woogles. It analyzes players' games for them, one after another, and sends each analysis back to Woogles, where the players see it.
 
@@ -537,6 +671,7 @@ The analyses are kept on Woogles. The app keeps only a history of which games yo
       },
       {
         title: "Setting up",
+        needs: [volunteerPanel],
         target: "volunteer",
         text: `Once:
 

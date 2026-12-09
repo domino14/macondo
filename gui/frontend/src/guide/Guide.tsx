@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { create } from "zustand";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ActionIcon, Badge, Button, CloseButton, Group, Paper, ScrollArea, Stack, Text, ThemeIcon, Tooltip, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Paper, ScrollArea, Stack, Text, ThemeIcon, Tooltip, UnstyledButton } from "@mantine/core";
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -11,7 +10,7 @@ import {
   IconCheck,
   IconChevronDown,
   IconChevronUp,
-  IconFlask,
+  IconCircleDashed,
   IconInfoCircle,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarRightCollapse,
@@ -20,62 +19,23 @@ import {
 } from "@tabler/icons-react";
 import { useApp } from "../store";
 import { chapters } from "./chapters";
-import type { Chapter, Step } from "./chapters";
+import type { Chapter, Need, Step } from "./chapters";
+import { exampleLabels, openExample, openGuide, useGuide } from "./state";
+
+export { openGuide };
 import { targets } from "./targets";
 import type { Target } from "./targets";
 import "./guide.css";
 
 // The guide: chapters of steps, read beside the app itself. A step says
-// what a part of the app does, points at it on screen, and can show it
-// (puts the app in the state it describes, on one of the examples built
-// into the app); a step to try says when you've done it. Its pictures are
+// what a part of the app does and points at it on screen; its pictures are
 // the app's own, so they're never out of date.
-
-type GuideState = {
-  open: boolean;
-  // The chapter read (its index in chapters), or null for the list of
-  // them; the step of it.
-  chapter: number | null;
-  step: number;
-  // The panel at the bottom left, in the left column (off the board) when
-  // the window is wide enough to have one, or over the board's right;
-  // folded to its title bar.
-  dock: "left" | "right";
-  folded: boolean;
-  // The example the guide opened, while it's the game in the app.
-  opened: string | null;
-  // A step being shown (its action running).
-  showing: boolean;
-};
-
-export const useGuide = create<GuideState>(() => ({
-  open: false,
-  chapter: null,
-  step: 0,
-  dock: "left",
-  folded: false,
-  opened: null,
-  showing: false,
-}));
-
-export function openGuide(chapter: number | null = null) {
-  useGuide.setState({ open: true, folded: false, chapter, step: 0 });
-}
-
-// Another game loaded, or a new one started: the example isn't open any
-// more.
-useApp.subscribe((s, prev) => {
-  if (s.busy !== prev.busy && s.busy && (s.busy === "Starting a game" || s.busy.startsWith("Loading "))) {
-    const opened = useGuide.getState().opened;
-    if (opened && s.busy !== `Loading example:${opened}`) useGuide.setState({ opened: null });
-  }
-});
-
-// Opens the chapter's example in the app: the game shown is replaced.
-export async function openExample(name: string) {
-  await useApp.getState().load(`example:${name}`);
-  if (!useApp.getState().error) useGuide.setState({ opened: name });
-}
+//
+// A step goes by the app as it is, not by the buttons pressed: it says
+// what it needs (an example open, a rack set, a sim finished) and sets up
+// what's missing when asked. A step that asks you to do something can be
+// shown (Show me), and you go on once it's done, by you or by Show me (or
+// skip it). One button at a time is the one to press.
 
 // The button at the top of the app that opens the guide.
 export function GuideButton({ compact }: { compact: boolean }) {
@@ -98,6 +58,8 @@ export function GuideButton({ compact }: { compact: boolean }) {
 // step points at.
 export function Guide({ leftWidth, rightWidth }: { leftWidth: number; rightWidth: number }) {
   const g = useGuide();
+  // The app, for whether the step has what it needs (the ring waits).
+  const app = useApp();
   // F1 opens and closes it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -115,6 +77,7 @@ export function Guide({ leftWidth, rightWidth }: { leftWidth: number; rightWidth
   if (!g.open) return null;
   const chapter = g.chapter === null ? null : chapters[g.chapter];
   const step = chapter?.steps[g.step];
+  const ready = !!step && needsOf(step).every((x) => x.ok(app));
   // In the left column, its width, over the scorecard (the pool under it
   // in view); with none, over the board's corner.
   const width = inColumn ? leftWidth - 16 : 400;
@@ -124,7 +87,7 @@ export function Guide({ leftWidth, rightWidth }: { leftWidth: number; rightWidth
   const side = g.dock === "right" ? { right: rightWidth + 16 } : { left: inColumn ? 8 : 16 };
   return (
     <>
-      {step?.target && !g.folded && <Spotlight target={step.target} />}
+      {step?.target && !g.folded && ready && <Spotlight target={step.target} />}
       <Paper className="guide-panel" withBorder shadow="xl" style={{ position: "fixed", bottom, width, zIndex: 400, ...side }}>
         <Group justify="space-between" wrap="nowrap" px="sm" py={6} className="guide-title">
           <UnstyledButton onClick={() => useGuide.setState({ chapter: null, step: 0, folded: false })}>
@@ -161,8 +124,9 @@ function Contents({ room }: { room: number }) {
     <ScrollArea.Autosize mah={Math.max(120, room - 40)} type="auto">
       <Stack gap={4} p="sm">
         <Text size="sm" c="dimmed" mb={4}>
-          Each chapter walks through a part of Macondo on the app itself: a step points at what it's about, and <b>Show me</b> does it, on
-          an example built into the app. The examples replace the game on the board, so save yours first (Ctrl+S).
+          Each chapter walks through a part of Macondo on the app itself, on examples built into it: a step points at what it's about,
+          sets up what it needs, and <b>Show me</b> does what it asks you to try. The examples replace the game on the board, so save
+          yours first (Ctrl+S).
         </Text>
         {chapters.map((c, i) => (
           <UnstyledButton key={c.title} className="guide-chapter" onClick={() => useGuide.setState({ chapter: i, step: 0 })}>
@@ -179,28 +143,58 @@ function Contents({ room }: { room: number }) {
   );
 }
 
-// A step: its text, the example it's on, what it points at, and what it
-// shows or asks you to try.
+// What a step needs, in order: its example open, then what it asks for.
+function needsOf(step: Step): Need[] {
+  const ex = step.example;
+  const example: Need[] = ex
+    ? [{ label: `The example: ${exampleLabels[ex] ?? ex}`, ok: () => useGuide.getState().opened === ex, setup: () => openExample(ex) }]
+    : [];
+  return [...example, ...(step.needs ?? [])];
+}
+
+// Sets up what the step needs that's missing, in order, up to one it has
+// to wait for (a search running).
+async function setUp(step: Step) {
+  for (const n of needsOf(step)) {
+    const app = useApp.getState();
+    if (n.ok(app)) continue;
+    if (n.waiting?.(app)) return;
+    await n.setup();
+    if (useApp.getState().error) return;
+  }
+}
+
+// Runs f with the guide busy, an error shown as the app's.
+async function busy(f: () => Promise<void> | void) {
+  useGuide.setState({ busy: true });
+  try {
+    await f();
+  } catch (e) {
+    useApp.setState({ error: e instanceof Error ? e.message : String(e) });
+  } finally {
+    useGuide.setState({ busy: false });
+  }
+}
+
+// A step: what it needs, its text, what it points at, and what it shows
+// or asks you to do. The button to press is the one filled: set it up,
+// then (a step to do) show it or do it, then go on.
 function StepView({ chapter, step, room }: { chapter: Chapter; step: Step; room: number }) {
   const g = useGuide();
   const app = useApp();
   const n = chapter.steps.length;
-  const example = step.example ?? null;
-  const exampleOpen = !example || g.opened === example;
-  const done = step.done ? step.done(app) : false;
+  const needs = needsOf(step);
+  const unmet = needs.filter((x) => !x.ok(app));
+  const ready = unmet.length === 0;
+  const waiting = !ready && !!unmet[0].waiting?.(app);
+  const done = ready && !!step.done?.(app);
+  // Going on waits for what the step needs, and for a step to do, its
+  // being done.
+  const held = !ready || (!!step.done && !done);
   const found = useTargetShown(step.target);
   const go = (d: number) => useGuide.setState({ step: Math.max(0, Math.min(n - 1, g.step + d)) });
-  const show = async () => {
-    useGuide.setState({ showing: true });
-    try {
-      if (example && !exampleOpen) await openExample(example);
-      if (step.show) await step.show.run(useApp.getState());
-    } catch (e) {
-      useApp.setState({ error: e instanceof Error ? e.message : String(e) });
-    } finally {
-      useGuide.setState({ showing: false });
-    }
-  };
+  const last = g.step === n - 1;
+  const show = step.show;
   return (
     <Stack gap={0}>
       <ScrollArea.Autosize mah={Math.max(120, room - 90)} type="auto">
@@ -216,6 +210,29 @@ function StepView({ chapter, step, room }: { chapter: Chapter; step: Step; room:
             </Group>
           </Group>
           <Text fw={700}>{step.title}</Text>
+          {needs.length > 0 && !ready && (
+            <Paper withBorder p={8} className="guide-needs">
+              <Text size="xs" fw={700} mb={4}>
+                {waiting ? "Waiting for the app:" : "This step needs:"}
+              </Text>
+              <Stack gap={3}>
+                {needs.map((x, i) => {
+                  const ok = x.ok(app);
+                  const wait = !ok && x === unmet[0] && waiting;
+                  return (
+                    <Group key={i} gap={6} wrap="nowrap" align="flex-start">
+                      <ThemeIcon size={16} variant="light" color={ok ? "teal" : "gray"} style={{ flexShrink: 0, marginTop: 1 }}>
+                        {ok ? <IconCheck size={11} /> : wait ? <Loader size={10} /> : <IconCircleDashed size={11} />}
+                      </ThemeIcon>
+                      <Text size="xs" c={ok ? "dimmed" : undefined}>
+                        {x.label}
+                      </Text>
+                    </Group>
+                  );
+                })}
+              </Stack>
+            </Paper>
+          )}
           <div className="guide-text">
             <Markdown remarkPlugins={[remarkGfm]} components={{ code: Code }}>
               {keys(step.text)}
@@ -234,23 +251,7 @@ function StepView({ chapter, step, room }: { chapter: Chapter; step: Step; room:
               </Group>
             </Paper>
           )}
-          {example && (
-            <Group gap={6} wrap="nowrap">
-              <ThemeIcon size="sm" variant="light" color={exampleOpen ? "teal" : "gray"}>
-                {exampleOpen ? <IconCheck size={12} /> : <IconFlask size={12} />}
-              </ThemeIcon>
-              <Text size="xs" c="dimmed" style={{ flex: 1 }}>
-                {exampleOpen ? "On the example: " : "The example: "}
-                {exampleLabel(example)}
-              </Text>
-              {!exampleOpen && (
-                <Button size="compact-xs" variant="light" onClick={() => openExample(example)} loading={!!app.busy?.startsWith("Loading example")}>
-                  Open it
-                </Button>
-              )}
-            </Group>
-          )}
-          {step.target && !found && (
+          {ready && step.target && !found && (
             <Group gap={6} wrap="nowrap" align="flex-start">
               <IconMapPin size={14} style={{ marginTop: 2, flexShrink: 0 }} />
               <Text size="xs" c="dimmed">
@@ -258,7 +259,7 @@ function StepView({ chapter, step, room }: { chapter: Chapter; step: Step; room:
               </Text>
             </Group>
           )}
-          {step.tryIt && (
+          {step.tryIt && ready && (
             <Paper withBorder p={8} className={done ? "guide-try guide-try-done" : "guide-try"}>
               <Group gap={8} wrap="nowrap" align="flex-start">
                 <Badge size="sm" variant={done ? "filled" : "light"} color={done ? "teal" : "blue"} leftSection={done ? <IconCheck size={10} /> : undefined}>
@@ -276,20 +277,38 @@ function StepView({ chapter, step, room }: { chapter: Chapter; step: Step; room:
         <Button size="compact-sm" variant="subtle" leftSection={<IconArrowLeft size={14} />} onClick={() => go(-1)} disabled={g.step === 0}>
           Back
         </Button>
-        {step.show && (
-          <Tooltip label={step.show.note ?? "Does this step in the app"} multiline w={260}>
-            <Button size="compact-sm" variant="light" leftSection={<IconPlayerPlay size={14} />} onClick={show} loading={g.showing}>
-              {step.show.label}
+        {!ready ? (
+          <Button size="compact-sm" onClick={() => busy(() => setUp(step))} loading={g.busy || waiting}>
+            Set this up
+          </Button>
+        ) : show ? (
+          <Tooltip label={show.note ?? "Does this step in the app"} multiline w={260}>
+            <Button
+              size="compact-sm"
+              variant={held ? "filled" : "default"}
+              leftSection={<IconPlayerPlay size={14} />}
+              onClick={() => busy(() => show.run(useApp.getState()))}
+              loading={g.busy}
+            >
+              {show.label}
             </Button>
           </Tooltip>
+        ) : (
+          <span />
         )}
-        {g.step < n - 1 ? (
-          <Button size="compact-sm" rightSection={<IconArrowRight size={14} />} onClick={() => go(1)}>
-            Next
+        {held ? (
+          <Tooltip label={ready ? "Go on without doing it" : "Go on without setting it up"}>
+            <Button size="compact-sm" variant="subtle" color="gray" onClick={() => (last ? useGuide.setState({ chapter: null, step: 0 }) : go(1))}>
+              Skip
+            </Button>
+          </Tooltip>
+        ) : last ? (
+          <Button size="compact-sm" onClick={() => useGuide.setState({ chapter: null, step: 0 })}>
+            Chapters
           </Button>
         ) : (
-          <Button size="compact-sm" variant="default" onClick={() => useGuide.setState({ chapter: null, step: 0 })}>
-            Chapters
+          <Button size="compact-sm" rightSection={<IconArrowRight size={14} />} onClick={() => go(1)}>
+            Next
           </Button>
         )}
       </Group>
@@ -309,19 +328,6 @@ const keyMark = "\u2063key:";
 function Code({ children }: { children?: ReactNode }) {
   const t = typeof children === "string" ? children : "";
   return t.startsWith(keyMark) ? <kbd>{t.slice(keyMark.length)}</kbd> : <code>{children}</code>;
-}
-
-const exampleLabels: Record<string, string> = {
-  "infer-safe": "a game in Collins, after frentz's SAFE (52 in the bag)",
-  "sim-qu": "a Collins position with 9 in the bag, holding the Q",
-  "sim-endgames": "an NWL23 position with 7 in the bag, holding CKLNNRS",
-  "peg-temp": "Josh Sokol – Noah Walton, 4 in the bag (NWL20)",
-  "peg-paha": "Matthew Tunnicliffe – Jim Brennan, 3 in the bag (CSW21)",
-  "endgame-kawas": "Jim Brennan's endgame against Matthew Tunnicliffe (CSW21)",
-};
-
-function exampleLabel(name: string): string {
-  return exampleLabels[name] ?? name;
 }
 
 // The top of the pool of unseen tiles in the left column (column wide;

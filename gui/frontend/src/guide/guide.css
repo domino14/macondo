@@ -74,3 +74,7 @@
   background: var(--mantine-color-dark-6);
   border-left: 3px solid var(--mantine-color-violet-5);
 }
+.guide-needs {
+  background: var(--mantine-color-dark-6);
+  border-color: var(--mantine-color-blue-8);
+}
