@@ -101,7 +101,7 @@ func TestEngineSearch(t *testing.T) {
 	is.NoErr(err)
 	defer e.Close()
 	is.True(strings.HasPrefix(e.Name, "MacondoZig "))
-	is.Equal(e.Author, "the Macondo authors")
+	is.Equal(e.Author, "César del Solar")
 	is.True(strings.HasPrefix(e.Protocol, "siu "))
 	is.True(slices.Contains(e.Capabilities, "sim"))
 	is.True(e.Pid() > 0)

@@ -52,7 +52,7 @@ const transcript = @import("testing.zig").transcript;
 const TestEngine = @import("testing.zig").TestEngine;
 
 pub const engine_name = "MacondoZig";
-pub const engine_author = "the Macondo authors";
+pub const engine_author = "César del Solar";
 pub const protocol_version = "0.3";
 
 pub const threads_max = 512;
@@ -830,7 +830,7 @@ test "siu handshake" {
     defer testing.allocator.free(got);
     try testing.expectEqualStrings(
         \\id name MacondoZig 0.0.0
-        \\id author the Macondo authors
+        \\id author César del Solar
         \\id protocol siu 0.3
         \\capability gen sim infer endgame peg auto stream stop seed top
         \\results heatmap scores lanes followups tiles outcomes pegtiles leave leaves leavetiles
