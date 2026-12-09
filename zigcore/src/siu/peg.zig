@@ -255,7 +255,9 @@ pub const PegSearch = struct {
     }
 
     /// `info time <ms> nodes <n> nps <n> endgames <n>` (the endgames'
-    /// positions, and the endgames solved), and the last depth's best play
+    /// positions, and the endgames solved), how far through its depth the
+    /// search is (`searching <plies> stage <solve|tiebreak> done <n> total
+    /// <n> unit <plays|orderings|replies>`), and the last depth's best play
     /// (`depth <d> points <p> best <m>`) once there is one: once a second.
     fn writeProgress(s: *PegSearch) void {
         const e = s.engine;
@@ -265,6 +267,9 @@ pub const PegSearch = struct {
         const ms = @max(s.elapsedMs(), 1);
         const pr = s.solver.progressSoFar();
         out.print("info progress time {d} nodes {d} nps {d} endgames {d}", .{ ms, pr.nodes, @divTrunc(@as(i64, @intCast(pr.nodes)) * 1000, ms), pr.endgames }) catch return;
+        if (pr.searching > 0 and pr.total > 0) {
+            out.print(" searching {d} stage {s} done {d} total {d} unit {s}", .{ pr.searching, if (pr.tiebreak) "tiebreak" else "solve", pr.done, pr.total, @tagName(pr.unit) }) catch return;
+        }
         if (s.best) |*m| {
             out.print(" depth {d} points {d} best ", .{ s.best_depth, s.best_points }) catch return;
             m.formatOn(&s.board, s.dist, out) catch return;

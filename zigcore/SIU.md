@@ -478,9 +478,16 @@ tiles known than were kept (`known-not-kept`) can't be.
 ### Pre-endgame
 
 - **Progress**: once a second, `info progress time <ms> nodes <n> nps <n> endgames
-  <n>` (the endgames' positions, and the endgames solved), with the best
-  play of the last depth finished (`depth <d> points <p> best <m>`) once
-  there is one; and after each depth but the last, its line.
+  <n>` (the endgames' positions, and the endgames solved); how far through
+  its depth the search is, once it has shared out that depth's work
+  (`searching <plies> stage <solve|tiebreak> done <n> total <n> unit
+  <plays|orderings|replies>`: the depth being solved, whether it is the
+  solve or the tiebreak after it, and of its jobs, those done and in all,
+  each job a play, one ordering of a play's, or an opponent's reply to a
+  play in one ordering; jobs take very different times, so the share done
+  is not the share of the time); with the best play of the last depth
+  finished (`depth <d> points <p> best <m>`) once there is one; and after
+  each depth but the last, its line.
 - **Each depth's plays**: after each depth but the last, every play's
   results at that depth, `info pegplay depth <d> move <m>` and then what
   `info peg move` says of it (`top` and `also` as for those), before the

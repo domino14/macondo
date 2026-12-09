@@ -172,6 +172,11 @@ pub const Options = struct {
     progress: ?Progress = null,
 };
 
+/// What a solve's jobs are (progressSoFar): whole plays, a play's
+/// orderings of the bag, or the opponent's replies after a play and an
+/// ordering (with fewer of those than threads).
+pub const JobUnit = enum(u8) { plays, orderings, replies };
+
 pub const Progress = struct {
     ctx: ?*anyopaque,
     report: *const fn (ctx: ?*anyopaque, r: *const Result) void,
@@ -694,6 +699,17 @@ pub const Solver = struct {
     group_counts: []u64 = &.{},
     num_combos: u64 = 0,
     plies: u32 = 0,
+    /// For progress reports, safe to read while the search runs
+    /// (progressSoFar): the depth being solved, and how far through it the
+    /// solve or the tiebreak after it is. Of the jobs that solve something
+    /// (not those an ordering's representative stands for, nor plays left
+    /// unsolved), how many are done and how many there are, and what they
+    /// are.
+    searching: std.atomic.Value(u32) = .init(0),
+    jobs_done: std.atomic.Value(u64) = .init(0),
+    jobs_total: std.atomic.Value(u64) = .init(0),
+    jobs_unit: std.atomic.Value(u8) = .init(0),
+    jobs_tiebreak: std.atomic.Value(bool) = .init(false),
     /// Losses (doubled) that the best play can still have, from the
     /// orderings each play has settled (the early cutoff's bound).
     min_potential2: std.atomic.Value(u64) = .init(std.math.maxInt(u64)),
@@ -977,6 +993,7 @@ pub const Solver = struct {
                 p.trace = .{};
             }
             self.min_potential2.store(std.math.maxInt(u64), .monotonic);
+            self.searching.store(self.plies, .monotonic);
             self.nestedCache().ready(gpa, self.plies, self.opts.nested_depth_limit, self.opts.skip_deep_pass, self.rootKey());
             const stopped = blk: {
                 self.solvePlays(plays.items) catch |err| switch (err) {
@@ -1049,16 +1066,38 @@ pub const Solver = struct {
         return .{ .plays = out, .endgames = endgames, .plies = self.plies };
     }
 
-    /// Endgames solved so far, and their positions, by every thread: safe
-    /// to read while the search runs, on another thread.
-    pub fn progressSoFar(self: *const Solver) struct { endgames: u64, nodes: u64 } {
+    pub const SoFar = struct {
+        endgames: u64,
+        nodes: u64,
+        /// The depth being solved (0: none yet), and the jobs of its solve,
+        /// or of the tiebreak after it, done and in all (total 0: none
+        /// shared out yet).
+        searching: u32,
+        done: u64,
+        total: u64,
+        unit: JobUnit,
+        tiebreak: bool,
+    };
+
+    /// Endgames solved so far, and their positions, by every thread, and
+    /// how far through its depth the solve is: safe to read while the
+    /// search runs, on another thread.
+    pub fn progressSoFar(self: *const Solver) SoFar {
         var e: u64 = 0;
         var n: u64 = 0;
         for (self.threads) |th| {
             e += th.published_endgames.load(.monotonic);
             n += th.published_nodes.load(.monotonic);
         }
-        return .{ .endgames = e, .nodes = n };
+        return .{
+            .endgames = e,
+            .nodes = n,
+            .searching = self.searching.load(.monotonic),
+            .done = self.jobs_done.load(.monotonic),
+            .total = self.jobs_total.load(.monotonic),
+            .unit = @fromBackingInt(@intCast(self.jobs_unit.load(.monotonic))),
+            .tiebreak = self.jobs_tiebreak.load(.monotonic),
+        };
     }
 
     /// Solves every play: each a job, or each ordering of each play when
@@ -1230,6 +1269,15 @@ pub const Solver = struct {
     }
 
     fn runJobs(self: *Solver, jobs: *Jobs) Error!void {
+        var total: u64 = 0;
+        for (0..jobs.total) |j| {
+            if (self.isWork(jobs, j)) total += 1;
+        }
+        const unit: JobUnit = if (jobs.units != null) .replies else if (jobs.per_perm) .orderings else .plays;
+        self.jobs_done.store(0, .monotonic);
+        self.jobs_unit.store(@backingInt(unit), .monotonic);
+        self.jobs_tiebreak.store(jobs.tiebreak != null, .monotonic);
+        self.jobs_total.store(total, .monotonic);
         if (self.io) |io| {
             var group: std.Io.Group = .init;
             for (self.threads[1..]) |t| group.concurrent(io, work, .{ self, t, jobs }) catch break;
@@ -1247,7 +1295,24 @@ pub const Solver = struct {
                 if (!jobs.failed.swap(true, .monotonic)) jobs.err = err;
                 return;
             };
+            if (self.isWork(jobs, j)) _ = self.jobs_done.fetchAdd(1, .monotonic);
         }
+    }
+
+    /// Job `j` solves something (progress counts it): not an ordering that
+    /// another stands for, nor a play left unsolved. A job a cutoff ends
+    /// early still counts: its work is done.
+    fn isWork(self: *const Solver, jobs: *const Jobs, j: usize) bool {
+        if (jobs.units != null) return true;
+        const nperms = self.perms.items.len;
+        if (jobs.tiebreak != null) {
+            const idx = j % nperms;
+            return self.rep(self.num_in_bag, idx) == idx;
+        }
+        if (!jobs.per_perm) return !self.skipped(&jobs.plays[j]);
+        const p = &jobs.plays[j / nperms];
+        const idx: usize = if (p.order.len > 0) p.order[j % nperms] else j % nperms;
+        return !self.skipped(p) and self.rep(self.drawn(&p.move), idx) == idx;
     }
 
     fn job(self: *Solver, t: *Thread, jobs: *Jobs, j: usize) Error!void {
@@ -2269,6 +2334,45 @@ test "deepening is the caller's: an eventuality deepens when asked, and the endg
     }
     try testing.expect(outcomes[0].len > 1);
     try testing.expectEqualSlices(Outcome, outcomes[0], outcomes[1]);
+}
+
+test "progress: the depth being solved, and its jobs done and in all" {
+    // Whole plays on one thread; one play's orderings (or their replies)
+    // on four. Once the solve ends, every job that solves something is
+    // done.
+    const gpa = testing.allocator;
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const p = try testdata.position(&store, "1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/EEIOOST 370/341 0 lex CSW19;");
+    const only = try findMoves(gpa, &p, &.{"6F.(A)X(E)"});
+    defer gpa.free(only);
+    var z = try zobrist_mod.Zobrist.init(gpa, p.board.dim, @splat(1));
+    defer z.deinit(gpa);
+    var tt: ttable.Table = .{};
+    defer tt.deinit(gpa);
+    const Case = struct { threads: usize, only: []const Move, tiebreak: bool };
+    for ([_]Case{
+        .{ .threads = 1, .only = &.{}, .tiebreak = false },
+        .{ .threads = 4, .only = only, .tiebreak = false },
+        .{ .threads = 4, .only = &.{}, .tiebreak = true },
+    }) |c| {
+        try tt.reset(gpa, 0);
+        var s = try Solver.init(gpa, &p, &z, &tt, .{ .plies = 1, .tiebreak = c.tiebreak, .only = c.only, .threads = c.threads });
+        defer s.deinit();
+        const before = s.progressSoFar();
+        try testing.expectEqual(0, before.searching);
+        try testing.expectEqual(0, before.total);
+        var res = try s.solve(testing.io, null);
+        defer res.deinit(gpa);
+        const after = s.progressSoFar();
+        try testing.expectEqual(1, after.searching);
+        try testing.expect(after.total > 0);
+        try testing.expectEqual(after.total, after.done);
+        if (c.threads == 1) try testing.expectEqual(JobUnit.plays, after.unit);
+        if (c.only.len > 0) try testing.expect(after.unit != .plays);
+        try testing.expectEqual(c.tiebreak and after.tiebreak, after.tiebreak);
+    }
 }
 
 test "an eventuality on four threads: the replies shared out" {

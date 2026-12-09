@@ -205,8 +205,20 @@ export const pct = (p: PegPlay, n: number) => (n > 0 ? (100 * p.points) / n : 0)
 // A spread, signed: +12, +0 (a tie), -7.
 const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
-// How the search stands, in a light bar: running (blue: depth, the best
-// play so far, endgames solved, time), done (green), stopped, or failed.
+// What a share of the search's work is called.
+const units: Record<string, string> = { plays: "plays", orderings: "orders of the bag", replies: "replies" };
+
+// How far through its depth a running search is: "412 of 720 orders of the
+// bag (57%)", or the tiebreak's; "" before the engine says.
+function pegShare(peg: PegUpdate) {
+  if (!peg.total) return "";
+  const share = `${peg.done.toLocaleString()} of ${peg.total.toLocaleString()} ${units[peg.unit] ?? peg.unit} (${Math.floor((100 * peg.done) / peg.total)}%)`;
+  return peg.stage === "tiebreak" ? `tiebreak: ${share}` : share;
+}
+
+// How the search stands, in a light bar: running (blue: the depth and how
+// far through it, the best play so far, endgames solved, time), done
+// (green), stopped, or failed.
 export function PegStatus({ peg }: { peg: PegUpdate }) {
   const secs = peg.ms / 1000;
   const facts = [peg.endgames > 0 ? `${peg.endgames.toLocaleString()} endgames` : "", secs > 0 ? `${secs.toFixed(0)} s` : ""]
@@ -216,12 +228,13 @@ export function PegStatus({ peg }: { peg: PegUpdate }) {
   if (peg.error) {
     [color, icon, text] = ["red", <IconAlertTriangle size={14} />, `The search failed: ${peg.error}`];
   } else if (peg.running) {
+    const searching = peg.searching || peg.depth + 1;
+    const share = pegShare(peg);
+    const at = peg.searching || peg.best ? `Solving depth ${searching} of ${peg.plies}${share ? `: ${share}` : ""}` : "Solving…";
     [color, icon, text] = [
       "blue",
       <Loader size={12} color="blue" />,
-      peg.best
-        ? `Solving depth ${peg.depth + 1} of ${peg.plies} · best at depth ${peg.depth}: ${peg.best} (${peg.points} sure wins)${facts ? ` · ${facts}` : ""}`
-        : `Solving…${facts ? ` · ${facts}` : ""}`,
+      `${at}${peg.best ? ` · best at depth ${peg.depth}: ${peg.best} (${peg.points} sure wins)` : ""}${facts ? ` · ${facts}` : ""}`,
     ];
   } else if (!peg.plays?.length) {
     [color, icon, text] = ["gray", <IconPlayerStopFilled size={12} />, "Stopped before it solved a play"];

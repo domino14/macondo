@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -314,9 +315,12 @@ func (sc *ShellController) startPeg(cmd *shellcmd) (*engineSearch, int, error) {
 	}
 	// Iterative deepening unless turned off (the engine doesn't deepen
 	// unless asked), but not for one order of the bag, which has no plays
-	// for a shallower depth to rank. The endgames inside deepen only with
-	// -endgame-id.
-	if !cmd.options.Bool("disable-id") && cmd.options.String("eventuality") == "" {
+	// for a shallower depth to rank, nor for plays named with -only-solve
+	// unless -disable-id says otherwise (as Macondo's Go shell had it):
+	// every depth solves them again, and the shallow ones can cost more
+	// than the last (13M P(AH) of the manual: 17 million endgames at 1
+	// ply alone). The endgames inside deepen only with -endgame-id.
+	if pegDeepens(cmd.options) {
 		args += " id"
 	}
 	shown, err := cmd.options.IntDefault("maxsolutions", pegMaxShown)
@@ -339,6 +343,19 @@ func (sc *ShellController) startPeg(cmd *shellcmd) (*engineSearch, int, error) {
 	sc.showMessage(sc.game.ToDisplayText())
 	s, err := sc.startSearch("peg", cgp, "peg"+args)
 	return s, shown, err
+}
+
+// pegDeepens says whether a peg command's solve deepens (the engine's
+// `id`): unless -disable-id turns it off, but not with -eventuality, nor
+// with -only-solve unless -disable-id false asks for it.
+func pegDeepens(options CmdOptions) bool {
+	if options.String("eventuality") != "" {
+		return false
+	}
+	if _, set := options["disable-id"]; set {
+		return !options.Bool("disable-id")
+	}
+	return len(options.StringArray("only-solve")) == 0
 }
 
 // pegPlay is a pre-endgame play's result, with its move.
@@ -367,6 +384,40 @@ func (sc *ShellController) pegPlays() ([]pegPlay, error) {
 	return plays, nil
 }
 
+// pegProgress is how far through its depth a running pre-endgame is, from
+// the engine's last progress report: "Solving depth 4: 80 of 358 orderings
+// done (22%), 271272 endgames so far." ("" before the engine says). The
+// orderings (or plays, or replies) aren't equal shares of the work: some
+// take far longer than others.
+func pegProgress(lines []string) string {
+	for i := len(lines) - 1; i >= 0; i-- {
+		f := strings.Fields(lines[i])
+		if len(f) < 2 || f[0] != "info" || f[1] != "progress" {
+			continue
+		}
+		get := func(k string) string {
+			for j := 2; j+1 < len(f); j++ {
+				if f[j] == k {
+					return f[j+1]
+				}
+			}
+			return ""
+		}
+		total, _ := strconv.Atoi(get("total"))
+		if total <= 0 {
+			return ""
+		}
+		done, _ := strconv.Atoi(get("done"))
+		stage := ""
+		if get("stage") == "tiebreak" {
+			stage = ", the tiebreak"
+		}
+		return fmt.Sprintf("Solving depth %s%s: %d of %d %s done (%d%%), %s endgames so far.",
+			get("searching"), stage, done, total, get("unit"), 100*done/total, get("endgames"))
+	}
+	return ""
+}
+
 // pegPrelim is a running pre-endgame's results after its last finished
 // depth: each play's wins out of its orderings then, or that it was cut
 // off; the endgames go deeper before it ends, and the results can change.
@@ -375,10 +426,15 @@ func (sc *ShellController) pegPrelim(s *engineSearch) string {
 	lines := slices.Clone(s.lines)
 	s.mu.Unlock()
 	depth, plays := siuengine.PegPrelim(lines)
+	at := ""
+	if p := pegProgress(lines); p != "" {
+		at = p + "\n"
+	}
 	if depth == 0 {
-		return "Still solving: no depth finished yet. `peg output` again in a while."
+		return at + "Still solving: no depth finished yet. `peg output` again in a while."
 	}
 	var b strings.Builder
+	b.WriteString(at)
 	fmt.Fprintf(&b, "Still solving. After depth %d (preliminary: deeper endgames can change them):\n", depth)
 	fmt.Fprintf(&b, "%-20s%-8s%-8s%-2s\n", "Play", "Wins", "%Win", "")
 	for i, p := range plays {

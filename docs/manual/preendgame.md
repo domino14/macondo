@@ -659,9 +659,14 @@ move with `-only-solve`, it will be solved even if it leaves many tiles in the b
 
 ### Clarity on output
 
-While `peg` runs, `peg output` shows each play's results after the last
-endgame depth it finished, marked preliminary: the deeper endgames can still
-change them. `peg stop` stops it with those results.
+While `peg` runs, `peg output` shows how far through its depth it is, for
+example `Solving depth 4: 80 of 358 orderings done (22%), 271272 endgames so
+far.` The work is shared out as orderings of the bag, plays or the opponent's
+replies, and some take far longer than others, so the share done is a guide,
+not a clock. It also shows each play's results after the last endgame depth it
+finished, marked preliminary: the deeper endgames can still change them. `peg
+stop` stops it with those results. The app's pre-endgame panel shows the same
+progress while it solves.
 
 ## Further options
 
