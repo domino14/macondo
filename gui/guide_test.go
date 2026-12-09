@@ -22,13 +22,15 @@ func TestGuideExamples(t *testing.T) {
 		inBag   int
 		drawn   bool // the rack on turn is drawn at random: not known
 		minTurn int
+		ended   bool // a whole game, to its end
 	}{
-		{"sim-qu", 9, false, 0},
-		{"sim-endgames", 7, false, 0},
-		{"peg-temp", 4, false, 0},
-		{"peg-paha", 3, false, 0},
-		{"endgame-kawas", 0, false, 0},
-		{"infer-safe", 52, true, 1},
+		{"sim-qu", 9, false, 0, false},
+		{"sim-endgames", 7, false, 0, false},
+		{"peg-temp", 4, false, 0, false},
+		{"peg-paha", 3, false, 0, false},
+		{"endgame-kawas", 0, false, 0, false},
+		{"infer-safe", 52, true, 1, false},
+		{"analyze-frentz", 0, false, 20, true},
 	}
 	for _, c := range cases {
 		s := &GameService{cfg: config.DefaultConfig()}
@@ -38,7 +40,7 @@ func TestGuideExamples(t *testing.T) {
 		}
 		is.NoErr(err)
 		p := v.Positions[len(v.Positions)-1]
-		is.True(p.Playing)
+		is.Equal(p.Playing, !c.ended)            // c.name
 		is.Equal(p.InBag, c.inBag)               // c.name
 		is.Equal(p.Drawn != "", c.drawn)         // c.name
 		is.True(len(v.Positions)-1 >= c.minTurn) // c.name

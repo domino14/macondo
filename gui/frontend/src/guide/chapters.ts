@@ -674,7 +674,7 @@ In **Endgame settings**: **Only look for a win** (faster, not the spread), **Bes
     steps: [
       {
         title: "Analyze game",
-        example: "infer-safe",
+        example: "analyze-frentz",
         tryIt: "Open the game's analysis.",
         done: (app) => app.analysisOpen,
         target: "analyze",

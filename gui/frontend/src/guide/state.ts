@@ -62,4 +62,5 @@ export const exampleLabels: Record<string, string> = {
   "peg-temp": "Josh Sokol – Noah Walton, 4 in the bag (NWL20)",
   "peg-paha": "Matthew Tunnicliffe – Jim Brennan, 3 in the bag (CSW21)",
   "endgame-kawas": "Jim Brennan's endgame against Matthew Tunnicliffe (CSW21)",
+  "analyze-frentz": "cesar – frentz, the whole game, in Collins",
 };
