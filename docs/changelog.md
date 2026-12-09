@@ -1,3 +1,59 @@
+# v1.0.0 (December 2026)
+
+Macondo is now a desktop app, on a new engine.
+
+- **A new engine, written in Zig.** Every search (move generation, sims,
+  reads, endgames, pre-endgames, the bots and the value nets) moved from Go
+  to a new engine, `macondo-zig`, which Macondo drives over SIU, an open
+  protocol for crossword game engines. It is more than twice as fast as
+  v0.14: sims run about twice as fast, move generation is as fast as
+  MAGPIE's, and endgames and pre-endgames are several times faster.
+- **The desktop app**, for macOS, Windows and Linux:
+    - A 2D and 3D board; games loaded from GCG files, Woogles and
+      cross-tables, or entered by hand (racks, exchanges, passes,
+      challenges, notes, variations), exported to GCG or PNG.
+    - Live views of every search: sims with heat maps, score histograms,
+      replies and follow-ups; reads; endgame lines stepped through on the
+      board; pre-endgames with an explorer for each play's outcomes.
+    - Game analysis and the library of analyzed games, volunteer mode,
+      the AI explainer, and the value nets' column in the move list.
+    - Settings for lexica, value nets, the engine and the explainer, shared
+      with the shell.
+- **Easy installation.** Download the app for your computer and open it:
+  it installs itself, without administrator rights, and updates itself.
+  Lexica (word graphs and leave values), value nets and ONNX Runtime are
+  downloaded the first time they are needed.
+- The value nets run inside the engine, on your CPU or on a Triton server.
+- Pre-endgame values (like Quackle's, but fitted on 50,000 of Macondo's own
+  games) on by default, in move evaluation, sims and reads.
+- The pre-endgame solver stops early on plays that can't do better, and
+  finds results many times faster.
+- Sims in analysis search the endgames of their rollouts when the bag is
+  nearly empty.
+- The shell still ships beside the app, for autoplay, scripting and
+  puzzles.
+
+# v0.14.0 (Nov 18, 2026)
+- **Sims about 2.2x faster**, with the same results, from movegen work
+  ported from or prompted by MAGPIE. Sims also stop sooner by default: they
+  use best-arm identification (ported from MAGPIE), which takes about 28%
+  less time per sim at the depths the bots use, at the same strength.
+- **Much faster endgames:** MAGPIE's speedups (up to twice as fast on one
+  thread) and a new parallel search (PV splitting), now the default for
+  multi-threaded solves. A transposition-table bug that sometimes gave
+  wrong endgame values is fixed.
+- **Transformer value nets** replace the CNN, with a net for each lexicon:
+  against HastyBot, `macondo-tf` (NWL23) wins 58.42%, `macondo-tf-csw`
+  (CSW24) 58.55% and `macondo-tf-spanish` 58.21% (the CNN: 52.5%). One
+  forward pass per candidate plays as well as a 2-ply sim. The nets are
+  downloaded from Hugging Face when first used.
+- **Better reads:** inference now computes a complete probability for every
+  leave the opponent could have kept, with its sharpness fitted to real
+  games, and sims draw the opponent's rack from it.
+- **Sims search their endgames** with one or two tiles in the bag, instead
+  of playing them out with static moves, which got the winner wrong in
+  about one close endgame in twelve.
+
 # v0.13.0 (Apr 25, 2026)
 - Up to 4x (!)faster Monte Carlo simulations, thanks to John O'Laughlin for implementation of faster algorithms.
 - Improve inference algorithm to be more Bayesian and mathematically correct; results in a 52%+ win-rate vs EliteBot (BestBot)

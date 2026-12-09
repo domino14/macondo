@@ -221,7 +221,11 @@ func Newer(tag, running string) (bool, error) {
 	return v.compare(cur) > 0, nil
 }
 
-// AssetName is the release zip for this system.
+// AssetName is the release zip for this system. Updates take the zip on
+// every system, macOS too: a release's macOS disk image (.dmg) holds the
+// same Macondo.app but is for people's first install, and opening it would
+// need hdiutil to mount and detach it, where a zip unpacks in Go. Older
+// releases' updates look for these names too.
 func AssetName(tag string) (string, error) {
 	var sys string
 	switch {
