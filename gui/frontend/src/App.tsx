@@ -24,6 +24,7 @@ import {
 import { useHotkeys, useMediaQuery } from "@mantine/hooks";
 import icon from "../../build/appicon.svg";
 import {
+  IconBook2,
   IconChevronLeft,
   IconChevronRight,
   IconChevronsLeft,
@@ -67,6 +68,8 @@ import { inOrder, knownFirst, splitRack, tileFace, tileKeys, typedTile, without 
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { posKey, useApp } from "./store";
+import { guide } from "./guide/targets";
+import { Guide, GuideButton, openGuide } from "./guide/Guide";
 import type { BoardStyle } from "./store";
 
 // A header item that keeps its size when the header is short of room.
@@ -229,6 +232,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </UnstyledButton>
             </Tooltip>
             <form
+              {...guide("load")}
               style={{ flex: 1, minWidth: 120, maxWidth: 420 }}
               onSubmit={(e) => {
                 e.preventDefault();
@@ -258,7 +262,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </ActionIcon>
             </Tooltip>
             <Tooltip label="Save the game (the line shown) as a GCG file (Ctrl+S)">
-              <ActionIcon variant="default" style={noShrink} onClick={exportGCG} disabled={!game} aria-label="Save as GCG">
+              <ActionIcon {...guide("save-gcg")} variant="default" style={noShrink} onClick={exportGCG} disabled={!game} aria-label="Save as GCG">
                 <IconDeviceFloppy size={18} />
               </ActionIcon>
             </Tooltip>
@@ -268,22 +272,23 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </ActionIcon>
             </Tooltip>
             <Tooltip label="New game (Ctrl+N)">
-              <ActionIcon variant="default" style={noShrink} onClick={() => setStarting(true)} aria-label="New game">
+              <ActionIcon {...guide("new-game")} variant="default" style={noShrink} onClick={() => setStarting(true)} aria-label="New game">
                 <IconPlus size={18} />
               </ActionIcon>
             </Tooltip>
             <Tooltip label="Analyze Woogles players' games on this computer">
               {roomy ? (
-                <Button size="xs" variant="default" style={noShrink} leftSection={<IconHeartHandshake size={16} />} onClick={() => openVolunteer(true)}>
+                <Button {...guide("volunteer")} size="xs" variant="default" style={noShrink} leftSection={<IconHeartHandshake size={16} />} onClick={() => openVolunteer(true)}>
                   Volunteer
                 </Button>
               ) : (
-                <ActionIcon variant="default" style={noShrink} onClick={() => openVolunteer(true)} aria-label="Volunteer">
+                <ActionIcon {...guide("volunteer")} variant="default" style={noShrink} onClick={() => openVolunteer(true)} aria-label="Volunteer">
                   <IconHeartHandshake size={18} />
                 </ActionIcon>
               )}
             </Tooltip>
             <LibraryButton compact={!roomy} />
+            <GuideButton compact={!roomy} />
           </Group>
           <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
             {game && <LexiconBadge game={game} />}
@@ -308,7 +313,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
             )}
             <EngineInfo />
             <Tooltip label="Settings: the engine and the value nets">
-              <ActionIcon variant="default" onClick={() => setSettingsOpen(true)} aria-label="Settings">
+              <ActionIcon {...guide("settings")} variant="default" onClick={() => setSettingsOpen(true)} aria-label="Settings">
                 <IconSettings size={18} />
               </ActionIcon>
             </Tooltip>
@@ -371,16 +376,21 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       </AppShell.Header>
 
       <AppShell.Main style={{ height: "100vh" }}>
-        <div style={fullView ? { position: "fixed", inset: 0, zIndex: 250, background: "#1a1b1e" } : { position: "absolute", inset: `56px ${rightWidth}px 0 ${left}px` }}>
+        <div {...guide("board")} style={fullView ? { position: "fixed", inset: 0, zIndex: 250, background: "#1a1b1e" } : { position: "absolute", inset: `56px ${rightWidth}px 0 ${left}px` }}>
           {game && game.positions[turn] ? (
             <BoardPane />
           ) : (
             <Center h="100%">
               <Stack align="center" gap="xs">
                 <Text c="dimmed">Load a game: paste a Woogles game's URL (an annotated game's too) or a CGP above, or open a GCG or CGP file.</Text>
-                <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => setStarting(true)}>
-                  New game
-                </Button>
+                <Group gap="xs">
+                  <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => setStarting(true)}>
+                    New game
+                  </Button>
+                  <Button variant="light" leftSection={<IconBook2 size={16} />} onClick={() => openGuide()}>
+                    New to Macondo? The guide
+                  </Button>
+                </Group>
               </Stack>
             </Center>
           )}
@@ -445,6 +455,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <VolunteerModal />
       <LibraryModal />
       <UpdateNotice />
+      <Guide leftWidth={left} rightWidth={rightWidth} />
     </AppShell>
   );
 }
@@ -488,12 +499,15 @@ function BoardPane() {
   }, [game, pos, arrow, placed, scores]);
   // The move the record makes from here: the tiles it places, which the
   // position after it has as its last play's.
+  // Taken off the board (the rack's down arrow), to see the whole rack
+  // it was made from.
+  const lifted = useApp((s) => s.lifted !== null && s.lifted === posKey(s));
   const recorded = useMemo(() => {
     const next = game.positions[turn + 1];
-    if (!next) return [];
+    if (!next || lifted) return [];
     const squares = new Set((next.last ?? []).map(([r, c]) => r * game.dim + c));
     return (next.tiles ?? []).filter((t) => squares.has(t.row * game.dim + t.col));
-  }, [game, turn]);
+  }, [game, turn, lifted]);
   // Shown in the play's color: the tiles being placed, else the play the
   // sim's details are of, else the move picked in the list, else (with no
   // arrow out) the recorded move.
@@ -542,7 +556,7 @@ function BoardPane() {
   const caption = useMemo(() => {
     const who = (i: number) => game.players[i] || `Player ${i + 1}`;
     const lines = [`${who(0)} ${pos.scores[0]} – ${who(1)} ${pos.scores[1]}`];
-    const rec = !arrow && !shownMove && !lineShown ? game.turns[turn] : undefined;
+    const rec = !arrow && !shownMove && !lineShown && !lifted ? game.turns[turn] : undefined;
     const move = placing?.play
       ? `${placing.play.coords} ${placing.play.word} for ${placing.score}`
       : shownMove
@@ -560,7 +574,7 @@ function BoardPane() {
     lines.push(line);
     if (detailsPlay && heat && heatLabel) lines.push(heatLabel);
     return lines;
-  }, [game, turn, pos, arrow, shownMove, lineShown, placing, rack, detailsPlay, heat, heatLabel]);
+  }, [game, turn, pos, arrow, shownMove, lineShown, placing, rack, detailsPlay, heat, heatLabel, lifted]);
 
   return (
     <>
@@ -600,10 +614,10 @@ function BoardPane() {
       {editingRack && <RackBox />}
       {blankFor && <BlankPicker />}
       {picked && (
-        <Paper withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
-          <Group gap="sm" wrap="nowrap">
-            <Text size="sm" style={{ whiteSpace: "nowrap" }}>
-              <b style={{ fontFamily: "monospace" }}>{picked.move.trim()}</b> · {picked.score} ·{" "}
+        <Paper {...guide("play-bar")} withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)", width: "max-content", maxWidth: "calc(100% - 24px)" }}>
+          <Group gap="sm" justify="center" style={{ rowGap: 6 }}>
+            <Text size="sm">
+              <b style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>{picked.move.trim()}</b> · {picked.score} ·{" "}
               {simmed ? `${simmed.win.toFixed(1)}% to win` : `equity ${picked.equity.toFixed(1)}`}
             </Text>
             {/* Enter and Esc do the same. */}
@@ -624,23 +638,23 @@ function BoardPane() {
         </Paper>
       )}
       {arrow && (
-        <Paper withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
-          <Group gap="sm" wrap="nowrap">
+        <Paper {...guide("play-bar")} withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)", width: "max-content", maxWidth: "calc(100% - 24px)" }}>
+          <Group gap="sm" justify="center" style={{ rowGap: 6 }}>
             {placing ? (
               placing.play ? (
-                <Text size="sm" style={{ whiteSpace: "nowrap" }}>
-                  <b style={{ fontFamily: "monospace" }}>
+                <Text size="sm">
+                  <b style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>
                     {placing.play.coords} {placing.play.word}
                   </b>{" "}
                   · {placing.score}
                 </Text>
               ) : (
-                <Text size="sm" c="orange" style={{ whiteSpace: "nowrap" }}>
+                <Text size="sm" c="orange">
                   Not a play yet
                 </Text>
               )
             ) : (
-              <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+              <Text size="sm" c="dimmed">
                 Type a word {arrow.down ? "down" : "across"}, or click your tiles one at a time; click the arrow to turn it
               </Text>
             )}
@@ -769,7 +783,7 @@ function BlankPicker() {
 // The scorecard, under its title and the game's analysis button.
 function ScorecardSection({ flex = "1 1 0" }: { flex?: string }) {
   return (
-    <Stack gap={2} style={{ flex, minHeight: 120 }}>
+    <Stack {...guide("scorecard")} gap={2} style={{ flex, minHeight: 120 }}>
       <Group justify="space-between" wrap="nowrap">
         <Section>Scorecard</Section>
         <AnalysisButton />

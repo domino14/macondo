@@ -1,6 +1,6 @@
 # Manual
 
-- [Back to Manual](/macondo/manual)
+- [Back to Manual](/manual)
 - [Back to Main Page](/macondo)
 
 ## How to create a leaves structure
@@ -33,7 +33,7 @@ cargo run --release --bin buildlex -- english-klv2 leaves.csv leaves.klv2
   `./data/strategy/<lexicon>/` directory for your desired lexicon. If you
   wish it to be loaded by default, you must rename it to
   `leaves.klv2`. Otherwise, it can be used in experiments with its original
-  name. See the [Autoplay](/macondo/manual/autoplay.html) documentation.
+  name. See the [Autoplay](/manual/autoplay.html) documentation.
 
 ## How to create a GADDAG file
 

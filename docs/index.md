@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="/macondo/assets/macondo.svg" alt="Macondo's icon: a yellow butterfly landing on an M tile" width="160" height="160">
+  <img src="/assets/macondo.svg" alt="Macondo's icon: a yellow butterfly landing on an M tile" width="160" height="160">
 </p>
 
 # Macondo
@@ -11,7 +11,7 @@ whole games.
 
 **Macondo 1.0 is out.** It is a desktop app for macOS, Windows and Linux,
 on a new engine written in Zig that is more than twice as fast as before.
-See the [change log](/macondo/changelog.html) for what's new.
+See the [change log](/changelog.html) for what's new.
 
 ## Download
 
@@ -122,7 +122,7 @@ The download also holds Macondo's shell, `macondo`, for the terminal: it
 does everything the app's engine does, plus autoplay, scripting and puzzle
 generation. On macOS it is inside the app, at
 `/Applications/Macondo.app/Contents/MacOS/macondo`. Type `help` in it for
-its commands. See the [manual](/macondo/manual) for more.
+its commands. See the [manual](/manual) for more.
 
 ## What Macondo does
 
@@ -147,11 +147,11 @@ its commands. See the [manual](/macondo/manual) for more.
 
 ## More
 
-- [Manual / Documentation](/macondo/manual)
-- [Change log](/macondo/changelog.html)
-- [How it works](/macondo/howitworks.html)
-- [The Macondo team](/macondo/team.html)
+- [Manual / Documentation](/manual)
+- [Change log](/changelog.html)
+- [How it works](/howitworks.html)
+- [The Macondo team](/team.html)
 - [CGP file format](https://github.com/woogles-io/open-protocols/tree/master/cgp#readme)
-- [Why the name Macondo?](/macondo/name.html)
-- [Acknowledgements](/macondo/acknowledgements.html)
+- [Why the name Macondo?](/name.html)
+- [Acknowledgements](/acknowledgements.html)
 - [Source code on GitHub](https://github.com/domino14/macondo)

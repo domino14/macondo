@@ -1,6 +1,6 @@
 # Pre-endgame
 
-- [Back to Manual](/macondo/manual)
+- [Back to Manual](/manual)
 - [Back to Main Page](/macondo)
 
 ## What is it?
@@ -406,7 +406,7 @@ peg -only-solve "13M P.." -endgameplies 4
 
 `-endgameplies 4` searches each endgame 4 plies deep (the default is 3).
 
-Note that you can just do `peg -max-tiles-left -1` as well to examine every move. But again, for non-bag-emptying moves, this is going to be very slow without a supercomputer. On a 16-core 12th gen Intel processor it takes about two and a half hours to analyze _just this play_!
+Note that you can just do `peg -max-tiles-left -1` as well to examine every move. But again, for non-bag-emptying moves, this is going to be very slow without a supercomputer. On a 16-thread 12th gen Intel processor it takes almost 56 minutes to analyze _just this play_!
 
 For many pre-endgames, you might be able to get away with just examining plays that empty the bag. It will be _much_ quicker than examining all plays. You can do this with `peg -max-tiles-left 0`.
 
@@ -422,49 +422,7 @@ Play                Wins    %Win    Spread   Outcomes
 [] brackets indicate order does not matter
 ```
 
-This solution involves solving 45,135,628 endgames!
-
-#### A note on depth: LAG
-
-Older versions of Macondo gave P(AH) 201.0 here: they called one more
-ordering, LAG, a win rather than a draw. The difference is one endgame, and
-how a 4-ply search values it.
-
-With L, A and G in the bag in that order, Matthew draws the L (his rack is
-`?ALNNOY`) and Jim holds `EEEINRS`. Jim's reply `B14 E(N)` scores 4 and draws
-the A, leaving the G in the bag. In his nested pre-endgame Matthew's best play
-is `C7 (V)LY`, for 13: it wins with every tile left in the bag except the G,
-where it draws. The G is the tile in the bag, so LAG is a draw if that
-endgame is a draw.
-
-It is. Jim is on turn with `AEEINRS`, Matthew holds `?AGNNO` and leads by 17.
-Jim plays `K7 (KAW)AS` for 35, and Matthew's best is to go out with
-`I1 GOaNNA` for 8, plus 10 for the tiles left on Jim's rack: the game ends tied.
-
-The search stops at its ply limit and plays the rest of the game out
-greedily, each side making its best play in turn. A play that goes out also
-earns twice the points on the opponent's rack, and the playout counts that
-when it picks a play. Older versions picked by score alone. At 4 plies
-that misjudged this endgame: it scored it a 1-point win for Matthew, so
-`B14 E(N)` didn't look like a tie for Jim, and LAG was counted as a win.
-Searched 5 plies or more, the endgame comes out a tie either way.
-
-To check it, load the endgame and solve it at 4 plies and to the end:
-
-```
-load cgp BEDEL10/R1R9U2/O1IT1Q5OM2/W1BIDI4YUM2/N2XI5AT3/E3G4T1R3/S1VOILE2OKA3/T1L1T1DISPACED1/2Y6AWE1O1/9Z1s1FA/14R/13GO/12PAH/1E1JUVIE4UTA/INRO3FLENCHES AEEINRS/?AGNNO 372/389 0 lex CSW21;
-endgame -plies 4
-endgame -plies 25
-```
-
-Both report a value of +17 for Jim, the 17 points he is behind: a tie.
-
-The eventuality itself is `peg -only-solve "13M P.." -eventuality LAG
--endgameplies 4`. On its own it takes far longer than GRL below (about half
-an hour on 12 threads): a loss is settled by the first reply that beats us,
-but a draw or a win has to try every one of Jim's replies (413 here), each
-with its own nested pre-endgame. Right after the play's `peg` it is quick:
-the engine keeps the nested pre-endgames that solve found.
+This solution involves solving 10,174,905 endgames!
 
 #### Examining a specific permutation: GRL
 
@@ -555,15 +513,57 @@ After a `peg` of the same position and settings, an eventuality comes back
 much faster: the engine keeps the nested pre-endgames the solve found, and
 the eventuality reads them instead of solving them again.
 
-In the app, the pre-endgame's settings have "Only this order of the bag":
-with "Only your plays" on and one play pinned (or played there), it solves
-and explains that order alone.
+In the app, the Pre-endgame button's play picker has "Only this order of
+the bag": with a single play picked (pin it, or it's the move played there),
+it solves and explains that order alone.
 
 This shows you exactly why this was labeled a loss.
 
 ##### What if more than one play is tied for first in the nested pre-endgame?
 
 Let's imagine for the sake of argument that there was another play that also won 7/8 endgames in the nested PEG, but loses when the opponent draws an R. So Matthew would have a choice between two 7/8 plays, only one of which loses when he draws the L in the bag. But we can't assume he'll choose the correct one here. Macondo will still be pessimistic and call this a potential loss.
+
+#### A note on depth: LAG
+
+Older versions of Macondo gave P(AH) 201.0 wins in the solution above: they
+called one more ordering, LAG, a win rather than a draw. The difference is one endgame, and
+how a 4-ply search values it.
+
+With L, A and G in the bag in that order, Matthew draws the L (his rack is
+`?ALNNOY`) and Jim holds `EEEINRS`. Jim's reply `B14 E(N)` scores 4 and draws
+the A, leaving the G in the bag. In his nested pre-endgame Matthew's best play
+is `C7 (V)LY`, for 13: it wins with every tile left in the bag except the G,
+where it draws. The G is the tile in the bag, so LAG is a draw if that
+endgame is a draw.
+
+It is. Jim is on turn with `AEEINRS`, Matthew holds `?AGNNO` and leads by 17.
+Jim plays `K7 (KAW)AS` for 35, and Matthew's best is to go out with
+`I1 GOaNNA` for 8, plus 10 for the tiles left on Jim's rack: the game ends tied.
+
+The search stops at its ply limit and plays the rest of the game out
+greedily, each side making its best play in turn. A play that goes out also
+earns twice the points on the opponent's rack, and the playout counts that
+when it picks a play. Older versions picked by score alone. At 4 plies
+that misjudged this endgame: it scored it a 1-point win for Matthew, so
+`B14 E(N)` didn't look like a tie for Jim, and LAG was counted as a win.
+Searched 5 plies or more, the endgame comes out a tie either way.
+
+To check it, load the endgame and solve it at 4 plies and to the end:
+
+```
+load cgp BEDEL10/R1R9U2/O1IT1Q5OM2/W1BIDI4YUM2/N2XI5AT3/E3G4T1R3/S1VOILE2OKA3/T1L1T1DISPACED1/2Y6AWE1O1/9Z1s1FA/14R/13GO/12PAH/1E1JUVIE4UTA/INRO3FLENCHES AEEINRS/?AGNNO 372/389 0 lex CSW21;
+endgame -plies 4
+endgame -plies 25
+```
+
+Both report a value of +17 for Jim, the 17 points he is behind: a tie.
+
+The eventuality itself is `peg -only-solve "13M P.." -eventuality LAG
+-endgameplies 4`. On its own it takes far longer than GRL (about half
+an hour on 12 threads): a loss is settled by the first reply that beats us,
+but a draw or a win has to try every one of Jim's replies (413 here), each
+with its own nested pre-endgame. Right after the play's `peg` it is quick:
+the engine keeps the nested pre-endgames that solve found.
 
 ## Shortcuts and when to disable them
 

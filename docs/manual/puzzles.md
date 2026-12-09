@@ -1,6 +1,6 @@
 # Puzzles
 
-- [Back to Manual](/macondo/manual)
+- [Back to Manual](/manual)
 - [Back to Main Page](/macondo)
 
 Two commands. `puzzlegen` finds puzzles in games or in fresh bot self-play and

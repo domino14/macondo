@@ -15,11 +15,11 @@ will be quite different.
 
 Below we have some more specific manuals for various topics.
 
-- [Autoplay](/macondo/manual/autoplay.html)
-- [Puzzles](/macondo/manual/puzzles.html)
-- [Some tips](/macondo/manual/tips.html)
-- [Preendgame](/macondo/manual/preendgame.html)
-- [AI Explainability](/macondo/manual/ai-explainability.html)
-- [Value nets: on your CPU or on Triton](/macondo/manual/value-nets.html)
-- [Game analysis and the library](/macondo/manual/library.html)
-- [Volunteering: analyzing Woogles games](/macondo/manual/volunteering.html)
+- [Autoplay](/manual/autoplay.html)
+- [Puzzles](/manual/puzzles.html)
+- [Some tips](/manual/tips.html)
+- [Preendgame](/manual/preendgame.html)
+- [AI Explainability](/manual/ai-explainability.html)
+- [Value nets: on your CPU or on Triton](/manual/value-nets.html)
+- [Game analysis and the library](/manual/library.html)
+- [Volunteering: analyzing Woogles games](/manual/volunteering.html)

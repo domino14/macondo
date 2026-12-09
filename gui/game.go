@@ -96,15 +96,18 @@ type GameView struct {
 	// challenged in the game's lexicon (the CSW family's), not once for
 	// the play: the challenge dialog's first choice.
 	PerWord bool `json:"perWord"`
-	// RuleLocks says, of each challenge rule the game can't change to,
-	// why: the challenges already ruled don't fit it.
-	RuleLocks map[string]string `json:"ruleLocks"`
-	Players   []string          `json:"players"`
-	Dim       int               `json:"dim"`
-	Bonuses   [][]string        `json:"bonuses"`
-	Alphabet  []Letter          `json:"alphabet"`
-	Turns     []Turn            `json:"turns"`
-	Positions []Position        `json:"positions"`
+	// RuleGuessed is whether the challenge rule is a guess (the record
+	// doesn't say, or the game is from a position), which can be set once;
+	// a game's own rule can't change. RuleLocks says, of each rule the
+	// guess can't be set to, why: the challenges already ruled don't fit it.
+	RuleGuessed bool              `json:"ruleGuessed"`
+	RuleLocks   map[string]string `json:"ruleLocks"`
+	Players     []string          `json:"players"`
+	Dim         int               `json:"dim"`
+	Bonuses     [][]string        `json:"bonuses"`
+	Alphabet    []Letter          `json:"alphabet"`
+	Turns       []Turn            `json:"turns"`
+	Positions   []Position        `json:"positions"`
 	// Line is the ID of the line shown (0 is the main line), Lines all the
 	// game's lines, and Branches where the others part from the one shown.
 	Line     int          `json:"line"`
@@ -231,13 +234,20 @@ type GameService struct {
 
 // Load loads a game: a GCG file's path, a Woogles game's or annotated
 // game's URL or woog:<id>, xt:<id> for cross-tables, or any URL of a GCG;
-// or a position to go on from: a CGP, or a .cgp file's path.
+// or a position to go on from: a CGP, or a .cgp file's path; or one of
+// the guide's examples, example:<name> (examples.go).
 func (s *GameService) Load(source string) (*GameView, error) {
 	source = strings.TrimSpace(source)
 	if source == "" {
 		return nil, errors.New("nothing to load")
 	}
-	sess, err := session.Load(s.cfg, source)
+	var sess *session.Session
+	var err error
+	if name, ok := exampleName(source); ok {
+		sess, err = loadExample(s.cfg, name)
+	} else {
+		sess, err = session.Load(s.cfg, source)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -361,7 +371,8 @@ func (s *GameService) Challenge(turn int, words []string, perWord bool) (*GameVi
 	return s.edit(func(g *session.Session) error { return g.Challenge(turn, words, perWord) })
 }
 
-// SetChallengeRule sets the game's challenge rule: void, single, double,
+// SetChallengeRule sets the game's challenge rule, where it was guessed
+// (session.SetChallengeRule): void, single, double,
 // triple, 5pt or 10pt.
 func (s *GameService) SetChallengeRule(rule string) (*GameView, error) {
 	r, err := turnplayer.ParseChallengeRule(rule)
@@ -465,6 +476,7 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 	tm := ld.TileMapping()
 	v := &GameView{Source: source, Lexicon: h.Lexicon, Challenge: turnplayer.ShowChallengeRule(h.ChallengeRule)}
 	_, v.PerWord = session.LexiconRule(h.Lexicon)
+	v.RuleGuessed = sess.RuleGuessed()
 	v.RuleLocks = map[string]string{}
 	for _, name := range []string{"void", "single", "double", "triple", "5pt", "10pt"} {
 		if r, err := turnplayer.ParseChallengeRule(name); err == nil && r != h.ChallengeRule {

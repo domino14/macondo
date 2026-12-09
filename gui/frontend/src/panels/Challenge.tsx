@@ -32,20 +32,31 @@ export function challengeName(rule: string): string {
   }
 }
 
-// The header's lexicon, which also says the challenge rule and changes it.
+// The header's lexicon, which also says the challenge rule; a rule the
+// app guessed (a GCG doesn't record it, a CGP is a position) can be set
+// once, to the rule the game was played under. A game's own rule (a new
+// game's, a Woogles game's) can't change while it goes on.
 export function LexiconBadge({ game }: { game: GameView }) {
   const setChallengeRule = useApp((s) => s.setChallengeRule);
+  const badge = (
+    <Badge size="lg" variant="light" radius="sm" style={{ fontFamily: "monospace", letterSpacing: 0.5, cursor: game.ruleGuessed ? "pointer" : undefined }}>
+      {game.lexicon}
+    </Badge>
+  );
+  if (!game.ruleGuessed) {
+    return <Tooltip label={`The lexicon the game is played with; ${challengeName(game.challenge)}.`}>{badge}</Tooltip>;
+  }
   return (
     <Menu position="bottom-end" withArrow width={360}>
       <Menu.Target>
-        <Tooltip label={`The lexicon the game is played with; ${challengeName(game.challenge)}. Click to change the rule.`}>
-          <Badge size="lg" variant="light" radius="sm" style={{ fontFamily: "monospace", letterSpacing: 0.5, cursor: "pointer" }}>
-            {game.lexicon}
-          </Badge>
+        <Tooltip label={`The lexicon the game is played with; ${challengeName(game.challenge)}, a guess (the record doesn't say). Click to set the rule it was played under.`}>
+          {badge}
         </Tooltip>
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Label>Challenge rule (for the challenges from now on)</Menu.Label>
+        <Menu.Label style={{ whiteSpace: "normal" }}>
+          The rule the game was played under: the record doesn't say, so this is a guess. Set it once, for the whole game.
+        </Menu.Label>
         {challengeRules.map((r) => {
           // A rule the challenges already ruled don't fit, and why.
           const locked = game.ruleLocks?.[r.value];

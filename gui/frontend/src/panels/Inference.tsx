@@ -22,6 +22,7 @@ import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { InferPairs, InferRanks, InferTile, InferUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { InferLeave } from "../../bindings/github.com/domino14/macondo/siuengine/models";
 import { useApp } from "../store";
+import { guide } from "../guide/targets";
 import { InferSettingsModal } from "./InferSettingsModal";
 import { useGrowing } from "./VirtualRows";
 
@@ -39,6 +40,7 @@ const less = "var(--mantine-color-orange-6)";
 export function Inference() {
   const open = useApp((s) => s.inferOpen);
   const infer = useApp((s) => s.infer);
+  const inferError = useApp((s) => s.inferError);
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
   const { openInfer, startInfer, stopInfer, startSim } = useApp.getState();
@@ -112,6 +114,7 @@ export function Inference() {
                 w={280}
               >
                 <Button
+                  {...guide("sim-read")}
                   size="compact-xs"
                   variant="default"
                   disabled={!pos?.rack || shown.simmed || !fresh}
@@ -132,6 +135,11 @@ export function Inference() {
           </Group>
         </Group>
         <InferSettingsModal opened={settings} onClose={() => setSettings(false)} />
+        {inferError && (
+          <Alert p="xs" color="red" withCloseButton onClose={() => useApp.setState({ inferError: null })}>
+            <Text size="xs">{inferError}</Text>
+          </Alert>
+        )}
         {shown && <Status r={shown} />}
         {shown && !shown.running && !fresh && (
           <Alert p="xs" color="orange">

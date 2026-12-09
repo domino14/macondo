@@ -37,7 +37,7 @@ function boardStyle(s: string | undefined): BoardStyle {
   return "lagoon";
 }
 
-type State = {
+export type State = {
   // The defaults of every setting, Go's (DefaultSettings), read first.
   defaults: Settings;
   game: GameView | null;
@@ -86,6 +86,8 @@ type State = {
   infer: InferUpdate | null;
   inferSettings: InferSettings;
   inferOpen: boolean;
+  // Why the last read couldn't start, shown in its panel.
+  inferError: string | null;
   // Moves shown on the board over the position: the player on turn's and
   // the opponent's (an endgame's line, up to a move of it).
   lineShown: { mine: Tile[]; theirs: Tile[] } | null;
@@ -244,8 +246,11 @@ type State = {
   space: () => void;
   cancelPlay: () => void;
   // recallTiles takes back the tiles placed this turn (the arrow back
-  // where they started), or a move picked off the board.
+  // where they started), or a move picked off the board; else, on a turn
+  // with a play recorded, takes it off the board, to see the whole rack it
+  // was made from (lifted, the position's key), or puts it back.
   recallTiles: () => void;
+  lifted: string | null;
   // shuffleRack shuffles the rack shown at the position (rackOrder).
   shuffleRack: () => void;
   // The order the rack of a position (key, as posKey) was shuffled to, its
@@ -344,6 +349,7 @@ export const useApp = create<State>((set, get) => ({
   reply: null,
   pinned: {},
   rackOrder: null,
+  lifted: null,
   endgame: null,
   endgameSettings: new EndgameSettings(),
   peg: null,
@@ -371,6 +377,7 @@ export const useApp = create<State>((set, get) => ({
   infer: null,
   inferSettings: new InferSettings(),
   inferOpen: false,
+  inferError: null,
   lineShown: null,
   view: "top",
   freeCamera: false,
@@ -386,7 +393,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Loading " + source, error: null });
     try {
       const game = await GameService.Load(source);
-      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
+      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
       // Its analysis, if one was saved.
       GameService.SavedAnalysis()
         .then((a) => {
@@ -404,7 +411,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Starting a game", error: null });
     try {
       const game = await GameService.New(o);
-      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
+      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
       return null;
     } catch (e) {
       return message(e);
@@ -544,12 +551,13 @@ export const useApp = create<State>((set, get) => ({
   startInfer: async () => {
     const { game, turn, inferSettings } = get();
     if (!game) return;
-    set({ error: null, inferOpen: true, details: null, heat: null, reply: null, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false });
+    set({ error: null, inferError: null, inferOpen: true, details: null, heat: null, reply: null, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false });
     try {
       const u = await GameService.Infer(turn, inferSettings);
       if (u) set({ infer: u });
     } catch (e) {
-      set({ error: message(e) });
+      // In the panel the read opened, not under it.
+      set({ inferError: message(e) });
     }
   },
   stopInfer: async () => {
@@ -968,6 +976,10 @@ export const useApp = create<State>((set, get) => ({
       const first = placed[0];
       set({ placed: [], blankFor: false, arrow: { row: first.row, col: first.col, down: arrow?.down ?? false } });
     } else if (get().selected) set({ selected: null });
+    else if (!arrow && get().game?.turns[get().turn]?.kind === "play") {
+      const k = posKey(get());
+      set({ lifted: get().lifted === k ? null : k });
+    }
   },
   shuffleRack: () => {
     const { game, turn } = get();

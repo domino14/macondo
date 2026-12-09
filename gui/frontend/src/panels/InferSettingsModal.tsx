@@ -39,7 +39,7 @@ export function InferSettingsModal({ opened, onClose }: { opened: boolean; onClo
               {st.byTime ? (
                 <NumberInput
                   label="Time"
-                  description="Seconds: as many mini-sims as fit (a read of the same budget replays; a time doesn't)"
+                  description="Seconds: as many mini-sims as fit in them"
                   min={1}
                   value={st.maxTime}
                   onChange={(v) => set({ maxTime: num(v) })}

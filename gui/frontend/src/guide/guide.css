@@ -1,0 +1,80 @@
+/* The guide's panel and the ring around what a step points at. */
+.guide-title {
+  border-bottom: 1px solid var(--mantine-color-dark-4);
+}
+.guide-foot {
+  border-top: 1px solid var(--mantine-color-dark-4);
+}
+.guide-chapter {
+  display: block;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+.guide-chapter:hover {
+  background: var(--mantine-color-dark-5);
+}
+.guide-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mantine-color-dark-3);
+}
+.guide-dot-on {
+  background: var(--mantine-color-blue-5);
+}
+.guide-text {
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.5;
+}
+.guide-text p {
+  margin: 0 0 0.6em;
+}
+.guide-text ul,
+.guide-text ol {
+  margin: 0 0 0.6em;
+  padding-left: 1.3em;
+}
+.guide-text li {
+  margin-bottom: 0.25em;
+}
+.guide-text code {
+  font-size: 0.9em;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--mantine-color-dark-5);
+}
+.guide-text kbd {
+  font-size: 0.85em;
+  padding: 0 4px;
+  border: 1px solid var(--mantine-color-dark-3);
+  border-radius: 3px;
+}
+.guide-try {
+  background: var(--mantine-color-dark-6);
+}
+.guide-try-done {
+  border-color: var(--mantine-color-teal-7);
+}
+.guide-ring {
+  position: fixed;
+  z-index: 399;
+  pointer-events: none;
+  border: 2px solid var(--mantine-color-yellow-4);
+  border-radius: 8px;
+  box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.25);
+  animation: guide-pulse 1.6s ease-in-out infinite;
+  transition: left 0.15s, top 0.15s, width 0.15s, height 0.15s;
+}
+@keyframes guide-pulse {
+  50% {
+    box-shadow: 0 0 0 9px rgba(250, 204, 21, 0.05);
+  }
+}
+.guide-quote {
+  background: var(--mantine-color-dark-6);
+  border-left: 3px solid var(--mantine-color-violet-5);
+}
+.guide-needs {
+  background: var(--mantine-color-dark-6);
+  border-color: var(--mantine-color-blue-8);
+}

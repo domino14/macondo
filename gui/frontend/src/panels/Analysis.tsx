@@ -19,6 +19,7 @@ import {
 import { IconPlayerStopFilled, IconReportAnalytics } from "@tabler/icons-react";
 import { AnalysisSettings, type GameReport, type GameView, type TurnReport } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
+import { guide } from "../guide/targets";
 import { AnalyzedTurns, Cost, LeafBagInput, LivePlays, count, duration, mistakeColors, searchNames, useNow } from "./LiveAnalysis";
 
 // The game's analysis: every move of the line shown graded against the
@@ -36,7 +37,7 @@ export function AnalysisButton() {
   if (a?.running) label = a.progress.total ? `Analyzing: ${a.progress.done} of ${a.progress.total}` : "Analyzing…";
   else if (a?.report && game && a.line === game.line) label = "Game analysis";
   return (
-    <Button size="compact-xs" variant={a?.running ? "light" : "subtle"} leftSection={<IconReportAnalytics size={14} />} onClick={() => openAnalysis(true)}>
+    <Button {...guide("analyze")} size="compact-xs" variant={a?.running ? "light" : "subtle"} leftSection={<IconReportAnalytics size={14} />} onClick={() => openAnalysis(true)}>
       {label}
     </Button>
   );

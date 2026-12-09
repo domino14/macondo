@@ -34,6 +34,10 @@ type Session struct {
 	// start is the position a game loaded from a CGP starts at (its
 	// lines' moves are made from it); nil for a game from the empty board.
 	start *game.Game
+	// guessed is whether the challenge rule was guessed (guessRule: a CGP,
+	// or a record that doesn't say), and not set since: only then can it be
+	// set.
+	guessed bool
 }
 
 func newSession(rules *game.GameRules, h *pb.GameHistory) *Session {
@@ -96,7 +100,7 @@ func FromCGP(cfg *config.Config, text string) (*Session, error) {
 			p.RealName = fmt.Sprintf("Player %d", i+1)
 		}
 	}
-	s := &Session{rules: parsed.Rules(), lines: NewLines(h), start: parsed.Game.Copy()}
+	s := &Session{rules: parsed.Rules(), lines: NewLines(h), start: parsed.Game.Copy(), guessed: true}
 	if _, err := s.At(0); err != nil {
 		return nil, fmt.Errorf("the CGP: %w", err)
 	}
@@ -206,10 +210,12 @@ func FromHistory(cfg *config.Config, h *pb.GameHistory) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	if h.ChallengeRule == pb.ChallengeRule_VOID {
+	guessed := h.ChallengeRule == pb.ChallengeRule_VOID
+	if guessed {
 		h.ChallengeRule = guessRule(h)
 	}
 	s := newSession(g.Rules(), h)
+	s.guessed = guessed
 	if _, err := s.At(s.Turns()); err != nil {
 		return nil, fmt.Errorf("the record doesn't replay: %w", err)
 	}
@@ -421,18 +427,28 @@ func (s *Session) Challenge(turn int, words []string, perWord bool) error {
 	})
 }
 
-// SetChallengeRule sets the challenge rule the game is played under, for
-// the challenges made from now on. The challenges already ruled must fit
-// it (see RuleFits).
+// SetChallengeRule sets the challenge rule the game was played under, in
+// every line, where it was guessed (RuleGuessed): a game's rule is its
+// own, chosen as it starts or come with its record, and a guess is set
+// once, to the rule it was. The challenges already ruled must fit it (see
+// RuleFits).
 func (s *Session) SetChallengeRule(rule pb.ChallengeRule) error {
+	if !s.guessed {
+		return errors.New("the game's challenge rule is its own: it can't change while the game goes on")
+	}
 	if err := s.RuleFits(rule); err != nil {
 		return err
 	}
 	for _, l := range s.lines.lines {
 		l.history.ChallengeRule = rule
 	}
+	s.guessed = false
 	return nil
 }
+
+// RuleGuessed is whether the game's challenge rule is a guess (its record
+// doesn't say, or it's a position), which can be set once.
+func (s *Session) RuleGuessed() bool { return s.guessed }
 
 // RuleFits says why the game can't be played under a challenge rule, nil
 // if it can: a challenge of a good play in one of its lines was ruled

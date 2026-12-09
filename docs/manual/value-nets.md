@@ -1,6 +1,6 @@
 # Value nets
 
-- [Back to Manual](/macondo/manual)
+- [Back to Manual](/manual)
 - [Back to Main Page](/macondo)
 
 Macondo has neural networks ("value nets") that judge a position: given the
