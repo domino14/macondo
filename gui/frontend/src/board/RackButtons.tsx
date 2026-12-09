@@ -1,6 +1,6 @@
 import { Html } from "@react-three/drei";
 import { IconArrowDown, IconArrowsShuffle } from "@tabler/icons-react";
-import { useApp } from "../store";
+import { posKey, useApp } from "../store";
 import "./rackButtons.css";
 
 // The buttons either side of the rack, as on liwords: on the left, an
@@ -10,18 +10,28 @@ import "./rackButtons.css";
 // (Html draws them in a React root of their own: plain buttons, not
 // Mantine's, whose theme doesn't reach it.)
 export function RackButtons({ left, right }: { left: [number, number, number]; right: [number, number, number] }) {
-  const canRecall = useApp((s) => s.placed.length > 0 || !!s.selected);
+  // Tiles to take back: those placed, a move picked, or the play recorded
+  // here (taken off to see the whole rack it was made from, or put back).
+  const recorded = useApp((s) => !s.arrow && s.game?.turns[s.turn]?.kind === "play");
+  const lifted = useApp((s) => s.lifted !== null && s.lifted === posKey(s));
+  const canRecall = useApp((s) => s.placed.length > 0 || !!s.selected) || recorded;
+  const title =
+    !useApp.getState().placed.length && !useApp.getState().selected && recorded
+      ? lifted
+        ? "Put the play back on the board (↓)"
+        : "Take the play back, to see the whole rack it was made from (↓)"
+      : "Take the tiles back (↓)";
   const { recallTiles, shuffleRack } = useApp.getState();
   return (
     <>
       <Html position={left} center zIndexRange={[100, 0]}>
-        <button className="rack-btn" title="Take the tiles back (↓)" disabled={!canRecall} onClick={recallTiles}>
-          <IconArrowDown size={18} stroke={2.2} />
+        <button className={lifted ? "rack-btn rack-btn-on" : "rack-btn"} title={title} disabled={!canRecall} onClick={recallTiles}>
+          <IconArrowDown size={27} stroke={2.2} />
         </button>
       </Html>
       <Html position={right} center zIndexRange={[100, 0]}>
         <button className="rack-btn" title="Shuffle the rack (↑)" onClick={shuffleRack}>
-          <IconArrowsShuffle size={18} stroke={2.2} />
+          <IconArrowsShuffle size={27} stroke={2.2} />
         </button>
       </Html>
     </>

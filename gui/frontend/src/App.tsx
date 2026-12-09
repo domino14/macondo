@@ -499,12 +499,15 @@ function BoardPane() {
   }, [game, pos, arrow, placed, scores]);
   // The move the record makes from here: the tiles it places, which the
   // position after it has as its last play's.
+  // Taken off the board (the rack's down arrow), to see the whole rack
+  // it was made from.
+  const lifted = useApp((s) => s.lifted !== null && s.lifted === posKey(s));
   const recorded = useMemo(() => {
     const next = game.positions[turn + 1];
-    if (!next) return [];
+    if (!next || lifted) return [];
     const squares = new Set((next.last ?? []).map(([r, c]) => r * game.dim + c));
     return (next.tiles ?? []).filter((t) => squares.has(t.row * game.dim + t.col));
-  }, [game, turn]);
+  }, [game, turn, lifted]);
   // Shown in the play's color: the tiles being placed, else the play the
   // sim's details are of, else the move picked in the list, else (with no
   // arrow out) the recorded move.
@@ -553,7 +556,7 @@ function BoardPane() {
   const caption = useMemo(() => {
     const who = (i: number) => game.players[i] || `Player ${i + 1}`;
     const lines = [`${who(0)} ${pos.scores[0]} – ${who(1)} ${pos.scores[1]}`];
-    const rec = !arrow && !shownMove && !lineShown ? game.turns[turn] : undefined;
+    const rec = !arrow && !shownMove && !lineShown && !lifted ? game.turns[turn] : undefined;
     const move = placing?.play
       ? `${placing.play.coords} ${placing.play.word} for ${placing.score}`
       : shownMove
@@ -571,7 +574,7 @@ function BoardPane() {
     lines.push(line);
     if (detailsPlay && heat && heatLabel) lines.push(heatLabel);
     return lines;
-  }, [game, turn, pos, arrow, shownMove, lineShown, placing, rack, detailsPlay, heat, heatLabel]);
+  }, [game, turn, pos, arrow, shownMove, lineShown, placing, rack, detailsPlay, heat, heatLabel, lifted]);
 
   return (
     <>
