@@ -283,6 +283,9 @@ func (sc *ShellController) unload(cmd *shellcmd) (*Response, error) {
 }
 
 func (sc *ShellController) show(cmd *shellcmd) (*Response, error) {
+	if err := sc.needGame(); err != nil {
+		return nil, err
+	}
 	output := sc.game.ToDisplayText()
 
 	// Add variation info
@@ -325,6 +328,9 @@ func (sc *ShellController) next(cmd *shellcmd) (*Response, error) {
 }
 
 func (sc *ShellController) last(cmd *shellcmd) (*Response, error) {
+	if err := sc.needGame(); err != nil {
+		return nil, err
+	}
 	if sc.solving() {
 		return nil, errMacondoSolving
 	}
@@ -524,10 +530,16 @@ func (sc *ShellController) sim(cmd *shellcmd) (*Response, error) {
 }
 
 func (sc *ShellController) add(cmd *shellcmd) (*Response, error) {
+	if err := sc.needGame(); err != nil {
+		return nil, err
+	}
 	return nil, sc.addPlay(cmd.args)
 }
 
 func (sc *ShellController) commit(cmd *shellcmd) (*Response, error) {
+	if err := sc.needGame(); err != nil {
+		return nil, err
+	}
 	return nil, sc.commitPlay(cmd.args, cmd.options)
 }
 
@@ -595,6 +607,9 @@ func (sc *ShellController) selftest(cmd *shellcmd) (*Response, error) {
 }
 
 func (sc *ShellController) challenge(cmd *shellcmd) (*Response, error) {
+	if err := sc.needGame(); err != nil {
+		return nil, err
+	}
 	if sc.solving() {
 		return nil, errMacondoSolving
 	}
@@ -1172,6 +1187,9 @@ func (sc *ShellController) engineLeaveValue(tiles string) (float64, error) {
 }
 
 func (sc *ShellController) cgp(cmd *shellcmd) (*Response, error) {
+	if err := sc.needGame(); err != nil {
+		return nil, err
+	}
 	cgpstr := sc.game.ToCGP(false)
 	return msg(cgpstr), nil
 }
@@ -1254,6 +1272,9 @@ func (sc *ShellController) winpct(cmd *shellcmd) (*Response, error) {
 }
 
 func (sc *ShellController) mleval(cmd *shellcmd) (*Response, error) {
+	if err := sc.needGame(); err != nil {
+		return nil, err
+	}
 	oppBingo, known := sc.game.MLTurnsSinceOppBingo()
 	if _, given := cmd.options["oppbingo"]; given {
 		n, err := cmd.options.Int("oppbingo")

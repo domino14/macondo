@@ -1,8 +1,10 @@
 package shell
 
 import (
+	"errors"
 	"testing"
 
+	"github.com/domino14/macondo/config"
 	"github.com/matryer/is"
 )
 
@@ -42,4 +44,15 @@ func TestScriptCommandChecksOptions(t *testing.T) {
 	is.True(err != nil)
 	_, err = scriptCommand("infer -carry 1 -budget 50")
 	is.NoErr(err)
+}
+
+// The commands that read or change the game say to load one first when
+// none is loaded, rather than crashing.
+func TestCommandsNeedAGame(t *testing.T) {
+	is := is.New(t)
+	sc := &ShellController{config: config.DefaultConfig(), options: NewShellOptions()}
+	for _, line := range []string{"last", "s", "challenge", "commit 8D CAT", "add 8D CAT", "cgp", "mleval"} {
+		_, err := sc.standardModeSwitch(line, nil)
+		is.True(errors.Is(err, errNoGame)) // line
+	}
 }

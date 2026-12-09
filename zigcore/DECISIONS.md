@@ -34,6 +34,19 @@ times as long.
   1 around a tie), 2 plies deep, then plays the rest out greedily. The
   winner is exact; the size of the final spread is an estimate, which the
   rollout's equity uses.
+- **A losing side's move is the one its ordering puts first.** Where
+  the player to move loses whatever they play, every move fails low and
+  its value is only an upper bound; the highest of those is no better a
+  move than the others, and is often a pass, whose subtree cuts off
+  soonest. Such a node's move, in the line and in the table, is the first
+  one searched, and the root keeps its order rather than sorting by those
+  bounds. The values don't change, so neither do the winners or the
+  spreads, but the lines do, and the rollouts follow them: the replies,
+  heat maps and per-ply scores the sim reports. In Woogles game
+  8uqr76g6p2, CANN (below), passes were 11.9% of the replies the sim
+  listed, though none of the 64 endgames' full searches passes; after,
+  none, and the replies averaged 35.0 points instead of 18.2. The time
+  was the same (3.6 s against 3.7 s, 8 threads).
 - **Only close endgames are searched.** Those where the player on turn
   leads or trails by more than 60 are taken as decided and played out.
 - **A search is bounded by positions, not time:** it stops at a million

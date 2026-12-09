@@ -53,7 +53,17 @@ const eliteBotShellTimeout = time.Duration(1) * time.Minute
 var (
 	errNoData         = errors.New("no data in this line")
 	errMacondoSolving = errors.New("macondo is busy working on a solution to a position")
+	errNoGame         = errors.New("please load a game first with the `load` command")
 )
+
+// needGame is errNoGame when no game is loaded, for the commands that read
+// or change one.
+func (sc *ShellController) needGame() error {
+	if sc.game == nil {
+		return errNoGame
+	}
+	return nil
+}
 
 var backtickRegex = regexp.MustCompile("`([^`]*)`")
 
