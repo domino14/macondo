@@ -305,13 +305,34 @@ function exampleLabel(name: string): string {
 }
 
 // The control marked as the target, if it's on screen: the first shown
-// (one marked in a closed panel isn't).
+// (one marked in a closed panel isn't) and not under something else, as
+// a drawer or a modal opened over it.
 function find(t: Target): HTMLElement | null {
   for (const el of document.querySelectorAll<HTMLElement>(`[data-guide="${t}"]`)) {
     const r = el.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0) return el;
+    if (r.width > 0 && r.height > 0 && uncovered(el, r)) return el;
   }
   return null;
+}
+
+// Whether some of el can be seen: what's at its middle, or near one of its
+// corners, is el (or in it, or holds it: a disabled control lets the
+// mouse through to what holds it), or is the guide itself, which can lie
+// over what it points at.
+function uncovered(el: HTMLElement, r: DOMRect): boolean {
+  const dx = Math.min(8, r.width / 4);
+  const dy = Math.min(8, r.height / 4);
+  const points: [number, number][] = [
+    [r.left + r.width / 2, r.top + r.height / 2],
+    [r.left + dx, r.top + dy],
+    [r.right - dx, r.top + dy],
+    [r.left + dx, r.bottom - dy],
+    [r.right - dx, r.bottom - dy],
+  ];
+  return points.some(([x, y]) => {
+    const hit = document.elementFromPoint(x, y);
+    return !!hit && (hit === el || el.contains(hit) || hit.contains(el) || !!hit.closest(".guide-panel"));
+  });
 }
 
 // Whether the target is on screen, checked as the app changes.
