@@ -173,6 +173,11 @@ its commands. See the [manual](/manual) for more.
   <figcaption>An endgame in a game's analysis, on another board style: with the bag empty, Macondo solves the position and shows the best line, starting with H1 STIVE.</figcaption>
 </figure>
 
+<figure class="shot">
+  <img src="/assets/screenshots/board-3d.jpg" alt="The board in 3D on a wooden table, the rack on its stand and the unseen tiles beside the board" width="1600" height="1107" loading="lazy">
+  <figcaption>The board in 3D, saved as a picture: the rack on its stand, the tiles not yet seen beside the board, and the blanks in red.</figcaption>
+</figure>
+
 ## More
 
 - [Manual / Documentation](/manual)
