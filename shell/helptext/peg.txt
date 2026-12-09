@@ -7,9 +7,11 @@ Example:
     peg output
     peg stop
 
-    `peg output` while it solves shows each play's results after the last
-    depth of endgames finished, preliminary: the deeper endgames still to
-    come can change them. Once it is done, it shows the winner's outcomes.
+    `peg output` while it solves shows how far through its depth it is (the
+    orderings of the bag, plays or replies done of all; some take far
+    longer than others), and each play's results after the last depth of
+    endgames finished, preliminary: the deeper endgames still to come can
+    change them. Once it is done, it shows the winner's outcomes.
 
 About:
     Macondo can solve an n-tile-in-the-bag pre-endgame exhaustively. It does this
@@ -136,7 +138,10 @@ Options:
     deepening will try setting endgamePlies to 1, 2, 3, and so on until
     the maximum that you specify. This will allow you to have a potential
     answer much earlier. It is on unless this option turns it off, but not
-    with -eventuality.
+    with -eventuality, and not with -only-solve unless -disable-id false asks
+    for it: each depth solves the plays named again, and the shallow depths
+    can take longer than the last (13M P(AH) of the manual: 17 million
+    endgames at 1 ply alone).
 
     -endgame-id true
 

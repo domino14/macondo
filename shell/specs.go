@@ -221,7 +221,7 @@ func init() {
 			{Name: "skip-tiebreaker", Type: OptBool, Values: boolValues, Engine: "notiebreak", EngineValue: engineBoolFlag,
 				Help: "skip spread-based tiebreaker among equal-win plays"},
 			{Name: "disable-id", Type: OptBool, Values: boolValues,
-				Help: "disable iterative deepening (the shell asks the engine for it otherwise)"},
+				Help: "disable iterative deepening (the shell asks the engine for it otherwise, but not with -only-solve or -eventuality; -disable-id false asks for it with -only-solve)"},
 			{Name: "endgame-id", Type: OptBool, Values: boolValues, Engine: "endgameid", EngineValue: engineBoolFlag,
 				Help: "deepen each endgame inside a ply at a time, rather than searching it at -endgameplies alone (same results)"},
 			{Name: "eventuality", Type: OptString, Engine: "eventuality", EngineValue: func(_ *ShellController, v string) (string, error) { return strings.ToUpper(v), nil },

@@ -156,6 +156,16 @@ type PegUpdate struct {
 	Orderings int       `json:"orderings"`
 	InBag     int       `json:"inBag"`
 	Plays     []PegPlay `json:"plays"`
+	// While it runs, from the engine's progress reports: Searching is the
+	// depth being solved, Stage its solve or the tiebreak after it, and
+	// of the stage's jobs (Unit: plays, orderings or replies, each a
+	// different share of the work), Done are done of Total (0: none
+	// shared out yet).
+	Searching int    `json:"searching"`
+	Stage     string `json:"stage"`
+	Done      int    `json:"done"`
+	Total     int    `json:"total"`
+	Unit      string `json:"unit"`
 	// Prelim: the plays are a depth's before the last, the search running.
 	Prelim bool `json:"prelim"`
 	// Same: a progress report, without the plays, which are those last
@@ -434,6 +444,10 @@ func (ps *pegSearch) read(l string) (PegUpdate, bool) {
 	case "progress":
 		ps.u.Ms = max(ps.u.Ms, atoi("time"))
 		ps.u.Endgames = max(ps.u.Endgames, atoi("endgames"))
+		if field(f, "total") != "" {
+			ps.u.Searching, ps.u.Stage, ps.u.Unit = atoi("searching"), field(f, "stage"), field(f, "unit")
+			ps.u.Done, ps.u.Total = atoi("done"), atoi("total")
+		}
 		// The plays shown change only at a depth's line, which sends them.
 		u := ps.u
 		u.Prelim, u.Same = len(ps.prelim) > 0, true

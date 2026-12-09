@@ -266,6 +266,10 @@ func TestPegPrelim(t *testing.T) {
 	is.True(u.Prelim)
 	is.Equal(len(u.Plays), 0)
 	is.Equal(u.Endgames, 12)
+	is.Equal(u.Total, 0) // not shared out yet
+	// How far through its depth: the jobs done of all, and what they are.
+	u, _ = ps.read("info progress time 2000 nodes 9 nps 4 endgames 20 searching 2 stage solve done 3 total 8 unit orderings depth 1 points 2 best 8D.QI")
+	is.Equal([]any{u.Searching, u.Stage, u.Done, u.Total, u.Unit}, []any{2, "solve", 3, 8, "orderings"})
 	// The next depth's plays replace them once its line comes.
 	ps.read("info pegplay depth 2 move 8D.QI points 3 win 3 draw 0 loss 0")
 	u, _ = ps.read("info peg depth 2 endgames 20 time 9 best 8D.QI points 3")

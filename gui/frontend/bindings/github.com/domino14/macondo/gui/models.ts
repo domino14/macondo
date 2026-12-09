@@ -3224,6 +3224,19 @@ export class PegUpdate {
     "plays": PegPlay[];
 
     /**
+     * While it runs, from the engine's progress reports: Searching is the
+     * depth being solved, Stage its solve or the tiebreak after it, and
+     * of the stage's jobs (Unit: plays, orderings or replies, each a
+     * different share of the work), Done are done of Total (0: none
+     * shared out yet).
+     */
+    "searching": number;
+    "stage": string;
+    "done": number;
+    "total": number;
+    "unit": string;
+
+    /**
      * Prelim: the plays are a depth's before the last, the search running.
      */
     "prelim": boolean;
@@ -3281,6 +3294,21 @@ export class PegUpdate {
         }
         if (!("plays" in $$source)) {
             this["plays"] = [];
+        }
+        if (!("searching" in $$source)) {
+            this["searching"] = 0;
+        }
+        if (!("stage" in $$source)) {
+            this["stage"] = "";
+        }
+        if (!("done" in $$source)) {
+            this["done"] = 0;
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("unit" in $$source)) {
+            this["unit"] = "";
         }
         if (!("prelim" in $$source)) {
             this["prelim"] = false;
