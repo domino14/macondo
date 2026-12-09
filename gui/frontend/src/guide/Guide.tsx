@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { create } from "zustand";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -206,7 +207,9 @@ function StepView({ chapter, step }: { chapter: Chapter; step: Step }) {
           </Group>
           <Text fw={700}>{step.title}</Text>
           <div className="guide-text">
-            <Markdown remarkPlugins={[remarkGfm]}>{step.text}</Markdown>
+            <Markdown remarkPlugins={[remarkGfm]} components={{ code: Code }}>
+              {keys(step.text)}
+            </Markdown>
           </div>
           {example && (
             <Group gap={6} wrap="nowrap">
@@ -269,6 +272,20 @@ function StepView({ chapter, step }: { chapter: Chapter; step: Step }) {
       </Group>
     </Stack>
   );
+}
+
+// The text with its keys, <kbd>Ctrl</kbd>, as code marked as a key
+// (markdown shows HTML as it's written), which Code draws as keys.
+function keys(text: string): string {
+  return text.replace(/<kbd>(.*?)<\/kbd>/g, (_, k: string) => "`" + keyMark + k + "`");
+}
+
+const keyMark = "\u2063key:";
+
+// Inline code, or a key.
+function Code({ children }: { children?: ReactNode }) {
+  const t = typeof children === "string" ? children : "";
+  return t.startsWith(keyMark) ? <kbd>{t.slice(keyMark.length)}</kbd> : <code>{children}</code>;
 }
 
 const exampleLabels: Record<string, string> = {
