@@ -110,17 +110,22 @@ export function Guide({ leftWidth, rightWidth }: { leftWidth: number; rightWidth
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const inColumn = g.dock === "left" && leftWidth > 0;
+  const poolTop = usePoolTop(g.open && inColumn ? leftWidth : 0);
   if (!g.open) return null;
   const chapter = g.chapter === null ? null : chapters[g.chapter];
   const step = chapter?.steps[g.step];
-  // In the left column, its width; with none, over the board's corner.
-  const inColumn = g.dock === "left" && leftWidth > 0;
+  // In the left column, its width, over the scorecard (the pool under it
+  // in view); with none, over the board's corner.
   const width = inColumn ? leftWidth - 16 : 400;
+  const bottom = inColumn && poolTop !== null ? Math.max(8, window.innerHeight - poolTop + 8) : 16;
+  // The room it has, above it the header.
+  const room = window.innerHeight - bottom - 56 - 8;
   const side = g.dock === "right" ? { right: rightWidth + 16 } : { left: inColumn ? 8 : 16 };
   return (
     <>
       {step?.target && !g.folded && <Spotlight target={step.target} />}
-      <Paper className="guide-panel" withBorder shadow="xl" style={{ position: "fixed", bottom: inColumn ? 8 : 16, width, zIndex: 400, ...side }}>
+      <Paper className="guide-panel" withBorder shadow="xl" style={{ position: "fixed", bottom, width, zIndex: 400, ...side }}>
         <Group justify="space-between" wrap="nowrap" px="sm" py={6} className="guide-title">
           <UnstyledButton onClick={() => useGuide.setState({ chapter: null, step: 0, folded: false })}>
             <Group gap={6} wrap="nowrap">
@@ -144,16 +149,16 @@ export function Guide({ leftWidth, rightWidth }: { leftWidth: number; rightWidth
             <CloseButton size="sm" onClick={() => useGuide.setState({ open: false })} aria-label="Close the guide (F1)" />
           </Group>
         </Group>
-        {!g.folded && (chapter && step ? <StepView chapter={chapter} step={step} /> : <Contents />)}
+        {!g.folded && (chapter && step ? <StepView chapter={chapter} step={step} room={room} /> : <Contents room={room} />)}
       </Paper>
     </>
   );
 }
 
 // The chapters, to pick one.
-function Contents() {
+function Contents({ room }: { room: number }) {
   return (
-    <ScrollArea.Autosize mah="calc(100vh - 140px)" type="auto">
+    <ScrollArea.Autosize mah={Math.max(120, room - 40)} type="auto">
       <Stack gap={4} p="sm">
         <Text size="sm" c="dimmed" mb={4}>
           Each chapter walks through a part of Macondo on the app itself: a step points at what it's about, and <b>Show me</b> does it, on
@@ -176,7 +181,7 @@ function Contents() {
 
 // A step: its text, the example it's on, what it points at, and what it
 // shows or asks you to try.
-function StepView({ chapter, step }: { chapter: Chapter; step: Step }) {
+function StepView({ chapter, step, room }: { chapter: Chapter; step: Step; room: number }) {
   const g = useGuide();
   const app = useApp();
   const n = chapter.steps.length;
@@ -198,7 +203,7 @@ function StepView({ chapter, step }: { chapter: Chapter; step: Step }) {
   };
   return (
     <Stack gap={0}>
-      <ScrollArea.Autosize mah="calc(100vh - 200px)" type="auto">
+      <ScrollArea.Autosize mah={Math.max(120, room - 90)} type="auto">
         <Stack gap="xs" p="sm">
           <Group justify="space-between" wrap="nowrap">
             <Text size="xs" c="dimmed" tt="uppercase" fw={700} style={{ letterSpacing: 0.5 }}>
@@ -317,6 +322,33 @@ const exampleLabels: Record<string, string> = {
 
 function exampleLabel(name: string): string {
   return exampleLabels[name] ?? name;
+}
+
+// The top of the pool of unseen tiles in the left column (column wide;
+// 0, not asked for), in the window, followed as it grows and shrinks;
+// null when it isn't there.
+function usePoolTop(column: number): number | null {
+  const [top, setTop] = useState<number | null>(null);
+  useEffect(() => {
+    if (!column) {
+      setTop(null);
+      return;
+    }
+    const check = () => {
+      // The pool in the left column (a narrow window has it on the right).
+      const pools = [...document.querySelectorAll<HTMLElement>('[data-guide="unseen"]')].map((el) => el.getBoundingClientRect());
+      const r = pools.find((r) => r.height > 0 && r.right <= column + 1);
+      setTop(r ? Math.round(r.top) : null);
+    };
+    check();
+    const id = window.setInterval(check, 400);
+    window.addEventListener("resize", check);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("resize", check);
+    };
+  }, [column]);
+  return top;
 }
 
 // The control marked as the target, if it's on screen: the first shown
