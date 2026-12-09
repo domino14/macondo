@@ -1,8 +1,8 @@
 /* The rack's buttons (RackButtons): round, in the app's teal, as
    liwords' are in its primary color. */
 .rack-btn {
-  width: 48px;
-  height: 48px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   border: none;
   display: flex;

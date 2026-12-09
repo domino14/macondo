@@ -26,12 +26,12 @@ export function RackButtons({ left, right }: { left: [number, number, number]; r
     <>
       <Html position={left} center zIndexRange={[100, 0]}>
         <button className={lifted ? "rack-btn rack-btn-on" : "rack-btn"} title={title} disabled={!canRecall} onClick={recallTiles}>
-          <IconArrowDown size={27} stroke={2.2} />
+          <IconArrowDown size={22} stroke={2.2} />
         </button>
       </Html>
       <Html position={right} center zIndexRange={[100, 0]}>
         <button className="rack-btn" title="Shuffle the rack (↑)" onClick={shuffleRack}>
-          <IconArrowsShuffle size={27} stroke={2.2} />
+          <IconArrowsShuffle size={22} stroke={2.2} />
         </button>
       </Html>
     </>
