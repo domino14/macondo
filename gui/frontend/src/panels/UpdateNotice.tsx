@@ -33,7 +33,9 @@ export function UpdateNotice() {
     });
     return Events.On(Update, (e) => {
       setProgress(e.data);
-      if (e.data.stage === "failed") setBusy(false);
+      // Update's busy ends here: failed, or installed and ready for
+      // "Restart now", which is busy in its turn once clicked.
+      if (e.data.stage === "failed" || e.data.stage === "ready") setBusy(false);
     });
   }, []);
   if (!status || closed) return null;
