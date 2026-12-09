@@ -1455,7 +1455,7 @@ func (sc *ShellController) speedtest(cmd *shellcmd) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	nps, err := volunteer.SpeedTest(context.Background(), e, 0)
+	nps, err := volunteer.SpeedTest(context.Background(), e, sc.config.WGLConfig(), 0)
 	// The engine's last searches' results are now the speed test's.
 	sc.simStats = nil
 	sc.esim = nil

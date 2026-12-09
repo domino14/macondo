@@ -2,6 +2,8 @@ package volunteer
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +21,7 @@ import (
 
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/gameanalysis"
+	"github.com/domino14/macondo/lexicon"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/macondo/worker"
@@ -200,7 +203,59 @@ func TestSpeedTest(t *testing.T) {
 	is := is.New(t)
 	v, _ := setup(t, fourTurns)
 	e, _ := v.Engine()
-	nps, err := SpeedTest(context.Background(), e, 1)
+	nps, err := SpeedTest(context.Background(), e, v.Config.WGLConfig(), 1)
 	is.NoErr(err)
 	is.True(nps > 1000)
+}
+
+// On a new computer, with no lexica on disk, the speed test downloads the
+// lexicon and leaves it sims with before asking the engine, which never
+// downloads (#638).
+func TestSpeedTestDownloadsItsLexicon(t *testing.T) {
+	is := is.New(t)
+	path := enginePath(t)
+	cfg := config.DefaultConfig()
+	real := filepath.Join(cfg.GetString(config.ConfigDataPath), "lexica", "gaddag")
+	var mu sync.Mutex
+	var fetched []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := filepath.Base(r.URL.Path)
+		b, err := os.ReadFile(filepath.Join(real, name))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		sum := sha256.Sum256(b)
+		w.Header().Set("x-amz-meta-sha256", hex.EncodeToString(sum[:]))
+		w.Header().Set("Content-Type", "application/octet-stream")
+		if r.Method == http.MethodGet {
+			mu.Lock()
+			fetched = append(fetched, name)
+			mu.Unlock()
+			w.Write(b)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv(lexicon.LexiconFileURLEnv, srv.URL+"/")
+
+	// A data directory with everything but the lexica.
+	data := t.TempDir()
+	for _, d := range []string{"letterdistributions", "strategy"} {
+		src, err := filepath.Abs(filepath.Join(cfg.GetString(config.ConfigDataPath), d))
+		is.NoErr(err)
+		is.NoErr(os.Symlink(src, filepath.Join(data, d)))
+	}
+	cfg.Set(config.ConfigDataPath, data)
+
+	e, err := siuengine.Start(path, siuengine.Options{DataPath: data, Threads: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { e.Close() })
+	nps, err := SpeedTest(context.Background(), e, cfg.WGLConfig(), 1)
+	is.NoErr(err)
+	is.True(nps > 1000)
+	mu.Lock()
+	defer mu.Unlock()
+	is.Equal(fetched, []string{"NWL23.kwg", "NWL23.klv2"})
 }
