@@ -611,10 +611,10 @@ function BoardPane() {
       {editingRack && <RackBox />}
       {blankFor && <BlankPicker />}
       {picked && (
-        <Paper {...guide("play-bar")} withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
-          <Group gap="sm" wrap="nowrap">
-            <Text size="sm" style={{ whiteSpace: "nowrap" }}>
-              <b style={{ fontFamily: "monospace" }}>{picked.move.trim()}</b> · {picked.score} ·{" "}
+        <Paper {...guide("play-bar")} withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)", width: "max-content", maxWidth: "calc(100% - 24px)" }}>
+          <Group gap="sm" justify="center" style={{ rowGap: 6 }}>
+            <Text size="sm">
+              <b style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>{picked.move.trim()}</b> · {picked.score} ·{" "}
               {simmed ? `${simmed.win.toFixed(1)}% to win` : `equity ${picked.equity.toFixed(1)}`}
             </Text>
             {/* Enter and Esc do the same. */}
@@ -635,23 +635,23 @@ function BoardPane() {
         </Paper>
       )}
       {arrow && (
-        <Paper {...guide("play-bar")} withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)" }}>
-          <Group gap="sm" wrap="nowrap">
+        <Paper {...guide("play-bar")} withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)", width: "max-content", maxWidth: "calc(100% - 24px)" }}>
+          <Group gap="sm" justify="center" style={{ rowGap: 6 }}>
             {placing ? (
               placing.play ? (
-                <Text size="sm" style={{ whiteSpace: "nowrap" }}>
-                  <b style={{ fontFamily: "monospace" }}>
+                <Text size="sm">
+                  <b style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>
                     {placing.play.coords} {placing.play.word}
                   </b>{" "}
                   · {placing.score}
                 </Text>
               ) : (
-                <Text size="sm" c="orange" style={{ whiteSpace: "nowrap" }}>
+                <Text size="sm" c="orange">
                   Not a play yet
                 </Text>
               )
             ) : (
-              <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+              <Text size="sm" c="dimmed">
                 Type a word {arrow.down ? "down" : "across"}, or click your tiles one at a time; click the arrow to turn it
               </Text>
             )}
