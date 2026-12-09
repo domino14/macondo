@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { ActionIcon, Box, Button, Checkbox, CloseButton, Group, Loader, Menu, ScrollArea, SegmentedControl, Stack, Table, Text, Tooltip } from "@mantine/core";
 import {
   IconAlertTriangle,
@@ -406,24 +407,44 @@ function SimTable({ sim }: { sim: SimUpdate }) {
   // Drawn a hundred rows at a time, as they're scrolled to: a sim of
   // many plays redraws them every second.
   const [n, more] = useGrowing<HTMLTableRowElement>(sim.plays.length, 100);
-  // The user's pinned plays and the one played here stay on top, with
-  // their rank, so they can be found and compared; the rest follow.
+  // The user's pinned plays and the one played here sit at their rank,
+  // and stay in view: below the rows shown they keep to the bottom of the
+  // list, above them to the top (under the header), stacked in rank
+  // order. Those not drawn yet follow the rows drawn, at the bottom.
   const pinned = (m: GenMove) => pins.some((x) => x.move.siu === m.siu);
   const isPlayed = (m: GenMove) => played !== undefined && normalize(m.move) === normalize(played);
-  const first = sim.plays.filter((p) => pinned(p.move) || isPlayed(p.move));
-  const rest = first.length ? sim.plays.filter((p) => !first.includes(p)) : sim.plays;
+  const kept = sim.plays.filter((p) => pinned(p.move) || isPlayed(p.move));
+  const slot = new Map(kept.map((p, j) => [p.move.siu, j]));
+  const drawn = sim.plays.slice(0, n);
+  const late = kept.filter((p) => !drawn.includes(p));
   const ranks = new Map(sim.plays.map((p, i) => [p.move.siu, i]));
-  const row = (p: SimPlay, rank: number, top: boolean) => {
+  // The header's and a row's heights, for where the kept rows stop.
+  const table = useRef<HTMLTableElement>(null);
+  useLayoutEffect(() => {
+    const t = table.current;
+    const head = t?.tHead?.offsetHeight;
+    const r = t?.tBodies[0]?.rows[0]?.offsetHeight;
+    if (!t || !head || !r) return;
+    t.style.setProperty("--pin-head", `${head}px`);
+    t.style.setProperty("--pin-row", `${r}px`);
+    // The scroll area's room for its scrollbar, under the rows kept at
+    // the bottom, which they'd stop above.
+    const view = t.closest(".mantine-ScrollArea-viewport");
+    t.style.setProperty("--pin-pad", view ? getComputedStyle(view).paddingBottom : "0px");
+  });
+  const row = (p: SimPlay, rank: number) => {
     const m = p.move;
     const on = selected?.move === m.move;
+    const j = slot.get(m.siu);
+    const top = j !== undefined;
     return (
       <Table.Tr
         key={m.move}
         onClick={() => select(on ? null : m)}
         onDoubleClick={() => commitMove(m)}
-        className={top ? "sim-pin" : undefined}
+        className={top ? "sim-pin" + (on ? " on" : "") : undefined}
         bg={on ? "var(--mantine-color-teal-light)" : undefined}
-        style={{ cursor: "pointer" }}
+        style={top ? ({ cursor: "pointer", "--pin-above": j, "--pin-below": kept.length - 1 - j } as CSSProperties) : { cursor: "pointer" }}
       >
         <Table.Td ff="monospace" fw={m.bingo ? 700 : undefined}>
           <Group gap={4} wrap="nowrap">
@@ -494,7 +515,7 @@ function SimTable({ sim }: { sim: SimUpdate }) {
       <ReadNote sim={sim} />
       <RankNote sim={sim} />
       <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
-        <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+        <Table ref={table} stickyHeader highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Move</Table.Th>
@@ -511,9 +532,9 @@ function SimTable({ sim }: { sim: SimUpdate }) {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {first.map((p) => row(p, ranks.get(p.move.siu) ?? 0, true))}
-            {rest.slice(0, n).map((p) => row(p, 0, false))}
-            {n < rest.length && <tr ref={more} style={{ height: 1 }} />}
+            {drawn.map((p, i) => row(p, i))}
+            {n < sim.plays.length && <tr ref={more} style={{ height: 1 }} />}
+            {late.map((p) => row(p, ranks.get(p.move.siu) ?? 0))}
           </Table.Tbody>
         </Table>
         <Group justify="center" my="xs" gap="xs">
