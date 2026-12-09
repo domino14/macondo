@@ -12,15 +12,18 @@ import (
 	"github.com/domino14/macondo/installer"
 )
 
-// A fake GitHub whose latest release is tag.
+// A fake GitHub whose latest release is tag, with its files for this
+// system (updates offer only a release whose files are up).
 func fakeReleases(t *testing.T, tag string) installer.Client {
+	name, err := installer.AssetName(tag)
+	if err != nil {
+		t.Skip(err)
+	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/repos/" + installer.Repo + "/releases/latest":
-			w.Write([]byte(`{"tag_name": "` + tag + `", "assets": []}`))
 		case "/repos/" + installer.Repo + "/releases":
-			w.Write([]byte(`[{"tag_name": "` + tag + `", "assets": []}]`))
+			w.Write([]byte(`[{"tag_name": "` + tag + `", "assets": [{"name": "` + name + `", "state": "uploaded"}, {"name": "SHA256SUMS", "state": "uploaded"}]}]`))
 		default:
 			http.NotFound(w, r)
 		}
