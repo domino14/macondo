@@ -1,0 +1,68 @@
+# One-off: does the engine, built as the release builds it, find its data
+# on Windows? (A Windows user's app got data-not-found
+# letterdistributions/english.) Not meant to be merged.
+name: Windows data probe
+
+on:
+  push:
+    branches:
+      - claude/dreamy-hopper-riuxhh
+    paths:
+      - ".github/workflows/windows-data-probe.yml"
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      # As tasks.py builds the release's engine.
+      - name: Build the engine
+        shell: bash
+        run: |
+          cd zigcore
+          zig build -Doptimize=ReleaseFast -Dtarget=x86_64-windows -Dcpu=x86_64_v2 --prefix "$RUNNER_TEMP/eng"
+          ls -la "$RUNNER_TEMP/eng/bin"
+
+      - name: Line endings of the checked-out data
+        shell: bash
+        run: |
+          git config --get core.autocrlf || echo "core.autocrlf unset"
+          head -c 40 data/letterdistributions/english | od -c
+
+      - name: Load english from each kind of data path
+        shell: pwsh
+        run: |
+          $eng = "$env:RUNNER_TEMP\eng\bin\macondo-zig.exe"
+          $repo = (Get-Location).Path
+          # The data where the app puts it, and under a folder with a space.
+          $local = "$env:LOCALAPPDATA\Macondo\data"
+          New-Item -ItemType Directory -Force -Path $local | Out-Null
+          Copy-Item -Recurse -Force "$repo\data\*" $local
+          $spaced = "$env:RUNNER_TEMP\with space\data"
+          New-Item -ItemType Directory -Force -Path $spaced | Out-Null
+          Copy-Item -Recurse -Force "$repo\data\*" $spaced
+          $cases = [ordered]@{
+            "absolute, backslashes"     = "$repo\data"
+            "absolute, forward slashes" = ($repo -replace '\\','/') + "/data"
+            "relative ./data"           = "./data"
+            "relative .\data"           = ".\data"
+            "relative data"             = "data"
+            "LOCALAPPDATA layout"       = $local
+            "path with a space"         = $spaced
+          }
+          $failed = 0
+          foreach ($name in $cases.Keys) {
+            $p = $cases[$name]
+            $cmds = "siu`nsetoption name DataPath value $p`nload dist english`nisready`nquit`n"
+            $out = ($cmds | & $eng 2>&1) -join "`n"
+            $err = ($out -split "`n" | Where-Object { $_ -match "error" }) -join " | "
+            if ($err) { $failed++; Write-Host "FAIL  $name ($p): $err" }
+            else      { Write-Host "ok    $name ($p)" }
+          }
+          if ($failed) { exit 1 }
