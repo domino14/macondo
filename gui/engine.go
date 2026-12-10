@@ -16,6 +16,9 @@ import (
 // Engine is the app's one engine process, started when it is first needed.
 type Engine struct {
 	cfg *config.Config
+	// dataProblem is what is wrong with the data (setDataPath), given for
+	// a search instead of the engine's error.
+	dataProblem string
 
 	mu  sync.Mutex
 	eng *siuengine.Engine
@@ -128,6 +131,9 @@ func (e *Engine) start() (*siuengine.Engine, error) {
 	if e.eng != nil {
 		return e.eng, nil
 	}
+	if e.dataProblem != "" {
+		return nil, errors.New(e.dataProblem)
+	}
 	path := e.cfg.ZigEnginePath()
 	if path == "" {
 		return nil, errors.New("no engine: put macondo-zig beside the app (make macondo_zig builds it into bin/), or name it with the zig-engine setting (setconfig zig-engine <path> in the shell, or MACONDO_ZIG_ENGINE)")
@@ -205,6 +211,10 @@ func (e *Engine) info() EngineInfo {
 	}
 	return out
 }
+
+// DataProblem is what keeps the app from working with its data (it was
+// started from inside its zip, say), "" if nothing: shown when it starts.
+func (s *GameService) DataProblem() string { return s.engine.dataProblem }
 
 // EngineInfo is what the app knows of its engine, running or not: its
 // searches' threads are the app's engine settings'.

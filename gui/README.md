@@ -21,7 +21,11 @@ bin/macondo-gui
 
 The app finds `macondo-zig` beside it, or where `zig-engine` (or
 `MACONDO_ZIG_ENGINE`) says, and the data where `data-path` says, else in
-the per-user data directory, as the shell does.
+a Macondo data folder beside it (as a release unpacks; in a checkout, the
+checkout's `data/`), else in the per-user data directory, never in the
+folder it was started from (`datapath.go`). Without letter distributions
+there it says so when it starts, and to unzip it first when it runs from
+inside its zip.
 
 On Linux the app adds itself, with its name and icon, to the desktop's
 menus when it starts (`desktop_linux.go`): the desktop matches the app's

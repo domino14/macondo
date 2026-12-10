@@ -110,6 +110,14 @@ export function Cores(): $CancellablePromise<number> {
 }
 
 /**
+ * DataProblem is what keeps the app from working with its data (it was
+ * started from inside its zip, say), "" if nothing: shown when it starts.
+ */
+export function DataProblem(): $CancellablePromise<string> {
+    return $Call.ByID(1787780406);
+}
+
+/**
  * DefaultSettings are the defaults of every setting, for the app.
  */
 export function DefaultSettings(): $CancellablePromise<$models.Settings> {

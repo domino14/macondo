@@ -1,3 +1,15 @@
+# Unreleased
+
+- **Run from inside its zip, the app says to unzip it.** Windows lets a
+  program in a zip be started without unzipping it, and then Macondo
+  didn't have its data: searches failed with "data-not-found
+  letterdistributions/english". The app now says when it starts that it
+  can't find its data, and to choose Extract All first.
+- **The app finds its data wherever it was started from.** Started from a
+  folder that held some other folder named `data` (from a terminal, or a
+  shortcut that starts elsewhere), it took that folder for its data, and
+  its searches failed the same way.
+
 # v1.0.1 (December 2026)
 
 - **Updating finishes.** Once an update was installed, its "Restart now"

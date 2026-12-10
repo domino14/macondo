@@ -39,7 +39,13 @@ func main() {
 		log.Fatal().Err(err).Msg("config")
 	}
 	installer.Version = GitVersion
-	setDataPath(cfg)
+	exe, err := os.Executable()
+	if err == nil {
+		if p, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = p
+		}
+	}
+	dataProblem := setDataPath(cfg, exe, installer.DefaultLayout)
 	if l, err := installer.DefaultLayout(); err == nil {
 		installer.CleanOld(l)
 	}
@@ -52,7 +58,7 @@ func main() {
 	if err := installDesktopEntry(); err != nil {
 		log.Warn().Err(err).Msg("could not add the app to the desktop's menus")
 	}
-	engine := &Engine{cfg: cfg}
+	engine := &Engine{cfg: cfg, dataProblem: dataProblem}
 	defer engine.close()
 	games := &GameService{cfg: cfg, engine: engine, settingsPath: settingsFile()}
 	if len(os.Args) > 1 {
@@ -85,30 +91,5 @@ func main() {
 	})
 	if err := app.Run(); err != nil {
 		log.Fatal().Err(err).Msg("app")
-	}
-}
-
-// setDataPath uses data-path (the config or MACONDO_DATA_PATH) when it
-// names a folder that is there, else the per-user data directory, which
-// gets a release's shipped data if it hasn't had it (an app run before it
-// is installed, as from the macOS disk image).
-func setDataPath(cfg *config.Config) {
-	if p := cfg.GetString(config.ConfigDataPath); p != "" {
-		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
-			return
-		}
-	}
-	l, err := installer.DefaultLayout()
-	if err != nil || os.MkdirAll(l.Data, 0o755) != nil {
-		return
-	}
-	cfg.Set(config.ConfigDataPath, l.Data)
-	if exe, err := os.Executable(); err == nil {
-		if p, err := filepath.EvalSymlinks(exe); err == nil {
-			exe = p
-		}
-		if _, err := installer.SyncData(installer.ReleaseDir(exe), l); err != nil {
-			log.Warn().Err(err).Msg("could not copy the shipped data")
-		}
 	}
 }
