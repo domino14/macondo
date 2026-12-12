@@ -27,6 +27,8 @@ export {
     ExplainProvider,
     ExplainSettings,
     ExplainUpdate,
+    FindQuery,
+    FoundPage,
     GameReport,
     GameView,
     GenMove,
