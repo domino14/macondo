@@ -46,8 +46,9 @@ const (
 const (
 	// analyzerEndgamePlies is the depth of the single endgame solve per turn.
 	// Analysis wants a proven answer and runs offline, so it can afford more
-	// than the interactive default.
-	analyzerEndgamePlies = 7
+	// than the interactive default; deepened, a hard endgame stopped by
+	// analyzerEndgameTime answers with the last depth it finished.
+	analyzerEndgamePlies = 14
 
 	// analyzerPEGEndgamePlies is the depth of each endgame solved inside a
 	// pre-endgame. The pre-endgame runs one per candidate play per tile draw,
@@ -63,6 +64,17 @@ const (
 	// engine's leafenum; zigcore/DECISIONS.md), each searched 2 plies and
 	// the close ones 4.
 	analyzerLeafEnum = 1000
+
+	// analyzerEndgameTime and analyzerPEGTime are the most an endgame's or
+	// a pre-endgame's turn takes; deepened, either answers with the last
+	// depth it finished.
+	analyzerEndgameTime = 5 * time.Minute
+	analyzerPEGTime     = 5 * time.Minute
+
+	// AnalyzerPEGMaxBag is the most tiles in the bag a pre-endgame is
+	// solved with (AnalysisConfig.PEGMaxBag): each tile more multiplies its
+	// time.
+	AnalyzerPEGMaxBag = 3
 )
 
 // AnalysisConfig holds configuration for game analysis
@@ -90,11 +102,25 @@ type AnalysisConfig struct {
 	// below 0: none.
 	SimLeafBag int
 
-	// Pre-endgame (1 tile in bag) - uses PEG solver
+	// Pre-endgame (1 tile in bag, or up to PEGMaxBag) - uses PEG solver
 	PEGEarlyCutoff bool
-	// PEGPlies is the depth of each endgame the pre-endgame solves (0:
-	// analyzerPEGEndgamePlies).
+	// PEGPlies is the depth of each endgame the pre-endgame solves.
 	PEGPlies int
+	// PEGMaxBag is the most tiles in the bag the pre-endgame is solved
+	// with, rather than the early pre-endgame's sim (1 to
+	// AnalyzerPEGMaxBag).
+	PEGMaxBag int
+	// PEGModel is how the pre-endgame's later turns are played: "" or
+	// "pessimistic" (the opponent replies as if they knew the bag), or
+	// "practical" (both sides solve it from what they can see).
+	PEGModel string
+	// PEGTime is the most a pre-endgame's turn takes.
+	PEGTime time.Duration
+
+	// EndgamePlies and EndgameTime are the endgame's depth and the most
+	// its turn takes.
+	EndgamePlies int
+	EndgameTime  time.Duration
 
 	Threads int
 
@@ -125,10 +151,36 @@ func DefaultAnalysisConfig() *AnalysisConfig {
 		SimBestPlayCap:          10000,
 		SimLeafBag:              7,
 		PEGEarlyCutoff:          true,
+		PEGPlies:                analyzerPEGEndgamePlies,
+		PEGMaxBag:               1,
+		PEGTime:                 analyzerPEGTime,
+		EndgamePlies:            analyzerEndgamePlies,
+		EndgameTime:             analyzerEndgameTime,
 		Threads:                 0, // 0 means use default
 		OnlyPlayer:              -1,
 		UseExposedOppRacks:      true, // Enable by default for more accurate analysis
 	}
+}
+
+// check is why the searches can't run with c, nil if they can: every
+// depth and time is given (none is taken to be a default).
+func (c *AnalysisConfig) check() error {
+	switch {
+	case c.PEGPlies < 1:
+		return fmt.Errorf("the pre-endgame's endgames need at least one ply, not %d", c.PEGPlies)
+	case c.EndgamePlies < 1:
+		return fmt.Errorf("the endgame needs at least one ply, not %d", c.EndgamePlies)
+	case c.PEGTime <= 0 || c.EndgameTime <= 0:
+		return errors.New("the pre-endgame's and the endgame's turns need a time limit")
+	case c.PEGMaxBag < 1 || c.PEGMaxBag > AnalyzerPEGMaxBag:
+		return fmt.Errorf("the pre-endgame is solved with 1 to %d tiles in the bag, not %d", AnalyzerPEGMaxBag, c.PEGMaxBag)
+	}
+	switch c.PEGModel {
+	case "", "pessimistic", "practical":
+	default:
+		return fmt.Errorf("no pre-endgame model %q", c.PEGModel)
+	}
+	return nil
 }
 
 // Analyzer analyzes completed games
@@ -235,6 +287,9 @@ func (a *Analyzer) AnalyzeSingleTurn(ctx context.Context, history *pb.GameHistor
 	if !a.isAnalyzableEvent(evt) {
 		return nil, fmt.Errorf("turn %d is not analyzable (type: %s)", turnNum, evt.Type)
 	}
+	if err := a.analysisCfg.check(); err != nil {
+		return nil, err
+	}
 
 	playerIndex := int(evt.PlayerIndex)
 
@@ -338,6 +393,9 @@ func (a *Analyzer) AnalyzeGame(ctx context.Context, history *pb.GameHistory) (*G
 	}
 	if len(history.Players) < 2 {
 		return nil, fmt.Errorf("game has %d players, expected 2", len(history.Players))
+	}
+	if err := a.analysisCfg.check(); err != nil {
+		return nil, err
 	}
 
 	// Resolve the -player name filter before doing any work. A filter that
@@ -913,6 +971,9 @@ func isBingo(m *move.Move) bool {
 
 // determinePhase determines the game phase based on tiles in bag
 func (a *Analyzer) determinePhase(tilesInBag int) GamePhase {
+	if tilesInBag >= 1 && tilesInBag <= min(a.analysisCfg.PEGMaxBag, AnalyzerPEGMaxBag) {
+		return PhasePreEndgame
+	}
 	if tilesInBag > 7 {
 		return PhaseEarlyMid
 	} else if tilesInBag >= 2 {
@@ -1165,15 +1226,15 @@ func (a *Analyzer) analyzeWithPEG(ctx context.Context, g *game.Game, analysis *T
 	}
 	played := siuengine.MoveToSIU(analysis.PlayedMove, g.Board(), g.Alphabet())
 	// The played move is solved and never cut off (`also`), a phony that
-	// stood included, and the search ends after 5 minutes with what it has.
+	// stood included, and the search ends after PEGTime with what it has.
 	plies := a.analysisCfg.PEGPlies
-	if plies <= 0 {
-		plies = analyzerPEGEndgamePlies
-	}
 	// Deepened (the engine's `id`: it doesn't unless asked), so a solve
 	// cut short by the time answers with the last depth it finished; the
 	// endgames inside at their depth alone.
-	args := fmt.Sprintf("peg depth %d movetime %d id also %s", plies, (5 * time.Minute).Milliseconds(), played)
+	args := fmt.Sprintf("peg depth %d movetime %d id also %s", plies, a.analysisCfg.PEGTime.Milliseconds(), played)
+	if a.analysisCfg.PEGModel == "practical" {
+		args += " model practical"
+	}
 	if a.analysisCfg.PEGEarlyCutoff {
 		args += " cutoff"
 	}
@@ -1311,15 +1372,15 @@ func (a *Analyzer) analyzeWithEndgame(ctx context.Context, g *game.Game, analysi
 	analysis.CurrentSpread = g.SpreadFor(g.PlayerOnTurn())
 
 	// The opponent holds what is unseen; the played move is solved too
-	// (`also`). The best line stops after 3 minutes with what it has, and
-	// the played move is then solved as deep, with 3 minutes of its own.
+	// (`also`). The best line stops after EndgameTime with what it has,
+	// and the played move is then solved as deep, with as long of its own.
 	cgp, err := siuengine.SetRackField(g.ToCGP(false), "")
 	if err != nil {
 		return err
 	}
 	// Deepened (`id`), so a search cut short answers with the last depth.
-	args := fmt.Sprintf("endgame depth %d movetime %d id also %s", analyzerEndgamePlies,
-		(3 * time.Minute).Milliseconds(), siuengine.MoveToSIU(analysis.PlayedMove, g.Board(), g.Alphabet()))
+	args := fmt.Sprintf("endgame depth %d movetime %d id also %s", a.analysisCfg.EndgamePlies,
+		a.analysisCfg.EndgameTime.Milliseconds(), siuengine.MoveToSIU(analysis.PlayedMove, g.Board(), g.Alphabet()))
 	if a.analysisCfg.Threads > 0 {
 		args += fmt.Sprintf(" threads %d", a.analysisCfg.Threads)
 	}

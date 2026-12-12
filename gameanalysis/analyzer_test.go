@@ -104,6 +104,21 @@ func TestDeterminePhase(t *testing.T) {
 			t.Errorf("tilesInBag=%d: expected %s, got %s", tt.tilesInBag, tt.expected, got)
 		}
 	}
+
+	// The pre-endgame solved with up to 2 tiles in the bag; never more
+	// than AnalyzerPEGMaxBag.
+	ac := DefaultAnalysisConfig()
+	ac.PEGMaxBag = 2
+	two := New(cfg, ac, "")
+	for bag, want := range map[int]GamePhase{3: PhaseEarlyPreEndgame, 2: PhasePreEndgame, 1: PhasePreEndgame, 0: PhaseEndgame} {
+		if got := two.determinePhase(bag); got != want {
+			t.Errorf("PEGMaxBag 2, tilesInBag=%d: expected %s, got %s", bag, want, got)
+		}
+	}
+	ac.PEGMaxBag = 7
+	if got := New(cfg, ac, "").determinePhase(4); got != PhaseEarlyPreEndgame {
+		t.Errorf("PEGMaxBag 7 (capped), tilesInBag=4: expected %s, got %s", PhaseEarlyPreEndgame, got)
+	}
 }
 
 func TestTiebreakByEquity(t *testing.T) {
@@ -445,5 +460,28 @@ func TestCalculatePlayerSummaries(t *testing.T) {
 	if result.PlayerSummaries[0].AvgWinProbLoss != expectedAvgLoss {
 		t.Errorf("player 0: expected avg win prob loss %.2f, got %.2f",
 			expectedAvgLoss, result.PlayerSummaries[0].AvgWinProbLoss)
+	}
+}
+
+// The defaults give every depth and time; a config that leaves one out
+// (zero) is refused, not taken as a default.
+func TestConfigCheck(t *testing.T) {
+	if err := DefaultAnalysisConfig().check(); err != nil {
+		t.Fatal(err)
+	}
+	for name, f := range map[string]func(*AnalysisConfig){
+		"no PEG plies":     func(c *AnalysisConfig) { c.PEGPlies = 0 },
+		"no endgame plies": func(c *AnalysisConfig) { c.EndgamePlies = 0 },
+		"no PEG time":      func(c *AnalysisConfig) { c.PEGTime = 0 },
+		"no endgame time":  func(c *AnalysisConfig) { c.EndgameTime = 0 },
+		"no PEG bag":       func(c *AnalysisConfig) { c.PEGMaxBag = 0 },
+		"too full a bag":   func(c *AnalysisConfig) { c.PEGMaxBag = AnalyzerPEGMaxBag + 1 },
+		"no such model":    func(c *AnalysisConfig) { c.PEGModel = "hopeful" },
+	} {
+		c := DefaultAnalysisConfig()
+		f(c)
+		if c.check() == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }

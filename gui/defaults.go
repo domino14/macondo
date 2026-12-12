@@ -1,5 +1,7 @@
 package main
 
+import "github.com/domino14/macondo/gameanalysis"
+
 // The app's default settings, every one of them said: a setting the file
 // doesn't have is the default here, and a number stored means itself (0
 // is none or no limit, as the engine has it, never "the default"). The
@@ -38,12 +40,26 @@ func DefaultSettings() Settings {
 		// tiebreak, iterative deepening.
 		Peg:       &PegSettings{Plies: 3, MaxTilesLeft: 1, Nested: 1, Cutoff: true},
 		Explain:   &ExplainSettings{},
-		Analysis:  &AnalysisSettings{EndgameLeavesBag: 7},
+		Analysis:  defaultAnalysisSettings(),
 		Volunteer: &VolunteerSettings{},
-		Batch:     &BatchSettings{EndgameLeavesBag: 7},
+		Batch:     &BatchSettings{},
 		Engine:    &EngineSettings{},
 	}
 }
 
 // DefaultSettings are the defaults of every setting, for the app.
 func (s *GameService) DefaultSettings() Settings { return DefaultSettings() }
+
+// defaultAnalysisSettings are the analyzer's defaults
+// (gameanalysis.DefaultAnalysisConfig), the sims' endgames searched with
+// up to 7 tiles in the bag.
+func defaultAnalysisSettings() *AnalysisSettings {
+	ac := gameanalysis.DefaultAnalysisConfig()
+	return &AnalysisSettings{
+		EndgameLeavesBag: 7,
+		SimPlaysEarlyMid: ac.SimPlaysEarlyMid, SimPliesEarlyMid: ac.SimPliesEarlyMid, SimStopEarlyMid: ac.SimStopEarlyMid,
+		SimPlaysLate: ac.SimPlaysEarlyPreEndgame, SimPliesLate: ac.SimPliesEarlyPreEndgame, SimStopLate: ac.SimStopEarlyPreEndgame,
+		PegMaxBag: ac.PEGMaxBag, PegModel: pegPessimistic, PegPlies: ac.PEGPlies, PegMaxTime: ac.PEGTime.Seconds(),
+		EndgamePlies: ac.EndgamePlies, EndgameMaxTime: ac.EndgameTime.Seconds(),
+	}
+}

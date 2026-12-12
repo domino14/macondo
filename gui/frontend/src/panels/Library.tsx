@@ -36,7 +36,8 @@ import {
 } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { guide } from "../guide/targets";
-import { LeafBagInput, count, duration, useNow } from "./LiveAnalysis";
+import { count, duration, useNow } from "./LiveAnalysis";
+import { AnalysisSettingsButton } from "./AnalysisSettingsModal";
 import { FindGames } from "./FindGames";
 
 // The library: the games analyzed, kept in Macondo's analysis store (the
@@ -656,7 +657,7 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
               </Button>
             </Tooltip>
           )}
-          <LeafBagInput size="xs" w={220} value={st.endgameLeavesBag} onChange={(n) => update({ endgameLeavesBag: n })} />
+          <AnalysisSettingsButton />
         </Group>
         {only && list && (
           <Stack gap={4}>

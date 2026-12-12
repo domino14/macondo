@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -37,15 +38,94 @@ func init() {
 	application.RegisterEvent[AnalysisUpdate]("analysis")
 }
 
-// AnalysisSettings are how a game is analyzed: whose moves ("" both, "0"
-// the first player's, "1" the second's), on how many threads (0: every
-// core; from the app's engine settings, settings.go).
+// AnalysisSettings are how a game is analyzed (Analyze game, and a
+// batch's games; volunteering goes by Woogles' settings): whose moves (""
+// both, "0" the first player's, "1" the second's; a batch names its
+// player), on how many threads (0: every core; from the app's engine
+// settings, settings.go), and the searches' settings.
 type AnalysisSettings struct {
 	Player  string `yaml:"player" json:"player"`
 	Threads int    `yaml:"-" json:"-"`
 	// EndgameLeavesBag is how full the bag may be for the sims' rollouts
 	// to search the endgames they reach (0: none).
 	EndgameLeavesBag int `yaml:"endgame-leaves-bag" json:"endgameLeavesBag"`
+	// The sims: with more than seven tiles in the bag (EarlyMid), and
+	// down to the pre-endgame (Late): how many plays, how many plies, and
+	// when they stop (the confidence that the best is best: 90, 95, 98,
+	// 99, or 999 for 99.9).
+	SimPlaysEarlyMid int `yaml:"sim-plays" json:"simPlaysEarlyMid"`
+	SimPliesEarlyMid int `yaml:"sim-plies" json:"simPliesEarlyMid"`
+	SimStopEarlyMid  int `yaml:"sim-stop" json:"simStopEarlyMid"`
+	SimPlaysLate     int `yaml:"late-sim-plays" json:"simPlaysLate"`
+	SimPliesLate     int `yaml:"late-sim-plies" json:"simPliesLate"`
+	SimStopLate      int `yaml:"late-sim-stop" json:"simStopLate"`
+	// The pre-endgame: with up to PegMaxBag tiles in the bag (1 to 3), how
+	// the opponent plays (PegSettings.Model), each endgame's plies, and the
+	// most a turn takes, in seconds. Deepened, a turn stopped answers with
+	// the last depth it finished; plays that can't be the best are cut off.
+	PegMaxBag  int     `yaml:"peg-max-bag" json:"pegMaxBag"`
+	PegModel   string  `yaml:"peg-model" json:"pegModel"`
+	PegPlies   int     `yaml:"peg-plies" json:"pegPlies"`
+	PegMaxTime float64 `yaml:"peg-max-time" json:"pegMaxTime"`
+	// The endgame: its plies, and the most a turn takes, in seconds;
+	// deepened as the pre-endgame is.
+	EndgamePlies   int     `yaml:"endgame-plies" json:"endgamePlies"`
+	EndgameMaxTime float64 `yaml:"endgame-max-time" json:"endgameMaxTime"`
+}
+
+// analysisConfig is the analyzer's configuration for a game analyzed with
+// st, whoever's moves.
+func (s *GameService) analysisConfig(st AnalysisSettings) (*gameanalysis.AnalysisConfig, error) {
+	ac := gameanalysis.DefaultAnalysisConfig()
+	stops := []int{90, 95, 98, 99, 999}
+	for _, sim := range []struct {
+		name               string
+		plays, plies, stop int
+	}{{"the sims'", st.SimPlaysEarlyMid, st.SimPliesEarlyMid, st.SimStopEarlyMid},
+		{"the late sims'", st.SimPlaysLate, st.SimPliesLate, st.SimStopLate}} {
+		if sim.plays < 1 || sim.plays > 1000 {
+			return nil, fmt.Errorf("%s plays: 1 to 1000, not %d", sim.name, sim.plays)
+		}
+		if sim.plies < 1 || sim.plies > 25 {
+			return nil, fmt.Errorf("%s plies: 1 to 25, not %d", sim.name, sim.plies)
+		}
+		if !slices.Contains(stops, sim.stop) {
+			return nil, fmt.Errorf("%s stop: 90, 95, 98, 99 or 999, not %d", sim.name, sim.stop)
+		}
+	}
+	ac.SimPlaysEarlyMid, ac.SimPliesEarlyMid, ac.SimStopEarlyMid = st.SimPlaysEarlyMid, st.SimPliesEarlyMid, st.SimStopEarlyMid
+	ac.SimPlaysEarlyPreEndgame, ac.SimPliesEarlyPreEndgame, ac.SimStopEarlyPreEndgame = st.SimPlaysLate, st.SimPliesLate, st.SimStopLate
+	if st.PegMaxBag < 1 || st.PegMaxBag > gameanalysis.AnalyzerPEGMaxBag {
+		return nil, fmt.Errorf("the pre-endgame: with 1 to %d tiles in the bag, not %d", gameanalysis.AnalyzerPEGMaxBag, st.PegMaxBag)
+	}
+	switch st.PegModel {
+	case "", pegPessimistic, pegPractical:
+	default:
+		return nil, fmt.Errorf("no such way to play the pre-endgame: %q", st.PegModel)
+	}
+	for _, d := range []struct {
+		name  string
+		plies int
+		secs  float64
+	}{{"the pre-endgame's endgames", st.PegPlies, st.PegMaxTime}, {"the endgame", st.EndgamePlies, st.EndgameMaxTime}} {
+		if d.plies < 1 || d.plies > 25 {
+			return nil, fmt.Errorf("%s: 1 to 25 plies, not %d", d.name, d.plies)
+		}
+		if d.secs <= 0 {
+			return nil, fmt.Errorf("%s: a time per turn above 0", d.name)
+		}
+	}
+	ac.PEGMaxBag, ac.PEGModel, ac.PEGPlies = st.PegMaxBag, st.PegModel, st.PegPlies
+	ac.PEGTime = time.Duration(st.PegMaxTime * float64(time.Second))
+	ac.EndgamePlies = st.EndgamePlies
+	ac.EndgameTime = time.Duration(st.EndgameMaxTime * float64(time.Second))
+	ac.Threads = max(own(st.Threads, s.engineSettings().Threads), 0)
+	ac.SimLeafBag = analyzerLeafBag(st.EndgameLeavesBag)
+	ac.SkipPartialRacks = true
+	if s.tuneAnalysis != nil {
+		s.tuneAnalysis(ac)
+	}
+	return ac, nil
 }
 
 // AnalysisUpdate is how a game's analysis stands: of which line, running
@@ -178,19 +258,16 @@ func (s *GameService) AnalyzeGame(st AnalysisSettings) (*AnalysisUpdate, error) 
 	if err := gameanalysis.ValidateHistory(h, sess.Rules().LetterDistribution().TileMapping()); err != nil {
 		return nil, fmt.Errorf("the game's record is corrupt: %w", err)
 	}
-	ac := gameanalysis.DefaultAnalysisConfig()
+	ac, err := s.analysisConfig(st)
+	if err != nil {
+		return nil, err
+	}
 	switch st.Player {
 	case "":
 	case "0", "1":
 		ac.OnlyPlayer = int(st.Player[0] - '0')
 	default:
 		return nil, fmt.Errorf("no player %q to analyze", st.Player)
-	}
-	ac.Threads = max(own(st.Threads, s.engineSettings().Threads), 0)
-	ac.SimLeafBag = analyzerLeafBag(st.EndgameLeavesBag)
-	ac.SkipPartialRacks = true
-	if s.tuneAnalysis != nil {
-		s.tuneAnalysis(ac)
 	}
 	// The watcher's own copy of the game: the one shown may be edited
 	// meanwhile.

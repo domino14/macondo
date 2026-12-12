@@ -20,7 +20,8 @@ import { IconPlayerStopFilled, IconReportAnalytics } from "@tabler/icons-react";
 import { AnalysisSettings, type GameReport, type GameView, type TurnReport } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { guide } from "../guide/targets";
-import { AnalyzedTurns, Cost, LeafBagInput, LivePlays, count, duration, mistakeColors, searchNames, useNow } from "./LiveAnalysis";
+import { AnalyzedTurns, Cost, LivePlays, count, duration, mistakeColors, searchNames, useNow } from "./LiveAnalysis";
+import { AnalysisSettingsButton } from "./AnalysisSettingsModal";
 
 // The game's analysis: every move of the line shown graded against the
 // best the engine finds, as Woogles' analyses are. It runs here, the board
@@ -100,8 +101,8 @@ function Start({ game, onStart }: { game: GameView; onStart: () => void }) {
     <Stack gap="md">
       <Text size="sm">
         Every move of the {game.line === 0 ? "game" : "variation shown"} is compared with the best the engine finds: a sim
-        while there are more than seven tiles in the bag, a longer one down to two, the pre-endgame with one, the endgame
-        with none. The report gives each player's mistakes and the rating they suggest, their chances across the game, and
+        while there are more than seven tiles in the bag, a longer one down to {st.pegMaxBag + 1}, the pre-endgame with{" "}
+        {st.pegMaxBag === 1 ? "one" : `${st.pegMaxBag} or fewer`}, the endgame with none. The report gives each player's mistakes and the rating they suggest, their chances across the game, and
         each turn's best plays. A game takes a few minutes; nothing else can be searched meanwhile.
       </Text>
       <Text size="sm" c="dimmed">
@@ -122,7 +123,7 @@ function Start({ game, onStart }: { game: GameView; onStart: () => void }) {
           ]}
         />
       </Stack>
-      <LeafBagInput w={320} value={st.endgameLeavesBag} onChange={(n) => setAnalysisSettings(new AnalysisSettings({ ...st, endgameLeavesBag: n }))} />
+      <AnalysisSettingsButton />
       <Group justify="flex-end">
         <Button
           leftSection={<IconReportAnalytics size={16} />}

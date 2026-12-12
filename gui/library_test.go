@@ -174,12 +174,12 @@ func TestBatch(t *testing.T) {
 
 	_, err := s.Load(filepath.Join(games, "one.gcg"))
 	is.NoErr(err)
-	_, err = s.StartBatch(BatchSettings{Name: "club", Sources: []string{"  ", "# a comment"}})
+	_, err = s.StartBatch(BatchSettings{Analysis: *defaultAnalysisSettings(), Name: "club", Sources: []string{"  ", "# a comment"}})
 	is.True(err != nil) // no games
-	_, err = s.StartBatch(BatchSettings{Name: " ", Sources: []string{games}})
+	_, err = s.StartBatch(BatchSettings{Analysis: *defaultAnalysisSettings(), Name: " ", Sources: []string{games}})
 	is.True(err != nil) // no name
 	// A game that isn't there fails alone.
-	u0, err := s.StartBatch(BatchSettings{Name: "club", Sources: []string{games, missing}, Threads: 1})
+	u0, err := s.StartBatch(BatchSettings{Analysis: *defaultAnalysisSettings(), Name: "club", Sources: []string{games, missing}, Threads: 1})
 	is.NoErr(err)
 	is.True(u0.Running)
 	is.Equal(u0.Total, 3)
@@ -201,7 +201,7 @@ func TestBatch(t *testing.T) {
 	is.True(err != errBatch) // the engine is the app's again
 
 	// Again: kept as they are, in the new batch.
-	_, err = s.StartBatch(BatchSettings{Name: "again", Sources: []string{filepath.Join(games, "one.gcg")}, Threads: 1})
+	_, err = s.StartBatch(BatchSettings{Analysis: *defaultAnalysisSettings(), Name: "again", Sources: []string{filepath.Join(games, "one.gcg")}, Threads: 1})
 	is.NoErr(err)
 	u = done()
 	is.Equal(u.Games[0].Outcome, "kept")
@@ -210,7 +210,7 @@ func TestBatch(t *testing.T) {
 	is.Equal(lib.Total, 1)
 
 	// One player's moves, analyzed again.
-	_, err = s.StartBatch(BatchSettings{Name: "emely", Sources: []string{filepath.Join(games, "one.gcg")}, Player: "Emely", Again: true, Threads: 1})
+	_, err = s.StartBatch(BatchSettings{Analysis: *defaultAnalysisSettings(), Name: "emely", Sources: []string{filepath.Join(games, "one.gcg")}, Player: "Emely", Again: true, Threads: 1})
 	is.NoErr(err)
 	u = done()
 	is.Equal(u.Games[0].Outcome, "analyzed")
@@ -222,7 +222,7 @@ func TestBatch(t *testing.T) {
 	one := filepath.Join(games, "one.gcg")
 	_, err = s.BatchGames([]string{one})
 	is.NoErr(err)
-	_, err = s.StartBatch(BatchSettings{Name: "both", Sources: []string{one}, Player: "Emely", Both: []string{one}, Again: true, Threads: 1})
+	_, err = s.StartBatch(BatchSettings{Analysis: *defaultAnalysisSettings(), Name: "both", Sources: []string{one}, Player: "Emely", Both: []string{one}, Again: true, Threads: 1})
 	is.NoErr(err)
 	u = done()
 	is.Equal(u.Games[0].Outcome, "analyzed")
@@ -233,7 +233,7 @@ func TestBatch(t *testing.T) {
 
 	// Stopped: the game under way isn't kept.
 	s.tuneAnalysis = nil
-	_, err = s.StartBatch(BatchSettings{Name: "stopped", Sources: []string{games}, Again: true, Threads: 1})
+	_, err = s.StartBatch(BatchSettings{Analysis: *defaultAnalysisSettings(), Name: "stopped", Sources: []string{games}, Again: true, Threads: 1})
 	is.NoErr(err)
 	s.StopBatch()
 	u = done()

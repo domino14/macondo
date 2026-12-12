@@ -925,7 +925,7 @@ export const useApp = create<State>((set, get) => ({
   },
   startBatch: async (name, sources, both) => {
     try {
-      const u = await GameService.StartBatch(new BatchSettings({ ...get().batchSettings, name, sources, both }));
+      const u = await GameService.StartBatch(new BatchSettings({ ...get().batchSettings, name, sources, both, analysis: get().analysisSettings }));
       if (u) set({ batch: u });
       return null;
     } catch (e) {
@@ -1185,7 +1185,7 @@ function persist(set: (s: Partial<State>) => void, get: () => State) {
       explain: explainSettings,
       volunteer: volunteerSettings,
       analysis: analysisSettings,
-      batch: new BatchSettings({ player: batchSettings.player, again: batchSettings.again, endgameLeavesBag: batchSettings.endgameLeavesBag }),
+      batch: new BatchSettings({ player: batchSettings.player, again: batchSettings.again }),
       engine: engineSettings,
       nets: netSettings,
       notesSeen,
