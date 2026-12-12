@@ -1,3 +1,9 @@
+# Unreleased
+
+- **Pre-endgames use every thread to the end.** The last play of a solve,
+  often a pass, was left to one thread; the others now help with its
+  replies. Up to three times faster where that was most of the time.
+
 # v1.0.1 (December 2026)
 
 - **Updating finishes.** Once an update was installed, its "Restart now"
