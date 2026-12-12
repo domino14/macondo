@@ -101,6 +101,12 @@ type AnalysisConfig struct {
 	// Optional: analyze only one player (-1 = both, 0 = player 0, 1 = player 1, or player nickname)
 	OnlyPlayer       int
 	OnlyPlayerByName string
+	// SkipPartialRacks skips the moves whose recorded rack is only part
+	// of the player's (WholeRacks), as a record from a scoresheet often
+	// has only the tiles played. Otherwise such a move is judged from the
+	// tiles given, and a pre-endgame refuses it (the failure says to give
+	// the whole rack).
+	SkipPartialRacks bool
 
 	// UseExposedOppRacks enables using opponent rack information revealed
 	// through challenged phonies when analyzing the subsequent turn.
@@ -399,10 +405,20 @@ func (a *Analyzer) AnalyzeGame(ctx context.Context, history *pb.GameHistory) (*G
 		return playerIndex == a.analysisCfg.OnlyPlayer
 	}
 
+	// A move recorded from part of its rack is skipped too, if asked.
+	whole := make([]bool, len(history.Events))
+	if a.analysisCfg.SkipPartialRacks {
+		whole = WholeRacks(history, rules)
+	} else {
+		for i := range whole {
+			whole[i] = true
+		}
+	}
+
 	// Count total analyzable turns for progress reporting
 	totalTurns := 0
-	for _, evt := range history.Events {
-		if a.isAnalyzableEvent(evt) && shouldAnalyzePlayer(int(evt.PlayerIndex)) {
+	for turnNum, evt := range history.Events {
+		if a.isAnalyzableEvent(evt) && whole[turnNum] && shouldAnalyzePlayer(int(evt.PlayerIndex)) {
 			totalTurns++
 		}
 	}
@@ -411,7 +427,7 @@ func (a *Analyzer) AnalyzeGame(ctx context.Context, history *pb.GameHistory) (*G
 	// Analyze each turn
 	for turnNum, evt := range history.Events {
 		// Skip non-analyzable events
-		if !a.isAnalyzableEvent(evt) {
+		if !a.isAnalyzableEvent(evt) || !whole[turnNum] {
 			continue
 		}
 
@@ -592,6 +608,58 @@ func describePlayers(players []*pb.PlayerInfo) string {
 	return strings.Join(names, ", ")
 }
 
+// WholeRacks are, for each of a record's turns, whether the rack it
+// records there is whole: as many tiles as a rack holds, or fewer with
+// none left in the bag for the player to have drawn. A record written
+// from a scoresheet often has only the tiles a player played, the rest of
+// their rack unknown: a move made from part of a rack can't be judged.
+// A turn whose game can't be made is taken as whole (its analysis fails
+// as it would have). A rack not recorded counts as whole: the move isn't
+// analyzable for want of one (isAnalyzableEvent).
+func WholeRacks(history *pb.GameHistory, rules *game.GameRules) []bool {
+	whole := make([]bool, len(history.Events))
+	for i, evt := range history.Events {
+		whole[i] = true
+		if evt.Rack == "" {
+			continue
+		}
+		g, err := game.NewFromHistory(history, rules, i)
+		if err != nil {
+			continue
+		}
+		if r := g.RackFor(int(evt.PlayerIndex)); r.NumTiles() < game.RackTileLimit && g.Bag().TilesRemaining() > 0 {
+			whole[i] = false
+		}
+	}
+	return whole
+}
+
+// RackCounts are, for each player, how many moves a record has them make
+// (plays, exchanges, passes, challenges that cost the turn), and of
+// those how many it gives the whole rack of (WholeRacks), to be judged
+// from.
+func RackCounts(history *pb.GameHistory, rules *game.GameRules) (whole, moves [2]int) {
+	w := WholeRacks(history, rules)
+	for i, evt := range history.Events {
+		p := int(evt.PlayerIndex)
+		if p < 0 || p > 1 || !isMove(evt) {
+			continue
+		}
+		moves[p]++
+		if evt.Rack != "" && w[i] {
+			whole[p]++
+		}
+	}
+	return whole, moves
+}
+
+func isMove(evt *pb.GameEvent) bool {
+	return evt.Type == pb.GameEvent_TILE_PLACEMENT_MOVE ||
+		evt.Type == pb.GameEvent_EXCHANGE ||
+		evt.Type == pb.GameEvent_PASS ||
+		evt.Type == pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS
+}
+
 // isAnalyzableEvent returns true if the event represents a move that can be analyzed
 //
 // A move recorded without its rack (an annotator may not know it) cannot be:
@@ -603,10 +671,7 @@ func (a *Analyzer) isAnalyzableEvent(evt *pb.GameEvent) bool {
 	// A challenge that cost the turn is the player's choice too: it is
 	// graded as the pass it amounts to (as it was when a GCG read it back
 	// as a pass).
-	return evt.Type == pb.GameEvent_TILE_PLACEMENT_MOVE ||
-		evt.Type == pb.GameEvent_EXCHANGE ||
-		evt.Type == pb.GameEvent_PASS ||
-		evt.Type == pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS
+	return isMove(evt)
 }
 
 // extractExposedTiles converts PlayedTiles from PHONY_TILES_RETURNED event

@@ -238,6 +238,53 @@ export class AnalyzedTurn {
 }
 
 /**
+ * BatchChoice is a game a batch would analyze, as BatchGames lists it:
+ * where it comes from, its players, and for each how many moves the
+ * record has them make (Moves) and gives the whole rack of (Whole), the
+ * moves that can be judged. Error: why it can't be read.
+ */
+export class BatchChoice {
+    "source": string;
+    "name": string;
+    "players": string[];
+    "whole": number[];
+    "moves": number[];
+    "error": string;
+
+    /** Creates a new BatchChoice instance. */
+    constructor($$source: Partial<BatchChoice> = {}) {
+        if (!("source" in $$source)) {
+            this["source"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("players" in $$source)) {
+            this["players"] = Array.from({ length: 2 }, () => "");
+        }
+        if (!("whole" in $$source)) {
+            this["whole"] = Array.from({ length: 2 }, () => 0);
+        }
+        if (!("moves" in $$source)) {
+            this["moves"] = Array.from({ length: 2 }, () => 0);
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new BatchChoice instance from a string or object.
+     */
+    static createFrom($$source: any = {}): BatchChoice {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new BatchChoice($$parsedSource as Partial<BatchChoice>);
+    }
+}
+
+/**
  * BatchGame is a game of a batch done: where it came from, its name in the
  * library ("" if it has none), its players, how it went ("analyzed",
  * "kept": its analysis was already in the library, or "failed", and
@@ -326,8 +373,9 @@ export class BatchPlayer {
  * BatchSettings are a batch to analyze: its name, its games (each a GCG's
  * path, a folder of them, woog:<id> or a Woogles game's or annotated game's URL, xt:<id>, or a
  * GCG's URL), whose moves ("" both players', or only those of the player
- * of this name), on how many threads (0: every core; from the app's engine
- * settings, settings.go), and whether the
+ * of this name, but in the games of Both, the games listed by BatchGames
+ * whose both players' moves are), on how many threads (0: every core; from
+ * the app's engine settings, settings.go), and whether the
  * games already in the library are analyzed again (else they join the
  * batch as they are).
  */
@@ -335,6 +383,7 @@ export class BatchSettings {
     "name": string;
     "sources": string[];
     "player": string;
+    "both": string[];
     "again": boolean;
 
     /**
@@ -354,6 +403,9 @@ export class BatchSettings {
         if (!("player" in $$source)) {
             this["player"] = "";
         }
+        if (!("both" in $$source)) {
+            this["both"] = [];
+        }
         if (!("again" in $$source)) {
             this["again"] = false;
         }
@@ -369,9 +421,13 @@ export class BatchSettings {
      */
     static createFrom($$source: any = {}): BatchSettings {
         const $$createField1_0 = $$createType7;
+        const $$createField3_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("sources" in $$parsedSource) {
             $$parsedSource["sources"] = $$createField1_0($$parsedSource["sources"]);
+        }
+        if ("both" in $$parsedSource) {
+            $$parsedSource["both"] = $$createField3_0($$parsedSource["both"]);
         }
         return new BatchSettings($$parsedSource as Partial<BatchSettings>);
     }

@@ -85,6 +85,49 @@ func TestLibrary(t *testing.T) {
 	lib, err = s.Library(LibraryQuery{})
 	is.NoErr(err)
 	is.Equal(lib.Total, 2)
+
+	// A batch deleted, its games kept, in no batch; or with them.
+	is.NoErr(s.DeleteBatch("club", false))
+	lib, err = s.Library(LibraryQuery{})
+	is.NoErr(err)
+	is.Equal(lib.Total, 2)
+	is.Equal(len(lib.Batches), 0)
+	is.True(s.DeleteBatch("club", false) != nil) // no batch of that name now
+	store, err = gameanalysis.OpenStore(dir)
+	is.NoErr(err)
+	is.NoErr(store.SetBatch("xt:c", "test run"))
+	is.NoErr(store.Close())
+	is.NoErr(s.DeleteBatch("test run", true))
+	lib, err = s.Library(LibraryQuery{})
+	is.NoErr(err)
+	is.Equal(lib.Total, 1)
+	is.Equal(lib.Games[0].Name, "/games/a.gcg")
+}
+
+// A batch's games listed: each player's moves, and how many the record
+// gives the whole rack of; a game that won't load says why.
+func TestBatchGames(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	is.NoErr(os.WriteFile(filepath.Join(dir, "whole.gcg"), []byte(fourTurns), 0o600))
+	// From a scoresheet: emely's racks only the tiles she played.
+	sheet := strings.NewReplacer("ADEEGIL 7C", "AEGL 7C", "DEILOVX F2", "OVX F2").Replace(fourTurns)
+	is.NoErr(os.WriteFile(filepath.Join(dir, "sheet.gcg"), []byte(sheet), 0o600))
+	s := &GameService{cfg: config.DefaultConfig(), storeDir: dir}
+	list, err := s.BatchGames([]string{dir, filepath.Join(dir, "missing.gcg")})
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(len(list), 3)
+	is.Equal(filepath.Base(list[0].Source), "sheet.gcg")
+	is.Equal(list[0].Players, [2]string{"doug", "emely"})
+	is.Equal(list[0].Moves, [2]int{2, 2})
+	is.Equal(list[0].Whole, [2]int{2, 0})
+	is.Equal(list[0].Error, "")
+	is.Equal(filepath.Base(list[1].Source), "whole.gcg")
+	is.Equal(list[1].Whole, [2]int{2, 2})
+	is.True(list[2].Error != "")
+	is.Equal(len(s.batchLoaded), 2) // for the batch started next
 }
 
 // A batch analyzes a folder's games and a game that won't load, keeping
@@ -173,6 +216,19 @@ func TestBatch(t *testing.T) {
 	h, err := s.PlayerHistory("doug")
 	is.NoErr(err)
 	is.Equal(len(h.Games), 1) // two.gcg's; one.gcg's has only emely's now
+
+	// One player's moves, but both players' in a game chosen, as listed.
+	one := filepath.Join(games, "one.gcg")
+	_, err = s.BatchGames([]string{one})
+	is.NoErr(err)
+	_, err = s.StartBatch(BatchSettings{Name: "both", Sources: []string{one}, Player: "Emely", Both: []string{one}, Again: true, Threads: 1})
+	is.NoErr(err)
+	u = done()
+	is.Equal(u.Games[0].Outcome, "analyzed")
+	h, err = s.PlayerHistory("doug")
+	is.NoErr(err)
+	is.Equal(len(h.Games), 2)
+	is.Equal(len(s.batchLoaded), 0) // taken by the batch
 
 	// Stopped: the game under way isn't kept.
 	s.tuneAnalysis = nil

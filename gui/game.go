@@ -249,7 +249,10 @@ type GameService struct {
 	// batchID the last one's; onBatch, in tests, takes its updates.
 	batch   *batchRun
 	batchID int
-	onBatch func(BatchUpdate)
+	// batchLoaded are the games BatchGames read, by source, for the
+	// batch started next.
+	batchLoaded map[string]*session.Session
+	onBatch     func(BatchUpdate)
 }
 
 // Load loads a game: a GCG file's path, a Woogles game's or annotated

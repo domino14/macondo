@@ -11,6 +11,7 @@ export {
     AnalysisSettings,
     AnalysisUpdate,
     AnalyzedTurn,
+    BatchChoice,
     BatchGame,
     BatchPlayer,
     BatchSettings,
