@@ -201,6 +201,36 @@ func TestScores(t *testing.T) {
 	is.Equal(g.PointsFor(0), 66)
 }
 
+// A play scored 10 over its worth: maybe a challenge's bonus written into
+// its score, and so once said, a bonus after it.
+func TestChallengeBonuses(t *testing.T) {
+	is := is.New(t)
+	b, err := os.ReadFile("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	gcg := strings.Replace(string(b), "JAVE..N +34 66", "JAVE..N +44 76", 1)
+	gcg = strings.Replace(gcg, "DONATES +82 148", "DONATES +82 158", 1)
+	path := filepath.Join(t.TempDir(), "bonus.gcg")
+	is.NoErr(os.WriteFile(path, []byte(gcg), 0o600))
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.Load(path)
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(v.Misscored, 1)
+	is.Equal(*v.Turns[2].Worth, 34)
+	is.Equal(*v.Turns[2].Bonus, 10)
+	is.True(v.Turns[0].Bonus == nil)
+
+	v, err = s.ChallengeBonuses([]int{2})
+	is.NoErr(err)
+	is.Equal(v.Misscored, 0)
+	is.Equal(v.Turns[2].Score, 34)
+	is.Equal(v.Turns[3].Player, v.Turns[2].Player)
+	is.Equal(v.Turns[3].Score, 10)
+	is.Equal(v.Turns[3].Cumulative, 76)
+	is.Equal(v.Turns[5].Cumulative, 158) // DONATES
+}
+
 // A new game starts with no turns, being played, no rack known: the one
 // shown is drawn.
 func TestNew(t *testing.T) {

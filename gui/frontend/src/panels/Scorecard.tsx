@@ -16,6 +16,7 @@ import "./scorecard.css";
 // a variation); clicking one goes to that line.
 export function Scorecard() {
   const game = useApp((s) => s.game)!;
+  const scoresKept = useApp((s) => s.scoresKept);
   const turn = useApp((s) => s.turn);
   const setTurn = useApp((s) => s.setTurn);
   const switchLine = useApp((s) => s.switchLine);
@@ -122,7 +123,7 @@ export function Scorecard() {
   return (
     <Stack h="100%" gap={4}>
       {(game.lines ?? []).length > 1 && <Lines game={game} turn={turn} />}
-      {game.misscored > 0 && <Misscored game={game} />}
+      {game.misscored > 0 && !scoresKept && <Misscored game={game} />}
       <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
         <div className="sc">
           {rounds.map(([left, right], k) => (
@@ -148,22 +149,38 @@ export function Scorecard() {
 }
 
 // The plays the record scores other than the board does: the board's
-// scores, once asked for, with those written down kept in the notes.
+// scores, once asked for, with those written down kept in the notes; or,
+// for those scored 5 or 10 over, a challenge's bonus after each; or the
+// scores as they are.
 function Misscored({ game }: { game: GameView }) {
-  const fixScores = useApp((s) => s.fixScores);
+  const { fixScores, challengeBonuses, keepScores } = useApp.getState();
   const busy = useApp((s) => s.busy);
   const n = game.misscored;
+  const bonuses = game.turns.flatMap((t, i) => (t.bonus != null ? [i] : []));
+  const k = bonuses.length;
   return (
     <Alert color="orange" variant="light" p="xs" mt={4}>
-      <Group gap="xs" wrap="nowrap" justify="space-between">
+      <Stack gap={6}>
         <Text size="xs">
           {n === 1 ? "A play is" : `${n} plays are`} scored here other than the board scores {n === 1 ? "it" : "them"} (in orange).
+          {k > 0 &&
+            ` ${k === n ? (n === 1 ? "It's" : "They're") : `${k} of them are`} 5 or 10 points over: a challenge's bonus, written into the play's score?`}{" "}
           The board's scores can replace them; the scores written down stay in the notes.
         </Text>
-        <Button size="compact-xs" color="orange" variant="light" onClick={fixScores} disabled={!!busy} style={{ flex: "none" }}>
-          Use the board's
-        </Button>
-      </Group>
+        <Group gap="xs" justify="flex-end">
+          {k > 0 && (
+            <Button size="compact-xs" color="orange" variant="light" onClick={() => challengeBonuses(bonuses)} disabled={!!busy}>
+              {k === 1 ? "It was challenged" : "They were challenged"}
+            </Button>
+          )}
+          <Button size="compact-xs" color="orange" variant="light" onClick={fixScores} disabled={!!busy}>
+            Use the board's
+          </Button>
+          <Button size="compact-xs" color="gray" variant="subtle" onClick={keepScores} disabled={!!busy}>
+            Keep them as they are
+          </Button>
+        </Group>
+      </Stack>
     </Alert>
   );
 }
@@ -173,6 +190,7 @@ function Misscored({ game }: { game: GameView }) {
 // and one the record scores wrong is in orange.
 function Score({ t, i }: { t: Turn; i: number }) {
   const setScoredAs = useApp((s) => s.setScoredAs);
+  const challengeBonuses = useApp((s) => s.challengeBonuses);
   const busy = useApp((s) => s.busy);
   const [open, setOpen] = useState(false);
   const [points, setPoints] = useState<number | string>("");
@@ -195,7 +213,7 @@ function Score({ t, i }: { t: Turn; i: number }) {
     );
   const label =
     t.worth != null
-      ? `Scored ${t.score} here; the board makes it ${t.worth}`
+      ? `Scored ${t.score} here; the board makes it ${t.worth}${t.bonus != null ? ` (a challenge's ${t.bonus}-point bonus?)` : ""}`
       : t.scoredAs != null
         ? `Written down as ${t.scoredAs}; worth ${t.score}`
         : "Click to note it was written down as another score";
@@ -231,6 +249,20 @@ function Score({ t, i }: { t: Turn; i: number }) {
           }}
         >
           <Stack gap={6} maw={230}>
+            {t.bonus != null && (
+              <Button
+                size="compact-xs"
+                variant="light"
+                color="orange"
+                disabled={!!busy}
+                onClick={async () => {
+                  await challengeBonuses([i]);
+                  setOpen(false);
+                }}
+              >
+                It was challenged: {t.worth} and a {t.bonus}-point bonus
+              </Button>
+            )}
             <Text size="xs">
               Written down as (the play is worth {t.worth ?? t.score}; analyses use what it's worth):
             </Text>

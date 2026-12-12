@@ -55,10 +55,13 @@ type Turn struct {
 	// ScoredAs is the score a play was written down with, where that
 	// isn't its worth (its note says so); Sheet the player's total as
 	// written down then, where it isn't Cumulative. Worth is what a play
-	// the record scores wrong is worth on the board.
+	// the record scores wrong is worth on the board; Bonus how far over
+	// its worth it's scored, if that may be a challenge's bonus folded in
+	// (5 or 10 points: see ChallengeBonuses).
 	ScoredAs *int `json:"scoredAs"`
 	Sheet    *int `json:"sheet"`
 	Worth    *int `json:"worth"`
+	Bonus    *int `json:"bonus"`
 }
 
 // Position is the game after a number of its turns.
@@ -405,6 +408,14 @@ func (s *GameService) FixScores() (*GameView, error) {
 	return s.annotate(func(g *session.Session) error { return g.FixScores() })
 }
 
+// ChallengeBonuses takes the challenge's bonus folded into the scores of
+// plays at turns out of them: each scores its worth and gets the bonus
+// after it. It adds moves, so it's an edit: the game's analysis isn't
+// kept.
+func (s *GameService) ChallengeBonuses(turns []int) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.ChallengeBonuses(turns) })
+}
+
 // SetScoredAs notes that the play at a turn was written down as scoring
 // points (its worth: no note). A game as loaded stays so.
 func (s *GameService) SetScoredAs(turn, points int) (*GameView, error) {
@@ -527,6 +538,9 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 	if bad, err := sess.Misscored(); err == nil {
 		for _, b := range bad {
 			v.Turns[b.Turn].Worth = ptr(b.Worth)
+			if b.Bonus > 0 {
+				v.Turns[b.Turn].Bonus = ptr(b.Bonus)
+			}
 		}
 		v.Misscored = len(bad)
 	}

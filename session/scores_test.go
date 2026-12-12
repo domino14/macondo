@@ -18,6 +18,13 @@ import (
 // the 4 points carried in doug's totals after it.
 func misscored(t *testing.T) *Session {
 	t.Helper()
+	return writtenOver(t, 4)
+}
+
+// writtenOver is doug_v_emely with JAVELIN, worth 34, written down as
+// over more, carried in doug's totals after it.
+func writtenOver(t *testing.T, over int) *Session {
+	t.Helper()
 	b, err := os.ReadFile("../gcgio/testdata/doug_v_emely.gcg")
 	if err != nil {
 		t.Fatal(err)
@@ -28,12 +35,12 @@ func misscored(t *testing.T) *Session {
 		if strings.HasPrefix(l, ">doug:") && len(f) >= 2 {
 			switch {
 			case strings.Contains(l, "JAVE..N +34 66"):
-				l = strings.Replace(l, "+34 66", "+38 70", 1)
+				l = strings.Replace(l, "+34 66", "+"+strconv.Itoa(34+over)+" "+strconv.Itoa(66+over), 1)
 			case len(lines) > 4:
-				// doug's total, 4 more from there on.
+				// doug's total, over more from there on.
 				var n int
 				if n, err = strconv.Atoi(f[len(f)-1]); err == nil {
-					f[len(f)-1] = strconv.Itoa(n + 4)
+					f[len(f)-1] = strconv.Itoa(n + over)
 					l = strings.Join(f, " ")
 				}
 			}
@@ -134,4 +141,63 @@ func TestNotesAndPlayers(t *testing.T) {
 	is.Equal(s.History().Players[1].Nickname, "Emely")
 	is.True(s.SetPlayers([2]string{"a", "A"}) != nil)
 	is.True(s.SetPlayers([2]string{"a", " "}) != nil)
+}
+
+// A play scored 10 over its worth, as a challenge's bonus is often written
+// (Quackle's [+10]): found as one, and taken out of the play's score as a
+// bonus after it, the totals as they were.
+func TestChallengeBonuses(t *testing.T) {
+	is := is.New(t)
+	s := writtenOver(t, 10)
+	written := clone(s.History())
+	bad, err := s.Misscored()
+	is.NoErr(err)
+	is.Equal(len(bad), 1)
+	turn := bad[0].Turn
+	is.Equal(bad[0], Misscore{Turn: turn, Recorded: 44, Worth: 34, Bonus: 10})
+	n := s.Turns()
+	is.True(s.ChallengeBonuses([]int{turn + 1}) != nil) // not one
+	is.Equal(s.Turns(), n)
+
+	is.NoErr(s.ChallengeBonuses([]int{turn}))
+	h := s.History()
+	is.Equal(s.Turns(), n+1)
+	is.Equal(h.Events[turn].Score, int32(34))
+	is.Equal(h.Events[turn].Cumulative, int32(66))
+	e := h.Events[turn+1]
+	is.Equal(e.Type, pb.GameEvent_CHALLENGE_BONUS)
+	is.Equal(e.PlayerIndex, h.Events[turn].PlayerIndex)
+	is.Equal(e.Bonus, int32(10))
+	is.Equal(e.Cumulative, int32(76))
+	is.Equal(h.FinalScores, written.FinalScores)
+	is.Equal(h.Events[len(h.Events)-1].Cumulative, written.Events[len(written.Events)-1].Cumulative)
+	bad, err = s.Misscored()
+	is.NoErr(err)
+	is.Equal(len(bad), 0)
+	// The guessed rule (double, for TWL) gives no bonus: it's one that does.
+	is.True(s.RuleGuessed())
+	is.True(h.ChallengeRule == pb.ChallengeRule_FIVE_POINT || h.ChallengeRule == pb.ChallengeRule_TEN_POINT)
+	gcg, err := gcgio.GameHistoryToGCG(h, true)
+	is.NoErr(err)
+	is.True(strings.Contains(gcg, "(challenge) +10 76"))
+
+	// A game's own rule that gives no bonus: none.
+	written.ChallengeRule = pb.ChallengeRule_DOUBLE
+	s, err = fromHistory(config.DefaultConfig(), written, true)
+	is.NoErr(err)
+	err = s.ChallengeBonuses([]int{turn})
+	is.True(err != nil)
+	is.True(strings.Contains(err.Error(), "double"))
+	is.Equal(s.Turns(), n)
+}
+
+// Only 5 or 10 points over may be a challenge's bonus.
+func TestNoChallengeBonus(t *testing.T) {
+	is := is.New(t)
+	s := misscored(t) // 4 over
+	bad, err := s.Misscored()
+	is.NoErr(err)
+	is.Equal(len(bad), 1)
+	is.Equal(bad[0].Bonus, 0)
+	is.True(s.ChallengeBonuses([]int{bad[0].Turn}) != nil)
 }

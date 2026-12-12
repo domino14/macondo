@@ -4885,11 +4885,14 @@ export class Turn {
      * ScoredAs is the score a play was written down with, where that
      * isn't its worth (its note says so); Sheet the player's total as
      * written down then, where it isn't Cumulative. Worth is what a play
-     * the record scores wrong is worth on the board.
+     * the record scores wrong is worth on the board; Bonus how far over
+     * its worth it's scored, if that may be a challenge's bonus folded in
+     * (5 or 10 points: see ChallengeBonuses).
      */
     "scoredAs": number | null;
     "sheet": number | null;
     "worth": number | null;
+    "bonus": number | null;
 
     /** Creates a new Turn instance. */
     constructor($$source: Partial<Turn> = {}) {
@@ -4925,6 +4928,9 @@ export class Turn {
         }
         if (!("worth" in $$source)) {
             this["worth"] = null;
+        }
+        if (!("bonus" in $$source)) {
+            this["bonus"] = null;
         }
 
         Object.assign(this, $$source);

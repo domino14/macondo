@@ -74,6 +74,18 @@ export function Challenge(turn: number, words: string[], perWord: boolean): $Can
 }
 
 /**
+ * ChallengeBonuses takes the challenge's bonus folded into the scores of
+ * plays at turns out of them: each scores its worth and gets the bonus
+ * after it. It adds moves, so it's an edit: the game's analysis isn't
+ * kept.
+ */
+export function ChallengeBonuses(turns: number[]): $CancellablePromise<$models.GameView | null> {
+    return $Call.ByID(3321786743, turns).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+/**
  * ChallengeWords are the words the play before a turn formed, to
  * challenge there.
  */
