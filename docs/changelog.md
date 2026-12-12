@@ -1,5 +1,11 @@
 # Unreleased
 
+- **Find games on cross-tables and Woogles.** The library's Find games
+  tab lists cross-tables' annotated games, by player and lexicon, and
+  Woogles' games: those annotated lately, those a user annotated, a
+  user's played games, and a user's collections. Open a game, or pick
+  games from any page and either site and analyze them as a batch.
+
 - **Choose, game by game, whose moves a batch analyzes.** Analyzing one
   player's moves, List the games reads the batch's games and shows, for
   each, how many of the opponent's moves have their whole rack recorded;

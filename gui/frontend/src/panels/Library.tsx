@@ -37,6 +37,7 @@ import {
 import { useApp } from "../store";
 import { guide } from "../guide/targets";
 import { LeafBagInput, count, duration, useNow } from "./LiveAnalysis";
+import { FindGames } from "./FindGames";
 
 // The library: the games analyzed, kept in Macondo's analysis store (the
 // shell's too); batches of games analyzed one after another; and each
@@ -126,6 +127,7 @@ export function LibraryModal() {
             Batches{lib && lib.batches.length ? ` (${lib.batches.length})` : ""}
           </Tabs.Tab>
           <Tabs.Tab value="players">Players</Tabs.Tab>
+          <Tabs.Tab value="find">Find games</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="games">
           <Games lib={lib} q={q} setQ={setQ} onDeleted={() => setFresh((f) => f + 1)} />
@@ -135,6 +137,14 @@ export function LibraryModal() {
         </Tabs.Panel>
         <Tabs.Panel value="players">
           <Players lib={lib} />
+        </Tabs.Panel>
+        <Tabs.Panel value="find">
+          <FindGames
+            onAnalyze={(sources) => {
+              useApp.getState().setBatchDraft(sources);
+              setTab("batches");
+            }}
+          />
         </Tabs.Panel>
       </Tabs>
     </Modal>
@@ -323,12 +333,13 @@ function Delete({ name, onDeleted }: { name: string; onDeleted: () => void }) {
 // library.
 function Batches({ lib, onShow, onDeleted }: { lib: LibraryPage | null; onShow: (batch: string) => void; onDeleted: () => void }) {
   const batch = useApp((s) => s.batch);
+  const draft = useApp((s) => s.batchDraft);
   const [creating, setCreating] = useState(false);
   return (
     <Stack gap="md">
       {batch?.running ? (
         <Running b={batch} />
-      ) : creating || !lib?.batches.length ? (
+      ) : creating || draft || !lib?.batches.length ? (
         <NewBatch onCancel={lib?.batches.length ? () => setCreating(false) : undefined} onStarted={() => setCreating(false)} />
       ) : (
         <Group justify="space-between">
@@ -548,7 +559,14 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
   const st = useApp((s) => s.batchSettings);
   const { setBatchSettings, startBatch } = useApp.getState();
   const [name, setName] = useState(defaultBatchName);
-  const [text, setText] = useState("");
+  // The games picked in Find games, if it was opened from there.
+  const [text, setText] = useState(() => {
+    const draft = useApp.getState().batchDraft;
+    return draft?.length ? draft.join("\n") + "\n" : "";
+  });
+  useEffect(() => {
+    if (useApp.getState().batchDraft) useApp.getState().setBatchDraft(null);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [only, setOnly] = useState(st.player !== "");
   const sources = text.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));

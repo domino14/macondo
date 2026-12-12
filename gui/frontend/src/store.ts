@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
+import type { Found } from "../bindings/github.com/domino14/macondo/gamesource/models";
 import { Window } from "@wailsio/runtime";
 import { AnalysisSettings, BatchSettings, EndgameSettings, EngineSettings, ExplainSettings, GenMove, InferSettings, NetSettings, NewGameOptions, PegPlay, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
 import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, InferUpdate, NetValue, PegExplanation, PegOutcome, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
@@ -241,6 +242,13 @@ export type State = {
   // openLibraryGame loads a game of the library and shows its analysis.
   openLibraryGame: (name: string) => Promise<void>;
   setBatchSettings: (b: BatchSettings) => void;
+  // picks are the games picked in the library's lists of cross-tables'
+  // and Woogles' games, by source, kept while the app runs; batchDraft the
+  // sources a new batch starts with (taken by its form).
+  picks: Record<string, Found>;
+  setPicks: (p: Record<string, Found>) => void;
+  batchDraft: string[] | null;
+  setBatchDraft: (sources: string[] | null) => void;
   // startBatch analyzes a batch of games (both players' moves in those of
   // both, where only one player's are analyzed); it returns why it
   // couldn't, or null.
@@ -895,6 +903,10 @@ export const useApp = create<State>((set, get) => ({
   },
 
   openLibrary: (open) => set({ libraryOpen: open }),
+  picks: {},
+  setPicks: (picks) => set({ picks }),
+  batchDraft: null,
+  setBatchDraft: (batchDraft) => set({ batchDraft }),
   openLibraryGame: async (name) => {
     set({ libraryOpen: false });
     await get().load(name);
