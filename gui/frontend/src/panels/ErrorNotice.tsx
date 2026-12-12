@@ -44,3 +44,38 @@ export function ErrorNotice() {
     </div>
   );
 }
+
+// The game loaded was read as the default lexicon, its GCG naming none,
+// and its tiles fit others too (a CSW game would read as NWL23): said at
+// the top of the window, until closed, to read it as another.
+export function LexiconNotice() {
+  const note = useApp((s) => s.lexiconNote);
+  const error = useApp((s) => s.error);
+  const busy = useApp((s) => s.busy);
+  const { closeLexiconNote, loadAs } = useApp.getState();
+  const others = note ? note.lexica.filter((l) => l !== note.lexicon) : [];
+  const first = note ? (note.pick && note.pick !== note.lexicon ? note.pick : others[0]) : null;
+  const [lexicon, setLexicon] = useState<string | null>(null);
+  useEffect(() => setLexicon(first ?? null), [first, others.join(",")]);
+  if (!note || error || !others.length) return null;
+  return (
+    <div style={{ position: "fixed", top: 64, left: "50%", transform: "translateX(-50%)", width: "min(560px, calc(100vw - 32px))", zIndex: 400 }}>
+      <Alert color="yellow" withCloseButton onClose={closeLexiconNote} title={`Read as ${note.lexicon}`} styles={{ root: { boxShadow: "var(--mantine-shadow-lg)" } }}>
+        <Stack gap="xs">
+          <Text size="sm">
+            The GCG doesn't name its lexicon, so it was read as {note.lexicon}, the default. Its tiles fit {others.join(", ")} too: if it was
+            played in another, read it as that one, or its words and the engine's plays are {note.lexicon}'s.
+          </Text>
+          <Group gap="xs">
+            {others.length > 1 && (
+              <Select size="xs" w={140} data={others} value={lexicon} onChange={setLexicon} allowDeselect={false} aria-label="Lexicon" comboboxProps={{ zIndex: 410 }} />
+            )}
+            <Button size="xs" variant="light" disabled={!lexicon || !!busy} onClick={() => lexicon && loadAs(note.source, lexicon)}>
+              Read it as {lexicon}
+            </Button>
+          </Group>
+        </Stack>
+      </Alert>
+    </div>
+  );
+}

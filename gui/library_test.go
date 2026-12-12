@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -105,7 +106,9 @@ func TestLibrary(t *testing.T) {
 }
 
 // A batch's games listed: each player's moves, and how many the record
-// gives the whole rack of; a game that won't load says why.
+// gives the whole rack of; the lexicon each is read as, from its record or,
+// where it names none, the batch's (and those it could be); a game that
+// won't load says why.
 func TestBatchGames(t *testing.T) {
 	is := is.New(t)
 	dir := t.TempDir()
@@ -113,10 +116,12 @@ func TestBatchGames(t *testing.T) {
 	// From a scoresheet: emely's racks only the tiles she played.
 	sheet := strings.NewReplacer("ADEEGIL 7C", "AEGL 7C", "DEILOVX F2", "OVX F2").Replace(fourTurns)
 	is.NoErr(os.WriteFile(filepath.Join(dir, "sheet.gcg"), []byte(sheet), 0o600))
+	// Its lexicon not named.
+	is.NoErr(os.WriteFile(filepath.Join(dir, "untitled.gcg"), []byte(strings.Replace(fourTurns, "#lexicon NWL20\n", "", 1)), 0o600))
 	s := &GameService{cfg: config.DefaultConfig(), storeDir: dir}
-	list, err := s.BatchGames([]string{dir, filepath.Join(dir, "missing.gcg")})
+	list, err := s.BatchGames([]string{dir, filepath.Join(dir, "missing.gcg")}, "")
 	is.NoErr(err)
-	is.Equal(len(list), 3)
+	is.Equal(len(list), 4)
 	if list[0].Error != "" {
 		t.Skipf("no lexicon data: %s", list[0].Error)
 	}
@@ -125,10 +130,26 @@ func TestBatchGames(t *testing.T) {
 	is.Equal(list[0].Moves, [2]int{2, 2})
 	is.Equal(list[0].Whole, [2]int{2, 0})
 	is.Equal(list[0].Error, "")
-	is.Equal(filepath.Base(list[1].Source), "whole.gcg")
-	is.Equal(list[1].Whole, [2]int{2, 2})
-	is.True(list[2].Error != "")
-	is.Equal(len(s.batchLoaded), 2) // for the batch started next
+	is.Equal(list[0].Lexicon, "NWL20")
+	is.True(list[0].Named)
+	is.Equal(len(list[0].Lexica), 0)
+	untitled := list[1]
+	is.Equal(filepath.Base(untitled.Source), "untitled.gcg")
+	is.True(!untitled.Named)
+	is.Equal(untitled.Lexicon, s.cfg.GetString(config.ConfigDefaultLexicon)) // the app's default
+	is.True(slices.Contains(untitled.Lexica, "CSW24"))                       // English tiles
+	is.True(untitled.Pick != "")
+	is.Equal(filepath.Base(list[2].Source), "whole.gcg")
+	is.Equal(list[2].Whole, [2]int{2, 2})
+	is.True(list[3].Error != "")
+	is.Equal(len(s.batchLoaded), 3) // for the batch started next
+
+	// Read as the batch's lexicon, where the record names none.
+	list, err = s.BatchGames([]string{dir}, "CSW24")
+	is.NoErr(err)
+	is.Equal(list[1].Lexicon, "CSW24")
+	is.Equal(list[0].Lexicon, "NWL20") // its record's
+	is.Equal(s.batchLoaded[list[1].Source].lexicon, "CSW24")
 }
 
 // A batch analyzes a folder's games and a game that won't load, keeping
@@ -220,7 +241,7 @@ func TestBatch(t *testing.T) {
 
 	// One player's moves, but both players' in a game chosen, as listed.
 	one := filepath.Join(games, "one.gcg")
-	_, err = s.BatchGames([]string{one})
+	_, err = s.BatchGames([]string{one}, "")
 	is.NoErr(err)
 	_, err = s.StartBatch(BatchSettings{Analysis: *defaultAnalysisSettings(), Name: "both", Sources: []string{one}, Player: "Emely", Both: []string{one}, Again: true, Threads: 1})
 	is.NoErr(err)

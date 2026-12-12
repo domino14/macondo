@@ -1086,3 +1086,32 @@ func TestNewestOfCommonest(t *testing.T) {
 	is.Equal(newestOfCommonest([]string{"CGL"}), "CGL")
 	is.Equal(newestOfCommonest(nil), "")
 }
+
+// A GCG that doesn't name its lexicon is read as the default, and its
+// view says so; read as one chosen, or naming its own, it doesn't.
+func TestLexiconDefault(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	untitled := filepath.Join(dir, "untitled.gcg")
+	is.NoErr(os.WriteFile(untitled, []byte(strings.Replace(fourTurns, "#lexicon NWL20\n", "", 1)), 0o600))
+	named := filepath.Join(dir, "named.gcg")
+	is.NoErr(os.WriteFile(named, []byte(fourTurns), 0o600))
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.Load(untitled)
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.True(v.LexiconDefault)
+	is.Equal(v.Lexicon, s.cfg.GetString(config.ConfigDefaultLexicon))
+	v, err = s.LoadAs(untitled, "CSW24")
+	is.NoErr(err)
+	is.True(!v.LexiconDefault)
+	is.Equal(v.Lexicon, "CSW24")
+	v, err = s.Load(named)
+	is.NoErr(err)
+	is.True(!v.LexiconDefault)
+	is.Equal(v.Lexicon, "NWL20")
+	v, err = s.New(NewGameOptions{Players: []string{"a", "b"}, Lexicon: "NWL23", Variant: "classic", Challenge: "double"})
+	is.NoErr(err)
+	is.True(!v.LexiconDefault)
+}

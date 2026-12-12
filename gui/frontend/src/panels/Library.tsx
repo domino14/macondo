@@ -457,20 +457,33 @@ function bothByDefault(c: BatchChoice, name: string): boolean {
   return c.moves[other] > 0 && c.whole[other] === c.moves[other];
 }
 
-// The games of a batch listed, to choose game by game whose moves are
-// analyzed: the player's named, or both players'. A game whose other
+// The lexicon a listed game is read as: its record's, the one chosen for
+// it, or the batch's.
+function lexiconOf(c: BatchChoice, lexica: Record<string, string>): string {
+  return c.named ? c.lexicon : lexica[c.source] || c.lexicon;
+}
+
+// The games of a batch listed: the lexicon each is read as (its record's,
+// or, where it names none, the batch's or one chosen for it, of those its
+// tiles fit); and, when one player's moves are analyzed (player), whose
+// moves game by game, the player's or both players'. A game whose other
 // player's racks are all recorded starts with both ticked.
 function BatchGameList({
   list,
   player,
   both,
   setBoth,
+  lexica,
+  setLexica,
 }: {
   list: BatchChoice[];
   player: string;
   both: Set<string>;
   setBoth: (b: Set<string>) => void;
+  lexica: Record<string, string>;
+  setLexica: (l: Record<string, string>) => void;
 }) {
+  const one = player.trim() !== "";
   const able = list.filter((c) => !c.error && playerIn(c, player) >= 0);
   const ticked = able.filter((c) => both.has(c.source)).length;
   const tick = (src: string, on: boolean) => {
@@ -487,10 +500,18 @@ function BatchGameList({
             <Table.Th>Game</Table.Th>
             <Table.Th>Players</Table.Th>
             <Table.Th>
-              <Tooltip label="The other player's moves whose whole rack the game records: only those can be analyzed">
-                <span>Opponent's racks</span>
+              <Tooltip label="The lexicon its record names, or, where it names none, the one it's read as">
+                <span>Lexicon</span>
               </Tooltip>
             </Table.Th>
+            {one && (
+              <Table.Th>
+                <Tooltip label="The other player's moves whose whole rack the game records: only those can be analyzed">
+                  <span>Opponent's racks</span>
+                </Tooltip>
+              </Table.Th>
+            )}
+            {one && (
             <Table.Th>
               <Checkbox
                 size="xs"
@@ -501,6 +522,7 @@ function BatchGameList({
                 onChange={(e) => setBoth(new Set(e.currentTarget.checked ? able.map((c) => c.source) : []))}
               />
             </Table.Th>
+            )}
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -515,10 +537,21 @@ function BatchGameList({
                   </Text>
                 </Table.Td>
                 {c.error ? (
-                  <Table.Td colSpan={3}>
-                    <Text size="xs" c="red">
-                      {c.error}
-                    </Text>
+                  <Table.Td colSpan={one ? 4 : 2}>
+                    <Stack gap={2}>
+                      <Text size="xs" c="red">
+                        {c.error}
+                      </Text>
+                      {!c.named && (c.lexica ?? []).length > 0 && (
+                        <Group gap={4}>
+                          <Text size="xs">Its tiles fit</Text>
+                          <LexiconPick c={c} lexica={lexica} setLexica={setLexica} />
+                          <Text size="xs" c="dimmed">
+                            {lexica[c.source] ? "it's read as that when the batch starts" : "pick one to read it as"}
+                          </Text>
+                        </Group>
+                      )}
+                    </Stack>
                   </Table.Td>
                 ) : (
                   <>
@@ -531,6 +564,16 @@ function BatchGameList({
                       ))}
                     </Table.Td>
                     <Table.Td>
+                      {c.named ? (
+                        <Tooltip label="Named by its record">
+                          <Text size="xs">{c.lexicon}</Text>
+                        </Tooltip>
+                      ) : (
+                        <LexiconPick c={c} lexica={lexica} setLexica={setLexica} />
+                      )}
+                    </Table.Td>
+                    {one && (
+                    <Table.Td>
                       {me < 0 ? (
                         <Text size="xs" c="orange">
                           No player named {player.trim()}
@@ -541,9 +584,12 @@ function BatchGameList({
                         </Text>
                       )}
                     </Table.Td>
+                    )}
+                    {one && (
                     <Table.Td>
                       <Checkbox size="xs" checked={both.has(c.source)} disabled={me < 0} onChange={(e) => tick(c.source, e.currentTarget.checked)} aria-label="Both players' moves" />
                     </Table.Td>
+                    )}
                   </>
                 )}
               </Table.Tr>
@@ -552,6 +598,29 @@ function BatchGameList({
         </Table.Tbody>
       </Table>
     </Paper>
+  );
+}
+
+// The lexicon a game whose record names none is read as: of those its
+// tiles fit, the batch's or one chosen for it.
+function LexiconPick({ c, lexica, setLexica }: { c: BatchChoice; lexica: Record<string, string>; setLexica: (l: Record<string, string>) => void }) {
+  const value = lexiconOf(c, lexica) || null;
+  const data = [...new Set([...(value ? [value] : []), ...(c.lexica ?? [])])];
+  return (
+    <Tooltip label="Its record doesn't name its lexicon: the one it's read as, of those its tiles fit">
+      <Select
+        size="xs"
+        w={110}
+        data={data}
+        value={value}
+        placeholder="Lexicon"
+        onChange={(v) => v && setLexica({ ...lexica, [c.source]: v })}
+        allowDeselect={false}
+        comboboxProps={{ withinPortal: false }}
+        styles={{ input: { fontStyle: "italic" } }}
+        aria-label="Lexicon to read it as"
+      />
+    </Tooltip>
   );
 }
 
@@ -576,19 +645,34 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
   const [list, setList] = useState<BatchChoice[] | null>(null);
   const [listing, setListing] = useState(false);
   const [both, setBoth] = useState<Set<string>>(new Set());
+  // The lexicon games whose record names none are read as ("" the app's
+  // default), and those chosen for some of them.
+  const [lexicon, setLexicon] = useState("");
+  const [lexica, setLexica] = useState<Record<string, string>>({});
+  const [allLexica, setAllLexica] = useState<string[]>([]);
+  useEffect(() => {
+    GameService.Lexica()
+      .then((l) => setAllLexica(l ?? []))
+      .catch(() => {});
+  }, []);
   const sourcesKey = sources.join("\n");
   useEffect(() => setList(null), [sourcesKey]);
   // Another player named: the games ticked by default again.
   useEffect(() => {
     if (list) setBoth(new Set(list.filter((c) => bothByDefault(c, st.player)).map((c) => c.source)));
   }, [st.player]);
-  const listGames = () => {
+  const listGames = (lex = lexicon) => {
     setListing(true);
     setError(null);
-    GameService.BatchGames(sources)
+    GameService.BatchGames(sources, lex)
       .then((l) => {
         setList(l ?? []);
         setBoth(new Set((l ?? []).filter((c) => bothByDefault(c, st.player)).map((c) => c.source)));
+        // A game whose tiles don't fit the batch's lexicon, but fit
+        // others: read as the likeliest of them.
+        const fits: Record<string, string> = {};
+        for (const c of l ?? []) if (c.error && !c.named && c.pick) fits[c.source] = c.pick;
+        setLexica(fits);
       })
       .catch((e) => setError(String(e?.message ?? e)))
       .finally(() => setListing(false));
@@ -650,21 +734,39 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
             />
           </Stack>
           {only && <TextInput size="xs" placeholder="Their name in the games" value={st.player} onChange={(e) => update({ player: e.currentTarget.value })} w={200} />}
-          {only && (
-            <Tooltip label="Read the games, to pick those whose both players' moves are analyzed">
-              <Button size="xs" variant="default" onClick={listGames} loading={listing} disabled={!sources.length || !st.player.trim()}>
-                {list ? "List them again" : "List the games"}
-              </Button>
-            </Tooltip>
-          )}
+          <Select
+            size="xs"
+            w={150}
+            label="Lexicon"
+            description="For games that don't name one"
+            data={allLexica}
+            value={lexicon || allLexica[0] || null}
+            onChange={(v) => {
+              if (!v) return;
+              const lex = v === allLexica[0] ? "" : v;
+              setLexicon(lex);
+              if (list) listGames(lex);
+            }}
+            allowDeselect={false}
+            searchable
+            comboboxProps={{ withinPortal: false }}
+          />
+          <Tooltip label={only ? "Read the games: the lexicon each is read as, and those whose both players' moves are analyzed" : "Read the games: the lexicon each is read as"}>
+            <Button size="xs" variant="default" onClick={() => listGames()} loading={listing} disabled={!sources.length || (only && !st.player.trim())}>
+              {list ? "List them again" : "List the games"}
+            </Button>
+          </Tooltip>
           <AnalysisSettingsButton />
         </Group>
-        {only && list && (
+        {list && (
           <Stack gap={4}>
             <Text size="xs" c="dimmed">
-              {st.player.trim()}'s moves are analyzed in each game; tick a game for both players'. A move is analyzed only where the game records the whole rack it was made from: a game from a scoresheet often has only the tiles played.
+              {only
+                ? `${st.player.trim()}'s moves are analyzed in each game; tick a game for both players'. A move is analyzed only where the game records the whole rack it was made from: a game from a scoresheet often has only the tiles played. `
+                : ""}
+              A game whose record doesn't name its lexicon is read as the one in italics, of those its tiles fit: change it where it was played in another.
             </Text>
-            <BatchGameList list={list} player={st.player} both={both} setBoth={setBoth} />
+            <BatchGameList list={list} player={only ? st.player : ""} both={both} setBoth={setBoth} lexica={lexica} setLexica={setLexica} />
           </Stack>
         )}
         <Checkbox
@@ -689,7 +791,7 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
             leftSection={<IconPlayerPlayFilled size={14} />}
             disabled={!sources.length || !name.trim() || (only && !st.player.trim())}
             onClick={async () => {
-              const err = await startBatch(name.trim(), sources, only && list ? [...both] : []);
+              const err = await startBatch(name.trim(), sources, only && list ? [...both] : [], lexicon, list ? lexica : {});
               setError(err);
               if (!err) {
                 setText("");
