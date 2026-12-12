@@ -169,3 +169,34 @@ func TestWooglesRule(t *testing.T) {
 	is.True(!HasRule("../gcgio/testdata/vs_frentz.gcg"))
 	is.True(!HasRule("xt:123"))
 }
+
+// A GCG that doesn't name its lexicon, in German tiles: the default
+// lexicon (English) can't read it; the German lexica can, and it loads as
+// one of them.
+func TestLexiconsFor(t *testing.T) {
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	gcg := "#character-encoding UTF-8\n#player1 a A\n#player2 b B\n>a: ÄBDEIRT H8 ÄB +10 10\n"
+	path := filepath.Join(t.TempDir(), "de.gcg")
+	is.NoErr(os.WriteFile(path, []byte(gcg), 0o600))
+	lexica := []string{"NWL23", "RD29", "CSW24", "RD28"}
+
+	_, err := History(cfg, path)
+	is.True(err != nil)
+	is.Equal(LexiconsFor(cfg, path, lexica), []string{"RD29", "RD28"})
+	h, err := HistoryAs(cfg, path, "RD28")
+	is.NoErr(err)
+	is.Equal(h.Lexicon, "RD28")
+	is.Equal(h.Events[0].PlayedTiles, "ÄB")
+
+	// One that names its lexicon is read with it: no other is offered.
+	named := filepath.Join(t.TempDir(), "named.gcg")
+	is.NoErr(os.WriteFile(named, []byte(strings.Replace(gcg, "#player1", "#lexicon RD29\n#player1", 1)), 0o600))
+	is.Equal(len(LexiconsFor(cfg, named, lexica)), 0)
+	h, err = HistoryAs(cfg, named, "CSW24")
+	is.NoErr(err)
+	is.Equal(h.Lexicon, "RD29")
+
+	// Nor for a game from Woogles.
+	is.Equal(len(LexiconsFor(cfg, "woog:abc", lexica)), 0)
+}

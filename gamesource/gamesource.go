@@ -4,12 +4,14 @@
 package gamesource
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
 	"io"
 	"net/http"
+	"os"
 	"os/user"
 	"path/filepath"
 	"regexp"
@@ -44,6 +46,67 @@ func History(cfg *config.Config, source string) (*pb.GameHistory, error) {
 		return Web(cfg, source)
 	default:
 		return gcgio.ParseGCG(cfg, ExpandHome(source))
+	}
+}
+
+// HistoryAs is History, a GCG that doesn't name its lexicon (a file's,
+// or one at a web address) read with lexicon. A record from Woogles or
+// cross-tables is as History has it.
+func HistoryAs(cfg *config.Config, source, lexicon string) (*pb.GameHistory, error) {
+	text, ok, err := gcgText(source)
+	if !ok || err != nil || lexicon == "" {
+		return History(cfg, source)
+	}
+	return gcgio.ParseGCGAs(cfg, bytes.NewReader(text), lexicon)
+}
+
+// LexiconsFor are those of lexica a GCG that doesn't name its lexicon can
+// be read with (HistoryAs): those whose tiles its plays are made of. None
+// for a record that names its lexicon, or one from Woogles or
+// cross-tables.
+func LexiconsFor(cfg *config.Config, source string, lexica []string) []string {
+	text, ok, err := gcgText(source)
+	if !ok || err != nil {
+		return nil
+	}
+	// Lexica with the same tiles read it alike: once for each.
+	fits := map[string]bool{}
+	var out []string
+	for _, lex := range lexica {
+		_, dist, _ := game.HistoryToVariant(&pb.GameHistory{Lexicon: lex})
+		fit, tried := fits[dist]
+		if !tried {
+			h, err := gcgio.ParseGCGAs(cfg, bytes.NewReader(text), lex)
+			if err == nil && !strings.EqualFold(h.Lexicon, lex) {
+				return nil // it names its own
+			}
+			fit = err == nil
+			fits[dist] = fit
+		}
+		if fit {
+			out = append(out, lex)
+		}
+	}
+	return out
+}
+
+// gcgText is the GCG at source, if it's a file's path or a web address of
+// a GCG (not a Woogles or cross-tables game's); false otherwise.
+func gcgText(source string) ([]byte, bool, error) {
+	switch {
+	case strings.HasPrefix(source, "woog:"), strings.HasPrefix(source, "xt:"),
+		WooglesID(source) != "", CrossTablesID(source) != "":
+		return nil, false, nil
+	case strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://"):
+		req, err := http.NewRequest("GET", source, nil)
+		if err != nil {
+			return nil, true, err
+		}
+		b, err := fetch(req)
+		return b, true, err
+	default:
+		b, err := os.ReadFile(ExpandHome(source))
+		return b, true, err
 	}
 }
 

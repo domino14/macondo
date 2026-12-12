@@ -48,10 +48,16 @@ func newSession(rules *game.GameRules, h *pb.GameHistory) *Session {
 // it), or a position: a CGP (with or without "cgp " before it), or a .cgp
 // file holding one.
 func Load(cfg *config.Config, source string) (*Session, error) {
+	return LoadAs(cfg, source, "")
+}
+
+// LoadAs is Load, a GCG that doesn't name its lexicon read with lexicon
+// ("": the default one; see gamesource.HistoryAs).
+func LoadAs(cfg *config.Config, source, lexicon string) (*Session, error) {
 	if text, ok := cgpOf(source); ok {
 		return FromCGP(cfg, text)
 	}
-	h, err := gamesource.History(cfg, source)
+	h, err := gamesource.HistoryAs(cfg, source, lexicon)
 	if err != nil {
 		return nil, err
 	}

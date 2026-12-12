@@ -18,6 +18,7 @@ import (
 	"github.com/domino14/macondo/explainer"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gameanalysis"
+	"github.com/domino14/macondo/gamesource"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/session"
@@ -254,6 +255,12 @@ type GameService struct {
 // or a position to go on from: a CGP, or a .cgp file's path; or one of
 // the guide's examples, example:<name> (examples.go).
 func (s *GameService) Load(source string) (*GameView, error) {
+	return s.LoadAs(source, "")
+}
+
+// LoadAs is Load, a GCG that doesn't name its lexicon read with lexicon
+// ("": the default one): one of those LexiconsFor gives.
+func (s *GameService) LoadAs(source, lexicon string) (*GameView, error) {
 	source = strings.TrimSpace(source)
 	if source == "" {
 		return nil, errors.New("nothing to load")
@@ -263,7 +270,7 @@ func (s *GameService) Load(source string) (*GameView, error) {
 	if name, ok := exampleName(source); ok {
 		sess, err = loadExample(s.cfg, name)
 	} else {
-		sess, err = session.Load(s.cfg, source)
+		sess, err = session.LoadAs(s.cfg, source, lexicon)
 	}
 	if err != nil {
 		return nil, err
@@ -314,6 +321,25 @@ func (s *GameService) New(o NewGameOptions) (*GameView, error) {
 	s.game, s.source, s.loaded = sess, "", ""
 	s.saved = savedKey(sess)
 	return s.view()
+}
+
+// LexiconFit is what to do with a GCG that doesn't name its lexicon and
+// can't be read with the default one (Default): load it as one of Lexica,
+// those whose tiles its plays are made of.
+type LexiconFit struct {
+	Default string   `json:"default"`
+	Lexica  []string `json:"lexica"`
+}
+
+// LexiconsFor are the lexica a GCG that couldn't be loaded can be loaded
+// with (LoadAs), if it doesn't name its lexicon; none otherwise.
+func (s *GameService) LexiconsFor(source string) LexiconFit {
+	all := s.Lexica()
+	fit := LexiconFit{Lexica: gamesource.LexiconsFor(s.cfg, strings.TrimSpace(source), all)}
+	if len(all) > 0 {
+		fit.Default = all[0]
+	}
+	return fit
 }
 
 // Lexica are the lexica a new game can be played with: those Woogles

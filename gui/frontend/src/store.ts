@@ -129,6 +129,10 @@ export type State = {
   look: Look;
   busy: string | null;
   error: string | null;
+  // A GCG that couldn't be loaded, not naming its lexicon: the lexica it
+  // can be loaded as instead of the default one (loadAs), while the error
+  // is the one its load gave.
+  lexiconFit: { source: string; default: string; lexica: string[]; error: string } | null;
   // A play being placed: the arrow typed letters go from, and its tiles.
   arrow: Arrow | null;
   placed: Placed[];
@@ -136,6 +140,7 @@ export type State = {
   editingRack: boolean;
 
   load: (source: string) => Promise<void>;
+  loadAs: (source: string, lexicon: string) => Promise<void>;
   // newGame starts a game; it returns why it couldn't, or null.
   newGame: (o: NewGameOptions) => Promise<string | null>;
   openFile: () => Promise<void>;
@@ -399,14 +404,17 @@ export const useApp = create<State>((set, get) => ({
   look: { style: "lagoon", tileColor: "", boardColor: "" },
   busy: null,
   error: null,
+  lexiconFit: null,
   arrow: null,
   placed: [],
   editingRack: false,
 
-  load: async (source) => {
-    set({ busy: "Loading " + source, error: null });
+  load: (source) => get().loadAs(source, ""),
+
+  loadAs: async (source, lexicon) => {
+    set({ busy: "Loading " + source, error: null, lexiconFit: null });
     try {
-      const game = await GameService.Load(source);
+      const game = await GameService.LoadAs(source, lexicon);
       set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, scoresKept: false, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
       // Its analysis, if one was saved.
       GameService.SavedAnalysis()
@@ -415,7 +423,16 @@ export const useApp = create<State>((set, get) => ({
         })
         .catch(() => {});
     } catch (e) {
-      set({ error: message(e) });
+      const error = message(e);
+      set({ error });
+      // A GCG that doesn't name its lexicon may be another's.
+      if (!lexicon) {
+        GameService.LexiconsFor(source)
+          .then((fit) => {
+            if (fit.lexica?.length && get().error === error) set({ lexiconFit: { source, default: fit.default, lexica: fit.lexica, error } });
+          })
+          .catch(() => {});
+      }
     } finally {
       set({ busy: null });
     }
@@ -913,7 +930,7 @@ export const useApp = create<State>((set, get) => ({
     set({ look: { ...get().look, ...l } });
     persist(set, get);
   },
-  clearError: () => set({ error: null }),
+  clearError: () => set({ error: null, lexiconFit: null }),
 
   // A click on an empty square puts the arrow there, across; on the
   // arrow, turns it down; again, takes it away.

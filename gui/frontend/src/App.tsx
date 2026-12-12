@@ -60,6 +60,7 @@ import { LibraryButton, LibraryModal } from "./panels/Library";
 import { EngineInfo } from "./panels/EngineInfo";
 import { AppSettingsModal } from "./panels/AppSettings";
 import { AboutModal } from "./panels/About";
+import { ErrorNotice } from "./panels/ErrorNotice";
 import { QuitModal } from "./panels/QuitModal";
 import { UpdateNotice } from "./panels/UpdateNotice";
 import { LexiconBadge } from "./panels/Challenge";
@@ -138,8 +139,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   const view = useApp((s) => s.view);
   const look = useApp((s) => s.look);
   const busy = useApp((s) => s.busy);
-  const error = useApp((s) => s.error);
-  const { load, openFile, step, setTurn, toggleView, clearError, setLook, openVolunteer, exportGCG, copyCGP, clearNotice } = useApp.getState();
+  const { load, openFile, step, setTurn, toggleView, setLook, openVolunteer, exportGCG, copyCGP, clearNotice } = useApp.getState();
   // A narrow window: the header's buttons without their labels.
   const roomy = useMediaQuery("(min-width: 992px)", true);
   // A wide window: three columns, the scorecard and the bag on the left
@@ -417,11 +417,6 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </Text>
             </Alert>
           )}
-          {error && (
-            <Alert color="red" withCloseButton onClose={clearError} title="Error">
-              {error}
-            </Alert>
-          )}
           {game &&
             (wide ? (
               <>
@@ -457,6 +452,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <LibraryModal />
       <UpdateNotice />
       <QuitModal />
+      <ErrorNotice />
       <Guide leftWidth={left} rightWidth={rightWidth} />
     </AppShell>
   );

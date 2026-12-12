@@ -1935,6 +1935,40 @@ export class Letter {
 }
 
 /**
+ * LexiconFit is what to do with a GCG that doesn't name its lexicon and
+ * can't be read with the default one (Default): load it as one of Lexica,
+ * those whose tiles its plays are made of.
+ */
+export class LexiconFit {
+    "default": string;
+    "lexica": string[];
+
+    /** Creates a new LexiconFit instance. */
+    constructor($$source: Partial<LexiconFit> = {}) {
+        if (!("default" in $$source)) {
+            this["default"] = "";
+        }
+        if (!("lexica" in $$source)) {
+            this["lexica"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LexiconFit instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LexiconFit {
+        const $$createField1_0 = $$createType7;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("lexica" in $$parsedSource) {
+            $$parsedSource["lexica"] = $$createField1_0($$parsedSource["lexica"]);
+        }
+        return new LexiconFit($$parsedSource as Partial<LexiconFit>);
+    }
+}
+
+/**
  * LexiconInfo is a lexicon: its name, what it is, whether Woogles
  * publishes it, whether it's on this computer (and its files' size), and
  * whether it's the default, which new games and positions without one use.
