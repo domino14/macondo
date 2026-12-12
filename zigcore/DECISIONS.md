@@ -250,6 +250,28 @@ function (`default_bai_spread_weight`, `bai_spread_scale`).
 | `default_bai_spread_weight` | 0.1 | The spread term's weight (win probability's is 1) |
 | `bai_spread_scale` | 100 | The spread the sigmoid is scaled by |
 
+## Pre-endgames: the practical model
+
+`go peg model practical` (`src/preendgame/practical.zig`) has both sides
+solve the pre-endgame from what they can see.
+
+- **Ties are equally likely**, rather than going to the better spread:
+  people can't work out spread at the board either, and it would need
+  full-window endgames at every turn. So an ordering's result is the
+  average over the tied plays, not the worst (the pessimistic model) nor
+  the first (MAGPIE's rational mode).
+- **No conclusions from plays.** Every ordering a player can't tell apart
+  stays equally likely, whatever the other side's plays suggest. Reading
+  them would make each side's choice depend on the other's.
+- **One solve for each information state**, kept for the solve: a player's
+  choice depends on their rack, the board and what is unseen, not on the
+  ordering. After a one-tile play with three in the bag, the opponent has
+  at most 120 racks for 720 orderings, and each state's values for every
+  ordering serve all the orderings it can't tell apart.
+- **Every later turn is solved** (`nested` is the pessimistic model's). A
+  turn estimated by score plus leave would give the opponent a play they
+  didn't choose, the one thing this model is for.
+
 ## Time limits
 
 - **The engine keeps to `movetime`.** Searches check their stop flag as
@@ -313,6 +335,18 @@ atomics, or across an await.
 - **Labels from flags.** Whether a search was stopped by `stop` or by its
   time comes from `requested`, which `stop` sets before the stop flag
   and which nothing else sets, so no other flag has to cross threads.
+- **Pre-endgames share what is left** (`peg.Solver.help`, and
+  `practical.Run.loop` for the practical model). Plays are handed out
+  whole, and they take very different times: a pass, or a play that leaves
+  tiles in the bag, has every reply to try. A thread that finds no play
+  left takes replies from a loop another thread is in (the practical
+  model: plays from a state another is solving), the one nearest the root
+  first. A reply that beats us stops the others on the same loop. Measured
+  on 16 threads, 2 plies: a solve with one tile in the bag whose pass took
+  most of the time, 29 s to 10 s; with three in the bag, 43 s to 21 s; one
+  one-tile play alone, 63 s to 50 s. The results are the same; a few more
+  endgames are searched, those begun before a reply that beats us is
+  found.
 - **The endgame table is lockless** (`src/endgame/ttable.zig`). An entry
   is two words, the second the best move. The first is stored XORed
   with the second (Hyatt's lockless hashing): a read of words from two

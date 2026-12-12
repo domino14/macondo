@@ -41,7 +41,10 @@ pub fn goPeg(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
     var max_plays: usize = std.math.maxInt(usize);
     var time_ms: u64 = 0;
     while (params.it.next()) |key| {
-        if (std.mem.eql(u8, key, "id")) {
+        if (std.mem.eql(u8, key, "model")) {
+            const v = params.it.next() orelse return fail(out, "bad-go", key);
+            opts.model = std.meta.stringToEnum(peg.Model, v) orelse return fail(out, "bad-go", key);
+        } else if (std.mem.eql(u8, key, "id")) {
             opts.iterative_deepening = true;
         } else if (std.mem.eql(u8, key, "endgameid")) {
             opts.endgame_deepening = true;
@@ -115,6 +118,7 @@ pub fn goPeg(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
     opts.also = search.also;
     opts.known_opp = search.known[0..num_known];
     opts.cache = &self.peg_cache;
+    opts.practical_cache = &self.practical_cache;
     opts.progress = .{ .ctx = search, .report = PegSearch.report };
     search.solver = peg.Solver.init(gpa, p, &self.zobrist.?, &self.tt, opts) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -142,11 +146,17 @@ fn writeExplanation(e: *const peg.Explanation, root: *const board_mod.Board, ld:
     try writeRack(e.opp_rack, ld, out);
     try out.writeAll(" bag ");
     try writeDraw(e.bag_before, ld, out);
+    const two_sided = e.turns.len > 0 or e.outcome == .mixed;
+    if (two_sided) {
+        try out.writeAll(" model practical");
+        if (e.outcome == .mixed) try writeChance(e.chance, out);
+    }
     try out.writeAll("\ninfo peg-eventuality step drawn rack ");
     try writeRack(e.rack_after, ld, out);
     try out.writeAll(" bag ");
     try writeDraw(e.bag_after, ld, out);
     try out.writeAll("\n");
+    if (two_sided) return writeTurns(e, root, ld, out);
     if (e.replies == 0) return;
     try out.writeAll("info peg-eventuality step reply move ");
     if (e.decisive) |*d| try line.write(d, out) else try out.writeAll("none");
@@ -181,6 +191,54 @@ fn writeExplanation(e: *const peg.Explanation, root: *const board_mod.Board, ld:
             try out.writeAll("\n");
         }
     }
+}
+
+/// ` win <p> draw <p> loss <p>`: chances, to a ten-thousandth.
+fn writeChance(c: peg.Chance, out: *Writer) Writer.Error!void {
+    const r = struct {
+        fn f(x: f64) f64 {
+            return @abs(@round(x * 1e4) / 1e4);
+        }
+    }.f;
+    try out.print(" win {d} draw {d} loss {d}", .{ r(c.win), r(c.draw()), r(c.loss) });
+}
+
+/// The practical model's explanation: each turn with tiles in the bag that
+/// the play and the plays tied for best lead to for this ordering, and
+/// those plays (their chances the solving player's), each move written on
+/// the board it is made on.
+fn writeTurns(e: *const peg.Explanation, root: *const board_mod.Board, ld: *const tiles.LetterDistribution, out: *Writer) Writer.Error!void {
+    var first: usize = 0;
+    for (e.turns, 0..) |*t, i| {
+        try out.print("info peg-eventuality step turn id {d} ", .{i});
+        if (t.from) |c| try out.print("from {d} ", .{c});
+        try out.print("side {s} rack ", .{if (t.us) "us" else "opp"});
+        try writeRack(t.rack, ld, out);
+        try out.writeAll(" opprack ");
+        try writeRack(t.opp_rack, ld, out);
+        try out.writeAll(" bag ");
+        try writeDraw(t.bag, ld, out);
+        try out.writeAll(" unseen ");
+        try writeRack(.{ .counts = t.unseen }, ld, out);
+        try out.print(" points {d} of {d} tied {d}\n", .{ @round(t.points * 1000) / 1000, t.total, t.tied });
+    }
+    while (first < e.choices.len) : (first += 1) {
+        const c = &e.choices[first];
+        var line: Line = .{ .board = root.*, .ld = ld };
+        e.play.placeOn(&line.board);
+        placeBefore(e, c.turn, &line.board);
+        try out.print("info peg-eventuality step choice id {d} turn {d} move ", .{ first, c.turn });
+        try line.write(&c.move, out);
+        try writeChance(c.chance, out);
+        try out.writeAll("\n");
+    }
+}
+
+/// Places the choices that lead to turn `turn`.
+fn placeBefore(e: *const peg.Explanation, turn: u32, b: *board_mod.Board) void {
+    const c = e.turns[turn].from orelse return;
+    placeBefore(e, e.choices[c].turn, b);
+    e.choices[c].move.placeOn(b);
 }
 
 /// `go peg` running in the background: the solve (and, for an
@@ -321,7 +379,7 @@ pub const PegSearch = struct {
         }
         s.best = r.plays[0].move;
         s.best_depth = r.plies;
-        s.best_points = @as(f64, @floatFromInt(r.plays[0].points2)) / 2;
+        s.best_points = r.plays[0].points;
         out.print("info peg depth {d} endgames {d} time {d} best ", .{ r.plies, r.endgames, s.elapsedMs() }) catch return;
         r.plays[0].move.formatOn(&s.board, s.dist, out) catch return;
         out.print(" points {d}\n", .{s.best_points}) catch return;
@@ -343,29 +401,44 @@ pub const PegSearch = struct {
             for (r.outcomes) |o| {
                 try out.print("info outcome move {s} bag ", .{text});
                 try writeDraw(o.draw, s.dist, out);
-                try out.print(" outcome {s} count {d}\n", .{ o.outcome.name(), o.count });
+                try writeOutcome(&o, out);
             }
             return;
         }
-        var counts: [tiles.max_alphabet_size][3]u64 = @splat(@splat(0));
+        var counts: [tiles.max_alphabet_size][3]f64 = @splat(@splat(0));
         for (r.outcomes) |o| {
-            const k: usize = switch (o.outcome) {
-                .win => 0,
-                .draw => 1,
-                .loss => 2,
-                .none => continue,
-            };
+            const ct: f64 = @floatFromInt(o.count);
+            const ks: [3]f64 = .{ ct * o.chance.win, ct * o.chance.draw(), ct * o.chance.loss };
             const drawn = o.draw.slice()[0..@min(r.move.tiles_played, o.draw.len)];
             var seen: [tiles.max_alphabet_size]bool = @splat(false);
             for (drawn) |ml| {
                 if (seen[ml]) continue;
                 seen[ml] = true;
-                counts[ml][k] += o.count;
+                for (&counts[ml], ks) |*x, v| x.* += v;
             }
         }
         for (counts, 0..) |c, ml| {
             if (c[0] + c[1] + c[2] == 0) continue;
-            try out.print("info pegtile move {s} tile {s} win {d} draw {d} loss {d}\n", .{ text, s.dist.letter(@intCast(ml), false), c[0], c[1], c[2] });
+            try out.print("info pegtile move {s} tile {s}", .{ text, s.dist.letter(@intCast(ml), false) });
+            try writeRecord(c, out);
+            try out.writeAll("\n");
+        }
+    }
+
+    /// The end of an `info outcome` line: ` outcome <win|draw|loss> count
+    /// <n>`, or, where the players' choices among plays tied for best
+    /// decide it, ` outcome mixed count <n> win <p> draw <p> loss <p>`.
+    fn writeOutcome(o: *const peg.PlayOutcome, out: *Writer) Writer.Error!void {
+        try out.print(" outcome {s} count {d}", .{ o.outcome.name(), o.count });
+        if (o.outcome == .mixed) try writeChance(o.chance, out);
+        try out.writeAll("\n");
+    }
+
+    /// ` win <n> draw <n> loss <n>`: orderings, to a thousandth (the
+    /// practical model's are sums of chances).
+    fn writeRecord(c: [3]f64, out: *Writer) Writer.Error!void {
+        for ([_][]const u8{ "win", "draw", "loss" }, c) |name, v| {
+            try out.print(" {s} {d}", .{ name, @abs(@round(v * 1000) / 1000) });
         }
     }
 
@@ -374,14 +447,8 @@ pub const PegSearch = struct {
     /// <n>]`, or ` cut 1`; and the line's end.
     fn writePlay(r: *const peg.PlayResult, out: *Writer) Writer.Error!void {
         if (r.cut) return out.writeAll(" cut 1\n");
-        var counts: [3]u64 = @splat(0);
-        for (r.outcomes) |o| switch (o.outcome) {
-            .win => counts[0] += o.count,
-            .draw => counts[1] += o.count,
-            .loss => counts[2] += o.count,
-            .none => {},
-        };
-        try out.print(" points {d} win {d} draw {d} loss {d}", .{ @as(f64, @floatFromInt(r.points2)) / 2, counts[0], counts[1], counts[2] });
+        try out.print(" points {d}", .{r.points});
+        try writeRecord(r.record(), out);
         if (r.spread) |sp| try out.print(" spread {d}", .{sp});
         try out.writeAll("\n");
     }
@@ -406,7 +473,9 @@ pub const PegSearch = struct {
         var total: u64 = 0;
         for (s.solver.perms.items) |perm| total += perm.count;
         const status = if (!res.stopped) "done" else if (s.timed_out) "movetime" else "stopped";
-        try out.print("info peg status {s} depth {d} endgames {d} time {d} orderings {d}\n", .{ status, res.plies, res.endgames, s.solve_ms, total });
+        try out.print("info peg status {s} depth {d} endgames {d} time {d} orderings {d}", .{ status, res.plies, res.endgames, s.solve_ms, total });
+        if (s.solver.opts.model != .pessimistic) try out.print(" model {t}", .{s.solver.opts.model});
+        try out.writeAll("\n");
         for (res.plays, 0..) |*r, i| {
             if (i >= s.max_plays and !isAlso(s.also, &r.move)) continue;
             try out.writeAll("info peg move ");
@@ -418,7 +487,7 @@ pub const PegSearch = struct {
                 try r.move.formatOn(&s.board, s.dist, out);
                 try out.writeAll(" bag ");
                 try writeDraw(o.draw, s.dist, out);
-                try out.print(" outcome {s} count {d}\n", .{ o.outcome.name(), o.count });
+                try writeOutcome(&o, out);
             }
         }
         if (s.explanation) |*x| try writeExplanation(x, &s.board, s.dist, out);
@@ -572,6 +641,47 @@ test "go peg explains an eventuality" {
     try testing.expectEqualStrings("info peg-eventuality step drawn rack AEFGIST bag E", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("info peg-eventuality step reply move L2.TOREROS tried 1 opprack E bag -", TestEngine.nextLine(&lines));
     try testing.expectEqualStrings("bestmove 6F.(A)X(E)", TestEngine.nextLine(&lines));
+}
+
+test "go peg model practical: chances, and the turns that tied plays lead to" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("position cgp 1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/ 370/341 0 lex CSW19;");
+    if (std.mem.indexOf(u8, t.out.written(), "info string error ") != null) return error.SkipZigTest;
+    // We draw the O, and the opponent, the S in the bag, has three plays
+    // that each win one of the 8 orderings they can't tell apart; one of
+    // them loses to us here.
+    const solve = "go peg model practical depth 1 skipdeeppass outcomes only 14C.S(I) eventuality OS";
+    try t.send(solve);
+    t.engine.waitSearch();
+    try testing.expect(t.engine.practical_cache.count() > 0);
+    var lines = t.lines();
+    const status = TestEngine.nextLine(&lines);
+    try testing.expect(std.mem.startsWith(u8, status, "info peg status done depth 1 endgames ") and std.mem.endsWith(u8, status, " orderings 2 model practical"));
+    const rest = [_][]const u8{
+        "info peg move 14C.S(I) points 0.667 win 0.667 draw 0 loss 1.333",
+        "info outcome move 14C.S(I) bag OS outcome mixed count 2 win 0.3333 draw 0 loss 0.6667",
+        "info peg-eventuality step play move 14C.S(I) outcome mixed rack AEFGSTX opprack EEIORRT bag OS model practical win 0.3333 draw 0 loss 0.6667",
+        "info peg-eventuality step drawn rack AEFGOTX bag S",
+        "info peg-eventuality step turn id 0 side opp rack EEIORRT opprack AEFGOTX bag S unseen AEFGOSTX points 1 of 8 tied 3",
+        "info peg-eventuality step choice id 0 turn 0 move 15A.TRO(K)E win 0 draw 0 loss 1",
+        "info peg-eventuality step choice id 1 turn 0 move 15A.TRI(K)E win 0 draw 0 loss 1",
+        "info peg-eventuality step choice id 2 turn 0 move 7L.O(NO) win 1 draw 0 loss 0",
+        "bestmove 14C.S(I)",
+    };
+    for (rest) |want| try testing.expectEqualStrings(want, TestEngine.nextLine(&lines));
+    try t.clear();
+    try t.send("result pegtiles 14C.S(I)");
+    try testing.expectEqualStrings("info pegtile move 14C.S(I) tile O win 0.667 draw 0 loss 1.333\nresultok\n", t.out.written());
+    // The pessimistic result is the worst of them.
+    try t.clear();
+    try t.send("go peg model pessimistic depth 1 only 14C.S(I) eventuality OS");
+    t.engine.waitSearch();
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "info peg move 14C.S(I) points 0 win 0 draw 0 loss 2\n") != null);
+    try t.clear();
+    try t.send("go peg model hopeful");
+    try testing.expectEqualStrings("info string error bad-go model\n", t.out.written());
 }
 
 test "go peg runs in the background: progress, stop and movetime" {

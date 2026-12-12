@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -9,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/siuengine"
 )
 
 // A pre-endgame with one tile in the bag: updates as it goes, then each
@@ -58,7 +61,7 @@ func TestPeg(t *testing.T) {
 	is.Equal(best.Move.Move, "13L ONYX")
 	is.True(best.Pinned)
 	is.Equal(best.Points, 7.5)
-	is.Equal(best.Wins+best.Draws+best.Losses, 8)
+	is.Equal(best.Wins+best.Draws+best.Losses, 8.0)
 	n := 0
 	for _, o := range best.Outcomes {
 		is.Equal(len(o.Ours), 1) // ONYX places one tile: it draws the bag's
@@ -69,7 +72,7 @@ func TestPeg(t *testing.T) {
 	is.True(len(best.Tiles) > 0)
 	for _, tl := range best.Tiles {
 		if tl.Tile == "Y" {
-			is.Equal(tl.Draws, 1)
+			is.Equal(tl.Draws, 1.0)
 		}
 	}
 
@@ -142,8 +145,8 @@ func TestPegOutcomes(t *testing.T) {
 	ps.finish()
 	p := ps.plays[0]
 	is.Equal(len(p.Outcomes), 2)
-	is.Equal(p.Outcomes[0], PegOutcome{Ours: "AB", Then: "C", Result: "win", Count: 2, Draw: "ABC"})
-	is.Equal(p.Outcomes[1], PegOutcome{Ours: "AC", Then: "B", Result: "loss", Count: 1, Draw: "ACB"})
+	is.Equal(p.Outcomes[0], PegOutcome{Ours: "AB", Then: "C", Result: "win", Win: 1, Count: 2, Draw: "ABC"})
+	is.Equal(p.Outcomes[1], PegOutcome{Ours: "AC", Then: "B", Result: "loss", Loss: 1, Count: 1, Draw: "ACB"})
 	is.Equal(p.Tiles, []PegTile{{Tile: "A", Wins: 2, Losses: 1}, {Tile: "B", Wins: 2}, {Tile: "C", Losses: 1}})
 }
 
@@ -240,6 +243,84 @@ func TestPegExplainOne(t *testing.T) {
 	_, err = s.PegExplainOne(0, st, nil)
 	is.True(err != nil)
 	_, err = s.PegExplainOne(0, pegWith(func(st *PegSettings) { st.Plies, st.OnlyPinned, st.Eventuality = 1, true, "IEE" }), []string{"6F.(A)X(E)"})
+	is.True(err != nil)
+}
+
+// The practical way: an order that hangs on which of the opponent's three
+// equally good plays is made, each of them shown on its board, and the
+// endgame after one.
+func TestPegPractical(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	s := &GameService{cfg: cfg, engine: engine, onPeg: func(PegUpdate) {}}
+	_, err := s.Load("1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/ 370/341 0 lex CSW19;")
+	if err != nil {
+		t.Skipf("no CSW19 data: %v", err)
+	}
+	st := pegWith(func(st *PegSettings) {
+		st.Model, st.Plies, st.Threads, st.OnlyPinned, st.SkipDeepPass, st.Eventuality = "practical", 1, 2, true, true, "OS"
+	})
+	x, err := s.PegExplainOne(0, st, []string{"14C.S(I)"})
+	is.NoErr(err)
+	is.True(x.Practical)
+	is.Equal(x.Result, "mixed")
+	is.Equal(x.Win, 0.3333)
+	is.Equal(x.Drawn, "AEFGOTX")
+	is.True(x.Reply == nil)
+	is.Equal(len(x.Turns), 1)
+	turn := x.Turns[0]
+	is.Equal(turn.Player, 1)
+	is.Equal(turn.Rack, "EEIORRT")
+	is.Equal(turn.Tied, 3)
+	is.Equal(turn.Points, 1.0)
+	is.Equal(turn.Total, 8.0)
+	is.Equal(len(turn.Choices), 3)
+	is.Equal(turn.Choices[0].Step.Move.Move, "15A TRO(K)E")
+	is.Equal(turn.Choices[2].Step.Move.Move, "7L O(NO)")
+	for i, c := range turn.Choices {
+		is.True(c.Ends)
+		end, err := s.PegEndgame(0, i)
+		is.NoErr(err)
+		is.Equal(len(end.Final), 2)
+		is.Equal(end.Final[0] > end.Final[1], c.Win == 1) // the endgame is the one it solved
+	}
+	_, err = s.PegEndgame(1, 0)
+	is.True(err != nil)
+
+	// Solved whole, and exported: every order, and how each plays out.
+	st.Eventuality = ""
+	_, err = s.Peg(0, st, []string{"14C.S(I)"})
+	is.NoErr(err)
+	<-s.peg.done
+	u := s.PegState()
+	is.Equal(u.Model, "practical")
+	is.Equal(u.Plays[0].Points, 21.333)
+	path := filepath.Join(t.TempDir(), "peg.json")
+	is.NoErr(s.exportPeg(s.peg, "14C.S(I)", path))
+	b, err := os.ReadFile(path)
+	is.NoErr(err)
+	var out siuengine.PegExport
+	is.NoErr(json.Unmarshal(b, &out))
+	is.Equal(out.Model, "practical")
+	is.Equal(out.Orderings, 72)
+	points := 0.0
+	for _, o := range out.Plays[0].Orders {
+		points += float64(o.Count) * (o.Win + o.Draw/2)
+		is.True(o.How != nil)
+		is.Equal(o.How.Turns[0].Player, "opponent")
+	}
+	is.True(points > 21.33 && points < 21.34)
+	g, _, err := s.at(0)
+	is.NoErr(err)
+	_, args, err := pegLine(g, st)
+	is.NoErr(err)
+	is.True(strings.Contains(args, " model practical") && !strings.Contains(args, " nested"))
+	_, _, err = pegLine(g, PegSettings{Model: "hopeful", Plies: 1})
 	is.True(err != nil)
 }
 

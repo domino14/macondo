@@ -540,13 +540,13 @@ That's how many orders of the bag a play is **sure to win**. With 1 or 2 tiles i
         title: "Exhaustive, and pessimistic",
         text: `Like the endgame, the pre-endgame is **exhaustive**: every order of the bag, every reply, every endgame. Nothing is sampled or estimated (but past the endgame depth you set).
 
-It is also **pessimistic**. It counts **sure wins**: it assumes you play your best at every turn **without knowing the order of the bag**, and that your opponent replies **as if they knew it**.
+By default it is also **pessimistic**. It counts **sure wins**: it assumes you play your best at every turn **without knowing the order of the bag**, and that your opponent replies **as if they knew it**.
 
 - A **sure win** is a win against any reply, so it's a win you can count on.
 - **Can lose** means the opponent has *a* reply that beats you even if you play your best. They'd have to find it, without knowing the bag, so it doesn't mean you must lose.
 - A sure draw counts half.
 
-A mode where both sides play their best without knowing the bag, each solving the pre-endgame from where they sit, isn't there yet.`,
+In the settings, **How the opponent plays** has another way, **practical**: your opponent doesn't know the bag either. At each turn, both of you solve the pre-endgame from what you can see and make the play that wins the most; if several are equally good, each is as likely. It tells you how often a play wins, not how often it's sure to.`,
       },
       {
         title: "Pick the plays to solve",
@@ -575,6 +575,7 @@ Josh is wondering whether **P(O)ND** at 2L can lose. **Show me** pins it and sol
         target: "search-settings",
         text: `In **Pre-endgame settings**:
 
+- **How the opponent plays** (pessimistic): as if they knew the bag, or from what they can see (practical).
 - **Endgame depth** (3): how deep each endgame is searched; past it, the game is played out greedily.
 - **Plays that leave tiles in the bag** (1): when solving every play, those leaving at most this many in the bag.
 - **Later turns with tiles in the bag** (1): after a play that leaves tiles, how many more of your turns with tiles still in the bag are solved as pre-endgames of their own.

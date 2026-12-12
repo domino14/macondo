@@ -51,6 +51,26 @@ func TestFinalSimStatus(t *testing.T) {
 	}
 }
 
+// The practical model's results: fractions of orderings, and the chances of
+// one that hangs on a tie.
+func TestPegPractical(t *testing.T) {
+	plays := PegPlays([]string{"info peg move 14C.S(I) points 21.333 win 21 draw 0.667 loss 50.333"})
+	if want := []PegPlay{{Move: "14C.S(I)", Points: 21.333, Wins: 21, Draws: 0.667, Losses: 50.333}}; !reflect.DeepEqual(plays, want) {
+		t.Errorf("got %+v, want %+v", plays, want)
+	}
+	if n := plays[0].Orderings(); n != 72 {
+		t.Errorf("%d orderings, want 72", n)
+	}
+	got := PegOutcomes([]string{
+		"info outcome move 14C.S(I) bag OT outcome mixed count 2 win 0.6667 draw 0.3333 loss 0",
+		"info outcome move 14C.S(I) bag EE outcome win count 2",
+	})
+	want := []PegOutcome{{Bag: "OT", Outcome: "mixed", Count: 2, Win: 0.6667, Draw: 0.3333}, {Bag: "EE", Outcome: "win", Count: 2, Win: 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
 // A running pre-endgame's preliminary results: the last depth finished
 // (its pegplay lines, ended by its depth line), not a depth still going.
 func TestPegPrelim(t *testing.T) {

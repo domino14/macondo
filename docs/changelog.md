@@ -1,5 +1,15 @@
 # Unreleased
 
+- **Pre-endgames where both sides solve.** `peg -model practical` (in the
+  app's pre-endgame settings, How the opponent plays) has you and your
+  opponent each solve the pre-endgame from what you can see, at every turn,
+  rather than assuming an opponent who knows the bag. `peg export` writes
+  a pre-endgame's results, order by order, to a file.
+
+- **Pre-endgames use every thread to the end.** The last play of a solve,
+  often a pass, was left to one thread; the others now help with its
+  replies. Up to three times faster where that was most of the time.
+
 - **Explanations after a sim that stopped early.** A sim that stops once
   the best play is clear lists its pick first, and the pick counts final
   spread a little as well as win %, so a play it couldn't tell apart may

@@ -4,7 +4,9 @@ Example:
     peg
     peg -threads 1
     peg -threads 8 -endgameplies 6 -maxtime 10
+    peg -model practical
     peg output
+    peg export results.json
     peg stop
 
     `peg output` while it solves shows how far through its depth it is (the
@@ -49,7 +51,37 @@ Optional arguments:
     This will cancel a running pre-endgame solve and show the best move
     found so far.
 
+    peg export results.json
+
+    Write the last pre-endgame's results to a file, as JSON: every play's
+    result for each order of the bag, and, for the winner (or the plays you
+    name after it with -only-solve), how each order plays out: the racks,
+    the replies and the later turns, as -eventuality explains them. With it
+    you can check any part of a result by setting up the position it came
+    from and solving that.
+
 Options:
+    -model pessimistic (default)
+
+    How the turns after a play are played.
+
+    pessimistic: your opponent knows the bag and your rack, and makes
+    whichever reply is worst for you. At your own later turns you don't know
+    the bag, and if several plays tie for best you get the worst of them. So
+    a win is a guaranteed win.
+
+    practical: at every turn with tiles in the bag, both you and your
+    opponent solve the pre-endgame from what you can each see, and make the
+    play that wins the most. An opponent with a bingo that wins 36 orderings
+    of 72 and a one-tile play that wins 58 makes the one-tile play. If a
+    player has several plays tied for best, each is as likely: when one of
+    an opponent's three tied plays beats you, that order of the bag counts
+    as two thirds of a win (🎲 in the results, with your win percentage).
+    Neither side draws conclusions from what the other has played.
+    -max-nested-depth doesn't apply: every later turn is solved. Plays that
+    leave 2 or more tiles in the bag are slow; -skip-deep-pass true makes
+    them several times faster.
+
     -endgameplies 3
 
     Endgame plies defaults to 3. This is how far to look in the endgames. You may

@@ -226,12 +226,13 @@ own parameters, by mode:
 | endgame | `noforcedpass`, `nosureout`, `noprecisepure` | | Value searches short of the game's end as Macondo does |
 | endgame | `goorder`, `magpieorder`, `checklists`, `abdada`, `pvsplit`, ... | | For the cross-checks (`endgameFlag` in `src/siu/endgame.zig`) |
 | peg | `depth <n>`, `top <n>` | 3, all | Plies of each endgame |
+| peg | `model <pessimistic\|practical>` | pessimistic | How the turns after a play are played (below) |
 | peg | `maxtilesleft <n>` | 1 | Only plays leaving at most n tiles in the bag (-1: all) |
-| peg | `nested <n>` | 1 | Levels of our later turns with tiles in the bag that are solved (-1: all) |
+| peg | `nested <n>` | 1 | Levels of our later turns with tiles in the bag that are solved (-1: all); the practical model solves every later turn, whatever it says |
 | peg | `id` | off | Iterative deepening: solve at 1 ply, then 2, up to `depth`, each depth ranking the plays for the next one's cutoffs, and a solve stopped answering with the last depth it finished; without it, at `depth` alone |
 | peg | `endgameid` | off | Search each endgame inside at 1 ply, then more, up to `depth`, rather than at `depth` alone (as Macondo's Go solver did): the same results, in more or less time |
 | peg | `notiebreak`, `cutoff`, `skiploss` | | No spread tiebreak; stop a play that can't be best; stop at its first loss |
-| peg | `skipdeeppass` | | At our later turns with tiles in the bag, try our pass only right after the opponent's (or when it is our only move): faster where plays leave tiles in the bag, and it can miss a pass that wins |
+| peg | `skipdeeppass` | | At our later turns with tiles in the bag, try our pass only right after the opponent's (or when it is our only move): faster where plays leave tiles in the bag, and it can miss a pass that wins. The practical model: at either side's later turns |
 | peg | `also <m> ...` | | Plays solved and reported whatever `top` and `maxtilesleft` say, never stopped by the cutoffs, and solved by the tiebreak if tied for first and emptying the bag (Macondo's avoid-prune) |
 | peg | `outcomes` | | Each play's orderings with its line |
 | peg | `eventuality <tiles>` | | Solve one ordering and explain it (`id` adds shallower passes it has no use for: send it without) |
@@ -481,10 +482,11 @@ tiles known than were kept (`known-not-kept`) can't be.
   <n>` (the endgames' positions, and the endgames solved); how far through
   its depth the search is, once it has shared out that depth's work
   (`searching <plies> stage <solve|tiebreak> done <n> total <n> unit
-  <plays|orderings|replies>`: the depth being solved, whether it is the
+  <plays|orderings|replies|racks>`: the depth being solved, whether it is the
   solve or the tiebreak after it, and of its jobs, those done and in all,
-  each job a play, one ordering of a play's, or an opponent's reply to a
-  play in one ordering; jobs take very different times, so the share done
+  each job a play, one ordering of a play's, an opponent's reply to a
+  play in one ordering, or, with the practical model, a rack the opponent
+  can hold after a play; jobs take very different times, so the share done
   is not the share of the time); with the best play of the last depth
   finished (`depth <d> points <p> best <m>`) once there is one; and after
   each depth but the last, its line.
@@ -505,11 +507,34 @@ tiles known than were kept (`known-not-kept`) can't be.
   searches 63,686 endgames, after the play's whole pre-endgame 282. The
   nested results are small (413 for that whole pre-endgame).
 
-Macondo's pessimistic model: each play valued over every ordering of the
-unseen tiles, the opponent knowing the bag and trying every reply; at our
-later turns with tiles in the bag, the play chosen across the orderings we
-can't tell apart, each ordering's result the worst among the plays tied for
-best. Orderings that differ only in tiles nobody draws are counted together
+- **`model practical`**: both sides solve the pre-endgame. At every turn
+  with tiles in the bag, the player on turn values each play over every
+  ordering of the tiles they can't see, all equally likely, the other side
+  answering the same way, and makes the best; of plays tied for best, each
+  as often as the others. An ordering then comes to a chance of a win, a
+  draw and a loss. `info peg status` ends with `model practical`; a play's
+  `win`, `draw`, `loss` and `points` are sums of chances, to a thousandth;
+  an ordering that a tie decides is `info outcome move <m> bag <tiles>
+  outcome mixed count <n> win <p> draw <p> loss <p>`, the chances of one of
+  its `count` orderings. Neither side draws conclusions from the other's
+  plays.
+- **`model practical` with `eventuality`**: for a play that leaves tiles in
+  the bag, the `play` line ends with `model practical` (and the chances, if
+  mixed), and after `drawn` come the turns its tied plays lead to, `info
+  peg-eventuality step turn id <i> [from <choice>] side <us|opp> rack
+  <tiles> opprack <tiles> bag <tiles> unseen <tiles> points <p> of <n> tied <k>`
+  (the rack of the player on turn, what they can't see, their best plays'
+  points over its `n` orderings, and how many tie; `from` the choice that
+  led there), then the plays tied, the first 8 of each turn, `info
+  peg-eventuality step choice id <j> turn <i> move <m> win <p> draw <p> loss
+  <p>`, the solving player's chances after each for this ordering. A
+  turn's choices average to the choice it comes from (if all are listed).
+
+The default, Macondo's pessimistic model: each play valued over every
+ordering of the unseen tiles, the opponent knowing the bag and trying every
+reply; at our later turns with tiles in the bag, the play chosen across the
+orderings we can't tell apart, each ordering's result the worst among the
+plays tied for best. Orderings that differ only in tiles nobody draws are counted together
 (from MAGPIE). The same results on any number of threads, but for which
 plays the cutoffs stop.
 

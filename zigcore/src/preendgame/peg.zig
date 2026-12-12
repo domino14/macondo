@@ -1,7 +1,9 @@
 //! The pre-endgame: with one to six tiles in the bag, each play of the
 //! player on turn is valued by the endgames it leads to, for every ordering
-//! of the tiles they can't see. Port of Macondo's preendgame package, its
-//! pessimistic model:
+//! of the tiles they can't see. Two models of what follows a play
+//! (Options.model): the practical one, where both sides solve the
+//! pre-endgame at their turns, is practical.zig's; and, a port of Macondo's
+//! preendgame package, the pessimistic one:
 //!
 //! - The opponent knows what is in the bag: for each ordering, every reply
 //!   is searched, and one that beats us makes the ordering a loss (a draw a
@@ -32,6 +34,7 @@ const endgame = @import("../endgame/endgame.zig");
 const ttable = @import("../endgame/ttable.zig");
 const zobrist_mod = @import("../endgame/zobrist.zig");
 const wordprune = @import("../endgame/wordprune.zig");
+const practical = @import("practical.zig");
 const Kwg = @import("../data/kwg.zig").Kwg;
 const MachineLetter = tiles.MachineLetter;
 const Rack = tiles.Rack;
@@ -47,13 +50,16 @@ pub const tiebreak_plays = 20;
 /// Moves played in one line of the search, nested pre-endgames included:
 /// every two plies draw a tile or end the game (two passes in a row), so a
 /// line is short.
-const max_levels = 48;
+pub const max_levels = 48;
 
 pub const Outcome = enum(u8) {
     none,
     win,
     draw,
     loss,
+    /// Any of them, by the play the players choose among those tied for
+    /// best (the practical model): a chance of each (Chance).
+    mixed,
 
     pub fn name(o: Outcome) []const u8 {
         return switch (o) {
@@ -61,7 +67,46 @@ pub const Outcome = enum(u8) {
             .win => "win",
             .draw => "draw",
             .loss => "loss",
+            .mixed => "mixed",
         };
+    }
+};
+
+/// A player's chances to win and to lose; what is left is a draw's. The
+/// pessimistic model's are all or nothing.
+pub const Chance = struct {
+    win: f32 = 0,
+    loss: f32 = 0,
+
+    /// The chances when the game ends `spread` ahead.
+    pub fn of(spread: i32) Chance {
+        return .{ .win = if (spread > 0) 1 else 0, .loss = if (spread < 0) 1 else 0 };
+    }
+
+    pub fn ofOutcome(o: Outcome) Chance {
+        return .{ .win = if (o == .win) 1 else 0, .loss = if (o == .loss) 1 else 0 };
+    }
+
+    pub fn draw(c: Chance) f64 {
+        return 1 - @as(f64, c.win) - c.loss;
+    }
+
+    /// A win 1, a draw half.
+    pub fn points(c: Chance) f64 {
+        return (1 + @as(f64, c.win) - c.loss) / 2;
+    }
+
+    /// The other player's.
+    pub fn flip(c: Chance) Chance {
+        return .{ .win = c.loss, .loss = c.win };
+    }
+
+    /// The outcome, if it is sure.
+    pub fn outcome(c: Chance) Outcome {
+        const sure = 1 - 1e-5;
+        if (c.win > sure) return .win;
+        if (c.loss > sure) return .loss;
+        return if (c.draw() > sure) .draw else .mixed;
     }
 };
 
@@ -110,7 +155,20 @@ fn permute(gpa: Allocator, left: *[max_alpha]u8, k: usize, cur: *Draw, count: u3
     }
 }
 
+/// How the turns after a play of the root, with tiles still in the bag,
+/// are played.
+pub const Model = enum {
+    /// The opponent knows the bag and our rack, and makes whichever reply
+    /// is worst for us; we choose across the orderings we can't tell apart,
+    /// and get the worst of our plays tied for best.
+    pessimistic,
+    /// Each side solves the pre-endgame from what it can see, and makes any
+    /// of its plays tied for best, all as often (practical.zig).
+    practical,
+};
+
 pub const Options = struct {
+    model: Model = .pessimistic,
     /// Endgame depth, in plies.
     plies: u32 = 3,
     /// Solve at 1, 2, ... `plies` plies, each depth trying the plays in the
@@ -128,14 +186,15 @@ pub const Options = struct {
     max_tiles_left: i32 = 1,
     /// Nested pre-endgames: how many levels of our turns with tiles still
     /// in the bag are solved (-1: all). Past it our play is the best by
-    /// score plus leave.
+    /// score plus leave. The practical model solves every later turn.
     nested_depth_limit: i32 = 1,
     /// At our later turns with tiles still in the bag (a nested
     /// pre-endgame's plays, and the play past the nested limit), our pass
     /// is tried only right after the opponent's, or when it is our only
     /// move (Macondo's skip-deep-pass). Faster where plays leave tiles in
     /// the bag; it can miss a pass that wins. The root's plays and the
-    /// opponent's replies always include the pass.
+    /// opponent's replies always include the pass, but for the practical
+    /// model, where this is so at either side's later turns.
     skip_deep_pass: bool = false,
     /// Tell the plays tied for first that empty the bag apart by spread.
     tiebreak: bool = true,
@@ -157,6 +216,8 @@ pub const Options = struct {
     /// The nested pre-endgames' results, kept by the caller from solve to
     /// solve (null: the solver's own, gone with it). See NestedCache.
     cache: ?*NestedCache = null,
+    /// The same for the practical model.
+    practical_cache: ?*practical.Cache = null,
     /// Solve for this one ordering of the bag only (its tiles in the order
     /// they are drawn, as many as the bag holds): see Solver.explain.
     eventuality: ?Draw = null,
@@ -174,8 +235,9 @@ pub const Options = struct {
 
 /// What a solve's jobs are (progressSoFar): whole plays, a play's
 /// orderings of the bag, or the opponent's replies after a play and an
-/// ordering (with fewer of those than threads).
-pub const JobUnit = enum(u8) { plays, orderings, replies };
+/// ordering (with fewer of those than threads); for the practical
+/// model, the racks the opponent can hold after each play.
+pub const JobUnit = enum(u8) { plays, orderings, replies, racks };
 
 pub const Progress = struct {
     ctx: ?*anyopaque,
@@ -186,11 +248,15 @@ pub const PlayOutcome = struct {
     draw: Draw,
     outcome: Outcome,
     count: u32,
+    chance: Chance,
 };
 
 pub const PlayResult = struct {
     move: Move,
-    /// Wins plus half the draws, doubled (an integer).
+    /// Wins plus half the draws over the orderings. The practical model's
+    /// aren't whole: its orderings are chances.
+    points: f64,
+    /// The same, doubled (the practical model's, rounded).
     points2: u64,
     /// Losses plus half the draws, doubled.
     losses2: u64,
@@ -206,6 +272,18 @@ pub const PlayResult = struct {
     /// first that ties), as the solve found them (Solver.explain).
     replies: u32 = 0,
     decisive: ?Move = null,
+
+    /// The orderings won, drawn and lost, in that order: sums of chances.
+    pub fn record(r: *const PlayResult) [3]f64 {
+        var out: [3]f64 = @splat(0);
+        for (r.outcomes) |o| {
+            const ct: f64 = @floatFromInt(o.count);
+            out[0] += ct * o.chance.win;
+            out[1] += ct * o.chance.draw();
+            out[2] += ct * o.chance.loss;
+        }
+        return out;
+    }
 };
 
 pub const Result = struct {
@@ -274,8 +352,16 @@ pub const Explanation = struct {
     opp_rack_after: Rack = .{},
     bag_after_reply: Draw = .{},
     levels: []Level = &.{},
+    /// The practical model's: the play's chances for the ordering, and, in
+    /// place of a decisive reply and the levels after it, each turn with
+    /// tiles in the bag that the plays tied for best lead to.
+    chance: Chance = .{},
+    turns: []practical.Turn = &.{},
+    choices: []practical.Choice = &.{},
 
     pub fn deinit(self: *Explanation, gpa: Allocator) void {
+        gpa.free(self.turns);
+        gpa.free(self.choices);
         for (self.levels) |l| gpa.free(l.subs);
         gpa.free(self.levels);
         self.* = undefined;
@@ -342,7 +428,7 @@ const Acc = struct {
                 _ = self.losses2.fetchAdd(ct, .monotonic);
             },
             .loss => _ = self.losses2.fetchAdd(2 * @as(u64, ct), .monotonic),
-            .none => {},
+            .none, .mixed => {},
         }
     }
 
@@ -382,7 +468,7 @@ const Acc = struct {
                 r.outcome = .draw;
             },
             .loss => r.outcome = .loss,
-            .none => {},
+            .none, .mixed => {},
         }
     }
 
@@ -406,7 +492,7 @@ const Acc = struct {
 /// A position in the search: the board and racks with the player on turn
 /// first (as Position keeps them), the bag in draw order, and whose turn it
 /// is. Two passes in a row end the game (Macondo's endgame mode).
-const Node = struct {
+pub const Node = struct {
     pos: Position,
     bag: Draw,
     /// The solving player is on turn.
@@ -484,7 +570,7 @@ pub const NestedCache = struct {
 };
 
 /// One thread's search state.
-const Thread = struct {
+pub const Thread = struct {
     gpa: Allocator,
     index: usize,
     gen: movegen.Generator,
@@ -501,15 +587,19 @@ const Thread = struct {
     /// position it searches.
     eg: ?*endgame.Solver = null,
     eg_pos: Position = undefined,
-    /// The reply job the thread is on (solveByReplies), and whether it is
-    /// to give it up: a reply before it beats us. Under job_mutex, so that
-    /// a cancel reaches only the job it is meant for.
+    /// The reply job the thread is on (solveByReplies), the reply loops it
+    /// is in (Shared, the innermost first), and whether it is to give up
+    /// what it is doing: one of those needs no more of it (Solver.unneeded).
+    /// Under Solver.share_mutex, so that a cancel reaches only the work it
+    /// is meant for.
     unit: ?*Unit = null,
     reply: usize = 0,
+    in: ?*InShared = null,
     cancel: std.atomic.Value(bool) = .init(false),
-    job_mutex: std.Io.Mutex = .init,
     /// A play's orderings in the order they are solved (Solver.hardestFirst).
     ordered: std.ArrayList(Ordered) = .empty,
+    /// The practical model's jobs the thread is on.
+    run: ?*practical.Run = null,
 
     fn init(gpa: Allocator, index: usize, root: *const Position, kwg: Kwg) Allocator.Error!*Thread {
         const t = try gpa.create(Thread);
@@ -551,7 +641,7 @@ const Thread = struct {
 
     /// Every move of the player on turn at `n` (tile plays and a pass)
     /// into the list of `level`.
-    fn genAll(self: *Thread, n: *Node, level: usize) Allocator.Error![]Move {
+    pub fn genAll(self: *Thread, n: *Node, level: usize) Allocator.Error![]Move {
         self.gen.board = &n.pos.board;
         var rack = n.pos.racks[0];
         try self.gen.genAll(&rack, false);
@@ -581,7 +671,7 @@ const Thread = struct {
 };
 
 /// `parent` after the player on turn makes `m` and draws.
-fn play(parent: *const Node, child: *Node, m: *const Move) void {
+pub fn play(parent: *const Node, child: *Node, m: *const Move) void {
     child.* = parent.*;
     child.pos.last_move = null;
     if (m.kind == .pass) {
@@ -618,7 +708,7 @@ pub fn sameMove(a: *const Move, b: *const Move) bool {
 }
 
 /// A candidate play being solved.
-const Play = struct {
+pub const Play = struct {
     move: Move,
     equity: f64,
     acc: Acc,
@@ -630,6 +720,20 @@ const Play = struct {
     /// The orderings the play lost at the depth before (tried first at
     /// this one); empty at the first depth.
     prev_loss: []bool = &.{},
+    /// The practical model's: the chances for each ordering, the points
+    /// lost and the orderings settled so far, and whether one was a sure
+    /// loss.
+    chances: []Chance = &.{},
+    lost: f64 = 0,
+    settled: f64 = 0,
+    lost_one: bool = false,
+
+    /// Points so far; the practical model's to a thousandth (sums of
+    /// averages aren't exact, and plays level on points are tied).
+    fn points(p: *const Play) f64 {
+        if (p.chances.len > 0) return @round((p.settled - p.lost) * 1000) / 1000;
+        return @as(f64, @floatFromInt(p.acc.points())) / 2;
+    }
 };
 
 /// An ordering of the bag and how big a reply the opponent has to the play
@@ -656,6 +760,48 @@ const Unit = struct {
     fn jobs(u: *const Unit) usize {
         return @max(1, u.replies.len);
     }
+};
+
+/// The opponent's replies to a play in one ordering, being solved by the
+/// thread that came to them and any that have run out of jobs (Solver.work):
+/// without their help, the last play of a solve, often a pass with every
+/// reply to try, would be left to one thread.
+const Shared = struct {
+    /// The position replied to: the node of `level` of the thread that
+    /// shares them, as it stays while they are solved.
+    node: *const Node,
+    level: usize,
+    /// In the order they are tried.
+    replies: []const Move,
+    count: u32,
+    nested: u32,
+    /// An explanation wants the first reply that beats us, not any.
+    first: bool,
+    next: std.atomic.Value(usize) = .init(0),
+    /// The first replies found to beat us and to tie (maxInt: none).
+    loss: std.atomic.Value(usize) = .init(none),
+    draw: std.atomic.Value(usize) = .init(none),
+    /// Under Solver.share_mutex: given up by the thread that shared them,
+    /// or failed (`err`) in another; the threads helping.
+    abandoned: bool = false,
+    err: ?Error = null,
+    helpers: usize = 0,
+    link: ?*Shared = null,
+
+    const none = std.math.maxInt(usize);
+
+    /// Reply `i`'s result isn't needed: another reply beats us.
+    fn decided(self: *const Shared, i: usize) bool {
+        const l = self.loss.load(.monotonic);
+        return l != none and (i > l or !self.first);
+    }
+};
+
+/// A thread's place in a reply loop: the reply it is on.
+const InShared = struct {
+    shared: *Shared,
+    reply: usize = 0,
+    outer: ?*InShared = null,
 };
 
 /// Work shared out among the threads: the plays (each solved whole), or
@@ -716,7 +862,16 @@ pub const Solver = struct {
     /// The nested pre-endgames' results, when the caller keeps none
     /// (Options.cache).
     own_cache: NestedCache = .{},
+    own_practical_cache: practical.Cache = .{},
     cache_mutex: std.Io.Mutex = .init,
+    /// The reply loops being solved that threads without a job can help
+    /// with (Shared), and the threads that have one.
+    share_mutex: std.Io.Mutex = .init,
+    share_cond: std.Io.Condition = .init,
+    shared: ?*Shared = null,
+    working: usize = 0,
+    /// How many times a thread without a job helped with a reply loop.
+    helped: u64 = 0,
     /// During a solve: the threads' io (null on one thread) and the stop
     /// flag.
     io: ?std.Io = null,
@@ -793,6 +948,7 @@ pub const Solver = struct {
     pub fn deinit(self: *Solver) void {
         self.freeReps();
         self.own_cache.deinit(self.gpa);
+        self.own_practical_cache.deinit(self.gpa);
         self.perms.deinit(self.gpa);
         for (self.threads) |t| t.deinit();
         self.gpa.free(self.threads);
@@ -849,12 +1005,12 @@ pub const Solver = struct {
     }
 
     /// The ordering solved for ordering `i` by a play that draws `k` tiles.
-    fn rep(self: *const Solver, k: usize, i: usize) usize {
+    pub fn rep(self: *const Solver, k: usize, i: usize) usize {
         return if (k < 2) i else self.reps[k][i];
     }
 
     /// The tiles play `m` draws.
-    fn drawn(self: *const Solver, m: *const Move) usize {
+    pub fn drawn(self: *const Solver, m: *const Move) usize {
         return if (m.kind == .play) @min(m.tiles_played, self.num_in_bag) else 0;
     }
 
@@ -875,6 +1031,11 @@ pub const Solver = struct {
         return self.opts.cache orelse &self.own_cache;
     }
 
+    /// The same of the practical model.
+    pub fn practicalCache(self: *Solver) *practical.Cache {
+        return self.opts.practical_cache orelse &self.own_practical_cache;
+    }
+
     /// The root position, as the nested cache tells positions apart: the
     /// board, our rack, the scores and the scoreless turns.
     fn rootKey(self: *const Solver) u64 {
@@ -888,7 +1049,7 @@ pub const Solver = struct {
     }
 
     /// Whether `m` is one of the plays given with `also`.
-    fn isAlso(self: *const Solver, m: *const Move) bool {
+    pub fn isAlso(self: *const Solver, m: *const Move) bool {
         for (self.opts.also) |*a| {
             if (sameMove(a, m)) return true;
         }
@@ -897,7 +1058,7 @@ pub const Solver = struct {
 
     /// The root position with the bag holding `perm` and the opponent the
     /// rest of the unseen tiles.
-    fn rootNode(self: *const Solver, perm: *const Perm, n: *Node) void {
+    pub fn rootNode(self: *const Solver, perm: *const Perm, n: *Node) void {
         n.pos = self.root;
         var opp = self.unseenCounts();
         for (perm.draw.slice()) |ml| opp[ml] -= 1;
@@ -912,7 +1073,7 @@ pub const Solver = struct {
     }
 
     /// The unseen tiles with the known opponent tiles back in.
-    fn unseenCounts(self: *const Solver) [max_alpha]u8 {
+    pub fn unseenCounts(self: *const Solver) [max_alpha]u8 {
         var c = self.maybe_in_bag;
         for (self.opts.known_opp) |ml| c[ml] += 1;
         return c;
@@ -932,7 +1093,10 @@ pub const Solver = struct {
         }
         var plays: std.ArrayList(Play) = .empty;
         defer {
-            for (plays.items) |*p| gpa.free(p.acc.rows);
+            for (plays.items) |*p| {
+                gpa.free(p.acc.rows);
+                gpa.free(p.chances);
+            }
             plays.deinit(gpa);
         }
         // The candidates, best static equity first.
@@ -967,7 +1131,8 @@ pub const Solver = struct {
             for (order) |i| {
                 const rows = try gpa.alloc(Row, self.perms.items.len);
                 @memset(rows, .{});
-                try plays.append(gpa, .{ .move = moves.items[i], .equity = eqs[i], .acc = .{ .rows = rows } });
+                const chances: []Chance = if (self.opts.model == .practical) try gpa.alloc(Chance, rows.len) else &.{};
+                try plays.append(gpa, .{ .move = moves.items[i], .equity = eqs[i], .acc = .{ .rows = rows }, .chances = chances });
             }
         }
 
@@ -991,12 +1156,21 @@ pub const Solver = struct {
                 p.acc = .{ .rows = p.acc.rows, .trace = if (self.opts.eventuality != null) &p.trace else null };
                 p.cut.store(false, .monotonic);
                 p.trace = .{};
+                p.lost = 0;
+                p.settled = 0;
+                p.lost_one = false;
             }
             self.min_potential2.store(std.math.maxInt(u64), .monotonic);
             self.searching.store(self.plies, .monotonic);
-            self.nestedCache().ready(gpa, self.plies, self.opts.nested_depth_limit, self.opts.skip_deep_pass, self.rootKey());
+            switch (self.opts.model) {
+                .pessimistic => self.nestedCache().ready(gpa, self.plies, self.opts.nested_depth_limit, self.opts.skip_deep_pass, self.rootKey()),
+                .practical => self.practicalCache().ready(gpa, self.plies, self.opts.skip_deep_pass, self.rootKey()),
+            }
             const stopped = blk: {
-                self.solvePlays(plays.items) catch |err| switch (err) {
+                (switch (self.opts.model) {
+                    .pessimistic => self.solvePlays(plays.items),
+                    .practical => practical.solvePlays(self, plays.items),
+                }) catch |err| switch (err) {
                     error.Stopped => break :blk true,
                     else => |e| return e,
                 };
@@ -1044,15 +1218,21 @@ pub const Solver = struct {
             }
             const outcomes = try gpa.alloc(PlayOutcome, n);
             n = 0;
-            for (p.acc.rows, self.perms.items) |row, perm| {
+            for (p.acc.rows, self.perms.items, 0..) |row, perm, i| {
                 if (row.outcome == .none) continue;
-                outcomes[n] = .{ .draw = perm.draw, .outcome = row.outcome, .count = row.count };
+                outcomes[n] = .{
+                    .draw = perm.draw,
+                    .outcome = row.outcome,
+                    .count = row.count,
+                    .chance = if (p.chances.len > 0) p.chances[i] else .ofOutcome(row.outcome),
+                };
                 n += 1;
             }
             r.* = .{
                 .move = p.move,
-                .points2 = p.acc.points(),
-                .losses2 = p.acc.losses(),
+                .points = p.points(),
+                .points2 = if (p.chances.len > 0) @round(2 * p.points()) else p.acc.points(),
+                .losses2 = if (p.chances.len > 0) @round(2 * p.lost) else p.acc.losses(),
                 .spread = if (p.acc.spread_set.load(.monotonic)) p.acc.spread.load(.monotonic) else null,
                 .cut = p.cut.load(.monotonic),
                 .outcomes = outcomes,
@@ -1250,19 +1430,169 @@ pub const Solver = struct {
         };
         u.outcomes[ri] = row[0].outcome;
         if (row[0].outcome != .loss) return;
+        self.lockShared();
+        defer self.unlockShared();
         _ = u.first_loss.fetchMin(ri, .monotonic);
-        for (self.threads) |other| {
-            if (other == t) continue;
-            if (self.io) |io| other.job_mutex.lockUncancelable(io);
-            defer if (self.io) |io| other.job_mutex.unlock(io);
-            if (other.unit == u and other.reply > ri) other.cancel.store(true, .monotonic);
+        self.cancelUnneeded();
+    }
+
+    fn lockShared(self: *Solver) void {
+        if (self.io) |io| self.share_mutex.lockUncancelable(io);
+    }
+
+    fn unlockShared(self: *Solver) void {
+        if (self.io) |io| self.share_mutex.unlock(io);
+    }
+
+    /// Whether thread `t`'s work at a reply loop, `in` or one it is inside
+    /// of, or at its reply job, is no longer needed. Under share_mutex.
+    fn unneeded(t: *const Thread, in: ?*const InShared) bool {
+        var it = in;
+        while (it) |x| : (it = x.outer) {
+            if (x.shared.abandoned or x.shared.decided(x.reply)) return true;
+        }
+        return if (t.unit) |u| t.reply > u.first_loss.load(.monotonic) else false;
+    }
+
+    /// Stops the threads whose work is no longer needed. Under share_mutex.
+    fn cancelUnneeded(self: *Solver) void {
+        for (self.threads) |t| {
+            if (unneeded(t, t.in)) t.cancel.store(true, .monotonic);
+        }
+    }
+
+    /// The replies to the node of `level` for ordering `idx` (count `ct`)
+    /// into `acc`, with the help of threads that have no job left: the
+    /// reply loop of recurse, to the same outcome.
+    fn shareReplies(self: *Solver, t: *Thread, acc: *Acc, level: usize, replies: []const Move, idx: usize, ct: u32, nested: u32, trace: ?*Trace) Error!void {
+        var sh: Shared = .{
+            .node = &t.nodes[level],
+            .level = level,
+            .replies = replies,
+            .count = ct,
+            .nested = nested,
+            .first = trace != null,
+        };
+        var in: InShared = .{ .shared = &sh, .outer = t.in };
+        self.lockShared();
+        t.in = &in;
+        sh.link = self.shared;
+        self.shared = &sh;
+        self.share_cond.broadcast(self.io.?);
+        self.unlockShared();
+        const res = self.takeReplies(t, &in);
+        self.lockShared();
+        var at = &self.shared;
+        while (at.*) |x| : (at = &x.link) {
+            if (x != &sh) continue;
+            at.* = x.link;
+            break;
+        }
+        if (res) |_| {} else |_| {
+            sh.abandoned = true;
+            self.cancelUnneeded();
+        }
+        while (sh.helpers > 0) self.share_cond.waitUncancelable(self.io.?, &self.share_mutex);
+        t.in = in.outer;
+        t.cancel.store(unneeded(t, t.in), .monotonic);
+        self.unlockShared();
+        try res;
+        if (sh.err) |err| return err;
+        const loss = sh.loss.load(.monotonic);
+        const draw = sh.draw.load(.monotonic);
+        const before = acc.rows[idx].outcome;
+        acc.record(if (loss != Shared.none) .loss else if (draw != Shared.none) .draw else .win, idx, ct, false);
+        const tr = trace orelse return;
+        if (draw != Shared.none and (loss == Shared.none or draw < loss)) tr.note(&replies[draw], draw, replies.len, before, .draw);
+        if (loss != Shared.none) tr.note(&replies[loss], loss, replies.len, before, .loss);
+        tr.replies = @intCast(replies.len);
+    }
+
+    /// Solves replies of the loop `in` until none is left or needed.
+    fn takeReplies(self: *Solver, t: *Thread, in: *InShared) Error!void {
+        const sh = in.shared;
+        while (true) {
+            const i = sh.next.fetchAdd(1, .monotonic);
+            if (i >= sh.replies.len) return;
+            {
+                self.lockShared();
+                defer self.unlockShared();
+                in.reply = i;
+                if (sh.abandoned or sh.decided(i)) return;
+            }
+            var row: [1]Row = .{.{}};
+            var acc: Acc = .{ .rows = &row };
+            self.recurse(t, &acc, sh.level, &sh.replies[i], 0, sh.count, false, false, sh.nested, false) catch |err| {
+                if (err != error.Stopped) return err;
+                if (self.stop) |st| if (st.load(.monotonic)) return err;
+                self.lockShared();
+                defer self.unlockShared();
+                // Cancelled: from outside this loop, or only here.
+                if (unneeded(t, in.outer)) return err;
+                t.cancel.store(false, .monotonic);
+                return;
+            };
+            switch (row[0].outcome) {
+                .loss => {
+                    self.lockShared();
+                    defer self.unlockShared();
+                    _ = sh.loss.fetchMin(i, .monotonic);
+                    self.cancelUnneeded();
+                },
+                .draw => _ = sh.draw.fetchMin(i, .monotonic),
+                else => {},
+            }
+        }
+    }
+
+    /// A thread with no job left helps with the reply loops of those still
+    /// on theirs, the ones nearest the root first, until none is.
+    fn help(self: *Solver, t: *Thread) void {
+        const io = self.io orelse return;
+        self.lockShared();
+        defer self.unlockShared();
+        self.working -= 1;
+        // The last one: no more loops to come.
+        if (self.working == 0) self.share_cond.broadcast(io);
+        while (self.working > 0) {
+            var most: ?*Shared = null;
+            var it = self.shared;
+            while (it) |x| : (it = x.link) {
+                if (x.abandoned or x.next.load(.monotonic) >= x.replies.len or x.decided(Shared.none)) continue;
+                if (most == null or x.level < most.?.level) most = x;
+            }
+            const sh = most orelse {
+                self.share_cond.waitUncancelable(io, &self.share_mutex);
+                continue;
+            };
+            sh.helpers += 1;
+            var in: InShared = .{ .shared = sh };
+            t.in = &in;
+            t.cancel.store(false, .monotonic);
+            self.unlockShared();
+            t.nodes[sh.level] = sh.node.*;
+            const res = self.takeReplies(t, &in);
+            self.lockShared();
+            self.helped += 1;
+            t.in = null;
+            t.cancel.store(false, .monotonic);
+            res catch |err| {
+                // (Stopped because the loop was given up is no failure.)
+                if (!sh.abandoned) {
+                    sh.err = err;
+                    sh.abandoned = true;
+                    self.cancelUnneeded();
+                }
+            };
+            sh.helpers -= 1;
+            if (sh.helpers == 0) self.share_cond.broadcast(io);
         }
     }
 
     /// Thread `t` takes up reply job `ri` of `u` (null: none), uncancelled.
     fn setJob(self: *Solver, t: *Thread, u: ?*Unit, ri: usize) void {
-        if (self.io) |io| t.job_mutex.lockUncancelable(io);
-        defer if (self.io) |io| t.job_mutex.unlock(io);
+        self.lockShared();
+        defer self.unlockShared();
         t.unit = u;
         t.reply = ri;
         t.cancel.store(false, .monotonic);
@@ -1280,7 +1610,18 @@ pub const Solver = struct {
         self.jobs_total.store(total, .monotonic);
         if (self.io) |io| {
             var group: std.Io.Group = .init;
-            for (self.threads[1..]) |t| group.concurrent(io, work, .{ self, t, jobs }) catch break;
+            self.working = 1;
+            for (self.threads[1..]) |t| {
+                self.lockShared();
+                self.working += 1;
+                self.unlockShared();
+                group.concurrent(io, work, .{ self, t, jobs }) catch {
+                    self.lockShared();
+                    self.working -= 1;
+                    self.unlockShared();
+                    break;
+                };
+            }
             self.work(self.threads[0], jobs);
             group.await(io) catch {};
         } else self.work(self.threads[0], jobs);
@@ -1288,6 +1629,7 @@ pub const Solver = struct {
     }
 
     fn work(self: *Solver, t: *Thread, jobs: *Jobs) void {
+        defer self.help(t);
         while (!jobs.failed.load(.monotonic)) {
             const j = jobs.next.fetchAdd(1, .monotonic);
             if (j >= jobs.total) return;
@@ -1344,7 +1686,7 @@ pub const Solver = struct {
     /// Plays leaving more than max_tiles_left tiles in the bag aren't
     /// solved (unless the plays to solve were named, or the play is one
     /// of `also`).
-    fn skipped(self: *const Solver, p: *const Play) bool {
+    pub fn skipped(self: *const Solver, p: *const Play) bool {
         const tp = if (p.move.kind == .play) p.move.tiles_played else 0;
         const left = @as(i32, self.num_in_bag) - @as(i32, tp);
         if (self.opts.max_tiles_left < 0 or left <= self.opts.max_tiles_left or self.opts.only.len > 0) return false;
@@ -1360,7 +1702,7 @@ pub const Solver = struct {
     };
 
     fn byPoints(_: void, a: Play, b: Play) bool {
-        return a.acc.points() > b.acc.points();
+        return a.points() > b.points();
     }
 
     /// Whether the cutoffs stop play `p` now.
@@ -1478,6 +1820,7 @@ pub const Solver = struct {
             // a big play. Only the time changes.
             sortReplies(replies, m.kind == .pass);
             const trace = if (level == 0 and top and !full) acc.trace else null;
+            if (self.io != null and !full) return self.shareReplies(t, acc, level + 1, replies, idx, ct, nested, trace);
             for (replies, 0..) |*r, i| {
                 const before = acc.rows[idx].outcome;
                 try self.recurse(t, acc, level + 1, r, idx, ct, empties, full, nested, top);
@@ -1489,7 +1832,7 @@ pub const Solver = struct {
 
     /// The final spread for us at `n`, whose bag is empty or whose game is
     /// over: the endgame's search for the player on turn.
-    fn evaluate(self: *Solver, t: *Thread, n: *const Node, full: bool) Error!i32 {
+    pub fn evaluate(self: *Solver, t: *Thread, n: *const Node, full: bool) Error!i32 {
         if (n.over) return n.spreadForUs();
         const pos = &t.eg_pos;
         pos.* = n.pos;
@@ -1739,6 +2082,18 @@ pub const Solver = struct {
         play(&t.nodes[0], &t.nodes[1], m);
         e.rack_after = t.nodes[1].pos.racks[1];
         e.bag_after = t.nodes[1].bag;
+        if (self.opts.model == .practical) {
+            e.chance = r.outcomes[0].chance;
+            var turns: std.ArrayList(practical.Turn) = .empty;
+            errdefer turns.deinit(gpa);
+            var choices: std.ArrayList(practical.Choice) = .empty;
+            errdefer choices.deinit(gpa);
+            try practical.explain(self, t, &turns, &choices);
+            e.turns = try turns.toOwnedSlice(gpa);
+            errdefer gpa.free(e.turns);
+            e.choices = try choices.toOwnedSlice(gpa);
+            return e;
+        }
         var levels: std.ArrayList(Level) = .empty;
         errdefer {
             for (levels.items) |l| gpa.free(l.subs);
@@ -1809,7 +2164,7 @@ pub const Solver = struct {
     /// empty the bag by their spread (maybeTiebreak).
     fn tiebreak(self: *Solver, plays: []Play) Error!void {
         var i: usize = 0;
-        while (i + 1 < plays.len and plays[i].acc.points() == plays[i + 1].acc.points()) i += 1;
+        while (i + 1 < plays.len and plays[i].points() == plays[i + 1].points()) i += 1;
         if (i == 0) return;
         const num_winners = i + 1;
         var top: std.ArrayList(usize) = .empty;
@@ -1843,7 +2198,7 @@ pub const Solver = struct {
         // By points, then those with a spread by spread (sortPlaysAfterTiebreak).
         std.sort.insertion(Play, plays, {}, struct {
             fn lt(_: void, a: Play, b: Play) bool {
-                if (a.acc.points() != b.acc.points()) return a.acc.points() > b.acc.points();
+                if (a.points() != b.points()) return a.points() > b.points();
                 const sa = a.acc.spread_set.load(.monotonic);
                 const sb = b.acc.spread_set.load(.monotonic);
                 if (sa != sb) return sa;
@@ -1852,7 +2207,7 @@ pub const Solver = struct {
         }.lt);
     }
 
-    fn emptiesBag(self: *const Solver, m: *const Move) bool {
+    pub fn emptiesBag(self: *const Solver, m: *const Move) bool {
         return m.kind == .play and m.tiles_played >= self.num_in_bag;
     }
 };
@@ -1871,7 +2226,7 @@ fn sortReplies(replies: []Move, after_pass: bool) void {
 }
 
 /// Score plus the value of the leave of the player on turn at `n`.
-fn estimate(n: *const Node, m: *const Move) f64 {
+pub fn estimate(n: *const Node, m: *const Move) f64 {
     const leave = m.leave(&n.pos.racks[0]);
     var buf: [rack_tile_limit]MachineLetter = undefined;
     const k = leave.tiles(&buf);
@@ -2011,7 +2366,7 @@ fn checkGoldenOn(comptime file_name: []const u8, sample_in: ?usize, threads: usi
             const o_text = f.next().?;
             const o: Outcome = if (std.mem.eql(u8, o_text, "win")) .win else if (std.mem.eql(u8, o_text, "draw")) .draw else if (std.mem.eql(u8, o_text, "loss")) .loss else return error.BadGolden;
             const ct = try std.fmt.parseInt(u32, f.next().?, 10);
-            try golden.items[golden.items.len - 1].outcomes.append(gpa, .{ .draw = d, .outcome = o, .count = ct });
+            try golden.items[golden.items.len - 1].outcomes.append(gpa, .{ .draw = d, .outcome = o, .count = ct, .chance = .ofOutcome(o) });
         } else if (std.mem.eql(u8, kw, "best")) {
             best_text = f.next().?;
         } else return error.BadGolden;
@@ -2372,6 +2727,54 @@ test "progress: the depth being solved, and its jobs done and in all" {
         if (c.threads == 1) try testing.expectEqual(JobUnit.plays, after.unit);
         if (c.only.len > 0) try testing.expect(after.unit != .plays);
         try testing.expectEqual(c.tiebreak and after.tiebreak, after.tiebreak);
+    }
+}
+
+test "the last play's replies are shared out among the threads without a job" {
+    // Each play is one job. X(I) leaves a tile in the bag, with every reply
+    // to try for each ordering, and goes on long after the other three,
+    // which empty it: the threads that solved those help. The results are
+    // one thread's.
+    const gpa = testing.allocator;
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const p = try testdata.position(&store, "1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/ 370/341 0 lex CSW19;");
+    const only = try findMoves(gpa, &p, &.{ "14B.FA(I)X", "9B.FA", "12B.GA(G)", "10I.X(I)" });
+    defer gpa.free(only);
+    var z = try zobrist_mod.Zobrist.init(gpa, p.board.dim, @splat(1));
+    defer z.deinit(gpa);
+    const Got = struct {
+        res: Result,
+        helped: u64,
+        fn of(pos: *const Position, zz: *const zobrist_mod.Zobrist, o: Options) !@This() {
+            var tt: ttable.Table = .{};
+            defer tt.deinit(testing.allocator);
+            try tt.reset(testing.allocator, 0);
+            var s = try Solver.init(testing.allocator, pos, zz, &tt, o);
+            defer s.deinit();
+            const r = try s.solve(testing.io, null);
+            return .{ .res = r, .helped = s.helped };
+        }
+    };
+    var one = try Got.of(&p, &z, .{ .plies = 1, .tiebreak = false, .only = only });
+    defer one.res.deinit(gpa);
+    try testing.expectEqual(0, one.helped);
+    for (0..@import("build_options").test_repeats) |_| {
+        for ([_]bool{ false, true }) |cutoff| {
+            var got = try Got.of(&p, &z, .{ .plies = 1, .tiebreak = false, .only = only, .threads = 4, .early_cutoff = cutoff });
+            defer got.res.deinit(gpa);
+            try testing.expect(got.helped > 0);
+            try testing.expectEqual(one.res.plays[0].points2, got.res.plays[0].points2);
+            for (got.res.plays) |g| {
+                if (g.cut) continue;
+                const w = for (one.res.plays) |w| {
+                    if (sameMove(&w.move, &g.move)) break w;
+                } else unreachable;
+                try testing.expectEqual(w.points2, g.points2);
+                for (w.outcomes, g.outcomes) |x, y| try testing.expectEqual(x.outcome, y.outcome);
+            }
+        }
     }
 }
 

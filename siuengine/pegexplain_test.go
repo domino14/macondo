@@ -20,7 +20,7 @@ func TestParsePegExplanation(t *testing.T) {
 		"bestmove 13M.P(AH)",
 	}
 	want := &PegExplanation{
-		Play: "13M.P(AH)", Outcome: "loss", Rack: "?ANNOPY", OppRack: "AEEEINS", Bag: "GRL",
+		Play: "13M.P(AH)", Outcome: "loss", Loss: 1, Rack: "?ANNOPY", OppRack: "AEEEINS", Bag: "GRL",
 		Drawn: "?AGNNOY", BagAfter: "RL",
 		Replies: 9, Reply: "10J.(Z)A(s)", OppRackThen: "EEEINRS", BagThen: "L",
 		Nested: []PegNested{{
@@ -49,5 +49,32 @@ func TestParsePegExplanation(t *testing.T) {
 	}
 	if ParsePegExplanation([]string{"bestmove pass"}) != nil {
 		t.Error("an explanation where there was none")
+	}
+}
+
+// The practical model's: the turns the tied plays lead to, each after the
+// choice it follows.
+func TestParsePegExplanationPractical(t *testing.T) {
+	got := ParsePegExplanation([]string{
+		"info peg-eventuality step play move 6N.E(T) outcome mixed rack EENNOST opprack ?AIORRT bag IUS model practical win 0.5 draw 0 loss 0.5",
+		"info peg-eventuality step drawn rack EINNOST bag US",
+		"info peg-eventuality step turn id 0 side opp rack ?AIORRT opprack EINNOST bag US unseen EINNOSSTU points 41.125 of 72 tied 2",
+		"info peg-eventuality step turn id 1 from 1 side us rack EINNOST opprack ?AIORRU bag S unseen ?AIORRSU points 7 of 8 tied 1",
+		"info peg-eventuality step choice id 0 turn 0 move 6G.RO(ID) win 0 draw 0 loss 1",
+		"info peg-eventuality step choice id 1 turn 0 move F14.(B)O win 1 draw 0 loss 0",
+		"info peg-eventuality step choice id 2 turn 1 move pass win 1 draw 0 loss 0",
+	})
+	want := &PegExplanation{
+		Play: "6N.E(T)", Outcome: "mixed", Rack: "EENNOST", OppRack: "?AIORRT", Bag: "IUS",
+		Drawn: "EINNOST", BagAfter: "US", Practical: true, Win: 0.5, Loss: 0.5,
+		Turns: []PegTurn{
+			{Rack: "?AIORRT", OppRack: "EINNOST", Bag: "US", Unseen: "EINNOSSTU", Points: 41.125, Total: 72, Tied: 2,
+				Choices: []PegChoice{{Move: "6G.RO(ID)", Loss: 1}, {Move: "F14.(B)O", Win: 1}}},
+			{From: &PegTurnRef{Turn: 0, Choice: 1}, Us: true, Rack: "EINNOST", OppRack: "?AIORRU", Bag: "S", Unseen: "?AIORRSU", Points: 7, Total: 8, Tied: 1,
+				Choices: []PegChoice{{Move: "pass", Win: 1}}},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
