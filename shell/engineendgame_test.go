@@ -24,6 +24,18 @@ func TestGroupOutcomes(t *testing.T) {
 	if want := "👍: EI 🤝: OT 👎: IE"; got != want {
 		t.Errorf("one tile drawn: got %q, want %q", got, want)
 	}
+	// One that hangs on a tie, with the win percentage after it.
+	got, err = groupOutcomes(siuengine.PegOutcomes([]string{
+		"info outcome move 14C.S(I) bag OS outcome mixed count 2 win 0.3333 draw 0 loss 0.6667",
+		"info outcome move 14C.S(I) bag OT outcome mixed count 2 win 0.6667 draw 0.3333 loss 0",
+		"info outcome move 14C.S(I) bag SI outcome win count 1",
+	}), testhelpers.EnglishAlphabet(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "👍: SI 🎲: OS(33%) OT(83%)"; got != want {
+		t.Errorf("tied plays: got %q, want %q", got, want)
+	}
 	// Two drawn: in brackets, each set once.
 	lines = []string{
 		"info outcome move 14B.FA(I)X bag EI outcome win count 1",

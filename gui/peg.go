@@ -39,6 +39,11 @@ const (
 // PegSettings are what a pre-endgame search does: each number as it says;
 // the defaults are DefaultSettings'.
 type PegSettings struct {
+	// Model is how the turns after a play are played: "" or pessimistic
+	// (the opponent knows the bag, and replies as badly for us as they
+	// can), or practical (both sides solve the pre-endgame from what they
+	// can see; their tied plays are each as likely).
+	Model string `yaml:"model" json:"model"`
 	// Plies are how deep each endgame is searched (at least 1); past them
 	// it is played out greedily.
 	Plies int `yaml:"plies" json:"plies"`
@@ -51,10 +56,10 @@ type PegSettings struct {
 	// (0: only plays that empty it; -1: all).
 	MaxTilesLeft int `yaml:"max-tiles-left" json:"maxTilesLeft"`
 	// Nested: how many of our later turns with tiles still in the bag are
-	// solved (-1: all).
+	// solved (-1: all). The practical model solves them all.
 	Nested int `yaml:"nested" json:"nested"`
-	// SkipDeepPass: at those later turns, our pass is tried only right
-	// after the opponent's (or when it's our only move): faster where plays
+	// SkipDeepPass: at those later turns, our pass (and the opponent's,
+	// practical) is tried only right after the opponent's (or when it's our only move): faster where plays
 	// leave tiles in the bag, and it can miss a pass that wins.
 	SkipDeepPass bool `yaml:"skip-deep-pass" json:"skipDeepPass"`
 	// Cutoff stops a play once it can't be the best (the plays it doesn't
@@ -95,33 +100,40 @@ type PegSettings struct {
 // tiles left in the bag after them, in the order they come out. Count is
 // how many orderings it stands for (the bag's duplicate tiles, our draws'
 // orders, and tiles nobody draws), Draw one of them in full, to explain.
+// Result is win, draw or loss, or mixed where it depends on which of their
+// tied plays the players make (the practical model); Win, Tie and Loss are
+// the chances of each.
 type PegOutcome struct {
-	Ours   string `json:"ours"`
-	Then   string `json:"then"`
-	Result string `json:"result"`
-	Count  int    `json:"count"`
-	Draw   string `json:"draw"`
+	Ours   string  `json:"ours"`
+	Then   string  `json:"then"`
+	Result string  `json:"result"`
+	Win    float64 `json:"win"`
+	Tie    float64 `json:"tie"`
+	Loss   float64 `json:"loss"`
+	Count  int     `json:"count"`
+	Draw   string  `json:"draw"`
 }
 
 // PegTile is how a play does when it draws a tile: the orderings in which
 // it draws one won, drawn and lost.
 type PegTile struct {
-	Tile   string `json:"tile"`
-	Wins   int    `json:"wins"`
-	Draws  int    `json:"draws"`
-	Losses int    `json:"losses"`
+	Tile   string  `json:"tile"`
+	Wins   float64 `json:"wins"`
+	Draws  float64 `json:"draws"`
+	Losses float64 `json:"losses"`
 }
 
 // PegPlay is a play's result: its points over the orderings (a win 1, a
-// draw half), the orderings it won, drew and lost, its average spread
+// draw half), the orderings it won, drew and lost (sums of chances, with
+// the practical model), its average spread
 // (when tiebroken), or that it was cut off. Pinned: the user's, or the
 // one played.
 type PegPlay struct {
 	Move      GenMove      `json:"move"`
 	Points    float64      `json:"points"`
-	Wins      int          `json:"wins"`
-	Draws     int          `json:"draws"`
-	Losses    int          `json:"losses"`
+	Wins      float64      `json:"wins"`
+	Draws     float64      `json:"draws"`
+	Losses    float64      `json:"losses"`
 	Spread    float64      `json:"spread"`
 	HasSpread bool         `json:"hasSpread"`
 	Cut       bool         `json:"cut"`
@@ -152,7 +164,9 @@ type PegUpdate struct {
 	Plies  int     `json:"plies"`
 	// Status is done, movetime or stopped once it ends; Orderings the
 	// orderings of the bag each play is valued over.
-	Status    string    `json:"status"`
+	Status string `json:"status"`
+	// Model is the model solved with (PegSettings.Model).
+	Model     string    `json:"model"`
 	Orderings int       `json:"orderings"`
 	InBag     int       `json:"inBag"`
 	Plays     []PegPlay `json:"plays"`
@@ -248,7 +262,7 @@ func (s *GameService) Peg(turns int, st PegSettings, pins []string) (*PegUpdate,
 	}
 	s.mu.Lock()
 	s.simID++
-	ps.u = PegUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Plies: st.Plies, InBag: inBag}
+	ps.u = PegUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Plies: st.Plies, InBag: inBag, Model: pegModel(st)}
 	s.peg = ps
 	s.mu.Unlock()
 	if _, err := e.SetPosition(cgp); err != nil {
@@ -369,6 +383,19 @@ func (s *GameService) emitPeg(u PegUpdate) {
 	}
 }
 
+// The models a pre-endgame is solved with (PegSettings.Model).
+const (
+	pegPessimistic = "pessimistic"
+	pegPractical   = "practical"
+)
+
+func pegModel(st PegSettings) string {
+	if st.Model == "" {
+		return pegPessimistic
+	}
+	return st.Model
+}
+
 // pegLine is a pre-endgame's position (the opponent's known tiles on
 // their rack) and the parameters of its go line.
 func pegLine(g *game.Game, st PegSettings) (string, string, error) {
@@ -383,6 +410,13 @@ func pegLine(g *game.Game, st PegSettings) (string, string, error) {
 		}
 	}
 	var b strings.Builder
+	switch m := pegModel(st); m {
+	case pegPessimistic:
+	case pegPractical:
+		b.WriteString(" model " + m)
+	default:
+		return "", "", fmt.Errorf("no such way to play the pre-endgame: %q", m)
+	}
 	plies := st.Plies
 	if plies < 1 {
 		return "", "", errors.New("a pre-endgame's endgames need at least one ply")
@@ -404,7 +438,9 @@ func pegLine(g *game.Game, st PegSettings) (string, string, error) {
 	if st.Nested < -1 {
 		return "", "", errors.New("nested turns: -1 (all) or more")
 	}
-	fmt.Fprintf(&b, " nested %d", st.Nested)
+	if pegModel(st) == pegPessimistic {
+		fmt.Fprintf(&b, " nested %d", st.Nested)
+	}
 	if st.SkipDeepPass {
 		b.WriteString(" skipdeeppass")
 	}
@@ -541,11 +577,12 @@ func (ps *pegSearch) addOutcome(f []string) {
 	if !ok {
 		return
 	}
-	res := field(f, "outcome")
-	if res != "win" && res != "draw" && res != "loss" {
+	parsed := siuengine.PegOutcomes([]string{"info outcome " + strings.Join(f, " ")})
+	if len(parsed) != 1 {
 		return
 	}
-	count, _ := strconv.Atoi(field(f, "count"))
+	r := parsed[0]
+	count := r.Count
 	draw := field(f, "bag")
 	if draw == "-" {
 		draw = ""
@@ -555,7 +592,7 @@ func (ps *pegSearch) addOutcome(f []string) {
 	n := min(pegDrawn(p.Move), len(tiles))
 	ours := slices.Clone(tiles[:n])
 	slices.Sort(ours)
-	o := PegOutcome{Ours: strings.Join(ours, ""), Then: strings.Join(tiles[n:], ""), Result: res, Count: count, Draw: draw}
+	o := PegOutcome{Ours: strings.Join(ours, ""), Then: strings.Join(tiles[n:], ""), Result: r.Outcome, Win: r.Win, Tie: r.Draw, Loss: r.Loss, Count: count, Draw: draw}
 	for k := range p.Outcomes {
 		if q := &p.Outcomes[k]; q.Ours == o.Ours && q.Then == o.Then {
 			q.Count += o.Count
@@ -617,14 +654,9 @@ func (ps *pegSearch) finish() {
 					counts[t] = c
 					order = append(order, t)
 				}
-				switch o.Result {
-				case "win":
-					c.Wins += o.Count
-				case "draw":
-					c.Draws += o.Count
-				default:
-					c.Losses += o.Count
-				}
+				c.Wins += o.Win * float64(o.Count)
+				c.Draws += o.Tie * float64(o.Count)
+				c.Losses += o.Loss * float64(o.Count)
 			}
 		}
 		slices.Sort(order)
@@ -679,6 +711,36 @@ type PegLaterOutcome struct {
 	Actual bool   `json:"actual"`
 }
 
+// PegTurn is a turn with tiles still in the bag, in a practical
+// eventuality's explanation: whose it is (0 the player solved for), the
+// racks and the bag as they stand, the tiles they can't see, their best
+// plays' points over every ordering of those (out of Total), and the plays
+// tied for it (Tied in all; the first of them listed). From is the turn and
+// the choice that led here, nil right after the play.
+type PegTurn struct {
+	Player  int         `json:"player"`
+	From    []int       `json:"from"`
+	Rack    string      `json:"rack"`
+	OppRack string      `json:"oppRack"`
+	Bag     string      `json:"bag"`
+	Unseen  string      `json:"unseen"`
+	Points  float64     `json:"points"`
+	Total   float64     `json:"total"`
+	Tied    int         `json:"tied"`
+	Choices []PegChoice `json:"choices"`
+}
+
+// PegChoice is one of a turn's tied plays, and the solved player's chances
+// after it when the bag is in the order explained. Ends: it empties the bag
+// (PegEndgame solves the endgame after it).
+type PegChoice struct {
+	Step PegStep `json:"step"`
+	Win  float64 `json:"win"`
+	Draw float64 `json:"draw"`
+	Loss float64 `json:"loss"`
+	Ends bool    `json:"ends"`
+}
+
 // PegExplanation is how a play's eventuality plays out: our play and its
 // result, our rack, the opponent's and the bag before it; what we draw;
 // the opponent's reply that decides it (Reply nil: none was needed) and
@@ -698,6 +760,13 @@ type PegExplanation struct {
 	OppRackThen string     `json:"oppRackThen"`
 	BagThen     string     `json:"bagThen"`
 	Later       []PegLater `json:"later"`
+	// Practical: the practical model's, whose result is chances (Win, Tie,
+	// Loss), and whose Turns take the place of Reply and Later.
+	Practical bool      `json:"practical"`
+	Win       float64   `json:"win"`
+	Tie       float64   `json:"tie"`
+	Loss      float64   `json:"loss"`
+	Turns     []PegTurn `json:"turns"`
 	// Endgame: when our play, or the opponent's reply, empties the bag,
 	// the endgame that follows, searched as deep as the pre-endgame
 	// searched it; EndgameFirst who moves first in it (0 us, 1 the
@@ -786,7 +855,7 @@ func (s *GameService) explainOrdering(g *game.Game, cgp string, st PegSettings, 
 	// One order of the bag has nothing for shallower passes to rank:
 	// solved at the depth alone. (The play is the engine's `also`, solved
 	// whatever the cutoff and the tiles it leaves.)
-	_, args, err := pegLine(g, PegSettings{Plies: st.Plies, Threads: st.Threads, MaxTilesLeft: 1, Nested: st.Nested,
+	_, args, err := pegLine(g, PegSettings{Model: st.Model, Plies: st.Plies, Threads: st.Threads, MaxTilesLeft: 1, Nested: st.Nested,
 		SkipDeepPass: st.SkipDeepPass, Cutoff: true, NoID: true, EndgameID: st.EndgameID})
 	if err != nil {
 		return nil, err
@@ -839,9 +908,12 @@ func (s *GameService) explainOrdering(g *game.Game, cgp string, st PegSettings, 
 	}
 	x, after, afterReply := explainPeg(g, draw, lines)
 	us := g.PlayerOnTurn()
+	s.mu.Lock()
+	s.pegLast = &pegExplained{g: after, us: us, turns: siuengine.ParsePegExplanation(lines).Turns, st: st}
+	s.mu.Unlock()
 	var end *game.Game
 	switch {
-	case x.Reply == nil && x.BagAfter == "" && len(x.Later) == 0:
+	case x.Reply == nil && x.BagAfter == "" && len(x.Later) == 0 && len(x.Turns) == 0:
 		// Our play emptied the bag.
 		end = after
 	case x.Reply != nil && x.BagThen == "" && len(x.Later) == 0:
@@ -972,12 +1044,18 @@ func explainPeg(g *game.Game, draw string, lines []string) (*PegExplanation, *ga
 		return x, nil, nil
 	}
 	x.Result, x.Rack, x.OppRack, x.Bag = e.Outcome, e.Rack, e.OppRack, e.Bag
+	x.Win, x.Tie, x.Loss = e.Win, e.Draw, e.Loss
 	x.Play = step(e.Play, 0, x.Rack, x.OppRack)
 	x.Drawn, x.BagAfter = e.Drawn, e.BagAfter
 	racks := make([]*tilemapping.Rack, 2)
 	racks[us], racks[1-us] = rack(x.Drawn), rack(x.OppRack)
 	if c.SetRacksForBoth(racks) == nil {
 		after = c.Copy()
+	}
+	if e.Practical {
+		x.Practical = true
+		x.Turns, _ = explainTurns(c, us, e.Turns)
+		return x, after, nil
 	}
 	x.Tried = e.Replies
 	if e.Reply != "" {
@@ -1003,4 +1081,200 @@ func explainPeg(g *game.Game, draw string, lines []string) (*PegExplanation, *ga
 		x.Later = append(x.Later, later)
 	}
 	return x, after, afterReply
+}
+
+// explainTurns are the turns of a practical explanation, each move shown on
+// the board it's made on: g the game after the play explained, us whose it
+// was. And the game after each turn's choices, the racks as they are once
+// the mover has drawn (nil where a move couldn't be read).
+func explainTurns(g *game.Game, us int, turns []siuengine.PegTurn) ([]PegTurn, [][]*game.Game) {
+	after := make([][]*game.Game, len(turns))
+	ld := g.Rules().LetterDistribution()
+	var out []PegTurn
+	for i, t := range turns {
+		pt := PegTurn{Rack: t.Rack, OppRack: t.OppRack, Bag: t.Bag, Unseen: t.Unseen, Points: t.Points, Total: t.Total, Tied: t.Tied}
+		at := g
+		if t.From != nil {
+			pt.From = []int{t.From.Turn, t.From.Choice}
+			if t.From.Turn < i && t.From.Choice < len(after[t.From.Turn]) && after[t.From.Turn][t.From.Choice] != nil {
+				at = after[t.From.Turn][t.From.Choice]
+			}
+		}
+		mover := us
+		if !t.Us {
+			pt.Player, mover = 1, 1-us
+		}
+		bag := bagTiles(t.Bag, g)
+		for _, ch := range t.Choices {
+			pc := PegChoice{Step: PegStep{Move: GenMove{Move: ch.Move, Siu: ch.Move}, Player: pt.Player}, Win: ch.Win, Draw: ch.Draw, Loss: ch.Loss}
+			c := at.Copy()
+			// The game keeps the racks it is given: new ones each time.
+			racks := func(theirs string) []*tilemapping.Rack {
+				r := make([]*tilemapping.Rack, 2)
+				r[mover] = tilemapping.RackFromString(theirs, g.Alphabet())
+				r[1-mover] = tilemapping.RackFromString(t.OppRack, g.Alphabet())
+				return r
+			}
+			c.SetPlayerOnTurn(mover)
+			if m, err := moveWith(c, racks(t.Rack), ch.Move); err != nil {
+				c = nil
+			} else {
+				pc.Step.Move = genMove(m, c.Board(), ld)
+				pc.Ends = m.TilesPlayed() >= len(bag)
+				if c.PlayMove(m, false, 0) != nil {
+					c = nil
+				} else if c.Playing() == pb.PlayState_PLAYING {
+					drawn := bag[:min(m.TilesPlayed(), len(bag))]
+					if c.SetRacksForBoth(racks(m.LeaveString()+strings.Join(drawn, ""))) != nil {
+						c = nil
+					}
+				}
+			}
+			after[i] = append(after[i], c)
+			pt.Choices = append(pt.Choices, pc)
+		}
+		out = append(out, pt)
+	}
+	return out, after
+}
+
+// moveWith is a move in the engine's notation as the player on turn in c
+// makes it, the players holding racks.
+func moveWith(c *game.Game, racks []*tilemapping.Rack, siu string) (*move.Move, error) {
+	if err := c.SetRacksForBoth(racks); err != nil {
+		return nil, err
+	}
+	return siuengine.MoveFromSIU(c, siu)
+}
+
+// pegExplained is the last eventuality explained: the game after its play,
+// whose play it was, and, practical, its turns.
+type pegExplained struct {
+	g     *game.Game
+	us    int
+	turns []siuengine.PegTurn
+	st    PegSettings
+}
+
+// PegEnding is the endgame after a choice that empties the bag, as
+// PegExplanation has it for a play that does.
+type PegEnding struct {
+	Endgame      *EndgameLine `json:"endgame"`
+	EndgameFirst int          `json:"endgameFirst"`
+	EndSpread    int          `json:"endSpread"`
+	Final        []int        `json:"final"`
+}
+
+// PegEndgame solves the endgame after a choice that empties the bag, in
+// the last eventuality explained (practical): PegExplanation.Turns[turn]'s
+// choice'th, searched as deep as the pre-endgame searched it.
+func (s *GameService) PegEndgame(turn, choice int) (*PegEnding, error) {
+	s.mu.Lock()
+	last := s.pegLast
+	s.mu.Unlock()
+	if last == nil || last.g == nil {
+		return nil, errors.New("no eventuality has been explained")
+	}
+	if s.simming() || s.solving() || s.reading() || s.pegging() {
+		return nil, errors.New("the engine is busy: stop its search first")
+	}
+	_, after := explainTurns(last.g, last.us, last.turns)
+	if turn < 0 || turn >= len(after) || choice < 0 || choice >= len(after[turn]) || after[turn][choice] == nil {
+		return nil, errors.New("no such turn to look at")
+	}
+	end := after[turn][choice]
+	if end.Bag().TilesRemaining() > 0 {
+		return nil, errors.New("there are still tiles in the bag")
+	}
+	x := &PegExplanation{}
+	if end.Playing() != pb.PlayState_PLAYING {
+		x.Final = []int{end.PointsFor(last.us), end.PointsFor(1 - last.us)}
+		x.EndSpread = x.Final[0] - x.Final[1]
+	} else {
+		e, err := s.engine.get()
+		if err != nil {
+			return nil, err
+		}
+		s.usedEngine()
+		if err := s.explainEndgame(context.Background(), e, x, end, last.us, last.st); err != nil {
+			return nil, err
+		}
+	}
+	return &PegEnding{Endgame: x.Endgame, EndgameFirst: x.EndgameFirst, EndSpread: x.EndSpread, Final: x.Final}, nil
+}
+
+// ExportPeg saves the last pre-endgame's results in full where the user
+// says, as JSON (siuengine.PegExport): every play's, and how each order of
+// the bag plays out for play siu. It waits for those to be explained;
+// StopPeg stops it. "" if the user picks no file.
+func (s *GameService) ExportPeg(siu string) (string, error) {
+	s.mu.Lock()
+	ps := s.peg
+	s.mu.Unlock()
+	if ps == nil || s.pegging() {
+		return "", errors.New("no pre-endgame has been solved")
+	}
+	path, err := application.Get().Dialog.SaveFile().
+		SetFilename("pre-endgame.json").
+		AddFilter("Pre-endgames (*.json)", "*.json").
+		CanCreateDirectories(true).
+		PromptForSingleSelection()
+	if err != nil || path == "" {
+		return "", err
+	}
+	if !strings.HasSuffix(strings.ToLower(path), ".json") {
+		path += ".json"
+	}
+	return path, s.exportPeg(ps, siu, path)
+}
+
+func (s *GameService) exportPeg(ps *pegSearch, siu, path string) error {
+	if s.simming() || s.solving() || s.reading() || s.pegging() {
+		return errors.New("the engine is busy: stop its search first")
+	}
+	ps.mu.Lock()
+	cgp, st, g, plays := ps.cgp, ps.st, ps.g, slices.Clone(ps.plays)
+	ps.mu.Unlock()
+	_, args, err := pegLine(g, st)
+	if err != nil {
+		return err
+	}
+	var results []siuengine.PegPlay
+	for _, p := range plays {
+		results = append(results, siuengine.PegPlay{Move: p.Move.Siu, Points: p.Points, Wins: p.Wins, Draws: p.Draws, Losses: p.Losses, Cut: p.Cut})
+	}
+	x, err := siuengine.NewPegExport(cgp, args, results, func(m string) ([]siuengine.PegOutcome, error) {
+		i := slices.IndexFunc(plays, func(p PegPlay) bool { return p.Move.Siu == m })
+		var out []siuengine.PegOutcome
+		for _, o := range plays[i].Outcomes {
+			out = append(out, siuengine.PegOutcome{Bag: o.Draw, Outcome: o.Result, Count: o.Count, Win: o.Win, Draw: o.Tie, Loss: o.Loss})
+		}
+		return out, nil
+	})
+	if err != nil {
+		return err
+	}
+	e, err := s.engine.get()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s.mu.Lock()
+	if s.pegExplain != nil {
+		s.mu.Unlock()
+		return errors.New("an eventuality is being explained: wait for it")
+	}
+	s.pegExplain = cancel
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.pegExplain = nil
+		s.mu.Unlock()
+	}()
+	s.usedEngine()
+	if err := x.Explain(ctx, e, []string{siu}); err != nil {
+		return err
+	}
+	return x.WriteFile(path)
 }

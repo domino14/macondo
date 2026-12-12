@@ -28,6 +28,40 @@ type PegExplanation struct {
 	// Our later turns with tiles still in the bag, within the nested depth
 	// limit.
 	Nested []PegNested
+	// The practical model's, in place of a deciding reply and the turns
+	// after it: our chances for the ordering, and the turns with tiles in
+	// the bag that the plays tied for best lead to, in the order they come
+	// (a turn after those that lead to it).
+	Practical       bool
+	Win, Draw, Loss float64
+	Turns           []PegTurn
+}
+
+// PegTurn is a turn with tiles in the bag, in the practical model: whose it
+// is, the racks and the bag as they stand, what the player on turn can't
+// see, and their best plays over every ordering of it.
+type PegTurn struct {
+	// From is the choice that led here (From.Turn its turn), nil right after
+	// the play explained.
+	From               *PegTurnRef
+	Us                 bool
+	Rack, OppRack, Bag string
+	Unseen             string
+	// Their best plays' points out of Total, and how many tie for it; the
+	// first of them are Choices.
+	Points, Total float64
+	Tied          int
+	Choices       []PegChoice
+}
+
+// PegTurnRef names a choice: Turns[Turn].Choices[Choice].
+type PegTurnRef struct{ Turn, Choice int }
+
+// PegChoice is one of a turn's plays tied for best, and our chances after
+// it for the ordering explained.
+type PegChoice struct {
+	Move            string
+	Win, Draw, Loss float64
 }
 
 // PegNested is one of our later turns with tiles in the bag: the racks and
@@ -36,21 +70,25 @@ type PegExplanation struct {
 // ordering's result, and the opponent's deciding reply to the play ("" if
 // none).
 type PegNested struct {
-	Depth                      int
-	Rack, OppRack, Bag, Unseen string
-	Best, Verdict              string
-	Orderings                  []PegNestedOrdering
-	Reply                      string
+	Depth     int                 `json:"depth"`
+	Rack      string              `json:"rack"`
+	OppRack   string              `json:"oppRack"`
+	Bag       string              `json:"bag"`
+	Unseen    string              `json:"unseen"`
+	Best      string              `json:"best"`
+	Verdict   string              `json:"verdict"`
+	Orderings []PegNestedOrdering `json:"orderings"`
+	Reply     string              `json:"reply,omitempty"`
 }
 
 // PegNestedOrdering is a tile order a later turn can't tell apart from the
 // actual one (Actual: it is), how many orderings it stands for, and the
 // chosen play's result for it.
 type PegNestedOrdering struct {
-	Bag     string
-	Count   int
-	Outcome string
-	Actual  bool
+	Bag     string `json:"bag"`
+	Count   int    `json:"count"`
+	Outcome string `json:"outcome"`
+	Actual  bool   `json:"actual,omitempty"`
 }
 
 // ParsePegExplanation reads an eventuality's explanation; nil if lines
@@ -58,6 +96,10 @@ type PegNestedOrdering struct {
 func ParsePegExplanation(lines []string) *PegExplanation {
 	var x *PegExplanation
 	var n *PegNested
+	// The practical model's choices by the engine's number, and the turns'
+	// `from` before the choices are read.
+	refs := map[int]PegTurnRef{}
+	froms := map[int]int{}
 	clean := func(s string) string {
 		if s == "-" {
 			return ""
@@ -75,6 +117,8 @@ func ParsePegExplanation(lines []string) *PegExplanation {
 				Play: fieldOf(f, "move"), Outcome: fieldOf(f, "outcome"),
 				Rack: clean(fieldOf(f, "rack")), OppRack: clean(fieldOf(f, "opprack")), Bag: clean(fieldOf(f, "bag")),
 			}
+			x.Practical = fieldOf(f, "model") == "practical"
+			x.Win, x.Draw, x.Loss = pegChances(x.Outcome, f)
 			n = nil
 			continue
 		}
@@ -90,6 +134,29 @@ func ParsePegExplanation(lines []string) *PegExplanation {
 				x.Reply = mv
 				x.OppRackThen, x.BagThen = clean(fieldOf(f, "opprack")), clean(fieldOf(f, "bag"))
 			}
+		case "turn":
+			t := PegTurn{
+				Us: fieldOf(f, "side") == "us", Rack: clean(fieldOf(f, "rack")), OppRack: clean(fieldOf(f, "opprack")),
+				Bag: clean(fieldOf(f, "bag")), Unseen: clean(fieldOf(f, "unseen")),
+			}
+			t.Points, _ = strconv.ParseFloat(fieldOf(f, "points"), 64)
+			t.Total, _ = strconv.ParseFloat(fieldOf(f, "of"), 64)
+			t.Tied, _ = strconv.Atoi(fieldOf(f, "tied"))
+			if c, err := strconv.Atoi(fieldOf(f, "from")); err == nil {
+				froms[len(x.Turns)] = c
+			}
+			x.Turns = append(x.Turns, t)
+		case "choice":
+			id, err := strconv.Atoi(fieldOf(f, "id"))
+			ti, err2 := strconv.Atoi(fieldOf(f, "turn"))
+			if err != nil || err2 != nil || ti < 0 || ti >= len(x.Turns) {
+				continue
+			}
+			c := PegChoice{Move: fieldOf(f, "move")}
+			c.Win, c.Draw, c.Loss = pegChances("", f)
+			t := &x.Turns[ti]
+			refs[id] = PegTurnRef{Turn: ti, Choice: len(t.Choices)}
+			t.Choices = append(t.Choices, c)
 		case "nested":
 			d, _ := strconv.Atoi(fieldOf(f, "depth"))
 			switch {
@@ -108,6 +175,11 @@ func ParsePegExplanation(lines []string) *PegExplanation {
 			case n != nil && fieldOf(f, "reply") != "":
 				n.Reply = fieldOf(f, "reply")
 			}
+		}
+	}
+	for t, c := range froms {
+		if r, ok := refs[c]; ok {
+			x.Turns[t].From = &r
 		}
 	}
 	return x

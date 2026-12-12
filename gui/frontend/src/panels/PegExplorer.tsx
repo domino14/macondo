@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { ActionIcon, Badge, Button, Divider, Drawer, Group, ScrollArea, SegmentedControl, Stack, Switch, Text, Tooltip } from "@mantine/core";
 import { IconArrowLeft, IconChevronLeft, IconChevronRight, IconPinFilled, IconScissors } from "@tabler/icons-react";
+import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
+import type { Result } from "./Peg";
 import type { PegOutcome, PegPlay, PegUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { VirtualRows, useGrowing } from "./VirtualRows";
 import { splitRack, tileFace } from "../tiles";
-import { ByTile, Explanation, Order, PegStatus, PrelimNote, pct, pegAssumes, pegRecord, results, usePegShown } from "./Peg";
+import { ByTile, Explanation, Order, PegStatus, PrelimNote, pct, pegRecord, pegWins, practical, resultsOf, tally, usePegShown } from "./Peg";
 
 // The pre-endgame's panel beside the board, opened with Explore: the plays
 // on top, the play picked below with the orders of the bag it wins, draws
@@ -16,10 +18,10 @@ import { ByTile, Explanation, Order, PegStatus, PrelimNote, pct, pegAssumes, peg
 const orderKey = (o: PegOutcome) => (o.ours ? `[${o.ours}]` : "") + o.then;
 
 // A play's orders in the order the panel lists (and steps through) them:
-// losses, draws, then wins, each by its tiles.
+// losses, those that hang on a tie, draws, then wins, each by its tiles.
 function ordered(play: PegPlay): PegOutcome[] {
-  const rank = { loss: 0, draw: 1, win: 2 } as Record<string, number>;
-  return [...(play.outcomes ?? [])].sort((a, b) => (rank[a.result] ?? 3) - (rank[b.result] ?? 3) || orderKey(a).localeCompare(orderKey(b)));
+  const rank = { loss: 0, mixed: 1, draw: 2, win: 3 } as Record<string, number>;
+  return [...(play.outcomes ?? [])].sort((a, b) => (rank[a.result] ?? 4) - (rank[b.result] ?? 4) || orderKey(a).localeCompare(orderKey(b)));
 }
 
 // A play's wins, draws and losses as a thin bar.
@@ -144,8 +146,8 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
         ) : (
           <>
             <span className="r">
-              {p.points}
-              <span className="dim">/{n}</span>
+              {tally(p.points)}
+              <span className="dim">/{tally(n)}</span>
             </span>
             <Record p={p} w={90} />
           </>
@@ -169,17 +171,17 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
         <div className="vrows-head">
           <div className="vrow" style={{ gridTemplateColumns: exploreColumns, height: exploreRow }}>
             <span>Play</span>
-            <Tooltip label={`Orders of the bag the play is sure to win, a sure draw counting half. ${pegAssumes("you", "your opponent")}`} multiline maw={360}>
-              <span className="r">Sure wins</span>
+            <Tooltip label={pegWins(peg.model)} multiline maw={360}>
+              <span className="r">{practical(peg.model) ? "Wins" : "Sure wins"}</span>
             </Tooltip>
-            <span>Sure win · sure draw · can lose</span>
+            <span>{practical(peg.model) ? "Won · drawn · lost" : "Sure win · sure draw · can lose"}</span>
           </div>
         </div>
         <VirtualRows items={listed} rowHeight={exploreRow} scrollTo={listed.findIndex((p) => p.move.siu === play?.move.siu)} style={{ flex: 1 }} keep={(p) => p.pinned} row={row} />
       </Stack>
       <Divider />
       <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-        {play && <PlayView key={play.move.siu} play={play} inBag={peg.inBag} prelim={peg.prelim} />}
+        {play && <PlayView key={play.move.siu} play={play} inBag={peg.inBag} model={peg.model} prelim={peg.prelim} />}
       </ScrollArea>
     </>
   );
@@ -188,7 +190,7 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
 // One play: its record, how it does by the tile it draws, and its orders
 // of the bag by result (losses first), which can be grouped by what the
 // play draws or by what it leaves in the bag; clicking one explains it.
-function PlayView({ play, inBag, prelim }: { play: PegPlay; inBag: number; prelim: boolean }) {
+function PlayView({ play, inBag, model, prelim }: { play: PegPlay; inBag: number; model: string; prelim: boolean }) {
   const explainOrder = useApp((s) => s.explainOrder);
   const [tile, setTile] = useState<string | null>(null);
   const [group, setGroup] = useState<"all" | "ours" | "then">("all");
@@ -200,7 +202,7 @@ function PlayView({ play, inBag, prelim }: { play: PegPlay; inBag: number; preli
     if (!canGroup) setGroup("all");
   }, [canGroup]);
   const picked = tile ? outcomes.filter((o) => splitRack(o.ours).includes(tile)) : outcomes;
-  const record = pegRecord(play.wins, play.draws, play.losses);
+  const record = pegRecord(play.wins, play.draws, play.losses, model);
   return (
     <Stack gap="sm" pr="sm">
       <Group gap={8} align="baseline">
@@ -226,18 +228,19 @@ function PlayView({ play, inBag, prelim }: { play: PegPlay; inBag: number; preli
             <Record p={play} w={160} />
             <Text size="sm">
               <b>
-                {play.points}/{n}
+                {tally(play.points)}/{tally(n)}
               </b>{" "}
               ({pct(play, n).toFixed(1)}%) · {record}
               {play.hasSpread ? ` · spread ${play.spread > 0 ? "+" : ""}${play.spread.toFixed(1)}` : ""}
             </Text>
           </Group>
+          {!prelim && <ExportResults siu={play.move.siu} />}
           {prelim && (
             <Text size="sm" c="dimmed">
               Its orders of the bag, and how each plays out, come when the solve finishes.
             </Text>
           )}
-          {(play.tiles?.length ?? 0) > 0 && <ByTile play={play} picked={tile} onPick={setTile} />}
+          {(play.tiles?.length ?? 0) > 0 && <ByTile play={play} model={model} picked={tile} onPick={setTile} />}
           <Text size="xs" c="dimmed" display={prelim ? "none" : undefined}>
             Each is an order the bag's {inBag} tile{inBag === 1 ? "" : "s"} could be drawn in, read left to right.{" "}
             {draws > 0 ? (
@@ -278,8 +281,8 @@ function PlayView({ play, inBag, prelim }: { play: PegPlay; inBag: number; preli
               </Text>
             </Text>
           )}
-          {[...results]
-            .sort((a, b) => (a.key === "loss" ? -1 : b.key === "loss" ? 1 : a.key === "draw" ? -1 : 1))
+          {[...resultsOf(model)]
+            .reverse()
             .map((r) => (
               <ResultOrders
                 key={r.key}
@@ -295,6 +298,44 @@ function PlayView({ play, inBag, prelim }: { play: PegPlay; inBag: number; preli
   );
 }
 
+// Saves the pre-endgame's results in full: every play's orders of the bag,
+// and how each of this play's plays out, to check or to share.
+function ExportResults({ siu }: { siu: string }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  return (
+    <Group gap={6}>
+      <Tooltip label="Save every play's orders of the bag, and how each of this play's plays out, to a JSON file. It can take a minute" multiline maw={300}>
+        <Button
+          size="compact-xs"
+          variant="default"
+          loading={busy}
+          onClick={() => {
+            setBusy(true);
+            setNote(null);
+            GameService.ExportPeg(siu)
+              .then((path) => setNote(path ? `Saved to ${path}` : null))
+              .catch((e) => setNote(String(e?.message ?? e)))
+              .finally(() => setBusy(false));
+          }}
+        >
+          Export results
+        </Button>
+      </Tooltip>
+      {busy && (
+        <Button size="compact-xs" variant="subtle" color="red" onClick={() => GameService.StopPeg()}>
+          Stop
+        </Button>
+      )}
+      {note && (
+        <Text size="xs" c="dimmed">
+          {note}
+        </Text>
+      )}
+    </Group>
+  );
+}
+
 // A result's orders of the bag (sure wins, say), grouped as asked. There
 // can be thousands: they're drawn a few hundred at a time, as they're
 // scrolled to.
@@ -304,7 +345,7 @@ function ResultOrders({
   group,
   onOrder,
 }: {
-  r: (typeof results)[number];
+  r: Result;
   outcomes: PegOutcome[];
   group: "all" | "ours" | "then";
   onOrder: (o: PegOutcome) => void;
@@ -356,8 +397,8 @@ function OrderView() {
             Only this order of the bag, solved on its own
           </Text>
           {ev.x && (
-            <Badge size="sm" variant="light" color={results.find((r) => r.key === ev.x!.result)?.color}>
-              {results.find((r) => r.key === ev.x!.result)?.one ?? ev.x.result}
+            <Badge size="sm" variant="light" color={resultsOf("practical").find((r) => r.key === ev.x!.result)?.color}>
+              {resultsOf(ev.x.practical ? "practical" : "").find((r) => r.key === ev.x!.result)?.one ?? ev.x.result}
             </Badge>
           )}
         </Group>
@@ -369,7 +410,7 @@ function OrderView() {
   const list = ordered(ev.play);
   const k = list.findIndex((o) => o.draw === ev.draw);
   const o = list[k];
-  const color = o ? results.find((r) => r.key === o.result)?.color : undefined;
+  const color = o ? resultsOf("practical").find((r) => r.key === o.result)?.color : undefined;
   return (
     <>
       <Group gap={6} justify="space-between" wrap="nowrap">
@@ -379,7 +420,7 @@ function OrderView() {
         <Group gap={4} wrap="nowrap">
           {o && (
             <Badge size="sm" variant="light" color={color}>
-              {o.result}
+              {o.result === "mixed" ? "depends" : o.result}
             </Badge>
           )}
           <Tooltip label="The play's order before this one">

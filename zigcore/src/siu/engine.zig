@@ -18,6 +18,7 @@ const endgame = @import("../endgame/endgame.zig");
 const zobrist_mod = @import("../endgame/zobrist.zig");
 const ttable = @import("../endgame/ttable.zig");
 const peg = @import("../preendgame/peg.zig");
+const practical = @import("../preendgame/practical.zig");
 
 const fail = @import("params.zig").fail;
 const specParam = @import("params.zig").specParam;
@@ -147,6 +148,8 @@ pub const Engine = struct {
     /// The nested pre-endgames' results, kept from one `go peg` to the
     /// next (peg.NestedCache).
     peg_cache: peg.NestedCache = .{},
+    /// The same for the practical model.
+    practical_cache: practical.Cache = .{},
     /// What runs the value net (set by the adapter; null: none).
     ml_backend: ?ml_evaluator.Backend = null,
     /// The backend for a net on a Triton server (option TritonUrl).
@@ -179,6 +182,7 @@ pub const Engine = struct {
         if (self.endgame_workspace) |*w| w.deinit();
         self.tt.deinit(self.gpa);
         self.peg_cache.deinit(self.gpa);
+        self.practical_cache.deinit(self.gpa);
         self.store.deinit();
         self.gpa.free(self.options.data_path);
         self.gpa.free(self.options.lexicon);
