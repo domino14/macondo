@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -174,6 +175,12 @@ type GameService struct {
 	mu     sync.Mutex
 	game   *session.Session
 	source string
+	// saved is the game's key (savedKey) as loaded, started or last saved:
+	// the game has changes not saved where it's another. quitting is set
+	// once the app may quit with them (quit.go).
+	saved    string
+	quitting atomic.Bool
+	onQuit   func()
 	// sim is the sim running or the last one (sim.go), simID the last
 	// one's; onSim, in tests, takes its updates instead of the app.
 	sim   *sim
@@ -266,6 +273,7 @@ func (s *GameService) Load(source string) (*GameView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.game, s.source, s.loaded = sess, source, eventsKey(sess.History())
+	s.saved = savedKey(sess)
 	return s.view()
 }
 
@@ -301,6 +309,7 @@ func (s *GameService) New(o NewGameOptions) (*GameView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.game, s.source, s.loaded = sess, "", ""
+	s.saved = savedKey(sess)
 	return s.view()
 }
 

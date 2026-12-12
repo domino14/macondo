@@ -19,6 +19,11 @@ export const Analysis = "analysis";
 export const Batch = "batch";
 
 /**
+ * Name of the custom event "confirm-quit".
+ */
+export const ConfirmQuit = "confirm-quit";
+
+/**
  * Name of the custom event "endgame".
  */
 export const Endgame = "endgame";

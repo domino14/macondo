@@ -567,6 +567,13 @@ export function PromoteLine(id: number): $CancellablePromise<$models.GameView | 
 }
 
 /**
+ * Quit quits the app, changes not saved or not.
+ */
+export function Quit(): $CancellablePromise<void> {
+    return $Call.ByID(2594257312);
+}
+
+/**
  * RestartApp starts the installed app and quits this one.
  */
 export function RestartApp(): $CancellablePromise<void> {
@@ -893,6 +900,14 @@ export function SwitchLine(id: number): $CancellablePromise<$models.GameView | n
     return $Call.ByID(2319530741, id).then(($result: any) => {
         return $$createType5($result);
     });
+}
+
+/**
+ * Unsaved is whether the game has changes not saved since it was loaded,
+ * started or last saved as a GCG.
+ */
+export function Unsaved(): $CancellablePromise<boolean> {
+    return $Call.ByID(2573332851);
 }
 
 /**

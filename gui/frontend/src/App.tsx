@@ -60,6 +60,7 @@ import { LibraryButton, LibraryModal } from "./panels/Library";
 import { EngineInfo } from "./panels/EngineInfo";
 import { AppSettingsModal } from "./panels/AppSettings";
 import { AboutModal } from "./panels/About";
+import { QuitModal } from "./panels/QuitModal";
 import { UpdateNotice } from "./panels/UpdateNotice";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
@@ -455,6 +456,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <VolunteerModal />
       <LibraryModal />
       <UpdateNotice />
+      <QuitModal />
       <Guide leftWidth={left} rightWidth={rightWidth} />
     </AppShell>
   );
