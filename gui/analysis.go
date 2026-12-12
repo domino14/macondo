@@ -188,6 +188,7 @@ func (s *GameService) AnalyzeGame(st AnalysisSettings) (*AnalysisUpdate, error) 
 	}
 	ac.Threads = max(own(st.Threads, s.engineSettings().Threads), 0)
 	ac.SimLeafBag = analyzerLeafBag(st.EndgameLeavesBag)
+	ac.SkipPartialRacks = true
 	if s.tuneAnalysis != nil {
 		s.tuneAnalysis(ac)
 	}

@@ -241,9 +241,10 @@ export type State = {
   // openLibraryGame loads a game of the library and shows its analysis.
   openLibraryGame: (name: string) => Promise<void>;
   setBatchSettings: (b: BatchSettings) => void;
-  // startBatch analyzes a batch of games; it returns why it couldn't, or
-  // null.
-  startBatch: (name: string, sources: string[]) => Promise<string | null>;
+  // startBatch analyzes a batch of games (both players' moves in those of
+  // both, where only one player's are analyzed); it returns why it
+  // couldn't, or null.
+  startBatch: (name: string, sources: string[], both: string[]) => Promise<string | null>;
   stopBatch: () => Promise<void>;
   onBatch: (u: BatchUpdate) => void;
   // applySettings takes the settings read from the settings file.
@@ -910,9 +911,9 @@ export const useApp = create<State>((set, get) => ({
     set({ batchSettings: b });
     persist(set, get);
   },
-  startBatch: async (name, sources) => {
+  startBatch: async (name, sources, both) => {
     try {
-      const u = await GameService.StartBatch(new BatchSettings({ ...get().batchSettings, name, sources }));
+      const u = await GameService.StartBatch(new BatchSettings({ ...get().batchSettings, name, sources, both }));
       if (u) set({ batch: u });
       return null;
     } catch (e) {

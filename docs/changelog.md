@@ -1,5 +1,20 @@
 # Unreleased
 
+- **Choose, game by game, whose moves a batch analyzes.** Analyzing one
+  player's moves, List the games reads the batch's games and shows, for
+  each, how many of the opponent's moves have their whole rack recorded;
+  tick a game to analyze both players' moves in it. Games whose
+  opponent's racks are all recorded, such as Woogles games, start ticked.
+
+- **Moves recorded from part of a rack are skipped.** The app's
+  analyses no longer judge a move whose record gives only some of the
+  rack it was made from (as a game typed from a scoresheet often gives
+  only the tiles played); a move recorded with no rack was skipped
+  already.
+
+- **Delete a batch.** A batch in the library can be deleted with its
+  games' analyses, or alone, its games staying in the library.
+
 - **A rack that doesn't fit the move played cuts the game there.** In a
   game loaded from a record, setting a rack the move played couldn't
   have come from used to be refused. Now, as in Quackle and Woogles'

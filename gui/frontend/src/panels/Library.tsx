@@ -24,7 +24,16 @@ import {
 } from "@mantine/core";
 import { IconBooks, IconFilePlus, IconFolderPlus, IconPlayerPlayFilled, IconPlayerStopFilled, IconSearch, IconTrash } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
-import { BatchSettings, LibraryQuery, type BatchUpdate, type LibraryGame, type LibraryPage, type PlayerHistory } from "../../bindings/github.com/domino14/macondo/gui/models";
+import {
+  BatchSettings,
+  LibraryQuery,
+  type BatchChoice,
+  type BatchUpdate,
+  type LibraryBatch,
+  type LibraryGame,
+  type LibraryPage,
+  type PlayerHistory,
+} from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { guide } from "../guide/targets";
 import { LeafBagInput, count, duration, useNow } from "./LiveAnalysis";
@@ -122,7 +131,7 @@ export function LibraryModal() {
           <Games lib={lib} q={q} setQ={setQ} onDeleted={() => setFresh((f) => f + 1)} />
         </Tabs.Panel>
         <Tabs.Panel value="batches">
-          <Batches lib={lib} onShow={(b) => show({ batch: b, player: "", text: "" })} />
+          <Batches lib={lib} onShow={(b) => show({ batch: b, player: "", text: "" })} onDeleted={() => setFresh((f) => f + 1)} />
         </Tabs.Panel>
         <Tabs.Panel value="players">
           <Players lib={lib} />
@@ -312,7 +321,7 @@ function Delete({ name, onDeleted }: { name: string; onDeleted: () => void }) {
 
 // Batches: a new one, the one under way or the last, and those in the
 // library.
-function Batches({ lib, onShow }: { lib: LibraryPage | null; onShow: (batch: string) => void }) {
+function Batches({ lib, onShow, onDeleted }: { lib: LibraryPage | null; onShow: (batch: string) => void; onDeleted: () => void }) {
   const batch = useApp((s) => s.batch);
   const [creating, setCreating] = useState(false);
   return (
@@ -337,6 +346,7 @@ function Batches({ lib, onShow }: { lib: LibraryPage | null; onShow: (batch: str
               <Table.Th ta="right">Games</Table.Th>
               <Table.Th>Last analyzed</Table.Th>
               <Table.Th>Players (games, average mistake index, rating)</Table.Th>
+              <Table.Th />
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -356,6 +366,9 @@ function Batches({ lib, onShow }: { lib: LibraryPage | null; onShow: (batch: str
                     </Text>
                   ))}
                 </Table.Td>
+                <Table.Td onClick={(e) => e.stopPropagation()}>
+                  <DeleteBatch b={b} running={!!batch?.running && batch.name === b.name} onDeleted={onDeleted} />
+                </Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>
@@ -365,7 +378,170 @@ function Batches({ lib, onShow }: { lib: LibraryPage | null; onShow: (batch: str
   );
 }
 
+// Deleting a batch, once confirmed: its games' analyses too, or only the
+// batch, its games staying in the library in no batch.
+function DeleteBatch({ b, running, onDeleted }: { b: LibraryBatch; running: boolean; onDeleted: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const del = (analyses: boolean) =>
+    GameService.DeleteBatch(b.name, analyses)
+      .then(() => {
+        setOpen(false);
+        onDeleted();
+      })
+      .catch((e) => setError(String(e?.message ?? e)));
+  const games = `${b.games} game${b.games === 1 ? "" : "s"}`;
+  return (
+    <Popover opened={open} onChange={setOpen} position="left" withArrow>
+      <Popover.Target>
+        <Tooltip label={running ? "Stop the batch to delete it" : "Delete the batch"}>
+          <ActionIcon size="sm" variant="subtle" color="gray" onClick={() => setOpen((o) => !o)} disabled={running} aria-label="Delete the batch">
+            <IconTrash size={14} />
+          </ActionIcon>
+        </Tooltip>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack gap="xs" maw={300}>
+          <Text size="sm">
+            Delete the batch {b.name}? Its {games}' analyses can go with it, or stay in the library in no batch. The games' files aren't touched.
+          </Text>
+          {error && (
+            <Text size="xs" c="red">
+              {error}
+            </Text>
+          )}
+          <Group gap="xs" justify="flex-end">
+            <Button size="compact-xs" variant="default" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button size="compact-xs" variant="default" onClick={() => del(false)}>
+              Keep the games
+            </Button>
+            <Button size="compact-xs" color="red" onClick={() => del(true)}>
+              Delete with its {games}
+            </Button>
+          </Group>
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
 const defaultBatchName = () => `batch-${new Date().toISOString().slice(0, 10)}`;
+
+// The player of a game a batch analyzes the moves of: by their name, its
+// case aside (-1: neither is).
+function playerIn(c: BatchChoice, name: string): number {
+  const n = name.trim().toLowerCase();
+  return c.players.findIndex((p) => p.trim().toLowerCase() === n);
+}
+
+// A game whose other player's moves all have their whole rack recorded:
+// both players' moves are analyzed, unless unticked.
+function bothByDefault(c: BatchChoice, name: string): boolean {
+  const me = playerIn(c, name);
+  if (c.error || me < 0) return false;
+  const other = 1 - me;
+  return c.moves[other] > 0 && c.whole[other] === c.moves[other];
+}
+
+// The games of a batch listed, to choose game by game whose moves are
+// analyzed: the player's named, or both players'. A game whose other
+// player's racks are all recorded starts with both ticked.
+function BatchGameList({
+  list,
+  player,
+  both,
+  setBoth,
+}: {
+  list: BatchChoice[];
+  player: string;
+  both: Set<string>;
+  setBoth: (b: Set<string>) => void;
+}) {
+  const able = list.filter((c) => !c.error && playerIn(c, player) >= 0);
+  const ticked = able.filter((c) => both.has(c.source)).length;
+  const tick = (src: string, on: boolean) => {
+    const next = new Set(both);
+    if (on) next.add(src);
+    else next.delete(src);
+    setBoth(next);
+  };
+  return (
+    <Paper withBorder p={0} mah={320} style={{ overflow: "auto" }}>
+      <Table fz="xs" verticalSpacing={2} stickyHeader>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Game</Table.Th>
+            <Table.Th>Players</Table.Th>
+            <Table.Th>
+              <Tooltip label="The other player's moves whose whole rack the game records: only those can be analyzed">
+                <span>Opponent's racks</span>
+              </Tooltip>
+            </Table.Th>
+            <Table.Th>
+              <Checkbox
+                size="xs"
+                label="Both players"
+                checked={able.length > 0 && ticked === able.length}
+                indeterminate={ticked > 0 && ticked < able.length}
+                disabled={!able.length}
+                onChange={(e) => setBoth(new Set(e.currentTarget.checked ? able.map((c) => c.source) : []))}
+              />
+            </Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {list.map((c) => {
+            const me = playerIn(c, player);
+            const other = 1 - me;
+            return (
+              <Table.Tr key={c.source}>
+                <Table.Td maw={260}>
+                  <Text size="xs" truncate title={c.source}>
+                    {c.name || c.source}
+                  </Text>
+                </Table.Td>
+                {c.error ? (
+                  <Table.Td colSpan={3}>
+                    <Text size="xs" c="red">
+                      {c.error}
+                    </Text>
+                  </Table.Td>
+                ) : (
+                  <>
+                    <Table.Td>
+                      {c.players.map((p, i) => (
+                        <Text key={i} span size="xs" fw={i === me ? 700 : undefined}>
+                          {i > 0 && " vs "}
+                          {p}
+                        </Text>
+                      ))}
+                    </Table.Td>
+                    <Table.Td>
+                      {me < 0 ? (
+                        <Text size="xs" c="orange">
+                          No player named {player.trim()}
+                        </Text>
+                      ) : (
+                        <Text size="xs" c={c.whole[other] === c.moves[other] ? undefined : "dimmed"}>
+                          {c.whole[other] === c.moves[other] ? "all" : c.whole[other] === 0 ? "none" : `${c.whole[other]} of ${c.moves[other]}`}
+                        </Text>
+                      )}
+                    </Table.Td>
+                    <Table.Td>
+                      <Checkbox size="xs" checked={both.has(c.source)} disabled={me < 0} onChange={(e) => tick(c.source, e.currentTarget.checked)} aria-label="Both players' moves" />
+                    </Table.Td>
+                  </>
+                )}
+              </Table.Tr>
+            );
+          })}
+        </Table.Tbody>
+      </Table>
+    </Paper>
+  );
+}
 
 // A new batch: its name, its games, whose moves, on how many threads.
 function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: () => void }) {
@@ -376,6 +552,28 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
   const [error, setError] = useState<string | null>(null);
   const [only, setOnly] = useState(st.player !== "");
   const sources = text.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+  // The games listed, for choosing whose moves game by game; gone when
+  // the games change.
+  const [list, setList] = useState<BatchChoice[] | null>(null);
+  const [listing, setListing] = useState(false);
+  const [both, setBoth] = useState<Set<string>>(new Set());
+  const sourcesKey = sources.join("\n");
+  useEffect(() => setList(null), [sourcesKey]);
+  // Another player named: the games ticked by default again.
+  useEffect(() => {
+    if (list) setBoth(new Set(list.filter((c) => bothByDefault(c, st.player)).map((c) => c.source)));
+  }, [st.player]);
+  const listGames = () => {
+    setListing(true);
+    setError(null);
+    GameService.BatchGames(sources)
+      .then((l) => {
+        setList(l ?? []);
+        setBoth(new Set((l ?? []).filter((c) => bothByDefault(c, st.player)).map((c) => c.source)));
+      })
+      .catch((e) => setError(String(e?.message ?? e)))
+      .finally(() => setListing(false));
+  };
   const add = (more: string[]) => setText((t) => [...t.split("\n").filter((l) => l.trim()), ...more].join("\n") + "\n");
   const pick = (p: Promise<unknown>) => p.catch((e) => setError(String(e?.message ?? e)));
   const update = (patch: Partial<BatchSettings>) => setBatchSettings(new BatchSettings({ ...st, ...patch }));
@@ -433,11 +631,26 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
             />
           </Stack>
           {only && <TextInput size="xs" placeholder="Their name in the games" value={st.player} onChange={(e) => update({ player: e.currentTarget.value })} w={200} />}
+          {only && (
+            <Tooltip label="Read the games, to pick those whose both players' moves are analyzed">
+              <Button size="xs" variant="default" onClick={listGames} loading={listing} disabled={!sources.length || !st.player.trim()}>
+                {list ? "List them again" : "List the games"}
+              </Button>
+            </Tooltip>
+          )}
           <LeafBagInput size="xs" w={220} value={st.endgameLeavesBag} onChange={(n) => update({ endgameLeavesBag: n })} />
         </Group>
+        {only && list && (
+          <Stack gap={4}>
+            <Text size="xs" c="dimmed">
+              {st.player.trim()}'s moves are analyzed in each game; tick a game for both players'. A move is analyzed only where the game records the whole rack it was made from: a game from a scoresheet often has only the tiles played.
+            </Text>
+            <BatchGameList list={list} player={st.player} both={both} setBoth={setBoth} />
+          </Stack>
+        )}
         <Checkbox
           size="xs"
-          label="Analyze again the games already in the library (else they join the batch as they are)"
+          label="Analyze again the games already in the library (otherwise their saved analyses are reused, and the games join this batch)"
           checked={st.again}
           onChange={(e) => update({ again: e.currentTarget.checked })}
         />
@@ -457,7 +670,7 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
             leftSection={<IconPlayerPlayFilled size={14} />}
             disabled={!sources.length || !name.trim() || (only && !st.player.trim())}
             onClick={async () => {
-              const err = await startBatch(name.trim(), sources);
+              const err = await startBatch(name.trim(), sources, only && list ? [...both] : []);
               setError(err);
               if (!err) {
                 setText("");

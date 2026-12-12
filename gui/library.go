@@ -322,14 +322,16 @@ func (s *GameService) OpenGames() ([]string, error) {
 // BatchSettings are a batch to analyze: its name, its games (each a GCG's
 // path, a folder of them, woog:<id> or a Woogles game's or annotated game's URL, xt:<id>, or a
 // GCG's URL), whose moves ("" both players', or only those of the player
-// of this name), on how many threads (0: every core; from the app's engine
-// settings, settings.go), and whether the
+// of this name, but in the games of Both, the games listed by BatchGames
+// whose both players' moves are), on how many threads (0: every core; from
+// the app's engine settings, settings.go), and whether the
 // games already in the library are analyzed again (else they join the
 // batch as they are).
 type BatchSettings struct {
 	Name    string   `yaml:"-" json:"name"`
 	Sources []string `yaml:"-" json:"sources"`
 	Player  string   `yaml:"player" json:"player"`
+	Both    []string `yaml:"-" json:"both"`
 	Threads int      `yaml:"-" json:"-"`
 	Again   bool     `yaml:"again" json:"again"`
 	// EndgameLeavesBag is how full the bag may be for the sims' rollouts
@@ -417,6 +419,96 @@ func batchSources(sources []string) ([]string, error) {
 	return out, nil
 }
 
+// BatchChoice is a game a batch would analyze, as BatchGames lists it:
+// where it comes from, its players, and for each how many moves the
+// record has them make (Moves) and gives the whole rack of (Whole), the
+// moves that can be judged. Error: why it can't be read.
+type BatchChoice struct {
+	Source  string    `json:"source"`
+	Name    string    `json:"name"`
+	Players [2]string `json:"players"`
+	Whole   [2]int    `json:"whole"`
+	Moves   [2]int    `json:"moves"`
+	Error   string    `json:"error"`
+}
+
+// BatchGames lists the games a batch's sources stand for (a folder's
+// GCGs, each once), each read: for choosing, game by game, whose moves
+// are analyzed. The batch started next analyzes them as read here (a
+// Woogles game isn't fetched again).
+func (s *GameService) BatchGames(sources []string) ([]BatchChoice, error) {
+	srcs, err := batchSources(sources)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]BatchChoice, 0, len(srcs))
+	loaded := map[string]*session.Session{}
+	for _, src := range srcs {
+		c := BatchChoice{Source: src, Name: gamesource.Name(src)}
+		sess, err := session.Load(s.cfg, src)
+		if err != nil {
+			c.Error = err.Error()
+			out = append(out, c)
+			continue
+		}
+		loaded[src] = sess
+		h := proto.Clone(sess.History()).(*pb.GameHistory)
+		for i, p := range h.Players[:min(2, len(h.Players))] {
+			c.Players[i] = p.Nickname
+		}
+		// Replayed as the analysis does: a phony taken back, whatever the
+		// rule.
+		if h.ChallengeRule == pb.ChallengeRule_VOID {
+			h.ChallengeRule = pb.ChallengeRule_DOUBLE
+		}
+		c.Whole, c.Moves = gameanalysis.RackCounts(h, sess.Rules())
+		out = append(out, c)
+	}
+	s.mu.Lock()
+	s.batchLoaded = loaded
+	s.mu.Unlock()
+	return out, nil
+}
+
+// DeleteBatch deletes a batch from the library: with analyses, its games'
+// analyses too; else they stay, in no batch.
+func (s *GameService) DeleteBatch(name string, analyses bool) error {
+	s.mu.Lock()
+	b := s.batch
+	s.mu.Unlock()
+	if b != nil {
+		b.mu.Lock()
+		running := b.u.Running && b.u.Name == name
+		b.mu.Unlock()
+		if running {
+			return errors.New("the batch is being analyzed: stop it first")
+		}
+	}
+	store, err := s.analysisStore()
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	games, err := store.ListByBatch(name)
+	if err != nil {
+		return err
+	}
+	if name == "" || len(games) == 0 {
+		return fmt.Errorf("no batch %q in the library", name)
+	}
+	for _, g := range games {
+		if analyses {
+			err = store.Delete(g.Name)
+		} else {
+			err = store.SetBatch(g.Name, "")
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // StartBatch analyzes a batch of games, one after another; the app's
 // searches stop first, and the engine is the batch's until it's done.
 func (s *GameService) StartBatch(st BatchSettings) (*BatchUpdate, error) {
@@ -434,9 +526,13 @@ func (s *GameService) StartBatch(st BatchSettings) (*BatchUpdate, error) {
 	}
 	ac.Threads = max(own(st.Threads, s.engineSettings().Threads), 0)
 	ac.SimLeafBag = analyzerLeafBag(st.EndgameLeavesBag)
+	ac.SkipPartialRacks = true
 	if s.tuneAnalysis != nil {
 		s.tuneAnalysis(ac)
 	}
+	// The games of Both: both players' moves.
+	both := *ac
+	both.OnlyPlayerByName = ""
 
 	s.StopBatch()
 	s.stopSearches()
@@ -452,6 +548,8 @@ func (s *GameService) StartBatch(st BatchSettings) (*BatchUpdate, error) {
 	b.u = BatchUpdate{ID: s.batchID, Name: name, Running: true, Started: time.Now().UnixMilli(),
 		Total: len(sources), Games: []BatchGame{}}
 	s.batch = b
+	loaded := s.batchLoaded
+	s.batchLoaded = nil
 	s.mu.Unlock()
 
 	go func() {
@@ -477,7 +575,11 @@ func (s *GameService) StartBatch(st BatchSettings) (*BatchUpdate, error) {
 			b.mu.Unlock()
 			s.emitBatch(u)
 			start := time.Now()
-			g := s.batchGame(ctx, b, name, src, ac, st.Again)
+			gac := ac
+			if slices.Contains(st.Both, src) {
+				gac = &both
+			}
+			g := s.batchGame(ctx, b, name, src, loaded[src], gac, st.Again)
 			if ctx.Err() != nil {
 				return // the game under way isn't done
 			}
@@ -493,8 +595,9 @@ func (s *GameService) StartBatch(st BatchSettings) (*BatchUpdate, error) {
 	return &u, nil
 }
 
-// batchGame analyzes one game of a batch and keeps it in the library.
-func (s *GameService) batchGame(ctx context.Context, b *batchRun, batch, src string, ac *gameanalysis.AnalysisConfig, again bool) BatchGame {
+// batchGame analyzes one game of a batch and keeps it in the library:
+// sess, if not nil, the game as BatchGames loaded it.
+func (s *GameService) batchGame(ctx context.Context, b *batchRun, batch, src string, sess *session.Session, ac *gameanalysis.AnalysisConfig, again bool) BatchGame {
 	g := BatchGame{Source: src, Name: gamesource.Name(src)}
 	fail := func(err error) BatchGame {
 		g.Outcome, g.Error = "failed", err.Error()
@@ -503,9 +606,11 @@ func (s *GameService) batchGame(ctx context.Context, b *batchRun, batch, src str
 	if g.Name == "" {
 		return fail(errors.New("a position, not a game"))
 	}
-	sess, err := session.Load(s.cfg, src)
-	if err != nil {
-		return fail(err)
+	if sess == nil {
+		var err error
+		if sess, err = session.Load(s.cfg, src); err != nil {
+			return fail(err)
+		}
 	}
 	h := proto.Clone(sess.History()).(*pb.GameHistory)
 	if len(h.Players) == 2 {
