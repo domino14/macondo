@@ -47,6 +47,13 @@ func History(cfg *config.Config, source string) (*pb.GameHistory, error) {
 	}
 }
 
+// HasRule is whether the record History fetches from source has the
+// game's challenge rule: a Woogles game's does, void included. Any other
+// record's is VOID when it doesn't say, as a GCG doesn't.
+func HasRule(source string) bool {
+	return strings.HasPrefix(Name(source), "woog:")
+}
+
 // Name is the name a game loaded from source is kept under in the
 // analysis store, as the shell names it: woog:<id> for a Woogles game,
 // xt:<id> for a cross-tables one, a web address as it is, a GCG file's
@@ -84,15 +91,11 @@ func WooglesID(source string) string {
 var wooglesURLRe = regexp.MustCompile(`^(?:https?://)?(?:www\.)?woogles\.io/(?:game|anno)/([^/?#]+)/?(?:[?#].*)?$`)
 
 // Woogles fetches a Woogles game's record by its ID: a game played there,
-// once it is over, or an annotated one, as far as it goes.
+// once it is over, or an annotated one, as far as it goes. Its GCG doesn't
+// keep the challenge rule, so that comes from the game's metadata (one
+// row of Woogles' games table: no history read).
 func Woogles(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
-	req, err := http.NewRequest("POST", "https://woogles.io/api/game_service.GameMetadataService/GetGCG",
-		strings.NewReader(`{"gameId": "`+gameID+`"}`))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	body, err := fetch(req)
+	body, err := wooglesCall("GetGCG", gameID)
 	if err != nil {
 		return nil, fmt.Errorf("woogles game %s: %w", gameID, err)
 	}
@@ -105,7 +108,48 @@ func Woogles(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
 	if gcg.Gcg == "" {
 		return nil, fmt.Errorf("woogles game %s: no record", gameID)
 	}
-	return gcgio.ParseGCGFromReader(cfg, strings.NewReader(gcg.Gcg))
+	h, err := gcgio.ParseGCGFromReader(cfg, strings.NewReader(gcg.Gcg))
+	if err != nil {
+		return nil, err
+	}
+	body, err = wooglesCall("GetMetadata", gameID)
+	if err != nil {
+		return nil, fmt.Errorf("woogles game %s: %w", gameID, err)
+	}
+	var meta struct {
+		Request struct {
+			Rule string `json:"challenge_rule"`
+		} `json:"game_request"`
+	}
+	if err := json.Unmarshal(body, &meta); err != nil {
+		return nil, fmt.Errorf("woogles game %s: %w", gameID, err)
+	}
+	// A rule left out is the proto's zero value, VOID.
+	if meta.Request.Rule != "" {
+		rule, ok := pb.ChallengeRule_value[meta.Request.Rule]
+		if !ok {
+			return nil, fmt.Errorf("woogles game %s: unknown challenge rule %s", gameID, meta.Request.Rule)
+		}
+		h.ChallengeRule = pb.ChallengeRule(rule)
+	}
+	return h, nil
+}
+
+// wooglesAPI is where Woogles' API is (a test's server, in tests).
+var wooglesAPI = "https://woogles.io/api/"
+
+// wooglesCall calls a method of Woogles' game metadata service for a game.
+func wooglesCall(method, gameID string) ([]byte, error) {
+	b, err := json.Marshal(map[string]string{"gameId": gameID})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequest("POST", wooglesAPI+"game_service.GameMetadataService/"+method, strings.NewReader(string(b)))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return fetch(req)
 }
 
 // CrossTablesID is the game ID in an annotated cross-tables game's URL

@@ -1,13 +1,19 @@
 package gamesource
 
 import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/matryer/is"
 
 	"github.com/domino14/macondo/config"
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
 func TestWooglesID(t *testing.T) {
@@ -110,4 +116,56 @@ func TestName(t *testing.T) {
 	is.Equal(Name("15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 A/B 0/0 0"), "")
 	is.Equal(Name("pos.cgp"), "")
 	is.Equal(Name(""), "")
+}
+
+// A Woogles game's record has its challenge rule, void too, which its GCG
+// doesn't keep: Woogles gives it with the game's history. Where it
+// doesn't, the record doesn't say.
+func TestWooglesRule(t *testing.T) {
+	is := is.New(t)
+	gcg, err := os.ReadFile("../gcgio/testdata/vs_frentz.gcg")
+	is.NoErr(err)
+	meta := `{"game_request": {"challenge_rule": "FIVE_POINT", "lexicon": "NWL18"}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), `"gameId":"abc"`) {
+			http.Error(w, `{"code": "not_found", "message": "no rows in result set"}`, http.StatusNotFound)
+			return
+		}
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/GetGCG"):
+			json.NewEncoder(w).Encode(map[string]string{"gcg": string(gcg)})
+		case strings.HasSuffix(r.URL.Path, "/GetMetadata"):
+			io.WriteString(w, meta)
+		default:
+			http.Error(w, `{"code": "invalid_argument", "message": "nope"}`, http.StatusBadRequest)
+		}
+	}))
+	defer srv.Close()
+	old := wooglesAPI
+	wooglesAPI = srv.URL + "/"
+	defer func() { wooglesAPI = old }()
+	cfg := config.DefaultConfig()
+
+	h, err := History(cfg, "woog:abc")
+	is.NoErr(err)
+	is.Equal(h.ChallengeRule, pb.ChallengeRule_FIVE_POINT)
+	is.True(len(h.Events) > 20)
+
+	meta = `{"game_request": {"lexicon": "NWL18"}}` // void, left out
+	h, err = History(cfg, "https://woogles.io/game/abc")
+	is.NoErr(err)
+	is.Equal(h.ChallengeRule, pb.ChallengeRule_VOID)
+
+	meta = `{"game_request": {"challenge_rule": "SEVENFOLD"}}`
+	_, err = History(cfg, "woog:abc")
+	is.True(strings.Contains(err.Error(), "unknown challenge rule SEVENFOLD"))
+
+	_, err = Woogles(cfg, "nope")
+	is.True(strings.Contains(err.Error(), "no rows in result set"))
+
+	is.True(HasRule("woog:abc"))
+	is.True(HasRule("https://woogles.io/anno/abc"))
+	is.True(!HasRule("../gcgio/testdata/vs_frentz.gcg"))
+	is.True(!HasRule("xt:123"))
 }
