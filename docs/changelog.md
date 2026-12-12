@@ -1,5 +1,14 @@
 # Unreleased
 
+- **Many games' analyses on one page.** The library's Report tab shows
+  the turns of every game a batch, a player or a search finds, one game
+  after another, as the shell's `analyze-batch` prints them, with each
+  player's totals over the games: turns, best moves, small, medium and
+  large mistakes, average mistake index, the rating it suggests and the
+  bingos missed. Show only the chosen player's turns, or only the
+  mistakes; click a turn to open its game there. A batch's row, and the
+  Games tab, have a button for it.
+
 - **Analysis settings.** Analyze game and the library's batches have a
   settings panel: the pre-endgame solved with up to 1, 2 or 3 tiles in
   the bag, how the opponent plays in it (pessimistic or practical), its
