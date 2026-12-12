@@ -906,20 +906,11 @@ func (s *GameService) explainOrdering(g *game.Game, cgp string, st PegSettings, 
 		}
 		return nil, errors.New("the engine couldn't explain it")
 	}
-	x, after, afterReply := explainPeg(g, draw, lines)
+	x, after, end := explainPeg(g, draw, lines)
 	us := g.PlayerOnTurn()
 	s.mu.Lock()
 	s.pegLast = &pegExplained{g: after, us: us, turns: siuengine.ParsePegExplanation(lines).Turns, st: st}
 	s.mu.Unlock()
-	var end *game.Game
-	switch {
-	case x.Reply == nil && x.BagAfter == "" && len(x.Later) == 0 && len(x.Turns) == 0:
-		// Our play emptied the bag.
-		end = after
-	case x.Reply != nil && x.BagThen == "" && len(x.Later) == 0:
-		// Their reply did.
-		end = afterReply
-	}
 	switch {
 	case end == nil:
 	case end.Playing() == pb.PlayState_PLAYING:
@@ -928,7 +919,7 @@ func (s *GameService) explainOrdering(g *game.Game, cgp string, st PegSettings, 
 			return nil, err
 		}
 	case end.Playing() == pb.PlayState_GAME_OVER:
-		// The reply went out.
+		// A reply went out.
 		x.Final = []int{end.PointsFor(us), end.PointsFor(1 - us)}
 		x.EndSpread = x.Final[0] - x.Final[1]
 	}
@@ -1006,8 +997,9 @@ func finalScores(g *game.Game, el siuengine.EndgameLine) ([2]int, bool) {
 }
 
 // explainPeg reads an explanation's lines, each move shown on the board
-// it's made on; and the game after our play and its draw, and after the
-// opponent's reply (nil where it's not known).
+// it's made on; and the game after our play and its draw, and where the
+// line empties the bag: the game then, the racks known (nil if it doesn't,
+// or it's not known).
 func explainPeg(g *game.Game, draw string, lines []string) (*PegExplanation, *game.Game, *game.Game) {
 	x := &PegExplanation{Draw: draw}
 	// The position after our play and its draw, the racks known.
@@ -1021,23 +1013,41 @@ func explainPeg(g *game.Game, draw string, lines []string) (*PegExplanation, *ga
 		}
 		return tilemapping.RackFromString(s, c.Alphabet())
 	}
-	// step plays a move for the player given (0 us, 1 the opponent) on the
-	// copy, our rack and theirs set first.
-	step := func(siu string, player int, ours, theirs string) PegStep {
+	// play plays a move for the player given (0 us, 1 the opponent) on the
+	// copy, our rack and theirs set first; the move, nil if it can't be.
+	play := func(siu string, player int, ours, theirs string) (PegStep, *move.Move) {
 		st := PegStep{Move: GenMove{Move: siu, Siu: siu}, Player: player}
 		racks := make([]*tilemapping.Rack, 2)
 		racks[us], racks[1-us] = rack(ours), rack(theirs)
 		if err := c.SetRacksForBoth(racks); err != nil {
-			return st
+			return st, nil
 		}
 		c.SetPlayerOnTurn((us + player) % 2)
 		m, err := siuengine.MoveFromSIU(c, siu)
 		if err != nil {
-			return st
+			return st, nil
 		}
 		st.Move = genMove(m, c.Board(), ld)
-		_ = c.PlayMove(m, false, 0)
+		if c.PlayMove(m, false, 0) != nil {
+			return st, nil
+		}
+		return st, m
+	}
+	step := func(siu string, player int, ours, theirs string) PegStep {
+		st, _ := play(siu, player, ours, theirs)
 		return st
+	}
+	// settle sets the racks after a move on the copy, once the game goes
+	// on: the copy then, nil if they can't be set.
+	settle := func(ours, theirs string) *game.Game {
+		if c.Playing() == pb.PlayState_PLAYING {
+			racks := make([]*tilemapping.Rack, 2)
+			racks[us], racks[1-us] = rack(ours), rack(theirs)
+			if c.SetRacksForBoth(racks) != nil {
+				return nil
+			}
+		}
+		return c.Copy()
 	}
 	e := siuengine.ParsePegExplanation(lines)
 	if e == nil {
@@ -1055,6 +1065,10 @@ func explainPeg(g *game.Game, draw string, lines []string) (*PegExplanation, *ga
 	if e.Practical {
 		x.Practical = true
 		x.Turns, _ = explainTurns(c, us, e.Turns)
+		if x.BagAfter == "" && len(x.Turns) == 0 {
+			// Our play emptied the bag.
+			return x, after, after
+		}
 		return x, after, nil
 	}
 	x.Tried = e.Replies
@@ -1063,24 +1077,56 @@ func explainPeg(g *game.Game, draw string, lines []string) (*PegExplanation, *ga
 		r := step(e.Reply, 1, x.Drawn, x.OppRack)
 		x.Reply = &r
 		// The racks after it, as the engine says.
-		racks[us], racks[1-us] = rack(x.Drawn), rack(x.OppRackThen)
-		if c.Playing() == pb.PlayState_GAME_OVER || c.SetRacksForBoth(racks) == nil {
-			afterReply = c.Copy()
-		}
+		afterReply = settle(x.Drawn, x.OppRackThen)
 	}
+	if x.Reply == nil {
+		if x.BagAfter == "" {
+			// Our play emptied the bag.
+			return x, after, after
+		}
+		return x, after, nil
+	}
+	if x.BagThen == "" {
+		// Their reply did.
+		return x, after, afterReply
+	}
+	// Our later turns, each with the reply that decides it, played with
+	// the draws the bag holds, until the line empties the bag (or stops
+	// short of it: none of their replies decides it, or the nested limit).
+	var end *game.Game
 	for _, n := range e.Nested {
 		later := PegLater{Depth: n.Depth, Rack: n.Rack, OppRack: n.OppRack, Bag: n.Bag, Unseen: n.Unseen, Verdict: n.Verdict}
-		later.Best = step(n.Best, 0, later.Rack, later.OppRack)
 		for _, o := range n.Orderings {
 			later.Orderings = append(later.Orderings, PegLaterOutcome{Bag: o.Bag, Count: o.Count, Result: o.Outcome, Actual: o.Actual})
 		}
+		end = nil
+		var m *move.Move
+		later.Best, m = play(n.Best, 0, n.Rack, n.OppRack)
+		bag := bagTiles(n.Bag, c)
+		ours := n.Rack
+		if m != nil {
+			k := min(m.TilesPlayed(), len(bag))
+			ours, bag = m.LeaveString()+strings.Join(bag[:k], ""), bag[k:]
+			if settled := settle(ours, n.OppRack); settled != nil && len(bag) == 0 {
+				end = settled
+			}
+		}
 		if n.Reply != "" {
-			r := step(n.Reply, 1, "", later.OppRack)
+			var r PegStep
+			r, m = play(n.Reply, 1, ours, n.OppRack)
 			later.Reply = &r
+			end = nil
+			if m != nil {
+				k := min(m.TilesPlayed(), len(bag))
+				theirs := m.LeaveString() + strings.Join(bag[:k], "")
+				if settled := settle(ours, theirs); settled != nil && len(bag) == k {
+					end = settled
+				}
+			}
 		}
 		x.Later = append(x.Later, later)
 	}
-	return x, after, afterReply
+	return x, after, end
 }
 
 // explainTurns are the turns of a practical explanation, each move shown on

@@ -246,6 +246,46 @@ func TestPegExplainOne(t *testing.T) {
 	is.True(err != nil)
 }
 
+// An order whose line has a later turn of ours (the manual's P(AH), the bag
+// GRL): our play draws the G, the reply that beats us the R, and our best
+// play then, ANONYm, the L. The explanation goes on to the endgame after
+// it, and the final score.
+func TestPegExplainLater(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	s := &GameService{cfg: cfg, engine: engine, onPeg: func(PegUpdate) {}}
+	_, err := s.Load("BEDEL10/R1R9U2/O1IT1Q5OM2/W1BIDI4YUM2/N2XI5AT3/E3G4T1R3/S1VOILE2OKA3/T3T1DISPACED1/9AWE1O1/9Z1s1FA/14R/13GO/13AH/3JUVIE4UTA/INRO3FLENCHES ?ANNOPY/AEGILNS 344/368 0 lex CSW21;")
+	if err != nil {
+		t.Skipf("no CSW21 data: %v", err)
+	}
+	st := pegWith(func(st *PegSettings) { st.Plies, st.OnlyPinned, st.Eventuality = 4, true, "GRL" })
+	x, err := s.PegExplainOne(0, st, []string{"13M.P(AH)"})
+	is.NoErr(err)
+	is.Equal(x.Result, "loss")
+	is.Equal(x.Drawn, "?AGNNOY")
+	is.True(x.Reply != nil)
+	is.Equal(x.Reply.Move.Move, "10J (Z)A(s)")
+	is.Equal(x.BagThen, "L")
+	is.Equal(len(x.Later), 1)
+	l := x.Later[0]
+	is.Equal(l.Best.Move.Move, "1H ANONYm")
+	is.Equal(l.Verdict, "loss")
+	is.True(l.Reply == nil) // ANONYm draws the L: the bag is empty
+	// The endgame after it, Jim to move, and the final score: a loss.
+	is.True(x.Endgame != nil)
+	is.Equal(x.EndgameFirst, 1)
+	is.Equal(x.Endgame.Steps[0].Player, 1)
+	is.True(x.EndSpread < 0)
+	is.Equal(len(x.Final), 2)
+	is.Equal(x.Final[0]-x.Final[1], x.EndSpread)
+	t.Logf("P(AH) with GRL: ANONYm, then the endgame %s ... final %d-%d", x.Endgame.Steps[0].Move.Move, x.Final[0], x.Final[1])
+}
+
 // The practical way: an order that hangs on which of the opponent's three
 // equally good plays is made, each of them shown on its board, and the
 // endgame after one.
