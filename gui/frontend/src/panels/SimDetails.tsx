@@ -85,12 +85,12 @@ export function SimDetails() {
                 w={280}
                 label={
                   play.exact
-                    ? `Every one of the play's ${play.endgames.toLocaleString()} rollouts met one of its searched endgames and followed its line; the play's win % is its endgames' own.`
-                    : `${play.endgames.toLocaleString()} of the play's rollouts reached an empty bag and were scored by searching the endgame rather than played on; this player won ${play.endgameWin.toFixed(1)}% of them.`
+                    ? `Every one of the play's ${play.endgames.toLocaleString()} rollouts met one of its solved endgames and followed its line; the play's win % is its endgames' own.`
+                    : `${play.endgames.toLocaleString()} of the play's rollouts reached an empty bag and were scored by solving the endgame rather than played on; this player won ${play.endgameWin.toFixed(1)}% of them.`
                 }
               >
                 <Badge variant="light" color="grape">
-                  {play.endgames.toLocaleString()} endgames searched · {play.endgameWin.toFixed(1)}% won
+                  {play.endgames.toLocaleString()} endgames solved · {play.endgameWin.toFixed(1)}% won
                 </Badge>
               </Tooltip>
             )}
@@ -196,7 +196,7 @@ function ByPly({ play }: { play: SimPlay }) {
                 <Tooltip
                   multiline
                   w={280}
-                  label="Of the rollouts at the ply, the share whose move there was the endgame search's: once the bag emptied, the rollout went on with the line the search found"
+                  label="Of the rollouts at the ply, the share whose move there was the endgame solver's: once the bag emptied, the rollout went on with the line the solver found"
                 >
                   <span>Endgame</span>
                 </Tooltip>
@@ -226,7 +226,7 @@ function ByPly({ play }: { play: SimPlay }) {
         What the rollouts' moves scored at each ply after the play, the opponent's reply first, and how often they were bingos
         {reached ? "; and how many rollouts reached the ply (fewer once some end early, at the game's end)" : ""}
         {searched
-          ? ". Once a rollout empties the bag, the endgame is searched and scores it; its moves after that are the ones the search found, a line that wins (or the best try where none does), not necessarily the highest scoring"
+          ? ". Once a rollout empties the bag, the endgame is solved and scores it; its moves after that are the ones the solver found, a line that wins (or the best try where none does), not necessarily the highest scoring"
           : ""}
         .
       </Text>
@@ -333,8 +333,8 @@ function SearchedNote({ play, ply }: { play: SimPlay; ply: number }) {
   const pct = Math.round((100 * p.searched) / p.iters);
   return (
     <Text size="xs" c="grape">
-      {pct === 100 ? "All" : `${pct}%`} of the {ply === 0 ? "replies" : "moves"} here are an endgame search's: the bag had
-      emptied, and the rollout went on with the line the search found.
+      {pct === 100 ? "All" : `${pct}%`} of the {ply === 0 ? "replies" : "moves"} here are an endgame solver's: the bag had
+      emptied, and the rollout went on with the line the solver found.
     </Text>
   );
 }

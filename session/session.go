@@ -48,14 +48,20 @@ func newSession(rules *game.GameRules, h *pb.GameHistory) *Session {
 // it), or a position: a CGP (with or without "cgp " before it), or a .cgp
 // file holding one.
 func Load(cfg *config.Config, source string) (*Session, error) {
+	return LoadAs(cfg, source, "")
+}
+
+// LoadAs is Load, a GCG that doesn't name its lexicon read with lexicon
+// ("": the default one; see gamesource.HistoryAs).
+func LoadAs(cfg *config.Config, source, lexicon string) (*Session, error) {
 	if text, ok := cgpOf(source); ok {
 		return FromCGP(cfg, text)
 	}
-	h, err := gamesource.History(cfg, source)
+	h, err := gamesource.HistoryAs(cfg, source, lexicon)
 	if err != nil {
 		return nil, err
 	}
-	return FromHistory(cfg, h)
+	return fromHistory(cfg, h, gamesource.HasRule(source))
 }
 
 // cgpOf is the CGP source is, or holds (a .cgp file's); false if it's
@@ -276,11 +282,18 @@ func New(cfg *config.Config, ng NewGame) (*Session, error) {
 // the play stand: the game ends, the other player's tiles counted to the
 // one who went out.
 func FromHistory(cfg *config.Config, h *pb.GameHistory) (*Session, error) {
+	return fromHistory(cfg, h, false)
+}
+
+// fromHistory is FromHistory; ruleKnown is whether the record's challenge
+// rule is the game's own (a Woogles game's), not to be guessed even when
+// it's void: VOID is also what a record that doesn't say has.
+func fromHistory(cfg *config.Config, h *pb.GameHistory, ruleKnown bool) (*Session, error) {
 	g, err := gamesource.Game(cfg, h) // names the lexicon, if the record doesn't
 	if err != nil {
 		return nil, err
 	}
-	guessed := h.ChallengeRule == pb.ChallengeRule_VOID
+	guessed := !ruleKnown && h.ChallengeRule == pb.ChallengeRule_VOID
 	if guessed {
 		h.ChallengeRule = guessRule(h)
 	}

@@ -127,7 +127,15 @@ func (s *GameService) ExportGCG() (string, error) {
 	if err := os.WriteFile(tmp, []byte(gcg), 0o644); err != nil {
 		return "", err
 	}
-	return path, os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	if s.game != nil {
+		s.saved = savedKey(s.game)
+	}
+	s.mu.Unlock()
+	return path, nil
 }
 
 // SaveImage writes a picture of the board (a PNG as a data URL, as a

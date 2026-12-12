@@ -1,13 +1,19 @@
 package gamesource
 
 import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/matryer/is"
 
 	"github.com/domino14/macondo/config"
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
 func TestWooglesID(t *testing.T) {
@@ -110,4 +116,87 @@ func TestName(t *testing.T) {
 	is.Equal(Name("15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 A/B 0/0 0"), "")
 	is.Equal(Name("pos.cgp"), "")
 	is.Equal(Name(""), "")
+}
+
+// A Woogles game's record has its challenge rule, void too, which its GCG
+// doesn't keep: Woogles gives it with the game's history. Where it
+// doesn't, the record doesn't say.
+func TestWooglesRule(t *testing.T) {
+	is := is.New(t)
+	gcg, err := os.ReadFile("../gcgio/testdata/vs_frentz.gcg")
+	is.NoErr(err)
+	meta := `{"game_request": {"challenge_rule": "FIVE_POINT", "lexicon": "NWL18"}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), `"gameId":"abc"`) {
+			http.Error(w, `{"code": "not_found", "message": "no rows in result set"}`, http.StatusNotFound)
+			return
+		}
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/GetGCG"):
+			json.NewEncoder(w).Encode(map[string]string{"gcg": string(gcg)})
+		case strings.HasSuffix(r.URL.Path, "/GetMetadata"):
+			io.WriteString(w, meta)
+		default:
+			http.Error(w, `{"code": "invalid_argument", "message": "nope"}`, http.StatusBadRequest)
+		}
+	}))
+	defer srv.Close()
+	old := wooglesAPI
+	wooglesAPI = srv.URL + "/"
+	defer func() { wooglesAPI = old }()
+	cfg := config.DefaultConfig()
+
+	h, err := History(cfg, "woog:abc")
+	is.NoErr(err)
+	is.Equal(h.ChallengeRule, pb.ChallengeRule_FIVE_POINT)
+	is.True(len(h.Events) > 20)
+
+	meta = `{"game_request": {"lexicon": "NWL18"}}` // void, left out
+	h, err = History(cfg, "https://woogles.io/game/abc")
+	is.NoErr(err)
+	is.Equal(h.ChallengeRule, pb.ChallengeRule_VOID)
+
+	meta = `{"game_request": {"challenge_rule": "SEVENFOLD"}}`
+	_, err = History(cfg, "woog:abc")
+	is.True(strings.Contains(err.Error(), "unknown challenge rule SEVENFOLD"))
+
+	_, err = Woogles(cfg, "nope")
+	is.True(strings.Contains(err.Error(), "no rows in result set"))
+
+	is.True(HasRule("woog:abc"))
+	is.True(HasRule("https://woogles.io/anno/abc"))
+	is.True(!HasRule("../gcgio/testdata/vs_frentz.gcg"))
+	is.True(!HasRule("xt:123"))
+}
+
+// A GCG that doesn't name its lexicon, in German tiles: the default
+// lexicon (English) can't read it; the German lexica can, and it loads as
+// one of them.
+func TestLexiconsFor(t *testing.T) {
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	gcg := "#character-encoding UTF-8\n#player1 a A\n#player2 b B\n>a: ÄBDEIRT H8 ÄB +10 10\n"
+	path := filepath.Join(t.TempDir(), "de.gcg")
+	is.NoErr(os.WriteFile(path, []byte(gcg), 0o600))
+	lexica := []string{"NWL23", "RD29", "CSW24", "RD28"}
+
+	_, err := History(cfg, path)
+	is.True(err != nil)
+	is.Equal(LexiconsFor(cfg, path, lexica), []string{"RD29", "RD28"})
+	h, err := HistoryAs(cfg, path, "RD28")
+	is.NoErr(err)
+	is.Equal(h.Lexicon, "RD28")
+	is.Equal(h.Events[0].PlayedTiles, "ÄB")
+
+	// One that names its lexicon is read with it: no other is offered.
+	named := filepath.Join(t.TempDir(), "named.gcg")
+	is.NoErr(os.WriteFile(named, []byte(strings.Replace(gcg, "#player1", "#lexicon RD29\n#player1", 1)), 0o600))
+	is.Equal(len(LexiconsFor(cfg, named, lexica)), 0)
+	h, err = HistoryAs(cfg, named, "CSW24")
+	is.NoErr(err)
+	is.Equal(h.Lexicon, "RD29")
+
+	// Nor for a game from Woogles.
+	is.Equal(len(LexiconsFor(cfg, "woog:abc", lexica)), 0)
 }

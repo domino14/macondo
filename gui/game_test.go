@@ -201,6 +201,36 @@ func TestScores(t *testing.T) {
 	is.Equal(g.PointsFor(0), 66)
 }
 
+// A play scored 10 over its worth: maybe a challenge's bonus written into
+// its score, and so once said, a bonus after it.
+func TestChallengeBonuses(t *testing.T) {
+	is := is.New(t)
+	b, err := os.ReadFile("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	gcg := strings.Replace(string(b), "JAVE..N +34 66", "JAVE..N +44 76", 1)
+	gcg = strings.Replace(gcg, "DONATES +82 148", "DONATES +82 158", 1)
+	path := filepath.Join(t.TempDir(), "bonus.gcg")
+	is.NoErr(os.WriteFile(path, []byte(gcg), 0o600))
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.Load(path)
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(v.Misscored, 1)
+	is.Equal(*v.Turns[2].Worth, 34)
+	is.Equal(*v.Turns[2].Bonus, 10)
+	is.True(v.Turns[0].Bonus == nil)
+
+	v, err = s.ChallengeBonuses([]int{2})
+	is.NoErr(err)
+	is.Equal(v.Misscored, 0)
+	is.Equal(v.Turns[2].Score, 34)
+	is.Equal(v.Turns[3].Player, v.Turns[2].Player)
+	is.Equal(v.Turns[3].Score, 10)
+	is.Equal(v.Turns[3].Cumulative, 76)
+	is.Equal(v.Turns[5].Cumulative, 158) // DONATES
+}
+
 // A new game starts with no turns, being played, no rack known: the one
 // shown is drawn.
 func TestNew(t *testing.T) {
@@ -984,4 +1014,16 @@ func TestEngineInfo(t *testing.T) {
 	e.release()
 	e.close()
 	is.True(!s.EngineInfo().Running)
+}
+
+// The lexicon a GCG's tiles fit offered first: the newest edition of the
+// family with the most of them.
+func TestNewestOfCommonest(t *testing.T) {
+	is := is.New(t)
+	is.Equal(newestOfCommonest([]string{"CGL", "RD28", "RD29"}), "RD29")
+	is.Equal(newestOfCommonest([]string{"America", "CSW07", "CSW19X", "CSW21", "CSW24", "ECWL", "NWL20", "NWL23", "TWL06"}), "CSW24")
+	is.Equal(newestOfCommonest([]string{"NWL20", "NWL23", "CSW24"}), "NWL23")
+	is.Equal(newestOfCommonest([]string{"FRA20", "FRA24", "OSPS49", "OSPS50"}), "FRA24") // as many: the first
+	is.Equal(newestOfCommonest([]string{"CGL"}), "CGL")
+	is.Equal(newestOfCommonest(nil), "")
 }

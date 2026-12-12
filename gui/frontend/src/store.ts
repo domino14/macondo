@@ -129,6 +129,10 @@ export type State = {
   look: Look;
   busy: string | null;
   error: string | null;
+  // A GCG that couldn't be loaded, not naming its lexicon: the lexica it
+  // can be loaded as instead of the default one (loadAs), while the error
+  // is the one its load gave.
+  lexiconFit: { source: string; default: string; lexica: string[]; pick: string; error: string } | null;
   // A play being placed: the arrow typed letters go from, and its tiles.
   arrow: Arrow | null;
   placed: Placed[];
@@ -136,6 +140,7 @@ export type State = {
   editingRack: boolean;
 
   load: (source: string) => Promise<void>;
+  loadAs: (source: string, lexicon: string) => Promise<void>;
   // newGame starts a game; it returns why it couldn't, or null.
   newGame: (o: NewGameOptions) => Promise<string | null>;
   openFile: () => Promise<void>;
@@ -273,7 +278,14 @@ export type State = {
   setChallengeRule: (rule: string) => Promise<void>;
   // fixScores gives the plays the record scores wrong the board's scores;
   // setScoredAs notes a play was written down as another score.
+  // challengeBonuses takes a challenge's bonus folded into plays' scores
+  // out of them, a bonus after each (turns: the plays'). scoresKept: the
+  // scores the record has were kept as they are, and aren't asked about
+  // again for this game.
   fixScores: () => Promise<void>;
+  challengeBonuses: (turns: number[]) => Promise<void>;
+  scoresKept: boolean;
+  keepScores: () => void;
   // scoresAsWritten: the searches start from the totals as written down
   // (where a play was written down wrong); set, the searches stop and
   // their results, from the other totals, go.
@@ -392,15 +404,18 @@ export const useApp = create<State>((set, get) => ({
   look: { style: "lagoon", tileColor: "", boardColor: "" },
   busy: null,
   error: null,
+  lexiconFit: null,
   arrow: null,
   placed: [],
   editingRack: false,
 
-  load: async (source) => {
-    set({ busy: "Loading " + source, error: null });
+  load: (source) => get().loadAs(source, ""),
+
+  loadAs: async (source, lexicon) => {
+    set({ busy: "Loading " + source, error: null, lexiconFit: null });
     try {
-      const game = await GameService.Load(source);
-      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
+      const game = await GameService.LoadAs(source, lexicon);
+      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, scoresKept: false, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
       // Its analysis, if one was saved.
       GameService.SavedAnalysis()
         .then((a) => {
@@ -408,7 +423,16 @@ export const useApp = create<State>((set, get) => ({
         })
         .catch(() => {});
     } catch (e) {
-      set({ error: message(e) });
+      const error = message(e);
+      set({ error });
+      // A GCG that doesn't name its lexicon may be another's.
+      if (!lexicon) {
+        GameService.LexiconsFor(source)
+          .then((fit) => {
+            if (fit.lexica?.length && get().error === error) set({ lexiconFit: { source, default: fit.default, lexica: fit.lexica, pick: fit.pick, error } });
+          })
+          .catch(() => {});
+      }
     } finally {
       set({ busy: null });
     }
@@ -418,7 +442,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Starting a game", error: null });
     try {
       const game = await GameService.New(o);
-      if (game) set({ game, turn: 0, ...fresh, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
+      if (game) set({ game, turn: 0, ...fresh, scoresKept: false, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
       return null;
     } catch (e) {
       return message(e);
@@ -906,7 +930,7 @@ export const useApp = create<State>((set, get) => ({
     set({ look: { ...get().look, ...l } });
     persist(set, get);
   },
-  clearError: () => set({ error: null }),
+  clearError: () => set({ error: null, lexiconFit: null }),
 
   // A click on an empty square puts the arrow there, across; on the
   // arrow, turns it down; again, takes it away.
@@ -1029,6 +1053,11 @@ export const useApp = create<State>((set, get) => ({
   challenge: (words, perWord) => edit(set, get, () => GameService.Challenge(get().turn, words, perWord), get().turn + 1),
   setChallengeRule: (rule) => edit(set, get, () => GameService.SetChallengeRule(rule), get().turn),
   fixScores: () => edit(set, get, () => GameService.FixScores(), get().turn),
+  // A bonus before the turn shown moves it on one.
+  challengeBonuses: (turns) =>
+    edit(set, get, () => GameService.ChallengeBonuses(turns), get().turn + turns.filter((t) => t < get().turn).length),
+  scoresKept: false,
+  keepScores: () => set({ scoresKept: true }),
   setNote: (turn, text) => edit(set, get, () => GameService.SetNote(turn, text), get().turn),
   setPlayers: (names) => edit(set, get, () => GameService.SetPlayers(names), get().turn),
   exportGCG: async () => {

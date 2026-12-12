@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -17,6 +20,7 @@ import (
 	"github.com/domino14/macondo/explainer"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gameanalysis"
+	"github.com/domino14/macondo/gamesource"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/session"
@@ -54,10 +58,13 @@ type Turn struct {
 	// ScoredAs is the score a play was written down with, where that
 	// isn't its worth (its note says so); Sheet the player's total as
 	// written down then, where it isn't Cumulative. Worth is what a play
-	// the record scores wrong is worth on the board.
+	// the record scores wrong is worth on the board; Bonus how far over
+	// its worth it's scored, if that may be a challenge's bonus folded in
+	// (5 or 10 points: see ChallengeBonuses).
 	ScoredAs *int `json:"scoredAs"`
 	Sheet    *int `json:"sheet"`
 	Worth    *int `json:"worth"`
+	Bonus    *int `json:"bonus"`
 }
 
 // Position is the game after a number of its turns.
@@ -174,6 +181,12 @@ type GameService struct {
 	mu     sync.Mutex
 	game   *session.Session
 	source string
+	// saved is the game's key (savedKey) as loaded, started or last saved:
+	// the game has changes not saved where it's another. quitting is set
+	// once the app may quit with them (quit.go).
+	saved    string
+	quitting atomic.Bool
+	onQuit   func()
 	// sim is the sim running or the last one (sim.go), simID the last
 	// one's; onSim, in tests, takes its updates instead of the app.
 	sim   *sim
@@ -244,6 +257,12 @@ type GameService struct {
 // or a position to go on from: a CGP, or a .cgp file's path; or one of
 // the guide's examples, example:<name> (examples.go).
 func (s *GameService) Load(source string) (*GameView, error) {
+	return s.LoadAs(source, "")
+}
+
+// LoadAs is Load, a GCG that doesn't name its lexicon read with lexicon
+// ("": the default one): one of those LexiconsFor gives.
+func (s *GameService) LoadAs(source, lexicon string) (*GameView, error) {
 	source = strings.TrimSpace(source)
 	if source == "" {
 		return nil, errors.New("nothing to load")
@@ -253,7 +272,7 @@ func (s *GameService) Load(source string) (*GameView, error) {
 	if name, ok := exampleName(source); ok {
 		sess, err = loadExample(s.cfg, name)
 	} else {
-		sess, err = session.Load(s.cfg, source)
+		sess, err = session.LoadAs(s.cfg, source, lexicon)
 	}
 	if err != nil {
 		return nil, err
@@ -266,6 +285,7 @@ func (s *GameService) Load(source string) (*GameView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.game, s.source, s.loaded = sess, source, eventsKey(sess.History())
+	s.saved = savedKey(sess)
 	return s.view()
 }
 
@@ -301,7 +321,75 @@ func (s *GameService) New(o NewGameOptions) (*GameView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.game, s.source, s.loaded = sess, "", ""
+	s.saved = savedKey(sess)
 	return s.view()
+}
+
+// LexiconFit is what to do with a GCG that doesn't name its lexicon and
+// can't be read with the default one (Default): load it as one of Lexica,
+// those whose tiles its plays are made of; Pick is the one to offer first
+// (newestOfCommonest).
+type LexiconFit struct {
+	Default string   `json:"default"`
+	Lexica  []string `json:"lexica"`
+	Pick    string   `json:"pick"`
+}
+
+// LexiconsFor are the lexica a GCG that couldn't be loaded can be loaded
+// with (LoadAs), if it doesn't name its lexicon; none otherwise.
+func (s *GameService) LexiconsFor(source string) LexiconFit {
+	all := s.Lexica()
+	fit := LexiconFit{Lexica: gamesource.LexiconsFor(s.cfg, strings.TrimSpace(source), all)}
+	if len(all) > 0 {
+		fit.Default = all[0]
+	}
+	fit.Pick = newestOfCommonest(fit.Lexica)
+	return fit
+}
+
+// lexiconEdition splits a lexicon's name into its family and its edition:
+// CSW24 is CSW's 24, CSW19X CSW's 19; a name without a number (CGL) is a
+// family of one, edition 0.
+var lexiconEdition = regexp.MustCompile(`^(.*?)(\d+)\D*$`)
+
+// newestOfCommonest is the newest edition of the family with the most
+// editions among lexica (CSW24 of CSW and NWL, RD29 of RD and CGL); the
+// family first in lexica if two have as many, and the first of its newest
+// editions. "" for none.
+func newestOfCommonest(lexica []string) string {
+	type family struct {
+		n, edition int
+		newest     string
+	}
+	families := map[string]*family{}
+	var order []string
+	for _, lex := range lexica {
+		name, edition := lex, 0
+		if m := lexiconEdition.FindStringSubmatch(lex); m != nil && m[1] != "" {
+			name = m[1]
+			edition, _ = strconv.Atoi(m[2])
+		}
+		f, ok := families[name]
+		if !ok {
+			f = &family{edition: -1}
+			families[name] = f
+			order = append(order, name)
+		}
+		f.n++
+		if edition > f.edition {
+			f.edition, f.newest = edition, lex
+		}
+	}
+	var best *family
+	for _, name := range order {
+		if f := families[name]; best == nil || f.n > best.n {
+			best = f
+		}
+	}
+	if best == nil {
+		return ""
+	}
+	return best.newest
 }
 
 // Lexica are the lexica a new game can be played with: those Woogles
@@ -394,6 +482,14 @@ func (s *GameService) SetChallengeRule(rule string) (*GameView, error) {
 // loaded stays so: its analysis is kept and shown as before.
 func (s *GameService) FixScores() (*GameView, error) {
 	return s.annotate(func(g *session.Session) error { return g.FixScores() })
+}
+
+// ChallengeBonuses takes the challenge's bonus folded into the scores of
+// plays at turns out of them: each scores its worth and gets the bonus
+// after it. It adds moves, so it's an edit: the game's analysis isn't
+// kept.
+func (s *GameService) ChallengeBonuses(turns []int) (*GameView, error) {
+	return s.edit(func(g *session.Session) error { return g.ChallengeBonuses(turns) })
 }
 
 // SetScoredAs notes that the play at a turn was written down as scoring
@@ -518,6 +614,9 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 	if bad, err := sess.Misscored(); err == nil {
 		for _, b := range bad {
 			v.Turns[b.Turn].Worth = ptr(b.Worth)
+			if b.Bonus > 0 {
+				v.Turns[b.Turn].Bonus = ptr(b.Bonus)
+			}
 		}
 		v.Misscored = len(bad)
 	}

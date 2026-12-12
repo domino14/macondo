@@ -38,6 +38,7 @@ export {
     InferTile,
     InferUpdate,
     Letter,
+    LexiconFit,
     LexiconInfo,
     LexiconProgress,
     LibraryBatch,
