@@ -33,6 +33,7 @@ import {
   IconDeviceFloppy,
   IconFolderOpen,
   IconHeartHandshake,
+  IconKeyboard,
   IconLock,
   IconLockOpen,
   IconMaximize,
@@ -60,6 +61,7 @@ import { LibraryButton, LibraryModal } from "./panels/Library";
 import { EngineInfo } from "./panels/EngineInfo";
 import { AppSettingsModal } from "./panels/AppSettings";
 import { AboutModal } from "./panels/About";
+import { ShortcutsModal } from "./panels/Shortcuts";
 import { ErrorNotice } from "./panels/ErrorNotice";
 import { QuitModal } from "./panels/QuitModal";
 import { UpdateNotice } from "./panels/UpdateNotice";
@@ -153,6 +155,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   const [starting, setStarting] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const fullView = useApp((s) => s.fullView);
 
   // While the arrow is out, letters go to the board (before the hotkeys,
@@ -162,12 +165,22 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       const s = useApp.getState();
+      // Enter makes the play being placed, or the move picked in a list;
+      // so does Ctrl+Enter, as in Quackle. Shift+Enter pins it to the
+      // move list instead, as Quackle's Enter adds it to its choices.
+      if (e.key === "Enter" && !e.altKey && (s.arrow ? !s.blankFor : s.selected)) {
+        const pin = e.shiftKey && !e.ctrlKey && !e.metaKey;
+        if (s.arrow) (pin ? s.pinPlay : s.commitPlay)();
+        else if (s.selected) (pin ? s.pin : s.commitMove)(s.selected);
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (!s.arrow) {
-        // A move picked in the list: Enter plays it, Esc puts it back.
-        // Space with no arrow out edits the rack, as on liwords.
-        if (s.selected && e.key === "Enter") s.commitMove(s.selected);
-        else if (s.selected && e.key === "Escape") s.select(null);
+        // A move picked in the list: Esc puts it back. Space with no
+        // arrow out edits the rack, as on liwords.
+        if (s.selected && e.key === "Escape") s.select(null);
         else if (e.key === " " && !s.editingRack) s.editRack(true);
         else if (e.key === "Escape" && s.fullView) s.setFullView(false);
         else return;
@@ -184,8 +197,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
         e.stopPropagation();
         return;
       }
-      if (e.key === "Enter") s.commitPlay();
-      else if (e.key === "Escape") s.cancelPlay();
+      if (e.key === "Escape") s.cancelPlay();
       else if (e.key === "Backspace") s.backspace();
       else if (e.key === " ") s.space();
       else if (typed(e, s.game)) s.type(typed(e, s.game)!, e.shiftKey);
@@ -210,7 +222,13 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
     ["PageDown", () => step(1)],
     ["Home", () => setTurn(0)],
     ["End", last],
+    // Quackle's keys for these.
+    ["mod+b", () => step(-1)],
+    ["mod+f", () => step(1)],
+    ["mod+Home", () => setTurn(0)],
+    ["mod+End", last],
     ["v", toggleView],
+    ["shift+?", () => setShortcutsOpen(true)],
     ["mod+o", () => openFile()],
     ["mod+s", () => exportGCG()],
     ["mod+n", () => setStarting(true)],
@@ -315,6 +333,11 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </Group>
             )}
             <EngineInfo />
+            <Tooltip label="Keyboard shortcuts (?)">
+              <ActionIcon variant="default" onClick={() => setShortcutsOpen(true)} aria-label="Keyboard shortcuts">
+                <IconKeyboard size={18} />
+              </ActionIcon>
+            </Tooltip>
             <Tooltip label="Settings: the engine and the value nets">
               <ActionIcon {...guide("settings")} variant="default" onClick={() => setSettingsOpen(true)} aria-label="Settings">
                 <IconSettings size={18} />
@@ -445,6 +468,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <NewGame opened={starting} onClose={() => setStarting(false)} />
       <AppSettingsModal opened={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <AboutModal opened={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <ShortcutsModal opened={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <SimDetails />
       <Inference />
       <PegExplorer />
@@ -469,6 +493,8 @@ function BoardPane() {
   const look = useApp((s) => s.look);
   const selected = useApp((s) => s.selected);
   const peek = useApp((s) => s.peek);
+  const moves = useApp((s) => s.moves);
+  const movesFrom = useApp((s) => s.movesFrom);
   const arrow = useApp((s) => s.arrow);
   const placed = useApp((s) => s.placed);
   const clickSquare = useApp((s) => s.clickSquare);
@@ -539,10 +565,11 @@ function BoardPane() {
     if (!pos.rack) return "";
     if (placed.length) return leave(pos.rack, placed);
     if (lineShown) return leave(pos.rack, lineShown.mine);
-    if (shownMove) return shownMove.leave;
+    // A move of the known tiles alone keeps those drawn at random too.
+    if (shownMove) return movesFrom && moves.includes(shownMove) ? shownMove.leave + (pos.drawn ?? "") : shownMove.leave;
     if (arrow) return pos.rack;
     return leave(pos.rack, recorded);
-  }, [pos.rack, placed, lineShown, shownMove, arrow, recorded]);
+  }, [pos.rack, pos.drawn, placed, lineShown, shownMove, arrow, recorded, moves, movesFrom]);
   // The tiles the record knows first, then those drawn at random, faded;
   // each in the order the rack was shuffled to, if it was.
   const rackOrder = useApp((s) => (s.rackOrder && s.rackOrder.key === posKey(s) ? s.rackOrder.tiles : null));
@@ -630,7 +657,7 @@ function BoardPane() {
               Submit
             </Button>
             {pos.rack && (
-              <Tooltip label="Keep it among the plays the sim and the pre-endgame always look at">
+              <Tooltip label="Keep it among the plays the sim and the pre-endgame always look at (Shift+Enter)">
                 <Button size="xs" variant="default" leftSection={<IconPin size={14} />} onClick={() => pin(picked)}>
                   Pin
                 </Button>
@@ -668,7 +695,7 @@ function BoardPane() {
               Submit
             </Button>
             {pos.rack && (
-              <Tooltip label="Keep it among the plays the sim and the pre-endgame always look at">
+              <Tooltip label="Keep it among the plays the sim and the pre-endgame always look at (Shift+Enter)">
                 <Button size="xs" variant="default" leftSection={<IconPin size={14} />} onClick={pinPlay} disabled={!placing?.play}>
                   Pin
                 </Button>

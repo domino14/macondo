@@ -57,7 +57,8 @@ func TestNetValues(t *testing.T) {
 	s.keepAppSettings(&Settings{Nets: &NetSettings{Models: map[string]string{"english": "macondo-tf-selfplay", "collins": "macondo-tf"}}})
 	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
 	is.NoErr(err)
-	moves, err := s.Moves(1, 5)
+	list, err := s.Moves(1, 5, false)
+	moves := list.Moves
 	is.NoErr(err)
 	var sius []string
 	for _, m := range moves {

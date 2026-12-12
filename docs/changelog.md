@@ -1,5 +1,37 @@
 # Unreleased
 
+- **A rack that doesn't fit the move played cuts the game there.** In a
+  game loaded from a record, setting a rack the move played couldn't
+  have come from used to be refused. Now, as in Quackle and Woogles'
+  editor, the game ends at that turn with the rack you set, to play on
+  from; load the game again to get its later moves back. A rack that
+  fits, such as the whole rack where the record has part of it, is set
+  in place as before.
+
+- **Keyboard shortcuts, and a list of them.** The keyboard button at the
+  top of the app (or the ? key) lists every shortcut. New ones, some
+  from Quackle: Ctrl+G generates the moves, Ctrl+T makes the best of
+  them, Ctrl+M starts a sim (with the bag empty, solves the endgame) or
+  stops the search running, Ctrl+Enter submits a play as Enter does,
+  Shift+Enter pins it to the move list instead, and Ctrl+B, Ctrl+F,
+  Ctrl+Home and Ctrl+End go through the game. On a Mac, Ctrl is ⌘, but
+  for Ctrl+M (Control+M).
+
+- **Moves of the tiles you know.** Where you've set only some of a
+  player's rack, as when annotating from a scoresheet, the app's
+  Generate moves lists the plays of those tiles alone, so a play you
+  know was made is easy to find by its score. The rest of the rack is
+  still drawn at random for sims and the other searches, which need a
+  whole rack.
+
+- **A note before its move.** The note box shows on a turn before its
+  move is made, two lines tall; a note written there is saved with the
+  move you make. Notes are no longer auto-corrected or spell-checked.
+
+- **The last play stands out.** The Lagoon board shows the last play's
+  tiles in a darker shade, as Studio does; on Studio's black tiles the
+  last play is a dark gray rather than a light one.
+
 - **Pre-endgames where both sides solve.** `peg -model practical` (in the
   app's pre-endgame settings, How the opponent plays) has you and your
   opponent each solve the pre-endgame from what you can see, at every turn,

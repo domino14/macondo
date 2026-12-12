@@ -131,13 +131,14 @@ export const previewTile = { hex: 0x7c4dff, blankHex: 0xd1c4e9, blankText: 0x452
 export const replyTile = { hex: 0x00897b, blankHex: 0xb2dfdb, blankText: 0x00695c };
 
 // The last play's tiles are a shade of the tiles' color, as in liwords'
-// 2D board: darker, or lighter for tiles too dark to darken. (A glow
+// 2D board: darker, or a little lighter for tiles too dark to darken
+// (black ones a dark gray: lighter, they read as another color). (A glow
 // lightened red and blue tiles to pastel and didn't show on white ones.)
 function shade(hex: number): number {
   const c = new THREE.Color(hex);
   const hsl = { h: 0, s: 0, l: 0 };
   c.getHSL(hsl);
-  c.setHSL(hsl.h, hsl.s, hsl.l < 0.25 ? hsl.l + 0.25 : hsl.l * 0.62);
+  c.setHSL(hsl.h, hsl.s, hsl.l < 0.25 ? hsl.l + 0.1 : hsl.l * 0.62);
   return c.getHex();
 }
 

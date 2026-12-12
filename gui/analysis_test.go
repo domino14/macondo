@@ -63,7 +63,7 @@ func TestAnalyzeGame(t *testing.T) {
 	is.True(u0.Running)
 	is.Equal(leafBag, 7) // endgames searched from 7 in the bag, by default
 	var u AnalysisUpdate
-	_, err = s.Moves(0, 5)
+	_, err = s.Moves(0, 5, false)
 	is.Equal(err, errAnalyzing)
 	turns := map[int]bool{}
 	u = until(func(u AnalysisUpdate) bool {
@@ -90,7 +90,7 @@ func TestAnalyzeGame(t *testing.T) {
 	is.True(t0.Win >= 0 && t0.Win <= 100)
 	is.True(t0.BestWin >= t0.Win)
 	is.Equal(r.Turns[2].Played.Move, "E3 JAVE(LI)N") // through the board's tiles
-	_, err = s.Moves(0, 5)
+	_, err = s.Moves(0, 5, false)
 	is.NoErr(err) // the engine is the app's again
 
 	// Shown again from the store.
@@ -129,6 +129,6 @@ func TestAnalyzeGame(t *testing.T) {
 	u = until(done)
 	is.True(u.Stopped)
 	is.True(u.Report == nil)
-	_, err = s.Moves(0, 5)
+	_, err = s.Moves(0, 5, false)
 	is.NoErr(err)
 }

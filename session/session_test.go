@@ -87,6 +87,36 @@ func TestUnknownAndSetRacks(t *testing.T) {
 	is.True(s.Play(3, "", "F2", "ZZZ") != nil)
 }
 
+// A rack that holds the move played is set in place; one that doesn't
+// cuts the line there, ending with it, and the other lines keep theirs.
+func TestSetRackCuts(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	n := s.Turns()
+	is.NoErr(s.SetRack(1, 1, "ADEEGIL")) // the rack played from
+	is.Equal(s.Turns(), n)
+
+	is.NoErr(s.Play(0, "", "8G", "WIND")) // a variation
+	is.NoErr(s.Switch(0))
+	is.NoErr(s.SetRack(2, 0, "BCFHKMP")) // doesn't hold JAVE..N
+	is.Equal(s.Turns(), 2)
+	h := s.History()
+	is.Equal(h.PlayState, pb.PlayState_PLAYING)
+	is.Equal(len(h.FinalScores), 0)
+	is.Equal(h.LastKnownRacks[0], "BCFHKMP")
+	is.Equal(sorted(h.LastKnownRacks[1]), "DEI") // GALE's leave
+	r, err := s.Rack(2)
+	is.NoErr(err)
+	is.Equal(r, "BCFHKMP")
+	is.Equal(len(s.Lines()), 2)
+	is.Equal(len(s.Lines()[1].History().Events), 1)
+
+	// Played from: the line goes on from the rack.
+	is.NoErr(s.Exchange(2, "", "BCF"))
+	is.Equal(s.Turns(), 3)
+	is.Equal(s.History().Events[2].Rack, "BCFHKMP")
+}
+
 func TestExchangeAndPass(t *testing.T) {
 	is := is.New(t)
 	s := load(t)
@@ -143,7 +173,7 @@ func TestFailedEditsChangeNothing(t *testing.T) {
 		s.Play(0, "", "8D", "WINDYY"), // not on the rack
 		s.Play(0, "", "1A", "WINDY"),  // misses the star
 		s.Play(n, "", "8D", "WINDY"),  // the game is over
-		s.SetRack(0, 0, "AAAAAAA"),    // doesn't hold WINDY
+		s.SetRack(0, 0, "XXXXXXX"),    // doesn't hold WINDY, and there's one X
 		s.SetRack(0, 1, "AEIOU"),      // not on turn then
 		s.SetRack(n, 0, "ABCDEFGH"),   // too many
 	} {
