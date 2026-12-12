@@ -201,25 +201,26 @@ holds.
 
 This is the conceptual heart of Macondo's pre-endgame model.
 
-#### Guaranteed wins mode (current)
+#### Guaranteed wins: `-model pessimistic` (default)
 
 Macondo marks an eventuality as a **win** only if Josh wins *regardless of which
 play Noah makes*. For `[III]A`, Josh will not win if Noah plays TEMPURA.
 
 Result: `[III]A` is `👎` — not a guaranteed win for Josh, even though it would not be rational for Noah to play TEMPURA.
 
-#### Full PEG on both sides (hypothetical — not yet implemented)
+#### Both sides solve the pre-endgame: `-model practical`
 
-Imagine a mode where both players solve their sub-PEG optimally. Noah would look at
-his 1-in-bag position, compute his best EV play, and pick it — AUGUSTER, which
-**loses** when A is the bag tile. Under this model, Josh *does* win the `[III]A`
-eventuality, because Noah's objectively optimal response loses it.
+With `peg -model practical`, both players solve the pre-endgame at each of their
+turns, from what they can see. Noah looks at his 1-in-bag position, works out the play
+that wins the most, and makes it — AUGUSTER, which **loses** when A is the bag tile.
+So Josh *does* win the `[III]A` eventuality.
 
-In this mode `[III]A` would be a `👍` for Josh's 2L P(O)ND.
+If a player has several plays tied for best, each is equally likely. Say three of the
+opponent's plays are tied for best and one of them beats you: that order of the bag is
+then worth two thirds of a win. `peg` lists it under 🎲 with your win percentage.
 
-"Both sides solve PEG" would be the right model for
-computing true game-theoretic value, but it requires solving the nested PEG on the
-opponent's turn (expensive and not yet implemented).
+Neither side reads anything into the other's plays: after a fish, every rack the
+opponent could have is still as likely as before.
 
 ### The full result
 
