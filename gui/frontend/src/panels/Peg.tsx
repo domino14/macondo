@@ -16,7 +16,7 @@ import {
   TextInput,
   Tooltip,
 } from "@mantine/core";
-import { IconAlertTriangle, IconCircleCheckFilled, IconPinFilled, IconPlayerStopFilled, IconScissors } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCircleCheckFilled, IconHelpCircle, IconPinFilled, IconPlayerStopFilled, IconScissors } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { PegSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { EndgameStep, PegEnding, PegExplanation, PegOutcome, PegPlay, PegStep, PegUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
@@ -372,7 +372,12 @@ export function PegView({ peg }: { peg: PegUpdate }) {
   };
   return (
     <>
-      <PegStatus peg={peg} />
+      <Group gap={6} wrap="nowrap">
+        <PegMode model={peg.model} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <PegStatus peg={peg} />
+        </div>
+      </Group>
       {peg.prelim && <PrelimNote peg={peg} />}
       {plays.length > 0 && (
         <>
@@ -438,6 +443,21 @@ export function pegAssumes(me: string, them: string, model: string) {
     return `This assumes ${me} and ${them} each make the play that wins the most orders of the tiles they can't see, all equally likely to them, at every turn from here; of plays they find equally good, they make each as often. Neither reads anything into the other's plays.`;
   const plays = you ? "play your" : "plays their";
   return `This assumes ${me} ${plays} best at every turn from here, not knowing the order of the bag, and that ${them} replies as if they knew it. A sure win or a sure draw holds only if ${me} ${plays} best; "can lose" means ${them} has a reply that beats ${me} even then, not that ${me} must lose.`;
+}
+
+// The way a pre-endgame plays the later turns, named, with what it
+// means in short on hover.
+export function PegMode({ model }: { model: string }) {
+  const tip = practical(model)
+    ? "Practical: neither side knows the order of the bag. At every turn from here, each makes the play that wins the most orders of the tiles they can't see, and of plays equally good, each as often. Each order is won, drawn, lost, or hangs on which of those equally good plays is made."
+    : "Pessimistic: you play your best without knowing the order of the bag, and your opponent replies as if they knew it. A sure win wins whatever they reply; an order you can lose is one where some reply beats you.";
+  return (
+    <Tooltip label={tip} multiline maw={360}>
+      <Badge size="sm" variant="light" color="gray" rightSection={<IconHelpCircle size={12} />} style={{ cursor: "help", flexShrink: 0 }}>
+        {practical(model) ? "Practical" : "Pessimistic"}
+      </Badge>
+    </Tooltip>
+  );
 }
 
 // A record of sure wins, sure draws and orders it can lose, as
@@ -705,41 +725,65 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
     </Text>
   );
   const model = x.practical ? "practical" : "pessimistic";
+  // How it ends for us: "wins", or, where it hangs on which of a player's
+  // equally good plays is made, "wins 50%, loses 50%".
   const chances = (win: number, tie: number, loss: number) =>
     win > 0.9999
-      ? "won"
+      ? "wins"
       : loss > 0.9999
-        ? "lost"
+        ? "loses"
         : tie > 0.9999
-          ? "drawn"
-          : [win > 0 ? `won ${share(win)}` : "", tie > 0 ? `drawn ${share(tie)}` : "", loss > 0 ? `lost ${share(loss)}` : ""].filter(Boolean).join(", ");
+          ? "draws"
+          : [win > 0 ? `wins ${share(win)}` : "", tie > 0 ? `draws ${share(tie)}` : "", loss > 0 ? `loses ${share(loss)}` : ""].filter(Boolean).join(", ");
+  // What the bag holds at a turn, in drawing order.
+  const bagNow = (bag: string) =>
+    splitRack(bag).length === 1 ? (
+      <>1 tile is in the bag: {rack(bag)}</>
+    ) : (
+      <>
+        {splitRack(bag).length} tiles are in the bag, to be drawn in this order: {rack(bag)}
+      </>
+    );
+  // What the player on turn doesn't know: which of the tiles they haven't
+  // seen are in the bag, and which their opponent holds.
+  const unknown = (bag: string, unseen: string, other: string) => {
+    const n = splitRack(bag).length;
+    return (
+      <>
+        They don't know which {n === 1 ? "one" : n} of the tiles they haven't seen, {rack(unseen)}, {n === 1 ? "is" : "are"} in the bag
+        {n > 1 ? " (or in what order)" : ""} and which {other} holds.
+      </>
+    );
+  };
   const tone = (win: number, tie: number, loss: number) => (win > 0.9999 ? "green" : loss > 0.9999 ? "red" : tie > 0.9999 ? "yellow" : "grape");
   // A turn with tiles in the bag, and below each of its plays the turn
   // that follows it.
   const turnAt = (i: number): React.ReactNode => {
     const t = x.turns![i];
     const who = t.player === 0 ? me : them;
-    const n = splitRack(t.bag).length;
+    const other = t.player === 0 ? them : me;
     const listed = t.choices ?? [];
+    const pc = ((100 * t.points) / t.total).toFixed(1);
     return (
       <Stack key={`turn ${i}`} gap={2} pl={10} style={{ borderLeft: "2px solid var(--mantine-color-default-border)" }}>
         <Text size="sm">
-          {who}'s turn, holding {rack(t.rack)}, {n} tile{n === 1 ? "" : "s"} in the bag ({rack(t.bag)}). They can't see {rack(t.unseen)}. Over every way those
-          could lie, {t.tied > 1 ? `${t.tied} plays are equally good (each is as likely), winning` : "their best play wins"} {tally(t.points)} of {tally(t.total)} (
-          {((100 * t.points) / t.total).toFixed(1)}%){t.tied > listed.length ? `; the first ${listed.length} are here` : ""}. With the bag as it is, {me}'s result
-          after {listed.length === 1 ? "it" : "each"}:
+          <b>{who}'s turn.</b> They hold {rack(t.rack)}; {bagNow(t.bag)}. {unknown(t.bag, t.unseen, other)} Of the {tally(t.total)} possibilities, all equally
+          likely to them,{" "}
+          {t.tied > 1
+            ? `${t.tied} plays tie for the most wins, ${tally(t.points)} (${pc}%), so they're as likely to make any of them${t.tied > listed.length ? `; the first ${listed.length} are shown` : ""}:`
+            : `their best play wins ${tally(t.points)} (${pc}%):`}
         </Text>
         {listed.map((c, j) => {
           const next = x.turns!.findIndex((u) => u.from?.length === 2 && u.from[0] === i && u.from[1] === j);
           return (
             <Stack key={j} gap={2} pl={10}>
+              <Text size="sm">
+                {who} plays <Move label={`turn ${i} ${j}`} /> for {c.step.move.score}.
+              </Text>
               <Group gap={6}>
-                <Move label={`turn ${i} ${j}`} />
-                <Text size="sm" c="dimmed">
-                  {c.step.move.score}
-                </Text>
+                <Text size="sm">Result, with the bag as it really is:</Text>
                 <Badge size="sm" variant="light" color={tone(c.win, c.draw, c.loss)}>
-                  {chances(c.win, c.draw, c.loss)}
+                  {me} {chances(c.win, c.draw, c.loss)}
                 </Badge>
                 {c.ends && <EndgameAfter turn={i} choice={j} me={me} them={them} />}
               </Group>
@@ -750,13 +794,13 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
       </Stack>
     );
   };
-  const verdict = (r: string) => (x.practical ? `For ${me}: ${chances(x.win, x.tie, x.loss)}` : r === "win" ? `A sure win for ${me}` : r === "draw" ? `A sure draw for ${me}` : r === "loss" ? `${me} can lose` : r);
+  const verdict = (r: string) => (x.practical ? `${me} ${chances(x.win, x.tie, x.loss)}` : r === "win" ? `A sure win for ${me}` : r === "draw" ? `A sure draw for ${me}` : r === "loss" ? `${me} can lose` : r);
   const color = (r: string) => (r === "win" ? "green" : r === "draw" ? "yellow" : "red");
   return (
     <Stack gap={6}>
       <Group gap={6}>
         <Text size="sm" fw={700}>
-          The bag in the order
+          The bag, in drawing order:
         </Text>
         <Group gap={1}>
           {splitRack(draw).map((t, i) => (
@@ -774,14 +818,14 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
         1. {me} plays <Move label="play" />, holding {rack(x.rack)}; {them} holds {rack(x.oppRack)}.
       </Text>
       <Text size="sm">
-        2. {me} draws, and holds {rack(x.drawn)}
+        2. {me} draws and now holds {rack(x.drawn)}
         {x.bagAfter ? `, ${leaving(splitRack(x.bagAfter))}` : ", emptying the bag"}.
       </Text>
       {x.reply ? (
         <Text size="sm">
-          3. A reply by {them} that {x.result === "draw" ? `holds ${me} to a tie` : `beats ${me}`}: <Move label="reply" /> (the first found of {x.tried} tried); they
-          then hold {rack(x.oppRackThen)}
-          {x.bagThen ? <>, the bag {rack(x.bagThen)}</> : ", the bag empty"}.
+          3. {them} plays <Move label="reply" /> for {x.reply.move.score}, which {x.result === "draw" ? `holds ${me} to a tie` : `beats ${me}`} (the first such
+          reply found, of {x.tried} tried). {them} then holds {rack(x.oppRackThen)}
+          {x.bagThen ? <>, and the bag {rack(x.bagThen)}</> : ", and the bag is empty"}.
         </Text>
       ) : x.tried > 0 ? (
         <Text size="sm">
@@ -804,10 +848,10 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
         const actual = ords.find((o) => o.actual)?.result ?? l.verdict;
         const record =
           wins === total
-            ? `a sure win in all ${total}`
+              ? `a sure win in all ${total}`
             : wins === 0 && draws === 0
               ? `one that can lose in all ${total}`
-              : `a sure win in ${wins}${draws > 0 ? ` and a sure draw in ${draws}` : ""} of the ${total}`;
+              : `a sure win in ${wins}${draws > 0 ? ` and a sure draw in ${draws}` : ""}`;
         const verb = (r: string) => (r === "win" ? `${me} is sure to win` : r === "draw" ? `${me} is sure of a draw` : r === "loss" ? `${me} can lose` : r);
         const holds = (bag: string) => {
           const ts = splitRack(bag).map(tileFace);
@@ -816,13 +860,14 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
         return (
           <Stack key={l.depth} gap={2} pl={10}>
             <Text size="sm">
-              {me}'s turn, {n} tile{n === 1 ? "" : "s"} still in the bag. {me} holds {rack(l.rack)} ({them}: {rack(l.oppRack)}; the bag: {rack(l.bag)}). They
-              can't see {rack(l.unseen)}:{" "}
-              {n === 1 ? "one of those is" : `${n} of those are`} in the bag and the rest are on {them}'s rack, and they can't know which. Over every
-              possibility, their best play is <Move label={`later ${l.depth}`} />, {record}. Here the bag holds {holds(l.bag)}, and {verb(actual)}.
+              <b>{me}'s turn.</b> They hold {rack(l.rack)} and {them} holds {rack(l.oppRack)}; {bagNow(l.bag)}. {unknown(l.bag, l.unseen, them)} Of the {total}{" "}
+              possibilities, all equally likely to them, their best play is {record}:
+            </Text>
+            <Text size="sm" pl={10}>
+              {me} plays <Move label={`later ${l.depth}`} /> for {l.best.move.score}. With the bag as it really is, {verb(actual)}.
             </Text>
             <Text size="xs" c="dimmed" pl={10}>
-              If the bag held:
+              Each possibility (solid: the bag as it really is; hover for how it goes):
             </Text>
             <Group gap={4} pl={10}>
               {ords.map((o, i) => (
@@ -844,7 +889,7 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
             </Group>
             {l.reply && (
               <Text size="sm">
-                {them} replies <Move label={`later reply ${l.depth}`} />.
+                {them} plays <Move label={`later reply ${l.depth}`} /> for {l.reply.move.score}.
               </Text>
             )}
           </Stack>
@@ -853,9 +898,9 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
       {x.endgame && (
         <>
           <Text size="sm">
-            {x.endgameFirst === 0 ? 4 : 3}. The endgame, {x.endgameFirst === 0 ? me : them} to move, searched {x.endgame.depth} plies deep as the
-            pre-endgame searched it
-            {x.endgame.steps.some((s) => !s.searched) ? " (faded: played out past that depth)" : ""}: {me} ends {signed(x.endSpread)}.
+            {x.later?.length ? "" : `${x.endgameFirst === 0 ? 4 : 3}. `}The endgame, {x.endgameFirst === 0 ? me : them} to move: {me} ends {signed(x.endSpread)}. It's searched{" "}
+            {x.endgame.depth} plies deep, as the pre-endgame searched it
+            {x.endgame.steps.some((s) => !s.searched) ? "; the faded moves are played out past that depth" : ""}.
           </Text>
           <Group gap={6} pl={10}>
             {x.endgame.steps.map((s, i) => (
@@ -916,15 +961,15 @@ function EndgameAfter({ turn, choice, me, them }: { turn: number; choice: number
             .catch((e) => setNote(String(e?.message ?? e)));
         }}
       >
-        {note && note !== "…" ? note : "Endgame"}
+        {note && note !== "…" ? note : "Click to solve the endgame"}
       </Button>
     );
   return (
     <Text size="xs" c="dimmed" w="100%">
-      {(end.endgame?.steps ?? []).map((s) => `${s.player === 0 ? me : them} ${s.move.move.trim()} ${s.move.score}`).join(" · ")}
+      The endgame: {(end.endgame?.steps ?? []).map((s) => `${s.player === 0 ? me : them} ${s.move.move.trim()} ${s.move.score}`).join(" · ")}
       {end.endgame?.steps?.length ? " · " : ""}
       {me} ends {signed(end.endSpread)}
-      {end.final?.length === 2 ? ` (${end.final[0]}–${end.final[1]})` : ""}
+      {end.final?.length === 2 ? ` (final score ${end.final[0]}–${end.final[1]})` : ""}
     </Text>
   );
 }

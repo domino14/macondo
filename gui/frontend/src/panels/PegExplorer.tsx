@@ -7,7 +7,7 @@ import type { PegOutcome, PegPlay, PegUpdate } from "../../bindings/github.com/d
 import { useApp } from "../store";
 import { VirtualRows, useGrowing } from "./VirtualRows";
 import { splitRack, tileFace } from "../tiles";
-import { ByTile, Explanation, Order, PegStatus, PrelimNote, pct, pegRecord, pegWins, practical, resultsOf, tally, usePegShown } from "./Peg";
+import { ByTile, Explanation, Order, PegMode, PegStatus, PrelimNote, pct, pegRecord, pegWins, practical, resultsOf, tally, usePegShown } from "./Peg";
 
 // The pre-endgame's panel beside the board, opened with Explore: the plays
 // on top, the play picked below with the orders of the bag it wins, draws
@@ -44,12 +44,16 @@ export function PegExplorer() {
   const playSiu = useApp((s) => s.explorePlay);
   const ev = useApp((s) => s.eventuality);
   const game = useApp((s) => s.game);
+  const pegSettings = useApp((s) => s.pegSettings);
   const { closeExplore, closeEventuality } = useApp.getState();
   const peg = usePegShown();
   const plays = peg?.plays ?? [];
   const play = plays.find((p) => p.move.siu === playSiu) ?? plays[0];
   // A pre-endgame's plays, or one order explained without it.
   const shown = open && !!game && ((!!peg && plays.length > 0) || !!ev?.direct);
+  // The way the later turns are played: the search's, or, for one order
+  // explained without it, its explanation's (the settings' while it runs).
+  const model = ev?.direct ? (ev.x ? (ev.x.practical ? "practical" : "pessimistic") : pegSettings.model) : (peg?.model ?? pegSettings.model);
   return (
     <Drawer
       opened={shown}
@@ -86,6 +90,7 @@ export function PegExplorer() {
               </Text>
             </>
           )}
+          <PegMode model={model} />
         </Group>
       }
       styles={{
