@@ -11,7 +11,7 @@ export function winText(win: number): string {
 
 // What "exact" on a play's numbers means.
 export const exactTip =
-  "This play empties the bag: it is scored by every endgame it can lead to, each searched and weighed by how likely the opponent is to hold that rack, so its numbers have no sampling error.";
+  "This play empties the bag: it is scored by every endgame it can lead to, each solved and weighed by how likely the opponent is to hold that rack, so its numbers have no sampling error.";
 
 // A chance in %, small ones to two places so they don't show as 0.0.
 function pct(x: number): string {
@@ -27,7 +27,7 @@ export function exactDetail(p: { exactEndgames: number; exactLost: number; exact
   if (p.exactLost > 0) parts.push(`loses ${p.exactLost.toLocaleString()} (${pct(p.exactLostPct)}% of the deals)`);
   if (p.exactTied > 0) parts.push(`ties ${p.exactTied.toLocaleString()} (${pct(p.exactTiedPct)}% of the deals)`);
   const outcome = parts.length ? `It ${parts.join(" and ")}, and wins the rest.` : "It wins every one.";
-  return `This play empties the bag: all ${n} endgames it can lead to (the racks the opponent can hold) were searched, each weighed by how likely its deal is, so its numbers have no sampling error. ${outcome}`;
+  return `This play empties the bag: all ${n} endgames it can lead to (the racks the opponent can hold) were solved, each weighed by how likely its deal is, so its numbers have no sampling error. ${outcome}`;
 }
 
 // How the engine ranks a sim's plays (Macondo's sortPlaysByWinRate).

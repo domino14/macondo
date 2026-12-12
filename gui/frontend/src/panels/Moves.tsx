@@ -166,7 +166,7 @@ export function Moves() {
               Stop
             </Button>
           ) : endgame ? (
-            <Tooltip label={canSearch ? "The bag is empty: search the endgame to its end" : "Set the rack of the player on turn to solve"}>
+            <Tooltip label={canSearch ? "The bag is empty: solve the endgame to its end" : "Set the rack of the player on turn to solve"}>
               <Button {...guide("endgame")} size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={startEndgame} disabled={!canSearch}>
                 Solve endgame
               </Button>
@@ -394,7 +394,7 @@ function enumText(sim: SimUpdate): string {
     which = `the ${plays === 1 ? "one" : plays.toLocaleString()} of ${of.toLocaleString()} plays that empty the bag still in the running, ${endgames}`;
   else if (plays === 1) which = `the one play that empties the bag, ${endgames}`;
   else which = `the ${plays.toLocaleString()} plays that empty the bag, ${endgames}`;
-  return `Searching every endgame of ${which} · ${sim.enumSearched.toLocaleString()} of ${sim.enumJobs.toLocaleString()} searched`;
+  return `Solving every endgame of ${which} · ${sim.enumSearched.toLocaleString()} of ${sim.enumJobs.toLocaleString()} solved`;
 }
 
 // Whether the sim is searching the endgames of the plays that empty the

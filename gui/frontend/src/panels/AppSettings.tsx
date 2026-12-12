@@ -114,7 +114,7 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
               label="The endgame"
               value={eng.endgameTableMB}
               onChange={(mb) => setE({ endgameTableMB: mb })}
-              description="Memory for positions the endgame search has seen: bigger helps a hard endgame, and takes longer to clear before each search"
+              description="Memory for positions the endgame solver has seen: bigger helps a hard endgame, and takes longer to clear before each solve"
             />
             <TableSize
               label="The pre-endgame"
