@@ -1,4 +1,6 @@
-# Unreleased
+# v1.0.3 (December 2026)
+
+## Analysis
 
 - **Many games' analyses on one page.** The library's Report tab shows
   the turns of every game a batch, a player or a search finds, one game
@@ -9,16 +11,11 @@
   mistakes; click a turn to open its game there. A batch's row, and the
   Games tab, have a button for it.
 
-- **A game's lexicon, where its record names none.** A GCG without a
-  `#lexicon` line is read as the default lexicon, and a game whose tiles
-  fit others too (a CSW game read as NWL23) now says so when it loads,
-  with a button to read it as another. A batch has a lexicon for such
-  games, and its game list shows each game's lexicon, to change it game
-  by game.
-
-- **Cross-tables games load whatever the default lexicon.** A
-  cross-tables game is read in its page's dictionary from the start; with
-  a non-English default lexicon, every one used to fail to load.
+- **Find games on cross-tables and Woogles.** The library's Find games
+  tab lists cross-tables' annotated games, by player and lexicon, and
+  Woogles' games: those annotated lately, those a user annotated, a
+  user's played games, and a user's collections. Open a game, or pick
+  games from any page and either site and analyze them as a batch.
 
 - **Analysis settings.** Analyze game and the library's batches have a
   settings panel: the pre-endgame solved with up to 1, 2 or 3 tiles in
@@ -29,61 +26,31 @@
 
 - **Deeper endgames in analyses.** A game's analysis, volunteering's
   too, solves endgames 14 plies deep (it was 7), up to 5 minutes a turn
-  (it was 3); deepened, a turn stopped by its time answers with the last
-  depth it finished.
-
-- **Find games on cross-tables and Woogles.** The library's Find games
-  tab lists cross-tables' annotated games, by player and lexicon, and
-  Woogles' games: those annotated lately, those a user annotated, a
-  user's played games, and a user's collections. Open a game, or pick
-  games from any page and either site and analyze them as a batch.
+  (it was 3); a turn stopped by its time answers with the last depth it
+  finished.
 
 - **Choose, game by game, whose moves a batch analyzes.** Analyzing one
-  player's moves, List the games reads the batch's games and shows, for
-  each, how many of the opponent's moves have their whole rack recorded;
-  tick a game to analyze both players' moves in it. Games whose
-  opponent's racks are all recorded, such as Woogles games, start ticked.
+  player's moves, List the games shows, for each of the batch's games,
+  how many of the opponent's moves have their whole rack recorded; tick
+  a game to analyze both players' moves in it. Games whose opponent's
+  racks are all recorded, such as Woogles games, start ticked.
 
 - **Moves recorded from part of a rack are skipped.** The app's
   analyses no longer judge a move whose record gives only some of the
-  rack it was made from (as a game typed from a scoresheet often gives
-  only the tiles played); a move recorded with no rack was skipped
-  already.
+  rack it was made from, as a game typed from a scoresheet often does.
 
 - **Delete a batch.** A batch in the library can be deleted with its
   games' analyses, or alone, its games staying in the library.
 
-- **A rack that doesn't fit the move played cuts the game there.** In a
-  game loaded from a record, setting a rack the move played couldn't
-  have come from used to be refused. Now, as in Quackle and Woogles'
-  editor, the game ends at that turn with the rack you set, to play on
-  from; load the game again to get its later moves back. A rack that
-  fits, such as the whole rack where the record has part of it, is set
-  in place as before.
+- **Explanations after a sim that stopped early.** A sim that stops once
+  the best play is clear lists its pick first, and the pick counts final
+  spread a little as well as win %, so a play it couldn't tell apart may
+  show a slightly higher win %. The explainer told the model the plays
+  were in win-% order when that sim's budget ran out before any play was
+  preferred; it now says the first is the sim's pick. The sim's help
+  explains the pick.
 
-- **Keyboard shortcuts, and a list of them.** The keyboard button at the
-  top of the app (or the ? key) lists every shortcut. New ones, some
-  from Quackle: Ctrl+G generates the moves, Ctrl+T makes the best of
-  them, Ctrl+M starts a sim (with the bag empty, solves the endgame) or
-  stops the search running, Ctrl+Enter submits a play as Enter does,
-  Shift+Enter pins it to the move list instead, and Ctrl+B, Ctrl+F,
-  Ctrl+Home and Ctrl+End go through the game. On a Mac, Ctrl is ⌘, but
-  for Ctrl+M (Control+M).
-
-- **Moves of the tiles you know.** Where you've set only some of a
-  player's rack, as when annotating from a scoresheet, the app's
-  Generate moves lists the plays of those tiles alone, so a play you
-  know was made is easy to find by its score. The rest of the rack is
-  still drawn at random for sims and the other searches, which need a
-  whole rack.
-
-- **A note before its move.** The note box shows on a turn before its
-  move is made, two lines tall; a note written there is saved with the
-  move you make. Notes are no longer auto-corrected or spell-checked.
-
-- **The last play stands out.** The Lagoon board shows the last play's
-  tiles in a darker shade, as Studio does; on Studio's black tiles the
-  last play is a dark gray rather than a light one.
+## Sims, reads, endgames and pre-endgames
 
 - **Pre-endgames where both sides solve.** `peg -model practical` (in the
   app's pre-endgame settings, How the opponent plays) has you and your
@@ -103,13 +70,91 @@
   often a pass, was left to one thread; the others now help with its
   replies. Up to three times faster where that was most of the time.
 
-- **Explanations after a sim that stopped early.** A sim that stops once
-  the best play is clear lists its pick first, and the pick counts final
-  spread a little as well as win %, so a play it couldn't tell apart may
-  show a slightly higher win %. The explainer told the model the plays
-  were in win-% order when that sim's budget ran out before any play was
-  preferred; it now says the first is the sim's pick. The sim's help
-  explains the pick.
+## The board and the app
+
+- **Going out waits for the final pass.** Under a challenge rule other
+  than void, a play that went out showed "Game over" with nothing to do,
+  so the rack points were never added, and the exported GCG lacked them.
+  The opponent's turn now offers Let it stand or Challenge…, and a record
+  that stops just after a player went out ends with the rack points.
+
+- **Challenge bonuses written into a play's score.** Quackle and many
+  scoresheets add a challenge bonus to the play's score, so the play
+  looked misscored by 5 or 10 points. The misscore notice now asks
+  whether it was challenged, and if so gives the play its board score
+  and the bonus on its own line, the totals unchanged.
+
+- **Woogles games keep their challenge rule.** A game loaded from
+  Woogles gets its real challenge rule rather than a guess.
+
+- **A game's lexicon, where its record names none.** A GCG without a
+  `#lexicon` line is read as the default lexicon. A game whose tiles fit
+  others too (a CSW game read as NWL23) now says so when it loads, with
+  a button to read it as another; one whose tiles don't fit the default,
+  such as a German game, names the lexicons they fit and offers to load
+  it as one. A batch has a lexicon for such games, and its game list
+  shows each game's lexicon, to change it game by game.
+
+- **Cross-tables games load whatever the default lexicon.** A
+  cross-tables game is read in its page's dictionary from the start; with
+  a non-English default lexicon, every one used to fail to load.
+
+- **Quitting asks first.** Closing the window with changes not saved as
+  a GCG offers Save…, Quit without saving or Cancel.
+
+- **Errors you can see.** They float at the top of the window until
+  closed; in the right-hand panel, a side panel opened over them hid
+  them.
+
+- **See what changed.** After an update, the header offers "See what
+  changed in" the new release: the notes of every release since the one
+  you last ran. About → Release notes has them all.
+
+- **A rack that doesn't fit the move played cuts the game there.** In a
+  game loaded from a record, setting a rack the move played couldn't
+  have come from used to be refused. Now, as in Quackle and Woogles'
+  editor, the game ends at that turn with the rack you set, to play on
+  from; load the game again to get its later moves back. A rack that
+  fits, such as the whole rack where the record has part of it, is set
+  in place as before.
+
+- **Keyboard shortcuts, and a list of them.** The keyboard button at the
+  top of the app (or the ? key) lists every shortcut. New ones, some
+  from Quackle: Ctrl+G generates the moves, Ctrl+T makes the best of
+  them, Ctrl+M starts a sim (with the bag empty, solves the endgame) or
+  stops the search running, Ctrl+Enter submits a play as Enter does,
+  Shift+Enter pins it to the move list instead, and Ctrl+B, Ctrl+F,
+  Ctrl+Home and Ctrl+End go through the game. On a Mac, Ctrl is ⌘, but
+  for Ctrl+M (Control+M).
+
+- **Moves of the tiles you know.** Where you've set only some of a
+  player's rack, as when annotating from a scoresheet, Generate moves
+  lists the plays of those tiles alone, so a play you know was made is
+  easy to find by its score. The rest of the rack is still drawn at
+  random for sims and the other searches, which need a whole rack.
+
+- **A note before its move.** The note box shows on a turn before its
+  move is made, two lines tall; a note written there is saved with the
+  move you make. Notes are no longer auto-corrected or spell-checked.
+
+- **The last play stands out.** The Lagoon board shows the last play's
+  tiles in a darker shade, as Studio does; on Studio's black tiles the
+  last play is a dark gray rather than a light one.
+
+- **Endgames are solved.** The app and the guide say endgames are
+  solved, not searched; the sims' setting is now "Solve endgames from".
+
+## The shell
+
+- **Rack tables are kept on macOS.** With `RackTables true`, the engine
+  couldn't save a rack table over 2 GB on a Mac, so it made it again,
+  about 35 seconds on every core, on every run. It now saves it once.
+
+## Installing and updating
+
+- **Linux on older CPUs.** v1.0.2's Linux app wouldn't start on a CPU
+  without AVX2 ("CPU ISA level is lower than required"). It now runs on
+  any x86-64-v2 CPU, as the engine and the shell already did.
 
 # v1.0.2 (December 2026)
 
