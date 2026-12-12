@@ -301,6 +301,10 @@ export type State = {
   // Notes on moves, the players' names, the game saved as a GCG; notice
   // says what was done (a file saved), until closed.
   setNote: (turn: number, text: string) => Promise<void>;
+  // noteDraft is a note written at a turn with no move yet, of a line: it
+  // goes on the move made there (a play, pass, exchange or challenge).
+  noteDraft: { line: number; turn: number; text: string } | null;
+  setNoteDraft: (text: string) => void;
   setPlayers: (names: string[]) => Promise<void>;
   exportGCG: () => Promise<void>;
   // copyCGP puts the position shown on the clipboard as a CGP.
@@ -424,7 +428,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Loading " + source, error: null, lexiconFit: null });
     try {
       const game = await GameService.LoadAs(source, lexicon);
-      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, scoresKept: false, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
+      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, scoresKept: false, noteDraft: null, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
       // Its analysis, if one was saved.
       GameService.SavedAnalysis()
         .then((a) => {
@@ -451,7 +455,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Starting a game", error: null });
     try {
       const game = await GameService.New(o);
-      if (game) set({ game, turn: 0, ...fresh, scoresKept: false, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
+      if (game) set({ game, turn: 0, ...fresh, scoresKept: false, noteDraft: null, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
       return null;
     } catch (e) {
       return message(e);
@@ -1048,7 +1052,7 @@ export const useApp = create<State>((set, get) => ({
       set({ error: placed.length ? "Those tiles don't make a play." : "Type a word first." });
       return;
     }
-    await edit(set, get, () => GameService.Play(turn, "", p.coords, p.word), turn + 1);
+    await move(set, get, () => GameService.Play(turn, "", p.coords, p.word), turn + 1);
   },
 
   commitMove: async (m) => {
@@ -1059,14 +1063,14 @@ export const useApp = create<State>((set, get) => ({
         : m.kind === "exchange"
           ? () => GameService.Exchange(turn, "", m.exchanged)
           : () => GameService.Pass(turn, "");
-    await edit(set, get, f, turn + 1);
+    await move(set, get, f, turn + 1);
   },
 
   // The final pass ends the game: on to its end, past the rack points.
   pass: () =>
-    edit(set, get, () => GameService.Pass(get().turn, ""), get().game?.positions[get().turn]?.waiting ? Infinity : get().turn + 1),
-  exchange: (tiles) => edit(set, get, () => GameService.Exchange(get().turn, "", tiles), get().turn + 1),
-  challenge: (words, perWord) => edit(set, get, () => GameService.Challenge(get().turn, words, perWord), get().turn + 1),
+    move(set, get, () => GameService.Pass(get().turn, ""), get().game?.positions[get().turn]?.waiting ? Infinity : get().turn + 1),
+  exchange: (tiles) => move(set, get, () => GameService.Exchange(get().turn, "", tiles), get().turn + 1),
+  challenge: (words, perWord) => move(set, get, () => GameService.Challenge(get().turn, words, perWord), get().turn + 1),
   setChallengeRule: (rule) => edit(set, get, () => GameService.SetChallengeRule(rule), get().turn),
   fixScores: () => edit(set, get, () => GameService.FixScores(), get().turn),
   // A bonus before the turn shown moves it on one.
@@ -1075,6 +1079,11 @@ export const useApp = create<State>((set, get) => ({
   scoresKept: false,
   keepScores: () => set({ scoresKept: true }),
   setNote: (turn, text) => edit(set, get, () => GameService.SetNote(turn, text), get().turn),
+  noteDraft: null,
+  setNoteDraft: (text) => {
+    const { game, turn } = get();
+    if (game) set({ noteDraft: { line: game.line, turn, text } });
+  },
   setPlayers: (names) => edit(set, get, () => GameService.SetPlayers(names), get().turn),
   exportGCG: async () => {
     if (!get().game) return;
@@ -1157,6 +1166,40 @@ async function edit(
   } finally {
     set({ busy: null });
   }
+}
+
+// move is edit for a move made at the turn shown: the note drafted there
+// (noteDraft) goes on it, in the same edit, and the draft with it.
+async function move(
+  set: (s: Partial<State>) => void,
+  get: () => State,
+  f: () => Promise<GameView | null>,
+  turn: number,
+): Promise<void> {
+  const { game, turn: at, noteDraft } = get();
+  const draft = game && noteDraft && noteDraft.line === game.line && noteDraft.turn === at ? noteDraft.text.trim() : "";
+  if (!draft) return edit(set, get, f, turn);
+  let made = false;
+  let noteError = "";
+  await edit(
+    set,
+    get,
+    async () => {
+      const g = await f();
+      if (!g) return g;
+      made = true;
+      try {
+        return await GameService.SetNote(at, draft);
+      } catch (e) {
+        // The move stands, without the note.
+        noteError = message(e);
+        return g;
+      }
+    },
+    turn,
+  );
+  if (made) set({ noteDraft: null });
+  if (noteError) set({ error: `The move was made, but not its note: ${noteError}` });
 }
 
 // A failed call's reason, without the "RuntimeError:" the runtime puts

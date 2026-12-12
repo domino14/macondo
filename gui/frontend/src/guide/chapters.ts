@@ -290,7 +290,7 @@ One exception: once the bag is empty, both racks follow from what's been played,
         example: "infer-safe",
         needs: [playedIF, atExample],
         target: "note",
-        text: `Each move can have a **note**: write it in the panel on the right while the board shows the turn the move was made from. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves it, and the GCG keeps it. The scorecard shows a note's icon; hover it to read the note.
+        text: `Each move can have a **note**: write it in the panel on the right while the board shows the turn the move was made from. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves it, and the GCG keeps it. At a turn with no move yet, write it before you make the move: it's saved with the move when you submit it (or pass, exchange or challenge). The scorecard shows a note's icon; hover it to read the note.
 
 Also from the scorecard and the players:
 

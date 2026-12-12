@@ -50,7 +50,7 @@ export function Turn() {
           {here.score}). Another move here starts a variation; this line stays{after > 0 ? `, with the ${after} turn${after > 1 ? "s" : ""} after it` : ""}.
         </Text>
       )}
-      {here && <Note turn={turn} note={here.note} />}
+      <Note turn={turn} note={here?.note} />
       <form
         {...guide("rack")}
         onSubmit={(e) => {
@@ -152,7 +152,7 @@ function FinalPass({ onChallenge, challenging, onClose }: { onChallenge: () => v
           {stood ? "The play stood." : `Another move here starts a variation; this line stays${after > 0 ? `, with the ${after} turn${after > 1 ? "s" : ""} after it` : ""}.`}
         </Text>
       )}
-      {here && <Note turn={turn} note={here.note} />}
+      <Note turn={turn} note={here?.note} />
       <Group {...guide("other-moves")} gap="xs">
         <Button size="xs" variant="default" onClick={pass} disabled={!!busy || stood}>
           Let it stand
@@ -187,29 +187,39 @@ function word(coords: string, tiles: { row: number; col: number; letter: string 
 }
 
 // The note on the move made from here, to write or change; saved with
-// the game (a GCG keeps it).
-function Note({ turn, note }: { turn: number; note: string }) {
+// the game (a GCG keeps it). With no move made here yet (note undefined),
+// a draft, kept for the move to come and saved on it when it's made.
+function Note({ turn, note }: { turn: number; note?: string }) {
   const setNote = useApp((s) => s.setNote);
   const busy = useApp((s) => s.busy);
-  const [text, setText] = useState(note);
-  useEffect(() => setText(note), [note, turn]);
-  const changed = text.trim() !== note.trim();
+  const line = useApp((s) => s.game?.line);
+  const draft = useApp((s) => s.noteDraft);
+  const setNoteDraft = useApp((s) => s.setNoteDraft);
+  const drafting = note === undefined;
+  const drafted = drafting && draft && draft.line === line && draft.turn === turn ? draft.text : "";
+  const [text, setText] = useState(note ?? "");
+  useEffect(() => setText(note ?? ""), [note, turn]);
+  const changed = !drafting && text.trim() !== (note ?? "").trim();
   return (
     <Group {...guide("note")} gap="xs" align="flex-end" wrap="nowrap" mb={6}>
       <Textarea
         size="xs"
         style={{ flex: 1 }}
         autosize
-        minRows={1}
+        minRows={2}
         maxRows={6}
-        aria-label="Note on this move"
-        placeholder="A note on this move"
-        value={text}
-        onChange={(e) => setText(e.currentTarget.value)}
+        aria-label={drafting ? "Note on the move made here" : "Note on this move"}
+        placeholder={drafting ? "A note on the move you make here: it's saved with the move" : "A note on this move"}
+        value={drafting ? drafted : text}
+        onChange={(e) => (drafting ? setNoteDraft(e.currentTarget.value) : setText(e.currentTarget.value))}
         onKeyDown={(e) => {
           // Ctrl+Enter saves; Enter alone makes a new line.
-          if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && changed) setNote(turn, text);
-          if (e.key === "Escape") setText(note);
+          if (!drafting && e.key === "Enter" && (e.ctrlKey || e.metaKey) && changed) setNote(turn, text);
+          // Esc undoes changes to a note; it leaves a draft as it is.
+          if (e.key === "Escape") {
+            if (drafting) e.currentTarget.blur();
+            else setText(note ?? "");
+          }
           e.stopPropagation();
         }}
       />
