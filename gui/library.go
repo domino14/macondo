@@ -332,8 +332,13 @@ type BatchSettings struct {
 	Sources []string `yaml:"-" json:"sources"`
 	Player  string   `yaml:"player" json:"player"`
 	Both    []string `yaml:"-" json:"both"`
-	Threads int      `yaml:"-" json:"-"`
-	Again   bool     `yaml:"again" json:"again"`
+	// Lexicon is the lexicon a game whose record names none (a GCG without
+	// #lexicon) is read as ("" the app's default); Lexica, by source,
+	// those chosen for some of them.
+	Lexicon string            `yaml:"-" json:"lexicon"`
+	Lexica  map[string]string `yaml:"-" json:"lexica"`
+	Threads int               `yaml:"-" json:"-"`
+	Again   bool              `yaml:"again" json:"again"`
 	// Analysis is how its games are analyzed: the app's analysis settings
 	// (their Player aside).
 	Analysis AnalysisSettings `yaml:"-" json:"analysis"`
@@ -430,29 +435,57 @@ type BatchChoice struct {
 	Whole   [2]int    `json:"whole"`
 	Moves   [2]int    `json:"moves"`
 	Error   string    `json:"error"`
+	// Lexicon is the lexicon it's read as. Named is whether its record
+	// names it; if not, it's the batch's lexicon for those that don't,
+	// Lexica are those it can be read as (its tiles theirs), and Pick
+	// the likeliest of them.
+	Lexicon string   `json:"lexicon"`
+	Named   bool     `json:"named"`
+	Lexica  []string `json:"lexica"`
+	Pick    string   `json:"pick"`
+}
+
+// batchLoad is a game BatchGames read: whether its record names its
+// lexicon, and if not the lexicon it was read as ("" the default).
+type batchLoad struct {
+	sess    *session.Session
+	named   bool
+	lexicon string
 }
 
 // BatchGames lists the games a batch's sources stand for (a folder's
 // GCGs, each once), each read: for choosing, game by game, whose moves
-// are analyzed. The batch started next analyzes them as read here (a
-// Woogles game isn't fetched again).
-func (s *GameService) BatchGames(sources []string) ([]BatchChoice, error) {
+// are analyzed, and the lexicon of those whose record names none (read
+// as lexicon, "" the app's default). The batch started next analyzes them
+// as read here (a Woogles game isn't fetched again) where it reads them
+// as the same lexicon.
+func (s *GameService) BatchGames(sources []string, lexicon string) ([]BatchChoice, error) {
 	srcs, err := batchSources(sources)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]BatchChoice, 0, len(srcs))
-	loaded := map[string]*session.Session{}
+	loaded := map[string]batchLoad{}
+	lexicon = strings.TrimSpace(lexicon)
+	all := s.Lexica()
 	for _, src := range srcs {
-		c := BatchChoice{Source: src, Name: gamesource.Name(src)}
-		sess, err := session.Load(s.cfg, src)
+		c := BatchChoice{Source: src, Name: gamesource.Name(src), Named: gamesource.NamesLexicon(src)}
+		lex := lexicon
+		if c.Named {
+			lex = ""
+		} else {
+			c.Lexica = gamesource.LexiconsFor(s.cfg, src, all)
+			c.Pick = newestOfCommonest(c.Lexica)
+		}
+		sess, err := session.LoadAs(s.cfg, src, lex)
 		if err != nil {
 			c.Error = err.Error()
 			out = append(out, c)
 			continue
 		}
-		loaded[src] = sess
+		loaded[src] = batchLoad{sess: sess, named: c.Named, lexicon: lex}
 		h := proto.Clone(sess.History()).(*pb.GameHistory)
+		c.Lexicon = h.Lexicon
 		for i, p := range h.Players[:min(2, len(h.Players))] {
 			c.Players[i] = p.Nickname
 		}
@@ -578,7 +611,12 @@ func (s *GameService) StartBatch(st BatchSettings) (*BatchUpdate, error) {
 			if slices.Contains(st.Both, src) {
 				gac = &both
 			}
-			g := s.batchGame(ctx, b, name, src, loaded[src], gac, st.Again)
+			lex := strings.TrimSpace(cmp.Or(st.Lexica[src], st.Lexicon))
+			var sess *session.Session
+			if l, ok := loaded[src]; ok && (l.named || l.lexicon == lex) {
+				sess = l.sess // as read: in its record's lexicon, or this one
+			}
+			g := s.batchGame(ctx, b, name, src, sess, lex, gac, st.Again)
 			if ctx.Err() != nil {
 				return // the game under way isn't done
 			}
@@ -595,8 +633,9 @@ func (s *GameService) StartBatch(st BatchSettings) (*BatchUpdate, error) {
 }
 
 // batchGame analyzes one game of a batch and keeps it in the library:
-// sess, if not nil, the game as BatchGames loaded it.
-func (s *GameService) batchGame(ctx context.Context, b *batchRun, batch, src string, sess *session.Session, ac *gameanalysis.AnalysisConfig, again bool) BatchGame {
+// sess, if not nil, the game as BatchGames loaded it; else it's read, as
+// lexicon if its record names none ("" the default).
+func (s *GameService) batchGame(ctx context.Context, b *batchRun, batch, src string, sess *session.Session, lexicon string, ac *gameanalysis.AnalysisConfig, again bool) BatchGame {
 	g := BatchGame{Source: src, Name: gamesource.Name(src)}
 	fail := func(err error) BatchGame {
 		g.Outcome, g.Error = "failed", err.Error()
@@ -607,7 +646,7 @@ func (s *GameService) batchGame(ctx context.Context, b *batchRun, batch, src str
 	}
 	if sess == nil {
 		var err error
-		if sess, err = session.Load(s.cfg, src); err != nil {
+		if sess, err = session.LoadAs(s.cfg, src, lexicon); err != nil {
 			return fail(err)
 		}
 	}

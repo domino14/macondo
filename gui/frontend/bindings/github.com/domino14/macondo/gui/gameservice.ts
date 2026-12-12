@@ -46,11 +46,13 @@ export function AnalyzeGame(st: $models.AnalysisSettings): $CancellablePromise<$
 /**
  * BatchGames lists the games a batch's sources stand for (a folder's
  * GCGs, each once), each read: for choosing, game by game, whose moves
- * are analyzed. The batch started next analyzes them as read here (a
- * Woogles game isn't fetched again).
+ * are analyzed, and the lexicon of those whose record names none (read
+ * as lexicon, "" the app's default). The batch started next analyzes them
+ * as read here (a Woogles game isn't fetched again) where it reads them
+ * as the same lexicon.
  */
-export function BatchGames(sources: string[]): $CancellablePromise<$models.BatchChoice[]> {
-    return $Call.ByID(4196497184, sources).then(($result: any) => {
+export function BatchGames(sources: string[], lexicon: string): $CancellablePromise<$models.BatchChoice[]> {
+    return $Call.ByID(4196497184, sources, lexicon).then(($result: any) => {
         return $$createType3($result);
     });
 }

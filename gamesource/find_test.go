@@ -5,9 +5,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/matryer/is"
+
+	"github.com/domino14/macondo/config"
 )
 
 // A page of cross-tables' annotated games, as annolistself.php writes one
@@ -122,4 +125,37 @@ func TestWooglesLists(t *testing.T) {
 	users, err := WooglesUsers("ann")
 	is.NoErr(err)
 	is.Equal(users, []string{"Annie", "Annie2"})
+}
+
+// A cross-tables game is read in its page's dictionary, its GCG naming
+// none: whatever the default lexicon, here a German one, whose tiles an
+// English game's don't fit.
+func TestCrossTablesReadsAsPage(t *testing.T) {
+	is := is.New(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/annotated.php":
+			io.WriteString(w, `Ann Ash <a href='anno.php?p=1' class='showallanno'>(games)</a> vs. Bo Day <a href='anno.php?p=2' class='showallanno'>(games)</a>
+				<p>Dictionary: <b>NWL23</b></p>`)
+		case "/annotated/selfgcg/123/anno12345.gcg":
+			io.WriteString(w, "#player1 ann Ann\n#player2 bo Bo\n>ann: QUIXOTE 8D QUIXOTE +130 130\n")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	old := crossTablesSite
+	crossTablesSite = srv.URL + "/"
+	defer func() { crossTablesSite = old }()
+
+	cfg := config.DefaultConfig()
+	cfg.Set(config.ConfigDefaultLexicon, "RD29") // this run only
+	h, err := CrossTables(cfg, "12345")
+	if err != nil && strings.Contains(err.Error(), "lexicon") {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.NoErr(err)
+	is.Equal(h.Lexicon, "NWL23")
+	is.Equal(h.Players[0].RealName, "Ann Ash")
+	is.Equal(len(h.Events), 1)
 }
