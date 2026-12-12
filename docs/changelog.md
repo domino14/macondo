@@ -9,7 +9,11 @@
 
 - **A note before its move.** The note box shows on a turn before its
   move is made, two lines tall; a note written there is saved with the
-  move you make.
+  move you make. Notes are no longer auto-corrected or spell-checked.
+
+- **The last play stands out.** The Lagoon board shows the last play's
+  tiles in a darker shade, as Studio does; on Studio's black tiles the
+  last play is a dark gray rather than a light one.
 
 - **Pre-endgames where both sides solve.** `peg -model practical` (in the
   app's pre-endgame settings, How the opponent plays) has you and your

@@ -208,6 +208,10 @@ function Note({ turn, note }: { turn: number; note?: string }) {
         autosize
         minRows={2}
         maxRows={6}
+        // Words of the game (plays, racks) aren't English: no correcting.
+        spellCheck={false}
+        autoCorrect="off"
+        autoCapitalize="off"
         aria-label={drafting ? "Note on the move made here" : "Note on this move"}
         placeholder={drafting ? "A note on the move you make here: it's saved with the move" : "A note on this move"}
         value={drafting ? drafted : text}

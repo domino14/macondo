@@ -12,7 +12,8 @@ export const colors = {
   } as Record<string, string>,
   bonusLabel: "#f5f2ea",
   tile: "#f2d9a6",
-  tileLast: "#ffe9a8",
+  // The last play's tiles: a darker shade of the tiles', as in Studio.
+  tileLast: "#e8c46b",
   tileText: "#2b2118",
   blankText: "#b13a2e",
   preview: "#7c4dff",
