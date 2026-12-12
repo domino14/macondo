@@ -39,6 +39,7 @@ import { guide } from "../guide/targets";
 import { count, duration, useNow } from "./LiveAnalysis";
 import { AnalysisSettingsButton } from "./AnalysisSettingsModal";
 import { FindGames } from "./FindGames";
+import { GamesReportView } from "./Report";
 
 // The library: the games analyzed, kept in Macondo's analysis store (the
 // shell's too); batches of games analyzed one after another; and each
@@ -109,13 +110,13 @@ export function LibraryModal() {
       .catch((e) => setError(String(e?.message ?? e)));
   }, [opened, q, fresh, done]);
 
-  const show = (patch: Partial<LibraryQuery>) => {
+  const show = (patch: Partial<LibraryQuery>, to = "games") => {
     setQ(new LibraryQuery({ ...q, page: 0, ...patch }));
-    setTab("games");
+    setTab(to);
   };
 
   return (
-    <Modal opened={opened} onClose={() => openLibrary(false)} size={1000} title={<Text fw={600}>Library</Text>}>
+    <Modal opened={opened} onClose={() => openLibrary(false)} size={tab === "report" ? "90%" : 1000} title={<Text fw={600}>Library</Text>}>
       {error && (
         <Alert color="red" mb="sm" title="The library couldn't be read">
           {error}
@@ -127,14 +128,18 @@ export function LibraryModal() {
           <Tabs.Tab value="batches" rightSection={batch?.running ? <Loader size={10} /> : undefined}>
             Batches{lib && lib.batches.length ? ` (${lib.batches.length})` : ""}
           </Tabs.Tab>
+          <Tabs.Tab value="report">Report</Tabs.Tab>
           <Tabs.Tab value="players">Players</Tabs.Tab>
           <Tabs.Tab value="find">Find games</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="games">
-          <Games lib={lib} q={q} setQ={setQ} onDeleted={() => setFresh((f) => f + 1)} />
+          <Games lib={lib} q={q} setQ={setQ} onDeleted={() => setFresh((f) => f + 1)} onReport={() => setTab("report")} />
+        </Tabs.Panel>
+        <Tabs.Panel value="report">
+          {lib ? <GamesReportView q={q} filters={<Filters lib={lib} q={q} setQ={setQ} />} fresh={fresh + done} /> : <Loader size="sm" />}
         </Tabs.Panel>
         <Tabs.Panel value="batches">
-          <Batches lib={lib} onShow={(b) => show({ batch: b, player: "", text: "" })} onDeleted={() => setFresh((f) => f + 1)} />
+          <Batches lib={lib} onShow={(b, to) => show({ batch: b, player: "", text: "" }, to)} onDeleted={() => setFresh((f) => f + 1)} />
         </Tabs.Panel>
         <Tabs.Panel value="players">
           <Players lib={lib} />
@@ -153,7 +158,7 @@ export function LibraryModal() {
 }
 
 // The games analyzed, a page at a time, by batch, player or text.
-function Games({ lib, q, setQ, onDeleted }: { lib: LibraryPage | null; q: LibraryQuery; setQ: (q: LibraryQuery) => void; onDeleted: () => void }) {
+function Games({ lib, q, setQ, onDeleted, onReport }: { lib: LibraryPage | null; q: LibraryQuery; setQ: (q: LibraryQuery) => void; onDeleted: () => void; onReport: () => void }) {
   const openLibraryGame = useApp((s) => s.openLibraryGame);
   if (!lib) return <Loader size="sm" />;
   if (lib.all === 0) {
@@ -164,38 +169,19 @@ function Games({ lib, q, setQ, onDeleted }: { lib: LibraryPage | null; q: Librar
       </Text>
     );
   }
-  const set = (patch: Partial<LibraryQuery>) => setQ(new LibraryQuery({ ...q, page: 0, ...patch }));
   return (
     <Stack gap="sm">
-      <Group gap="xs" wrap="nowrap">
-        <TextInput
-          size="xs"
-          placeholder="Search players, files, IDs"
-          leftSection={<IconSearch size={14} />}
-          value={q.text}
-          onChange={(e) => set({ text: e.currentTarget.value })}
-          style={{ flex: 1 }}
-        />
-        <Select
-          size="xs"
-          placeholder="Any batch"
-          data={lib.batches.map((b) => b.name)}
-          value={q.batch || null}
-          onChange={(v) => set({ batch: v ?? "" })}
-          clearable
-          searchable
-          w={200}
-        />
-        <Select
-          size="xs"
-          placeholder="Any player"
-          data={lib.players.map((p) => ({ value: p.name, label: `${p.name} (${p.games})` }))}
-          value={q.player || null}
-          onChange={(v) => set({ player: v ?? "" })}
-          clearable
-          searchable
-          w={200}
-        />
+      <Group gap="xs" wrap="nowrap" align="flex-start">
+        <div style={{ flex: 1 }}>
+          <Filters lib={lib} q={q} setQ={setQ} />
+        </div>
+        {lib.total > 0 && (
+          <Tooltip label="These games' turns on one page, one game after another, and each player's totals over them">
+            <Button size="xs" variant="light" onClick={onReport}>
+              Report on {lib.total === 1 ? "this game" : `these ${count(lib.total)} games`}
+            </Button>
+          </Tooltip>
+        )}
       </Group>
       {lib.total === 0 ? (
         <Text size="sm" c="dimmed">
@@ -241,7 +227,7 @@ function Games({ lib, q, setQ, onDeleted }: { lib: LibraryPage | null; q: Librar
                 <Table.Td>{g.lexicon}</Table.Td>
                 <Table.Td>
                   {g.batch && (
-                    <Text size="sm" c="blue" style={{ cursor: "pointer" }} onClick={() => set({ batch: g.batch })} truncate maw={140}>
+                    <Text size="sm" c="blue" style={{ cursor: "pointer" }} onClick={() => setQ(new LibraryQuery({ ...q, page: 0, batch: g.batch }))} truncate maw={140}>
                       {g.batch}
                     </Text>
                   )}
@@ -268,6 +254,43 @@ function Games({ lib, q, setQ, onDeleted }: { lib: LibraryPage | null; q: Librar
         </Group>
       )}
     </Stack>
+  );
+}
+
+// The library's filters: some text, a batch, a player.
+function Filters({ lib, q, setQ }: { lib: LibraryPage; q: LibraryQuery; setQ: (q: LibraryQuery) => void }) {
+  const set = (patch: Partial<LibraryQuery>) => setQ(new LibraryQuery({ ...q, page: 0, ...patch }));
+  return (
+    <Group gap="xs" wrap="nowrap">
+      <TextInput
+        size="xs"
+        placeholder="Search players, files, IDs"
+        leftSection={<IconSearch size={14} />}
+        value={q.text}
+        onChange={(e) => set({ text: e.currentTarget.value })}
+        style={{ flex: 1 }}
+      />
+      <Select
+        size="xs"
+        placeholder="Any batch"
+        data={lib.batches.map((b) => b.name)}
+        value={q.batch || null}
+        onChange={(v) => set({ batch: v ?? "" })}
+        clearable
+        searchable
+        w={200}
+      />
+      <Select
+        size="xs"
+        placeholder="Any player"
+        data={lib.players.map((p) => ({ value: p.name, label: `${p.name} (${p.games})` }))}
+        value={q.player || null}
+        onChange={(v) => set({ player: v ?? "" })}
+        clearable
+        searchable
+        w={200}
+      />
+    </Group>
   );
 }
 
@@ -332,7 +355,7 @@ function Delete({ name, onDeleted }: { name: string; onDeleted: () => void }) {
 
 // Batches: a new one, the one under way or the last, and those in the
 // library.
-function Batches({ lib, onShow, onDeleted }: { lib: LibraryPage | null; onShow: (batch: string) => void; onDeleted: () => void }) {
+function Batches({ lib, onShow, onDeleted }: { lib: LibraryPage | null; onShow: (batch: string, to?: string) => void; onDeleted: () => void }) {
   const batch = useApp((s) => s.batch);
   const draft = useApp((s) => s.batchDraft);
   const [creating, setCreating] = useState(false);
@@ -379,7 +402,14 @@ function Batches({ lib, onShow, onDeleted }: { lib: LibraryPage | null; onShow: 
                   ))}
                 </Table.Td>
                 <Table.Td onClick={(e) => e.stopPropagation()}>
-                  <DeleteBatch b={b} running={!!batch?.running && batch.name === b.name} onDeleted={onDeleted} />
+                  <Group gap={4} wrap="nowrap" justify="flex-end">
+                    <Tooltip label="The batch's games' turns on one page, and each player's totals">
+                      <Button size="compact-xs" variant="light" onClick={() => onShow(b.name, "report")}>
+                        Report
+                      </Button>
+                    </Tooltip>
+                    <DeleteBatch b={b} running={!!batch?.running && batch.name === b.name} onDeleted={onDeleted} />
+                  </Group>
                 </Table.Td>
               </Table.Tr>
             ))}
@@ -844,7 +874,7 @@ function Running({ b }: { b: BatchUpdate }) {
 }
 
 // The last batch, done.
-function Finished({ b, onShow }: { b: BatchUpdate; onShow: (batch: string) => void }) {
+function Finished({ b, onShow }: { b: BatchUpdate; onShow: (batch: string, to?: string) => void }) {
   const analyzed = b.games.filter((g) => g.outcome !== "failed").length;
   return (
     <Stack gap={4} style={{ flex: 1 }}>
@@ -857,6 +887,14 @@ function Finished({ b, onShow }: { b: BatchUpdate; onShow: (batch: string) => vo
           <Text span c="blue" style={{ cursor: "pointer" }} onClick={() => onShow(b.name)}>
             Show them
           </Text>
+        )}
+        {analyzed > 0 && (
+          <>
+            {" · "}
+            <Text span c="blue" style={{ cursor: "pointer" }} onClick={() => onShow(b.name, "report")}>
+              Report
+            </Text>
+          </>
         )}
       </Text>
       <BatchGames b={b} failedOnly />

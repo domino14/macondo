@@ -243,8 +243,9 @@ export type State = {
   keepVolunteering: () => Promise<void>;
   onVolunteer: (u: VolunteerUpdate) => void;
   openLibrary: (open: boolean) => void;
-  // openLibraryGame loads a game of the library and shows its analysis.
-  openLibraryGame: (name: string) => Promise<void>;
+  // openLibraryGame loads a game of the library and shows its analysis,
+  // at a turn if one is given.
+  openLibraryGame: (name: string, turn?: number) => Promise<void>;
   setBatchSettings: (b: BatchSettings) => void;
   // picks are the games picked in the library's lists of cross-tables'
   // and Woogles' games, by source, kept while the app runs; batchDraft the
@@ -925,10 +926,11 @@ export const useApp = create<State>((set, get) => ({
   setPicks: (picks) => set({ picks }),
   batchDraft: null,
   setBatchDraft: (batchDraft) => set({ batchDraft }),
-  openLibraryGame: async (name) => {
+  openLibraryGame: async (name, turn) => {
     set({ libraryOpen: false });
     await get().load(name);
     if (get().error || !get().game) return;
+    if (turn !== undefined) get().setTurn(turn);
     try {
       const a = await GameService.SavedAnalysis();
       if (a) set({ analysis: a });

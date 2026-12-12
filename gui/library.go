@@ -172,6 +172,18 @@ func (s *GameService) Library(q LibraryQuery) (*LibraryPage, error) {
 		return nil, err
 	}
 	out := &LibraryPage{Games: []LibraryGame{}, All: len(games), Batches: batches(games), Players: players(games)}
+	found := q.find(games)
+	size := cmp.Or(max(q.Size, 0), 25)
+	out.Total = len(found)
+	out.Pages = max(1, (len(found)+size-1)/size)
+	out.Page = min(max(q.Page, 0), out.Pages-1)
+	from := out.Page * size
+	out.Games = append(out.Games, found[from:min(from+size, len(found))]...)
+	return out, nil
+}
+
+// find is the games the query asks for (its page aside), in their order.
+func (q LibraryQuery) find(games []LibraryGame) []LibraryGame {
 	text := strings.ToLower(strings.TrimSpace(q.Text))
 	var found []LibraryGame
 	for _, g := range games {
@@ -192,13 +204,7 @@ func (s *GameService) Library(q LibraryQuery) (*LibraryPage, error) {
 		}
 		found = append(found, g)
 	}
-	size := cmp.Or(max(q.Size, 0), 25)
-	out.Total = len(found)
-	out.Pages = max(1, (len(found)+size-1)/size)
-	out.Page = min(max(q.Page, 0), out.Pages-1)
-	from := out.Page * size
-	out.Games = append(out.Games, found[from:min(from+size, len(found))]...)
-	return out, nil
+	return found
 }
 
 // batches are the library's batches, the latest first.

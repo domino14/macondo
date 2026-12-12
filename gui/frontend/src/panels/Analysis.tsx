@@ -450,7 +450,7 @@ function made(game: GameView, t: TurnReport): string {
 }
 
 // What else is to say of a move.
-function Notes({ t }: { t: TurnReport }) {
+export function Notes({ t }: { t: TurnReport }) {
   const notes: [string, string, string][] = [];
   if (t.phony) notes.push([t.phonyChallenged ? "phony, off" : "phony", "red", t.phonyChallenged ? "A phony, challenged off" : "A phony that stayed on the board"]);
   if (t.missedChallenge) notes.push(["no challenge", "orange", "The opponent's phony before it wasn't challenged"]);
