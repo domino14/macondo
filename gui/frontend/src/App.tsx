@@ -301,7 +301,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                   <IconChevronLeft size={18} />
                 </ActionIcon>
                 <Text size="sm" w={110} ta="center">
-                  {turn < game.turns.length ? `Move ${turn + 1} of ${game.turns.length}` : game.positions[turn].playing ? "To play" : "Game over"}
+                  {turn < game.turns.length ? `Move ${turn + 1} of ${game.turns.length}` : game.positions[turn].playing ? "To play" : game.positions[turn].waiting ? "Final pass" : "Game over"}
                 </Text>
                 <ActionIcon variant="subtle" onClick={() => step(1)}>
                   <IconChevronRight size={18} />
@@ -569,7 +569,7 @@ function BoardPane() {
         : rec
           ? `${rec.move.trim()} for ${rec.score}`
           : "";
-    let line = turn < game.turns.length || pos.playing ? `Move ${turn + 1}, ${who(pos.onTurn)}` : "Game over";
+    let line = turn < game.turns.length || pos.playing || pos.waiting ? `Move ${turn + 1}, ${who(pos.onTurn)}` : "Game over";
     if (pos.rack) {
       const known = without(pos.rack, pos.drawn ?? "");
       const n = splitRack(pos.drawn ?? "").length;

@@ -122,7 +122,12 @@ func cgpOp(ops, name string) string {
 // board, or from the session's start.
 func (s *Session) newGame(h *pb.GameHistory, turn int) (*game.Game, error) {
 	if s.start == nil {
-		return game.NewFromHistory(h, s.rules, turn)
+		g, err := game.NewFromHistory(h, s.rules, turn)
+		if err != nil {
+			return nil, err
+		}
+		waitForFinalPass(g, h, turn)
+		return g, nil
 	}
 	if turn < 0 || turn > len(h.Events) {
 		return nil, fmt.Errorf("no turn %d: the game has %d", turn, len(h.Events))
@@ -135,7 +140,69 @@ func (s *Session) newGame(h *pb.GameHistory, turn int) (*game.Game, error) {
 	if err := g.PlayToTurn(turn); err != nil {
 		return nil, err
 	}
+	waitForFinalPass(g, h, turn)
 	return g, nil
+}
+
+// waitForFinalPass makes g, the game of record h at a turn before its
+// end, just after a play that went out, wait for the final pass or a
+// challenge of the play, as the game did then (PlayToTurn takes a game
+// whose record has final scores to be over wherever a rack is empty).
+// Under void, going out ends the game.
+func waitForFinalPass(g *game.Game, h *pb.GameHistory, turn int) {
+	if turn == 0 || turn >= len(h.Events) || g.Playing() != pb.PlayState_GAME_OVER ||
+		h.ChallengeRule == pb.ChallengeRule_VOID {
+		return
+	}
+	if e := h.Events[turn-1]; e.Type != pb.GameEvent_TILE_PLACEMENT_MOVE || g.RackFor(int(e.PlayerIndex)).NumTiles() != 0 {
+		return
+	}
+	g.SetPlaying(pb.PlayState_WAITING_FOR_FINAL_PASS)
+}
+
+// Waiting is whether the game at a turn waits for the final pass: the
+// player before went out, and the player on turn can challenge the play
+// or let it stand (pass), which ends the game.
+func (s *Session) Waiting(turn int) bool {
+	if turn < 0 || turn > s.Turns() {
+		return false
+	}
+	g, err := s.newGame(clone(s.lines.cur.history), turn)
+	return err == nil && g.Playing() == pb.PlayState_WAITING_FOR_FINAL_PASS
+}
+
+// letStand is record h with the play that went out at its end let stand,
+// where its game waits there for the final pass (ok false, and h, where
+// it doesn't): the other player's tiles count twice to the one who went
+// out, and the game is over. As in a GCG, the record has no final pass,
+// only the rack points.
+func (s *Session) letStand(h *pb.GameHistory) (out *pb.GameHistory, ok bool, err error) {
+	g, err := s.newGame(clone(h), len(h.Events))
+	if err != nil {
+		return nil, false, err
+	}
+	if g.Playing() != pb.PlayState_WAITING_FOR_FINAL_PASS {
+		return h, false, nil
+	}
+	p := g.PlayerOnTurn()
+	if err := g.PlayMove(move.NewPassMove(g.RackFor(p).TilesOn(), g.Alphabet()), true, 0); err != nil {
+		return nil, false, err
+	}
+	out = g.History()
+	n := len(out.Events)
+	if n < 2 || out.Events[n-2].Type != pb.GameEvent_PASS || out.Events[n-1].Type != pb.GameEvent_END_RACK_PTS {
+		return nil, false, errors.New("the final pass didn't end the game")
+	}
+	out.Events = slices.Delete(out.Events, n-2, n-1)
+	return out, true, nil
+}
+
+// Record is the current line's record to save: History, but a game that
+// waits at its end for the final pass has the play let stand, as a
+// record that ends there is read (FromHistory).
+func (s *Session) Record() (*pb.GameHistory, error) {
+	h, _, err := s.letStand(s.History())
+	return h, err
 }
 
 // NewGame is what a new game is played with.
@@ -204,7 +271,10 @@ func New(cfg *config.Config, ng NewGame) (*Session, error) {
 // FromHistory makes a session of a record, which must replay to its end.
 // A record without a challenge rule (GCG records none) gets its lexicon's
 // usual one, unless its challenges were ruled otherwise (guessRule); under
-// any of them a phony in it replays.
+// any of them a phony in it replays. A record that stops just after a
+// player went out, with no challenge of the play nor the rack points, had
+// the play stand: the game ends, the other player's tiles counted to the
+// one who went out.
 func FromHistory(cfg *config.Config, h *pb.GameHistory) (*Session, error) {
 	g, err := gamesource.Game(cfg, h) // names the lexicon, if the record doesn't
 	if err != nil {
@@ -219,6 +289,11 @@ func FromHistory(cfg *config.Config, h *pb.GameHistory) (*Session, error) {
 	if _, err := s.At(s.Turns()); err != nil {
 		return nil, fmt.Errorf("the record doesn't replay: %w", err)
 	}
+	ended, _, err := s.letStand(s.History())
+	if err != nil {
+		return nil, fmt.Errorf("the record's end: %w", err)
+	}
+	s.lines.cur.history = ended
 	return s, nil
 }
 
@@ -330,15 +405,19 @@ func (s *Session) Exchange(turn int, rack, tiles string) error {
 }
 
 // Pass passes at a turn; rack as for Play (a pass needs none, and keeps
-// the rack, so a known one stays known).
+// the rack, so a known one stays known). Where the player before went out
+// (Waiting), it's the final pass: the play stands, and the game ends.
 func (s *Session) Pass(turn int, rack string) error {
 	return s.edit(turn, func(g *game.Game) (string, error) {
 		p := g.PlayerOnTurn()
 		if err := s.holdRack(g, turn, rack, nil); err != nil {
 			return "", err
 		}
+		// The final pass, after the other player went out, ends the game:
+		// the bag is empty, so the rack is known.
+		final := g.Playing() == pb.PlayState_WAITING_FOR_FINAL_PASS
 		kept := ""
-		if rack != "" || s.RecordedRack(turn, p) != "" {
+		if rack != "" || s.RecordedRack(turn, p) != "" || final {
 			kept = g.RackLettersFor(p)
 		}
 		if err := g.PlayMove(move.NewPassMove(g.RackFor(p).TilesOn(), g.Alphabet()), true, 0); err != nil {

@@ -1,0 +1,38 @@
+#character-encoding UTF-8
+#description Created with Macondo
+#id org.macondo 6b1c2024606b217c04000001
+#lexicon CSW24
+#game-type classic
+#player1 Matthew_Tunnicliffe Matthew Tunnicliffe
+#player2 Akshay_Bhandarkar Akshay Bhandarkar
+>Matthew_Tunnicliffe: EIILTTV 8D VITTLE +26 26
+>Akshay_Bhandarkar: OX 9H OX +36 36
+>Matthew_Tunnicliffe: ADGINNV E3 INVAD.NG +76 102
+>Akshay_Bhandarkar: AEEHILR G7 E.HERIAL +84 120
+>Matthew_Tunnicliffe: AAIMQTT 4C QA.AT +28 130
+#note QI sims a little better
+>Akshay_Bhandarkar: MOOZ 7I ZOOM +54 174
+>Matthew_Tunnicliffe: EFIMNRT K6 F.RMIENT +76 206
+>Matthew_Tunnicliffe: EFIMNRT -- -76 130
+#note Ugh. FORMIATE confusion along with the phony I see in NATIFORM
+>Akshay_Bhandarkar: ?EEFNUU 3G UNFEUEd +81 255
+>Matthew_Tunnicliffe: EFIMNRT H12 FRIT +46 176
+>Akshay_Bhandarkar: DEGI 6J GIED +23 278
+>Matthew_Tunnicliffe: CEMNTTU 8L UNCE +27 203
+#note CEMENTUM is the star play. missed it
+>Akshay_Bhandarkar: IW F6 WI. +31 309
+>Matthew_Tunnicliffe: ALMNPTT 4L TAMP +27 230
+#note PLANT sims clear ahead. Not sure why I settled on this
+>Akshay_Bhandarkar: ?DEIIOR N8 .ODIfIER +78 387
+>Matthew_Tunnicliffe: BBLNOST 15L BO.N +27 257
+>Akshay_Bhandarkar: ENOS H1 EO.S +31 418
+>Matthew_Tunnicliffe: ABGJLST 13M J.G +22 279
+>Akshay_Bhandarkar: HLSY O1 SYL.H +39 457
+>Matthew_Tunnicliffe: ABELRST 1B RETABL.S +61 340
+#note ugh RESTABLE looked weird
+>Akshay_Bhandarkar: ADEY 11G .AYED +26 483
+>Matthew_Tunnicliffe: ACOORSU D10 ACRO +15 355
+>Matthew_Tunnicliffe: OPSU (challenge) +5 360
+>Akshay_Bhandarkar: AEIKNRW 10J WAKE. +37 520
+>Matthew_Tunnicliffe: OPSU C12 OPUS +22 382
+#rack2 INR

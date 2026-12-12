@@ -40,7 +40,7 @@ export function Scorecard() {
       r[p === 0 ? 0 : 1].push(i);
     };
     game.turns.forEach((t, i) => put(i, t.player));
-    if (end.playing) put(n, end.onTurn);
+    if (end.playing || end.waiting) put(n, end.onTurn);
     return out;
   }, [game.turns, end, n]);
   // In braces: scrollIntoView may return a promise, which React would take
@@ -69,7 +69,7 @@ export function Scorecard() {
         <div key={i} {...props}>
           <div className="sc-line">
             <span className="sc-dim" style={{ fontStyle: "italic" }}>
-              to play
+              {end.waiting ? "final pass?" : "to play"}
             </span>
           </div>
           <div className="sc-line sc-dim">
@@ -135,12 +135,12 @@ export function Scorecard() {
               {[...left, ...right].map(branches)}
             </Fragment>
           ))}
-          {!end.playing && (
+          {!end.playing && !end.waiting && (
             <div ref={turn === n ? current : undefined} className={turn === n ? "sc-over on" : "sc-over"} onClick={() => setTurn(n)}>
               game over
             </div>
           )}
-          {!end.playing && branches(n)}
+          {!end.playing && !end.waiting && branches(n)}
         </div>
       </ScrollArea>
     </Stack>
