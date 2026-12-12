@@ -1,3 +1,13 @@
+# Unreleased
+
+- **Explanations after a sim that stopped early.** A sim that stops once
+  the best play is clear lists its pick first, and the pick counts final
+  spread a little as well as win %, so a play it couldn't tell apart may
+  show a slightly higher win %. The explainer told the model the plays
+  were in win-% order when that sim's budget ran out before any play was
+  preferred; it now says the first is the sim's pick. The sim's help
+  explains the pick.
+
 # v1.0.1 (December 2026)
 
 - **Updating finishes.** Once an update was installed, its "Restart now"

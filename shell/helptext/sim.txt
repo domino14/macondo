@@ -88,6 +88,14 @@ Options:
     and draws as every other play's n-th rollout, so plays are compared
     on the same luck.
 
+    The play it picks has the best average reward: the win probability
+    plus a small spread term (a weight of 0.1 against the win
+    probability's 1, on a sigmoid of the final spread). In a decided game
+    the term ranks the plays by margin; otherwise it only breaks
+    near-ties, at about 40 points of spread for one point of win %. The
+    pick is listed first, so it can show a slightly lower win % than a
+    play it could not tell apart from it. The other plays follow by win %.
+
     Reading the results: the Iters column is each play's rollouts. The
     leaders have many rollouts and tight numbers; a play the sim lost
     interest in may have only its first 128, so its win % and equity are

@@ -317,7 +317,7 @@ func (s *GameService) explainRun(ctx context.Context, ex *explanation, turns int
 	}
 	in := &explainer.ExplainInput{
 		Game:     &turnplayer.BaseTurnPlayer{Game: sm.g.Copy()},
-		Simmer:   simCandidates{cands},
+		Simmer:   simCandidates{c: cands, bestArm: sm.update().BAI},
 		SimStats: ss,
 		Provider: provider,
 		Model:    model,
@@ -497,10 +497,17 @@ func (s *GameService) finishedSim(line, turns int) *sim {
 	return sm
 }
 
-// simCandidates is a sim's plays as the explainer reads them.
-type simCandidates struct{ c []simstats.CandidateStats }
+// simCandidates is a sim's plays as the explainer reads them, and whether
+// it was a best-arm sim (it had a stopping confidence).
+type simCandidates struct {
+	c       []simstats.CandidateStats
+	bestArm bool
+}
 
 func (c simCandidates) CandidateStats() []simstats.CandidateStats { return c.c }
+
+// BestArm is whether the sim stopped by best-arm identification.
+func (c simCandidates) BestArm() bool { return c.bestArm }
 
 // Iterations are the rollouts of the play the sim ranks first.
 func (c simCandidates) Iterations() int {

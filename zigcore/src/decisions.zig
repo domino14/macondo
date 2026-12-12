@@ -19,6 +19,8 @@ fn expectRow(comptime name: []const u8, value: anytype) !void {
 
 test "DECISIONS.md states the sims' and bots' constants as they are" {
     try expectRow("leaf_max_bag", sim.leaf_max_bag);
+    try expectRow("default_bai_spread_weight", sim.default_bai_spread_weight);
+    try expectRow("bai_spread_scale", sim.bai_spread_scale);
     try expectRow("leaf_plies", sim.leaf_plies);
     try expectRow("leaf_default_margin", sim.leaf_default_margin);
     try expectRow("leaf_node_limit", sim.leaf_node_limit);

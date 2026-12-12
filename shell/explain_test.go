@@ -86,13 +86,18 @@ func TestBuildFactsEndToEnd(t *testing.T) {
 	is.True(f.Flags["behind_early"])
 	is.True(f.Flags["turnover_relevant"]) // second half, power tiles unseen
 
-	// Candidates come out sorted by win%, and the play strings carry no table
-	// padding.
+	// Candidates come out best first, and the play strings carry no table
+	// padding. The sim stops by best-arm identification, so the first is its
+	// pick, by win% plus a small spread term: a play it could not tell apart
+	// from it may show a slightly higher win%. The rest are by win%.
+	is.True(f.BestArm)
 	is.True(len(f.Candidates) > 1)
 	for _, c := range f.Candidates {
 		is.Equal(c.Play, strings.TrimSpace(c.Play))
 	}
-	is.True(f.Candidates[0].WinPct >= f.Candidates[1].WinPct)
+	for i := 2; i < len(f.Candidates); i++ {
+		is.True(f.Candidates[i-1].WinPct >= f.Candidates[i].WinPct)
+	}
 	is.Equal(f.Best.Play, f.Candidates[0].Play)
 
 	// Follow-ups came from the sim, and each one has a verdict attached.

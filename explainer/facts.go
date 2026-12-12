@@ -566,6 +566,10 @@ type PositionFacts struct {
 	Iterations int
 	Candidates []simstats.CandidateStats
 	Best       *simstats.CandidateStats
+	// BestArm is whether the sim stopped by best-arm identification: then
+	// the first candidate is its pick, by win% plus a small spread term, and
+	// one it could not tell apart from it may show a slightly higher win%.
+	BestArm bool
 
 	PlayStats *simstats.PlayStats
 	Followups []*FollowupFact
@@ -625,10 +629,12 @@ type InferenceInput struct {
 // the sim's `also` is for. A non-nil inf adds what a read on the
 // opponent's rack changed, if anything.
 // SimResult is a finished simulation as the facts read it: its candidates,
-// best first, and its iterations (the engine's sim).
+// best first, its iterations, and whether it stopped by best-arm
+// identification (`sim -stop`), which puts its pick first (the engine's sim).
 type SimResult interface {
 	CandidateStats() []simstats.CandidateStats
 	Iterations() int
+	BestArm() bool
 }
 
 func (a *Analyzer) BuildFacts(sim SimResult, ss *simstats.SimStats,
@@ -647,6 +653,7 @@ func (a *Analyzer) BuildFacts(sim SimResult, ss *simstats.SimStats,
 		Iterations: sim.Iterations(),
 		Candidates: candidates,
 		Best:       &candidates[0],
+		BestArm:    sim.BestArm(),
 		Flags:      Flags{},
 	}
 	a.addPositionFacts(f)

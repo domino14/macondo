@@ -229,3 +229,25 @@ func TestRenderCandidatesUnevenRollouts(t *testing.T) {
 	is.True(strings.Contains(uneven, "10016"))
 	is.True(strings.Contains(uneven, "128"))
 }
+
+// A best-arm sim whose budget ran out before it preferred a play gives every
+// play the same rollouts, and still puts its pick first: the table says so
+// rather than calling the order win%'s, and doesn't claim the pick has the
+// highest win% when a play behind it shows more.
+func TestRenderCandidatesBestArmEvenRollouts(t *testing.T) {
+	is := is.New(t)
+	f := fakeFacts()
+	f.BestArm = true
+	f.Flags["equity_sacrifice"] = true
+	out := f.renderCandidates()
+	is.True(strings.Contains(out, "best first (1200 iterations)"))
+	is.True(!strings.Contains(out, "best win% first"))
+	is.True(!strings.Contains(out, "Rollouts"))
+	is.True(strings.Contains(out, "The first play is the sim's pick"))
+	is.True(strings.Contains(out, "has the highest win%"))
+
+	f.Candidates[1].WinPct = 38.0
+	out = f.renderCandidates()
+	is.True(!strings.Contains(out, "has the highest win%"))
+	is.True(strings.Contains(out, "but the sim picked 12K QU(ID)"))
+}

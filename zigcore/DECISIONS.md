@@ -206,6 +206,39 @@ time taken from the rollouts is worth it.
 | `enum_min_ranked` | 8 | Fewer first-round rollouts rank nothing |
 | `analyzerLeafEnum` | 1000 | The analyzer's `leafenum` (the app's too) |
 
+## Sims: the best-arm pick
+
+A sim with a stopping confidence (`stopcondition`: the shell's `sim
+-stop`, the app's default, the elite bot's) is a best-arm search, and it
+ranks plays by a reward, not by win % alone (`baiReward`):
+
+    reward = (win + 0.1 × σ(final spread / 100)) / 1.1
+
+`win` is a rollout's win probability, `final spread` the spread it leads
+to (the starting spread plus the rollout's equity) and σ the logistic
+function (`default_bai_spread_weight`, `bai_spread_scale`).
+
+- **Why a spread term.** In a decided game every play wins (or loses)
+  about as often, and win probability can't tell them apart: the term
+  ranks them by margin. Between plays whose win % the sim can't separate,
+  it breaks the near-tie the same way. Near an even game one point of win
+  % is worth about 40 points of final spread (50 at ±100, 95 at ±200), so
+  it decides only between plays within a fraction of a point.
+- **The pick goes first** (`Sim.ranked`); the other plays follow by win
+  %, then equity. So the first play can show a slightly lower win % than
+  the next, also after a run whose budget ended it before it preferred
+  any play, when every play has the same rollouts. The explainer is told
+  so (`PositionFacts.BestArm`).
+- **The weight isn't measured.** It came over from Go's best-arm sims.
+  MAGPIE's sims use the same reward, with a default weight of 0.5.
+- A sim without a stopping confidence ranks by win %, then equity, and
+  has no pick.
+
+| Constant | Value | |
+|---|---|---|
+| `default_bai_spread_weight` | 0.1 | The spread term's weight (win probability's is 1) |
+| `bai_spread_scale` | 100 | The spread the sigmoid is scaled by |
+
 ## Time limits
 
 - **The engine keeps to `movetime`.** Searches check their stop flag as

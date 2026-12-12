@@ -72,6 +72,13 @@ func (r engineSimResult) Iterations() int {
 	return plays[0].iters
 }
 
+// BestArm is whether the sim stopped by best-arm identification (-stop):
+// then the engine puts its pick first.
+func (r engineSimResult) BestArm() bool {
+	_, s := r.sc.simReport()
+	return s != nil && s.bai
+}
+
 // explain asks a model to explain the best play: the engine sims the plays
 // (with a read of the opponent's rack first, with -infer), and the
 // explainer builds its facts from the sim.
