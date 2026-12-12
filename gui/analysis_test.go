@@ -58,7 +58,7 @@ func TestAnalyzeGame(t *testing.T) {
 	is.NoErr(err)
 	is.True(saved == nil)
 
-	u0, err := s.AnalyzeGame(AnalysisSettings{Threads: 1, EndgameLeavesBag: 7})
+	u0, err := s.AnalyzeGame(analysisWith(""))
 	is.NoErr(err)
 	is.True(u0.Running)
 	is.Equal(leafBag, 7) // endgames searched from 7 in the bag, by default
@@ -103,7 +103,7 @@ func TestAnalyzeGame(t *testing.T) {
 	is.Equal(saved.Report.Players[1].MistakeIndex, r.Players[1].MistakeIndex)
 
 	// One player's moves.
-	_, err = s.AnalyzeGame(AnalysisSettings{Player: "1", Threads: 1, EndgameLeavesBag: 7})
+	_, err = s.AnalyzeGame(analysisWith("1"))
 	is.NoErr(err)
 	u = until(done)
 	is.Equal(len(u.Report.Turns), 2)
@@ -115,7 +115,7 @@ func TestAnalyzeGame(t *testing.T) {
 	saved, err = s.SavedAnalysis()
 	is.NoErr(err)
 	is.True(saved == nil)
-	_, err = s.AnalyzeGame(AnalysisSettings{Player: "0", Threads: 1, EndgameLeavesBag: 7})
+	_, err = s.AnalyzeGame(analysisWith("0"))
 	is.NoErr(err)
 	u = until(done)
 	is.Equal(u.Saved, "")
@@ -123,7 +123,7 @@ func TestAnalyzeGame(t *testing.T) {
 
 	// Stopped.
 	s.tuneAnalysis = nil
-	_, err = s.AnalyzeGame(AnalysisSettings{Threads: 1, EndgameLeavesBag: 7})
+	_, err = s.AnalyzeGame(analysisWith(""))
 	is.NoErr(err)
 	s.StopAnalysis()
 	u = until(done)
@@ -131,4 +131,57 @@ func TestAnalyzeGame(t *testing.T) {
 	is.True(u.Report == nil)
 	_, err = s.Moves(0, 5, false)
 	is.NoErr(err)
+}
+
+// analysisWith are the default analysis settings, for a player's moves
+// ("" both), on one thread.
+func analysisWith(player string) AnalysisSettings {
+	st := *defaultAnalysisSettings()
+	st.Player, st.Threads = player, 1
+	return st
+}
+
+// The default analysis settings are the analyzer's defaults (the
+// endgame 14 plies and 5 minutes a turn, the pre-endgame with 1 tile,
+// pessimistic); a setting out of range is refused, none taken as a
+// default.
+func TestAnalysisConfig(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	ac, err := s.analysisConfig(*defaultAnalysisSettings())
+	is.NoErr(err)
+	d := gameanalysis.DefaultAnalysisConfig()
+	is.Equal(ac.EndgamePlies, 14)
+	is.Equal(ac.EndgameTime, 5*time.Minute)
+	is.Equal(ac.PEGTime, 5*time.Minute)
+	is.Equal(ac.PEGMaxBag, 1)
+	is.Equal(ac.PEGModel, "pessimistic")
+	is.Equal(ac.PEGPlies, d.PEGPlies)
+	is.Equal(ac.SimPlaysEarlyMid, d.SimPlaysEarlyMid)
+	is.Equal(ac.SimPliesEarlyPreEndgame, d.SimPliesEarlyPreEndgame)
+	is.Equal(ac.SimLeafBag, 7)
+	is.True(ac.SkipPartialRacks)
+
+	for _, bad := range []func(*AnalysisSettings){
+		func(st *AnalysisSettings) { st.PegMaxBag = 4 },
+		func(st *AnalysisSettings) { st.PegMaxBag = 0 },
+		func(st *AnalysisSettings) { st.PegModel = "optimistic" },
+		func(st *AnalysisSettings) { st.EndgamePlies = 0 },
+		func(st *AnalysisSettings) { st.EndgameMaxTime = 0 },
+		func(st *AnalysisSettings) { st.PegPlies = 0 },
+		func(st *AnalysisSettings) { st.SimPlaysEarlyMid = 0 },
+		func(st *AnalysisSettings) { st.SimStopLate = 97 },
+	} {
+		st := *defaultAnalysisSettings()
+		bad(&st)
+		_, err := s.analysisConfig(st)
+		is.True(err != nil)
+	}
+	st := *defaultAnalysisSettings()
+	st.PegMaxBag, st.PegModel, st.PegMaxTime = 3, "practical", 1800
+	ac, err = s.analysisConfig(st)
+	is.NoErr(err)
+	is.Equal(ac.PEGMaxBag, 3)
+	is.Equal(ac.PEGModel, "practical")
+	is.Equal(ac.PEGTime, 30*time.Minute)
 }

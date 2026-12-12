@@ -35,6 +35,14 @@ import { splitRack, tileFace } from "../tiles";
 // or hangs on which of a player's equally good plays is made. Clicking an
 // order explains how it plays out.
 
+// What each way of playing the pre-endgame's later turns assumes of the
+// opponent, as its settings say it (and the analysis's settings).
+export const pegModelHelp = {
+  practical:
+    "Practical: they solve the pre-endgame from what they can see, as you do at each of your turns; among plays they find equally good, each is as likely",
+  pessimistic: "Pessimistic: they know the bag and your rack, and reply as badly for you as they can, so the wins are sure wins",
+};
+
 const tileChoices = (most: number, all: string) => [
   ...Array.from({ length: most + 1 }, (_, n) => ({ value: String(n), label: String(n) })),
   { value: "-1", label: all },
@@ -89,11 +97,7 @@ export function PegSettingsModal({ opened, onClose, selection }: { opened: boole
             />
             <Select
               label="How the opponent plays"
-              description={
-                practical(st.model)
-                  ? "Practical: they solve the pre-endgame from what they can see, as you do at each of your turns; among plays they find equally good, each is as likely"
-                  : "Pessimistic: they know the bag and your rack, and reply as badly for you as they can, so the wins are sure wins"
-              }
+              description={practical(st.model) ? pegModelHelp.practical : pegModelHelp.pessimistic}
               data={[
                 { value: "pessimistic", label: "Pessimistic: knowing the bag" },
                 { value: "practical", label: "Practical: not knowing it" },

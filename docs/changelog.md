@@ -1,5 +1,17 @@
 # Unreleased
 
+- **Analysis settings.** Analyze game and the library's batches have a
+  settings panel: the pre-endgame solved with up to 1, 2 or 3 tiles in
+  the bag, how the opponent plays in it (pessimistic or practical), its
+  endgames' depth and time per turn; the endgame's depth and time per
+  turn; and, under Advanced, the sims. Volunteering keeps Woogles'
+  settings.
+
+- **Deeper endgames in analyses.** A game's analysis, volunteering's
+  too, solves endgames 14 plies deep (it was 7), up to 5 minutes a turn
+  (it was 3); deepened, a turn stopped by its time answers with the last
+  depth it finished.
+
 - **Find games on cross-tables and Woogles.** The library's Find games
   tab lists cross-tables' annotated games, by player and lexicon, and
   Woogles' games: those annotated lately, those a user annotated, a

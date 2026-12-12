@@ -334,9 +334,9 @@ type BatchSettings struct {
 	Both    []string `yaml:"-" json:"both"`
 	Threads int      `yaml:"-" json:"-"`
 	Again   bool     `yaml:"again" json:"again"`
-	// EndgameLeavesBag is how full the bag may be for the sims' rollouts
-	// to search the endgames they reach (0: none).
-	EndgameLeavesBag int `yaml:"endgame-leaves-bag" json:"endgameLeavesBag"`
+	// Analysis is how its games are analyzed: the app's analysis settings
+	// (their Player aside).
+	Analysis AnalysisSettings `yaml:"-" json:"analysis"`
 }
 
 // BatchGame is a game of a batch done: where it came from, its name in the
@@ -520,15 +520,14 @@ func (s *GameService) StartBatch(st BatchSettings) (*BatchUpdate, error) {
 	if err != nil {
 		return nil, err
 	}
-	ac := gameanalysis.DefaultAnalysisConfig()
+	an := st.Analysis
+	an.Threads = st.Threads
+	ac, err := s.analysisConfig(an)
+	if err != nil {
+		return nil, err
+	}
 	if p := strings.TrimSpace(st.Player); p != "" {
 		ac.OnlyPlayerByName = p
-	}
-	ac.Threads = max(own(st.Threads, s.engineSettings().Threads), 0)
-	ac.SimLeafBag = analyzerLeafBag(st.EndgameLeavesBag)
-	ac.SkipPartialRacks = true
-	if s.tuneAnalysis != nil {
-		s.tuneAnalysis(ac)
 	}
 	// The games of Both: both players' moves.
 	both := *ac
