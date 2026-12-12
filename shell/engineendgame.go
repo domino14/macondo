@@ -12,6 +12,7 @@ import (
 
 	"github.com/domino14/word-golib/tilemapping"
 
+	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/siuengine"
 )
@@ -29,6 +30,11 @@ type engineSearch struct {
 	err     error
 	lines   []string
 	best    string
+	// The position and the parameters after `go peg`, and the plays'
+	// orderings once an export has read them (the engine's last search is
+	// then another).
+	cgp, args string
+	outcomes  map[string][]siuengine.PegOutcome
 }
 
 // searchRunning is whether an endgame or pre-endgame search is running.
@@ -55,7 +61,7 @@ func (sc *ShellController) startSearch(kind, cgp, args string) (*engineSearch, e
 		return nil, sc.engineFailed(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &engineSearch{kind: kind, running: true, done: make(chan struct{}), cancel: cancel}
+	s := &engineSearch{kind: kind, running: true, done: make(chan struct{}), cancel: cancel, cgp: cgp, args: strings.TrimPrefix(args, kind)}
 	sc.esearch = s
 	go func() {
 		defer close(s.done)
@@ -258,6 +264,8 @@ func (sc *ShellController) preendgame(cmd *shellcmd) (*Response, error) {
 			}
 			out, err := sc.pegOutput(1, true)
 			return msg(out), err
+		case "export":
+			return sc.pegExport(cmd)
 		}
 		return nil, fmt.Errorf("unknown peg subcommand %q (try `help peg`)", cmd.args[0])
 	}
@@ -280,6 +288,9 @@ func (sc *ShellController) preendgame(cmd *shellcmd) (*Response, error) {
 // preendgameSync is `peg` for scripts.
 func (sc *ShellController) preendgameSync(cmd *shellcmd) (*Response, error) {
 	if len(cmd.args) > 0 {
+		if cmd.args[0] == "export" {
+			return sc.pegExport(cmd)
+		}
 		return nil, fmt.Errorf("unknown peg subcommand %q (try `help peg`)", cmd.args[0])
 	}
 	s, shown, err := sc.startPeg(cmd)
@@ -328,7 +339,10 @@ func (sc *ShellController) startPeg(cmd *shellcmd) (*engineSearch, int, error) {
 		return nil, 0, err
 	}
 	if ev := strings.ToUpper(cmd.options.String("eventuality")); ev != "" {
-		if nib := sc.game.Bag().TilesRemaining(); len([]rune(ev)) != nib {
+		// The bag holds what is unseen but a full rack, the opponent's rack
+		// dealt or not (a CGP needn't give it).
+		unseen := sc.game.Bag().TilesRemaining() + len([]rune(sc.game.RackLettersFor(sc.game.NextPlayer())))
+		if nib := max(unseen-game.RackTileLimit, 0); len([]rune(ev)) != nib {
 			return nil, 0, fmt.Errorf("eventuality %q has %d tile(s) but the bag has %d — they must match exactly",
 				ev, len([]rune(ev)), nib)
 		}
@@ -343,6 +357,74 @@ func (sc *ShellController) startPeg(cmd *shellcmd) (*engineSearch, int, error) {
 	sc.showMessage(sc.game.ToDisplayText())
 	s, err := sc.startSearch("peg", cgp, "peg"+args)
 	return s, shown, err
+}
+
+// pegExport is `peg export <file>`: the last pre-endgame's results in full,
+// as JSON (siuengine.PegExport), with how each order of the bag plays out
+// for the plays named with -only-solve (the winner if none are).
+func (sc *ShellController) pegExport(cmd *shellcmd) (*Response, error) {
+	if len(cmd.args) != 2 {
+		return nil, errors.New("peg export <file> [-only-solve <play>]...")
+	}
+	s := sc.esearch
+	if s == nil || s.kind != "peg" {
+		return nil, errors.New("no pre-endgame has been run yet")
+	}
+	if sc.searchRunning() {
+		return nil, errMacondoSolving
+	}
+	s.mu.Lock()
+	plays := siuengine.PegPlays(s.lines)
+	s.mu.Unlock()
+	if len(plays) == 0 {
+		return nil, errors.New("the pre-endgame found no play")
+	}
+	var explain []string
+	for _, v := range cmd.options.StringArray("only-solve") {
+		m, err := engineMove(sc, v)
+		if err != nil {
+			return nil, err
+		}
+		explain = append(explain, m)
+	}
+	if len(explain) == 0 {
+		explain = []string{plays[0].Move}
+	}
+	for _, m := range explain {
+		i := slices.IndexFunc(plays, func(p siuengine.PegPlay) bool { return p.Move == m })
+		if i < 0 {
+			return nil, fmt.Errorf("%s isn't one of the plays solved", m)
+		}
+		if plays[i].Cut {
+			return nil, fmt.Errorf("%s was cut off: solve it whole, with -also or -early-cutoff false", m)
+		}
+	}
+	e, err := sc.engine()
+	if err != nil {
+		return nil, err
+	}
+	outcomes := map[string][]siuengine.PegOutcome{}
+	x, err := siuengine.NewPegExport(s.cgp, s.args, plays, func(m string) ([]siuengine.PegOutcome, error) {
+		if s.outcomes != nil {
+			return s.outcomes[m], nil
+		}
+		lines, err := e.Command("result outcomes " + m)
+		outcomes[m] = siuengine.PegOutcomes(lines)
+		return outcomes[m], err
+	})
+	if err != nil {
+		return nil, sc.engineFailed(err)
+	}
+	if s.outcomes == nil {
+		s.outcomes = outcomes
+	}
+	if err := x.Explain(context.Background(), e, explain); err != nil {
+		return nil, sc.engineFailed(err)
+	}
+	if err := x.WriteFile(cmd.args[1]); err != nil {
+		return nil, err
+	}
+	return msg(fmt.Sprintf("Wrote %d plays' results to %s, with how each order of the bag plays out for %s.", len(x.Plays), cmd.args[1], strings.Join(explain, ", "))), nil
 }
 
 // pegDeepens says whether a peg command's solve deepens (the engine's
@@ -546,22 +628,27 @@ func (sc *ShellController) pegOutput(n int, short bool) (string, error) {
 // the order they are drawn, those our play draws in brackets (in one
 // order) when it draws more than one, grouped by result.
 func (sc *ShellController) pegOutcomes(p *pegPlay) (string, error) {
-	e, err := sc.engine()
-	if err != nil {
-		return "", err
+	outcomes := sc.esearch.outcomes[p.Move]
+	if sc.esearch.outcomes == nil {
+		e, err := sc.engine()
+		if err != nil {
+			return "", err
+		}
+		lines, err := e.Command("result outcomes " + p.Move)
+		if err != nil {
+			return "", sc.engineFailed(err)
+		}
+		outcomes = siuengine.PegOutcomes(lines)
 	}
-	lines, err := e.Command("result outcomes " + p.Move)
-	if err != nil {
-		return "", sc.engineFailed(err)
-	}
-	return groupOutcomes(siuengine.PegOutcomes(lines), sc.game.Alphabet(), p.m.TilesPlayed())
+	return groupOutcomes(outcomes, sc.game.Alphabet(), p.m.TilesPlayed())
 }
 
 // groupOutcomes writes a play's orderings (drawing tp tiles) by result:
 // the tiles in the order they are drawn, those the play draws in brackets
-// (in one order) when it draws more than one.
+// (in one order) when it draws more than one. An ordering that the players'
+// choices among tied plays decide has our win percentage after it.
 func groupOutcomes(outcomes []siuengine.PegOutcome, alph *tilemapping.TileMapping, tp int) (string, error) {
-	var wins, draws, losses []string
+	var wins, draws, mixed, losses []string
 	for _, o := range outcomes {
 		mls, err := tilemapping.ToMachineLetters(o.Bag, alph)
 		if err != nil {
@@ -583,12 +670,15 @@ func groupOutcomes(outcomes []siuengine.PegOutcome, alph *tilemapping.TileMappin
 			wins = append(wins, s)
 		case "draw":
 			draws = append(draws, s)
+		case "mixed":
+			mixed = append(mixed, fmt.Sprintf("%s(%.0f%%)", s, 100*(o.Win+o.Draw/2)))
 		default:
 			losses = append(losses, s)
 		}
 	}
 	slices.Sort(wins)
 	slices.Sort(draws)
+	slices.Sort(mixed)
 	slices.Sort(losses)
 	var out []string
 	if len(wins) > 0 {
@@ -596,6 +686,9 @@ func groupOutcomes(outcomes []siuengine.PegOutcome, alph *tilemapping.TileMappin
 	}
 	if len(draws) > 0 {
 		out = append(out, "🤝: "+strings.Join(draws, " "))
+	}
+	if len(mixed) > 0 {
+		out = append(out, "🎲: "+strings.Join(mixed, " "))
 	}
 	if len(losses) > 0 {
 		out = append(out, "👎: "+strings.Join(losses, " "))

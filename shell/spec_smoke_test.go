@@ -45,6 +45,8 @@ func TestPegSpecValidation(t *testing.T) {
 		errContains string
 	}{
 		{"peg -threads 4", false, ""},
+		{"peg -model practical", false, ""},
+		{"peg export results.json", false, ""},
 		{"peg -max-tiles-left 0", false, ""},
 		{"peg -skip-deep-pass true", false, ""},
 		// Dropped options are unknown.

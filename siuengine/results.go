@@ -2,6 +2,7 @@ package siuengine
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -258,17 +259,19 @@ func EndgameResult(lines []string) (best *EndgameLine, ranked []EndgameLine) {
 }
 
 // PegPlay is a pre-endgame play's result: `info peg move <m> points <p> win
-// <n> draw <n> loss <n> [spread <n>]`, or `info peg move <m> cut 1`.
+// <n> draw <n> loss <n> [spread <n>]`, or `info peg move <m> cut 1`. The
+// wins, draws and losses are whole but for the practical model's, which are
+// sums of chances.
 type PegPlay struct {
 	Move                string
 	Points              float64
-	Wins, Draws, Losses int
+	Wins, Draws, Losses float64
 	Spread              int
 	HasSpread, Cut      bool
 }
 
 // Orderings are the orderings the play was valued over.
-func (p PegPlay) Orderings() int { return p.Wins + p.Draws + p.Losses }
+func (p PegPlay) Orderings() int { return int(math.Round(p.Wins + p.Draws + p.Losses)) }
 
 // PegPlays reads a pre-endgame's result lines, best first.
 func PegPlays(lines []string) []PegPlay {
@@ -285,11 +288,11 @@ func PegPlays(lines []string) []PegPlay {
 			case "points":
 				p.Points, _ = strconv.ParseFloat(v, 64)
 			case "win":
-				p.Wins, _ = strconv.Atoi(v)
+				p.Wins, _ = strconv.ParseFloat(v, 64)
 			case "draw":
-				p.Draws, _ = strconv.Atoi(v)
+				p.Draws, _ = strconv.ParseFloat(v, 64)
 			case "loss":
-				p.Losses, _ = strconv.Atoi(v)
+				p.Losses, _ = strconv.ParseFloat(v, 64)
 			case "spread":
 				p.Spread, _ = strconv.Atoi(v)
 				p.HasSpread = true
@@ -326,11 +329,15 @@ func PegPrelim(lines []string) (depth int, plays []PegPlay) {
 
 // PegOutcome is an ordering of a pre-endgame's unseen tiles and its
 // result for a play: `info outcome move <m> bag <tiles> outcome
-// <win|draw|loss> count <n>`, the tiles in the order they are drawn.
+// <win|draw|loss> count <n>`, the tiles in the order they are drawn; or
+// `outcome mixed count <n> win <p> draw <p> loss <p>`, where the players'
+// choices among plays tied for best decide it (the practical model). Win,
+// Draw and Loss are the chances of each, 1 and 0s for a sure outcome.
 type PegOutcome struct {
-	Bag     string
-	Outcome string
-	Count   int
+	Bag             string
+	Outcome         string
+	Count           int
+	Win, Draw, Loss float64
 }
 
 // PegOutcomes reads `result outcomes` lines.
@@ -342,9 +349,28 @@ func PegOutcomes(lines []string) []PegOutcome {
 			continue
 		}
 		n, _ := strconv.Atoi(f[9])
-		out = append(out, PegOutcome{Bag: f[5], Outcome: f[7], Count: n})
+		o := PegOutcome{Bag: f[5], Outcome: f[7], Count: n}
+		o.Win, o.Draw, o.Loss = pegChances(f[7], f)
+		out = append(out, o)
 	}
 	return out
+}
+
+// pegChances are the chances a line gives for an outcome: its win, draw and
+// loss, or a 1 for the sure outcome.
+func pegChances(outcome string, f []string) (win, draw, loss float64) {
+	switch outcome {
+	case "win":
+		return 1, 0, 0
+	case "draw":
+		return 0, 1, 0
+	case "loss":
+		return 0, 0, 1
+	}
+	win, _ = strconv.ParseFloat(fieldOf(f, "win"), 64)
+	draw, _ = strconv.ParseFloat(fieldOf(f, "draw"), 64)
+	loss, _ = strconv.ParseFloat(fieldOf(f, "loss"), 64)
+	return win, draw, loss
 }
 
 // ReplayLine reads a line of moves the engine wrote as moves of g's game,

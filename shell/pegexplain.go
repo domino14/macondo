@@ -53,7 +53,11 @@ func pegVerdictBox(g *game.Game, ev string, x *siuengine.PegExplanation) string 
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n", pegBoxBar)
 	ourPlay, ourScore := move(x.Play, 0, x.Rack, x.OppRack)
-	fmt.Fprintf(&b, " Eventuality verdict: %s for %s\n", strings.ToUpper(x.Outcome), ourPlay)
+	verdict := strings.ToUpper(x.Outcome)
+	if x.Outcome == "mixed" {
+		verdict = pegChance(x.Win, x.Draw, x.Loss)
+	}
+	fmt.Fprintf(&b, " Eventuality verdict: %s for %s\n", verdict, ourPlay)
 	fmt.Fprintf(&b, " Bag order: %s (bags are written in the order their tiles are drawn)\n", strings.ToUpper(ev))
 	fmt.Fprintf(&b, "%s\n\n", pegBoxBar)
 
@@ -73,6 +77,8 @@ func pegVerdictBox(g *game.Game, ev string, x *siuengine.PegExplanation) string 
 			fmt.Fprintf(&b, "   Opp rack after: %s   Bag after: %s\n", x.OppRackThen, bag(x.BagThen))
 		}
 	}
+
+	pegTurnsBox(&b, c, us, x)
 
 	for _, n := range x.Nested {
 		fmt.Fprintf(&b, "\n ── Nested pre-endgame (depth %d) ──\n", n.Depth)
@@ -97,6 +103,77 @@ func pegVerdictBox(g *game.Game, ev string, x *siuengine.PegExplanation) string 
 	}
 	fmt.Fprintf(&b, "\n%s\n", pegBoxBar)
 	return b.String()
+}
+
+// pegChance writes our chances: "WIN" if sure, else "WIN 67% LOSS 33%".
+func pegChance(win, draw, loss float64) string {
+	var out []string
+	for _, c := range []struct {
+		name string
+		p    float64
+	}{{"WIN", win}, {"DRAW", draw}, {"LOSS", loss}} {
+		if c.p > 0.9999 {
+			return c.name
+		}
+		if c.p > 0.0001 {
+			out = append(out, fmt.Sprintf("%s %.0f%%", c.name, 100*c.p))
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// pegTurnsBox writes the practical model's turns: each side's best plays
+// over what it can't see, and our chances after each of those tied, for the
+// bag as it is; a turn is set in below the play that leads to it. c is the
+// game after our play, us the player solved for.
+func pegTurnsBox(b *strings.Builder, c *game.Game, us int, x *siuengine.PegExplanation) {
+	if len(x.Turns) == 0 {
+		return
+	}
+	var turn func(i int, g *game.Game, indent string)
+	turn = func(i int, g *game.Game, indent string) {
+		t := x.Turns[i]
+		who, player := "Opp", 1-us
+		if t.Us {
+			who, player = "We", us
+		}
+		hold, pick, they := "holds", "Best", "they"
+		if t.Us {
+			hold, they = "hold", "we"
+		}
+		fmt.Fprintf(b, "\n%s%s %s %s, bag [%s]; can't see %s\n", indent, who, hold, t.Rack, t.Bag, pegPool(t.Unseen))
+		if t.Tied > 1 {
+			pick = fmt.Sprintf("Best (%d tied, each as likely)", t.Tied)
+		}
+		fmt.Fprintf(b, "%s  %s: %.4g of the %.0f orderings %s can't tell apart\n", indent, pick, t.Points, t.Total, they)
+		if t.Tied > len(t.Choices) {
+			fmt.Fprintf(b, "%s  (the first %d)\n", indent, len(t.Choices))
+		}
+		for ci, ch := range t.Choices {
+			after := g.Copy()
+			racks := make([]*tilemapping.Rack, 2)
+			racks[player] = tilemapping.RackFromString(t.Rack, g.Alphabet())
+			racks[1-player] = tilemapping.RackFromString(t.OppRack, g.Alphabet())
+			desc := ch.Move
+			if after.SetRacksForBoth(racks) == nil {
+				after.SetPlayerOnTurn(player)
+				if m, err := siuengine.MoveFromSIU(after, ch.Move); err == nil {
+					desc = strings.TrimSpace(after.Board().MoveDescriptionWithPlaythrough(m))
+					if m.TilesPlayed() > 0 {
+						desc += fmt.Sprintf(" +%d", m.Score())
+					}
+					_ = after.PlayMove(m, false, 0)
+				}
+			}
+			fmt.Fprintf(b, "%s    %-24s → %s for us\n", indent, desc, pegChance(ch.Win, ch.Draw, ch.Loss))
+			for j := range x.Turns {
+				if f := x.Turns[j].From; f != nil && f.Turn == i && f.Choice == ci {
+					turn(j, after, indent+"      ")
+				}
+			}
+		}
+	}
+	turn(0, c, " ")
 }
 
 // pegPool writes tiles with their counts: EEEILNRS as E×3 I L N R S.

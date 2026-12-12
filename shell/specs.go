@@ -2,6 +2,7 @@ package shell
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -70,6 +71,17 @@ func engineArgs(sc *ShellController, spec *CommandSpec, options CmdOptions) (str
 		}
 	}
 	return b.String(), nil
+}
+
+// pegModels are the pre-endgame's models (`peg -model`).
+var pegModels = []string{"pessimistic", "practical"}
+
+func enginePegModel(_ *ShellController, v string) (string, error) {
+	v = strings.ToLower(v)
+	if !slices.Contains(pegModels, v) {
+		return "", fmt.Errorf("%q is not a model: %s", v, strings.Join(pegModels, " or "))
+	}
+	return v, nil
 }
 
 // The usual value conversions.
@@ -192,8 +204,10 @@ func specOptionsFor(spec *CommandSpec) []string {
 func init() {
 	registerSpec(&CommandSpec{
 		Name:  "peg",
-		Verbs: []string{"stop", "output"},
+		Verbs: []string{"stop", "output", "export"},
 		Options: []Option{
+			{Name: "model", Type: OptString, Default: "pessimistic", Values: pegModels, Engine: "model", EngineValue: enginePegModel,
+				Help: "how the turns after a play are played: pessimistic (the opponent knows the bag and replies as badly for us as they can) or practical (both sides solve the pre-endgame from what they can see)"},
 			{Name: "endgameplies", Type: OptInt, Default: 3, Engine: "depth",
 				Help: "how many plies to search in each endgame"},
 			{Name: "maxtime", Type: OptInt, Default: 0, Engine: "movetime", EngineValue: engineSecondsToMs,
