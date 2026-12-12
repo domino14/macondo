@@ -17,7 +17,7 @@ export function Players() {
     <Stack gap={4}>
       <Group grow gap="xs">
         {game.players.map((name, i) => {
-          const onTurn = pos.playing && pos.onTurn === i;
+          const onTurn = (pos.playing || pos.waiting) && pos.onTurn === i;
           const differs = written && written[i] !== pos.scores[i];
           return (
             <Paper key={i} p="xs" withBorder style={{ borderColor: onTurn ? "var(--mantine-color-teal-6)" : undefined }}>

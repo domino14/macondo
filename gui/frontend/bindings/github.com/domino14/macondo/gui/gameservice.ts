@@ -242,7 +242,9 @@ export function FixScores(): $CancellablePromise<$models.GameView | null> {
 
 /**
  * GCG is the line shown written as a GCG: the lexicon, the players, the
- * moves with their notes, and the racks known at its end.
+ * moves with their notes, and the racks known at its end. A line that
+ * ends just after a player went out, the other yet to let the play stand
+ * or challenge it, is written with the play let stand: its rack points.
  */
 export function GCG(): $CancellablePromise<string> {
     return $Call.ByID(2059131930);

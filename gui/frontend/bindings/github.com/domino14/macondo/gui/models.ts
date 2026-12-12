@@ -3565,6 +3565,14 @@ export class Position {
     "inBag": number;
     "playing": boolean;
 
+    /**
+     * Waiting is whether the player before went out, and the player on
+     * turn can challenge the play or let it stand (a pass), which ends the
+     * game; Rack is then their rack, the tiles that count. Playing is
+     * false.
+     */
+    "waiting": boolean;
+
     /** Creates a new Position instance. */
     constructor($$source: Partial<Position> = {}) {
         if (!("turns" in $$source)) {
@@ -3599,6 +3607,9 @@ export class Position {
         }
         if (!("playing" in $$source)) {
             this["playing"] = false;
+        }
+        if (!("waiting" in $$source)) {
+            this["waiting"] = false;
         }
 
         Object.assign(this, $$source);

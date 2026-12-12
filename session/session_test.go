@@ -583,3 +583,111 @@ func TestChallengeRuleGuessed(t *testing.T) {
 	is.NoErr(err)
 	is.True(s.RuleGuessed())
 }
+
+// goingOut is a CSW24 game whose record stops just after Matthew goes out
+// with OPUS (C12), Akshay left with INR: no challenge of the play, no rack
+// points. cut is it without OPUS, so the play can be made.
+func goingOut(t *testing.T, cut bool) *Session {
+	t.Helper()
+	path := "testdata/going_out_no_end.gcg"
+	if cut {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, _, ok := strings.Cut(string(b), ">Matthew_Tunnicliffe: OPSU C12 OPUS")
+		if !ok {
+			t.Fatal("no OPUS in the record")
+		}
+		path = filepath.Join(t.TempDir(), "cut.gcg")
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := Load(config.DefaultConfig(), path)
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	return s
+}
+
+// A record that stops just after a player went out had the play stand:
+// the game ends, the other player's tiles counted twice to them, as the
+// GCG then writes it (and reads it back the same). The turn before the
+// rack points waits for the final pass, where the play can be challenged.
+func TestRecordEndsAfterGoingOut(t *testing.T) {
+	is := is.New(t)
+	s := goingOut(t, false)
+	is.Equal(s.Turns(), 26)
+	e := s.History().Events[25]
+	is.Equal(e.Type, pb.GameEvent_END_RACK_PTS)
+	is.Equal(e.PlayerIndex, uint32(0))
+	is.Equal(e.Rack, "INR")
+	is.Equal(e.EndRackPoints, int32(6))
+	is.Equal(e.Cumulative, int32(388))
+	is.Equal(s.History().FinalScores, []int32{388, 520})
+	is.Equal(s.History().Winner, int32(1))
+	is.True(s.Waiting(25))
+	is.True(!s.Waiting(24))
+	is.True(!s.Waiting(26))
+	g, err := s.At(26)
+	is.NoErr(err)
+	is.Equal(g.Playing(), pb.PlayState_GAME_OVER)
+
+	// Challenged instead: OPUS is good, so 5 points, then the rack points,
+	// in a variation.
+	is.NoErr(s.Challenge(25, nil, false))
+	is.Equal(len(s.Lines()), 2)
+	evts := s.History().Events
+	is.Equal(len(evts), 27)
+	is.Equal(evts[25].Type, pb.GameEvent_CHALLENGE_BONUS)
+	is.Equal(evts[26].Type, pb.GameEvent_END_RACK_PTS)
+	is.Equal(evts[26].Cumulative, int32(393))
+	is.True(!s.Waiting(26))
+}
+
+// Made move by move: after OPUS goes out, Akshay can challenge or let it
+// stand (the final pass); the game ends either way, with the rack points.
+// Saved before either, the record has the play stand.
+func TestGoingOutWaitsForFinalPass(t *testing.T) {
+	is := is.New(t)
+	for _, final := range []string{"pass", "challenge"} {
+		s := goingOut(t, true)
+		is.Equal(s.Turns(), 24)
+		is.NoErr(s.Play(24, "", "C12", "OPUS"))
+		is.Equal(s.Turns(), 25)
+		is.True(s.Waiting(25))
+		g, err := s.At(25)
+		is.NoErr(err)
+		is.Equal(g.PlayerOnTurn(), 1)
+		is.Equal(g.RackLettersFor(1), "INR")
+		rec, err := s.Record()
+		is.NoErr(err)
+		is.Equal(len(rec.Events), 26)
+		is.Equal(rec.Events[25].Type, pb.GameEvent_END_RACK_PTS)
+		is.Equal(rec.FinalScores, []int32{388, 520})
+		is.Equal(len(s.History().Events), 25) // the session's own is as it was
+
+		total := int32(388)
+		if final == "pass" {
+			is.NoErr(s.Pass(25, ""))
+			is.Equal(s.History().Events[25].Type, pb.GameEvent_PASS)
+			is.Equal(s.History().Events[25].Rack, "INR")
+		} else {
+			is.NoErr(s.Challenge(25, nil, false))
+			is.Equal(s.History().Events[25].Type, pb.GameEvent_CHALLENGE_BONUS)
+			total += 5
+		}
+		evts := s.History().Events
+		is.Equal(len(evts), 27)
+		is.Equal(evts[26].Type, pb.GameEvent_END_RACK_PTS)
+		is.Equal(evts[26].Rack, "INR")
+		is.Equal(evts[26].EndRackPoints, int32(6))
+		is.Equal(evts[26].Cumulative, total)
+		is.Equal(s.History().FinalScores, []int32{total, 520})
+		g, err = s.At(27)
+		is.NoErr(err)
+		is.Equal(g.Playing(), pb.PlayState_GAME_OVER)
+		is.True(s.Play(27, "", "A1", "AB") != nil) // over
+	}
+}

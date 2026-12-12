@@ -33,15 +33,19 @@ func (s *GameService) SetPlayers(names []string) (*GameView, error) {
 }
 
 // GCG is the line shown written as a GCG: the lexicon, the players, the
-// moves with their notes, and the racks known at its end.
+// moves with their notes, and the racks known at its end. A line that
+// ends just after a player went out, the other yet to let the play stand
+// or challenge it, is written with the play let stand: its rack points.
 func (s *GameService) GCG() (string, error) {
 	s.mu.Lock()
-	sess := s.game
-	s.mu.Unlock()
-	if sess == nil {
+	defer s.mu.Unlock()
+	if s.game == nil {
 		return "", errors.New("no game loaded")
 	}
-	h := sess.History()
+	h, err := s.game.Record()
+	if err != nil {
+		return "", err
+	}
 	if h.StartingCgp != "" {
 		return "", errors.New("a game that starts from a position (a CGP) can't be written as a GCG, which starts from the empty board")
 	}

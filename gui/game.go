@@ -82,6 +82,11 @@ type Position struct {
 	Unseen  map[string]int `json:"unseen"`
 	InBag   int            `json:"inBag"`
 	Playing bool           `json:"playing"`
+	// Waiting is whether the player before went out, and the player on
+	// turn can challenge the play or let it stand (a pass), which ends the
+	// game; Rack is then their rack, the tiles that count. Playing is
+	// false.
+	Waiting bool `json:"waiting"`
 }
 
 // GameView is a loaded game, every position of it included, so the
@@ -581,9 +586,13 @@ func position(g *game.Game, ld *tilemapping.LetterDistribution, turns int, known
 	tm := ld.TileMapping()
 	b := g.Board()
 	rack, drawn := known, ""
-	if g.Playing() == pb.PlayState_PLAYING {
+	switch g.Playing() {
+	case pb.PlayState_PLAYING:
 		rack = g.RackLettersFor(g.PlayerOnTurn())
 		drawn = session.Drawn(rack, known, tm)
+	case pb.PlayState_WAITING_FOR_FINAL_PASS:
+		// The bag is empty: the rack is the tiles left.
+		rack = g.RackLettersFor(g.PlayerOnTurn())
 	}
 	pos := Position{
 		Turns:   turns,
@@ -593,6 +602,7 @@ func position(g *game.Game, ld *tilemapping.LetterDistribution, turns int, known
 		Drawn:   drawn,
 		InBag:   g.Bag().TilesRemaining(),
 		Playing: g.Playing() == pb.PlayState_PLAYING,
+		Waiting: g.Playing() == pb.PlayState_WAITING_FOR_FINAL_PASS,
 		Unseen:  map[string]int{},
 	}
 	counts := append([]uint8(nil), ld.Distribution()...)

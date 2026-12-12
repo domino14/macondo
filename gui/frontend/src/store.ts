@@ -1022,7 +1022,9 @@ export const useApp = create<State>((set, get) => ({
     await edit(set, get, f, turn + 1);
   },
 
-  pass: () => edit(set, get, () => GameService.Pass(get().turn, ""), get().turn + 1),
+  // The final pass ends the game: on to its end, past the rack points.
+  pass: () =>
+    edit(set, get, () => GameService.Pass(get().turn, ""), get().game?.positions[get().turn]?.waiting ? Infinity : get().turn + 1),
   exchange: (tiles) => edit(set, get, () => GameService.Exchange(get().turn, "", tiles), get().turn + 1),
   challenge: (words, perWord) => edit(set, get, () => GameService.Challenge(get().turn, words, perWord), get().turn + 1),
   setChallengeRule: (rule) => edit(set, get, () => GameService.SetChallengeRule(rule), get().turn),

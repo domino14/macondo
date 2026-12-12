@@ -22,6 +22,7 @@ export function Turn() {
   }, [pos?.rack, pos?.drawn, turn, game]);
   if (!game || !pos) return null;
   const who = game.players[pos.onTurn] ?? `Player ${pos.onTurn + 1}`;
+  if (pos.waiting) return <FinalPass onChallenge={() => setChallenging(true)} challenging={challenging} onClose={() => setChallenging(false)} />;
   if (!pos.playing) {
     return (
       <Paper withBorder p="xs">
@@ -112,6 +113,57 @@ export function Turn() {
         )}
       </Group>
       <ChallengeDialog opened={challenging} onClose={() => setChallenging(false)} />
+    </Paper>
+  );
+}
+
+// The turn after a player went out: the other can challenge the play, or
+// let it stand (the final pass), which ends the game and counts their
+// tiles to the one who went out.
+function FinalPass({ onChallenge, challenging, onClose }: { onChallenge: () => void; challenging: boolean; onClose: () => void }) {
+  const game = useApp((s) => s.game);
+  const turn = useApp((s) => s.turn);
+  const busy = useApp((s) => s.busy);
+  const pass = useApp((s) => s.pass);
+  const pos = game?.positions[turn];
+  if (!game || !pos) return null;
+  const name = (p: number) => game.players[p] ?? `Player ${p + 1}`;
+  const who = name(pos.onTurn);
+  const out = name(1 - pos.onTurn);
+  const prev = turn > 0 ? game.turns[turn - 1] : null;
+  const here = game.turns[turn];
+  const played = prev?.kind === "play" ? word(prev.move.split(" ")[0], pos.tiles ?? []) : "";
+  const scores = new Map(game.alphabet.map((a) => [a.letter, a.score]));
+  const rack = pos.rack ?? "";
+  const points = 2 * [...rack].reduce((n, l) => n + (scores.get(l) ?? 0), 0);
+  // Letting it stand here again would be the move the line has.
+  const stood = here?.kind === "pass" || here?.kind === "end";
+  const after = game.turns.length - turn - 1;
+  return (
+    <Paper {...guide("turn-panel")} withBorder p="xs">
+      <Text size="sm" mb={6}>
+        <b>{out}</b> went out{played && ` with ${played}`}. <b>{who}</b> can challenge it, or let it stand: the game ends, and {out} gets twice the
+        tiles left on {who}'s rack{rack && <span style={{ fontFamily: "monospace" }}> {rack}</span>} (+{points}).
+      </Text>
+      {here && (
+        <Text size="sm" c="dimmed" mb={6}>
+          Played here: <span style={{ fontFamily: "monospace" }}>{here.move}</span> ({here.score > 0 ? "+" : ""}
+          {here.score}).{" "}
+          {stood ? "The play stood." : `Another move here starts a variation; this line stays${after > 0 ? `, with the ${after} turn${after > 1 ? "s" : ""} after it` : ""}.`}
+        </Text>
+      )}
+      {here && <Note turn={turn} note={here.note} />}
+      <Group {...guide("other-moves")} gap="xs">
+        <Button size="xs" variant="default" onClick={pass} disabled={!!busy || stood}>
+          Let it stand
+        </Button>
+        {game.challenge !== "void" && (
+          <Button size="xs" variant="default" onClick={onChallenge} disabled={!!busy || prev?.kind !== "play"}>
+            Challenge {played}…
+          </Button>
+        )}
+      </Group>
+      <ChallengeDialog opened={challenging} onClose={onClose} />
     </Paper>
   );
 }

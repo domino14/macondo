@@ -87,3 +87,65 @@ func TestCGP(t *testing.T) {
 	_, err = (&GameService{cfg: config.DefaultConfig()}).CGP(0)
 	is.True(err != nil) // no game
 }
+
+// A game whose record stops just after a player went out: loaded, the
+// play stands, the rack points counted; the turn before them waits for
+// the final pass. Made move by move, the game waits there for Akshay to
+// let it stand or challenge it, and its GCG has the play stand.
+func TestGoingOut(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	src := "../session/testdata/going_out_no_end.gcg"
+	v, err := s.Load(src)
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(len(v.Turns), 26)
+	is.Equal(v.Turns[25].Kind, "end")
+	is.Equal(v.Turns[25].Score, 6)
+	is.Equal(v.Turns[25].Cumulative, 388)
+	is.True(v.Positions[25].Waiting)
+	is.True(!v.Positions[25].Playing)
+	is.Equal(v.Positions[25].OnTurn, 1)
+	is.Equal(v.Positions[25].Rack, "INR")
+	is.True(!v.Positions[26].Waiting)
+	is.Equal(v.Positions[26].Scores, []int{388, 520})
+	gcg, err := s.GCG()
+	is.NoErr(err)
+	is.True(strings.Contains(gcg, ">Matthew_Tunnicliffe: OPSU C12 OPUS +22 382\n>Matthew_Tunnicliffe: (INR) +6 388\n"))
+
+	// Saved and read back: the same.
+	path := t.TempDir() + "/out.gcg"
+	is.NoErr(os.WriteFile(path, []byte(gcg), 0o600))
+	v, err = s.Load(path)
+	is.NoErr(err)
+	is.Equal(len(v.Turns), 26)
+	is.Equal(v.Positions[26].Scores, []int{388, 520})
+
+	// Move by move: back to before OPUS, in a record without it.
+	b, err := os.ReadFile(src)
+	is.NoErr(err)
+	text, _, _ := strings.Cut(string(b), ">Matthew_Tunnicliffe: OPSU C12 OPUS")
+	path = t.TempDir() + "/cut.gcg"
+	is.NoErr(os.WriteFile(path, []byte(text), 0o600))
+	_, err = s.Load(path)
+	is.NoErr(err)
+	v, err = s.Play(24, "", "C12", "OPUS")
+	is.NoErr(err)
+	is.Equal(len(v.Turns), 25)
+	is.True(v.Positions[25].Waiting)
+	is.Equal(v.Positions[25].Rack, "INR")
+	gcg, err = s.GCG()
+	is.NoErr(err)
+	is.True(strings.Contains(gcg, ">Matthew_Tunnicliffe: (INR) +6 388\n"))
+	v, err = s.Pass(25, "")
+	is.NoErr(err)
+	is.Equal(len(v.Turns), 27)
+	is.Equal(v.Turns[25].Kind, "pass")
+	is.Equal(v.Turns[26].Kind, "end")
+	is.Equal(v.Positions[27].Scores, []int{388, 520})
+	is.True(!v.Positions[27].Waiting && !v.Positions[27].Playing)
+	gcg, err = s.GCG()
+	is.NoErr(err)
+	is.True(strings.Contains(gcg, ">Matthew_Tunnicliffe: OPSU C12 OPUS +22 382\n>Matthew_Tunnicliffe: (INR) +6 388\n"))
+}
