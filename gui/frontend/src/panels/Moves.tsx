@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { useHotkeys } from "@mantine/hooks";
 import type { CSSProperties } from "react";
 import { ActionIcon, Box, Button, Checkbox, CloseButton, Group, Loader, Menu, ScrollArea, SegmentedControl, Stack, Table, Text, Tooltip } from "@mantine/core";
 import {
@@ -77,7 +78,7 @@ export function Moves() {
   const egShown = endgame && eg && eg.line === game.line && eg.turn === turn ? eg : null;
   const running = !!sim?.running || !!eg?.running || !!infer?.running || !!peg?.running;
   const simButton = (primary: boolean) => (
-    <Tooltip label={canSearch ? "Sim the best plays" : "Set the rack of the player on turn to sim"}>
+    <Tooltip label={canSearch ? "Sim the best plays (Ctrl+M)" : "Set the rack of the player on turn to sim"}>
       <Button
         {...guide("simulate")}
         size="compact-xs"
@@ -147,6 +148,21 @@ export function Moves() {
     </>
   );
 
+  // Quackle's keys: Ctrl+G generates the moves, Ctrl+T makes the best of
+  // them. Ctrl+M (the Control key on a Mac too: ⌘M minimizes) sims, or
+  // with the bag empty solves the endgame; or stops the search running.
+  useHotkeys([
+    ["mod+g", () => canSearch && !running && genMoves()],
+    ["mod+t", () => canSearch && !running && useApp.getState().commitTop()],
+    [
+      "ctrl+m",
+      () => {
+        if (running) (eg?.running ? stopEndgame : peg?.running ? stopPeg : infer?.running ? useApp.getState().stopInfer : stopSim)();
+        else if (canSearch) (endgame ? startEndgame() : startSim());
+      },
+    ],
+  ]);
+
   return (
     <Stack {...guide("moves")} h="100%" gap={4}>
       {/* The buttons wrap to another row when the panel is narrow; the
@@ -166,7 +182,7 @@ export function Moves() {
               Stop
             </Button>
           ) : endgame ? (
-            <Tooltip label={canSearch ? "The bag is empty: solve the endgame to its end" : "Set the rack of the player on turn to solve"}>
+            <Tooltip label={canSearch ? "The bag is empty: solve the endgame to its end (Ctrl+M)" : "Set the rack of the player on turn to solve"}>
               <Button {...guide("endgame")} size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={startEndgame} disabled={!canSearch}>
                 Solve endgame
               </Button>

@@ -279,6 +279,9 @@ export type State = {
   commitPlay: () => Promise<void>;
   // commitMove plays a move from the engine's list.
   commitMove: (m: GenMove) => Promise<void>;
+  // commitTop makes the best move by static equity: the first listed, or
+  // the first of the list Generate moves would give.
+  commitTop: () => Promise<void>;
   pass: () => Promise<void>;
   exchange: (tiles: string) => Promise<void>;
   // challenge challenges the play before the turn shown: the words
@@ -1058,6 +1061,21 @@ export const useApp = create<State>((set, get) => ({
       return;
     }
     await move(set, get, () => GameService.Play(turn, "", p.coords, p.word), turn + 1);
+  },
+
+  commitTop: async () => {
+    const { turn, movesTurn, moves, busy } = get();
+    if (busy) return;
+    let best = movesTurn === turn ? moves[0] : undefined;
+    if (!best) {
+      try {
+        best = (await GameService.Moves(turn, 1, true)).moves?.[0];
+      } catch (e) {
+        set({ error: message(e) });
+        return;
+      }
+    }
+    if (best && get().turn === turn) await get().commitMove(best);
   },
 
   commitMove: async (m) => {

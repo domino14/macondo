@@ -1,5 +1,14 @@
 # Unreleased
 
+- **Keyboard shortcuts, and a list of them.** The keyboard button at the
+  top of the app (or the ? key) lists every shortcut. New ones, some
+  from Quackle: Ctrl+G generates the moves, Ctrl+T makes the best of
+  them, Ctrl+M starts a sim (with the bag empty, solves the endgame) or
+  stops the search running, Ctrl+Enter submits a play as Enter does,
+  Shift+Enter pins it to the move list instead, and Ctrl+B, Ctrl+F,
+  Ctrl+Home and Ctrl+End go through the game. On a Mac, Ctrl is ⌘, but
+  for Ctrl+M (Control+M).
+
 - **Moves of the tiles you know.** Where you've set only some of a
   player's rack, as when annotating from a scoresheet, the app's
   Generate moves lists the plays of those tiles alone, so a play you
