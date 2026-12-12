@@ -187,7 +187,9 @@ type GameService struct {
 	// updates instead of the app.
 	peg        *pegSearch
 	pegExplain func()
-	onPeg      func(PegUpdate)
+	// pegLast is the last eventuality explained (PegEndgame).
+	pegLast *pegExplained
+	onPeg   func(PegUpdate)
 	// explain is the explanation under way or the last one (explain.go),
 	// explainID the last one's, explainer the service that asks the model;
 	// onExplain, in tests, takes its updates instead of the app.
