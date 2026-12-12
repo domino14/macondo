@@ -650,7 +650,7 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
         )}
         <Checkbox
           size="xs"
-          label="Analyze again the games already in the library (else they join the batch as they are)"
+          label="Analyze again the games already in the library (otherwise their saved analyses are reused, and the games join this batch)"
           checked={st.again}
           onChange={(e) => update({ again: e.currentTarget.checked })}
         />
