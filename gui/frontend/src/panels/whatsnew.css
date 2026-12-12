@@ -1,0 +1,25 @@
+.notes-text {
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.5;
+}
+.notes-text h2 {
+  font-size: var(--mantine-font-size-md);
+  margin: 1em 0 0.4em;
+}
+.notes-text p {
+  margin: 0 0 0.6em;
+}
+.notes-text ul,
+.notes-text ol {
+  margin: 0 0 0.6em;
+  padding-left: 1.3em;
+}
+.notes-text li {
+  margin-bottom: 0.35em;
+}
+.notes-text code {
+  font-size: 0.9em;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--mantine-color-dark-5);
+}

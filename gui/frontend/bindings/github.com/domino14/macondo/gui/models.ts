@@ -4070,6 +4070,13 @@ export class Settings {
      */
     "engine": EngineSettings | null;
     "nets": NetSettings | null;
+
+    /**
+     * NotesSeen is the release whose notes (what changed in it, and in
+     * the releases since the one before) were last shown or put away: the
+     * app offers them again only once it runs a newer release.
+     */
+    "notesSeen": string;
     "saved": boolean;
 
     /** Creates a new Settings instance. */
@@ -4109,6 +4116,9 @@ export class Settings {
         }
         if (!("nets" in $$source)) {
             this["nets"] = null;
+        }
+        if (!("notesSeen" in $$source)) {
+            this["notesSeen"] = "";
         }
         if (!("saved" in $$source)) {
             this["saved"] = false;
