@@ -161,6 +161,13 @@ export type State = {
   netSettings: NetSettings | null;
   setEngineSettings: (s: EngineSettings) => void;
   setNetSettings: (s: NetSettings) => void;
+  // The release whose notes were last shown or put away (gui.yaml's
+  // notes-seen; see changelog.ts), and notesFresh: the settings came
+  // from no file, the app's first run here. seeNotes keeps the release
+  // running as seen.
+  notesSeen: string;
+  notesFresh: boolean;
+  seeNotes: (running: string) => void;
   // The value net's verdicts on moves, by position (posKey) and move (in
   // the engine's notation), and the net's name; netBusy while it works.
   netValues: Record<string, { net: string; values: Record<string, NetValue> }>;
@@ -340,6 +347,8 @@ export const useApp = create<State>((set, get) => ({
   simSettings: new SimSettings(),
   engineSettings: new EngineSettings(),
   netSettings: null,
+  notesSeen: "",
+  notesFresh: false,
   netValues: {},
   netBusy: false,
   blankFor: false,
@@ -533,6 +542,11 @@ export const useApp = create<State>((set, get) => ({
   setNetSettings: (s) => {
     // The net values shown were another net's, or another server's.
     set({ netSettings: s, netValues: {} });
+    persist(set, get);
+  },
+  seeNotes: (running) => {
+    if (get().notesSeen === running) return;
+    set({ notesSeen: running, notesFresh: false });
     persist(set, get);
   },
 
@@ -921,6 +935,8 @@ export const useApp = create<State>((set, get) => ({
       newGameOptions: new NewGameOptions(s.newGame ?? d.newGame ?? {}),
       engineSettings: new EngineSettings(s.engine ?? d.engine ?? {}),
       netSettings: s.nets ? new NetSettings(s.nets) : null,
+      notesSeen: s.notesSeen ?? "",
+      notesFresh: !s.saved,
     });
   },
   toggleView: () => set({ view: get().view === "top" ? "3d" : "top", freeCamera: false }),
@@ -1102,7 +1118,7 @@ useApp.subscribe((s, prev) => {
 
 // persist writes the settings to the settings file.
 function persist(set: (s: Partial<State>) => void, get: () => State) {
-  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings, analysisSettings, batchSettings, engineSettings, netSettings } = get();
+  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings, analysisSettings, batchSettings, engineSettings, netSettings, notesSeen } = get();
   saveSettings(
     new Settings({
       look,
@@ -1117,6 +1133,7 @@ function persist(set: (s: Partial<State>) => void, get: () => State) {
       batch: new BatchSettings({ player: batchSettings.player, again: batchSettings.again, endgameLeavesBag: batchSettings.endgameLeavesBag }),
       engine: engineSettings,
       nets: netSettings,
+      notesSeen,
     }),
   ).catch((e) =>
     set({ error: "The settings weren't saved: " + message(e) }),

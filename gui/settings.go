@@ -39,7 +39,11 @@ type Settings struct {
 	// Engine is how the engine runs every search; Nets the value nets.
 	Engine *EngineSettings `yaml:"engine,omitempty" json:"engine"`
 	Nets   *NetSettings    `yaml:"nets,omitempty" json:"nets"`
-	Saved  bool            `yaml:"-" json:"saved"`
+	// NotesSeen is the release whose notes (what changed in it, and in
+	// the releases since the one before) were last shown or put away: the
+	// app offers them again only once it runs a newer release.
+	NotesSeen string `yaml:"notes-seen,omitempty" json:"notesSeen"`
+	Saved     bool   `yaml:"-" json:"saved"`
 }
 
 // EngineSettings are how the engine runs every search of the app's (a

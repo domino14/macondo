@@ -63,6 +63,7 @@ import { AboutModal } from "./panels/About";
 import { ErrorNotice } from "./panels/ErrorNotice";
 import { QuitModal } from "./panels/QuitModal";
 import { UpdateNotice } from "./panels/UpdateNotice";
+import { WhatsNewButton } from "./panels/WhatsNew";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
 import { grid, leave, play, score } from "./editor/placement";
@@ -290,6 +291,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
             </Tooltip>
             <LibraryButton compact={!roomy} />
             <GuideButton compact={!roomy} />
+            <WhatsNewButton compact={!roomy} />
           </Group>
           <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
             {game && <LexiconBadge game={game} />}
