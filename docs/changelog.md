@@ -18,6 +18,20 @@
   preferred; it now says the first is the sim's pick. The sim's help
   explains the pick.
 
+# v1.0.2 (December 2026)
+
+- **The speed test works on a new computer.** Volunteering's speed test
+  sims an NWL23 position, and where NWL23 hadn't been downloaded yet it
+  failed with "No nwl23 lexicon found". It now downloads NWL23 first.
+- **A play in a game's analysis can be submitted or pinned.** Pointing at
+  one of a turn's best plays shows it on the board; clicking it now keeps
+  it there with Submit and Pin, which used to vanish as the pointer left
+  the list. Submitting it makes a variation.
+- **No console windows on Windows.** The engine opened a black console
+  window whenever the app started it, and so did the app's check of the
+  installed version. Both now run without one; the app reads the
+  installed version from a file instead of asking Macondo's shell.
+
 # v1.0.1 (December 2026)
 
 - **Updating finishes.** Once an update was installed, its "Restart now"
