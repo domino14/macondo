@@ -339,7 +339,7 @@ Click a play to see it on the board, with its win %; <kbd>Enter</kbd> plays it.`
       {
         title: "When it stops: best-arm identification",
         target: "search-settings",
-        text: `By default a sim stops **once the best play is clear**. That's *best-arm identification* (BAI): rather than giving every play the same rollouts, it gives them to the leader and its closest challengers until the leader is told apart from all the others at the confidence set (99%). Plays that are clearly worse stop early, so the sim spends its time where the decision is.
+        text: `By default a sim stops **once the best play is clear**. That's *best-arm identification* (BAI): rather than giving every play the same rollouts, it gives them to the leader and its closest challengers until the leader is told apart from all the others at the confidence set (99%). Plays that are clearly worse stop early, so the sim spends its time where the decision is. Its pick goes first: it counts final spread a little as well as win %, so a play it couldn't tell apart from the pick may show a slightly higher win %.
 
 In **Simulation settings** (this gear): the confidence (90% to 99.9%), **Leader's rollout cap** (10,000), a **Rollout cap per play** (none), a **Time limit**, or **When I stop it** for a sim that runs until you press Stop. A best-arm sim gives the same result on any number of threads.`,
       },

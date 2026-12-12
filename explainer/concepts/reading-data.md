@@ -3,8 +3,10 @@ id: reading-data
 priority: 30
 when: always
 ---
-**Reading the data.** Candidates are sorted by win%, decreasing, so the first
-one is the play being recommended. A figure like `25.5±3.20` is a mean of 25.5
+**Reading the data.** The first candidate is the play being recommended.
+The others are sorted by win%, decreasing. When the table says the first play
+is the sim's pick, a play close behind it may show a slightly higher win%: the
+sim could not tell them apart, and broke the near-tie by final spread. A figure like `25.5±3.20` is a mean of 25.5
 with a 99% confidence interval of ±3.20; when two plays' intervals overlap
 heavily, the difference between them is not established. A play's score already
 includes the bingo bonus if it was a bingo.

@@ -64,6 +64,7 @@ type cannedSim struct{ candidates []simstats.CandidateStats }
 
 func (s cannedSim) CandidateStats() []simstats.CandidateStats { return s.candidates }
 func (s cannedSim) Iterations() int                           { return 120 }
+func (s cannedSim) BestArm() bool                             { return false }
 
 func (s cannedSim) Heatmap(string, int) ([]int, error)                 { return make([]int, 225), nil }
 func (s cannedSim) Followups(string, int) ([]simstats.Followup, error) { return nil, nil }

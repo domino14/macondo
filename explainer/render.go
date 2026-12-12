@@ -420,15 +420,23 @@ func (f *PositionFacts) renderCandidates() string {
 			break
 		}
 	}
-	if uneven {
+	switch {
+	case uneven:
 		ss.WriteString("### Candidate plays, best first\n")
-		ss.WriteString("Intervals are 99% confidence. ❌ marks plays the sim cut off early.\n")
+	case f.BestArm:
+		// Its budget ran out before any play was preferred: every play had
+		// the same rollouts, and the pick still goes first.
+		fmt.Fprintf(&ss, "### Candidate plays, best first (%d iterations)\n", f.Iterations)
+	default:
+		fmt.Fprintf(&ss, "### Candidate plays, best win%% first (%d iterations)\n", f.Iterations)
+	}
+	ss.WriteString("Intervals are 99% confidence. ❌ marks plays the sim cut off early.\n")
+	if uneven {
 		ss.WriteString("The sim spent its rollouts on the plays in contention: " +
 			"a play with few rollouts was clearly worse, and its numbers are rough.\n")
+	}
+	if uneven || f.BestArm {
 		ss.WriteString("The first play is the sim's pick; a play it could not tell apart from it may show a slightly higher win%.\n")
-	} else {
-		fmt.Fprintf(&ss, "### Candidate plays, best win%% first (%d iterations)\n", f.Iterations)
-		ss.WriteString("Intervals are 99% confidence. ❌ marks plays the sim cut off early.\n")
 	}
 	fmt.Fprintf(&ss, "%-20s %-12s %-6s %-15s %s", "Play", "Leave", "Score", "Win%", "Equity")
 	if uneven {
@@ -467,10 +475,26 @@ func (f *PositionFacts) renderCandidates() string {
 			equity, note, mark)
 	}
 	if f.Flags["equity_sacrifice"] {
-		fmt.Fprintf(&ss, "Note: %s has the highest equity but %s has the highest win%%.\n",
-			f.BestByEquity.Play, f.Best.Play)
+		if f.bestHasTopWinPct() {
+			fmt.Fprintf(&ss, "Note: %s has the highest equity but %s has the highest win%%.\n",
+				f.BestByEquity.Play, f.Best.Play)
+		} else {
+			fmt.Fprintf(&ss, "Note: %s has the highest equity, but the sim picked %s.\n",
+				f.BestByEquity.Play, f.Best.Play)
+		}
 	}
 	return ss.String()
+}
+
+// bestHasTopWinPct is whether no candidate shows a higher win% than the
+// best play (a best-arm sim's pick may not).
+func (f *PositionFacts) bestHasTopWinPct() bool {
+	for i := range f.Candidates {
+		if f.Candidates[i].WinPct > f.Best.WinPct {
+			return false
+		}
+	}
+	return true
 }
 
 // renderPlies shows only the next two plies. The simulation looks further than

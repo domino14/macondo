@@ -378,8 +378,8 @@ pub const default_bai_min_samples = 128;
 pub const default_bai_cap_per_play = 1500;
 /// The weight of the spread term in a best-arm sim's reward (the win
 /// probability's is 1), and the spread its sigmoid is scaled by.
-const default_bai_spread_weight = 0.1;
-const bai_spread_scale = 100.0;
+pub const default_bai_spread_weight = 0.1;
+pub const bai_spread_scale = 100.0;
 /// A best-arm sim stops once the best play's reward is this close to 0 or
 /// 1: a decided game.
 const bai_cutoff = 0.005 / 100.0;
