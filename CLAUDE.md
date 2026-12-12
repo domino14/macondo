@@ -133,6 +133,16 @@ against MAGPIE with `zigcore/bench/magpie_bench.sh <file>`; sims with
 conformance harness (needs an open-protocols checkout beside this
 repository): `zigcore/bench/siu_conformance.sh`.
 
+## Releases
+
+- A pull request with a change users would notice adds an entry under
+  `# Unreleased` in `docs/changelog.md` (the website's change log, which
+  the app shows as its release notes).
+- A release: `/release-notes v1.0.3` writes the version's section from the
+  pull requests merged since the last release and opens a pull request
+  with it; merge that, then tag master. The release workflow refuses a
+  release tag without a section (`release/notes.py`).
+
 ## Development Notes
 
 - Go 1.24+ required (see go.mod)

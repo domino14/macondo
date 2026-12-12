@@ -19,6 +19,26 @@ on:
   workflow_dispatch:
 
 jobs:
+  # A release's notes: its section of docs/changelog.md, written before it
+  # was tagged. A release tag without one fails here, and nothing is
+  # published (a preview needs none); the release's description is the
+  # section, as the app shows it.
+  notes:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: The release's notes
+        run: python3 release/notes.py "${{ github.ref_name }}" > notes.md && cat notes.md
+
+      - name: Upload notes
+        uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+
   # Each platform builds on its own runner (macOS joins its two
   # architectures with lipo); Go and the engine cross-compile, so the
   # runners could be one.
@@ -100,7 +120,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [notes, build]
     runs-on: ubuntu-latest
     steps:
       - name: Download builds
@@ -120,6 +140,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           prerelease: ${{ contains(github.ref_name, '-') }}
+          body_path: dist/notes.md
           files: |
             dist/macondo-*.zip
             dist/macondo-*.dmg
