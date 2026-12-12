@@ -1,5 +1,16 @@
 # Unreleased
 
+- **Moves of the tiles you know.** Where you've set only some of a
+  player's rack, as when annotating from a scoresheet, the app's
+  Generate moves lists the plays of those tiles alone, so a play you
+  know was made is easy to find by its score. The rest of the rack is
+  still drawn at random for sims and the other searches, which need a
+  whole rack.
+
+- **A note before its move.** The note box shows on a turn before its
+  move is made, two lines tall; a note written there is saved with the
+  move you make.
+
 - **Pre-endgames where both sides solve.** `peg -model practical` (in the
   app's pre-endgame settings, How the opponent plays) has you and your
   opponent each solve the pre-endgame from what you can see, at every turn,

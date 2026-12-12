@@ -328,12 +328,21 @@ export function Moves() {
   );
 }
 
+// The engine's moves; where the rack is only partly known, those of its
+// known tiles alone (the rest are drawn at random), said above them.
 function MoveTable({ moves }: { moves: GenMove[] }) {
   const selected = useApp((s) => s.selected);
+  const from = useApp((s) => s.movesFrom);
   const { select, commitMove } = useApp.getState();
   const net = useNet();
+  const n = splitRack(from).length;
   return (
     <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
+      {from && (
+        <Text size="xs" c="dimmed" mb={4}>
+          Plays from the {n === 1 ? "tile" : `${n} tiles`} known ({from}); set the whole rack for every play.
+        </Text>
+      )}
       <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
         <Table.Thead>
           <Table.Tr>

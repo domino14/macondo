@@ -469,6 +469,8 @@ function BoardPane() {
   const look = useApp((s) => s.look);
   const selected = useApp((s) => s.selected);
   const peek = useApp((s) => s.peek);
+  const moves = useApp((s) => s.moves);
+  const movesFrom = useApp((s) => s.movesFrom);
   const arrow = useApp((s) => s.arrow);
   const placed = useApp((s) => s.placed);
   const clickSquare = useApp((s) => s.clickSquare);
@@ -539,10 +541,11 @@ function BoardPane() {
     if (!pos.rack) return "";
     if (placed.length) return leave(pos.rack, placed);
     if (lineShown) return leave(pos.rack, lineShown.mine);
-    if (shownMove) return shownMove.leave;
+    // A move of the known tiles alone keeps those drawn at random too.
+    if (shownMove) return movesFrom && moves.includes(shownMove) ? shownMove.leave + (pos.drawn ?? "") : shownMove.leave;
     if (arrow) return pos.rack;
     return leave(pos.rack, recorded);
-  }, [pos.rack, placed, lineShown, shownMove, arrow, recorded]);
+  }, [pos.rack, pos.drawn, placed, lineShown, shownMove, arrow, recorded, moves, movesFrom]);
   // The tiles the record knows first, then those drawn at random, faded;
   // each in the order the rack was shuffled to, if it was.
   const rackOrder = useApp((s) => (s.rackOrder && s.rackOrder.key === posKey(s) ? s.rackOrder.tiles : null));

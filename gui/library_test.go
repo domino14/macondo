@@ -139,7 +139,7 @@ func TestBatch(t *testing.T) {
 	is.NoErr(err)
 	is.True(u0.Running)
 	is.Equal(u0.Total, 3)
-	_, err = s.Moves(0, 5)
+	_, err = s.Moves(0, 5, false)
 	is.Equal(err, errBatch)
 	u := done()
 	is.True(!u.Stopped)
@@ -153,7 +153,7 @@ func TestBatch(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(lib.Total, 2)
 	is.Equal(lib.Games[0].Players[0].Turns, 2)
-	_, err = s.Moves(0, 5)
+	_, err = s.Moves(0, 5, false)
 	is.True(err != errBatch) // the engine is the app's again
 
 	// Again: kept as they are, in the new batch.

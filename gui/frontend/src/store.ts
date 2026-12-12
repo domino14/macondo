@@ -45,6 +45,9 @@ export type State = {
   turn: number;
   moves: GenMove[];
   movesTurn: number | null;
+  // The tiles the moves listed are made of, where they're the rack's
+  // known tiles alone (the rest drawn at random); "" for the whole rack.
+  movesFrom: string;
   // The move picked in the list (the engine's moves, or a sim's plays),
   // shown on the board.
   selected: GenMove | null;
@@ -326,6 +329,7 @@ export type State = {
 const fresh = {
   moves: [],
   movesTurn: null,
+  movesFrom: "",
   selected: null,
   peek: null,
   arrow: null,
@@ -344,6 +348,7 @@ export const useApp = create<State>((set, get) => ({
   turn: 0,
   moves: [],
   movesTurn: null,
+  movesFrom: "",
   selected: null,
   peek: null,
   sim: null,
@@ -487,8 +492,8 @@ export const useApp = create<State>((set, get) => ({
     if (!game || busy) return;
     set({ busy: "Generating moves", error: null });
     try {
-      const moves = await GameService.Moves(turn, 40);
-      if (get().turn === turn) set({ moves, movesTurn: turn, selected: null });
+      const list = await GameService.Moves(turn, 40, true);
+      if (get().turn === turn) set({ moves: list.moves ?? [], movesFrom: list.from, movesTurn: turn, selected: null });
     } catch (e) {
       set({ error: message(e) });
     } finally {

@@ -34,7 +34,7 @@ func TestPeg(t *testing.T) {
 
 	_, err = s.Peg(0, pegWith(func(st *PegSettings) { st.Plies, st.Threads, st.OnlyPinned = 2, 4, true }), []string{"13L.ONYX", "13J.EXONS"})
 	is.NoErr(err)
-	_, err = s.Moves(0, 10)
+	_, err = s.Moves(0, 10, false)
 	is.True(err != nil) // the engine is solving
 	var last PegUpdate
 	prelim := false

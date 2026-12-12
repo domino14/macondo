@@ -50,6 +50,7 @@ export {
     LineView,
     LivePlay,
     Look,
+    MoveList,
     NetChoices,
     NetFamily,
     NetSettings,

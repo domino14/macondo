@@ -426,10 +426,13 @@ export function MoveAt(turns: number, kind: string, coords: string, word: string
 
 /**
  * Moves lists the moves of the player on turn after turns of the game's
- * turns, best first by static equity, at most n of them.
+ * turns, best first by static equity, at most n of them. Known: where the
+ * record knows only some of the rack's tiles, the moves of those alone,
+ * not of the rack they're topped up to at random; a move of them is made
+ * as well on the whole rack.
  */
-export function Moves(turns: number, n: number): $CancellablePromise<$models.GenMove[]> {
-    return $Call.ByID(1066141175, turns, n).then(($result: any) => {
+export function Moves(turns: number, n: number, known: boolean): $CancellablePromise<$models.MoveList> {
+    return $Call.ByID(1066141175, turns, n, known).then(($result: any) => {
         return $$createType32($result);
     });
 }
@@ -1022,7 +1025,7 @@ const $$createType28 = $models.LibraryPage.createFrom;
 const $$createType29 = $Create.Nullable($$createType28);
 const $$createType30 = $models.GenMove.createFrom;
 const $$createType31 = $Create.Nullable($$createType30);
-const $$createType32 = $Create.Array($$createType30);
+const $$createType32 = $models.MoveList.createFrom;
 const $$createType33 = $models.NetChoices.createFrom;
 const $$createType34 = $models.NetValue.createFrom;
 const $$createType35 = $Create.Array($$createType34);

@@ -68,8 +68,8 @@ export function PegStart({ opened, onClose, onSettings }: { opened: boolean; onC
         (i) => `sim #${i + 1}`,
       );
     else
-      GameService.Moves(turn, 15)
-        .then((ms) => fill(ms ?? [], () => "equity"))
+      GameService.Moves(turn, 15, false)
+        .then((l) => fill(l.moves ?? [], () => "equity"))
         .catch((e) => setError(String(e?.message ?? e)));
   }, [opened]);
   if (!game) return null;

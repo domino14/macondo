@@ -46,17 +46,19 @@ func TestLoadAndMoves(t *testing.T) {
 	}
 	is.Equal(n, 100)
 
-	moves, err := s.Moves(1, 10)
+	list, err := s.Moves(1, 10, false)
 	is.NoErr(err)
+	is.Equal(list.From, "") // the rack's all known
+	moves := list.Moves
 	is.Equal(len(moves), 10)
 	is.True(moves[0].Equity >= moves[9].Equity)
 	is.True(len(moves[0].Tiles) > 0 || moves[0].Move != "")
 
 	// Each listed move plays as listed, from what it gives Play or
 	// Exchange.
-	moves, err = s.Moves(1, 40)
+	list, err = s.Moves(1, 40, false)
 	is.NoErr(err)
-	for _, m := range moves {
+	for _, m := range list.Moves {
 		var v *GameView
 		switch m.Kind {
 		case "play":
@@ -70,6 +72,63 @@ func TestLoadAndMoves(t *testing.T) {
 		is.Equal(v.Turns[1].Score, m.Score)
 		_, err = s.SwitchLine(0)
 		is.NoErr(err)
+	}
+}
+
+// Where only some of the rack is known, the moves listed can be those of
+// the known tiles alone (the rest are drawn at random), each made as well
+// on the rack topped up; or those of the whole rack.
+func TestKnownMoves(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	s := &GameService{cfg: cfg, engine: engine}
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	_, err = s.Play(0, "", "8G", "WIND")
+	is.NoErr(err)
+	v, err := s.SetRack(1, 1, "OXO")
+	is.NoErr(err)
+	is.Equal(len(v.Positions[1].Rack), 7)
+	is.Equal(len(v.Positions[1].Drawn), 4)
+	line := v.Line
+	known := v.Positions[1].Rack
+	for _, d := range v.Positions[1].Drawn {
+		known = strings.Replace(known, string(d), "", 1)
+	}
+
+	list, err := s.Moves(1, 40, true)
+	is.NoErr(err)
+	is.Equal(list.From, known)
+	is.True(len(list.Moves) > 0)
+	for _, m := range list.Moves {
+		is.True(len(m.Leave)+len(m.Tiles) <= 3) // of OXO alone
+		var v *GameView
+		switch m.Kind {
+		case "play":
+			v, err = s.Play(1, "", m.Coords, m.Word)
+		case "exchange":
+			v, err = s.Exchange(1, "", m.Exchanged)
+		default:
+			v, err = s.Pass(1, "")
+		}
+		is.NoErr(err)
+		is.Equal(v.Turns[1].Score, m.Score)
+		_, err = s.SwitchLine(line)
+		is.NoErr(err)
+	}
+
+	list, err = s.Moves(1, 40, false)
+	is.NoErr(err)
+	is.Equal(list.From, "")
+	for _, m := range list.Moves {
+		if m.Kind == "play" {
+			is.Equal(len(m.Leave)+len(m.Tiles), 7) // the whole rack's
+		}
 	}
 }
 
@@ -306,7 +365,7 @@ func TestSim(t *testing.T) {
 	is.NoErr(err)
 	is.True(u.Running)
 	is.Equal(u.Turn, 7)
-	_, err = s.Moves(7, 10)
+	_, err = s.Moves(7, 10, false)
 	is.True(err != nil) // the engine is simming
 	var last SimUpdate
 	for last = range updates {
@@ -370,7 +429,7 @@ func TestSim(t *testing.T) {
 		is.True(tc.Expected >= tc.Chance/100-1e-12)
 	}
 	// A search since, and they're gone.
-	_, err = s.Moves(7, 10)
+	_, err = s.Moves(7, 10, false)
 	is.NoErr(err)
 	_, err = s.SimPlayStats(top.Move.Siu)
 	is.True(err != nil)
@@ -392,7 +451,7 @@ func TestSim(t *testing.T) {
 			break
 		}
 	}
-	_, err = s.Moves(7, 10)
+	_, err = s.Moves(7, 10, false)
 	is.NoErr(err)
 }
 
@@ -534,7 +593,7 @@ func TestEndgame(t *testing.T) {
 
 	_, err = s.Endgame(turn, egWith(func(st *EndgameSettings) { st.Plies, st.Top, st.SolvePlayed = 6, 2, false }))
 	is.NoErr(err)
-	_, err = s.Moves(turn, 10)
+	_, err = s.Moves(turn, 10, false)
 	is.True(err != nil) // the engine is solving
 	var last EndgameUpdate
 	for last = range updates {
@@ -552,7 +611,7 @@ func TestEndgame(t *testing.T) {
 	is.True(last.Others[0].Spread <= last.Best.Spread)
 	is.True(last.Others[0].Steps[0].Move.Siu != last.Best.Steps[0].Move.Siu)
 	t.Logf("turn %d: best %+d exact %v depth %d: %s; spread now %+d", turn, last.Best.Spread, last.Best.Exact, last.Best.Depth, last.Best.Steps[0].Move.Move, last.Spread)
-	_, err = s.Moves(turn, 10)
+	_, err = s.Moves(turn, 10, false)
 	is.NoErr(err)
 }
 
@@ -690,7 +749,7 @@ func TestInfer(t *testing.T) {
 		is.True(strings.Contains(l.Leave, r.Top[0].Leave[:1]))
 	}
 	// The engine's next search makes the read's leaves stale.
-	_, err = s.Moves(2, 5)
+	_, err = s.Moves(2, 5, false)
 	is.NoErr(err)
 	_, err = s.InferLeave("A")
 	is.True(err != nil)
@@ -829,7 +888,7 @@ func TestSimFromRead(t *testing.T) {
 	r := <-reads
 	is.True(r.Read != nil)
 	// The move list (another search) between the read and the sim.
-	_, err = s.Moves(2, 5)
+	_, err = s.Moves(2, 5, false)
 	is.NoErr(err)
 	_, err = s.Sim(2, st, nil)
 	is.NoErr(err)

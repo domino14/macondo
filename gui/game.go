@@ -769,13 +769,57 @@ func turnOf(e *pb.GameEvent) Turn {
 	return t
 }
 
+// MoveList is a position's moves, and the tiles they're made of where
+// that is the rack's known tiles alone (From; "" for the whole rack).
+type MoveList struct {
+	Moves []GenMove `json:"moves"`
+	From  string    `json:"from"`
+}
+
 // Moves lists the moves of the player on turn after turns of the game's
-// turns, best first by static equity, at most n of them.
-func (s *GameService) Moves(turns, n int) ([]GenMove, error) {
-	g, _, err := s.at(turns)
+// turns, best first by static equity, at most n of them. Known: where the
+// record knows only some of the rack's tiles, the moves of those alone,
+// not of the rack they're topped up to at random; a move of them is made
+// as well on the whole rack.
+func (s *GameService) Moves(turns, n int, known bool) (MoveList, error) {
+	g, sess, err := s.at(turns)
 	if err != nil {
-		return nil, err
+		return MoveList{}, err
 	}
+	var from string
+	if known {
+		if from, err = knownOnly(g, sess, turns); err != nil {
+			return MoveList{}, err
+		}
+	}
+	moves, err := s.moves(g, n)
+	return MoveList{Moves: moves, From: from}, err
+}
+
+// knownOnly leaves on the rack on turn only the tiles the record knows of
+// it, if it knows some but not all, and gives them ("" if it changed
+// nothing).
+func knownOnly(g *game.Game, sess *session.Session, turns int) (string, error) {
+	on := g.PlayerOnTurn()
+	known := sess.Known(turns, on)
+	if known == "" || session.Drawn(g.RackLettersFor(on), known, g.Alphabet()) == "" {
+		return "", nil
+	}
+	mls, err := tilemapping.ToMachineLetters(known, g.Alphabet())
+	if err != nil {
+		return "", err
+	}
+	r := tilemapping.NewRack(g.Alphabet())
+	r.Set(mls)
+	g.ThrowRacksInFor(on)
+	if err := g.SetRackForOnly(on, r); err != nil {
+		return "", err
+	}
+	return known, nil
+}
+
+// moves lists g's moves, best first, at most n of them.
+func (s *GameService) moves(g *game.Game, n int) ([]GenMove, error) {
 	if s.simming() {
 		return nil, errors.New("the engine is simming: stop the sim first")
 	}
