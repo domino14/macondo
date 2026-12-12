@@ -229,8 +229,19 @@ function (`default_bai_spread_weight`, `bai_spread_scale`).
   the next, also after a run whose budget ended it before it preferred
   any play, when every play has the same rollouts. The explainer is told
   so (`PositionFacts.BestArm`).
-- **The weight isn't measured.** It came over from Go's best-arm sims.
-  MAGPIE's sims use the same reward, with a default weight of 0.5.
+- **The weight trades a sliver of win % for equity.** Measured on 1,195
+  NWL23 positions where the elite bot sims (from 60 HastyBot games, the
+  opponent's rack unseen), each simmed at weights 0, 0.1 and 0.5 on the
+  same seed (2 plies, 15 candidates, 99%, cap 1000, bag cycling); where
+  the pick changed, the picks alone simmed again, 20,000 rollouts each,
+  by win % alone. Against 0, a weight of 0.1 changes the pick in 4.5% of
+  positions, at −0.031 ± 0.010 win % and +7.3 ± 1.1 equity a change:
+  over every sim turn, −0.0014 win % and +0.33 equity, so about 3 points
+  of equity a game for one game in 7,000. 0.5 changes 6.5% of picks, at
+  four times the win % (−0.0055 a sim turn) for a third more equity
+  (+0.45). A match can't measure a cost that size. 0.1 came over from
+  Go's best-arm sims; MAGPIE's sims use the same reward, with a default
+  weight of 0.5.
 - A sim without a stopping confidence ranks by win %, then equity, and
   has no pick.
 
