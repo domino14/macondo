@@ -1937,11 +1937,13 @@ export class Letter {
 /**
  * LexiconFit is what to do with a GCG that doesn't name its lexicon and
  * can't be read with the default one (Default): load it as one of Lexica,
- * those whose tiles its plays are made of.
+ * those whose tiles its plays are made of; Pick is the one to offer first
+ * (newestOfCommonest).
  */
 export class LexiconFit {
     "default": string;
     "lexica": string[];
+    "pick": string;
 
     /** Creates a new LexiconFit instance. */
     constructor($$source: Partial<LexiconFit> = {}) {
@@ -1950,6 +1952,9 @@ export class LexiconFit {
         }
         if (!("lexica" in $$source)) {
             this["lexica"] = [];
+        }
+        if (!("pick" in $$source)) {
+            this["pick"] = "";
         }
 
         Object.assign(this, $$source);

@@ -11,9 +11,10 @@ export function ErrorNotice() {
   const busy = useApp((s) => s.busy);
   const { clearError, loadAs } = useApp.getState();
   const lexica = fit && fit.error === error ? fit.lexica : [];
-  // The newest of them, by name (RD29 over RD28).
+  // The newest of the family with most of them (CSW24, RD29) first.
+  const pick = fit && fit.error === error ? fit.pick || fit.lexica[0] : null;
   const [lexicon, setLexicon] = useState<string | null>(null);
-  useEffect(() => setLexicon(lexica.length ? lexica[lexica.length - 1] : null), [lexica.join(",")]);
+  useEffect(() => setLexicon(pick), [pick, lexica.join(",")]);
   if (!error) return null;
   return (
     <div style={{ position: "fixed", top: 64, left: "50%", transform: "translateX(-50%)", width: "min(560px, calc(100vw - 32px))", zIndex: 400 }}>

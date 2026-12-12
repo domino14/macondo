@@ -1015,3 +1015,15 @@ func TestEngineInfo(t *testing.T) {
 	e.close()
 	is.True(!s.EngineInfo().Running)
 }
+
+// The lexicon a GCG's tiles fit offered first: the newest edition of the
+// family with the most of them.
+func TestNewestOfCommonest(t *testing.T) {
+	is := is.New(t)
+	is.Equal(newestOfCommonest([]string{"CGL", "RD28", "RD29"}), "RD29")
+	is.Equal(newestOfCommonest([]string{"America", "CSW07", "CSW19X", "CSW21", "CSW24", "ECWL", "NWL20", "NWL23", "TWL06"}), "CSW24")
+	is.Equal(newestOfCommonest([]string{"NWL20", "NWL23", "CSW24"}), "NWL23")
+	is.Equal(newestOfCommonest([]string{"FRA20", "FRA24", "OSPS49", "OSPS50"}), "FRA24") // as many: the first
+	is.Equal(newestOfCommonest([]string{"CGL"}), "CGL")
+	is.Equal(newestOfCommonest(nil), "")
+}

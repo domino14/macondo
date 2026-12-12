@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -325,10 +327,12 @@ func (s *GameService) New(o NewGameOptions) (*GameView, error) {
 
 // LexiconFit is what to do with a GCG that doesn't name its lexicon and
 // can't be read with the default one (Default): load it as one of Lexica,
-// those whose tiles its plays are made of.
+// those whose tiles its plays are made of; Pick is the one to offer first
+// (newestOfCommonest).
 type LexiconFit struct {
 	Default string   `json:"default"`
 	Lexica  []string `json:"lexica"`
+	Pick    string   `json:"pick"`
 }
 
 // LexiconsFor are the lexica a GCG that couldn't be loaded can be loaded
@@ -339,7 +343,53 @@ func (s *GameService) LexiconsFor(source string) LexiconFit {
 	if len(all) > 0 {
 		fit.Default = all[0]
 	}
+	fit.Pick = newestOfCommonest(fit.Lexica)
 	return fit
+}
+
+// lexiconEdition splits a lexicon's name into its family and its edition:
+// CSW24 is CSW's 24, CSW19X CSW's 19; a name without a number (CGL) is a
+// family of one, edition 0.
+var lexiconEdition = regexp.MustCompile(`^(.*?)(\d+)\D*$`)
+
+// newestOfCommonest is the newest edition of the family with the most
+// editions among lexica (CSW24 of CSW and NWL, RD29 of RD and CGL); the
+// family first in lexica if two have as many, and the first of its newest
+// editions. "" for none.
+func newestOfCommonest(lexica []string) string {
+	type family struct {
+		n, edition int
+		newest     string
+	}
+	families := map[string]*family{}
+	var order []string
+	for _, lex := range lexica {
+		name, edition := lex, 0
+		if m := lexiconEdition.FindStringSubmatch(lex); m != nil && m[1] != "" {
+			name = m[1]
+			edition, _ = strconv.Atoi(m[2])
+		}
+		f, ok := families[name]
+		if !ok {
+			f = &family{edition: -1}
+			families[name] = f
+			order = append(order, name)
+		}
+		f.n++
+		if edition > f.edition {
+			f.edition, f.newest = edition, lex
+		}
+	}
+	var best *family
+	for _, name := range order {
+		if f := families[name]; best == nil || f.n > best.n {
+			best = f
+		}
+	}
+	if best == nil {
+		return ""
+	}
+	return best.newest
 }
 
 // Lexica are the lexica a new game can be played with: those Woogles

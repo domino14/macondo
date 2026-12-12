@@ -132,7 +132,7 @@ export type State = {
   // A GCG that couldn't be loaded, not naming its lexicon: the lexica it
   // can be loaded as instead of the default one (loadAs), while the error
   // is the one its load gave.
-  lexiconFit: { source: string; default: string; lexica: string[]; error: string } | null;
+  lexiconFit: { source: string; default: string; lexica: string[]; pick: string; error: string } | null;
   // A play being placed: the arrow typed letters go from, and its tiles.
   arrow: Arrow | null;
   placed: Placed[];
@@ -429,7 +429,7 @@ export const useApp = create<State>((set, get) => ({
       if (!lexicon) {
         GameService.LexiconsFor(source)
           .then((fit) => {
-            if (fit.lexica?.length && get().error === error) set({ lexiconFit: { source, default: fit.default, lexica: fit.lexica, error } });
+            if (fit.lexica?.length && get().error === error) set({ lexiconFit: { source, default: fit.default, lexica: fit.lexica, pick: fit.pick, error } });
           })
           .catch(() => {});
       }
