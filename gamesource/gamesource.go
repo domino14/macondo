@@ -60,6 +60,20 @@ func HistoryAs(cfg *config.Config, source, lexicon string) (*pb.GameHistory, err
 	return gcgio.ParseGCGAs(cfg, bytes.NewReader(text), lexicon)
 }
 
+// NamesLexicon is whether a source's record says its lexicon: a GCG's
+// #lexicon line. A Woogles or cross-tables game always does (the game's,
+// its page's), and a GCG that can't be read counts as naming one: there
+// is nothing to read it as otherwise.
+func NamesLexicon(source string) bool {
+	text, ok, err := gcgText(source)
+	if !ok || err != nil {
+		return true
+	}
+	return lexiconLineRe.Match(text)
+}
+
+var lexiconLineRe = regexp.MustCompile(`(?m)^#lexicon[ \t]+\S`)
+
 // LexiconsFor are those of lexica a GCG that doesn't name its lexicon can
 // be read with (HistoryAs): those whose tiles its plays are made of. None
 // for a record that names its lexicon, or one from Woogles or
@@ -231,17 +245,23 @@ var crossTablesURLRe = regexp.MustCompile(`^(?:https?://)?(?:www\.)?cross-tables
 // CrossTables fetches an annotated cross-tables game's record by its ID.
 // Its GCG often doesn't say the game's dictionary (cross-tables takes
 // GCGs without one, and goes by the dictionary chosen on its page), nor
-// the players' names but their nicknames: the game's page does, and the
-// record takes them from it, its dictionary over the GCG's (if the page
-// can't be read, the record goes by the GCG, its lexicon the default if
-// the GCG has none).
+// the players' names but their nicknames: the game's page does. The page
+// is read first, and the GCG in its dictionary (its tiles that
+// dictionary's, whatever the default lexicon), which the record keeps
+// over the GCG's, and its names. If the page can't be read, the record
+// goes by the GCG, its lexicon the default if the GCG has none.
 func CrossTables(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
 	id, err := strconv.Atoi(gameID)
 	if err != nil {
 		return nil, errors.New("badly formatted game ID")
 	}
-	url := "https://www.cross-tables.com/annotated/selfgcg/" + strconv.Itoa(id/100) + "/anno" + gameID + ".gcg"
-	req, err := http.NewRequest("GET", url, nil)
+	var info CrossTablesInfo
+	if page, err := http.NewRequest("GET", crossTablesSite+"annotated.php?u="+gameID, nil); err == nil {
+		if html, err := fetch(page); err == nil {
+			info = ParseCrossTablesPage(string(html))
+		}
+	}
+	req, err := http.NewRequest("GET", crossTablesSite+"annotated/selfgcg/"+strconv.Itoa(id/100)+"/anno"+gameID+".gcg", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -249,19 +269,10 @@ func CrossTables(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cross-tables game %s: %w", gameID, err)
 	}
-	h, err := gcgio.ParseGCGFromReader(cfg, strings.NewReader(string(body)))
+	h, err := gcgio.ParseGCGAs(cfg, strings.NewReader(string(body)), info.Lexicon)
 	if err != nil {
 		return nil, err
 	}
-	page, err := http.NewRequest("GET", "https://www.cross-tables.com/annotated.php?u="+gameID, nil)
-	if err != nil {
-		return h, nil
-	}
-	html, err := fetch(page)
-	if err != nil {
-		return h, nil
-	}
-	info := ParseCrossTablesPage(string(html))
 	if info.Lexicon != "" {
 		// cross-tables plays the game with its page's dictionary, whatever
 		// the GCG says (often nothing).

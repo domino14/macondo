@@ -101,6 +101,10 @@ type Position struct {
 type GameView struct {
 	Source  string `json:"source"`
 	Lexicon string `json:"lexicon"`
+	// LexiconDefault: the lexicon is the app's default, the record (a GCG)
+	// not naming one; it may be another's whose tiles are the same (a CSW
+	// game read as NWL23), and LoadAs reads it as another.
+	LexiconDefault bool `json:"lexiconDefault"`
 	// Challenge is the challenge rule: void, single, double, triple, 5pt
 	// or 10pt.
 	Challenge string `json:"challenge"`
@@ -181,6 +185,9 @@ type GameService struct {
 	mu     sync.Mutex
 	game   *session.Session
 	source string
+	// lexiconDefault: the game's lexicon is the default, its record naming
+	// none (GameView.LexiconDefault).
+	lexiconDefault bool
 	// saved is the game's key (savedKey) as loaded, started or last saved:
 	// the game has changes not saved where it's another. quitting is set
 	// once the app may quit with them (quit.go).
@@ -251,7 +258,7 @@ type GameService struct {
 	batchID int
 	// batchLoaded are the games BatchGames read, by source, for the
 	// batch started next.
-	batchLoaded map[string]*session.Session
+	batchLoaded map[string]batchLoad
 	onBatch     func(BatchUpdate)
 }
 
@@ -289,6 +296,9 @@ func (s *GameService) LoadAs(source, lexicon string) (*GameView, error) {
 	defer s.mu.Unlock()
 	s.game, s.source, s.loaded = sess, source, eventsKey(sess.History())
 	s.saved = savedKey(sess)
+	// Read as the default lexicon, not one chosen, its record naming none.
+	_, example := exampleName(source)
+	s.lexiconDefault = lexicon == "" && !example && !gamesource.NamesLexicon(source)
 	return s.view()
 }
 
@@ -323,7 +333,7 @@ func (s *GameService) New(o NewGameOptions) (*GameView, error) {
 	s.StopAnalysis()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.game, s.source, s.loaded = sess, "", ""
+	s.game, s.source, s.loaded, s.lexiconDefault = sess, "", "", false
 	s.saved = savedKey(sess)
 	return s.view()
 }
@@ -572,7 +582,11 @@ func (s *GameService) SetScoresAsWritten(on bool) {
 
 // view is the game as the frontend shows it; s.mu is held.
 func (s *GameService) view() (*GameView, error) {
-	return viewOf(s.game, s.source)
+	v, err := viewOf(s.game, s.source)
+	if v != nil {
+		v.LexiconDefault = s.lexiconDefault
+	}
+	return v, err
 }
 
 // viewOf is a game as the frontend shows it, loaded from source.

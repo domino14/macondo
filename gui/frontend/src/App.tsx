@@ -62,7 +62,7 @@ import { EngineInfo } from "./panels/EngineInfo";
 import { AppSettingsModal } from "./panels/AppSettings";
 import { AboutModal } from "./panels/About";
 import { ShortcutsModal } from "./panels/Shortcuts";
-import { ErrorNotice } from "./panels/ErrorNotice";
+import { ErrorNotice, LexiconNotice } from "./panels/ErrorNotice";
 import { QuitModal } from "./panels/QuitModal";
 import { UpdateNotice } from "./panels/UpdateNotice";
 import { WhatsNewButton } from "./panels/WhatsNew";
@@ -479,6 +479,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <UpdateNotice />
       <QuitModal />
       <ErrorNotice />
+      <LexiconNotice />
       <Guide leftWidth={left} rightWidth={rightWidth} />
     </AppShell>
   );

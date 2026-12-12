@@ -9,6 +9,17 @@
   mistakes; click a turn to open its game there. A batch's row, and the
   Games tab, have a button for it.
 
+- **A game's lexicon, where its record names none.** A GCG without a
+  `#lexicon` line is read as the default lexicon, and a game whose tiles
+  fit others too (a CSW game read as NWL23) now says so when it loads,
+  with a button to read it as another. A batch has a lexicon for such
+  games, and its game list shows each game's lexicon, to change it game
+  by game.
+
+- **Cross-tables games load whatever the default lexicon.** A
+  cross-tables game is read in its page's dictionary from the start; with
+  a non-English default lexicon, every one used to fail to load.
+
 - **Analysis settings.** Analyze game and the library's batches have a
   settings panel: the pre-endgame solved with up to 1, 2 or 3 tiles in
   the bag, how the opponent plays in it (pessimistic or practical), its

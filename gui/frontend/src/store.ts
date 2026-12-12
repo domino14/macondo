@@ -137,6 +137,10 @@ export type State = {
   // can be loaded as instead of the default one (loadAs), while the error
   // is the one its load gave.
   lexiconFit: { source: string; default: string; lexica: string[]; pick: string; error: string } | null;
+  // lexiconNote: the game loaded was read as the default lexicon, its
+  // record naming none, and its tiles fit others too (to read it as one).
+  lexiconNote: { source: string; lexicon: string; lexica: string[]; pick: string } | null;
+  closeLexiconNote: () => void;
   // A play being placed: the arrow typed letters go from, and its tiles.
   arrow: Arrow | null;
   placed: Placed[];
@@ -253,7 +257,9 @@ export type State = {
   // startBatch analyzes a batch of games (both players' moves in those of
   // both, where only one player's are analyzed); it returns why it
   // couldn't, or null.
-  startBatch: (name: string, sources: string[], both: string[]) => Promise<string | null>;
+  // lexicon is the one games whose record names none are read as ("" the
+  // default), lexica those chosen for some of them, by source.
+  startBatch: (name: string, sources: string[], both: string[], lexicon: string, lexica: Record<string, string>) => Promise<string | null>;
   stopBatch: () => Promise<void>;
   onBatch: (u: BatchUpdate) => void;
   // applySettings takes the settings read from the settings file.
@@ -436,6 +442,8 @@ export const useApp = create<State>((set, get) => ({
   busy: null,
   error: null,
   lexiconFit: null,
+  lexiconNote: null,
+  closeLexiconNote: () => set({ lexiconNote: null }),
   arrow: null,
   placed: [],
   editingRack: false,
@@ -443,9 +451,19 @@ export const useApp = create<State>((set, get) => ({
   load: (source) => get().loadAs(source, ""),
 
   loadAs: async (source, lexicon) => {
-    set({ busy: "Loading " + source, error: null, lexiconFit: null });
+    set({ busy: "Loading " + source, error: null, lexiconFit: null, lexiconNote: null });
     try {
       const game = await GameService.LoadAs(source, lexicon);
+      // Read as the default lexicon, its record naming none: said, if its
+      // tiles fit others too.
+      if (game?.lexiconDefault) {
+        GameService.LexiconsFor(source)
+          .then((fit) => {
+            const others = (fit.lexica ?? []).filter((l) => l !== game.lexicon);
+            if (others.length && get().game === game) set({ lexiconNote: { source, lexicon: game.lexicon, lexica: fit.lexica ?? [], pick: fit.pick } });
+          })
+          .catch(() => {});
+      }
       set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, scoresKept: false, noteDraft: null, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
       // Its analysis, if one was saved.
       GameService.SavedAnalysis()
@@ -473,7 +491,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Starting a game", error: null });
     try {
       const game = await GameService.New(o);
-      if (game) set({ game, turn: 0, ...fresh, scoresKept: false, noteDraft: null, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
+      if (game) set({ game, turn: 0, ...fresh, scoresKept: false, noteDraft: null, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {}, lexiconNote: null, lexiconFit: null });
       return null;
     } catch (e) {
       return message(e);
@@ -925,9 +943,9 @@ export const useApp = create<State>((set, get) => ({
     set({ batchSettings: b });
     persist(set, get);
   },
-  startBatch: async (name, sources, both) => {
+  startBatch: async (name, sources, both, lexicon, lexica) => {
     try {
-      const u = await GameService.StartBatch(new BatchSettings({ ...get().batchSettings, name, sources, both, analysis: get().analysisSettings }));
+      const u = await GameService.StartBatch(new BatchSettings({ ...get().batchSettings, name, sources, both, lexicon, lexica, analysis: get().analysisSettings }));
       if (u) set({ batch: u });
       return null;
     } catch (e) {
