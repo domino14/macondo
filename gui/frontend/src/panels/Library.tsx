@@ -359,6 +359,11 @@ function Batches({ lib, onShow, onDeleted }: { lib: LibraryPage | null; onShow: 
   const batch = useApp((s) => s.batch);
   const draft = useApp((s) => s.batchDraft);
   const [creating, setCreating] = useState(false);
+  // Games sent from Find games: the new batch's form stays open after it
+  // takes them (and clears the draft).
+  useEffect(() => {
+    if (draft) setCreating(true);
+  }, [draft]);
   return (
     <Stack gap="md">
       {batch?.running ? (
