@@ -37,10 +37,20 @@ git log --first-parent --merges --format='%s' "$last"..origin/master \
   | sed -n 's/^Merge pull request #\([0-9]*\).*/\1/p'
 ```
 
-Read each one: `gh pr view <n> --json title,body,files` and, where the
-description doesn't say what a user would notice, the diff
-(`gh pr diff <n>`). Also read `git log --first-parent --no-merges
-"$last"..origin/master` for changes pushed to master directly.
+Read each one: its title and description, and every commit message in it.
+
+```bash
+gh pr view <n> --json title,body,files
+gh pr view <n> --json commits --jq '.commits[] | .messageHeadline + "\n" + .messageBody + "\n"'
+```
+
+A pull request often carries several separate fixes, one commit each
+(each commit's headline says what it changed), while its title names only
+one or none: treat every commit as a possible entry of its own, not the
+pull request as one. Where the messages and the description don't say what
+a user would notice, read that commit's diff (`git show <sha>`) or the
+pull request's (`gh pr diff <n>`). Also read `git log --first-parent
+--no-merges "$last"..origin/master` for changes pushed to master directly.
 
 ## 2. What goes in
 
@@ -49,6 +59,12 @@ changed behavior, fixes of things they could hit, speed they would feel,
 platforms or installs that now work. Leave out tests, CI, refactors,
 internal tooling, and docs-only changes (but a new or much changed page
 of the manual or website can be one line).
+
+One pull request can give several entries, in different groups (a
+volunteering fix and a Windows fix merged together are two entries), and
+several commits can make one entry (a feature, then its follow-up fix).
+A commit that only fixes something earlier in the same release is no
+entry of its own: users never saw what it fixed.
 
 `docs/changelog.md` may already have a `# Unreleased` section that pull
 requests wrote as they went. Keep its entries (tighten them if they're
