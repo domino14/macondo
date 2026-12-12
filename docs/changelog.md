@@ -1,5 +1,13 @@
 # Unreleased
 
+- **A rack that doesn't fit the move played cuts the game there.** In a
+  game loaded from a record, setting a rack the move played couldn't
+  have come from used to be refused. Now, as in Quackle and Woogles'
+  editor, the game ends at that turn with the rack you set, to play on
+  from; load the game again to get its later moves back. A rack that
+  fits, such as the whole rack where the record has part of it, is set
+  in place as before.
+
 - **Keyboard shortcuts, and a list of them.** The keyboard button at the
   top of the app (or the ? key) lists every shortcut. New ones, some
   from Quackle: Ctrl+G generates the moves, Ctrl+T makes the best of

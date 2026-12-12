@@ -689,8 +689,11 @@ func (s *Session) SetTimePenalty(player, points int) error {
 }
 
 // SetRack sets the rack a player holds at a turn. The record keeps the
-// rack of the player on turn at each turn, which must hold the tiles that
-// player then played, and both players' racks at its end.
+// rack of the player on turn at each turn, and both players' racks at its
+// end. A rack that holds the tiles the player then played, and fits the
+// rest of the line (the tiles drawn and played later), is set there; one
+// that doesn't cuts the line there, as Quackle and Woogles' editor do:
+// the line's moves from that turn go, and it ends with the rack on turn.
 func (s *Session) SetRack(turn, player int, rack string) error {
 	if turn < 0 || turn > s.Turns() {
 		return fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
@@ -725,10 +728,13 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 				return err
 			}
 			if _, err := tilemapping.Leave(mls, m.Tiles(), m.Action() == move.MoveTypePlay); err != nil {
-				return fmt.Errorf("%s doesn't hold the tiles played then", rack)
+				return s.cut(turn, player, rack) // it doesn't hold the tiles played then
 			}
 		}
 		e.Rack = rack
+		if _, err := s.newGame(clone(h), len(h.Events)); err != nil {
+			return s.cut(turn, player, rack) // the tiles drawn or played later aren't left
+		}
 	} else {
 		for len(h.LastKnownRacks) < 2 {
 			h.LastKnownRacks = append(h.LastKnownRacks, "")
@@ -759,6 +765,26 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 				i++
 			}
 		}
+	}
+	s.lines.cur.history = h
+	return nil
+}
+
+// cut cuts the current line at a turn, before its move there, and gives
+// the player on turn there a rack: the line then ends there, the players'
+// known tiles those its moves before left them.
+func (s *Session) cut(turn, player int, rack string) error {
+	h := clone(s.lines.cur.history)
+	h.Events = h.Events[:turn]
+	h.PlayState = pb.PlayState_PLAYING
+	h.FinalScores = nil
+	h.Winner = 0
+	alph := s.rules.LetterDistribution().TileMapping()
+	known := []string{lastKnown(h.Events, 0, alph), lastKnown(h.Events, 1, alph)}
+	known[player] = rack
+	h.LastKnownRacks = known
+	if _, err := s.newGame(clone(h), len(h.Events)); err != nil {
+		return fmt.Errorf("%s doesn't fit the game: %w", rack, err)
 	}
 	s.lines.cur.history = h
 	return nil

@@ -1136,7 +1136,17 @@ export const useApp = create<State>((set, get) => ({
   },
   setScoredAs: (turn, points) => edit(set, get, () => GameService.SetScoredAs(turn, points), get().turn),
   setTimePenalty: (player, points) => edit(set, get, () => GameService.SetTimePenalty(player, points), Number.MAX_SAFE_INTEGER),
-  setRack: (player, rack) => edit(set, get, () => GameService.SetRack(get().turn, player, rack), get().turn),
+  // A rack that doesn't fit the move played (or the rest of the game)
+  // cuts the line there: said, as its moves from there are gone.
+  setRack: async (player, rack) => {
+    const { game: before, turn } = get();
+    await edit(set, get, () => GameService.SetRack(turn, player, rack), turn);
+    const after = get().game;
+    if (before && after && after.line === before.line && turn < before.turns.length && after.turns.length === turn)
+      set({
+        notice: `The game now ends at move ${turn + 1}: ${rack.trim().toUpperCase()} doesn't fit ${before.turns[turn].move.trim()}, played there, or the moves after it. Load the game again for them (saving now saves it cut).`,
+      });
+  },
   switchLine: (id, turn) => edit(set, get, () => GameService.SwitchLine(id), turn),
   deleteLine: (id) => edit(set, get, () => GameService.DeleteLine(id), get().turn),
   promoteLine: (id) => edit(set, get, () => GameService.PromoteLine(id), get().turn),
