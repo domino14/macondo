@@ -115,10 +115,11 @@ func TestBatchGames(t *testing.T) {
 	is.NoErr(os.WriteFile(filepath.Join(dir, "sheet.gcg"), []byte(sheet), 0o600))
 	s := &GameService{cfg: config.DefaultConfig(), storeDir: dir}
 	list, err := s.BatchGames([]string{dir, filepath.Join(dir, "missing.gcg")})
-	if err != nil {
-		t.Skipf("no lexicon data: %v", err)
-	}
+	is.NoErr(err)
 	is.Equal(len(list), 3)
+	if list[0].Error != "" {
+		t.Skipf("no lexicon data: %s", list[0].Error)
+	}
 	is.Equal(filepath.Base(list[0].Source), "sheet.gcg")
 	is.Equal(list[0].Players, [2]string{"doug", "emely"})
 	is.Equal(list[0].Moves, [2]int{2, 2})
