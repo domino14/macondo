@@ -26,7 +26,7 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
   return (
     <Modal opened={opened} onClose={onClose} title="Endgame settings" size="lg" centered>
       <SimpleGrid cols={2} spacing="md">
-        <Fieldset legend="The search">
+        <Fieldset legend="Solving">
           <Stack gap="xs">
             <NumberInput
               label="Plies"
@@ -38,7 +38,7 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
             />
             <NumberInput
               label="Best first moves"
-              description="Each from a search of its own"
+              description="Each solved on its own"
               min={1}
               max={20}
               value={st.top}
@@ -52,7 +52,7 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
             />
             <Switch
               label="Iterative deepening"
-              description="Search a ply deeper at a time: each depth orders the moves for the next, it stops once the answer is exact, and a search stopped early answers with the last depth it finished. Off, it searches the full depth at once"
+              description="Solve a ply deeper at a time: each depth orders the moves for the next, it stops once the answer is exact, and a solve stopped early answers with the last depth it finished. Off, it solves the full depth at once"
               checked={!st.noID}
               onChange={(e) => set({ noID: !e.currentTarget.checked })}
             />
@@ -60,7 +60,7 @@ export function EndgameSettingsModal({ opened, onClose }: { opened: boolean; onC
                 fewer it's quick either way. */}
             {st.noID && st.plies > 4 && (
               <Alert color="yellow" p="xs" icon={<IconAlertTriangle size={16} />}>
-                Without it, the search goes straight to {st.plies} plies, rather than finding the answer at fewer plies first and stopping once
+                Without it, the solver goes straight to {st.plies} plies, rather than finding the answer at fewer plies first and stopping once
                 it's exact, so it can take far longer. Set a lower endgame depth, or turn iterative deepening back on.
               </Alert>
             )}
@@ -136,7 +136,7 @@ export function EndgameStatus({ eg }: { eg: EndgameUpdate }) {
   const best = eg.best;
   let color: string, icon: React.ReactNode, text: string;
   if (eg.error) {
-    [color, icon, text] = ["red", <IconAlertTriangle size={14} />, `The search failed: ${eg.error}`];
+    [color, icon, text] = ["red", <IconAlertTriangle size={14} />, `Solving failed: ${eg.error}`];
   } else if (eg.running) {
     [color, icon, text] = [
       "blue",
@@ -144,7 +144,7 @@ export function EndgameStatus({ eg }: { eg: EndgameUpdate }) {
       best
         ? `Solving · depth ${best.depth}: ${best.steps[0]?.move.move.trim()} ${lineValue(eg, best)}${facts ? ` · ${facts}` : ""}`
         : eg.nodes === 0 && eg.ms > 0
-          ? `Preparing the search (its table)… · ${secs.toFixed(0)} s`
+          ? `Preparing to solve (its table)… · ${secs.toFixed(0)} s`
           : `Solving…${facts ? ` · ${facts}` : ""}`,
     ];
   } else if (!best) {
@@ -204,7 +204,7 @@ export function EndgameView({ eg }: { eg: EndgameUpdate }) {
               </Badge>
               <Text size="sm" c="dimmed">
                 {eg.firstWin
-                  ? `${me} ${outcome(eg.spread + eg.best.spread)}: the search looked only for a win, so not by how much`
+                  ? `${me} ${outcome(eg.spread + eg.best.spread)}: the solver looked only for a win, so not by how much`
                   : `${me} ends ${signed(eg.spread + eg.best.spread)}`}
                 {eg.best.exact ? "" : " (estimated)"}
               </Text>
@@ -253,12 +253,12 @@ function versusBest(played: EndgameLine, best: EndgameLine, spreadNow: number, f
     const p = outcome(spreadNow + played.spread);
     const b = outcome(spreadNow + best.spread);
     const est = played.exact && best.exact ? "" : " (estimated)";
-    return p === b ? `It ${p} too: by how much wasn't searched${est}.` : `It ${p}, where the best line ${b}${est}.`;
+    return p === b ? `It ${p} too: by how much wasn't solved${est}.` : `It ${p}, where the best line ${b}${est}.`;
   }
   const lost = best.spread - played.spread;
   const pts = (n: number) => `${n} point${n === 1 ? "" : "s"}`;
   if (lost === 0) return "As good as the best.";
-  if (lost < 0) return `${pts(-lost)} better than the best line the search found, which is an estimate: a deeper search may find better.`;
+  if (lost < 0) return `${pts(-lost)} better than the best line the solver found, which is an estimate: a deeper solve may find better.`;
   const endBest = spreadNow + best.spread;
   const endPlayed = spreadNow + played.spread;
   const thrown =
@@ -313,7 +313,7 @@ function LineTable({ line, me, them }: { line: EndgameLine; me: string; them: st
                     labelPosition="center"
                     label={
                       <Text size="xs" c="dimmed">
-                        estimated past the search's depth
+                        estimated past the depth solved
                       </Text>
                     }
                   />
@@ -336,7 +336,7 @@ function LineTable({ line, me, them }: { line: EndgameLine; me: string; them: st
       {line.steps.some((s) => !s.searched) && (
         <Table.Caption>
           <Text size="xs" c="dimmed">
-            Below the line, faded: past the search's depth, its estimate of how the game ends.
+            Below the line, faded: past the depth solved, its estimate of how the game ends.
           </Text>
         </Table.Caption>
       )}

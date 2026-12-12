@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -66,11 +67,16 @@ func (s *Session) Written(turns int) [2]int {
 }
 
 // Misscore is a play the record scores other than the board does: its
-// turn, the score the record gives it and the score it's worth.
+// turn, the score the record gives it and the score it's worth. Bonus is
+// the difference if it may be a challenge's bonus folded into the play's
+// score, as Quackle and many scoresheets write it (see ChallengeBonuses):
+// 5 or 10 points more, for a play neither taken back nor given a bonus
+// of its own; 0 otherwise.
 type Misscore struct {
 	Turn     int
 	Recorded int
 	Worth    int
+	Bonus    int
 }
 
 // Misscored are the plays of the current line the record scores other
@@ -90,7 +96,7 @@ func (s *Session) misscored(h *pb.GameHistory) ([]Misscore, error) {
 			return nil, err
 		}
 		if w != int(e.Score) {
-			out = append(out, Misscore{Turn: i, Recorded: int(e.Score), Worth: w})
+			out = append(out, Misscore{Turn: i, Recorded: int(e.Score), Worth: w, Bonus: foldedBonus(h, i, w)})
 		}
 	}
 	return out, nil
@@ -121,6 +127,116 @@ func (s *Session) worth(h *pb.GameHistory, turn int) (int, error) {
 		return 0, fmt.Errorf("move %d, %s %s: %w", turn+1, e.Position, e.PlayedTiles, err)
 	}
 	return m.Score(), nil
+}
+
+// foldedBonus is how far over its worth the play at a turn is scored, if
+// that may be a challenge's bonus (Misscore.Bonus); 0 if not.
+func foldedBonus(h *pb.GameHistory, turn, worth int) int {
+	e := h.Events[turn]
+	over := int(e.Score) - worth
+	if over != 5 && over != 10 {
+		return 0
+	}
+	if turn+1 < len(h.Events) {
+		switch h.Events[turn+1].Type {
+		case pb.GameEvent_PHONY_TILES_RETURNED, pb.GameEvent_CHALLENGE_BONUS:
+			return 0
+		}
+	}
+	return over
+}
+
+// ChallengeBonuses takes the bonus folded into the scores of plays the
+// record scores over their worth (Misscore.Bonus) out of them: each play
+// is challenged, scores its worth and gets the rest as a challenge's
+// bonus, in every line that shares it. The bonuses must fit the game's
+// challenge rule; a guessed rule becomes one they fit.
+func (s *Session) ChallengeBonuses(turns []int) error {
+	bad, err := s.Misscored()
+	if err != nil {
+		return err
+	}
+	bonus := map[int]Misscore{}
+	for _, b := range bad {
+		if b.Bonus > 0 {
+			bonus[b.Turn] = b
+		}
+	}
+	turns = slices.Clone(turns)
+	slices.Sort(turns)
+	turns = slices.Compact(turns)
+	for _, t := range turns {
+		if _, ok := bonus[t]; !ok {
+			return fmt.Errorf("move %d isn't scored a challenge's bonus over its worth", t+1)
+		}
+	}
+	cur := s.lines.cur.history
+	var changed []*Line
+	var hs []*pb.GameHistory
+	for _, l := range s.lines.lines {
+		shared := commonMoves(l.history.Events, cur.Events)
+		h := clone(l.history)
+		edited := false
+		// From the last, so the turns before stay where they are.
+		for _, t := range slices.Backward(turns) {
+			if l != s.lines.cur && shared <= t {
+				continue
+			}
+			b := bonus[t]
+			e := h.Events[t]
+			setScore(h, t, b.Worth)
+			ev := &pb.GameEvent{
+				Type:        pb.GameEvent_CHALLENGE_BONUS,
+				Nickname:    e.Nickname,
+				PlayerIndex: e.PlayerIndex,
+				Rack:        e.Rack,
+				Bonus:       int32(b.Bonus),
+			}
+			h.Events = slices.Insert(h.Events, t+1, ev)
+			edited = true
+		}
+		if !edited {
+			continue
+		}
+		if err := s.recount(h); err != nil {
+			return err
+		}
+		changed, hs = append(changed, l), append(hs, h)
+	}
+	// The lines as they'd be, the current one first.
+	after := []*pb.GameHistory{}
+	for _, l := range s.lines.lines {
+		h := l.history
+		if i := slices.Index(changed, l); i >= 0 {
+			h = hs[i]
+		}
+		if l == s.lines.cur {
+			after = slices.Insert(after, 0, h)
+		} else {
+			after = append(after, h)
+		}
+	}
+	rule := cur.ChallengeRule
+	if s.guessed && ruledOtherwise(after[0], rule) != "" {
+		rule = guessRule(after[0])
+	}
+	for _, h := range after {
+		if why := ruledOtherwise(h, rule); why != "" {
+			return fmt.Errorf("the game's challenge rule, %s, wouldn't have ruled so: %s", ruleText(rule), why)
+		}
+	}
+	for i, l := range changed {
+		l.history = hs[i]
+	}
+	for _, l := range s.lines.lines {
+		l.history.ChallengeRule = rule
+	}
+	return nil
+}
+
+// ruleText is a challenge rule as words.
+func ruleText(rule pb.ChallengeRule) string {
+	return strings.ToLower(strings.ReplaceAll(rule.String(), "_", "-"))
 }
 
 // FixScores gives every play of every line the score it's worth, noting

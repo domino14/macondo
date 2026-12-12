@@ -10,6 +10,7 @@ import (
 	"github.com/matryer/is"
 
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/gamesource"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
@@ -690,4 +691,25 @@ func TestGoingOutWaitsForFinalPass(t *testing.T) {
 		is.Equal(g.Playing(), pb.PlayState_GAME_OVER)
 		is.True(s.Play(27, "", "A1", "AB") != nil) // over
 	}
+}
+
+// A record whose challenge rule is the game's own (a Woogles game's) keeps
+// it, void too: only a rule the record doesn't say is guessed.
+func TestKnownRuleIsntGuessed(t *testing.T) {
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	h, err := gamesource.History(cfg, "../gcgio/testdata/one_tile_each.gcg")
+	is.NoErr(err)
+	s, err := fromHistory(cfg, clone(h), true)
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_VOID)
+	is.True(!s.RuleGuessed())
+	is.True(s.SetChallengeRule(pb.ChallengeRule_DOUBLE) != nil)
+
+	s, err = fromHistory(cfg, clone(h), false) // a GCG: guessed
+	is.NoErr(err)
+	is.True(s.RuleGuessed())
+	is.True(s.History().ChallengeRule != pb.ChallengeRule_VOID)
 }

@@ -148,7 +148,7 @@ export function PegSettingsModal({ opened, onClose, selection }: { opened: boole
             />
             <Switch
               label="Deepen each endgame"
-              description="Search each endgame inside at 1 ply, then 2, up to the depth, rather than at the depth alone (as Macondo always did). The same results; it can be faster or slower"
+              description="Solve each endgame inside at 1 ply, then 2, up to the depth, rather than at the depth alone (as Macondo always did). The same results; it can be faster or slower"
               checked={st.endgameID}
               onChange={(e) => set({ endgameID: e.currentTarget.checked })}
             />
@@ -853,8 +853,8 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
       {x.endgame && (
         <>
           <Text size="sm">
-            {x.endgameFirst === 0 ? 4 : 3}. The endgame, {x.endgameFirst === 0 ? me : them} to move, searched {x.endgame.depth} plies deep as the
-            pre-endgame searched it
+            {x.endgameFirst === 0 ? 4 : 3}. The endgame, {x.endgameFirst === 0 ? me : them} to move, solved {x.endgame.depth} plies deep as the
+            pre-endgame solved it
             {x.endgame.steps.some((s) => !s.searched) ? " (faded: played out past that depth)" : ""}: {me} ends {signed(x.endSpread)}.
           </Text>
           <Group gap={6} pl={10}>

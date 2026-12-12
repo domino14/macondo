@@ -139,8 +139,8 @@ export function LeafBagInput({ value, onChange, disabled, w, size }: { value: nu
     <NumberInput
       size={size}
       w={w}
-      label="Search endgames from"
-      description="Tiles in the bag or fewer: rollouts from there search the endgames they reach (more is slower: about 17 times from 7); 0 searches none"
+      label="Solve endgames from"
+      description="Tiles in the bag or fewer: rollouts from there solve the endgames they reach (more is slower: about 17 times from 7); 0 solves none"
       rightSection={<Text size="xs" c="dimmed">in the bag</Text>}
       rightSectionWidth={70}
       min={0}

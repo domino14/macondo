@@ -524,7 +524,7 @@ function TurnDetail({ t }: { t: TurnReport }) {
           <Text span size="xs" c="dimmed">
             ({t.lineSpread >= 0 ? "+" : ""}
             {t.lineSpread}
-            {t.line.some((m) => m.estimated) ? "; faded moves are a playout past the search" : ""})
+            {t.line.some((m) => m.estimated) ? "; faded moves are a playout past the depth solved" : ""})
           </Text>
         </Text>
       )}

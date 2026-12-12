@@ -194,7 +194,7 @@ const pondSolved: Need = {
 };
 
 const endgameDone: Need = {
-  label: "A finished endgame search",
+  label: "A solved endgame",
   ok: (app) => here(app.endgame, app) && !app.endgame!.running,
   waiting: (app) => here(app.endgame, app) && app.endgame!.running,
   setup: () => useApp.getState().startEndgame(),
@@ -311,7 +311,7 @@ Also from the scorecard and the players:
   {
     title: "Simulating",
     blurb:
-      "Simulate, best-arm identification, pinning your own plays, and sims that search endgames.",
+      "Simulate, best-arm identification, pinning your own plays, and sims that solve endgames.",
     steps: [
       {
         title: "Simulate",
@@ -378,7 +378,7 @@ Pin before you simulate, or **Simulate** again to include it.`,
 Most of these come once the sim stops.`,
       },
       {
-        title: "Near the end: sims that search endgames",
+        title: "Near the end: sims that solve endgames",
         example: "sim-endgames",
         needs: [atExample],
         tryIt: "Press Simulate.",
@@ -386,7 +386,7 @@ Most of these come once the sim stops.`,
         target: "simulate",
         text: `You hold **CKLNNRS**, 12 points up, with **7 in the bag**: the last turn an exchange is allowed. Whatever you do, the bag empties within a turn or two, and the game is decided in the endgame. Played out by plain rules, an endgame is often valued wrong, and here that's most of the game.
 
-With **Search endgames from 7 in the bag** (the default, in Simulation settings), a sim of a position with 7 tiles in the bag or fewer **searches the endgames** its rollouts reach, rather than playing them out. That's right about 99 times in 100 against exact solves. And plays that empty the bag, close to the leader, are scored over **every** endgame they can lead to (up to 1,000), and show **exact**.
+With **Solve endgames from 7 in the bag** (the default, in Simulation settings), a sim of a position with 7 tiles in the bag or fewer **solves the endgames** its rollouts reach, rather than playing them out. That's right about 99 times in 100 against exact solves. And plays that empty the bag, close to the leader, are scored over **every** endgame they can lead to (up to 1,000), and show **exact**.
 
 It's slower, about 17 times from 7; 0 turns it off. With 1 to 6 tiles in the bag, the **Pre-endgame** is there too, and solves them all.`,
         show: { label: "Show me", run: (app) => app.startSim() },
@@ -576,10 +576,10 @@ Josh is wondering whether **P(O)ND** at 2L can lose. **Show me** pins it and sol
         text: `In **Pre-endgame settings**:
 
 - **How the opponent plays** (pessimistic): as if they knew the bag, or from what they can see (practical).
-- **Endgame depth** (3): how deep each endgame is searched; past it, the game is played out greedily.
+- **Endgame depth** (3): how deep each endgame is solved; past it, the game is played out greedily.
 - **Plays that leave tiles in the bag** (1): when solving every play, those leaving at most this many in the bag.
 - **Later turns with tiles in the bag** (1): after a play that leaves tiles, how many more of your turns with tiles still in the bag are solved as pre-endgames of their own.
-- **Iterative deepening** (on): solves at 1 ply, then 2, up to the depth. Each pass ranks the plays for the next, and a search stopped early answers with the last pass it finished.
+- **Iterative deepening** (on): solves at 1 ply, then 2, up to the depth. Each pass ranks the plays for the next, and a solve stopped early answers with the last pass it finished.
 - **Stop plays that can't be best** (on): much faster with several plays. Those it stops show *cut off*.
 - **Spread tiebreak**, **Stop a play at the first order it can lose**, the opponent's known tiles, and a time limit.`,
       },
@@ -624,7 +624,7 @@ To see one order, pin the play and fill in **Only this order of the bag** in the
   {
     title: "The endgame",
     blurb:
-      "With the bag empty: an exhaustive search, proven to the end of the game.",
+      "With the bag empty: an exhaustive solve, proven to the end of the game.",
     steps: [
       {
         title: "Solve endgame",
@@ -632,7 +632,7 @@ To see one order, pin the play and fill in **Only this order of the bag** in the
         needs: [atExample],
         done: (app) => here(app.endgame, app),
         target: "endgame",
-        text: `The bag is empty, so both racks are known: Jim holds AEEINRS, Matthew ?AGNNO and leads by 17. **Solve endgame** searches it.`,
+        text: `The bag is empty, so both racks are known: Jim holds AEEINRS, Matthew ?AGNNO and leads by 17. **Solve endgame** solves it.`,
         tryIt: "Press Solve endgame.",
         show: { label: "Show me", run: (app) => app.startEndgame() },
       },
@@ -641,7 +641,7 @@ To see one order, pin the play and fill in **Only this order of the bag** in the
         example: "endgame-kawas",
         needs: [atExample, endgameDone],
         target: "moves",
-        text: `The endgame search tries **every move** for both sides, each side playing its best against the other's best. When every line it weighed reaches the end of the game, the answer is **exact**: *Solved: exact*. No deeper search can change it, and it is the best result there is.
+        text: `The endgame solver tries **every move** for both sides, each side playing its best against the other's best. When every line it weighed reaches the end of the game, the answer is **exact**: *Solved: exact*. No deeper solve can change it, and it is the best result there is.
 
 Here it's a tie. Jim plays **(KAW)AS** for 35, Matthew goes out with **GOaNNA**, and the 10 points left on Jim's rack even the score.
 
@@ -650,9 +650,9 @@ The line shown is the best play for each side to the end.`,
       {
         title: "Keep iterative deepening on",
         target: "search-settings",
-        text: `**Iterative deepening** (on by default) searches 1 move ahead, then 2, then 3. That sounds slower but is much faster:
+        text: `**Iterative deepening** (on by default) solves 1 move ahead, then 2, then 3. That sounds slower but is much faster:
 
-- each depth **orders the moves for the next**, so the deeper searches cut off far more;
+- each depth **orders the moves for the next**, so the deeper solves cut off far more;
 - it **stops as soon as the answer is exact**, usually long before the 25 plies allowed;
 - stopped early, it answers with the last depth it finished.
 
@@ -662,9 +662,9 @@ Turned off, it goes straight to 25 plies, which can take far longer.`,
         title: "Past the depth",
         text: `With fewer plies than the game needs, lines that don't reach the end are **estimated**: each side plays its best-scoring move until the game ends, and going out counts the points on the other rack. The result then says *not proven*, and the line fades past the search's depth.
 
-An estimate can be wrong. Searched 4 plies deep, this very endgame was once valued a 1-point win for Matthew; searched to the end, it's a tie. Leave the plies at 25 and the search goes as deep as it needs.
+An estimate can be wrong. Solved 4 plies deep, this very endgame was once valued a 1-point win for Matthew; solved to the end, it's a tie. Leave the plies at 25 and the solver goes as deep as it needs.
 
-In **Endgame settings**: **Only look for a win** (faster, not the spread), **Best first moves** (more than one, each searched on its own), and **Solve the move played here**, to see what the move made cost.`,
+In **Endgame settings**: **Only look for a win** (faster, not the spread), **Best first moves** (more than one, each solved on its own), and **Solve the move played here**, to see what the move made cost.`,
       },
     ],
   },
@@ -687,7 +687,7 @@ In **Endgame settings**: **Only look for a win** (faster, not the spread), **Bes
 
 A game takes a few minutes, and nothing else can be searched meanwhile.
 
-Choose **Whose moves** (both players', or one's), and how soon its sims **search endgames** (from 7 in the bag), then **Analyze**. The board follows the turn being analyzed, unless you turn that off.`,
+Choose **Whose moves** (both players', or one's), and how soon its sims **solve endgames** (from 7 in the bag), then **Analyze**. The board follows the turn being analyzed, unless you turn that off.`,
         show: { label: "Show me", run: (app) => app.openAnalysis(true) },
       },
       {

@@ -324,7 +324,7 @@ func endgameArgs(st EndgameSettings) (string, error) {
 	var b strings.Builder
 	plies := st.Plies
 	if plies < 1 {
-		return "", errors.New("an endgame search needs at least one ply")
+		return "", errors.New("solving an endgame needs at least one ply")
 	}
 	if plies > 100 {
 		return "", fmt.Errorf("%d plies is too deep", plies)
@@ -337,7 +337,7 @@ func endgameArgs(st EndgameSettings) (string, error) {
 		fmt.Fprintf(&b, " threads %d", st.Threads)
 	}
 	if st.Top < 1 {
-		return "", errors.New("an endgame search finds at least one first move")
+		return "", errors.New("solving an endgame finds at least one first move")
 	}
 	if st.Top > 1 {
 		fmt.Fprintf(&b, " top %d", st.Top)

@@ -114,6 +114,9 @@ var compiledEncodingRegexp *regexp.Regexp
 
 type parser struct {
 	lastToken Token
+	// lexicon is the lexicon a GCG that doesn't name one is read with; ""
+	// for the default one.
+	lexicon string
 
 	history *pb.GameHistory
 	game    *game.Game
@@ -209,6 +212,9 @@ func (p *parser) addEventOrPragma(cfg *config.Config, token Token, match []strin
 			return errors.New("wrong number of players defined")
 		}
 		if p.game == nil {
+			if p.history.Lexicon == "" {
+				p.history.Lexicon = p.lexicon
+			}
 			if p.history.Lexicon == "" {
 				p.history.Lexicon = cfg.GetString(config.ConfigDefaultLexicon)
 			}
@@ -648,8 +654,15 @@ func encodingOrFirstLine(reader io.Reader) (string, string, error) {
 }
 
 func ParseGCGFromReader(cfg *config.Config, reader io.Reader) (*pb.GameHistory, error) {
+	return ParseGCGAs(cfg, reader, "")
+}
+
+// ParseGCGAs is ParseGCGFromReader, a GCG that doesn't name its lexicon
+// read with lexicon ("": the default one): its tiles are that lexicon's.
+func ParseGCGAs(cfg *config.Config, reader io.Reader, lexicon string) (*pb.GameHistory, error) {
 	var err error
 	parser := &parser{
+		lexicon: lexicon,
 		history: &pb.GameHistory{
 			Events:  []*pb.GameEvent{},
 			Players: []*pb.PlayerInfo{},

@@ -1,0 +1,46 @@
+import { Alert, Button, Group, Select, Stack, Text } from "@mantine/core";
+import { useEffect, useState } from "react";
+import { useApp } from "../store";
+
+// The last error, over everything (the side panels too) at the top of the
+// window, until closed. A GCG that couldn't be loaded for its tiles, not
+// naming its lexicon, can be loaded as a lexicon they fit.
+export function ErrorNotice() {
+  const error = useApp((s) => s.error);
+  const fit = useApp((s) => s.lexiconFit);
+  const busy = useApp((s) => s.busy);
+  const { clearError, loadAs } = useApp.getState();
+  const lexica = fit && fit.error === error ? fit.lexica : [];
+  // The newest of the family with most of them (CSW24, RD29) first.
+  const pick = fit && fit.error === error ? fit.pick || fit.lexica[0] : null;
+  const [lexicon, setLexicon] = useState<string | null>(null);
+  useEffect(() => setLexicon(pick), [pick, lexica.join(",")]);
+  if (!error) return null;
+  return (
+    <div style={{ position: "fixed", top: 64, left: "50%", transform: "translateX(-50%)", width: "min(560px, calc(100vw - 32px))", zIndex: 400 }}>
+      <Alert color="red" variant="filled" withCloseButton onClose={clearError} title={lexica.length ? "The game couldn't be loaded" : "Error"} styles={{ root: { boxShadow: "var(--mantine-shadow-lg)" } }}>
+        <Stack gap="xs">
+          <Text size="sm" style={{ wordBreak: "break-word" }}>
+            {error}
+          </Text>
+          {lexica.length > 0 && fit && (
+            <>
+              <Text size="sm">
+                The GCG doesn't name its lexicon, and its tiles aren't those of {fit.default || "the default lexicon"}. They fit{" "}
+                {lexica.length === 1 ? lexica[0] : lexica.join(", ")}.
+              </Text>
+              <Group gap="xs">
+                {lexica.length > 1 && (
+                  <Select size="xs" w={140} data={lexica} value={lexicon} onChange={setLexicon} allowDeselect={false} aria-label="Lexicon" comboboxProps={{ zIndex: 410 }} />
+                )}
+                <Button size="xs" color="white" c="red" disabled={!lexicon || !!busy} onClick={() => lexicon && loadAs(fit.source, lexicon)}>
+                  Load it as {lexicon}
+                </Button>
+              </Group>
+            </>
+          )}
+        </Stack>
+      </Alert>
+    </div>
+  );
+}

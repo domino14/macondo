@@ -164,7 +164,7 @@ not choose TEMPURA.
 
 #### A note on depth: `(TEMP)TER`
 
-Each of these results comes from a 4-ply endgame search, and 4 plies is not
+Each of these results comes from a 4-ply endgame solve, and 4 plies is not
 always enough to see an endgame through. `(TEMP)TER` shows what that can do.
 
 After `(TEMP)TER`, Josh is to move, 31 points up, with an endgame to play.
@@ -175,13 +175,13 @@ Solved to the end of the game, these endgames come out as:
 | E | AFIIINT | AEGSU | loses 31 points | tie |
 | F | AEIIINT | AFGSU | loses 22 points | Josh wins by 9 |
 
-The search stops at its ply limit and values the position it reaches. By
+The solver stops at its ply limit and values the position it reaches. By
 default it does this by playing the rest of the game out greedily, and at 4
 plies that finds the right outcome for both draws. With `-heuristics false`, the
 endgame solver values the position at its ply limit by the spread alone. That
 undervalues Josh's position after 4 plies: it scores the E draw as a 36-point
 loss and the F draw as a 33-point loss, both wins for Noah. A pre-endgame
-searched that way at 4 plies credits `(TEMP)TER` with 2 wins, [E] and [F], a
+solved that way at 4 plies credits `(TEMP)TER` with 2 wins, [E] and [F], a
 tie with `A(U)GUSTER`. At 6 plies or more, both ways of valuing the leaves agree
 on the table above, and `(TEMP)TER` is worth 0.5.
 
@@ -193,7 +193,7 @@ endgame -plies 4 -heuristics false
 endgame -plies 25
 ```
 
-The first search reports a value of −36 and the second −31. When a pre-endgame
+The first solve reports a value of −36 and the second −31. When a pre-endgame
 verdict hinges on a close endgame, raise `-endgameplies` and see whether it
 holds.
 
@@ -405,7 +405,7 @@ peg -only-solve "13M P.." -endgameplies 4
 
 **(Note, this is slow! See below)**
 
-`-endgameplies 4` searches each endgame 4 plies deep (the default is 3).
+`-endgameplies 4` solves each endgame 4 plies deep (the default is 3).
 
 Note that you can just do `peg -max-tiles-left -1` as well to examine every move. But again, for non-bag-emptying moves, this is going to be very slow without a supercomputer. On a 16-thread 12th gen Intel processor it takes almost 56 minutes to analyze _just this play_!
 
@@ -528,7 +528,7 @@ Let's imagine for the sake of argument that there was another play that also won
 
 Older versions of Macondo gave P(AH) 201.0 wins in the solution above: they
 called one more ordering, LAG, a win rather than a draw. The difference is one endgame, and
-how a 4-ply search values it.
+how a 4-ply solve values it.
 
 With L, A and G in the bag in that order, Matthew draws the L (his rack is
 `?ALNNOY`) and Jim holds `EEEINRS`. Jim's reply `B14 E(N)` scores 4 and draws
@@ -541,13 +541,13 @@ It is. Jim is on turn with `AEEINRS`, Matthew holds `?AGNNO` and leads by 17.
 Jim plays `K7 (KAW)AS` for 35, and Matthew's best is to go out with
 `I1 GOaNNA` for 8, plus 10 for the tiles left on Jim's rack: the game ends tied.
 
-The search stops at its ply limit and plays the rest of the game out
+The solver stops at its ply limit and plays the rest of the game out
 greedily, each side making its best play in turn. A play that goes out also
 earns twice the points on the opponent's rack, and the playout counts that
 when it picks a play. Older versions picked by score alone. At 4 plies
 that misjudged this endgame: it scored it a 1-point win for Matthew, so
 `B14 E(N)` didn't look like a tie for Jim, and LAG was counted as a win.
-Searched 5 plies or more, the endgame comes out a tie either way.
+Solved 5 plies or more, the endgame comes out a tie either way.
 
 To check it, load the endgame and solve it at 4 plies and to the end:
 

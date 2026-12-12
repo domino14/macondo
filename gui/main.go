@@ -14,6 +14,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/installer"
@@ -75,13 +76,20 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
+		ShouldQuit: func() bool { return !games.holdQuit() },
 	})
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Macondo",
 		Width:            1400,
 		Height:           900,
 		BackgroundColour: application.NewRGB(26, 27, 30),
 		URL:              "/",
+	})
+	// A game with changes not saved: ask first (quit.go).
+	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if games.holdQuit() {
+			e.Cancel()
+		}
 	})
 	if err := app.Run(); err != nil {
 		log.Fatal().Err(err).Msg("app")
