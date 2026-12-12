@@ -269,6 +269,16 @@ atomics, or across an await.
 - **Labels from flags.** Whether a search was stopped by `stop` or by its
   time comes from `requested`, which `stop` sets before the stop flag
   and which nothing else sets, so no other flag has to cross threads.
+- **Pre-endgames share what is left** (`peg.Solver.help`). Plays are
+  handed out whole, and they take very different times: a pass, or a play
+  that leaves tiles in the bag, has every reply to try. A thread that
+  finds no play left takes replies from a loop another thread is in, the
+  one nearest the root first. A reply that beats us stops the others on
+  the same loop. Measured on 16 threads, 2 plies: a solve with one tile in
+  the bag whose pass took most of the time, 29 s to 10 s; with three in
+  the bag, 43 s to 21 s; one one-tile play alone, 63 s to 50 s. The
+  results are the same; a few more endgames are searched, those begun
+  before a reply that beats us is found.
 - **The endgame table is lockless** (`src/endgame/ttable.zig`). An entry
   is two words, the second the best move. The first is stored XORed
   with the second (Hyatt's lockless hashing): a read of words from two

@@ -501,13 +501,15 @@ const Thread = struct {
     /// position it searches.
     eg: ?*endgame.Solver = null,
     eg_pos: Position = undefined,
-    /// The reply job the thread is on (solveByReplies), and whether it is
-    /// to give it up: a reply before it beats us. Under job_mutex, so that
-    /// a cancel reaches only the job it is meant for.
+    /// The reply job the thread is on (solveByReplies), the reply loops it
+    /// is in (Shared, the innermost first), and whether it is to give up
+    /// what it is doing: one of those needs no more of it (Solver.unneeded).
+    /// Under Solver.share_mutex, so that a cancel reaches only the work it
+    /// is meant for.
     unit: ?*Unit = null,
     reply: usize = 0,
+    in: ?*InShared = null,
     cancel: std.atomic.Value(bool) = .init(false),
-    job_mutex: std.Io.Mutex = .init,
     /// A play's orderings in the order they are solved (Solver.hardestFirst).
     ordered: std.ArrayList(Ordered) = .empty,
 
@@ -658,6 +660,48 @@ const Unit = struct {
     }
 };
 
+/// The opponent's replies to a play in one ordering, being solved by the
+/// thread that came to them and any that have run out of jobs (Solver.work):
+/// without their help, the last play of a solve, often a pass with every
+/// reply to try, would be left to one thread.
+const Shared = struct {
+    /// The position replied to: the node of `level` of the thread that
+    /// shares them, as it stays while they are solved.
+    node: *const Node,
+    level: usize,
+    /// In the order they are tried.
+    replies: []const Move,
+    count: u32,
+    nested: u32,
+    /// An explanation wants the first reply that beats us, not any.
+    first: bool,
+    next: std.atomic.Value(usize) = .init(0),
+    /// The first replies found to beat us and to tie (maxInt: none).
+    loss: std.atomic.Value(usize) = .init(none),
+    draw: std.atomic.Value(usize) = .init(none),
+    /// Under Solver.share_mutex: given up by the thread that shared them,
+    /// or failed (`err`) in another; the threads helping.
+    abandoned: bool = false,
+    err: ?Error = null,
+    helpers: usize = 0,
+    link: ?*Shared = null,
+
+    const none = std.math.maxInt(usize);
+
+    /// Reply `i`'s result isn't needed: another reply beats us.
+    fn decided(self: *const Shared, i: usize) bool {
+        const l = self.loss.load(.monotonic);
+        return l != none and (i > l or !self.first);
+    }
+};
+
+/// A thread's place in a reply loop: the reply it is on.
+const InShared = struct {
+    shared: *Shared,
+    reply: usize = 0,
+    outer: ?*InShared = null,
+};
+
 /// Work shared out among the threads: the plays (each solved whole), or
 /// each play's orderings, or the tiebreak's (play, ordering) pairs, or the
 /// units' replies.
@@ -717,6 +761,14 @@ pub const Solver = struct {
     /// (Options.cache).
     own_cache: NestedCache = .{},
     cache_mutex: std.Io.Mutex = .init,
+    /// The reply loops being solved that threads without a job can help
+    /// with (Shared), and the threads that have one.
+    share_mutex: std.Io.Mutex = .init,
+    share_cond: std.Io.Condition = .init,
+    shared: ?*Shared = null,
+    working: usize = 0,
+    /// How many times a thread without a job helped with a reply loop.
+    helped: u64 = 0,
     /// During a solve: the threads' io (null on one thread) and the stop
     /// flag.
     io: ?std.Io = null,
@@ -1250,19 +1302,169 @@ pub const Solver = struct {
         };
         u.outcomes[ri] = row[0].outcome;
         if (row[0].outcome != .loss) return;
+        self.lockShared();
+        defer self.unlockShared();
         _ = u.first_loss.fetchMin(ri, .monotonic);
-        for (self.threads) |other| {
-            if (other == t) continue;
-            if (self.io) |io| other.job_mutex.lockUncancelable(io);
-            defer if (self.io) |io| other.job_mutex.unlock(io);
-            if (other.unit == u and other.reply > ri) other.cancel.store(true, .monotonic);
+        self.cancelUnneeded();
+    }
+
+    fn lockShared(self: *Solver) void {
+        if (self.io) |io| self.share_mutex.lockUncancelable(io);
+    }
+
+    fn unlockShared(self: *Solver) void {
+        if (self.io) |io| self.share_mutex.unlock(io);
+    }
+
+    /// Whether thread `t`'s work at a reply loop, `in` or one it is inside
+    /// of, or at its reply job, is no longer needed. Under share_mutex.
+    fn unneeded(t: *const Thread, in: ?*const InShared) bool {
+        var it = in;
+        while (it) |x| : (it = x.outer) {
+            if (x.shared.abandoned or x.shared.decided(x.reply)) return true;
+        }
+        return if (t.unit) |u| t.reply > u.first_loss.load(.monotonic) else false;
+    }
+
+    /// Stops the threads whose work is no longer needed. Under share_mutex.
+    fn cancelUnneeded(self: *Solver) void {
+        for (self.threads) |t| {
+            if (unneeded(t, t.in)) t.cancel.store(true, .monotonic);
+        }
+    }
+
+    /// The replies to the node of `level` for ordering `idx` (count `ct`)
+    /// into `acc`, with the help of threads that have no job left: the
+    /// reply loop of recurse, to the same outcome.
+    fn shareReplies(self: *Solver, t: *Thread, acc: *Acc, level: usize, replies: []const Move, idx: usize, ct: u32, nested: u32, trace: ?*Trace) Error!void {
+        var sh: Shared = .{
+            .node = &t.nodes[level],
+            .level = level,
+            .replies = replies,
+            .count = ct,
+            .nested = nested,
+            .first = trace != null,
+        };
+        var in: InShared = .{ .shared = &sh, .outer = t.in };
+        self.lockShared();
+        t.in = &in;
+        sh.link = self.shared;
+        self.shared = &sh;
+        self.share_cond.broadcast(self.io.?);
+        self.unlockShared();
+        const res = self.takeReplies(t, &in);
+        self.lockShared();
+        var at = &self.shared;
+        while (at.*) |x| : (at = &x.link) {
+            if (x != &sh) continue;
+            at.* = x.link;
+            break;
+        }
+        if (res) |_| {} else |_| {
+            sh.abandoned = true;
+            self.cancelUnneeded();
+        }
+        while (sh.helpers > 0) self.share_cond.waitUncancelable(self.io.?, &self.share_mutex);
+        t.in = in.outer;
+        t.cancel.store(unneeded(t, t.in), .monotonic);
+        self.unlockShared();
+        try res;
+        if (sh.err) |err| return err;
+        const loss = sh.loss.load(.monotonic);
+        const draw = sh.draw.load(.monotonic);
+        const before = acc.rows[idx].outcome;
+        acc.record(if (loss != Shared.none) .loss else if (draw != Shared.none) .draw else .win, idx, ct, false);
+        const tr = trace orelse return;
+        if (draw != Shared.none and (loss == Shared.none or draw < loss)) tr.note(&replies[draw], draw, replies.len, before, .draw);
+        if (loss != Shared.none) tr.note(&replies[loss], loss, replies.len, before, .loss);
+        tr.replies = @intCast(replies.len);
+    }
+
+    /// Solves replies of the loop `in` until none is left or needed.
+    fn takeReplies(self: *Solver, t: *Thread, in: *InShared) Error!void {
+        const sh = in.shared;
+        while (true) {
+            const i = sh.next.fetchAdd(1, .monotonic);
+            if (i >= sh.replies.len) return;
+            {
+                self.lockShared();
+                defer self.unlockShared();
+                in.reply = i;
+                if (sh.abandoned or sh.decided(i)) return;
+            }
+            var row: [1]Row = .{.{}};
+            var acc: Acc = .{ .rows = &row };
+            self.recurse(t, &acc, sh.level, &sh.replies[i], 0, sh.count, false, false, sh.nested, false) catch |err| {
+                if (err != error.Stopped) return err;
+                if (self.stop) |st| if (st.load(.monotonic)) return err;
+                self.lockShared();
+                defer self.unlockShared();
+                // Cancelled: from outside this loop, or only here.
+                if (unneeded(t, in.outer)) return err;
+                t.cancel.store(false, .monotonic);
+                return;
+            };
+            switch (row[0].outcome) {
+                .loss => {
+                    self.lockShared();
+                    defer self.unlockShared();
+                    _ = sh.loss.fetchMin(i, .monotonic);
+                    self.cancelUnneeded();
+                },
+                .draw => _ = sh.draw.fetchMin(i, .monotonic),
+                else => {},
+            }
+        }
+    }
+
+    /// A thread with no job left helps with the reply loops of those still
+    /// on theirs, the ones nearest the root first, until none is.
+    fn help(self: *Solver, t: *Thread) void {
+        const io = self.io orelse return;
+        self.lockShared();
+        defer self.unlockShared();
+        self.working -= 1;
+        // The last one: no more loops to come.
+        if (self.working == 0) self.share_cond.broadcast(io);
+        while (self.working > 0) {
+            var most: ?*Shared = null;
+            var it = self.shared;
+            while (it) |x| : (it = x.link) {
+                if (x.abandoned or x.next.load(.monotonic) >= x.replies.len or x.decided(Shared.none)) continue;
+                if (most == null or x.level < most.?.level) most = x;
+            }
+            const sh = most orelse {
+                self.share_cond.waitUncancelable(io, &self.share_mutex);
+                continue;
+            };
+            sh.helpers += 1;
+            var in: InShared = .{ .shared = sh };
+            t.in = &in;
+            t.cancel.store(false, .monotonic);
+            self.unlockShared();
+            t.nodes[sh.level] = sh.node.*;
+            const res = self.takeReplies(t, &in);
+            self.lockShared();
+            self.helped += 1;
+            t.in = null;
+            t.cancel.store(false, .monotonic);
+            res catch |err| {
+                // (Stopped because the loop was given up is no failure.)
+                if (!sh.abandoned) {
+                    sh.err = err;
+                    sh.abandoned = true;
+                    self.cancelUnneeded();
+                }
+            };
+            sh.helpers -= 1;
+            if (sh.helpers == 0) self.share_cond.broadcast(io);
         }
     }
 
     /// Thread `t` takes up reply job `ri` of `u` (null: none), uncancelled.
     fn setJob(self: *Solver, t: *Thread, u: ?*Unit, ri: usize) void {
-        if (self.io) |io| t.job_mutex.lockUncancelable(io);
-        defer if (self.io) |io| t.job_mutex.unlock(io);
+        self.lockShared();
+        defer self.unlockShared();
         t.unit = u;
         t.reply = ri;
         t.cancel.store(false, .monotonic);
@@ -1280,7 +1482,18 @@ pub const Solver = struct {
         self.jobs_total.store(total, .monotonic);
         if (self.io) |io| {
             var group: std.Io.Group = .init;
-            for (self.threads[1..]) |t| group.concurrent(io, work, .{ self, t, jobs }) catch break;
+            self.working = 1;
+            for (self.threads[1..]) |t| {
+                self.lockShared();
+                self.working += 1;
+                self.unlockShared();
+                group.concurrent(io, work, .{ self, t, jobs }) catch {
+                    self.lockShared();
+                    self.working -= 1;
+                    self.unlockShared();
+                    break;
+                };
+            }
             self.work(self.threads[0], jobs);
             group.await(io) catch {};
         } else self.work(self.threads[0], jobs);
@@ -1288,6 +1501,7 @@ pub const Solver = struct {
     }
 
     fn work(self: *Solver, t: *Thread, jobs: *Jobs) void {
+        defer self.help(t);
         while (!jobs.failed.load(.monotonic)) {
             const j = jobs.next.fetchAdd(1, .monotonic);
             if (j >= jobs.total) return;
@@ -1478,6 +1692,7 @@ pub const Solver = struct {
             // a big play. Only the time changes.
             sortReplies(replies, m.kind == .pass);
             const trace = if (level == 0 and top and !full) acc.trace else null;
+            if (self.io != null and !full) return self.shareReplies(t, acc, level + 1, replies, idx, ct, nested, trace);
             for (replies, 0..) |*r, i| {
                 const before = acc.rows[idx].outcome;
                 try self.recurse(t, acc, level + 1, r, idx, ct, empties, full, nested, top);
@@ -2372,6 +2587,54 @@ test "progress: the depth being solved, and its jobs done and in all" {
         if (c.threads == 1) try testing.expectEqual(JobUnit.plays, after.unit);
         if (c.only.len > 0) try testing.expect(after.unit != .plays);
         try testing.expectEqual(c.tiebreak and after.tiebreak, after.tiebreak);
+    }
+}
+
+test "the last play's replies are shared out among the threads without a job" {
+    // Each play is one job. X(I) leaves a tile in the bag, with every reply
+    // to try for each ordering, and goes on long after the other three,
+    // which empty it: the threads that solved those help. The results are
+    // one thread's.
+    const gpa = testing.allocator;
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const p = try testdata.position(&store, "1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/ 370/341 0 lex CSW19;");
+    const only = try findMoves(gpa, &p, &.{ "14B.FA(I)X", "9B.FA", "12B.GA(G)", "10I.X(I)" });
+    defer gpa.free(only);
+    var z = try zobrist_mod.Zobrist.init(gpa, p.board.dim, @splat(1));
+    defer z.deinit(gpa);
+    const Got = struct {
+        res: Result,
+        helped: u64,
+        fn of(pos: *const Position, zz: *const zobrist_mod.Zobrist, o: Options) !@This() {
+            var tt: ttable.Table = .{};
+            defer tt.deinit(testing.allocator);
+            try tt.reset(testing.allocator, 0);
+            var s = try Solver.init(testing.allocator, pos, zz, &tt, o);
+            defer s.deinit();
+            const r = try s.solve(testing.io, null);
+            return .{ .res = r, .helped = s.helped };
+        }
+    };
+    var one = try Got.of(&p, &z, .{ .plies = 1, .tiebreak = false, .only = only });
+    defer one.res.deinit(gpa);
+    try testing.expectEqual(0, one.helped);
+    for (0..@import("build_options").test_repeats) |_| {
+        for ([_]bool{ false, true }) |cutoff| {
+            var got = try Got.of(&p, &z, .{ .plies = 1, .tiebreak = false, .only = only, .threads = 4, .early_cutoff = cutoff });
+            defer got.res.deinit(gpa);
+            try testing.expect(got.helped > 0);
+            try testing.expectEqual(one.res.plays[0].points2, got.res.plays[0].points2);
+            for (got.res.plays) |g| {
+                if (g.cut) continue;
+                const w = for (one.res.plays) |w| {
+                    if (sameMove(&w.move, &g.move)) break w;
+                } else unreachable;
+                try testing.expectEqual(w.points2, g.points2);
+                for (w.outcomes, g.outcomes) |x, y| try testing.expectEqual(x.outcome, y.outcome);
+            }
+        }
     }
 }
 
