@@ -7,6 +7,10 @@
   NWL23; it opens in its own lexicon now, as one written `lex OSPD1;`
   does, in the app and the shell's `load cgp`.
 
+- **A missing lexicon says where it was looked for.** "could not get
+  lexicon X" names the folder the word graph should be in, when it isn't
+  there and Woogles doesn't publish it.
+
 # v1.0.3 (December 2026)
 
 ## Analysis
