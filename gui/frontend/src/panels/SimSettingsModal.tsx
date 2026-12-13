@@ -181,6 +181,12 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
                   </div>
                 </>
               )}
+              <Switch
+                label="Compare with no read"
+                description="When the sim reads (here, or Sim with this read): sim the same plays first with their racks at random, and show what the read changes. Twice the time."
+                checked={st.compare}
+                onChange={(e) => set({ compare: e.currentTarget.checked })}
+              />
               <TextInput
                 label="Tiles known on their rack"
                 description="For the next sim only"

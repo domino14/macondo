@@ -455,7 +455,9 @@ The **bits** badge says how far the read moved from the tile counts alone. A rea
         target: "sim-read",
         text: `**Sim with this read** sims the position with the opponent's racks **dealt from the read**, rather than at random: the sim plays against what they likely hold.
 
-One read deals one sim; read again to sim again.`,
+One read deals one sim; read again to sim again.
+
+**Compare with no read** sims the same plays twice: first with their racks at random, then from the read. The table then shows each play's win % both ways and the change (**Δ**: green, the read helps it; red, it hurts; **≈**, within the noise), with the places it moved. Above it: whether the read changes the pick, which tiles the read makes likelier, and why the plays that moved most did. Click **Δ** to sort by it. **Simulation settings → Compare with no read** does this in every sim that reads.`,
         tryIt: "Press Sim with this read.",
         show: {
           label: "Show me",

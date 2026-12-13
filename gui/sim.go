@@ -92,6 +92,10 @@ type SimSettings struct {
 	// of the position (the engine's last `go infer`), not reading again;
 	// the read's settings above are then its, and OppRack is ignored.
 	LastRead bool `yaml:"-" json:"lastRead"`
+	// Compare, in a sim that reads (Infer or LastRead), sims the same
+	// plays first with the opponent's racks at random, to show what the
+	// read changes (SimUpdate.Baseline).
+	Compare bool `yaml:"compare" json:"compare"`
 }
 
 // SimPlay is a play as the sim last reported it: its win % and equity,
@@ -194,6 +198,29 @@ type SimUpdate struct {
 	Reading bool         `json:"reading"`
 	Read    *ReadSummary `json:"read"`
 	NoRead  string       `json:"noRead"`
+	// Baseline, in a sim that compares (SimSettings.Compare), is the sim
+	// of the same plays with the opponent's racks at random, run first:
+	// Phase is "baseline" while it runs, "" once the sim with the read
+	// does.
+	Baseline *SimBaseline `json:"baseline"`
+	Phase    string       `json:"phase"`
+	// Tiles, in a sim that compares, are the chances of the tiles on the
+	// opponent's rack over the racks it dealt from the read, once done.
+	Tiles []TileChance `json:"tiles"`
+}
+
+// SimBaseline is the sim without the read that a sim comparing runs
+// first: its plays, how long it took, its rollouts, why it stopped.
+type SimBaseline struct {
+	Plays    []SimPlay `json:"plays"`
+	Ms       int       `json:"ms"`
+	Nodes    int       `json:"nodes"`
+	Rollouts int       `json:"rollouts"`
+	Threads  int       `json:"threads"`
+	Status   string    `json:"status"`
+	// Tiles are the chances of the tiles on the opponent's rack over the
+	// racks it dealt them, once done.
+	Tiles []TileChance `json:"tiles"`
 }
 
 // sim is the sim running, or the last one: the position it simmed, and
@@ -256,6 +283,18 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	if n < 1 {
 		return nil, errors.New("a sim needs at least one play to sim")
 	}
+	// The sim without the read, run first to compare: its position and
+	// its go line's parameters, with no read (the tiles known on the
+	// opponent's rack are known, not read).
+	compare := st.Compare && (st.Infer || st.LastRead)
+	var baseCGP, baseArgs string
+	if compare {
+		nr := st
+		nr.Infer, nr.LastRead = false, false
+		if baseCGP, baseArgs, err = simLine(g, nr); err != nil {
+			return nil, err
+		}
+	}
 	var readCGP string
 	if st.LastRead {
 		if readCGP, err = s.readToSim(turns, sess.Line().ID, readPosition(g, sess, turns)); err != nil {
@@ -311,24 +350,29 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	s.mu.Lock()
 	s.simID++
 	sm.uses = s.engineUses
-	sm.u = SimUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, BAI: st.Stop != "", Stop: st.Stop, Infer: st.Infer || st.LastRead, Reading: st.Infer}
+	sm.u = SimUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, BAI: st.Stop != "", Stop: st.Stop, Infer: st.Infer || st.LastRead, Reading: st.Infer && !compare}
+	if compare {
+		sm.u.Phase = "baseline"
+		sm.u.Baseline = &SimBaseline{}
+	}
 	s.sim = sm
 	s.mu.Unlock()
-	if _, err := e.SetPosition(cgp); err != nil {
-		return nil, err
+	goLine := func(args string) string {
+		line := fmt.Sprintf("go sim seed %d top %d%s", frand.Uint64n(1<<62), len(sm.moves), args)
+		if len(only) > 0 {
+			line += " only " + strings.Join(only, " ")
+		}
+		if len(also) > 0 {
+			line += " also " + strings.Join(also, " ")
+		}
+		return line
 	}
-	line := fmt.Sprintf("go sim seed %d top %d%s", frand.Uint64n(1<<62), len(sm.moves), args)
-	if len(only) > 0 {
-		line += " only " + strings.Join(only, " ")
-	}
-	if len(also) > 0 {
-		line += " also " + strings.Join(also, " ")
-	}
+	line := goLine(args)
 	ctx, cancel := context.WithCancel(context.Background())
 	sm.cancel = cancel
-	if st.Infer {
-		// The engine says nothing while it reads: the time, once a second,
-		// until the read's lines come.
+	// The engine says nothing while it reads: the time, once a second,
+	// until the read's lines come.
+	ticking := func() {
 		start := time.Now()
 		go func() {
 			tick := time.NewTicker(time.Second)
@@ -353,17 +397,69 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 			}
 		}()
 	}
+	// The position of the sim with the read, set once the sim without it
+	// (if any) is done.
+	setMain := func() error {
+		_, err := e.SetPosition(cgp)
+		return err
+	}
+	if !compare {
+		if err := setMain(); err != nil {
+			return nil, err
+		}
+		if st.Infer {
+			ticking()
+		}
+	} else if _, err := e.SetPosition(baseCGP); err != nil {
+		return nil, err
+	}
 	go func() {
 		defer close(sm.done)
-		err := e.Stream(ctx, line, "bestmove", func(l string) {
-			if u, ok := sm.read(l); ok {
-				s.emit(u)
+		var err error
+		if compare {
+			err = s.simBaseline(ctx, e, sm, goLine(baseArgs))
+			sm.mu.Lock()
+			stopped := ctx.Err() != nil || err != nil
+			if !stopped {
+				sm.u.Phase = ""
+				sm.u.Reading = st.Infer
+				sm.u.Ms, sm.u.Nodes, sm.u.RolloutMs = 0, 0, 0
 			}
-		})
+			sm.mu.Unlock()
+			if !stopped {
+				if err = setMain(); err == nil {
+					if st.Infer {
+						ticking()
+					}
+					sm.mu.Lock()
+					u := sm.update()
+					sm.mu.Unlock()
+					s.emit(u)
+				}
+			}
+		}
+		if err == nil && ctx.Err() == nil {
+			err = e.Stream(ctx, line, "bestmove", func(l string) {
+				if u, ok := sm.read(l); ok {
+					s.emit(u)
+				}
+			})
+			if compare && err == nil {
+				if t, _, terr := dealtTiles(&siuengine.SimResults{Engine: e, Game: g}, g); terr == nil {
+					sm.mu.Lock()
+					sm.u.Tiles = t
+					sm.mu.Unlock()
+				}
+			}
+		}
 		sm.mu.Lock()
 		sm.flush()
 		sm.u.Running = false
 		sm.u.Reading = false
+		if sm.u.Phase != "" {
+			// Stopped before the sim with the read.
+			sm.u.Status = "stop"
+		}
 		if err != nil {
 			sm.u.Error = err.Error()
 		}
@@ -496,7 +592,56 @@ func (sm *sim) flush() {
 func (sm *sim) update() SimUpdate {
 	u := sm.u
 	u.Plays = append([]SimPlay(nil), sm.u.Plays...)
+	if b := sm.u.Baseline; b != nil {
+		c := *b
+		c.Plays = append([]SimPlay(nil), b.Plays...)
+		u.Baseline = &c
+	}
 	return u
+}
+
+// simBaseline runs the sim without the read of a sim comparing (its
+// position set), its reports going to sm's Baseline.
+func (s *GameService) simBaseline(ctx context.Context, e *siuengine.Engine, sm *sim, line string) error {
+	// The same plays, read by a sim of their own.
+	bs := &sim{moves: sm.moves, matched: sm.matched, g: sm.g, plies: map[string][]siuengine.SimPly{}}
+	copyOut := func() SimUpdate {
+		sm.mu.Lock()
+		defer sm.mu.Unlock()
+		bs.mu.Lock()
+		b := bs.u
+		bs.mu.Unlock()
+		sm.u.Baseline = &SimBaseline{Plays: b.Plays, Ms: b.Ms, Nodes: b.Nodes, Rollouts: b.Rollouts, Threads: b.Threads, Status: b.Status}
+		// The sim's status bar counts the sim running.
+		sm.u.Ms, sm.u.Nodes, sm.u.RolloutMs = b.Ms, b.Nodes, b.RolloutMs
+		return sm.update()
+	}
+	err := e.Stream(ctx, line, "bestmove", func(l string) {
+		if _, ok := bs.read(l); ok {
+			s.emit(copyOut())
+		}
+	})
+	bs.mu.Lock()
+	bs.flush()
+	bs.mu.Unlock()
+	copyOut()
+	if err != nil {
+		return err
+	}
+	if ctx.Err() == nil {
+		// The racks it dealt, before the sim with the read replaces its
+		// results.
+		if t, _, terr := dealtTiles(&siuengine.SimResults{Engine: e, Game: sm.g}, sm.g); terr == nil {
+			sm.mu.Lock()
+			sm.u.Baseline.Tiles = t
+			sm.mu.Unlock()
+		}
+	}
+	sm.mu.Lock()
+	u := sm.update()
+	sm.mu.Unlock()
+	s.emit(u)
+	return nil
 }
 
 // field is the value after key in an engine line's fields.
@@ -695,6 +840,12 @@ func (s *GameService) SimTiles() ([]TileChance, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	return dealtTiles(r, sm.g)
+}
+
+// dealtTiles are the chances of the tiles on the opponent's rack over the
+// racks the engine's last sim dealt them, and how many racks.
+func dealtTiles(r *siuengine.SimResults, g *game.Game) ([]TileChance, int, error) {
 	present, count, racks, err := r.Tiles()
 	if err != nil {
 		return nil, 0, err
@@ -710,7 +861,7 @@ func (s *GameService) SimTiles() ([]TileChance, int, error) {
 			continue
 		}
 		out = append(out, TileChance{
-			Letter:   l.UserVisible(sm.g.Alphabet(), false),
+			Letter:   l.UserVisible(g.Alphabet(), false),
 			Chance:   100 * float64(n) / float64(racks),
 			Expected: float64(count[l]) / float64(racks),
 		})
