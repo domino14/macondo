@@ -44,6 +44,9 @@
   put a move's coordinates and its word in columns of their own, so the
   words start at the same place on every row.
 
+- **New game names its players "First player" and "Second player"**,
+  not "Goes first" and "Goes second".
+
 - **Woogles games show usernames.** The players of a game from Woogles
   (its record says so: `#id io.woogles`) are shown by their usernames, as
   on Woogles, not their real names: on the board, in reports, in a read,
