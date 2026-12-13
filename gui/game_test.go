@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1205,5 +1206,118 @@ func TestPlayerNames(t *testing.T) {
 		v, err := s.Load(path)
 		is.NoErr(err)
 		is.Equal(v.Players, tc.want)
+	}
+}
+
+// A sim that reads and compares sims the same plays first with the
+// opponent's racks at random (the baseline, its phase), then with the
+// read; with the last read too, which the sim without it leaves kept.
+func TestSimCompare(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	updates := make(chan SimUpdate, 10000)
+	reads := make(chan InferUpdate, 100)
+	s := &GameService{cfg: cfg, engine: engine, onSim: func(u SimUpdate) { updates <- u },
+		onInfer: func(u InferUpdate) {
+			if !u.Running {
+				reads <- u
+			}
+		}}
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	run := func(st SimSettings) (sawBaseline, sawMain bool, last SimUpdate) {
+		u, err := s.Sim(2, st, nil)
+		is.NoErr(err)
+		is.Equal(u.Phase, "baseline")
+		for last = range updates {
+			if last.Phase == "baseline" && len(last.Baseline.Plays) > 0 {
+				sawBaseline = true
+				is.Equal(len(last.Plays), 0) // the sim with the read not yet
+			}
+			if last.Phase == "" && len(last.Plays) > 0 {
+				sawMain = true
+			}
+			if !last.Running {
+				break
+			}
+		}
+		return
+	}
+	st := simWith(func(st *SimSettings) {
+		st.Plies, st.Candidates, st.BestCap, st.EndgameLeavesBag = 2, 5, 100, 0
+		st.Infer, st.InferBudget, st.Threads, st.Compare = true, 100, 2, true
+	})
+	sawBaseline, sawMain, last := run(st)
+	is.True(sawBaseline && sawMain)
+	is.Equal(last.Error, "")
+	is.Equal(last.Phase, "")
+	is.True(last.Read != nil)
+	is.True(last.Baseline != nil)
+	is.Equal(len(last.Baseline.Plays), len(last.Plays))
+	is.True(last.Baseline.Status != "")
+	// The racks each dealt them: the read's differ from the random ones.
+	is.True(len(last.Baseline.Tiles) > 0 && len(last.Tiles) > 0)
+	differ := false
+	base := map[string]float64{}
+	for _, t := range last.Baseline.Tiles {
+		base[t.Letter] = t.Chance
+	}
+	for _, t := range last.Tiles {
+		if math.Abs(t.Chance-base[t.Letter]) > 5 {
+			differ = true
+		}
+	}
+	is.True(differ)
+	// The same plays, both ways.
+	same := map[string]bool{}
+	for _, p := range last.Plays {
+		same[p.Move.Siu] = true
+	}
+	for _, p := range last.Baseline.Plays {
+		is.True(same[p.Move.Siu])
+		is.True(p.Iters > 0)
+	}
+
+	// The Inference panel's read, kept through the sim without it.
+	_, err = s.Infer(2, inferWith(func(st *InferSettings) { st.Budget, st.Threads = 150, 2 }))
+	is.NoErr(err)
+	r := <-reads
+	st.Infer, st.LastRead = false, true
+	_, _, last = run(st)
+	<-reads // marked simmed
+	is.Equal(last.Error, "")
+	is.True(last.Read != nil)
+	is.Equal(*last.Read, *r.Read)
+	is.Equal(len(last.Baseline.Plays), len(last.Plays))
+
+	// Stopped in the sim without the read: the sim with it never starts.
+	stop := st.Stop
+	st.LastRead, st.Infer, st.Stop = false, true, ""
+	_, err = s.Sim(2, st, nil)
+	is.NoErr(err)
+	s.StopSim()
+	for last = range updates {
+		if !last.Running {
+			break
+		}
+	}
+	is.Equal(last.Phase, "baseline")
+	is.Equal(last.Status, "stop")
+	is.Equal(len(last.Plays), 0)
+
+	// No read, nothing to compare: a sim like any.
+	st.LastRead, st.Infer, st.Stop = false, false, stop
+	u, err := s.Sim(2, st, nil)
+	is.NoErr(err)
+	is.True(u.Baseline == nil && u.Phase == "")
+	for l := range updates {
+		if !l.Running {
+			break
+		}
 	}
 }

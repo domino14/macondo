@@ -82,6 +82,7 @@ export {
     ReportTotal,
     ScoreCount,
     Settings,
+    SimBaseline,
     SimExtra,
     SimHeat,
     SimPlay,

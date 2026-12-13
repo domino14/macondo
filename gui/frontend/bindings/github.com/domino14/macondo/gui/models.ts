@@ -4789,6 +4789,68 @@ export class Settings {
 }
 
 /**
+ * SimBaseline is the sim without the read that a sim comparing runs
+ * first: its plays, how long it took, its rollouts, why it stopped.
+ */
+export class SimBaseline {
+    "plays": SimPlay[];
+    "ms": number;
+    "nodes": number;
+    "rollouts": number;
+    "threads": number;
+    "status": string;
+
+    /**
+     * Tiles are the chances of the tiles on the opponent's rack over the
+     * racks it dealt them, once done.
+     */
+    "tiles": TileChance[];
+
+    /** Creates a new SimBaseline instance. */
+    constructor($$source: Partial<SimBaseline> = {}) {
+        if (!("plays" in $$source)) {
+            this["plays"] = [];
+        }
+        if (!("ms" in $$source)) {
+            this["ms"] = 0;
+        }
+        if (!("nodes" in $$source)) {
+            this["nodes"] = 0;
+        }
+        if (!("rollouts" in $$source)) {
+            this["rollouts"] = 0;
+        }
+        if (!("threads" in $$source)) {
+            this["threads"] = 0;
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("tiles" in $$source)) {
+            this["tiles"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SimBaseline instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SimBaseline {
+        const $$createField0_0 = $$createType119;
+        const $$createField6_0 = $$createType121;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("plays" in $$parsedSource) {
+            $$parsedSource["plays"] = $$createField0_0($$parsedSource["plays"]);
+        }
+        if ("tiles" in $$parsedSource) {
+            $$parsedSource["tiles"] = $$createField6_0($$parsedSource["tiles"]);
+        }
+        return new SimBaseline($$parsedSource as Partial<SimBaseline>);
+    }
+}
+
+/**
  * SimExtra is a play of the user's to sim besides the best (in the
  * engine's notation, as GenMove.Siu names it); Match sims it as much as
  * the leader, on the same luck (the engine's `also`: topped up to the
@@ -5112,6 +5174,13 @@ export class SimSettings {
      */
     "lastRead": boolean;
 
+    /**
+     * Compare, in a sim that reads (Infer or LastRead), sims the same
+     * plays first with the opponent's racks at random, to show what the
+     * read changes (SimUpdate.Baseline).
+     */
+    "compare": boolean;
+
     /** Creates a new SimSettings instance. */
     constructor($$source: Partial<SimSettings> = {}) {
         if (!("plies" in $$source)) {
@@ -5170,6 +5239,9 @@ export class SimSettings {
         }
         if (!("lastRead" in $$source)) {
             this["lastRead"] = false;
+        }
+        if (!("compare" in $$source)) {
+            this["compare"] = false;
         }
 
         Object.assign(this, $$source);
@@ -5239,6 +5311,21 @@ export class SimUpdate {
     "reading": boolean;
     "read": ReadSummary | null;
     "noRead": string;
+
+    /**
+     * Baseline, in a sim that compares (SimSettings.Compare), is the sim
+     * of the same plays with the opponent's racks at random, run first:
+     * Phase is "baseline" while it runs, "" once the sim with the read
+     * does.
+     */
+    "baseline": SimBaseline | null;
+    "phase": string;
+
+    /**
+     * Tiles, in a sim that compares, are the chances of the tiles on the
+     * opponent's rack over the racks it dealt from the read, once done.
+     */
+    "tiles": TileChance[];
 
     /** Creates a new SimUpdate instance. */
     constructor($$source: Partial<SimUpdate> = {}) {
@@ -5311,6 +5398,15 @@ export class SimUpdate {
         if (!("noRead" in $$source)) {
             this["noRead"] = "";
         }
+        if (!("baseline" in $$source)) {
+            this["baseline"] = null;
+        }
+        if (!("phase" in $$source)) {
+            this["phase"] = "";
+        }
+        if (!("tiles" in $$source)) {
+            this["tiles"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -5321,12 +5417,20 @@ export class SimUpdate {
     static createFrom($$source: any = {}): SimUpdate {
         const $$createField10_0 = $$createType119;
         const $$createField21_0 = $$createType52;
+        const $$createField23_0 = $$createType123;
+        const $$createField25_0 = $$createType121;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plays" in $$parsedSource) {
             $$parsedSource["plays"] = $$createField10_0($$parsedSource["plays"]);
         }
         if ("read" in $$parsedSource) {
             $$parsedSource["read"] = $$createField21_0($$parsedSource["read"]);
+        }
+        if ("baseline" in $$parsedSource) {
+            $$parsedSource["baseline"] = $$createField23_0($$parsedSource["baseline"]);
+        }
+        if ("tiles" in $$parsedSource) {
+            $$parsedSource["tiles"] = $$createField25_0($$parsedSource["tiles"]);
         }
         return new SimUpdate($$parsedSource as Partial<SimUpdate>);
     }
@@ -5675,7 +5779,7 @@ export class TurnReport {
     static createFrom($$source: any = {}): TurnReport {
         const $$createField6_0 = $$createType14;
         const $$createField7_0 = $$createType14;
-        const $$createField20_0 = $$createType121;
+        const $$createField20_0 = $$createType125;
         const $$createField21_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("played" in $$parsedSource) {
@@ -5845,7 +5949,7 @@ export class VolunteerJob {
      * Creates a new VolunteerJob instance from a string or object.
      */
     static createFrom($$source: any = {}): VolunteerJob {
-        const $$createField3_0 = $$createType123;
+        const $$createField3_0 = $$createType127;
         const $$createField4_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("game" in $$parsedSource) {
@@ -5929,7 +6033,7 @@ export class VolunteerSetup {
      * Creates a new VolunteerSetup instance from a string or object.
      */
     static createFrom($$source: any = {}): VolunteerSetup {
-        const $$createField4_0 = $$createType125;
+        const $$createField4_0 = $$createType129;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("speed" in $$parsedSource) {
             $$parsedSource["speed"] = $$createField4_0($$parsedSource["speed"]);
@@ -6013,7 +6117,7 @@ export class VolunteerUpdate {
      * Creates a new VolunteerUpdate instance from a string or object.
      */
     static createFrom($$source: any = {}): VolunteerUpdate {
-        const $$createField9_0 = $$createType127;
+        const $$createField9_0 = $$createType131;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("job" in $$parsedSource) {
             $$parsedSource["job"] = $$createField9_0($$parsedSource["job"]);
@@ -6143,11 +6247,15 @@ const $$createType116 = $Create.Nullable($$createType115);
 const $$createType117 = $Create.Nullable($$createType70);
 const $$createType118 = SimPlay.createFrom;
 const $$createType119 = $Create.Array($$createType118);
-const $$createType120 = ReportPlay.createFrom;
+const $$createType120 = TileChance.createFrom;
 const $$createType121 = $Create.Array($$createType120);
-const $$createType122 = GameView.createFrom;
+const $$createType122 = SimBaseline.createFrom;
 const $$createType123 = $Create.Nullable($$createType122);
-const $$createType124 = SpeedResult.createFrom;
-const $$createType125 = $Create.Nullable($$createType124);
-const $$createType126 = VolunteerJob.createFrom;
+const $$createType124 = ReportPlay.createFrom;
+const $$createType125 = $Create.Array($$createType124);
+const $$createType126 = GameView.createFrom;
 const $$createType127 = $Create.Nullable($$createType126);
+const $$createType128 = SpeedResult.createFrom;
+const $$createType129 = $Create.Nullable($$createType128);
+const $$createType130 = VolunteerJob.createFrom;
+const $$createType131 = $Create.Nullable($$createType130);

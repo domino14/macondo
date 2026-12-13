@@ -26,6 +26,7 @@ import { ExplainSettingsModal, useExplainGate } from "./Explain";
 import { PegSettingsModal, PegView, pegRank, usePegShown } from "./Peg";
 import type { PegSelection } from "./Peg";
 import { PegStart } from "./PegStart";
+import { BaseWinCell, CompareNote, DeltaCell, baselineView, changes } from "./SimCompare";
 import { SimSettingsModal } from "./SimSettingsModal";
 import { splitRack } from "../tiles";
 import { useGrowing } from "./VirtualRows";
@@ -430,7 +431,14 @@ function enumerating(sim: SimUpdate): boolean {
   return sim.running && sim.enumRunning;
 }
 
-function SimTable({ sim }: { sim: SimUpdate }) {
+function SimTable({ sim: whole }: { sim: SimUpdate }) {
+  // A sim comparing with no read shows the sim without it while that
+  // runs, then the sim with the read, each play's change beside it.
+  const sim = whole.phase === "baseline" && whole.baseline ? baselineView(whole) : whole;
+  const ch = changes(whole);
+  const cmp = ch.size > 0;
+  // Sorted by the change with the read, biggest gain first, or by rank.
+  const [byDelta, setByDelta] = useState(false);
   const selected = useApp((s) => s.selected);
   const game = useApp((s) => s.game)!;
   const turn = useApp((s) => s.turn);
@@ -441,15 +449,24 @@ function SimTable({ sim }: { sim: SimUpdate }) {
   // Drawn a hundred rows at a time, as they're scrolled to: a sim of
   // many plays redraws them every second.
   const [n, more] = useGrowing<HTMLTableRowElement>(sim.plays.length, 100);
+  const told = (c?: { kind: string }) => (c && (c.kind === "up" || c.kind === "down") ? 1 : 0);
+  const order =
+    cmp && byDelta
+      ? [...sim.plays].sort((a, b) => {
+          const ca = ch.get(a.move.siu);
+          const cb = ch.get(b.move.siu);
+          return told(cb) - told(ca) || (cb?.d ?? -Infinity) - (ca?.d ?? -Infinity);
+        })
+      : sim.plays;
   // The user's pinned plays and the one played here sit at their rank,
   // and stay in view: below the rows shown they keep to the bottom of the
   // list, above them to the top (under the header), stacked in rank
   // order. Those not drawn yet follow the rows drawn, at the bottom.
   const pinned = (m: GenMove) => pins.some((x) => x.move.siu === m.siu);
   const isPlayed = (m: GenMove) => played !== undefined && normalize(m.move) === normalize(played);
-  const kept = sim.plays.filter((p) => pinned(p.move) || isPlayed(p.move));
+  const kept = order.filter((p) => pinned(p.move) || isPlayed(p.move));
   const slot = new Map(kept.map((p, j) => [p.move.siu, j]));
-  const drawn = sim.plays.slice(0, n);
+  const drawn = order.slice(0, n);
   const late = kept.filter((p) => !drawn.includes(p));
   const ranks = new Map(sim.plays.map((p, i) => [p.move.siu, i]));
   // The header's and a row's heights, for where the kept rows stop.
@@ -528,26 +545,35 @@ function SimTable({ sim }: { sim: SimUpdate }) {
           ) : (
             <>
               {winText(p.win)}
-              <Text span size="xs" c="dimmed">
-                {" "}±{(z99 * p.winSE).toFixed(1)}
-              </Text>
+              {!cmp && (
+                <Text span size="xs" c="dimmed">
+                  {" "}±{(z99 * p.winSE).toFixed(1)}
+                </Text>
+              )}
             </>
           )}
         </Table.Td>
-        <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-          {p.iters === 0 && !p.exact ? (
-            <Text span c="dimmed">
-              –
-            </Text>
-          ) : (
-            p.equity.toFixed(1)
-          )}
-          {!p.exact && p.iters > 0 && (
-            <Text span size="xs" c="dimmed">
-              {" "}±{(z99 * p.equitySE).toFixed(1)}
-            </Text>
-          )}
-        </Table.Td>
+        {cmp ? (
+          <>
+            <BaseWinCell c={ch.get(m.siu)} />
+            <DeltaCell c={ch.get(m.siu)} />
+          </>
+        ) : (
+          <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+            {p.iters === 0 && !p.exact ? (
+              <Text span c="dimmed">
+                –
+              </Text>
+            ) : (
+              p.equity.toFixed(1)
+            )}
+            {!p.exact && p.iters > 0 && (
+              <Text span size="xs" c="dimmed">
+                {" "}±{(z99 * p.equitySE).toFixed(1)}
+              </Text>
+            )}
+          </Table.Td>
+        )}
         <Table.Td ta="right">{p.iters.toLocaleString()}</Table.Td>
         {net && <NetCell v={net.values[m.siu]} />}
       </Table.Tr>
@@ -555,8 +581,9 @@ function SimTable({ sim }: { sim: SimUpdate }) {
   };
   return (
     <>
-      <SimStatus sim={sim} />
+      <SimStatus sim={sim} stage={whole.baseline && whole.running ? (whole.phase === "baseline" ? "Without the read (1 of 2)" : "With the read (2 of 2)") : ""} />
       <ReadNote sim={sim} />
+      <CompareNote sim={whole} />
       <RankNote sim={sim} />
       <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
         <Table ref={table} stickyHeader highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
@@ -571,13 +598,32 @@ function SimTable({ sim }: { sim: SimUpdate }) {
                   <span style={{ textDecoration: "underline dotted" }}>Win %</span>
                 </Tooltip>
               </Table.Th>
-              <Table.Th ta="right">Equity</Table.Th>
+              {cmp ? (
+                <>
+                  <Table.Th ta="right">
+                    <Tooltip multiline w={260} label="Win % with their racks dealt at random, the same plays simmed first">
+                      <span style={{ textDecoration: "underline dotted" }}>No read</span>
+                    </Tooltip>
+                  </Table.Th>
+                  <Table.Th ta="right" style={{ cursor: "pointer", userSelect: "none" }} onClick={() => setByDelta(!byDelta)}>
+                    <Tooltip
+                      multiline
+                      w={300}
+                      label={`What the read changed: win % with it less without it; ≈ within the sims' noise (99%); the arrow, places moved. Click to sort by it${byDelta ? " (again: by rank)" : ""}.`}
+                    >
+                      <span style={{ textDecoration: "underline dotted" }}>Δ{byDelta ? " ↓" : ""}</span>
+                    </Tooltip>
+                  </Table.Th>
+                </>
+              ) : (
+                <Table.Th ta="right">Equity</Table.Th>
+              )}
               <Table.Th ta="right">Rollouts</Table.Th>
               {net && <NetHeader net={net.net} />}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {drawn.map((p, i) => row(p, i))}
+            {drawn.map((p) => row(p, ranks.get(p.move.siu) ?? 0))}
             {n < sim.plays.length && <tr ref={more} style={{ height: 1 }} />}
             {late.map((p) => row(p, ranks.get(p.move.siu) ?? 0))}
           </Table.Tbody>
@@ -610,7 +656,7 @@ function RankNote({ sim }: { sim: SimUpdate }) {
 // How the sim stands, in a light bar: running (blue, a spinner: time,
 // rollouts, speed, what stops it), done (green, a check: why it stopped),
 // stopped (gray), or failed (red).
-function SimStatus({ sim }: { sim: SimUpdate }) {
+function SimStatus({ sim, stage = "" }: { sim: SimUpdate; stage?: string }) {
   // The engine's count of rollouts once done, if it gives one (a sample
   // may be several rollouts), else the plays' own.
   const rollouts = sim.rollouts > 0 ? sim.rollouts : sim.plays.reduce((n, p) => n + p.iters, 0);
@@ -633,7 +679,7 @@ function SimStatus({ sim }: { sim: SimUpdate }) {
   if (sim.error) {
     [color, icon, text] = ["red", <IconAlertTriangle size={14} />, `The sim failed: ${sim.error}`];
   } else if (sim.running && sim.reading) {
-    [color, icon, text] = ["blue", <Loader size={12} color="blue" />, `Reading the opponent's leave first${secs > 0 ? ` · ${secs.toFixed(0)} s` : "…"}`];
+    [color, icon, text] = ["blue", <Loader size={12} color="blue" />, `${stage ? `${stage} · ` : ""}Reading the opponent's leave first${secs > 0 ? ` · ${secs.toFixed(0)} s` : "…"}`];
   } else if (enumerating(sim)) {
     [color, icon, text] = [
       "blue",
@@ -644,7 +690,7 @@ function SimStatus({ sim }: { sim: SimUpdate }) {
     [color, icon, text] = [
       "blue",
       <Loader size={12} color="blue" />,
-      `Simming${facts ? ` · ${facts}` : "…"}${sim.bai ? ` · stops once the best play is clear at ${sim.stop}%` : " · until stopped"}`,
+      `${stage ? `${stage} · ` : ""}Simming${facts ? ` · ${facts}` : "…"}${sim.bai ? ` · stops once the best play is clear at ${sim.stop}%` : " · until stopped"}`,
     ];
   } else if (sim.status === "stop") {
     [color, icon, text] = ["gray", <IconPlayerStopFilled size={12} />, `Stopped${facts ? ` · ${facts}` : ""}`];

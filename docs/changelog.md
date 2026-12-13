@@ -16,6 +16,20 @@
   when the page loads again), and the endgame tables can have up to
   half of it.
 
+## Reads
+
+- **See what a read changes.** A sim that reads the opponent's leave can
+  now compare: it sims the same plays first with their racks at random,
+  then from the read, and the sim's table shows each play's win % both
+  ways and the change (green: the read helps it; red: it hurts; ≈:
+  within the sims' noise), with the places it moved; click Δ to sort by
+  it. Above the table: whether the read changes the pick, which tiles
+  the read makes likelier or less likely, and, for the plays that moved
+  most, why (their reply scores less, they bingo less often, …). The
+  Inference panel's **Compare with no read** does it with its read;
+  **Simulation settings → Compare with no read**, in every sim that
+  reads. It takes twice the time.
+
 ## The board and the app
 
 - **Find games from the load box.** Click it for the loaded game's

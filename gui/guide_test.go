@@ -28,6 +28,7 @@ func TestGuideExamples(t *testing.T) {
 		{"sim-endgames", 7, false, 0, false},
 		{"peg-temp", 4, false, 0, false},
 		{"peg-paha", 3, false, 0, false},
+		{"infer-aceta", 77, false, 2, false},
 		{"endgame-kawas", 0, false, 0, false},
 		{"infer-safe", 52, true, 1, false},
 		{"analyze-frentz", 0, false, 20, true},

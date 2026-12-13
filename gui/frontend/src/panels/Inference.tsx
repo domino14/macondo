@@ -128,6 +128,29 @@ export function Inference() {
                 </Button>
               </Tooltip>
             )}
+            {shown && !shown.running && shown.read && (
+              <Tooltip
+                label={
+                  shown.simmed
+                    ? "A sim has dealt from this read: read again to sim again"
+                    : "Sim the best plays twice, their racks at random and then from this read, to see which plays the read makes better or worse"
+                }
+                multiline
+                w={280}
+              >
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  disabled={!pos?.rack || shown.simmed || !fresh}
+                  onClick={() => {
+                    openInfer(false);
+                    startSim({ lastRead: true, compare: true });
+                  }}
+                >
+                  Compare with no read
+                </Button>
+              </Tooltip>
+            )}
             <Tooltip label="Inference settings">
               <ActionIcon size="sm" variant="default" onClick={() => setSettings(true)} aria-label="Inference settings">
                 <IconSettings size={14} />
