@@ -227,6 +227,20 @@ type ReportPlay struct {
 	// Plies: a sim's play, what its rollouts scored at each ply after it,
 	// the opponent's reply first, and how often with a bingo.
 	Plies []SimPly `json:"plies"`
+	// As a sim's SimPlay: the rollouts whose bag emptied and whose
+	// endgame was solved, and their win %; the time the rollouts took
+	// (ms, over threads); and Exact, a play that empties the bag scored
+	// by solving every endgame it can lead to, with how many, how many
+	// lost and tied, and the chance (%) the deal leads to a loss or a tie.
+	Endgames      int     `json:"endgames"`
+	EndgameWin    float64 `json:"endgameWin"`
+	RolloutMs     float64 `json:"rolloutMs"`
+	Exact         bool    `json:"exact"`
+	ExactEndgames int     `json:"exactEndgames"`
+	ExactLost     int     `json:"exactLost"`
+	ExactTied     int     `json:"exactTied"`
+	ExactLostPct  float64 `json:"exactLostPct"`
+	ExactTiedPct  float64 `json:"exactTiedPct"`
 }
 
 // gameAnalysis is the game's analysis under way, or the last.
@@ -600,7 +614,10 @@ func turnReport(t *pb.TurnAnalysis, sess *session.Session) TurnReport {
 			plies[j] = SimPly{Score: ps.ScoreMean, Stdev: ps.ScoreStdev, Bingo: ps.BingoPct * 100, Iters: int(ps.Rollouts)}
 		}
 		tr.Plays = append(tr.Plays, ReportPlay{Move: read(sp.MoveDescription, sp.Score), Win: sp.WinProb * 100, WinSE: sp.WinProbStderr * 100,
-			Equity: sp.Equity, Iters: int(sp.Iterations), Played: sp.IsPlayedMove, Ignored: sp.IsIgnored, Plies: plies})
+			Equity: sp.Equity, Iters: int(sp.Iterations), Played: sp.IsPlayedMove, Ignored: sp.IsIgnored, Plies: plies,
+			Endgames: int(sp.EndgameRollouts), EndgameWin: sp.EndgameWinProb * 100, RolloutMs: sp.RolloutMs,
+			Exact: sp.Exact, ExactEndgames: int(sp.ExactEndgames), ExactLost: int(sp.ExactLost), ExactTied: int(sp.ExactTied),
+			ExactLostPct: sp.ExactLossProb * 100, ExactTiedPct: sp.ExactTieProb * 100})
 		if i == 0 {
 			tr.BestWin = sp.WinProb * 100
 		}

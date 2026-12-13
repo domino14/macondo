@@ -28,10 +28,20 @@ type SimPlayResult struct {
 	EndgameRollouts int
 	EndgameWinProb  float64
 	// The time its rollouts took, in milliseconds, over all threads.
-	RolloutMs    float64
-	PlyStats     []*PlyStatResult
-	IsPlayedMove bool
-	IsIgnored    bool
+	RolloutMs float64
+	// Exact: the play empties the bag and was scored by solving every
+	// endgame it can lead to, not by rollouts. Of those: how many, how many
+	// it loses and ties, and the chance (0-1) the deal leads to a loss or a
+	// tie.
+	Exact         bool
+	ExactEndgames int
+	ExactLost     int
+	ExactTied     int
+	ExactLossProb float64
+	ExactTieProb  float64
+	PlyStats      []*PlyStatResult
+	IsPlayedMove  bool
+	IsIgnored     bool
 }
 
 // PlyStatResult holds per-ply score and bingo statistics for a simmed play.

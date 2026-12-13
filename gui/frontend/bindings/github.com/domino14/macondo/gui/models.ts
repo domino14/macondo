@@ -4413,6 +4413,23 @@ export class ReportPlay {
      */
     "plies": SimPly[];
 
+    /**
+     * As a sim's SimPlay: the rollouts whose bag emptied and whose
+     * endgame was solved, and their win %; the time the rollouts took
+     * (ms, over threads); and Exact, a play that empties the bag scored
+     * by solving every endgame it can lead to, with how many, how many
+     * lost and tied, and the chance (%) the deal leads to a loss or a tie.
+     */
+    "endgames": number;
+    "endgameWin": number;
+    "rolloutMs": number;
+    "exact": boolean;
+    "exactEndgames": number;
+    "exactLost": number;
+    "exactTied": number;
+    "exactLostPct": number;
+    "exactTiedPct": number;
+
     /** Creates a new ReportPlay instance. */
     constructor($$source: Partial<ReportPlay> = {}) {
         if (!("move" in $$source)) {
@@ -4441,6 +4458,33 @@ export class ReportPlay {
         }
         if (!("plies" in $$source)) {
             this["plies"] = [];
+        }
+        if (!("endgames" in $$source)) {
+            this["endgames"] = 0;
+        }
+        if (!("endgameWin" in $$source)) {
+            this["endgameWin"] = 0;
+        }
+        if (!("rolloutMs" in $$source)) {
+            this["rolloutMs"] = 0;
+        }
+        if (!("exact" in $$source)) {
+            this["exact"] = false;
+        }
+        if (!("exactEndgames" in $$source)) {
+            this["exactEndgames"] = 0;
+        }
+        if (!("exactLost" in $$source)) {
+            this["exactLost"] = 0;
+        }
+        if (!("exactTied" in $$source)) {
+            this["exactTied"] = 0;
+        }
+        if (!("exactLostPct" in $$source)) {
+            this["exactLostPct"] = 0;
+        }
+        if (!("exactTiedPct" in $$source)) {
+            this["exactTiedPct"] = 0;
         }
 
         Object.assign(this, $$source);

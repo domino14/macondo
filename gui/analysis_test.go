@@ -272,3 +272,32 @@ func TestReportLine(t *testing.T) {
 	is.Equal(l.Steps[0].Move.Move, pv.Moves[0].MoveDescription)
 	is.Equal(l.Steps[0].Move.Siu, "")
 }
+
+// A saved sim turn's plays come to the report with what the sim knew of
+// them: an exact play's endgames, and another's rollouts that reached an
+// endgame and their time.
+func TestReportPlayStats(t *testing.T) {
+	is := is.New(t)
+	tr := turnReport(&pb.TurnAnalysis{
+		TurnNumber: 1,
+		TopSimPlays: []*pb.SimmedPlayInfo{
+			{MoveDescription: "8K (Z)ES(T)Y", WinProb: 0.5, Iterations: 12620, EndgameRollouts: 12620, EndgameWinProb: 0.5,
+				Exact: true, ExactEndgames: 988, ExactLost: 640, ExactTied: 3, ExactLossProb: 0.671, ExactTieProb: 0.004},
+			{MoveDescription: "10J X(I)S", WinProb: 0.4, Iterations: 10008, EndgameRollouts: 5000, EndgameWinProb: 0.25, RolloutMs: 2000,
+				PlyStats: []*pb.PlyStats{{Ply: 1, ScoreMean: 30, BingoPct: 0.1, Rollouts: 10008}}},
+		},
+	}, nil)
+	is.Equal(len(tr.Plays), 2)
+	x := tr.Plays[0]
+	is.True(x.Exact)
+	is.Equal(x.ExactEndgames, 988)
+	is.Equal(x.ExactLost, 640)
+	is.Equal(x.ExactTied, 3)
+	is.True(x.ExactLostPct > 67.09 && x.ExactLostPct < 67.11) // a %, as the live sim's
+	r := tr.Plays[1]
+	is.True(!r.Exact)
+	is.Equal(r.Endgames, 5000)
+	is.Equal(r.EndgameWin, 25.0)
+	is.Equal(r.RolloutMs, 2000.0)
+	is.Equal(r.Plies[0].Bingo, 10.0)
+}

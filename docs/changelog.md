@@ -26,8 +26,13 @@
 - **A game analysis's sims say what came after each play.** A sim turn's
   plays in the report open (the arrow at the end of the row) to what the
   rollouts scored after the play, ply by ply: each side's points and how
-  often a bingo, and what each side made over the plies, added up. Saved
-  analyses have them too.
+  often a bingo, and what each side made over the plies, added up; with
+  the rollouts' time, and how often the bag emptied and the endgames
+  were won. A play that empties the bag, scored by solving every endgame
+  it can lead to rather than by rollouts, says so: its win % is marked
+  exact, and it opens to how many endgames it loses and ties. Analyses
+  keep this now, those sent to Woogles too. Saved analyses show what they
+  kept.
 
 - **A game analysis's endgame line is a table.** An endgame turn in the
   report shows its best line a move to a row, whose it is and what it
