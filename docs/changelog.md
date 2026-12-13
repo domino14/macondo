@@ -48,8 +48,11 @@
   after a phony was taken off showed "Reading… 0 s" for good, and Stop
   did nothing: the read had ended at once (there's nothing to read from a
   phony taken back), and the app then took its start for the latest word
-  on it. It says why there's nothing to read now. The same could happen
-  to any search that ended at once.
+  on it. It says why there's nothing to read now, names the tiles of the
+  phony, which are known to be on their rack (and which sims deal them),
+  and offers to hold over the read of their play before, a two-turn read
+  for this once. The same hang could happen to any search that ended at
+  once.
 
 # v1.0.3 (December 2026)
 

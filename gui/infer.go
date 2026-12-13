@@ -13,6 +13,7 @@ import (
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/domino14/macondo/cgp/cgpops"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/session"
@@ -165,6 +166,15 @@ type InferUpdate struct {
 	Top   []siuengine.InferLeave `json:"top"`
 	Tiles []InferTile            `json:"tiles"`
 	Pairs *InferPairs            `json:"pairs"`
+	// Known: the tiles known on their rack (a phony of theirs taken back,
+	// less what they've played since), as the read and a sim deal them.
+	// NothingToRead: their last move says nothing of their rack (a pass,
+	// or a phony taken back), and the read wasn't a two-turn one; Earlier,
+	// then, their play before, whose read a two-turn read holds over ("" if
+	// there's none).
+	Known         string `json:"known"`
+	NothingToRead bool   `json:"nothingToRead"`
+	Earlier       string `json:"earlier"`
 }
 
 // inferRead is the read running, or the last one.
@@ -205,14 +215,12 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 	}
 	pos := readPosition(g, sess, turns)
 	cgp := pos
-	if st.Carry > 0 {
-		earlier, err := g.EarlierReadCGP()
-		if err != nil {
-			return nil, err
-		}
-		if earlier != "" {
-			cgp += " earlier " + earlier
-		}
+	earlier, err := g.EarlierReadCGP()
+	if err != nil {
+		return nil, err
+	}
+	if st.Carry > 0 && earlier != "" {
+		cgp += " earlier " + earlier
 	}
 	s.StopSim()
 	s.StopEndgame()
@@ -224,6 +232,10 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 		return nil, err
 	}
 	rd := &inferRead{g: g, done: make(chan struct{}), cgp: cgp, pos: pos}
+	rd.u.Known = oppRackField(pos)
+	if st.Carry == 0 {
+		rd.u.Earlier = earlierPlay(earlier)
+	}
 	last := evts[turns-1]
 	rd.u.Of = turnOf(last).Move
 	if before, err := sess.At(turns - 1); err == nil {
@@ -290,6 +302,11 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 		rd.u.Ms = int(time.Since(start).Milliseconds())
 		if err != nil {
 			rd.u.Error = inferError(err)
+			var refused *siuengine.RefusedError
+			if errors.As(err, &refused) {
+				reason, _ := strings.CutPrefix(refused.Msg, "cannot-infer ")
+				rd.u.NothingToRead = strings.TrimSpace(reason) == "move-not-supported"
+			}
 		} else {
 			rd.read(siuengine.ReadInfer(lines, g.Alphabet(), pool))
 			rd.u.Pairs = pairs
@@ -368,6 +385,30 @@ func (s *GameService) readToSim(turns, line int, pos string) (string, error) {
 	return rd.cgp, nil
 }
 
+// oppRackField is a CGP's opponent's rack: the tiles known on it.
+func oppRackField(cgp string) string {
+	f := strings.Fields(cgp)
+	if len(f) < 2 {
+		return ""
+	}
+	_, theirs, _ := strings.Cut(f[1], "/")
+	return theirs
+}
+
+// earlierPlay is the play an earlier read's position was read after (its
+// last move, `lm`), as the app writes moves: "F2 VOX". "" if none.
+func earlierPlay(cgp string) string {
+	f := strings.SplitN(strings.TrimSpace(cgp), " ", 5)
+	if len(f) < 5 {
+		return ""
+	}
+	lm := strings.Fields(cgpops.Operation(f[4], "lm"))
+	if len(lm) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(siuengine.ShellDescription(lm[0]))
+}
+
 // inferError says why a read failed or was refused.
 func inferError(err error) string {
 	var refused *siuengine.RefusedError
@@ -399,7 +440,7 @@ func noRead(reason string) string {
 	case "no-last-move":
 		return "There's no play to read: the opponent hasn't moved."
 	case "move-not-supported":
-		return "There's nothing to read from their last move (a pass, or a phony taken back). A two-turn read (Carry) holds their read before over."
+		return "There's nothing to read from their last move (a pass, or a phony taken back)."
 	case "bag-empty":
 		return "The bag is empty: their rack is known."
 	case "rack-known":

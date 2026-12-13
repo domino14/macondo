@@ -2173,6 +2173,18 @@ export class InferUpdate {
     "tiles": InferTile[];
     "pairs": InferPairs | null;
 
+    /**
+     * Known: the tiles known on their rack (a phony of theirs taken back,
+     * less what they've played since), as the read and a sim deal them.
+     * NothingToRead: their last move says nothing of their rack (a pass,
+     * or a phony taken back), and the read wasn't a two-turn one; Earlier,
+     * then, their play before, whose read a two-turn read holds over ("" if
+     * there's none).
+     */
+    "known": string;
+    "nothingToRead": boolean;
+    "earlier": string;
+
     /** Creates a new InferUpdate instance. */
     constructor($$source: Partial<InferUpdate> = {}) {
         if (!("id" in $$source)) {
@@ -2213,6 +2225,15 @@ export class InferUpdate {
         }
         if (!("pairs" in $$source)) {
             this["pairs"] = null;
+        }
+        if (!("known" in $$source)) {
+            this["known"] = "";
+        }
+        if (!("nothingToRead" in $$source)) {
+            this["nothingToRead"] = false;
+        }
+        if (!("earlier" in $$source)) {
+            this["earlier"] = "";
         }
 
         Object.assign(this, $$source);

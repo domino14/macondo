@@ -182,7 +182,7 @@ export type State = {
   netBusy: boolean;
   evalNet: (sius: string[]) => Promise<void>;
   setNewGameOptions: (o: NewGameOptions) => void;
-  startInfer: () => Promise<void>;
+  startInfer: (with_?: Partial<InferSettings>) => Promise<void>;
   stopInfer: () => Promise<void>;
   onInfer: (u: InferUpdate) => void;
   setInferSettings: (s: InferSettings) => void;
@@ -653,8 +653,11 @@ export const useApp = create<State>((set, get) => ({
 
   // A read of the opponent's leave before the position shown, its panel
   // opened; its updates come as "infer" events.
-  startInfer: async () => {
-    const { game, turn, inferSettings } = get();
+  // with_: settings for this read only (the panel's "hold over" a two-turn
+  // read where there's nothing else to read).
+  startInfer: async (with_) => {
+    const { game, turn } = get();
+    const inferSettings = with_ ? new InferSettings({ ...get().inferSettings, ...with_ }) : get().inferSettings;
     if (!game) return;
     set({ error: null, inferError: null, inferOpen: true, details: null, heat: null, reply: null, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false });
     try {
