@@ -119,8 +119,8 @@ board doesn't annotate Woogles games in place. Instead:
 - Follow and publish (above).
 - `credentialless` where the browser has it, so the board can show
   avatars and other cross-origin images.
-- The board's speed: the browser's engine is about a third as fast as
-  the native one on the same machine (zigcore/DECISIONS.md, The browser
-  build).
+- The board's speed: the browser's engine takes 1.3 to 1.5 times as
+  long as the native one on the same machine, the gap being the
+  browser's code generation (zigcore/DECISIONS.md, The browser build).
 - The app's Go side is big; most of it is the protobuf runtime and
   reflection.
