@@ -4,6 +4,7 @@ import { IconArrowLeft, IconChevronLeft, IconChevronRight, IconPinFilled, IconSc
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { Result } from "./Peg";
 import type { PegOutcome, PegPlay, PegUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { PlayCard } from "./PlayCard";
 import { useApp } from "../store";
 import { VirtualRows, useGrowing } from "./VirtualRows";
 import { splitRack, tileFace } from "../tiles";
@@ -99,6 +100,8 @@ export function PegExplorer() {
         body: { height: "calc(100% - 60px)", display: "flex", flexDirection: "column", gap: 8 },
       }}
     >
+      {/* It covers the right panel: the play picked here, to submit. */}
+      {shown && <PlayCard />}
       {shown && (ev ? <OrderView /> : peg && <Plays peg={peg} play={play} />)}
     </Drawer>
   );

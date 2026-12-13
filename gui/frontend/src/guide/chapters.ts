@@ -258,7 +258,7 @@ Once set, the tiles are solid: the record has them, the GCG gets them, and searc
         target: "play-bar",
         text: `Click a square for an arrow pointing across; click it again to point down. Then type the word: tiles already on the board are skipped, <kbd>Shift</kbd> with a letter plays a blank, <kbd>Backspace</kbd> takes a tile back. You can also click your rack's tiles one at a time.
 
-The bar under the board shows the play and its score (**Not a play yet** until it is one). <kbd>Enter</kbd> or **Submit** plays it, <kbd>Shift</kbd>+<kbd>Enter</kbd> pins it to the move list instead, <kbd>Esc</kbd> cancels. The keyboard button at the top lists every shortcut (or press <kbd>?</kbd>).
+The card over the moves, in the right panel, shows the play and its score (**Not a play yet** until it is one). <kbd>Enter</kbd> or **Submit** plays it, <kbd>Shift</kbd>+<kbd>Enter</kbd> pins it to the move list instead, <kbd>Esc</kbd> cancels. The keyboard button at the top lists every shortcut (or press <kbd>?</kbd>).
 
 With the rack set, you can only type what it holds (a letter it lacks uses the blank, if there is one). A faded rack doesn't limit you.`,
         tryIt: "Play IF at 13C (click C13, type IF, press Enter).",
@@ -361,7 +361,7 @@ In **Simulation settings** (this gear): the confidence (90% to 99.9%), **Leader'
           },
         },
         target: "pinned",
-        text: `A play you want simmed that isn't among the 100, or one to compare fairly with the leader: **pin** it. Place it on the board (or pick it in the list) and press **Pin** in the bar under the board. It's simmed in every sim of this position, and the pre-endgame always solves it.
+        text: `A play you want simmed that isn't among the 100, or one to compare fairly with the leader: **pin** it. Place it on the board (or pick it in the list) and press **Pin** on the card over the moves. It's simmed in every sim of this position, and the pre-endgame always solves it.
 
 A pinned play is **matched to the leader** by default: when the sim ends, it gets as many rollouts as the leading play, on the same draws, so the two are compared on the same luck. (It isn't topped up if you stop the sim.) Untick **Match the leader** to sim it as any other.
 

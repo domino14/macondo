@@ -24,6 +24,7 @@ import { guide } from "../guide/targets";
 import { AnalyzedTurns, Cost, LivePlays, count, duration, mistakeColors, searchNames, useNow } from "./LiveAnalysis";
 import { AnalysisSettingsButton } from "./AnalysisSettingsModal";
 import { LineTable } from "./Endgame";
+import { PlayCard } from "./PlayCard";
 import { exactDetail } from "../simText";
 import { MoveCells, MoveHeader } from "./MoveCells";
 
@@ -155,6 +156,7 @@ function Running({ game }: { game: GameView }) {
   const turn = p.turn >= 0 ? game.turns[p.turn] : null;
   return (
     <Stack h="100%" gap="sm">
+      <PlayCard />
       <Paper withBorder p="sm">
         <Group justify="space-between" wrap="nowrap">
           <Text size="sm" fw={600}>
@@ -217,6 +219,7 @@ function Report({ game, report, saved, saveError, ms, onAgain }: { game: GameVie
   const players = report.players ?? [];
   return (
     <Stack h="100%" gap="sm">
+      <PlayCard />
       <SimpleGrid cols={2} spacing="sm">
         {players.map((p, i) => (
           <PlayerCard key={i} p={p} name={game.players[i] ?? p.name} />

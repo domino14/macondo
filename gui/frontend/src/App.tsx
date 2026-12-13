@@ -40,7 +40,6 @@ import {
   IconMinimize,
   IconPhotoDown,
   IconPalette,
-  IconPin,
   IconPlus,
   IconRefresh,
   IconSettings,
@@ -69,7 +68,8 @@ import { UpdateNotice } from "./panels/UpdateNotice";
 import { WhatsNewButton } from "./panels/WhatsNew";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
-import { grid, leave, play, score } from "./editor/placement";
+import { PlayCard, usePlacing } from "./panels/PlayCard";
+import { leave } from "./editor/placement";
 import { inOrder, knownFirst, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
@@ -447,6 +447,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
             (wide ? (
               <>
                 <Turn />
+                <PlayCard />
                 <div style={{ flex: 1, minHeight: 120 }}>
                   <Moves />
                 </div>
@@ -455,6 +456,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               <>
                 <Players />
                 <Turn />
+                <PlayCard />
                 {/* The scorecard over the moves, both in view: the scorecard
                     takes about 40% of the room, the moves the rest. */}
                 <ScorecardSection flex="4 1 0" />
@@ -501,12 +503,9 @@ function BoardPane() {
   const arrow = useApp((s) => s.arrow);
   const placed = useApp((s) => s.placed);
   const clickSquare = useApp((s) => s.clickSquare);
-  const busy = useApp((s) => s.busy);
   const editingRack = useApp((s) => s.editingRack);
   const blankFor = useApp((s) => s.blankFor);
-  const { commitPlay, cancelPlay, editRack, commitMove, select, pin, pinPlay, clickRackTile } = useApp.getState();
-  const picked = !arrow ? selected : null;
-  // A play picked from the sim of this position: its win %.
+  const { editRack, clickRackTile } = useApp.getState();
   const sim = useApp((s) => s.sim);
   // The play the sim's details are of, shown with its heat map.
   const details = useApp((s) => s.details);
@@ -517,16 +516,10 @@ function BoardPane() {
   const cameraReset = useApp((s) => s.cameraReset);
   const detailsPlay =
     details && sim && sim.line === game.line && sim.turn === turn ? (sim.plays.find((p) => p.move.siu === details.play) ?? sim.plays[0]) : undefined;
-  const simmed = picked && sim && sim.line === game.line && sim.turn === turn ? sim.plays.find((p) => p.move.move === picked.move) : undefined;
   const pos = game.positions[turn];
   const scores = useMemo(() => new Map(game.alphabet.map((a) => [a.letter, a.score])), [game]);
   // The play being placed, and its score.
-  const placing = useMemo(() => {
-    if (!arrow || placed.length === 0) return null;
-    const g = grid(pos.tiles ?? [], game.dim);
-    const p = play(g, placed, arrow.down);
-    return { play: p, score: p ? score(g, placed, p, game.bonuses, scores) : null };
-  }, [game, pos, arrow, placed, scores]);
+  const placing = usePlacing();
   // The move the record makes from here: the tiles it places, which the
   // position after it has as its last play's.
   // Taken off the board (the rack's down arrow), to see the whole rack
@@ -648,68 +641,6 @@ function BoardPane() {
       )}
       {editingRack && <RackBox />}
       {blankFor && <BlankPicker />}
-      {picked && (
-        <Paper {...guide("play-bar")} withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)", width: "max-content", maxWidth: "calc(100% - 24px)" }}>
-          <Group gap="sm" justify="center" style={{ rowGap: 6 }}>
-            <Text size="sm">
-              <b style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>{picked.move.trim()}</b> · {picked.score} ·{" "}
-              {simmed ? `${simmed.win.toFixed(1)}% to win` : `equity ${picked.equity.toFixed(1)}`}
-            </Text>
-            {/* Enter and Esc do the same. */}
-            <Button size="xs" onClick={() => commitMove(picked)} disabled={!!busy} title="Enter">
-              Submit
-            </Button>
-            {pos.rack && (
-              <Tooltip label="Keep it among the plays the sim and the pre-endgame always look at (Shift+Enter)">
-                <Button size="xs" variant="default" leftSection={<IconPin size={14} />} onClick={() => pin(picked)}>
-                  Pin
-                </Button>
-              </Tooltip>
-            )}
-            <Button size="xs" variant="default" onClick={() => select(null)} title="Esc">
-              Cancel
-            </Button>
-          </Group>
-        </Paper>
-      )}
-      {arrow && (
-        <Paper {...guide("play-bar")} withBorder shadow="sm" px="sm" py={6} style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)", width: "max-content", maxWidth: "calc(100% - 24px)" }}>
-          <Group gap="sm" justify="center" style={{ rowGap: 6 }}>
-            {placing ? (
-              placing.play ? (
-                <Text size="sm">
-                  <b style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>
-                    {placing.play.coords} {placing.play.word}
-                  </b>{" "}
-                  · {placing.score}
-                </Text>
-              ) : (
-                <Text size="sm" c="orange">
-                  Not a play yet
-                </Text>
-              )
-            ) : (
-              <Text size="sm" c="dimmed">
-                Type a word {arrow.down ? "down" : "across"}, or click your tiles one at a time; click the arrow to turn it
-              </Text>
-            )}
-            {/* Enter and Esc do the same. */}
-            <Button size="xs" onClick={commitPlay} disabled={!placing?.play || !!busy} title="Enter">
-              Submit
-            </Button>
-            {pos.rack && (
-              <Tooltip label="Keep it among the plays the sim and the pre-endgame always look at (Shift+Enter)">
-                <Button size="xs" variant="default" leftSection={<IconPin size={14} />} onClick={pinPlay} disabled={!placing?.play}>
-                  Pin
-                </Button>
-              </Tooltip>
-            )}
-            <Button size="xs" variant="default" onClick={cancelPlay} title="Esc">
-              Cancel
-            </Button>
-          </Group>
-        </Paper>
-      )}
     </>
   );
 }

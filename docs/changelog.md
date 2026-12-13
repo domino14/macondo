@@ -44,6 +44,13 @@
   put a move's coordinates and its word in columns of their own, so the
   words start at the same place on every row.
 
+- **The play to make is in the right panel.** The bar under the board
+  (the play picked or being placed, Submit, Pin, Cancel), which could
+  cover the rack, is a card over the moves now, beside the rest of
+  making a play; and atop the game analysis and the pre-endgame
+  explorer, which cover the right panel and pick plays. Enter,
+  Shift+Enter and Esc work as before.
+
 - **New game names its players "First player" and "Second player"**,
   not "Goes first" and "Goes second", and puts the challenge rule right
   after the lexicon, the two chosen together; the variant, seldom
