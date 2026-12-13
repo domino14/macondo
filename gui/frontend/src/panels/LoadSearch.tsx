@@ -1,6 +1,6 @@
 import { type ReactElement, useEffect, useMemo, useState } from "react";
 import { Badge, Combobox, Group, Loader, Text, TextInput, useCombobox } from "@mantine/core";
-import { IconArrowLeft, IconListSearch, IconUser } from "@tabler/icons-react";
+import { IconArrowLeft, IconListSearch, IconSearch, IconUser } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { FindQuery } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { Found } from "../../bindings/github.com/domino14/macondo/gamesource/models";
@@ -10,9 +10,10 @@ import { useApp } from "../store";
 // or search. Empty, it offers games to open: yours (on Woogles' analysis
 // board, where it knows who you are), the loaded game's players' others,
 // the games annotated on Woogles lately. A name finds Woogles players
-// (pick one for their games and the games they annotated) and the
-// cross-tables games either player of which has that name. Browse all
-// opens the full finder.
+// (pick one for their games and the games they annotated); cross-tables'
+// annotated games with a player of that name only when asked (a small
+// site, not ours, asked for nothing it isn't asked for). Browse all opens
+// the full finder.
 
 // Whether text is something to load as it is, not a name to search for:
 // woog:, xt:, a web address, a file's path, a CGP (its rows of the board).
@@ -50,6 +51,8 @@ function whoAmI(): Promise<string> {
 
 type List = { key: string; title: string; games: Found[] | null };
 
+const noPlayers: string[] = [];
+
 const date = (ms: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "");
 
 function GameOption({ g }: { g: Found }) {
@@ -76,7 +79,9 @@ function GameOption({ g }: { g: Found }) {
   );
 }
 
-// The lists for an empty box: yours, the game's players', annotated lately.
+// The lists for an empty box: yours, the game's players' (on Woogles; a
+// cross-tables game's players are entries to search cross-tables for),
+// annotated lately.
 function useStarters(open: boolean): List[] {
   const game = useApp((s) => s.game);
   const [lists, setLists] = useState<List[]>([]);
@@ -104,9 +109,6 @@ function useStarters(open: boolean): List[] {
       if (game?.usernames?.length) {
         for (const p of new Set(game.usernames.filter((p) => p && p !== u)))
           show({ key: "w:" + p, title: `${p}'s games`, games: null }, find({ site: "woogles", kind: "played", user: p }, 5));
-      } else if (game && (game.source.startsWith("xt:") || /cross-tables\.com/.test(game.source))) {
-        for (const p of new Set(game.players.filter(Boolean)))
-          show({ key: "x:" + p, title: `${p} on cross-tables`, games: null }, find({ site: "xt", player: p }, 5));
       }
       show({ key: "recent", title: "Annotated lately on Woogles", games: null }, find({ site: "woogles", kind: "recent" }, 6));
     });
@@ -117,8 +119,9 @@ function useStarters(open: boolean): List[] {
   return lists;
 }
 
-// What a name finds: Woogles players, and cross-tables games.
-function useSearch(text: string, user: string | null): { users: string[] | null; lists: List[] } {
+// What a name finds: Woogles players; and cross-tables' annotated games,
+// once asked for (xt, the name they're asked for).
+function useSearch(text: string, user: string | null, xt: string | null): { users: string[] | null; lists: List[] } {
   const [users, setUsers] = useState<string[] | null>(null);
   const [lists, setLists] = useState<List[]>([]);
   const t = text.trim();
@@ -148,21 +151,16 @@ function useSearch(text: string, user: string | null): { users: string[] | null;
         .then((u) => live && setUsers((u ?? []).slice(0, 6)))
         .catch(() => live && setUsers([]));
     }, 250);
-    // cross-tables once the name is likely whole.
-    const b =
-      t.length >= 3
-        ? setTimeout(() => {
-            const l: List = { key: "xt", title: "On cross-tables", games: null };
-            setLists([l]);
-            find({ site: "xt", player: t }, 8).then((g) => live && setLists([{ ...l, games: g }]));
-          }, 600)
-        : undefined;
+    if (xt === t) {
+      const l: List = { key: "xt", title: "On cross-tables", games: null };
+      setLists([l]);
+      find({ site: "xt", player: t }, 8).then((g) => live && setLists([{ ...l, games: g }]));
+    }
     return () => {
       live = false;
       clearTimeout(a);
-      clearTimeout(b);
     };
-  }, [t, user]);
+  }, [t, user, xt]);
   return { users, lists };
 }
 
@@ -194,10 +192,14 @@ export function LoadSearch({
   // The box holds the loaded game's own address until it's edited: that's
   // no search, and the lists for an empty box are shown.
   const loaded = useApp((s) => s.game?.source ?? "");
+  const players = useApp((s) => s.game?.players ?? noPlayers);
+  const loadedFromXt = loaded.startsWith("xt:") || /cross-tables\.com/.test(loaded);
   const typed = value.trim();
   const text = typed === loaded ? "" : typed;
   const starters = useStarters(combobox.dropdownOpened && !text && !user);
-  const { users, lists } = useSearch(text, user);
+  // The name cross-tables was asked about (its entry picked), if any.
+  const [xt, setXt] = useState<string | null>(null);
+  const { users, lists } = useSearch(text, user, xt);
   const shownLists = !text && !user ? starters : lists;
 
   const go = (source: string) => {
@@ -213,6 +215,15 @@ export function LoadSearch({
       setUser(v.slice(5));
       combobox.resetSelectedOption();
     } else if (v === "back") setUser(null);
+    else if (v === "xt") {
+      setXt(text);
+      combobox.resetSelectedOption();
+    } else if (v.startsWith("xtname:")) {
+      // A cross-tables game's player: searched for as if typed.
+      onChange(v.slice(7));
+      setXt(v.slice(7));
+      combobox.resetSelectedOption();
+    }
     else if (v === "browse") {
       combobox.closeDropdown();
       onBrowse();
@@ -255,6 +266,29 @@ export function LoadSearch({
           ))}
         </Combobox.Group>,
       );
+    if (!text && !user && loadedFromXt)
+      for (const p of new Set(players.filter(Boolean)))
+        out.push(
+          <Combobox.Option key={"xtname:" + p} value={"xtname:" + p}>
+            <Group gap={6} wrap="nowrap">
+              <IconSearch size={14} />
+              <Text size="sm" truncate>
+                {p} on cross-tables
+              </Text>
+            </Group>
+          </Combobox.Option>,
+        );
+    if (text && !user && !isSource(text) && text.length >= 2 && xt !== text)
+      out.push(
+        <Combobox.Option key="xt" value="xt">
+          <Group gap={6} wrap="nowrap">
+            <IconSearch size={14} />
+            <Text size="sm" truncate>
+              Search cross-tables' annotated games for “{text}”
+            </Text>
+          </Group>
+        </Combobox.Option>,
+      );
     for (const l of shownLists)
       out.push(
         <Combobox.Group
@@ -283,7 +317,7 @@ export function LoadSearch({
       </Combobox.Option>,
     );
     return out;
-  }, [user, text, users, shownLists]);
+  }, [user, text, users, shownLists, xt, loadedFromXt, players]);
 
   return (
     <Combobox store={combobox} onOptionSubmit={pick} withinPortal position="bottom-start" width={dropdownWidth}>

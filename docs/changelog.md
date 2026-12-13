@@ -21,9 +21,9 @@
 - **Find games from the load box.** Click it for the loaded game's
   players' other games and the games annotated lately on Woogles (and, on
   Woogles' analysis board, your own); type a name to find Woogles players
-  (pick one for their games and the games they annotated) and cross-tables'
-  annotated games; or paste a game's address or a CGP as before. Browse all
-  games opens the full finder.
+  (pick one for their games and the games they annotated), and, if you ask,
+  cross-tables' annotated games; or paste a game's address or a CGP as
+  before. Browse all games opens the full finder.
 
 - **A light mode.** The look's menu sets the app dark (as it was), light,
   or as the computer is. The Lagoon board has light colors of its own,

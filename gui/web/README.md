@@ -46,7 +46,8 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   only where the site allows it (`Access-Control-Allow-Origin`).
 - **The load box finds games** (`src/panels/LoadSearch.tsx`, both apps):
   yours, the loaded game's players', the games annotated lately, Woogles
-  players and cross-tables games by name. Who's logged in to Woogles comes
+  players by name, and cross-tables games by name when asked (an entry to
+  pick, never as you type). Who's logged in to Woogles comes
   from its socket token, as Woogles' own pages read it (`WooglesMe`); the
   desktop app has no Woogles session.
 - **The board**: the Woogles style is drawn in the page (`FlatBoard`),
