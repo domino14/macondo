@@ -100,6 +100,12 @@ func (g *Game) ChallengeEvent(addlBonus int, millis int) (bool, error) {
 	} else if !playLegal {
 		log.Debug().Msg("Successful challenge")
 
+		// The challenger's rack hasn't changed since the phony was played;
+		// keep it, as their last known rack may be stale (SetRackFor redraws
+		// the opponent's rack without recording it) and the unplay below
+		// restores an older one.
+		challengerRack := g.RackLettersFor(g.onturn)
+
 		// the play comes off the board. Add the offBoardEvent.
 		g.addEventToHistory(offBoardEvent)
 
@@ -111,6 +117,7 @@ func (g *Game) ChallengeEvent(addlBonus int, millis int) (bool, error) {
 		// We must also set the last known rack of the challengee back to
 		// their rack before they played the phony.
 		g.history.LastKnownRacks[challengee] = lastEvent.Rack
+		g.history.LastKnownRacks[otherPlayer(challengee)] = challengerRack
 		// Explicitly set racks for both players. This prevents a bug where
 		// part of the game may have been loaded from a GameHistory (through the
 		// PlayGameToTurn flow) and the racks continually get reset.
