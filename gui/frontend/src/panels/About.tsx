@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Button, Modal, Stack, Text, Title } from "@mantine/core";
+import { Anchor, Button, Modal, Stack, Text, Title } from "@mantine/core";
 import { Browser } from "@wailsio/runtime";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import icon from "../../../build/appicon.svg";
 import { AllNotesModal } from "./WhatsNew";
+import { isWeb } from "../phone";
 
 // The app's About: its name, version, release notes and copyright. macOS
 // has its own (the app menu's About, from Info.plist); this one is the
@@ -15,7 +16,7 @@ export function AboutModal({ opened, onClose }: { opened: boolean; onClose: () =
     if (opened) GameService.EngineInfo().then((i) => setVersion(i.app));
   }, [opened]);
   return (
-    <Modal opened={opened} onClose={onClose} centered size="xs" withCloseButton={false}>
+    <Modal opened={opened} onClose={onClose} centered size={isWeb ? "sm" : "xs"} withCloseButton={false}>
       <Stack align="center" gap={4} py="sm">
         <img src={icon} alt="" width={72} height={72} />
         <Title order={3}>Macondo</Title>
@@ -23,6 +24,17 @@ export function AboutModal({ opened, onClose }: { opened: boolean; onClose: () =
           Crossword game analysis
         </Text>
         {version && <Text size="sm">Version {version}</Text>}
+        {/* In the browser: what Macondo is, and the app it comes from. */}
+        {isWeb && (
+          <Text size="xs" ta="center" my="xs">
+            Macondo analyzes crossword games: it sims plays, solves endgames and pre-endgames, and reads the opponent's rack. This is Macondo in
+            your browser. The desktop app is faster and does more (a library of analyzed games, explanations, value nets):{" "}
+            <Anchor href="https://macondo.xword.club" target="_blank" rel="noopener">
+              download it at macondo.xword.club
+            </Anchor>
+            .
+          </Text>
+        )}
         <Button size="compact-xs" variant="subtle" onClick={() => setNotes(true)}>
           Release notes
         </Button>

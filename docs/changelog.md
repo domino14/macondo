@@ -5,9 +5,11 @@
 - **Macondo in a browser.** The app runs in a web page as Woogles'
   Analysis Board: the engine and the app built as WebAssembly, the
   engine's searches on the computer's own threads. Open a finished or
-  annotated Woogles game in it to sim, solve its endgames and
-  pre-endgames and read racks. On phones the board fills the width and
-  the panels are tabs under it; the look's menu is beside the menu.
+  annotated Woogles game in it, or a cross-tables annotated game, to sim,
+  solve its endgames and pre-endgames and read racks. On phones the board
+  fills the width and the panels are tabs under it; the look's menu is
+  beside the menu. What needs the desktop app (the library, explanations,
+  value nets, volunteering) is left out, and About says where to get it.
 
 - **More memory for bigger tables.** On a computer the engine has 2 GB
   in a browser; the settings' Engine memory gives it 3 or 4 GB (taken

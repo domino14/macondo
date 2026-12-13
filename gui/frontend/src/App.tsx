@@ -235,7 +235,8 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
     ["shift+?", () => setShortcutsOpen(true)],
     ["mod+o", () => openFile()],
     ["mod+s", () => exportGCG()],
-    ["mod+n", () => setStarting(true)],
+    // A browser keeps Ctrl+N for a new window.
+    ...(isWeb ? [] : ([["mod+n", () => setStarting(true)]] as [string, () => void][])),
   ]);
 
   // A phone: the board across the screen, the panels in tabs under it.
@@ -285,7 +286,11 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
             >
               <TextInput
                 size="xs"
-                placeholder="A Woogles game's or annotated game's URL, woog:<id>, xt:<id>, a GCG's URL or path, or a CGP"
+                placeholder={
+                  isWeb
+                    ? "A Woogles game's or annotated game's URL, woog:<id>, a cross-tables annotated game's URL or xt:<id>, or a CGP"
+                    : "A Woogles game's or annotated game's URL, woog:<id>, xt:<id>, a GCG's URL or path, or a CGP"
+                }
                 value={source}
                 onChange={(e) => setSource(e.currentTarget.value)}
               />
@@ -315,7 +320,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 <IconClipboardCopy size={18} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label="New game (Ctrl+N)">
+            <Tooltip label={isWeb ? "New game" : "New game (Ctrl+N)"}>
               <ActionIcon {...guide("new-game")} variant="default" style={noShrink} onClick={() => setStarting(true)} aria-label="New game">
                 <IconPlus size={18} />
               </ActionIcon>
@@ -333,9 +338,11 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               )}
             </Tooltip>
             )}
-            <LibraryButton compact={!roomy} />
+            {/* The library keeps analyses; a browser's are gone on reload. */}
+            {!isWeb && <LibraryButton compact={!roomy} />}
             <GuideButton compact={!roomy} />
-            <WhatsNewButton compact={!roomy} />
+            {/* The desktop app's releases; the board updates with the site. */}
+            {!isWeb && <WhatsNewButton compact={!roomy} />}
           </Group>
           <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
             {game && <LexiconBadge game={game} />}

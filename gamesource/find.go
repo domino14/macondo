@@ -51,6 +51,9 @@ type CrossTablesList struct {
 // CrossTablesGames lists a page of cross-tables' annotated games.
 func CrossTablesGames(player, lexicon string, page int) (*CrossTablesList, error) {
 	page = max(page, 1)
+	if crossTablesAPI != "" {
+		return crossTablesGamesThroughAPI(player, lexicon, page)
+	}
 	q := url.Values{}
 	q.Set("annodictionary", "any")
 	if lexicon = strings.TrimSpace(lexicon); lexicon != "" {
@@ -73,6 +76,33 @@ func CrossTablesGames(player, lexicon string, page int) (*CrossTablesList, error
 	l.Pages = max(l.Pages, page)
 	if len(l.Games) == 0 {
 		l.Pages = min(l.Pages, page)
+	}
+	return l, nil
+}
+
+// crossTablesGamesThroughAPI is CrossTablesGames through Woogles
+// (SetCrossTablesAPI).
+func crossTablesGamesThroughAPI(player, lexicon string, page int) (*CrossTablesList, error) {
+	var r struct {
+		Games []struct {
+			ID          int      `json:"id"`
+			Lexicon     string   `json:"lexicon"`
+			PlayerNames []string `json:"player_names"`
+			Bingos      string   `json:"bingos"`
+			Video       bool     `json:"video"`
+		} `json:"games"`
+		Page  int `json:"page"`
+		Pages int `json:"pages"`
+	}
+	q := map[string]any{"player": strings.TrimSpace(player), "lexicon": strings.TrimSpace(lexicon), "page": page}
+	if err := apiPost(crossTablesAPI, "crosstables_service.CrossTablesService/ListAnnotatedGames", q, &r); err != nil {
+		return nil, fmt.Errorf("cross-tables' annotated games: %w", err)
+	}
+	l := &CrossTablesList{Games: []Found{}, Page: max(r.Page, page), Pages: max(r.Pages, 1)}
+	for _, g := range r.Games {
+		f := Found{Source: "xt:" + strconv.Itoa(g.ID), Lexicon: g.Lexicon, Note: g.Bingos, Video: g.Video}
+		copy(f.Players[:], g.PlayerNames)
+		l.Games = append(l.Games, f)
 	}
 	return l, nil
 }
@@ -127,11 +157,17 @@ const WooglesPerPage = 50
 // wooglesPost calls a method of Woogles' API (service.Service/Method) with
 // a request, and reads its answer into out.
 func wooglesPost(method string, request, out any) error {
+	return apiPost(wooglesAPI, method, request, out)
+}
+
+// apiPost calls a method of a Connect API at api with a request, in JSON,
+// and reads its answer into out.
+func apiPost(api, method string, request, out any) error {
 	b, err := json.Marshal(request)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest("POST", wooglesAPI+method, strings.NewReader(string(b)))
+	req, err := http.NewRequest("POST", api+method, strings.NewReader(string(b)))
 	if err != nil {
 		return err
 	}

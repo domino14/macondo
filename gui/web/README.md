@@ -38,7 +38,10 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   engine reads the same data folder itself, by synchronous requests from
   its workers.
 - **Woogles games** load from the site serving the page (`/api/`, same
-  origin): `woog:<id>`, played or annotated.
+  origin): `woog:<id>`, played or annotated. cross-tables' games come
+  through Woogles too (liwords' `CrossTablesService`; `SetCrossTablesAPI`),
+  as cross-tables lets no other site's pages read it. Other sites' GCGs load
+  only where the site allows it (`Access-Control-Allow-Origin`).
 - **The board**: the Woogles style is drawn in the page (`FlatBoard`),
   and so is every style where the browser has no WebGL; on phones the
   layout is the board across the screen and the panels in tabs under it.
@@ -55,6 +58,13 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   computer the settings' Engine memory (`src/engineMemory.ts`, kept in
   localStorage) asks for 3 or 4 GB at the next load instead; the tables
   can have up to half the engine's memory.
+- **What the browser leaves out** (`isWeb`, `src/phone.ts`): the library
+  and its batches (its analyses would be in memory only, gone on a
+  reload), volunteering, the release notes, value nets (they run in the
+  desktop app's engine), the lexica's downloads (the page reads Woogles'),
+  explanations (no key in a page; a service on Woogles is planned in
+  liwords' `docs/explain_service_plan.md`) and Ctrl+N (the browser's). The
+  guide leaves their chapters out, and About points to the desktop app.
 
 ## Building
 
