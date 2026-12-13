@@ -8,6 +8,8 @@ import { EngineSettings, NetSettings } from "../../bindings/github.com/domino14/
 import type { LexiconInfo, LexiconProgress, NetChoices } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { TableSize } from "./TableSize";
+import { isWeb } from "../phone";
+import { runningEngine, saveEngineMemory, savedEngineMemory } from "../engineMemory";
 
 // The app's settings that every search shares: how the engine runs them
 // (its threads, the tables endgame searches keep), the value nets (where
@@ -103,6 +105,7 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
               value={eng.threads > 0 ? eng.threads : ""}
               onChange={(v) => setE({ threads: typeof v === "number" ? Math.max(v, 0) : 0 })}
             />
+            <EngineMemory />
             <TableSize
               label="A sim's endgames"
               sim
@@ -291,4 +294,50 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
 // A size in MB.
 function mb(bytes: number): string {
   return `${(bytes / 2 ** 20).toFixed(bytes < 10 * 2 ** 20 ? 1 : 0)} MB`;
+}
+
+// The engine's memory, in a browser on a computer (a phone's stays its
+// device's): kept in this browser, and taken when the page loads again.
+function EngineMemory() {
+  const [mb, setMB] = useState(savedEngineMemory);
+  const [changed, setChanged] = useState(false);
+  const running = runningEngine();
+  if (!isWeb || !running || running.mobile) return null;
+  const size = (m: number) => (m >= 1024 ? `${+(m / 1024).toFixed(1)} GB` : `${m} MB`);
+  return (
+    <>
+      <Select
+        label="Engine memory"
+        description="The most memory the engine may take, set aside when the page loads; more allows bigger tables, up to half of it. A computer short of memory may close the tab in a big search."
+        data={[
+          { value: "0", label: "Default (2 GB; less on a small computer)" },
+          { value: "3072", label: "3 GB" },
+          { value: "4096", label: "4 GB" },
+        ]}
+        value={String(mb)}
+        onChange={(v) => {
+          if (v === null) return;
+          setMB(Number(v));
+          saveEngineMemory(Number(v));
+          setChanged(true);
+        }}
+        allowDeselect={false}
+      />
+      {!changed && mb > running.memoryMB && (
+        <Text size="xs" c="dimmed">
+          The browser gave the engine {size(running.memoryMB)} of the {size(mb)} asked for.
+        </Text>
+      )}
+      {changed && (
+        <Group gap="xs">
+          <Text size="xs" c="dimmed">
+            The engine has {size(running.memoryMB)} until the page loads again.
+          </Text>
+          <Button size="compact-xs" variant="light" onClick={() => location.reload()}>
+            Reload now
+          </Button>
+        </Group>
+      )}
+    </>
+  );
 }

@@ -11,7 +11,6 @@ import { Light, Mono, useTint } from "./mono";
 import { useScheme } from "./look";
 import { FlatRack, FlatRackButtons, LagoonUnseen, Squares, TileMesh, at } from "./lagoon";
 import { studioUnseenX } from "./studio";
-import { WooglesScene } from "./woogles";
 import { FlatBoard, hasWebGL } from "./FlatBoard";
 import { UNSEEN_WIDTH, unseenTiles } from "./unseen";
 import type { BoardStyle, View } from "../store";
@@ -307,11 +306,16 @@ function LagoonScene({
   );
 }
 
-// The board: the 3D scene, or drawn in the page (FlatBoard) in the flat
-// style and where the browser has no WebGL.
+// The board: the 3D scene, or drawn in the page (FlatBoard, Woogles'
+// board) in the Woogles style and where the browser has no WebGL.
 export function Board(props: Parameters<typeof Board3D>[0]) {
-  if (props.style === "flat" || !hasWebGL()) return <FlatBoard {...props} />;
+  if (!drawn3D(props.style)) return <FlatBoard {...props} />;
   return <Board3D {...props} />;
+}
+
+/** Whether the board is drawn in 3D (and so has a 3D view) in a style. */
+export function drawn3D(style: BoardStyle): boolean {
+  return style !== "woogles" && hasWebGL();
 }
 
 function Board3D({
@@ -393,14 +397,11 @@ function Board3D({
           <StudioLights />
           <StudioScene {...props} tileColor={tileColor} boardColor={boardColor} flatRack={view === "top"} />
         </>
-      ) : style === "lagoon" ? (
-        <LagoonScene {...props} />
       ) : (
-        <WooglesScene {...props} arrow={arrow} />
+        <LagoonScene {...props} />
       )}
       {onSquare && <Picker dim={dim} z={z} onSquare={onSquare} />}
-      {/* The Woogles style draws its own, as liwords does. */}
-      {arrow && style !== "woogles" && <ArrowMark arrow={arrow} dim={dim} z={z} />}
+      {arrow && <ArrowMark arrow={arrow} dim={dim} z={z} />}
       {heat && heat.dim === dim && <HeatOverlay heat={heat} z={z} />}
       </Light.Provider>
       </Mono.Provider>

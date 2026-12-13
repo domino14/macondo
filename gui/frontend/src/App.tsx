@@ -49,7 +49,7 @@ import {
   IconRefresh,
   IconSettings,
 } from "@tabler/icons-react";
-import { Board } from "./board/Board";
+import { Board, drawn3D } from "./board/Board";
 import { boardColors, tileColors } from "./board/studio";
 import { Moves } from "./panels/Moves";
 import { Players } from "./panels/Players";
@@ -145,10 +145,8 @@ export default function App() {
 function Workbench({ source, setSource }: { source: string; setSource: (s: string) => void }) {
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
-  const view = useApp((s) => s.view);
-  const look = useApp((s) => s.look);
   const busy = useApp((s) => s.busy);
-  const { load, openFile, step, setTurn, toggleView, setLook, openVolunteer, exportGCG, copyCGP, clearNotice } = useApp.getState();
+  const { load, openFile, step, setTurn, toggleView, openVolunteer, exportGCG, copyCGP, clearNotice } = useApp.getState();
   // A narrow window: the header's buttons without their labels.
   const roomy = useMediaQuery("(min-width: 992px)", true);
   // A wide window: three columns, the scorecard and the bag on the left
@@ -233,7 +231,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
     ["mod+f", () => step(1)],
     ["mod+Home", () => setTurn(0)],
     ["mod+End", last],
-    ["v", toggleView],
+    ["v", () => drawn3D(useApp.getState().look.style) && toggleView()],
     ["shift+?", () => setShortcutsOpen(true)],
     ["mod+o", () => openFile()],
     ["mod+s", () => exportGCG()],
@@ -371,77 +369,8 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 <IconSettings size={18} />
               </ActionIcon>
             </Tooltip>
-            <Popover position="bottom-end" withArrow shadow="md">
-              <Popover.Target>
-                <Tooltip label="The look: light or dark, the board's style, tiles and board">
-                  <ActionIcon variant="default" aria-label="The look">
-                    <IconPalette size={18} />
-                  </ActionIcon>
-                </Tooltip>
-              </Popover.Target>
-              <Popover.Dropdown>
-                <Stack gap="xs">
-                  {followsWoogles() ? (
-                    <Text size="xs" c="dimmed">
-                      Light or dark as Woogles is
-                    </Text>
-                  ) : (
-                    <SegmentedControl
-                      size="xs"
-                      value={look.mode}
-                      onChange={(v) => setLook({ mode: v as ColorMode })}
-                      data={[
-                        { label: "Dark", value: "dark" },
-                        { label: "Light", value: "light" },
-                        { label: "System", value: "system" },
-                      ]}
-                    />
-                  )}
-                  <SegmentedControl
-                    size="xs"
-                    value={look.style}
-                    onChange={(v) => setLook({ style: v as BoardStyle })}
-                    data={[
-                      { label: "Lagoon", value: "lagoon" },
-                      { label: "Woogles", value: "woogles" },
-                      { label: "Studio", value: "studio" },
-                      { label: "Flat", value: "flat" },
-                    ]}
-                  />
-                  {look.style === "studio" && (
-                    <>
-                      <Select
-                        size="xs"
-                        label="Tiles"
-                        value={look.tileColor}
-                        onChange={(v) => v && setLook({ tileColor: v })}
-                        data={Object.keys(tileColors)}
-                        allowDeselect={false}
-                        comboboxProps={{ withinPortal: false }}
-                      />
-                      <Select
-                        size="xs"
-                        label="Board"
-                        value={look.boardColor}
-                        onChange={(v) => v && setLook({ boardColor: v })}
-                        data={Object.keys(boardColors)}
-                        allowDeselect={false}
-                        comboboxProps={{ withinPortal: false }}
-                      />
-                    </>
-                  )}
-                </Stack>
-              </Popover.Dropdown>
-            </Popover>
-            <SegmentedControl
-              size="xs"
-              value={view}
-              onChange={() => toggleView()}
-              data={[
-                { label: "Top", value: "top" },
-                { label: "3D", value: "3d" },
-              ]}
-            />
+            <LookMenu />
+            <ViewSwitch />
           </Group>
         </Group>
       </AppShell.Header>
@@ -534,6 +463,101 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
 // the board across the screen, and under it the panels in tabs: the moves
 // and their analysis, the turn (its rack, note, pass, exchange,
 // challenge), and the game (players, scorecard, unseen tiles).
+// The look's menu: light or dark, the board's style, and the Studio
+// style's tiles and board; on a phone, the view too (no room for it
+// beside).
+function LookMenu({ size, withView = false }: { size?: string; withView?: boolean }) {
+  const look = useApp((s) => s.look);
+  const { setLook } = useApp.getState();
+  return (
+    <Popover position="bottom-end" withArrow shadow="md">
+      <Popover.Target>
+        <Tooltip label="The look: light or dark, the board's style, tiles and board">
+          <ActionIcon size={size} variant="default" aria-label="The look">
+            <IconPalette size={18} />
+          </ActionIcon>
+        </Tooltip>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack gap="xs">
+          {followsWoogles() ? (
+            <Text size="xs" c="dimmed">
+              Light or dark as Woogles is
+            </Text>
+          ) : (
+            <SegmentedControl
+              size="xs"
+              value={look.mode}
+              onChange={(v) => setLook({ mode: v as ColorMode })}
+              data={[
+                { label: "Dark", value: "dark" },
+                { label: "Light", value: "light" },
+                { label: "System", value: "system" },
+              ]}
+            />
+          )}
+          <SegmentedControl
+            size="xs"
+            value={look.style}
+            onChange={(v) => setLook({ style: v as BoardStyle })}
+            data={[
+              { label: "Lagoon", value: "lagoon" },
+              { label: "Studio", value: "studio" },
+              { label: "Woogles", value: "woogles" },
+            ]}
+          />
+          {look.style === "studio" && (
+            <>
+              <Select
+                size="xs"
+                label="Tiles"
+                value={look.tileColor}
+                onChange={(v) => v && setLook({ tileColor: v })}
+                data={Object.keys(tileColors)}
+                allowDeselect={false}
+                comboboxProps={{ withinPortal: false }}
+              />
+              <Select
+                size="xs"
+                label="Board"
+                value={look.boardColor}
+                onChange={(v) => v && setLook({ boardColor: v })}
+                data={Object.keys(boardColors)}
+                allowDeselect={false}
+                comboboxProps={{ withinPortal: false }}
+              />
+            </>
+          )}
+          {withView && <ViewSwitch />}
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
+// The view: from above, or tilted (the 3D styles alone: Woogles' board is
+// drawn in the page, from above).
+function ViewSwitch() {
+  const view = useApp((s) => s.view);
+  const style = useApp((s) => s.look.style);
+  const { toggleView } = useApp.getState();
+  const flat = !drawn3D(style);
+  return (
+    <Tooltip label={flat ? "The Woogles board is seen from above only" : "Seen from above, or tilted (V)"}>
+      <SegmentedControl
+        size="xs"
+        value={flat ? "top" : view}
+        disabled={flat}
+        onChange={() => toggleView()}
+        data={[
+          { label: "Top", value: "top" },
+          { label: "3D", value: "3d" },
+        ]}
+      />
+    </Tooltip>
+  );
+}
+
 function PhoneWorkbench({
   source,
   setSource,
@@ -586,6 +610,7 @@ function PhoneWorkbench({
         )}
         <Group gap={4} wrap="nowrap">
           {game && <LexiconBadge game={game} />}
+          <LookMenu size="lg" withView />
           <Menu position="bottom-end" withinPortal>
             <Menu.Target>
               <ActionIcon size="lg" variant="default" aria-label="Menu">
@@ -1046,6 +1071,7 @@ function Section({ children }: { children: string }) {
 // beside it), and in 3D the camera's.
 function BoardButtons({ caption }: { caption: string[] }) {
   const view = useApp((s) => s.view);
+  const style = useApp((s) => s.look.style);
   const turn = useApp((s) => s.turn);
   const fullView = useApp((s) => s.fullView);
   const setFullView = useApp((s) => s.setFullView);
@@ -1055,8 +1081,8 @@ function BoardButtons({ caption }: { caption: string[] }) {
       .catch((e) => useApp.setState({ error: e instanceof Error ? e.message : String(e) }));
   return (
     <Group gap={4} style={{ position: "absolute", top: 12, left: 12 }}>
-      <Tooltip label="Save a picture of the board, as it's shown (its heat map too)">
-        <ActionIcon variant="default" onClick={save} aria-label="Save a picture">
+      <Tooltip label={drawn3D(style) ? "Save a picture of the board, as it's shown (its heat map too)" : "Pictures are of the 3D styles' boards: Lagoon or Studio"}>
+        <ActionIcon variant="default" onClick={save} disabled={!drawn3D(style)} aria-label="Save a picture">
           <IconPhotoDown size={16} />
         </ActionIcon>
       </Tooltip>
@@ -1065,7 +1091,7 @@ function BoardButtons({ caption }: { caption: string[] }) {
           {fullView ? <IconMinimize size={16} /> : <IconMaximize size={16} />}
         </ActionIcon>
       </Tooltip>
-      {view === "3d" && <CameraButtons />}
+      {view === "3d" && drawn3D(style) && <CameraButtons />}
     </Group>
   );
 }

@@ -59,8 +59,8 @@ type EngineSettings struct {
 	PegTableMB     int `yaml:"peg-table-mb,omitempty" json:"pegTableMB"`
 }
 
-// Look is the app's look: the board's style (woogles, lagoon, studio or
-// flat; older files say minimal or classic, which the app reads), the
+// Look is the app's look: the board's style (lagoon, studio or woogles;
+// older files say minimal, classic or flat, which the app reads), the
 // studio style's tile and board colors, and the color mode (dark, light,
 // or system: the computer's).
 type Look struct {

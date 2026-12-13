@@ -355,10 +355,28 @@ type TableSizes struct {
 	Default int   `json:"default"`
 }
 
+// browserTableMB is, in a browser, the biggest table a search may have:
+// half the memory the engine was given (a page can't see the machine's).
+// 0 elsewhere.
+var browserTableMB = 0
+
+// browserTableSizes are the sizes a table can have in a browser: from
+// 32 MB to half the engine's memory.
+func browserTableSizes(def int) TableSizes {
+	out := TableSizes{Default: def}
+	for mb := 32; mb <= browserTableMB; mb *= 2 {
+		out.Sizes = append(out.Sizes, mb)
+	}
+	return out
+}
+
 // SimTableSizes are the sizes the table a sim's endgames share can have:
 // from 64 MB to a quarter of the machine's memory (at least 1 GB), the
 // default by the machine's memory.
 func (s *GameService) SimTableSizes() TableSizes {
+	if browserTableMB > 0 {
+		return browserTableSizes(simTableMB())
+	}
 	quarter, _ := s.cfg.EndgameHashMB()
 	out := TableSizes{Default: simTableMB()}
 	for mb := 64; mb <= max(quarter, 1024); mb *= 2 {
@@ -369,6 +387,9 @@ func (s *GameService) SimTableSizes() TableSizes {
 
 // EndgameTableSizes are the sizes the endgame search's table can have.
 func (s *GameService) EndgameTableSizes() TableSizes {
+	if browserTableMB > 0 {
+		return browserTableSizes(s.engine.tableMB())
+	}
 	quarter, _ := s.cfg.EndgameHashMB()
 	if mb := s.cfg.GetInt(config.ConfigEndgameHash); mb > 0 {
 		quarter = max(quarter, mb)

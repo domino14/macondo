@@ -18,11 +18,10 @@ export type Pin = { move: GenMove; match: boolean };
 export function posKey(s: { game: GameView | null; turn: number }): string {
   return `${s.game?.line ?? 0}:${s.turn}`;
 }
-// The board's styles: Lagoon (flat, teal; the default), Woogles
-// (woogles.io's board, in the app's color mode) and Studio (macondo
-// render's, lit by a photo studio).
-// flat: drawn in the page, without WebGL (FlatBoard).
-export type BoardStyle = "woogles" | "lagoon" | "studio" | "flat";
+// The board's styles: Lagoon (flat squares, teal; the default) and Studio
+// (macondo render's, lit by a photo studio), drawn in 3D, and Woogles
+// (woogles.io's board, drawn in the page: FlatBoard).
+export type BoardStyle = "woogles" | "lagoon" | "studio";
 
 // The app's color mode: dark, light, or the computer's.
 export type ColorMode = "dark" | "light" | "system";
@@ -34,16 +33,16 @@ function colorMode(s: string | undefined): ColorMode {
   return s === "light" || s === "system" ? s : "dark";
 }
 
-// A saved style by its name now: Lagoon was "minimal", Studio "classic".
+// A saved style by its name now: Lagoon was "minimal", Studio "classic",
+// and Woogles' board drawn in the page "flat".
 function boardStyle(s: string | undefined): BoardStyle {
   switch (s) {
     case "studio":
     case "classic":
       return "studio";
     case "woogles":
-      return "woogles";
     case "flat":
-      return "flat";
+      return "woogles";
   }
   return "lagoon";
 }

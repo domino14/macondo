@@ -7,20 +7,25 @@
   engine's searches on the computer's own threads. Open a finished or
   annotated Woogles game in it to sim, solve its endgames and
   pre-endgames and read racks. On phones the board fills the width and
-  the panels are tabs under it.
+  the panels are tabs under it; the look's menu is beside the menu.
+
+- **More memory for bigger tables.** On a computer the engine has 2 GB
+  in a browser; the settings' Engine memory gives it 3 or 4 GB (taken
+  when the page loads again), and the endgame tables can have up to
+  half of it.
 
 ## The board and the app
 
 - **A light mode.** The look's menu sets the app dark (as it was), light,
-  or as the computer is. The Lagoon and Woogles boards have light colors
-  of their own (the Woogles board's are Woogles' light mode); Studio is
-  as it was. As the analysis board on Woogles, the app is light or dark
-  as your Woogles is.
+  or as the computer is. The Lagoon board has light colors of its own,
+  the Woogles board Woogles' light mode; Studio is as it was. As the
+  analysis board on Woogles, the app is light or dark as your Woogles is.
 
-- **The Flat style.** The board can be drawn without 3D (the look's Flat
-  style), as it is where a computer has no WebGL. It is Woogles' board,
-  its blanks included; as the analysis board on Woogles it is in your
-  Woogles board and tile styles.
+- **The Woogles style is Woogles' own board.** It is drawn in the page
+  from Woogles' styles, its blanks included, rather than in 3D, so it is
+  seen from above only; as the analysis board on Woogles it is in your
+  Woogles board and tile styles. It is also the board where a computer
+  has no WebGL.
 
 - **CGPs with dashed options open in their lexicon.** A CGP whose
   options are written `-lex OSPD1` (as the engine writes them) opened in

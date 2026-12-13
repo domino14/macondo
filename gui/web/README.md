@@ -39,18 +39,22 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   its workers.
 - **Woogles games** load from the site serving the page (`/api/`, same
   origin): `woog:<id>`, played or annotated.
-- **The board** is drawn in the page (`FlatBoard`, the Flat style) where
-  the browser has no WebGL; on phones the layout is the board across the
-  screen and the panels in tabs under it. It is Woogles' board: liwords'
-  markup and class names and its own styles (`src/board/woogles.css`,
-  made from a liwords checkout by `woogles-styles.mjs`; run it again when
-  liwords' board changes). On Woogles the app takes the player's color
-  mode, light or dark, from Woogles' settings, and the Flat board its
-  board and tile styles too (`src/board/look.ts`).
+- **The board**: the Woogles style is drawn in the page (`FlatBoard`),
+  and so is every style where the browser has no WebGL; on phones the
+  layout is the board across the screen and the panels in tabs under it.
+  It is Woogles' board: liwords' markup and class names and its own
+  styles (`src/board/woogles.css`, made from a liwords checkout by
+  `woogles-styles.mjs`; run it again when liwords' board changes). On
+  Woogles the app takes the player's color mode, light or dark, from
+  Woogles' settings, and the Woogles board its board and tile styles too
+  (`src/board/look.ts`).
 - **Memory and threads by device** (`zigcore/web/engine.js`,
   `deviceLimits`): a phone gets at most four threads, 768 MB (384 MB on a
   small one, which goes without a word map), a 32 MB endgame table and
-  64 MB for a sim's endgames; a computer 256 MB for each.
+  64 MB for a sim's endgames; a computer 2 GB and 256 MB tables. On a
+  computer the settings' Engine memory (`src/engineMemory.ts`, kept in
+  localStorage) asks for 3 or 4 GB at the next load instead; the tables
+  can have up to half the engine's memory.
 
 ## Building
 

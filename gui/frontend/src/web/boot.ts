@@ -20,6 +20,7 @@ import { followWooglesLook, wooglesDark } from "../board/look";
 import { setTransport, objectNames } from "@wailsio/runtime";
 import { startEngine, deviceLimits, canRunEngine } from "../../../../zigcore/web/engine.js";
 import { makeGoFs } from "./goFs";
+import { savedEngineMemory } from "../engineMemory";
 
 declare global {
   interface Window {
@@ -113,7 +114,9 @@ export async function boot(progress: BootProgress): Promise<void> {
   const wasmUrl = new URL(cfg.wasmUrl || "./", location.href).href.replace(/\/?$/, "/");
   const limits = deviceLimits();
   const threads = Number(cfg.threads) || limits.threads;
-  const memoryMB = Number(cfg.memory) || limits.memoryMB;
+  // The page's option, else the player's choice (a computer's), else the
+  // device's default.
+  const memoryMB = Number(cfg.memory) || (limits.mobile ? 0 : savedEngineMemory()) || limits.memoryMB;
 
   progress("Reading the data's list");
   const manifestResp = await fetch(dataUrl + "/manifest.json");
