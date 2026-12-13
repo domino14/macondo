@@ -1,0 +1,85 @@
+//go:build !js
+
+package main
+
+import (
+	"strings"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+// The app's dealings with its window (host_js.go has the browser's): events
+// to the frontend, file dialogs, the clipboard, quitting.
+
+func init() {
+	application.RegisterEvent[AnalysisUpdate]("analysis")
+	application.RegisterEvent[EndgameUpdate]("endgame")
+	application.RegisterEvent[LexiconProgress]("lexicon")
+	application.RegisterEvent[VolunteerUpdate]("volunteer")
+	application.RegisterEvent[application.Void]("confirm-quit")
+	application.RegisterEvent[ExplainUpdate]("explain")
+	application.RegisterEvent[InferUpdate]("infer")
+	application.RegisterEvent[PegUpdate]("peg")
+	application.RegisterEvent[SimUpdate]("sim")
+	application.RegisterEvent[BatchUpdate]("batch")
+	application.RegisterEvent[UpdateProgress]("update")
+}
+
+// hostEmit sends an event to the frontend.
+func hostEmit(name string, data ...any) {
+	if app := application.Get(); app != nil {
+		app.Event.Emit(name, data...)
+	}
+}
+
+// hostOpenFile asks for a file; "" if none was chosen. filters: a name and
+// its patterns (separated by ;).
+func hostOpenFile(title string, filters [][2]string) (string, error) {
+	d := application.Get().Dialog.OpenFile().SetTitle(title)
+	for _, f := range filters {
+		d.AddFilter(f[0], f[1])
+	}
+	return d.PromptForSingleSelection()
+}
+
+// hostOpenFiles asks for files.
+func hostOpenFiles(title string, filters [][2]string) ([]string, error) {
+	d := application.Get().Dialog.OpenFile().SetTitle(title)
+	for _, f := range filters {
+		d.AddFilter(f[0], f[1])
+	}
+	return d.PromptForMultipleSelection()
+}
+
+// hostOpenFolder asks for a folder.
+func hostOpenFolder(title string) (string, error) {
+	return application.Get().Dialog.OpenFile().
+		SetTitle(title).
+		CanChooseFiles(false).
+		CanChooseDirectories(true).
+		PromptForSingleSelection()
+}
+
+// hostSaveFile asks where to save a file named name (in dir, if not "").
+func hostSaveFile(name, dir string, filter [2]string) (string, error) {
+	d := application.Get().Dialog.SaveFile().
+		SetFilename(name).
+		AddFilter(filter[0], filter[1]).
+		CanCreateDirectories(true)
+	if strings.TrimSpace(dir) != "" {
+		d.SetDirectory(dir)
+	}
+	return d.PromptForSingleSelection()
+}
+
+// hostClipboard puts text on the clipboard.
+func hostClipboard(text string) bool {
+	return application.Get().Clipboard.SetText(text)
+}
+
+// hostQuit quits the app.
+func hostQuit() {
+	if app := application.Get(); app != nil {
+		app.Quit()
+	}
+}

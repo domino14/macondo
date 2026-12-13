@@ -11,8 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/explainer"
 	"github.com/domino14/macondo/game"
@@ -30,10 +28,6 @@ import (
 // opponent's rack: without the read, then with it, so the explanation can
 // say what the read changed). The app is told how it stands by an
 // "explain" event, once a second while the model writes.
-
-func init() {
-	application.RegisterEvent[ExplainUpdate]("explain")
-}
 
 // ExplainSettings are who explains: a provider (its name, as the config's
 // genai-provider; "" is that setting) and its model ("" the provider's
@@ -612,7 +606,5 @@ func (s *GameService) emitExplain(u ExplainUpdate) {
 		s.onExplain(u)
 		return
 	}
-	if app := application.Get(); app != nil {
-		app.Event.Emit("explain", u)
-	}
+	hostEmit("explain", u)
 }

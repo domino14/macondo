@@ -13,7 +13,6 @@ import (
 	"sync/atomic"
 
 	"github.com/domino14/word-golib/tilemapping"
-	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
@@ -917,12 +916,11 @@ func (s *GameService) Initial() string {
 // OpenFile asks for a game (a GCG) or a position (a CGP) file and returns
 // its path, "" if none was chosen.
 func (s *GameService) OpenFile() (string, error) {
-	return application.Get().Dialog.OpenFile().
-		SetTitle("Open a game or a position").
-		AddFilter("Games and positions (*.gcg, *.cgp)", "*.gcg;*.cgp").
-		AddFilter("Games (*.gcg)", "*.gcg").
-		AddFilter("Positions (*.cgp)", "*.cgp").
-		PromptForSingleSelection()
+	return hostOpenFile("Open a game or a position", [][2]string{
+		{"Games and positions (*.gcg, *.cgp)", "*.gcg;*.cgp"},
+		{"Games (*.gcg)", "*.gcg"},
+		{"Positions (*.cgp)", "*.cgp"},
+	})
 }
 
 // describe is a move as the shell writes it: a play with the tiles on the

@@ -9,8 +9,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
@@ -24,10 +22,6 @@ import (
 // each leads to. The app is told how the search stands once a second and
 // at each depth it finishes, by a "peg" event, and gets each play's
 // orderings at the end. An eventuality explains one play and one ordering.
-
-func init() {
-	application.RegisterEvent[PegUpdate]("peg")
-}
 
 // The bag sizes the pre-endgame is offered for (it is slow past a few), and
 // those it is offered first for, before a sim.
@@ -378,9 +372,7 @@ func (s *GameService) emitPeg(u PegUpdate) {
 		s.onPeg(u)
 		return
 	}
-	if app := application.Get(); app != nil {
-		app.Event.Emit("peg", u)
-	}
+	hostEmit("peg", u)
 }
 
 // The models a pre-endgame is solved with (PegSettings.Model).
@@ -1260,11 +1252,7 @@ func (s *GameService) ExportPeg(siu string) (string, error) {
 	if ps == nil || s.pegging() {
 		return "", errors.New("no pre-endgame has been solved")
 	}
-	path, err := application.Get().Dialog.SaveFile().
-		SetFilename("pre-endgame.json").
-		AddFilter("Pre-endgames (*.json)", "*.json").
-		CanCreateDirectories(true).
-		PromptForSingleSelection()
+	path, err := hostSaveFile("pre-endgame.json", "", [2]string{"Pre-endgames (*.json)", "*.json"})
 	if err != nil || path == "" {
 		return "", err
 	}

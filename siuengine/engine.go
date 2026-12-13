@@ -93,7 +93,19 @@ func Start(path string, opts Options) (*Engine, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	e := &Engine{cmd: cmd, stdin: stdin, lines: make(chan string, 4096), StopGrace: DefaultStopGrace}
+	return startSession(&Engine{cmd: cmd, stdin: stdin}, stdout, opts)
+}
+
+// StartPipes starts a session with an engine that isn't a child process
+// (the browser's, in Web Workers): lines are written to in and read from
+// out. Close closes in, and the engine is the caller's to end.
+func StartPipes(in io.WriteCloser, out io.Reader, opts Options) (*Engine, error) {
+	return startSession(&Engine{stdin: in}, out, opts)
+}
+
+func startSession(e *Engine, stdout io.Reader, opts Options) (*Engine, error) {
+	e.lines = make(chan string, 4096)
+	e.StopGrace = DefaultStopGrace
 	go func() {
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
@@ -200,7 +212,7 @@ func (e *Engine) trace(dir, line string) {
 	}
 	traceMu.Lock()
 	defer traceMu.Unlock()
-	fmt.Fprintf(f, "%s %d %s %s\n", time.Now().Format("15:04:05.000"), e.cmd.Process.Pid, dir, line)
+	fmt.Fprintf(f, "%s %d %s %s\n", time.Now().Format("15:04:05.000"), e.Pid(), dir, line)
 }
 
 // RefusedError is an engine's error line (`info string error <Msg>`): a
@@ -412,14 +424,23 @@ func (e *Engine) Stream(ctx context.Context, line, final string, onLine func(str
 	return refused
 }
 
-// Pid is the engine process's id.
-func (e *Engine) Pid() int { return e.cmd.Process.Pid }
+// Pid is the engine process's id (0 for an engine started with
+// StartPipes).
+func (e *Engine) Pid() int {
+	if e.cmd == nil {
+		return 0
+	}
+	return e.cmd.Process.Pid
+}
 
 // Close ends the session: quit, and the process killed if it hasn't exited
 // within a few seconds.
 func (e *Engine) Close() error {
 	_ = e.send("quit")
 	_ = e.stdin.Close()
+	if e.cmd == nil {
+		return nil
+	}
 	done := make(chan error, 1)
 	go func() { done <- e.cmd.Wait() }()
 	select {

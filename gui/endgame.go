@@ -8,8 +8,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
@@ -21,10 +19,6 @@ import (
 // depth by depth, and the app is told how it stands at each of the
 // engine's progress reports (once a second) and each depth it finishes,
 // by an "endgame" event.
-
-func init() {
-	application.RegisterEvent[EndgameUpdate]("endgame")
-}
 
 // EndgameSettings are what an endgame search does: each number as it says
 // (0 none or no limit); the defaults are DefaultSettings'.
@@ -225,9 +219,7 @@ func (s *GameService) emitEndgame(u EndgameUpdate) {
 		s.onEndgame(u)
 		return
 	}
-	if app := application.Get(); app != nil {
-		app.Event.Emit("endgame", u)
-	}
+	hostEmit("endgame", u)
 }
 
 // read takes one of the engine's lines; at a progress report or a depth

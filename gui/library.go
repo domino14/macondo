@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -28,10 +27,6 @@ import (
 // cross-tables games, URLs), each kept in the store in the batch; the
 // engine is the batch's meanwhile, and the app is told how it stands by
 // "batch" events.
-
-func init() {
-	application.RegisterEvent[BatchUpdate]("batch")
-}
 
 // LibraryPlayer is a player of a game in the library: their moves analyzed
 // (0 if theirs weren't), the mistake index they made and the rating it
@@ -310,19 +305,12 @@ func (s *GameService) DeleteAnalysis(name string) error {
 
 // OpenFolder asks for a folder.
 func (s *GameService) OpenFolder(title string) (string, error) {
-	return application.Get().Dialog.OpenFile().
-		SetTitle(title).
-		CanChooseFiles(false).
-		CanChooseDirectories(true).
-		PromptForSingleSelection()
+	return hostOpenFolder(title)
 }
 
 // OpenGames asks for GCG files.
 func (s *GameService) OpenGames() ([]string, error) {
-	return application.Get().Dialog.OpenFile().
-		SetTitle("Add games").
-		AddFilter("Games (*.gcg)", "*.gcg").
-		PromptForMultipleSelection()
+	return hostOpenFiles("Add games", [][2]string{{"Games (*.gcg)", "*.gcg"}})
 }
 
 // BatchSettings are a batch to analyze: its name, its games (each a GCG's
@@ -754,9 +742,7 @@ func (s *GameService) emitBatch(u BatchUpdate) {
 		s.onBatch(u)
 		return
 	}
-	if app := application.Get(); app != nil {
-		app.Event.Emit("batch", u)
-	}
+	hostEmit("batch", u)
 }
 
 // update is a copy of how the batch stands; b.mu is held.

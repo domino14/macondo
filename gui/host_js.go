@@ -1,0 +1,89 @@
+//go:build js
+
+package main
+
+import (
+	"encoding/json"
+	"path"
+	"strings"
+	"syscall/js"
+)
+
+// The page's side of the app's dealings with its window (host_desktop.go
+// has the desktop's): main_js.go's macondoHost.
+
+func hostEmit(name string, data ...any) {
+	var payload any
+	if len(data) == 1 {
+		payload = data[0]
+	} else if len(data) > 1 {
+		payload = data
+	}
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	hostObj.Call("emit", name, string(b))
+}
+
+// pick asks the page for files: it writes them into its file system and
+// gives their paths.
+func pick(title string, filters [][2]string, multiple bool) ([]string, error) {
+	var accept []string
+	for _, f := range filters {
+		for _, p := range strings.Split(f[1], ";") {
+			accept = append(accept, strings.TrimPrefix(p, "*"))
+		}
+	}
+	done := make(chan []string, 1)
+	var cb js.Func
+	cb = js.FuncOf(func(_ js.Value, args []js.Value) any {
+		defer cb.Release()
+		var paths []string
+		if len(args) > 0 && args[0].Type() == js.TypeObject {
+			for i := range args[0].Length() {
+				paths = append(paths, args[0].Index(i).String())
+			}
+		}
+		done <- paths
+		return nil
+	})
+	hostObj.Call("pickFiles", title, strings.Join(accept, ","), multiple, cb)
+	return <-done, nil
+}
+
+func hostOpenFile(title string, filters [][2]string) (string, error) {
+	paths, err := pick(title, filters, false)
+	if err != nil || len(paths) == 0 {
+		return "", err
+	}
+	return paths[0], nil
+}
+
+func hostOpenFiles(title string, filters [][2]string) ([]string, error) {
+	return pick(title, filters, true)
+}
+
+// hostOpenFolder: a browser picks files, not folders; the games chosen
+// stand for the folder.
+func hostOpenFolder(title string) (string, error) {
+	paths, err := pick(title, [][2]string{{"Games", "*.gcg"}}, true)
+	if err != nil || len(paths) == 0 {
+		return "", err
+	}
+	return path.Dir(paths[0]), nil
+}
+
+// hostSaveFile: a file written under /downloads is handed to the user as
+// a download when it is closed (the page's file system does it).
+func hostSaveFile(name, _ string, _ [2]string) (string, error) {
+	return "/downloads/" + path.Base(name), nil
+}
+
+func hostClipboard(text string) bool {
+	hostObj.Call("clipboard", text)
+	return true
+}
+
+// hostQuit: the page stays; the frontend is told.
+func hostQuit() {}
