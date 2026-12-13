@@ -1,6 +1,7 @@
 //! `go endgame`: the endgame search running in the background.
 
 const std = @import("std");
+const atomic64 = @import("../atomic.zig");
 const Writer = std.Io.Writer;
 const tiles = @import("../data/tiles.zig");
 const Position = @import("../board/position.zig").Position;
@@ -171,7 +172,7 @@ const EndgameSearch = struct {
     best_value: i16 = 0,
     best_nodes: u64 = 0,
     /// Positions searched so far, by every solve and thread.
-    progress: std.atomic.Value(u64) = .init(0),
+    progress: atomic64.Value(u64) = .init(0),
     err: ?anyerror = null,
     /// How many of the best moves to solve, each in a solve of its own
     /// that leaves the ones found out; then the value of each move of

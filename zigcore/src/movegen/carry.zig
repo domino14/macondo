@@ -228,7 +228,7 @@ pub fn begin(gen: *Generator, rack: *const Rack) void {
         hash = (hash ^ n) *% 0xFF51AFD7ED558CCD;
         hash ^= hash >> 29;
     }
-    const entry = &c.racks[(hash >> 32) & (num_racks - 1)];
+    const entry = &c.racks[@intCast((hash >> 32) & (num_racks - 1))];
     c.generations += 1;
     if (entry.epoch != 0 and entry.bag_key == bag_key and
         std.mem.eql(u8, entry.counts[0..gen.ld.size], rack.counts[0..gen.ld.size]))
