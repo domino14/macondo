@@ -54,6 +54,7 @@ pub const practical = @import("preendgame/practical.zig");
 test {
     @import("std").testing.refAllDecls(@This());
     // The SIU commands' files (siu.zig re-exports what others use).
+    _ = @import("atomic.zig");
     _ = @import("siu/engine.zig");
     _ = @import("siu/params.zig");
     _ = @import("siu/gen.zig");

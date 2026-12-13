@@ -844,10 +844,16 @@ func (g *Game) PlayToTurn(turnnum int) error {
 
 	if t >= len(g.history.Events) {
 		if len(g.history.LastKnownRacks[0]) > 0 && len(g.history.LastKnownRacks[1]) > 0 {
-			g.SetRacksForBoth([]*tilemapping.Rack{
+			// Racks that don't fit the unseen tiles together (more of a
+			// tile than are left) are an error: left, both racks would be
+			// empty, as though a player had gone out.
+			if err := g.SetRacksForBoth([]*tilemapping.Rack{
 				tilemapping.RackFromString(g.history.LastKnownRacks[0], g.alph),
 				tilemapping.RackFromString(g.history.LastKnownRacks[1], g.alph),
-			})
+			}); err != nil {
+				return fmt.Errorf("the racks %s and %s don't fit the game: %w",
+					g.history.LastKnownRacks[0], g.history.LastKnownRacks[1], err)
+			}
 		} else if len(g.history.LastKnownRacks[0]) > 0 {
 			// Rack1 but not rack2
 			err := g.SetRackFor(0, tilemapping.RackFromString(g.history.LastKnownRacks[0], g.alph))

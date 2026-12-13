@@ -2,7 +2,7 @@ import { memo, useMemo } from "react";
 import { RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 import { Clickable } from "./Clickable";
-import { bonusLabel, colors } from "./colors";
+import { bonusLabel, colors as darkColors, useColors } from "./colors";
 import { glyph } from "./glyphs";
 import { useTint } from "./mono";
 import { splitRack, tileFace } from "../tiles";
@@ -29,8 +29,8 @@ export function TileMesh({
   score,
   blank,
   color,
-  text = colors.tileText,
-  blankText = colors.blankText,
+  text = darkColors.tileText,
+  blankText = darkColors.blankText,
   faded = false,
 }: {
   x: number;
@@ -72,6 +72,7 @@ export function TileMesh({
 export const Squares = memo(function Squares({ bonuses }: { bonuses: string[][] }) {
   const dim = bonuses.length;
   const tint = useTint();
+  const colors = useColors();
   return (
     <group>
       <mesh position={[0, 0, -0.16]}>
@@ -89,7 +90,7 @@ export const Squares = memo(function Squares({ bonuses }: { bonuses: string[][] 
               </mesh>
               {b && (
                 <mesh geometry={glyph(bonusLabel[b] ?? b, 0.24)} position={[0, 0, 0.005]}>
-                  <meshBasicMaterial color={colors.bonusLabel} />
+                  <meshBasicMaterial color={colors.bonusLabelOn[b] ?? colors.bonusLabel} />
                 </mesh>
               )}
             </group>
@@ -147,6 +148,7 @@ export function FlatRack({
   const letters = useMemo(() => splitRack(rack), [rack]);
   const maps = normalMaps();
   const tint = useTint();
+  const colors = useColors();
   const y = -(dim / 2 + 1.5);
   const slots = Math.max(SLOTS, letters.length);
   const x = (i: number) => (i - (slots - 1) / 2) * PITCH;
@@ -186,6 +188,7 @@ export function FlatRack({
 // The unseen tiles beside the board (the full view), a little smaller.
 export function LagoonUnseen({ tiles, dim, scores }: { tiles: string[]; dim: number; scores: Map<string, number> }) {
   const tint = useTint();
+  const colors = useColors();
   const x0 = dim / 2 + 1.2;
   return (
     <>

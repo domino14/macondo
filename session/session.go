@@ -730,6 +730,9 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 			h.LastKnownRacks = append(h.LastKnownRacks, "")
 		}
 		h.LastKnownRacks[player] = rack
+		if other, ok := s.restOfUnseen(turn, player, mls); ok {
+			h.LastKnownRacks[1-player] = other
+		}
 	}
 	if _, err := s.newGame(clone(h), len(h.Events)); err != nil {
 		return fmt.Errorf("%s doesn't fit the game: %w", rack, err)
@@ -758,6 +761,28 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 	}
 	s.lines.cur.history = h
 	return nil
+}
+
+// restOfUnseen is, where the bag is empty at a turn and the game is on,
+// the other player's rack once player holds rack (all their tiles): the
+// unseen tiles it doesn't take. The rack the line gave the other there may
+// have been dealt at random (a play from an unknown rack at an empty bag
+// keeps the rack the game dealt), and the one set now outranks it: kept,
+// it could hold a tile that's now on this rack, and the two wouldn't fit.
+func (s *Session) restOfUnseen(turn, player int, rack []tilemapping.MachineLetter) (string, bool) {
+	shown, err := s.At(turn)
+	if err != nil || shown.Bag().TilesRemaining() != 0 || shown.Playing() != pb.PlayState_PLAYING ||
+		len(rack) != int(shown.RackFor(player).NumTiles()) {
+		return "", false
+	}
+	unseen := append(shown.RackFor(player).TilesOn(), shown.RackFor(1-player).TilesOn()...)
+	rest, err := tilemapping.Leave(unseen, rack, false)
+	if err != nil {
+		return "", false
+	}
+	r := tilemapping.NewRack(shown.Alphabet())
+	r.Set(rest)
+	return r.String(), true
 }
 
 // cut cuts the current line at a turn, before its move there, and gives

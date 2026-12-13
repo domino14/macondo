@@ -23,6 +23,7 @@
 //! No I/O: the position comes in set up, and results go out as values.
 
 const std = @import("std");
+const atomic64 = @import("../atomic.zig");
 const Allocator = std.mem.Allocator;
 const tiles = @import("../data/tiles.zig");
 const position = @import("../board/position.zig");
@@ -415,9 +416,9 @@ const Acc = struct {
     /// A play of the root solved for an eventuality: where its replies
     /// are traced.
     trace: ?*Trace = null,
-    points2: std.atomic.Value(u64) = .init(0),
-    losses2: std.atomic.Value(u64) = .init(0),
-    spread: std.atomic.Value(i64) = .init(0),
+    points2: atomic64.Value(u64) = .init(0),
+    losses2: atomic64.Value(u64) = .init(0),
+    spread: atomic64.Value(i64) = .init(0),
     spread_set: std.atomic.Value(bool) = .init(false),
 
     fn credit(self: *Acc, o: Outcome, ct: u32) void {
@@ -580,8 +581,8 @@ pub const Thread = struct {
     endgames: u64 = 0,
     /// Endgames and their positions searched so far, published after each
     /// endgame for progress reports (Solver.progressSoFar).
-    published_endgames: std.atomic.Value(u64) = .init(0),
-    published_nodes: std.atomic.Value(u64) = .init(0),
+    published_endgames: atomic64.Value(u64) = .init(0),
+    published_nodes: atomic64.Value(u64) = .init(0),
     nodes_done: u64 = 0,
     /// The endgame solver, made once and reset for each endgame, and the
     /// position it searches.
@@ -852,13 +853,13 @@ pub const Solver = struct {
     /// unsolved), how many are done and how many there are, and what they
     /// are.
     searching: std.atomic.Value(u32) = .init(0),
-    jobs_done: std.atomic.Value(u64) = .init(0),
-    jobs_total: std.atomic.Value(u64) = .init(0),
+    jobs_done: atomic64.Value(u64) = .init(0),
+    jobs_total: atomic64.Value(u64) = .init(0),
     jobs_unit: std.atomic.Value(u8) = .init(0),
     jobs_tiebreak: std.atomic.Value(bool) = .init(false),
     /// Losses (doubled) that the best play can still have, from the
     /// orderings each play has settled (the early cutoff's bound).
-    min_potential2: std.atomic.Value(u64) = .init(std.math.maxInt(u64)),
+    min_potential2: atomic64.Value(u64) = .init(std.math.maxInt(u64)),
     /// The nested pre-endgames' results, when the caller keeps none
     /// (Options.cache).
     own_cache: NestedCache = .{},

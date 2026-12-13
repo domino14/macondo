@@ -57,3 +57,6 @@ gui/frontend/dist/
 # The GUI's icons
 !gui/build/*.png
 !gui/build/*.svg
+gui/frontend/dist-web/
+gui/frontend/public-web/
+gui/web/data/

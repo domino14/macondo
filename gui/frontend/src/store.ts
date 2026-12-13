@@ -18,21 +18,30 @@ export type Pin = { move: GenMove; match: boolean };
 export function posKey(s: { game: GameView | null; turn: number }): string {
   return `${s.game?.line ?? 0}:${s.turn}`;
 }
-// The board's styles: Lagoon (flat, teal; the default), Woogles
-// (woogles.io's board in its dark mode) and Studio (macondo render's, lit
-// by a photo studio).
+// The board's styles: Lagoon (flat squares, teal; the default) and Studio
+// (macondo render's, lit by a photo studio), drawn in 3D, and Woogles
+// (woogles.io's board, drawn in the page: FlatBoard).
 export type BoardStyle = "woogles" | "lagoon" | "studio";
 
-// The board's look.
-type Look = { style: BoardStyle; tileColor: string; boardColor: string };
+// The app's color mode: dark, light, or the computer's.
+export type ColorMode = "dark" | "light" | "system";
 
-// A saved style by its name now: Lagoon was "minimal", Studio "classic".
+// The app's look: the board's, and the color mode.
+type Look = { style: BoardStyle; tileColor: string; boardColor: string; mode: ColorMode };
+
+function colorMode(s: string | undefined): ColorMode {
+  return s === "light" || s === "system" ? s : "dark";
+}
+
+// A saved style by its name now: Lagoon was "minimal", Studio "classic",
+// and Woogles' board drawn in the page "flat".
 function boardStyle(s: string | undefined): BoardStyle {
   switch (s) {
     case "studio":
     case "classic":
       return "studio";
     case "woogles":
+    case "flat":
       return "woogles";
   }
   return "lagoon";
@@ -242,7 +251,10 @@ export type State = {
   stopVolunteer: (now: boolean) => Promise<void>;
   keepVolunteering: () => Promise<void>;
   onVolunteer: (u: VolunteerUpdate) => void;
-  openLibrary: (open: boolean) => void;
+  // openLibrary opens the library (on one of its tabs, if given) or
+  // closes it.
+  openLibrary: (open: boolean, tab?: string) => void;
+  libraryTab: string | null;
   // openLibraryGame loads a game of the library and shows its analysis,
   // at a turn if one is given.
   openLibraryGame: (name: string, turn?: number) => Promise<void>;
@@ -446,6 +458,7 @@ export const useApp = create<State>((set, get) => ({
   volunteerSettings: new VolunteerSettings(),
   volunteerOpen: false,
   libraryOpen: false,
+  libraryTab: null,
   notice: null,
   scoresAsWritten: false,
   batch: null,
@@ -458,7 +471,7 @@ export const useApp = create<State>((set, get) => ({
   view: "top",
   freeCamera: false,
   cameraReset: 0,
-  look: { style: "lagoon", tileColor: "", boardColor: "" },
+  look: { style: "lagoon", tileColor: "", boardColor: "", mode: "dark" },
   busy: null,
   error: null,
   lexiconFit: null,
@@ -940,7 +953,7 @@ export const useApp = create<State>((set, get) => ({
     if (!u.running) set({ volunteerOpen: true });
   },
 
-  openLibrary: (open) => set({ libraryOpen: open }),
+  openLibrary: (open, tab) => set({ libraryOpen: open, libraryTab: tab ?? null }),
   picks: {},
   setPicks: (picks) => set({ picks }),
   batchDraft: null,
@@ -987,7 +1000,7 @@ export const useApp = create<State>((set, get) => ({
     const d = get().defaults;
     const look = s.look ?? d.look;
     set({
-      look: { style: boardStyle(look?.style), tileColor: look?.tileColor ?? "", boardColor: look?.boardColor ?? "" },
+      look: { style: boardStyle(look?.style), tileColor: look?.tileColor ?? "", boardColor: look?.boardColor ?? "", mode: colorMode(look?.mode) },
       simSettings: new SimSettings({ ...(s.sim ?? d.sim), oppRack: "", cycle: true }),
       endgameSettings: new EndgameSettings(s.endgame ?? d.endgame ?? {}),
       inferSettings: new InferSettings(s.infer ?? d.infer ?? {}),

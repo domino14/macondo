@@ -1,3 +1,5 @@
+//go:build !js
+
 package main
 
 import (
@@ -12,7 +14,6 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
-	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/domino14/macondo/installer"
 )
@@ -25,43 +26,6 @@ import (
 // downloads, checks against the release's checksums and installs (the new
 // version's own `macondo install --replace`), then starts in its place.
 // A development build does neither.
-
-func init() {
-	application.RegisterEvent[UpdateProgress]("update")
-}
-
-// UpdateStatus is where the app stands: its version, whether it is a
-// release run from where it was unpacked (CanInstall: then it offers to
-// install itself), what is installed, and a newer release if one was
-// found.
-type UpdateStatus struct {
-	Version    string `json:"version"`
-	Release    bool   `json:"release"`
-	CanInstall bool   `json:"canInstall"`
-	// Installed is the installed version ("" if none, or unknown) and
-	// InstallDir where it goes.
-	Installed  string `json:"installed"`
-	InstallDir string `json:"installDir"`
-	// Latest is a newer release's tag, "" when there is none (or it
-	// wasn't looked for).
-	Latest string `json:"latest"`
-	// From is, on macOS, where the app runs from when it offers to add
-	// itself to Applications: "disk image" or "download" (macOS's
-	// temporary copy of a download that wasn't moved). Elsewhere "".
-	From string `json:"from"`
-}
-
-// UpdateProgress is a download's or an install's progress: the bytes so
-// far and in all (-1 unknown), and once it is done, whether it went well.
-type UpdateProgress struct {
-	Tag   string `json:"tag"`
-	Done  int64  `json:"done"`
-	Total int64  `json:"total"`
-	// Stage: "download", "install", "ready" (installed: restart into it)
-	// or "failed" (Error says why).
-	Stage string `json:"stage"`
-	Error string `json:"error"`
-}
 
 // updater is the app's dealings with releases: the GitHub client (a fake
 // one in tests) and the layout it installs to.
@@ -105,9 +69,7 @@ func (u *updater) emit(p UpdateProgress) {
 		u.onEvent(p)
 		return
 	}
-	if app := application.Get(); app != nil {
-		app.Event.Emit("update", p)
-	}
+	hostEmit("update", p)
 }
 
 // from is where a macOS app runs from that it shouldn't stay
@@ -266,9 +228,7 @@ func (s *GameService) RestartApp() error {
 	if err := installer.StartGUI(*u.layout); err != nil {
 		return err
 	}
-	if app := application.Get(); app != nil {
-		app.Quit()
-	}
+	hostQuit()
 	return nil
 }
 

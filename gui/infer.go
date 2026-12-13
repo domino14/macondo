@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/domino14/word-golib/tilemapping"
-	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/domino14/macondo/cgp/cgpops"
 	"github.com/domino14/macondo/game"
@@ -25,10 +24,6 @@ import (
 // infer`), in the background, as the shell's `infer` does; the app is told
 // how it stands once a second and when it ends, by an "infer" event. Its
 // leaves can be looked up afterwards, until the engine's next search.
-
-func init() {
-	application.RegisterEvent[InferUpdate]("infer")
-}
 
 // InferSettings are what a read does: each number as it says (0 none or
 // no limit); the defaults are DefaultSettings'.
@@ -566,9 +561,7 @@ func (s *GameService) emitInfer(u InferUpdate) {
 		s.onInfer(u)
 		return
 	}
-	if app := application.Get(); app != nil {
-		app.Event.Emit("infer", u)
-	}
+	hostEmit("infer", u)
 }
 
 // inferQuery runs `result <args>` on the last read, while the engine

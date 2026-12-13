@@ -1,5 +1,6 @@
 import { Kbd, Modal, ScrollArea, Stack, Table, Text, Title } from "@mantine/core";
 import { Fragment } from "react";
+import { isWeb } from "../phone";
 
 // The keyboard's shortcuts, listed: opened from the header's keyboard
 // button or with ?. Ctrl is ⌘ on a Mac, but in Ctrl+M (⌘M minimizes a
@@ -15,8 +16,8 @@ const sections: { title: string; rows: Row[] }[] = [
   {
     title: "Going through the game",
     rows: [
-      { keys: [["←"], [","], ["PageUp"], ["mod", "B"]], what: "The turn before" },
-      { keys: [["→"], ["."], ["PageDown"], ["mod", "F"]], what: "The turn after" },
+      { keys: [["←"], [","], ["PageUp"], ...(isWeb ? [] : [["mod", "B"]])], what: "The turn before" },
+      { keys: [["→"], ["."], ["PageDown"], ...(isWeb ? [] : [["mod", "F"]])], what: "The turn after" },
       { keys: [["Home"], ["mod", "Home"]], what: "The first turn" },
       { keys: [["End"], ["mod", "End"]], what: "The last turn" },
     ],
@@ -60,7 +61,7 @@ const sections: { title: string; rows: Row[] }[] = [
   {
     title: "The game and the app",
     rows: [
-      { keys: [["mod", "N"]], what: "New game" },
+      ...(isWeb ? [] : [{ keys: [["mod", "N"]], what: "New game" }]),
       { keys: [["mod", "O"]], what: "Open a GCG or CGP file" },
       { keys: [["mod", "S"]], what: "Save the game as a GCG file" },
       { keys: [["V"]], what: "The board from above, or in 3D" },

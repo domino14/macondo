@@ -21,5 +21,5 @@
   font-size: 0.9em;
   padding: 0 3px;
   border-radius: 3px;
-  background: var(--mantine-color-dark-5);
+  background: var(--app-raised);
 }

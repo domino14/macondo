@@ -1543,6 +1543,12 @@ export class GameView {
     "positions": Position[];
 
     /**
+     * Usernames are the players' Woogles usernames, in a game from Woogles
+     * (an annotated game's may be names typed in, which no user has).
+     */
+    "usernames": string[];
+
+    /**
      * Line is the ID of the line shown (0 is the main line), Lines all the
      * game's lines, and Branches where the others part from the one shown.
      */
@@ -1597,6 +1603,9 @@ export class GameView {
         if (!("positions" in $$source)) {
             this["positions"] = [];
         }
+        if (!("usernames" in $$source)) {
+            this["usernames"] = [];
+        }
         if (!("line" in $$source)) {
             this["line"] = 0;
         }
@@ -1623,8 +1632,9 @@ export class GameView {
         const $$createField10_0 = $$createType30;
         const $$createField11_0 = $$createType32;
         const $$createField12_0 = $$createType34;
-        const $$createField14_0 = $$createType36;
-        const $$createField15_0 = $$createType38;
+        const $$createField13_0 = $$createType7;
+        const $$createField15_0 = $$createType36;
+        const $$createField16_0 = $$createType38;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("ruleLocks" in $$parsedSource) {
             $$parsedSource["ruleLocks"] = $$createField6_0($$parsedSource["ruleLocks"]);
@@ -1644,11 +1654,14 @@ export class GameView {
         if ("positions" in $$parsedSource) {
             $$parsedSource["positions"] = $$createField12_0($$parsedSource["positions"]);
         }
+        if ("usernames" in $$parsedSource) {
+            $$parsedSource["usernames"] = $$createField13_0($$parsedSource["usernames"]);
+        }
         if ("lines" in $$parsedSource) {
-            $$parsedSource["lines"] = $$createField14_0($$parsedSource["lines"]);
+            $$parsedSource["lines"] = $$createField15_0($$parsedSource["lines"]);
         }
         if ("branches" in $$parsedSource) {
-            $$parsedSource["branches"] = $$createField15_0($$parsedSource["branches"]);
+            $$parsedSource["branches"] = $$createField16_0($$parsedSource["branches"]);
         }
         return new GameView($$parsedSource as Partial<GameView>);
     }
@@ -2747,14 +2760,16 @@ export class LivePlay {
 }
 
 /**
- * Look is the board's look: its style (woogles, lagoon or studio; older
- * files say minimal or classic, which the app reads), and the studio
- * style's tile and board colors.
+ * Look is the app's look: the board's style (lagoon, studio or woogles;
+ * older files say minimal, classic or flat, which the app reads), the
+ * studio style's tile and board colors, and the color mode (dark, light,
+ * or system: the computer's).
  */
 export class Look {
     "style": string;
     "tileColor": string;
     "boardColor": string;
+    "mode": string;
 
     /** Creates a new Look instance. */
     constructor($$source: Partial<Look> = {}) {
@@ -2766,6 +2781,9 @@ export class Look {
         }
         if (!("boardColor" in $$source)) {
             this["boardColor"] = "";
+        }
+        if (!("mode" in $$source)) {
+            this["mode"] = "";
         }
 
         Object.assign(this, $$source);

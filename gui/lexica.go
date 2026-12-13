@@ -12,7 +12,6 @@ import (
 
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
-	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/dataloaders"
@@ -23,10 +22,6 @@ import (
 // (the word graph, and the leave values where there are some), and any
 // others on disk. A game in a lexicon not on disk downloads it when it
 // loads; here they can be downloaded ahead, with their progress.
-
-func init() {
-	application.RegisterEvent[LexiconProgress]("lexicon")
-}
 
 // lexiconAbout says what each lexicon Woogles plays is.
 var lexiconAbout = map[string]string{
@@ -155,9 +150,7 @@ func (s *GameService) downloadLexicon(name string, report func(LexiconProgress))
 }
 
 func (s *GameService) emitLexicon(p LexiconProgress) {
-	if app := application.Get(); app != nil {
-		app.Event.Emit("lexicon", p)
-	}
+	hostEmit("lexicon", p)
 }
 
 // SetDefaultLexicon makes a lexicon on disk the default, which new games

@@ -95,6 +95,48 @@ pub fn build(b: *std.Build) void {
     const bench_step = b.step("bench", "Time the best-move search on a file of positions");
     bench_step.dependOn(&run_bench.step);
 
+    // The browser engine (`zig build wasm`): wasm32-wasi with threads on a
+    // shared, imported memory, run by web/engine.js. Its own target, so a
+    // plain `zig build` doesn't make it.
+    const wasm_target = b.resolveTargetQuery(.{
+        .cpu_arch = .wasm32,
+        .os_tag = .wasi,
+        .cpu_features_add = std.Target.wasm.featureSet(&.{ .atomics, .bulk_memory, .simd128, .sign_ext, .nontrapping_fptoint, .mutable_globals }),
+    });
+    const wasm_core = b.createModule(.{
+        .root_source_file = b.path("src/root.zig"),
+        .target = wasm_target,
+        .single_threaded = false,
+        .optimize = if (optimize == .debug) .fast else optimize,
+        .imports = &.{
+            .{ .name = "build_options", .module = options.createModule() },
+        },
+    });
+    wasm_core.addAnonymousImport("DECISIONS.md", .{ .root_source_file = b.path("DECISIONS.md") });
+    const wasm = b.addExecutable(.{
+        .name = "macondo-zig",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/adapter/wasm.zig"),
+            .target = wasm_target,
+            .single_threaded = false,
+            .optimize = if (optimize == .debug) .fast else optimize,
+            .imports = &.{
+                .{ .name = "macondo", .module = wasm_core },
+            },
+        }),
+    });
+    wasm.entry = .disabled;
+    wasm.rdynamic = true;
+    wasm.import_memory = true;
+    wasm.shared_memory = true;
+    // The most a module may declare (4 GiB); the host's memory says how
+    // much of it a device gets.
+    wasm.max_memory = 65536 * 65536;
+    wasm.initial_memory = 512 * 65536;
+    const wasm_install = b.addInstallArtifact(wasm, .{ .dest_dir = .{ .override = .{ .custom = "web" } } });
+    const wasm_step = b.step("wasm", "Build the browser engine (zig-out/web/macondo-zig.wasm)");
+    wasm_step.dependOn(&wasm_install.step);
+
     const test_filters = b.option([]const []const u8, "test-filter", "Run only the tests whose names contain this text (may be given more than once)") orelse &.{};
     const core_tests = b.addTest(.{ .root_module = core, .filters = test_filters });
     const exe_tests = b.addTest(.{ .root_module = exe.root_module, .filters = test_filters });

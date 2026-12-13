@@ -227,9 +227,9 @@ Checked off in the commit that finishes each item.
 
 - [x] The Wails 3 app in `gui/`, built and tested in CI
 - [x] The board: top-down and 3D with the change between them, in three
-      styles: Lagoon (flat, teal; the default), Woogles (woogles.io's board
-      in its dark mode) and Studio (macondo render's, with tile and board
-      colors)
+      styles: Lagoon (flat, teal; the default), Studio (macondo render's,
+      with tile and board colors), and Woogles (woogles.io's board, drawn
+      in the page from its own styles, from above only)
 - [x] Loading games (`gamesource`): GCG files, Woogles, cross-tables, a
       GCG's URL, a CGP
 - [x] Going through a game: keys, the scorecard

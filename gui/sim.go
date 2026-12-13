@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -13,10 +12,8 @@ import (
 	"time"
 
 	"github.com/domino14/word-golib/tilemapping"
-	"github.com/wailsapp/wails/v3/pkg/application"
 	"lukechampine.com/frand"
 
-	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
@@ -27,10 +24,6 @@ import (
 // The engine sims a position's best plays in the background, and the app
 // is told how the sim stands at each of the engine's progress reports
 // (once a second) by a "sim" event.
-
-func init() {
-	application.RegisterEvent[SimUpdate]("sim")
-}
 
 // SimSettings are what a sim does: each number as it says (0 none or no
 // limit); the defaults are DefaultSettings'.
@@ -215,7 +208,7 @@ type sim struct {
 }
 
 // Cores is the number of cores, which a sim uses all of by default.
-func (s *GameService) Cores() int { return runtime.NumCPU() }
+func (s *GameService) Cores() int { return engineThreads() }
 
 // Sim starts a sim of the position after turns of the line shown, which
 // must know the rack on turn; a sim running stops first.
@@ -241,7 +234,7 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	if st.searchesEndgames() {
 		mb := st.TableMB
 		if mb <= 0 {
-			mb = config.SimTableMB()
+			mb = simTableMB()
 		}
 		if err := s.engine.setTableMB(e, mb); err != nil {
 			return nil, err
@@ -413,9 +406,7 @@ func (s *GameService) emit(u SimUpdate) {
 		s.onSim(u)
 		return
 	}
-	if app := application.Get(); app != nil {
-		app.Event.Emit("sim", u)
-	}
+	hostEmit("sim", u)
 }
 
 // read takes one of the engine's lines; at the end of a progress report

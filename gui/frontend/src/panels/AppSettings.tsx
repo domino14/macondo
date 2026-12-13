@@ -8,6 +8,8 @@ import { EngineSettings, NetSettings } from "../../bindings/github.com/domino14/
 import type { LexiconInfo, LexiconProgress, NetChoices } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { TableSize } from "./TableSize";
+import { isWeb } from "../phone";
+import { runningEngine, saveEngineMemory, savedEngineMemory } from "../engineMemory";
 
 // The app's settings that every search shares: how the engine runs them
 // (its threads, the tables endgame searches keep), the value nets (where
@@ -87,7 +89,7 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
 
   return (
     <Modal opened={opened} onClose={onClose} title="Settings" size="xl" centered>
-      <SimpleGrid cols={2} spacing="md">
+      <SimpleGrid cols={isWeb ? 1 : 2} spacing="md">
         <Fieldset legend="The engine">
           <Stack gap="xs">
             <Text size="xs" c="dimmed">
@@ -103,6 +105,7 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
               value={eng.threads > 0 ? eng.threads : ""}
               onChange={(v) => setE({ threads: typeof v === "number" ? Math.max(v, 0) : 0 })}
             />
+            <EngineMemory />
             <TableSize
               label="A sim's endgames"
               sim
@@ -124,138 +127,144 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
             />
           </Stack>
         </Fieldset>
-        <Fieldset legend="Value nets">
-          <Stack gap="xs">
-            <Text size="xs" c="dimmed">
-              A value net is a neural network trained on millions of games: it judges a move by the position it leaves, at once, without simming.
-              It's experimental: Macondo's searches don't use it, only the moves' "Net values" button. Playing its best move, it beats playing
-              the best by static equity 58.5% of the time.
-            </Text>
-            <SegmentedControl
-              fullWidth
-              value={nets.triton ? "triton" : "here"}
-              onChange={(v) => setN({ triton: v === "triton" })}
-              data={[
-                { label: "On this computer", value: "here" },
-                { label: "On a Triton server", value: "triton" },
-              ]}
-            />
-            {nets.triton ? (
-              <TextInput
-                label="Triton's address"
-                description="Its HTTP address, host:port"
-                placeholder="localhost:8000"
-                value={nets.tritonURL}
-                onChange={(e) => setN({ tritonURL: e.currentTarget.value })}
-              />
-            ) : (
+        {/* The nets run in the desktop app's engine, not in a browser. */}
+        {!isWeb && (
+          <Fieldset legend="Value nets">
+            <Stack gap="xs">
               <Text size="xs" c="dimmed">
-                The first time, the net and ONNX Runtime, which runs it, are downloaded.
+                A value net is a neural network trained on millions of games: it judges a move by the position it leaves, at once, without simming.
+                It's experimental: Macondo's searches don't use it, only the moves' "Net values" button. Playing its best move, it beats playing
+                the best by static equity 58.5% of the time.
               </Text>
-            )}
-            {choices?.families.map((f) =>
-              nets.triton ? (
-                <Autocomplete
-                  key={f.key}
-                  label={f.name}
-                  description="A model on the server"
-                  placeholder={`Default (${f.default})`}
-                  data={f.nets}
-                  value={nets.models?.[f.key] ?? ""}
-                  onChange={(v) => setModel(f.key, v)}
+              <SegmentedControl
+                fullWidth
+                value={nets.triton ? "triton" : "here"}
+                onChange={(v) => setN({ triton: v === "triton" })}
+                data={[
+                  { label: "On this computer", value: "here" },
+                  { label: "On a Triton server", value: "triton" },
+                ]}
+              />
+              {nets.triton ? (
+                <TextInput
+                  label="Triton's address"
+                  description="Its HTTP address, host:port"
+                  placeholder="localhost:8000"
+                  value={nets.tritonURL}
+                  onChange={(e) => setN({ tritonURL: e.currentTarget.value })}
                 />
               ) : (
-                <Select
-                  key={f.key}
-                  label={f.name}
-                  data={[{ value: "default", label: `Default (${f.default})` }, ...f.nets.map((n) => ({ value: n, label: n }))]}
-                  value={nets.models?.[f.key] || "default"}
-                  onChange={(v) => setModel(f.key, !v || v === "default" ? "" : v)}
-                  allowDeselect={false}
-                />
-              ),
+                <Text size="xs" c="dimmed">
+                  The first time, the net and ONNX Runtime, which runs it, are downloaded.
+                </Text>
+              )}
+              {choices?.families.map((f) =>
+                nets.triton ? (
+                  <Autocomplete
+                    key={f.key}
+                    label={f.name}
+                    description="A model on the server"
+                    placeholder={`Default (${f.default})`}
+                    data={f.nets}
+                    value={nets.models?.[f.key] ?? ""}
+                    onChange={(v) => setModel(f.key, v)}
+                  />
+                ) : (
+                  <Select
+                    key={f.key}
+                    label={f.name}
+                    data={[{ value: "default", label: `Default (${f.default})` }, ...f.nets.map((n) => ({ value: n, label: n }))]}
+                    value={nets.models?.[f.key] || "default"}
+                    onChange={(v) => setModel(f.key, !v || v === "default" ? "" : v)}
+                    allowDeselect={false}
+                  />
+                ),
+              )}
+            </Stack>
+          </Fieldset>
+        )}
+      </SimpleGrid>
+      {/* The browser gets the lexica from Woogles as games need them. */}
+      {!isWeb && (
+        <Fieldset legend="Lexica" mt="md">
+          <Stack gap="xs">
+            <Text size="xs" c="dimmed">
+              The lexica come from woogles.io: the word lists Woogles plays, and their leave values. A game in a lexicon that isn't on this computer
+              downloads it as it loads; here they can be downloaded ahead. The default is the lexicon new games and positions without one use, the
+              shell's too.
+            </Text>
+            {lexError && (
+              <Text size="xs" c="red">
+                {lexError}
+              </Text>
             )}
+            <Radio.Group value={defLex} onChange={setDefLex}>
+              <Table verticalSpacing={4} horizontalSpacing={8} fz="sm">
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>Default</Table.Th>
+                    <Table.Th>Lexicon</Table.Th>
+                    <Table.Th>On this computer</Table.Th>
+                  </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  {lexica.map((l, i) => {
+                    const p = loading[l.name];
+                    // Woogles's first, then the others on this computer.
+                    const others = !l.published && (i === 0 || lexica[i - 1].published);
+                    return [
+                      others && (
+                        <Table.Tr key="others">
+                          <Table.Td colSpan={3}>
+                            <Text size="xs" fw={700} c="dimmed" pt={4}>
+                              Other lexica on this computer
+                            </Text>
+                          </Table.Td>
+                        </Table.Tr>
+                      ),
+                      <Table.Tr key={l.name}>
+                        <Table.Td w={60}>
+                          <Radio value={l.name} disabled={!l.onDisk} aria-label={`${l.name} by default`} />
+                        </Table.Td>
+                        <Table.Td>
+                          <Text span ff="monospace" fw={700} size="sm">
+                            {l.name}
+                          </Text>
+                          {l.about && (
+                            <Text span size="xs" c="dimmed">
+                              {" "}
+                              {l.about}
+                            </Text>
+                          )}
+                        </Table.Td>
+                        <Table.Td w={220}>
+                          {p ? (
+                            <Stack gap={2}>
+                              <Progress value={p.total > 0 ? (100 * p.done) / p.total : 0} animated size="sm" />
+                              <Text size="xs" c="dimmed">
+                                {mb(p.done)}
+                                {p.total > 0 ? ` of ${mb(p.total)}` : ""}
+                              </Text>
+                            </Stack>
+                          ) : l.onDisk ? (
+                            <Text size="xs" c="dimmed">
+                              Yes, {mb(l.bytes)}
+                            </Text>
+                          ) : l.published ? (
+                            <Button size="compact-xs" variant="default" leftSection={<IconDownload size={12} />} onClick={() => download(l.name)}>
+                              Download
+                            </Button>
+                          ) : null}
+                        </Table.Td>
+                      </Table.Tr>,
+                    ];
+                  })}
+                </Table.Tbody>
+              </Table>
+            </Radio.Group>
           </Stack>
         </Fieldset>
-      </SimpleGrid>
-      <Fieldset legend="Lexica" mt="md">
-        <Stack gap="xs">
-          <Text size="xs" c="dimmed">
-            The lexica come from woogles.io: the word lists Woogles plays, and their leave values. A game in a lexicon that isn't on this computer
-            downloads it as it loads; here they can be downloaded ahead. The default is the lexicon new games and positions without one use, the
-            shell's too.
-          </Text>
-          {lexError && (
-            <Text size="xs" c="red">
-              {lexError}
-            </Text>
-          )}
-          <Radio.Group value={defLex} onChange={setDefLex}>
-            <Table verticalSpacing={4} horizontalSpacing={8} fz="sm">
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Default</Table.Th>
-                  <Table.Th>Lexicon</Table.Th>
-                  <Table.Th>On this computer</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {lexica.map((l, i) => {
-                  const p = loading[l.name];
-                  // Woogles's first, then the others on this computer.
-                  const others = !l.published && (i === 0 || lexica[i - 1].published);
-                  return [
-                    others && (
-                      <Table.Tr key="others">
-                        <Table.Td colSpan={3}>
-                          <Text size="xs" fw={700} c="dimmed" pt={4}>
-                            Other lexica on this computer
-                          </Text>
-                        </Table.Td>
-                      </Table.Tr>
-                    ),
-                    <Table.Tr key={l.name}>
-                      <Table.Td w={60}>
-                        <Radio value={l.name} disabled={!l.onDisk} aria-label={`${l.name} by default`} />
-                      </Table.Td>
-                      <Table.Td>
-                        <Text span ff="monospace" fw={700} size="sm">
-                          {l.name}
-                        </Text>
-                        {l.about && (
-                          <Text span size="xs" c="dimmed">
-                            {" "}
-                            {l.about}
-                          </Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td w={220}>
-                        {p ? (
-                          <Stack gap={2}>
-                            <Progress value={p.total > 0 ? (100 * p.done) / p.total : 0} animated size="sm" />
-                            <Text size="xs" c="dimmed">
-                              {mb(p.done)}
-                              {p.total > 0 ? ` of ${mb(p.total)}` : ""}
-                            </Text>
-                          </Stack>
-                        ) : l.onDisk ? (
-                          <Text size="xs" c="dimmed">
-                            Yes, {mb(l.bytes)}
-                          </Text>
-                        ) : l.published ? (
-                          <Button size="compact-xs" variant="default" leftSection={<IconDownload size={12} />} onClick={() => download(l.name)}>
-                            Download
-                          </Button>
-                        ) : null}
-                      </Table.Td>
-                    </Table.Tr>,
-                  ];
-                })}
-              </Table.Tbody>
-            </Table>
-          </Radio.Group>
-        </Stack>
-      </Fieldset>
+      )}
       <Group justify="space-between" mt="lg">
         <Button
           variant="subtle"
@@ -291,4 +300,50 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
 // A size in MB.
 function mb(bytes: number): string {
   return `${(bytes / 2 ** 20).toFixed(bytes < 10 * 2 ** 20 ? 1 : 0)} MB`;
+}
+
+// The engine's memory, in a browser on a computer (a phone's stays its
+// device's): kept in this browser, and taken when the page loads again.
+function EngineMemory() {
+  const [mb, setMB] = useState(savedEngineMemory);
+  const [changed, setChanged] = useState(false);
+  const running = runningEngine();
+  if (!isWeb || !running || running.mobile) return null;
+  const size = (m: number) => (m >= 1024 ? `${+(m / 1024).toFixed(1)} GB` : `${m} MB`);
+  return (
+    <>
+      <Select
+        label="Engine memory"
+        description="The most memory the engine may take, set aside when the page loads; more allows bigger tables, up to half of it. A computer short of memory may close the tab in a big search."
+        data={[
+          { value: "0", label: "Default (2 GB; less on a small computer)" },
+          { value: "3072", label: "3 GB" },
+          { value: "4096", label: "4 GB" },
+        ]}
+        value={String(mb)}
+        onChange={(v) => {
+          if (v === null) return;
+          setMB(Number(v));
+          saveEngineMemory(Number(v));
+          setChanged(true);
+        }}
+        allowDeselect={false}
+      />
+      {!changed && mb > running.memoryMB && (
+        <Text size="xs" c="dimmed">
+          The browser gave the engine {size(running.memoryMB)} of the {size(mb)} asked for.
+        </Text>
+      )}
+      {changed && (
+        <Group gap="xs">
+          <Text size="xs" c="dimmed">
+            The engine has {size(running.memoryMB)} until the page loads again.
+          </Text>
+          <Button size="compact-xs" variant="light" onClick={() => location.reload()}>
+            Reload now
+          </Button>
+        </Group>
+      )}
+    </>
+  );
 }
