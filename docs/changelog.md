@@ -44,6 +44,12 @@
   put a move's coordinates and its word in columns of their own, so the
   words start at the same place on every row.
 
+- **Woogles games show usernames.** The players of a game from Woogles
+  (its record says so: `#id io.woogles`) are shown by their usernames, as
+  on Woogles, not their real names: on the board, in reports, in a read,
+  and in the volunteer history. Other games still show real names where
+  the record gives them.
+
 - **A game analysis keeps a phony's tiles on its player's rack.** A
   phony challenged off shows the tiles on its player's rack; the
   analysis dealt them to the opponent only on the turn right after it,

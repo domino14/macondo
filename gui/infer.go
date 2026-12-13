@@ -241,11 +241,8 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 	if before, err := sess.At(turns - 1); err == nil {
 		rd.u.Of = eventMove(last, before, rd.u.Of)
 	}
-	if p := sess.History().Players; int(last.PlayerIndex) < len(p) {
-		rd.u.By = p[last.PlayerIndex].RealName
-		if rd.u.By == "" {
-			rd.u.By = p[last.PlayerIndex].Nickname
-		}
+	if h := sess.History(); int(last.PlayerIndex) < len(h.Players) {
+		rd.u.By = playerName(h, h.Players[last.PlayerIndex])
 	}
 	s.mu.Lock()
 	s.simID++

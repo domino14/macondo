@@ -1179,3 +1179,30 @@ func TestInferAfterPhony(t *testing.T) {
 		}
 	}
 }
+
+// A Woogles game's players go by their usernames, as on Woogles; another
+// game's by their names, where the record gives them.
+func TestPlayerNames(t *testing.T) {
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	b, err := os.ReadFile("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	named := strings.Replace(strings.Replace(string(b),
+		"#player1 doug doug", "#player1 doug Doug Example", 1),
+		"#player2 emely emely", "#player2 emely Emely Example", 1)
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		header string
+		want   []string
+	}{
+		{"", []string{"Doug Example", "Emely Example"}},
+		{"#id io.woogles AbCdEfGh\n", []string{"doug", "emely"}},
+	} {
+		path := filepath.Join(dir, "game.gcg")
+		is.NoErr(os.WriteFile(path, []byte(tc.header+named), 0o644))
+		s := &GameService{cfg: cfg, engine: &Engine{cfg: cfg}}
+		v, err := s.Load(path)
+		is.NoErr(err)
+		is.Equal(v.Players, tc.want)
+	}
+}
