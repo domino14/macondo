@@ -61,7 +61,8 @@ var started = false;
 /// device (a phone gets less).
 var memory_budget: u64 = 0;
 
-const gpa = @import("wasm_alloc.zig").allocator;
+const wasm_alloc = @import("wasm_alloc.zig");
+const gpa = wasm_alloc.allocator;
 
 const Source = struct {
     fn path(buf: []u8, data_path: []const u8, rel_path: []const u8) ?[]const u8 {
@@ -91,8 +92,7 @@ const Source = struct {
 
     /// What is left of the budget: word maps are made only where they fit.
     fn memory(_: *anyopaque) ?u64 {
-        const used: u64 = @as(u64, @wasmMemorySize(0)) * std.wasm.page_size;
-        return memory_budget -| used;
+        return memory_budget -| wasm_alloc.used();
     }
 
     fn source() macondo.data.Source {
@@ -106,6 +106,9 @@ const Source = struct {
 export fn siu_start(threads: u32, budget_mb: u32) i32 {
     if (started) return 0;
     memory_budget = @as(u64, budget_mb) << 20;
+    // All of it now, before any thread starts (wasm_alloc.zig says why).
+    // The host's memory may be smaller than the budget: up to its maximum.
+    _ = wasm_alloc.reserve(@intCast(@min(memory_budget, std.math.maxInt(u32) - std.wasm.page_size + 1)));
     threaded = .init(gpa, .{
         // The pool's workers: one per search thread and one for the
         // search running in the background.
@@ -146,7 +149,7 @@ export fn siu_command(len: usize) i32 {
 
 /// The memory in use, in bytes (for the host's display).
 export fn siu_memory() u64 {
-    return @as(u64, @wasmMemorySize(0)) * std.wasm.page_size;
+    return wasm_alloc.used();
 }
 
 /// A panic says what it was on the engine's output, then traps: the host

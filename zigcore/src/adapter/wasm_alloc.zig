@@ -10,6 +10,12 @@
 //!   256 MB endgame table cost 512 MB.)
 //!
 //! WebAssembly memory never shrinks, so freed memory is only ever reused.
+//!
+//! The pages come out of memory taken all at once at the start
+//! (`reserve`), not by growing it as blocks are asked for: V8 traps
+//! threads that touch memory another thread has just grown (searches of
+//! six threads or more trapped, or hung waiting for a trapped thread).
+//! Taking it all costs nothing until it is written to.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -36,6 +42,12 @@ const Run = struct { addr: usize, pages: usize };
 const max_runs = 1024;
 var runs: [max_runs]Run = undefined;
 var run_count: usize = 0;
+
+/// The pages taken by `reserve` and not yet handed out:
+/// [heap_next, heap_end).
+var heap_next: usize = 0;
+var heap_end: usize = 0;
+var reserved = false;
 
 /// Held by the thread inside an allocator call: one at a time.
 var lock: std.atomic.Value(u32) = .init(0);
@@ -141,9 +153,40 @@ fn allocPages(n: usize) usize {
         }
         return addr;
     }
+    if (reserved) {
+        if ((heap_end - heap_next) / page_size < n) return 0;
+        const addr = heap_next;
+        heap_next += n * page_size;
+        return addr;
+    }
     const index = @wasmMemoryGrow(0, n);
     if (index == -1) return 0;
     return @as(usize, @intCast(index)) * page_size;
+}
+
+/// Takes the memory up to `limit` bytes now, for every block from here on.
+/// Call it before starting a thread. False if the memory can't grow (the
+/// allocator then grows it as it goes, as before).
+pub fn reserve(limit: usize) bool {
+    acquire();
+    defer release();
+    const have: usize = @wasmMemorySize(0);
+    const want = limit / page_size;
+    if (want <= have) return false;
+    if (@wasmMemoryGrow(0, want - have) == -1) return false;
+    heap_next = have * page_size;
+    heap_end = want * page_size;
+    reserved = true;
+    return true;
+}
+
+/// The bytes in use: the memory, less what `reserve` took and hasn't
+/// handed out. (Freed blocks count: they're kept for reuse.)
+pub fn used() usize {
+    acquire();
+    defer release();
+    const size = @as(usize, @wasmMemorySize(0)) * page_size;
+    return size - (heap_end - heap_next);
 }
 
 fn freePages(addr: usize, n: usize) void {

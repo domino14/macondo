@@ -1,8 +1,10 @@
-//! Zig 0.17.1's std/Io/Threaded.zig (MIT), for the WASM engine only: on
-//! wasm32-wasi std.Thread.spawn needs an allocator for the thread's stack,
-//! which the standard library's copy doesn't give it, so its threads
-//! panic. This copy passes its own (search "allocator = t.allocator").
-//! Dropped when the standard library's does; a Zig upgrade re-copies it.
+//! Zig 0.17.1's std/Io/Threaded.zig (MIT), for the WASM engine only, with
+//! one change (search "spawnConfig"): it gives std.Thread.spawn an
+//! allocator, which wasm32-wasi threads need for their stacks and the
+//! standard library's copy doesn't pass (its threads panic), and that
+//! allocator puts each thread's stack where the thread will use it
+//! (`threadBlocks`). Dropped when the standard library's works; a Zig
+//! upgrade re-copies it.
 
 const Threaded = @This();
 
@@ -1857,6 +1859,49 @@ fn worker(t: *Threaded) void {
     }
 }
 
+/// What std.Thread.spawn is given. On wasm32-wasi (Zig 0.17.1) a thread
+/// starts with its stack pointer at the bottom of the stack it allocated
+/// (`wasi_thread_start`: `memory.ptr + stack_offset`), and WebAssembly
+/// stacks grow down: the thread had the 64 KB guard page under it, then
+/// wrote over the block allocated before its own, another thread's start
+/// block or the engine's data, and searches of four threads or more
+/// trapped or hung. So spawn asks for the smallest stack (one page, which
+/// it puts above the stack pointer, unused) and `threadBlocks` gives each
+/// block `t.stack_size` bytes below it: the thread's stack.
+fn spawnConfig(t: *Threaded) std.Thread.SpawnConfig {
+    return .{ .stack_size = std.wasm.page_size, .allocator = t.threadBlocks() };
+}
+
+fn threadBlocks(t: *Threaded) Allocator {
+    return .{ .ptr = t, .vtable = &thread_blocks_vtable };
+}
+
+const thread_blocks_vtable: Allocator.VTable = .{
+    .alloc = threadBlockAlloc,
+    .resize = Allocator.noResize,
+    .remap = Allocator.noRemap,
+    .free = threadBlockFree,
+};
+
+fn stackBelow(t: *Threaded) usize {
+    return std.mem.alignForward(usize, t.stack_size, std.wasm.page_size);
+}
+
+fn threadBlockAlloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ra: usize) ?[*]u8 {
+    const t: *Threaded = @ptrCast(@alignCast(ctx));
+    const pad = t.stackBelow();
+    const a = alignment.max(.fromByteUnits(std.wasm.page_size));
+    const base = t.allocator.rawAlloc(pad + len, a, ra) orelse return null;
+    return base + pad;
+}
+
+fn threadBlockFree(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ra: usize) void {
+    const t: *Threaded = @ptrCast(@alignCast(ctx));
+    const pad = t.stackBelow();
+    const a = alignment.max(.fromByteUnits(std.wasm.page_size));
+    t.allocator.rawFree((buf.ptr - pad)[0 .. pad + buf.len], a, ra);
+}
+
 pub fn io(t: *Threaded) Io {
     return .{
         .userdata = t,
@@ -2155,7 +2200,7 @@ fn async(
     const pool_size = t.wait_group.value();
     if (pool_size - busy_count == 0) {
         t.wait_group.start();
-        const thread = std.Thread.spawn(.{ .stack_size = t.stack_size, .allocator = t.allocator }, worker, .{t}) catch {
+        const thread = std.Thread.spawn(t.spawnConfig(), worker, .{t}) catch {
             t.wait_group.finish();
             t.busy_count = busy_count;
             mutexUnlock(&t.mutex);
@@ -2207,7 +2252,7 @@ fn concurrent(
         t.wait_group.start();
         errdefer t.wait_group.finish();
 
-        const thread = std.Thread.spawn(.{ .stack_size = t.stack_size, .allocator = t.allocator }, worker, .{t}) catch
+        const thread = std.Thread.spawn(t.spawnConfig(), worker, .{t}) catch
             return error.ConcurrencyUnavailable;
 
         thread.detach();
@@ -2251,7 +2296,7 @@ fn groupAsync(
     const pool_size = t.wait_group.value();
     if (pool_size - busy_count == 0) {
         t.wait_group.start();
-        const thread = std.Thread.spawn(.{ .stack_size = t.stack_size, .allocator = t.allocator }, worker, .{t}) catch {
+        const thread = std.Thread.spawn(t.spawnConfig(), worker, .{t}) catch {
             t.wait_group.finish();
             t.busy_count = busy_count;
             mutexUnlock(&t.mutex);
@@ -2315,7 +2360,7 @@ fn groupConcurrent(
         t.wait_group.start();
         errdefer t.wait_group.finish();
 
-        const thread = std.Thread.spawn(.{ .stack_size = t.stack_size, .allocator = t.allocator }, worker, .{t}) catch
+        const thread = std.Thread.spawn(t.spawnConfig(), worker, .{t}) catch
             return error.ConcurrencyUnavailable;
 
         thread.detach();
