@@ -16,6 +16,7 @@
 //   gcgUrl       a GCG to fetch and open (same origin)
 //   lexicon      the lexicon for games that don't name one
 
+import { followWooglesLook } from "../board/look";
 import { setTransport, objectNames } from "@wailsio/runtime";
 import { startEngine, deviceLimits, canRunEngine } from "../../../../zigcore/web/engine.js";
 import { makeGoFs } from "./goFs";
@@ -100,6 +101,9 @@ export async function boot(progress: BootProgress): Promise<void> {
   }
   await loadSite();
   const cfg = config();
+  // On Woogles (its site.json says so) the board looks as the player's
+  // Woogles does: its color mode and board and tile styles.
+  if (String(cfg.woogles) === "true") followWooglesLook();
   const dataUrl = new URL(cfg.dataUrl || "./data", location.href).href.replace(/\/$/, "");
   const lexicaUrl = cfg.lexicaUrl ? new URL(cfg.lexicaUrl, location.href).href : undefined;
   const wasmUrl = new URL(cfg.wasmUrl || "./", location.href).href.replace(/\/?$/, "/");

@@ -1,0 +1,79 @@
+/* The Flat board's layout around liwords' styles (woogles.css). Its square,
+   --bsq, is set by FlatBoard from the room it has; liwords' sizes are made
+   from --sq, a board square here and a rack tile (44/34 of one, as on
+   Woogles) in the rack. */
+.flat-board {
+  --sq: var(--bsq);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--bsq) * 0.3);
+  padding: 6px;
+  box-sizing: border-box;
+  container-type: size;
+  background: var(--woogles-color-background);
+  user-select: none;
+}
+
+.flat-board .flat-frame {
+  display: grid;
+  grid-template-columns: calc(var(--bsq) * 0.8) calc(var(--bsq) * var(--dim));
+  grid-template-rows: calc(var(--bsq) * 0.8) calc(var(--bsq) * var(--dim));
+}
+
+.flat-board .flat-coords {
+  display: flex;
+  justify-content: space-around;
+}
+
+.flat-board .flat-cols {
+  align-items: flex-end;
+  padding-bottom: calc(var(--bsq) * 0.1);
+}
+
+.flat-board .flat-rows {
+  flex-direction: column;
+  align-items: flex-end;
+  padding-right: calc(var(--bsq) * 0.15);
+}
+
+.flat-board .coord-label {
+  font-size: calc(var(--bsq) * 0.4);
+  line-height: 1;
+}
+
+.flat-board p {
+  margin: 0;
+}
+
+.flat-board .board-spaces,
+.flat-board .tiles {
+  min-width: 0;
+}
+
+.flat-board .tiles {
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+/* A reply shown in a sim's line: tentative, and fainter than the play. */
+.flat-board .tile.reply {
+  opacity: 0.7;
+}
+
+.flat-board .flat-heat {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.flat-board .flat-rack {
+  --sq: calc(var(--bsq) * 44 / 34);
+  display: flex;
+  gap: calc(var(--bsq) * 0.12);
+  min-height: var(--sq);
+}

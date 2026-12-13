@@ -24,6 +24,6 @@ for lex in "$@"; do
   done
 done
 cat > "$board/site.json" <<JSON
-{ "dataUrl": "./data", "lexicaUrl": "/wasm/2026/" }
+{ "dataUrl": "./data", "lexicaUrl": "/wasm/2026/", "woogles": true }
 JSON
 du -sh "$board"

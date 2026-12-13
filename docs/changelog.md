@@ -12,7 +12,9 @@
 ## The board and the app
 
 - **The Flat style.** The board can be drawn without 3D (the look's Flat
-  style), as it is where a computer has no WebGL.
+  style), as it is where a computer has no WebGL. It is Woogles' board,
+  its blanks included; as the analysis board on Woogles it is in your
+  Woogles color mode, light or dark, and board and tile styles.
 
 - **CGPs with dashed options open in their lexicon.** A CGP whose
   options are written `-lex OSPD1` (as the engine writes them) opened in

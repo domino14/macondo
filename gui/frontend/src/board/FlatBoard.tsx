@@ -1,16 +1,30 @@
 // The board drawn in the page (a CSS grid), without WebGL: for browsers
 // that have none, and phones, where it is lighter and its squares are the
-// page's own (tapped, sized and read by the browser). Woogles' colors; the
-// same props as Board's that it can show.
+// page's own (tapped, sized and read by the browser). It is Woogles' board:
+// liwords' markup and class names, styled by liwords' own styles
+// (woogles.css, made by gui/web/woogles-styles.mjs), in Woogles' color mode
+// and board and tile styles where it is Woogles' analysis board (look.ts).
+// The same props as Board's that it can show.
+import "@fontsource/roboto-mono/400.css";
+import "@fontsource/mulish/800.css";
+import "@fontsource/courier-prime/400.css";
+import "./woogles.css";
+import "./FlatBoard.css";
 import { memo, useMemo } from "react";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { Arrow } from "../editor/placement";
-import { woogles } from "./woogles";
 import type { Heat } from "./Board";
+import { lookClasses, useWooglesLook } from "./look";
 
-const bonusLabel: Record<string, string> = { DLS: "2L", TLS: "3L", DWS: "2W", TWS: "3W", "4WS": "4W", "4LS": "4L" };
-
-type Look = { body: string; text: string; blank: string; blankText: string };
+// Macondo's bonus names -> liwords' classes and labels (board_space.tsx).
+const bonusOf: Record<string, [string, string]> = {
+  DLS: ["2LS", "2x letter"],
+  TLS: ["3LS", "3x letter"],
+  DWS: ["2WS", "2x word"],
+  TWS: ["3WS", "3x word"],
+  "4LS": ["4LS", "4x letter"],
+  "4WS": ["4WS", "4x word"],
+};
 
 function heatColor(f: number): string {
   // Yellow to orange to red, as the 3D board's.
@@ -25,29 +39,38 @@ function heatColor(f: number): string {
   return `rgba(${c[0]},${c[1]},${c[2]},${0.25 + 0.6 * f})`;
 }
 
-const FlatTile = memo(function FlatTile({ letter, blank, score, look }: { letter: string; blank: boolean; score?: number; look: Look }) {
+// antd's outlined icons (MIT), as liwords draws them on its squares.
+const icons = {
+  star: "M908.1 353.1l-253.9-36.9L540.7 86.1c-3.1-6.3-8.2-11.4-14.5-14.5-15.8-7.8-35-1.3-42.9 14.5L369.8 316.2l-253.9 36.9c-7 1-13.4 4.3-18.3 9.3a32.05 32.05 0 00.6 45.3l183.7 179.1-43.4 252.9a31.95 31.95 0 0046.4 33.7L512 754l227.1 119.4c6.2 3.3 13.4 4.4 20.3 3.2 17.4-3 29.1-19.5 26.1-36.9l-43.4-252.9 183.7-179.1c5-4.9 8.3-11.3 9.3-18.3 2.7-17.5-9.5-33.7-27-36.3zM664.8 561.6l36.1 210.3L512 672.7 323.1 772l36.1-210.3-152.8-149L417.6 382 512 190.7 606.4 382l211.2 30.7-152.8 148.9z",
+  right: "M869 487.8L491.2 159.9c-2.9-2.5-6.6-3.9-10.5-3.9h-88.5c-7.4 0-10.8 9.2-5.2 14l350.2 304H152c-4.4 0-8 3.6-8 8v60c0 4.4 3.6 8 8 8h585.1L386.9 854c-5.6 4.9-2.2 14 5.2 14h91.5c1.9 0 3.8-.7 5.2-2L869 536.2a32.07 32.07 0 000-48.4z",
+  down: "M862 465.3h-81c-4.6 0-9 2-12.1 5.5L550 723.1V160c0-4.4-3.6-8-8-8h-60c-4.4 0-8 3.6-8 8v563.1L255.1 470.8c-3-3.5-7.4-5.5-12.1-5.5h-81c-6.8 0-10.5 8.1-6 13.2L487.9 861a31.96 31.96 0 0048.3 0L868 478.5c4.5-5.2.8-13.2-6-13.2z",
+};
+
+function Icon({ d, name }: { d: string; name: string }) {
   return (
-    <div
-      style={{
-        position: "absolute",
-        inset: "6%",
-        borderRadius: "12%",
-        background: blank ? look.blank : look.body,
-        color: blank ? look.blankText : look.text,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontWeight: 700,
-        fontSize: "calc(var(--sq) * 0.58)",
-        fontFamily: "system-ui, sans-serif",
-        lineHeight: 1,
-        userSelect: "none",
-      }}
-    >
-      {letter.toUpperCase()}
-      {!blank && score !== undefined && score > 0 && (
-        <span style={{ position: "absolute", right: "8%", bottom: "4%", fontSize: "calc(var(--sq) * 0.24)", fontWeight: 600 }}>{score}</span>
-      )}
+    <span className={`anticon anticon-${name}${name === "star" ? " center-square" : ""}`}>
+      <svg viewBox="64 64 896 896" width="1em" height="1em" fill="currentColor" aria-hidden>
+        <path d={d} />
+      </svg>
+    </span>
+  );
+}
+
+type Kind = "played" | "last" | "preview" | "reply";
+
+// A tile, as liwords' Tile draws it: the letter (a blank's in its circle),
+// the score, the last play's in the second color, a play being shown
+// tentative.
+const FlatTile = memo(function FlatTile({ letter, blank, score, kind }: { letter: string; blank: boolean; score?: number; kind: Kind }) {
+  const cls = ["tile", kind === "last" && "second-color", (kind === "preview" || kind === "reply") && "tentative", kind === "reply" && "reply", blank && "blank"]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <div className={cls} data-length={letter.length || 1}>
+      <p className="rune">
+        <span>{letter ? letter.toUpperCase() : "\u00a0"}</span>
+      </p>
+      {!blank && !!score && <p className="point-value">{score}</p>}
     </div>
   );
 });
@@ -81,14 +104,15 @@ export function FlatBoard({
   heat?: Heat | null;
   reply?: Tile[];
 }) {
+  const look = useWooglesLook();
   const dim = bonuses.length;
   const scores = useMemo(() => new Map(alphabet.map((a) => [a.letter, a.score])), [alphabet]);
   const cells = useMemo(() => {
-    const out: ({ t: Tile; look: Look } | null)[] = new Array(dim * dim).fill(null);
+    const out: ({ t: Tile; kind: Kind } | null)[] = new Array(dim * dim).fill(null);
     const lastSet = new Set(last.map(([r, c]) => r * dim + c));
-    for (const t of tiles) out[t.row * dim + t.col] = { t, look: lastSet.has(t.row * dim + t.col) ? woogles.last : woogles.tile };
-    for (const t of preview) out[t.row * dim + t.col] = { t, look: woogles.preview };
-    for (const t of reply) out[t.row * dim + t.col] = { t, look: woogles.reply };
+    for (const t of tiles) out[t.row * dim + t.col] = { t, kind: lastSet.has(t.row * dim + t.col) ? "last" : "played" };
+    for (const t of preview) out[t.row * dim + t.col] = { t, kind: "preview" };
+    for (const t of reply) out[t.row * dim + t.col] = { t, kind: "reply" };
     return out;
   }, [tiles, preview, reply, last, dim]);
   const rackTiles = useMemo(() => {
@@ -104,68 +128,68 @@ export function FlatBoard({
     return out;
   }, [rack]);
   const cols = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const center = (dim - 1) / 2;
   return (
     <div
+      className={lookClasses(look) + " flat-board"}
       style={{
-        position: "absolute",
-        inset: 0,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        padding: 6,
-        boxSizing: "border-box",
+        ["--dim" as string]: dim,
         // One square: the board and its labels fit both ways, with the rack below.
-        ["--sq" as string]: `min(calc((100cqw - 12px) / ${dim + 1}), calc((100cqh - 12px) / ${dim + 2.6}))`,
-        containerType: "size",
+        ["--bsq" as string]: `min(calc((100cqw - 12px) / ${dim + 0.8}), calc((100cqh - 12px) / ${dim + 2.4}))`,
       }}
     >
-      <div style={{ display: "grid", gridTemplateColumns: `calc(var(--sq) * 0.6) repeat(${dim}, var(--sq))`, gridAutoRows: "var(--sq)", background: woogles.grid, gap: 1, padding: 1 }}>
+      <div className="flat-frame">
         <div />
-        {Array.from({ length: dim }, (_, c) => (
-          <div key={"c" + c} style={{ color: "#aaa", fontSize: "calc(var(--sq) * 0.32)", display: "flex", alignItems: "end", justifyContent: "center", height: "calc(var(--sq) * 0.6)", alignSelf: "end" }}>
-            {cols[c]}
+        <div className="flat-coords flat-cols">
+          {Array.from({ length: dim }, (_, c) => (
+            <p key={c} className="coord-label">
+              {cols[c]}
+            </p>
+          ))}
+        </div>
+        <div className="flat-coords flat-rows">
+          {Array.from({ length: dim }, (_, r) => (
+            <p key={r} className="coord-label">
+              {r + 1}
+            </p>
+          ))}
+        </div>
+        <div className="board-spaces-container">
+          <div className="board-spaces">
+            {bonuses.map((row, r) =>
+              row.map((b, c) => {
+                const i = r * dim + c;
+                const [bonusClass, bonusText] = bonusOf[b] ?? ["none", ""];
+                const sel = !!arrow && arrow.row === r && arrow.col === c && !cells[i];
+                const f = heat && heat.dim === dim && heat.max > 0 ? heat.counts[i] / heat.max : 0;
+                const start = r === center && c === center;
+                return (
+                  <div
+                    key={i}
+                    className={`board-space bonus-${bonusClass}${sel ? " selected" : ""}`}
+                    onClick={onSquare ? () => onSquare(r, c) : undefined}
+                    style={onSquare ? { cursor: "pointer" } : undefined}
+                  >
+                    {start ? <Icon d={icons.star} name="star" /> : bonusText && <p className="bonus-label">{bonusText}</p>}
+                    {sel && <Icon d={arrow!.down ? icons.down : icons.right} name={arrow!.down ? "arrow-down" : "arrow-right"} />}
+                    {f > 0 && !cells[i] && <div className="flat-heat" style={{ background: heatColor(f) }} />}
+                  </div>
+                );
+              }),
+            )}
           </div>
-        ))}
-        {bonuses.map((row, r) => [
-          <div key={"r" + r} style={{ color: "#aaa", fontSize: "calc(var(--sq) * 0.32)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            {r + 1}
-          </div>,
-          ...row.map((b, c) => {
-            const i = r * dim + c;
-            const cell = cells[i];
-            const sel = arrow && arrow.row === r && arrow.col === c;
-            const f = heat && heat.dim === dim && heat.max > 0 ? heat.counts[i] / heat.max : 0;
-            const center = r === (dim - 1) / 2 && c === (dim - 1) / 2;
-            return (
-              <div
-                key={i}
-                onClick={onSquare ? () => onSquare(r, c) : undefined}
-                style={{
-                  position: "relative",
-                  background: sel ? woogles.selected : woogles.bonus[b] ?? woogles.empty,
-                  cursor: onSquare ? "pointer" : undefined,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "rgba(255,255,255,0.55)",
-                  fontSize: "calc(var(--sq) * 0.3)",
-                  fontFamily: "system-ui, sans-serif",
-                }}
-              >
-                {!cell && (sel ? <span style={{ color: woogles.arrow, fontSize: "calc(var(--sq) * 0.6)" }}>{arrow!.down ? "↓" : "→"}</span> : center ? "★" : bonusLabel[b] ?? "")}
-                {cell && <FlatTile letter={cell.t.letter} blank={cell.t.blank} score={cell.t.blank ? 0 : scores.get(cell.t.letter.toUpperCase())} look={cell.look} />}
-                {f > 0 && <div style={{ position: "absolute", inset: 0, background: heatColor(f), pointerEvents: "none" }} />}
-              </div>
-            );
-          }),
-        ])}
+          <div className="tiles">
+            {cells.map((cell, i) =>
+              cell ? (
+                <FlatTile key={i} letter={cell.t.letter} blank={cell.t.blank} score={cell.t.blank ? 0 : scores.get(cell.t.letter.toUpperCase())} kind={cell.kind} />
+              ) : (
+                <div key={i} />
+              ),
+            )}
+          </div>
+        </div>
       </div>
-      <div
-        onClick={onRack}
-        style={{ display: "flex", gap: 3, minHeight: "calc(var(--sq) * 1.3)", cursor: onRack ? "pointer" : undefined }}
-      >
+      <div className="flat-rack" onClick={onRack} style={onRack ? { cursor: "pointer" } : undefined}>
         {rackTiles.map((l, i) => (
           <div
             key={i}
@@ -177,9 +201,9 @@ export function FlatBoard({
                   }
                 : undefined
             }
-            style={{ position: "relative", width: "calc(var(--sq) * 1.3)", height: "calc(var(--sq) * 1.3)", opacity: i >= rackTiles.length - rackFaded ? 0.45 : 1, ["--sq" as string]: "calc(min(calc((100cqw - 12px) / " + (dim + 1) + "), calc((100cqh - 12px) / " + (dim + 2.6) + ")) * 1.3)" }}
+            style={{ opacity: i >= rackTiles.length - rackFaded ? 0.45 : 1, cursor: onRackTile ? "pointer" : undefined }}
           >
-            <FlatTile letter={l === "?" ? "" : l} blank={l === "?"} score={scores.get(l)} look={woogles.tile} />
+            <FlatTile letter={l === "?" ? "" : l} blank={l === "?"} score={scores.get(l)} kind="played" />
           </div>
         ))}
       </div>

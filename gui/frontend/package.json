@@ -11,6 +11,9 @@
     "build:web": "tsc && vite build --config vite.web.config.ts"
   },
   "dependencies": {
+    "@fontsource/courier-prime": "^5.3.1",
+    "@fontsource/mulish": "^5.3.1",
+    "@fontsource/roboto-mono": "^5.3.1",
     "@mantine/core": "8.3.8",
     "@mantine/hooks": "8.3.8",
     "@react-three/drei": "10.7.7",

@@ -41,7 +41,11 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   origin): `woog:<id>`, played or annotated.
 - **The board** is drawn in the page (`FlatBoard`, the Flat style) where
   the browser has no WebGL; on phones the layout is the board across the
-  screen and the panels in tabs under it.
+  screen and the panels in tabs under it. It is Woogles' board: liwords'
+  markup and class names and its own styles (`src/board/woogles.css`,
+  made from a liwords checkout by `woogles-styles.mjs`; run it again when
+  liwords' board changes). On Woogles it takes the player's color mode
+  and board and tile styles from Woogles' settings (`src/board/look.ts`).
 - **Memory and threads by device** (`zigcore/web/engine.js`,
   `deviceLimits`): a phone gets at most four threads, 768 MB (384 MB on a
   small one, which goes without a word map) and a 32 MB endgame table.
@@ -70,7 +74,8 @@ Then `http://127.0.0.1:9246/web.html?game=woog:<id>` (the dev server sends
 it from here into `public-web`) for the board in a phone-sized frame.
 Page options (query, `window.MACONDO_WEB` or `site.json` beside the page):
 `game`, `gcgUrl`, `turn`, `lexicon`, `dataUrl`, `lexicaUrl`, `wooglesApi`,
-`threads`, `memory` (MB).
+`threads`, `memory` (MB); and in `site.json`, `woogles` (the board follows
+the Woogles settings kept by the same site).
 
 The engine alone: `cd zigcore && zig build wasm && python3 web/serve.py`,
 then `http://127.0.0.1:8723/demo.html` (SIU commands typed in).
@@ -79,7 +84,8 @@ then `http://127.0.0.1:8723/demo.html` (SIU commands typed in).
 
 `install-liwords.sh <liwords-ui> <data> CSW24 NWL23 ...` puts the board
 in `public/analysis-board/` with its data and a `site.json` that reads the
-lexica from `/wasm/2026/`, where Woogles already serves them. liwords-ui's
+lexica from `/wasm/2026/`, where Woogles already serves them, and has the
+board look as the player's Woogles does. liwords-ui's
 dev server sends the isolation headers for `/analysis-board/` alone;
 `LIWORDS_API_PROXY=https://woogles.io` points its `/api` at Woogles, to try
 the board on real games without the backend. The game page's Analysis
