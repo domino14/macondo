@@ -149,10 +149,14 @@ export async function boot(progress: BootProgress): Promise<void> {
     },
   };
 
-  // The engine. Its lines go to Go once Go is up; Go starts the session.
-  progress(`Starting the engine (${threads} threads, up to ${memoryMB} MB)`);
+  // The engine, started at the first line Go sends it (Go starts it at the
+  // first search or move list): opening the board and browsing games
+  // fetch and compile none of it. Its lines go to Go.
   let engine: { send(l: string): void; terminate(): void; threads: number; memoryMB: number } | null = null;
   let starting: Promise<void> | null = null;
+  // Which start is the current one: an engine that finishes starting after
+  // the app has asked for another is stopped.
+  let generation = 0;
   const queued: string[] = [];
   // Set when the engine crashed, until the app starts another: what the app
   // sends the dead one (its quit) goes nowhere.
@@ -167,7 +171,8 @@ export async function boot(progress: BootProgress): Promise<void> {
     window.macondoBridge?.engineEnd();
   };
   const start = () => {
-    starting = startEngine({
+    const mine = ++generation;
+    const s: Promise<void> = startEngine({
       wasmUrl: wasmUrl + "macondo-zig.wasm",
       workerUrl: new URL("../../../../zigcore/web/engine-worker.js", import.meta.url),
       dataUrl,
@@ -177,15 +182,31 @@ export async function boot(progress: BootProgress): Promise<void> {
       onLine: (l: string) => window.macondoBridge?.engineLine(l),
       onTrap: crash,
     }).then((e: typeof engine) => {
+      if (mine !== generation) {
+        e!.terminate();
+        return;
+      }
       engine = e;
       webEngineInfo.threads = e!.threads;
       webEngineInfo.memoryMB = e!.memoryMB;
       webEngineInfo.mobile = limits.mobile;
+      // The memory the browser gave, which can be less than asked for.
+      (window.macondoHost as { limits: { memoryMB: number } }).limits.memoryMB = e!.memoryMB;
       for (const l of queued.splice(0)) e!.send(l);
     });
-    return starting;
+    // An engine that can't start ends as one that crashed: the search
+    // waiting on it fails, and the next starts another.
+    s.catch((err: unknown) => {
+      if (mine !== generation) return;
+      starting = null;
+      crash(err instanceof Error ? err.message : String(err));
+    });
+    starting = s;
+    return s;
   };
-  await start();
+  webEngineInfo.threads = threads;
+  webEngineInfo.memoryMB = memoryMB;
+  webEngineInfo.mobile = limits.mobile;
 
   let initialGame = cfg.game || "";
   if (cfg.gcgUrl) {
@@ -205,13 +226,17 @@ export async function boot(progress: BootProgress): Promise<void> {
     sendEngine(line: string) {
       if (crashed) return;
       if (engine) engine.send(line);
-      else queued.push(line);
+      else {
+        queued.push(line);
+        if (!starting) start();
+      }
     },
     restartEngine() {
       if (engine) engine.terminate();
       engine = null;
+      starting = null;
+      generation++;
       crashed = false;
-      start();
     },
     emit(name: string, json: string) {
       window._wails?.dispatchWailsEvent?.({ name, data: JSON.parse(json) });

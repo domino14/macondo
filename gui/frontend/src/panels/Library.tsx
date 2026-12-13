@@ -100,6 +100,11 @@ export function LibraryModal() {
   // A batch's game done is in the library.
   const done = batch?.games.length ?? 0;
 
+  // Opened on a tab (the load box's "Browse all games"): that tab.
+  const openTab = useApp((s) => s.libraryTab);
+  useEffect(() => {
+    if (opened && openTab) setTab(openTab);
+  }, [opened, openTab]);
   useEffect(() => {
     if (!opened) return;
     GameService.Library(q)

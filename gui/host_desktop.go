@@ -78,6 +78,9 @@ func hostClipboard(text string) bool {
 }
 
 // hostQuit quits the app.
+// hostWooglesMe: the desktop app isn't logged in to Woogles.
+func hostWooglesMe() string { return "" }
+
 func hostQuit() {
 	if app := application.Get(); app != nil {
 		app.Quit()

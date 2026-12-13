@@ -1,6 +1,7 @@
 package gamesource
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -153,6 +154,38 @@ func ParseCrossTablesList(page string) *CrossTablesList {
 // WooglesPerPage is how many games a page of a Woogles list holds: the
 // most Woogles gives annotated games in one call.
 const WooglesPerPage = 50
+
+// WooglesMe is the username of whoever is logged in to Woogles, where the
+// requests carry their session (the analysis board, on Woogles' own site);
+// "" for no one. Woogles' socket token says whom it's for, as Woogles' own
+// pages read it.
+func WooglesMe() (string, error) {
+	var r struct {
+		Token string `json:"token"`
+	}
+	if err := wooglesPost("user_service.AuthenticationService/GetSocketToken", struct{}{}, &r); err != nil {
+		return "", err
+	}
+	parts := strings.Split(r.Token, ".")
+	if len(parts) != 3 {
+		return "", errors.New("Woogles' token isn't one")
+	}
+	b, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return "", err
+	}
+	var c struct {
+		Username string `json:"unn"`
+		Authed   bool   `json:"a"`
+	}
+	if err := json.Unmarshal(b, &c); err != nil {
+		return "", err
+	}
+	if !c.Authed {
+		return "", nil
+	}
+	return c.Username, nil
+}
 
 // wooglesPost calls a method of Woogles' API (service.Service/Method) with
 // a request, and reads its answer into out.

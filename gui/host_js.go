@@ -7,6 +7,8 @@ import (
 	"path"
 	"strings"
 	"syscall/js"
+
+	"github.com/domino14/macondo/gamesource"
 )
 
 // The page's side of the app's dealings with its window (host_desktop.go
@@ -83,6 +85,16 @@ func hostSaveFile(name, _ string, _ [2]string) (string, error) {
 func hostClipboard(text string) bool {
 	hostObj.Call("clipboard", text)
 	return true
+}
+
+// hostWooglesMe is whoever is logged in to Woogles, the page's site (""
+// for no one, or when Woogles can't say).
+func hostWooglesMe() string {
+	me, err := gamesource.WooglesMe()
+	if err != nil {
+		return ""
+	}
+	return me
 }
 
 // hostQuit: the page stays; the frontend is told.

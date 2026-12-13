@@ -123,6 +123,9 @@ type GameView struct {
 	Alphabet    []Letter          `json:"alphabet"`
 	Turns       []Turn            `json:"turns"`
 	Positions   []Position        `json:"positions"`
+	// Usernames are the players' Woogles usernames, in a game from Woogles
+	// (an annotated game's may be names typed in, which no user has).
+	Usernames []string `json:"usernames"`
 	// Line is the ID of the line shown (0 is the main line), Lines all the
 	// game's lines, and Branches where the others part from the one shown.
 	Line     int          `json:"line"`
@@ -604,12 +607,16 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 			}
 		}
 	}
+	fromWoogles := strings.HasPrefix(gamesource.Name(source), "woog:")
 	for _, p := range h.Players {
 		name := p.RealName
 		if name == "" {
 			name = p.Nickname
 		}
 		v.Players = append(v.Players, name)
+		if fromWoogles {
+			v.Usernames = append(v.Usernames, p.Nickname)
+		}
 	}
 	dist := ld.Distribution()
 	for i := range int(tm.NumLetters()) {

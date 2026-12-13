@@ -97,8 +97,9 @@ board doesn't annotate Woogles games in place. Instead:
 
 ## Memory and devices
 
-- The engine's memory is reserved when the page starts and taken all at
-  once by the engine (it costs nothing until written to), and WebAssembly
+- The engine starts at the first search, not with the page: a page
+  opened to browse and load games fetches none of it. Its memory is
+  reserved when it starts and taken all at once by the engine (it costs nothing until written to), and WebAssembly
   memory never shrinks: what a search frees is reused, never given back.
   The budget is the device's (`deviceLimits`); the engine makes a word
   map (120 to 170 MB for English, in about a second) only where it fits,

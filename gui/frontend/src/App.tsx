@@ -62,6 +62,8 @@ import { Explanation } from "./panels/Explain";
 import { VolunteerModal, VolunteerScreen } from "./panels/Volunteer";
 import { AnalysisButton, GameAnalysis } from "./panels/Analysis";
 import { LibraryButton, LibraryModal } from "./panels/Library";
+import { LoadSearch } from "./panels/LoadSearch";
+import { FindGamesModal } from "./panels/FindGames";
 import { EngineInfo } from "./panels/EngineInfo";
 import { AppSettingsModal } from "./panels/AppSettings";
 import { AboutModal } from "./panels/About";
@@ -143,6 +145,10 @@ export default function App() {
 
 // The app: a game on the board, and its analysis.
 function Workbench({ source, setSource }: { source: string; setSource: (s: string) => void }) {
+  // Browse all games: the library's finder, or in the browser (no library)
+  // the finder alone.
+  const [browsing, setBrowsing] = useState(false);
+  const browse = () => (isWeb ? setBrowsing(true) : useApp.getState().openLibrary(true, "find"));
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
   const busy = useApp((s) => s.busy);
@@ -226,9 +232,14 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
     ["PageDown", () => step(1)],
     ["Home", () => setTurn(0)],
     ["End", last],
-    // Quackle's keys for these.
-    ["mod+b", () => step(-1)],
-    ["mod+f", () => step(1)],
+    // Quackle's keys for these (not in a browser, which keeps Ctrl+F for
+    // finding in the page).
+    ...(isWeb
+      ? []
+      : ([
+          ["mod+b", () => step(-1)],
+          ["mod+f", () => step(1)],
+        ] as [string, () => void][])),
     ["mod+Home", () => setTurn(0)],
     ["mod+End", last],
     ["v", () => drawn3D(useApp.getState().look.style) && toggleView()],
@@ -276,25 +287,18 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 </Group>
               </UnstyledButton>
             </Tooltip>
-            <form
-              {...guide("load")}
-              style={{ flex: 1, minWidth: 120, maxWidth: 420 }}
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (source.trim()) load(source.trim());
-              }}
-            >
-              <TextInput
-                size="xs"
+            <div {...guide("load")} style={{ flex: 1, minWidth: 120, maxWidth: 420 }}>
+              <LoadSearch
                 placeholder={
                   isWeb
-                    ? "A Woogles game's or annotated game's URL, woog:<id>, a cross-tables annotated game's URL or xt:<id>, or a CGP"
-                    : "A Woogles game's or annotated game's URL, woog:<id>, xt:<id>, a GCG's URL or path, or a CGP"
+                    ? "Search for a player, or paste a Woogles or cross-tables game's URL, woog:<id>, xt:<id> or a CGP"
+                    : "Search for a player, or paste a Woogles or cross-tables game's URL, woog:<id>, xt:<id>, a GCG's URL or path, or a CGP"
                 }
                 value={source}
-                onChange={(e) => setSource(e.currentTarget.value)}
+                onChange={setSource}
+                onBrowse={browse}
               />
-            </form>
+            </div>
             <Button
               size="xs"
               variant="default"
@@ -389,7 +393,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
           ) : (
             <Center h="100%">
               <Stack align="center" gap="xs">
-                <Text c="dimmed">Load a game: paste a Woogles game's URL (an annotated game's too) or a CGP above, or open a GCG or CGP file.</Text>
+                <Text c="dimmed">Load a game: click the box above for your games and the games annotated lately, search for a player, or paste a game's URL or a CGP; or open a GCG or CGP file.</Text>
                 <Group gap="xs">
                   <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => setStarting(true)}>
                     New game
@@ -457,6 +461,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <GameAnalysis />
       <VolunteerModal />
       <LibraryModal />
+      <FindGamesModal opened={browsing} onClose={() => setBrowsing(false)} />
       <UpdateNotice />
       <QuitModal />
       <ErrorNotice />
@@ -584,6 +589,7 @@ function PhoneWorkbench({
   const notice = useApp((s) => s.notice);
   const { load, openFile, step, setTurn, exportGCG, copyCGP, clearNotice } = useApp.getState();
   const [loading, setLoading] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
   const [tab, setTab] = useState<string | null>("moves");
   const dim = game?.dim ?? 15;
   return (
@@ -659,7 +665,7 @@ function PhoneWorkbench({
         ) : (
           <Center h="100%" p="md">
             <Text c="dimmed" size="sm" ta="center">
-              {busy ?? "Load a game from the menu: a Woogles game's URL, woog:<id>, or a GCG file."}
+              {busy ?? "Load a game from the menu: search for a player, or paste a game's URL or a CGP."}
             </Text>
           </Center>
         )}
@@ -697,24 +703,30 @@ function PhoneWorkbench({
           </Tabs.Panel>
         </Tabs>
       )}
-      <Modal opened={loading} onClose={() => setLoading(false)} title="Load a game" centered>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (source.trim()) {
+      <Modal opened={loading} onClose={() => setLoading(false)} title="Load a game">
+        <Stack gap="sm">
+          <LoadSearch
+            size="sm"
+            placeholder="Search for a player, or paste a game's URL, woog:<id>, xt:<id> or a CGP"
+            value={source}
+            onChange={setSource}
+            onBrowse={() => setBrowsing(true)}
+            onLoad={() => setLoading(false)}
+            dropdownWidth="target"
+            autoFocus
+          />
+          <Button
+            disabled={!source.trim()}
+            onClick={() => {
               load(source.trim());
               setLoading(false);
-            }
-          }}
-        >
-          <Stack gap="sm">
-            <TextInput placeholder="A Woogles game's URL, woog:<id>, or a CGP" value={source} onChange={(e) => setSource(e.currentTarget.value)} data-autofocus />
-            <Button type="submit" disabled={!source.trim()}>
-              Load
-            </Button>
-          </Stack>
-        </form>
+            }}
+          >
+            Load
+          </Button>
+        </Stack>
       </Modal>
+      <FindGamesModal opened={browsing} onClose={() => setBrowsing(false)} />
     </div>
   );
 }

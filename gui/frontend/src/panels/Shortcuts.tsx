@@ -16,8 +16,8 @@ const sections: { title: string; rows: Row[] }[] = [
   {
     title: "Going through the game",
     rows: [
-      { keys: [["←"], [","], ["PageUp"], ["mod", "B"]], what: "The turn before" },
-      { keys: [["→"], ["."], ["PageDown"], ["mod", "F"]], what: "The turn after" },
+      { keys: [["←"], [","], ["PageUp"], ...(isWeb ? [] : [["mod", "B"]])], what: "The turn before" },
+      { keys: [["→"], ["."], ["PageDown"], ...(isWeb ? [] : [["mod", "F"]])], what: "The turn after" },
       { keys: [["Home"], ["mod", "Home"]], what: "The first turn" },
       { keys: [["End"], ["mod", "End"]], what: "The last turn" },
     ],

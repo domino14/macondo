@@ -100,6 +100,13 @@ func (s *GameService) FindGames(q FindQuery) (*FoundPage, error) {
 	return out, nil
 }
 
+// WooglesMe is the username of whoever is logged in to Woogles here: the
+// analysis board's player, on Woogles' own site ("" for no one, and in the
+// desktop app, which has no Woogles session).
+func (s *GameService) WooglesMe() string {
+	return hostWooglesMe()
+}
+
 // WooglesUsers are the Woogles usernames that start with a prefix.
 func (s *GameService) WooglesUsers(prefix string) ([]string, error) {
 	users, err := gamesource.WooglesUsers(prefix)

@@ -251,7 +251,10 @@ export type State = {
   stopVolunteer: (now: boolean) => Promise<void>;
   keepVolunteering: () => Promise<void>;
   onVolunteer: (u: VolunteerUpdate) => void;
-  openLibrary: (open: boolean) => void;
+  // openLibrary opens the library (on one of its tabs, if given) or
+  // closes it.
+  openLibrary: (open: boolean, tab?: string) => void;
+  libraryTab: string | null;
   // openLibraryGame loads a game of the library and shows its analysis,
   // at a turn if one is given.
   openLibraryGame: (name: string, turn?: number) => Promise<void>;
@@ -435,6 +438,7 @@ export const useApp = create<State>((set, get) => ({
   volunteerSettings: new VolunteerSettings(),
   volunteerOpen: false,
   libraryOpen: false,
+  libraryTab: null,
   notice: null,
   scoresAsWritten: false,
   batch: null,
@@ -930,7 +934,7 @@ export const useApp = create<State>((set, get) => ({
     if (!u.running) set({ volunteerOpen: true });
   },
 
-  openLibrary: (open) => set({ libraryOpen: open }),
+  openLibrary: (open, tab) => set({ libraryOpen: open, libraryTab: tab ?? null }),
   picks: {},
   setPicks: (picks) => set({ picks }),
   batchDraft: null,

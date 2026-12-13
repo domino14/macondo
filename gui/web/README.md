@@ -23,7 +23,9 @@ built this way, and what Woogles does with it: `DESIGN.md`.
 - **The engine** runs in Web Workers on a shared memory: one runs the
   commands, a pool made up front runs its threads. The page must be
   cross-origin isolated (COOP `same-origin`, COEP `require-corp` or
-  `credentialless`) for `SharedArrayBuffer`.
+  `credentialless`) for `SharedArrayBuffer`. It starts at the first line
+  Go sends it, at the first search or move list (`boot.ts`), so opening
+  the board and browsing games fetch none of it.
 - **Go's side** is the desktop app's: `host_js.go` stands in for Wails
   (events, file dialogs, the clipboard), `main_js.go` answers the
   frontend's calls by Wails' method ids and starts the engine session
@@ -42,6 +44,11 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   through Woogles too (liwords' `CrossTablesService`; `SetCrossTablesAPI`),
   as cross-tables lets no other site's pages read it. Other sites' GCGs load
   only where the site allows it (`Access-Control-Allow-Origin`).
+- **The load box finds games** (`src/panels/LoadSearch.tsx`, both apps):
+  yours, the loaded game's players', the games annotated lately, Woogles
+  players and cross-tables games by name. Who's logged in to Woogles comes
+  from its socket token, as Woogles' own pages read it (`WooglesMe`); the
+  desktop app has no Woogles session.
 - **The board**: the Woogles style is drawn in the page (`FlatBoard`),
   and so is every style where the browser has no WebGL; on phones the
   layout is the board across the screen and the panels in tabs under it.
