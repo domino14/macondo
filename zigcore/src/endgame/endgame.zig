@@ -16,6 +16,7 @@
 //! without a score but not the count before it, which move ordering reads.
 
 const std = @import("std");
+const atomic64 = @import("../atomic.zig");
 const Allocator = std.mem.Allocator;
 const tiles = @import("../data/tiles.zig");
 const board_mod = @import("../board/board.zig");
@@ -1025,7 +1026,7 @@ pub const Solver = struct {
     /// searched since (playouts left out) to it, for a progress report on
     /// another thread; its helpers add to it too. `published` is what this
     /// solver has added in its current search.
-    progress: ?*std.atomic.Value(u64) = null,
+    progress: ?*atomic64.Value(u64) = null,
     published: u64 = 0,
     publish_tick: u32 = 0,
     stop: ?*const std.atomic.Value(bool) = null,
@@ -1551,7 +1552,7 @@ pub const Solver = struct {
         var key = node_key ^ self.zobrist.scoreless_turns[self.scoreless];
         if (self.on_turn != 0) key ^= self.zobrist.their_turn;
         for (0..self.numLetters()) |ml| key ^= self.zobrist.our_rack[ml][self.racks[0].counts[ml]];
-        const slot = &self.stuck_memo[key & (stuck_memo_size - 1)];
+        const slot = &self.stuck_memo[@intCast(key & (stuck_memo_size - 1))];
         const types = if (slot.key == key) slot.types else fresh: {
             const t = try self.oppStuckTypesFresh();
             slot.* = .{ .key = key, .types = t };

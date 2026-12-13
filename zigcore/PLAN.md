@@ -466,9 +466,12 @@ area, and each `drop` row with it. A release waits for every such row.
       board becomes one package used by the GUI, liwords and `macondo
       render`. The review it starts from, the features and the order of
       the work: `GUI.md`.
-- [ ] **20. WASM build.** `wasm32` with shared memory and a Web Worker pool
-      (or the `wasm32-emscripten` target with pthreads; decide at this step),
-      postMessage adapter, a demo page. Needs COOP/COEP headers on Woogles.
+- [x] **20. WASM build.** `wasm32-wasi` with shared memory and wasi-threads
+      on a pool of Web Workers, Zig's `Io.Threaded` (`zig build wasm`;
+      `src/adapter/wasm.zig`, `web/engine.js`, the demo page `web/demo.html`;
+      DECISIONS.md, The browser build). The app runs on it as the analysis
+      board (`gui/web`): its Go side built for `GOOS=js`. Pages need
+      COOP/COEP headers on Woogles.
 
 ## Testing
 
@@ -532,11 +535,6 @@ Woogles needs its source available.
 
 ## Open questions
 
-- WASM threading: the core takes its concurrency from a `std.Io` passed in
-  (worker groups, mutexes, events), so the WASM build supplies one: Zig's
-  `Io.Threaded` on wasm32 with atomics and shared memory, or an `Io` of our
-  own over a Web Worker pool. Which, and on which target, is decided at
-  step 20.
 - Results too big for `info` lines (heat maps, follow-ups, a pre-endgame's
   orderings) come from SIU's `result` queries after a search, from
   summaries of fixed size kept by the engine, not from files: an interface

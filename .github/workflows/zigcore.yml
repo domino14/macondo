@@ -75,6 +75,10 @@ jobs:
           zig build -Dtarget=aarch64-macos -Doptimize=ReleaseFast --prefix /tmp/xmac
           zig build -Dtarget=x86_64-linux -Dcpu=x86_64_v3 -Doptimize=ReleaseFast --prefix /tmp/xstatic
 
+      # The browser engine (wasm32-wasi with threads; the analysis board's).
+      - name: WASM build
+        run: zig build wasm -Doptimize=ReleaseFast
+
       # The protocol, as SIU's conformance harness checks it.
       - name: Checkout open-protocols
         uses: actions/checkout@v4

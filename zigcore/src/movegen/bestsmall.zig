@@ -65,10 +65,10 @@ pub const Cache = struct {
     salt: u64 = 0,
 
     pub fn init(gpa: Allocator, lane_bits: u6, play_bits: u6) Allocator.Error!Cache {
-        const lanes = try gpa.alignedAlloc(LaneEntry, .@"64", @as(usize, 1) << lane_bits);
+        const lanes = try gpa.alignedAlloc(LaneEntry, .@"64", @as(usize, 1) << @intCast(lane_bits));
         errdefer gpa.free(lanes);
         @memset(lanes, .{});
-        const plays = try gpa.alignedAlloc(PlayEntry, .@"32", @as(usize, 1) << play_bits);
+        const plays = try gpa.alignedAlloc(PlayEntry, .@"32", @as(usize, 1) << @intCast(play_bits));
         @memset(plays, .{});
         return .{ .lanes = lanes, .plays = plays, .lane_shift = @intCast(@as(u7, 64) - lane_bits), .play_shift = @intCast(@as(u7, 64) - play_bits) };
     }
@@ -191,7 +191,7 @@ pub fn bestIn(gen: *Generator, rack: *Rack, out_bonus: i32, cache: *Cache, lane_
             if (lanes >> @intCast(side * dim + row) & 1 == 0) continue;
             const key = finish(mix(lane_keys[side * dim + row], rack_key));
             keys[side][row] = key;
-            @prefetch(&cache.lanes[key >> cache.lane_shift], .{});
+            @prefetch(&cache.lanes[@intCast(key >> cache.lane_shift)], .{});
         }
     }
     inline for (.{ Direction.horizontal, Direction.vertical }, 0..) |dir, side| {
@@ -200,11 +200,11 @@ pub fn bestIn(gen: *Generator, rack: *Rack, out_bonus: i32, cache: *Cache, lane_
         for (0..dim) |row| {
             if (lanes >> @intCast(side * dim + row) & 1 == 0) continue;
             const key = keys[side][row];
-            const e = &cache.lanes[key >> cache.lane_shift];
+            const e = &cache.lanes[@intCast(key >> cache.lane_shift)];
             if (e.key == key) {
                 for (0..e.count) |i| {
                     // Its best play will be wanted if it is taken.
-                    @prefetch(&cache.plays[finish(mix(key, @as(u64, e.cols[i]) << 8 | e.lasts[i])) >> cache.play_shift], .{});
+                    @prefetch(&cache.plays[@intCast(finish(mix(key, @as(u64, e.cols[i]) << 8 | e.lasts[i])) >> cache.play_shift)], .{});
                     s.heap.anchors.appendBounded(.{ .highest_equity = @floatFromInt(e.bounds[i]), .highest_score = 0, .row = @intCast(row), .col = e.cols[i], .last_anchor_col = e.lasts[i], .dir = dir }) catch {
                         gen.out_of_memory = true;
                     };
@@ -245,7 +245,7 @@ pub fn bestIn(gen: *Generator, rack: *Rack, out_bonus: i32, cache: *Cache, lane_
         if (result != null and a.highest_equity < @as(f64, @floatFromInt(best_v))) break;
         const side: usize = @intFromBool(a.dir == .vertical);
         const pkey = finish(mix(keys[side][a.row], @as(u64, a.col) << 8 | a.last_anchor_col));
-        const pe = &cache.plays[pkey >> cache.play_shift];
+        const pe = &cache.plays[@intCast(pkey >> cache.play_shift)];
         var cand: ?SmallMove = null;
         var cand_v: i32 = 0;
         if (pe.key == pkey) {

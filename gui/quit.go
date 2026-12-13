@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"fmt"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/domino14/macondo/session"
@@ -12,10 +11,6 @@ import (
 
 // Quitting with changes not saved: the app asks first (the "confirm-quit" event),
 // and the frontend saves the game, quits without saving (Quit), or stays.
-
-func init() {
-	application.RegisterEvent[application.Void]("confirm-quit")
-}
 
 // savedKey is a key of a game's lines' records, which any edit changes:
 // moves, racks, notes, names.
@@ -47,8 +42,8 @@ func (s *GameService) holdQuit() bool {
 	}
 	if s.onQuit != nil {
 		s.onQuit()
-	} else if app := application.Get(); app != nil {
-		app.Event.Emit("confirm-quit")
+	} else {
+		hostEmit("confirm-quit")
 	}
 	return true
 }
@@ -56,7 +51,5 @@ func (s *GameService) holdQuit() bool {
 // Quit quits the app, changes not saved or not.
 func (s *GameService) Quit() {
 	s.quitting.Store(true)
-	if app := application.Get(); app != nil {
-		app.Quit()
-	}
+	hostQuit()
 }

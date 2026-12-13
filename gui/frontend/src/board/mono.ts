@@ -4,6 +4,10 @@ import { createContext, useContext } from "react";
 // (so bonus squares stay apart), but for the plays being shown.
 export const Mono = createContext(false);
 
+// The board in the app's light mode (else its dark), for the Lagoon
+// style's colors.
+export const Light = createContext(false);
+
 function grayOf(r: number, g: number, b: number): number {
   return Math.round(0.299 * r + 0.587 * g + 0.114 * b);
 }

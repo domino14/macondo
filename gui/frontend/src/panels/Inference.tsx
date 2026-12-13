@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { drawerSize } from "../phone";
 import {
   ActionIcon,
   Alert,
@@ -67,7 +68,7 @@ export function Inference() {
       opened={open && !!game}
       onClose={() => openInfer(false)}
       position="right"
-      size={520}
+      size={drawerSize(520)}
       withOverlay={false}
       lockScroll={false}
       title={<Text fw={700}>Inference</Text>}

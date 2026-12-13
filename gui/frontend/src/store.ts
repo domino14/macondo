@@ -18,21 +18,30 @@ export type Pin = { move: GenMove; match: boolean };
 export function posKey(s: { game: GameView | null; turn: number }): string {
   return `${s.game?.line ?? 0}:${s.turn}`;
 }
-// The board's styles: Lagoon (flat, teal; the default), Woogles
-// (woogles.io's board in its dark mode) and Studio (macondo render's, lit
-// by a photo studio).
+// The board's styles: Lagoon (flat squares, teal; the default) and Studio
+// (macondo render's, lit by a photo studio), drawn in 3D, and Woogles
+// (woogles.io's board, drawn in the page: FlatBoard).
 export type BoardStyle = "woogles" | "lagoon" | "studio";
 
-// The board's look.
-type Look = { style: BoardStyle; tileColor: string; boardColor: string };
+// The app's color mode: dark, light, or the computer's.
+export type ColorMode = "dark" | "light" | "system";
 
-// A saved style by its name now: Lagoon was "minimal", Studio "classic".
+// The app's look: the board's, and the color mode.
+type Look = { style: BoardStyle; tileColor: string; boardColor: string; mode: ColorMode };
+
+function colorMode(s: string | undefined): ColorMode {
+  return s === "light" || s === "system" ? s : "dark";
+}
+
+// A saved style by its name now: Lagoon was "minimal", Studio "classic",
+// and Woogles' board drawn in the page "flat".
 function boardStyle(s: string | undefined): BoardStyle {
   switch (s) {
     case "studio":
     case "classic":
       return "studio";
     case "woogles":
+    case "flat":
       return "woogles";
   }
   return "lagoon";
@@ -242,7 +251,10 @@ export type State = {
   stopVolunteer: (now: boolean) => Promise<void>;
   keepVolunteering: () => Promise<void>;
   onVolunteer: (u: VolunteerUpdate) => void;
-  openLibrary: (open: boolean) => void;
+  // openLibrary opens the library (on one of its tabs, if given) or
+  // closes it.
+  openLibrary: (open: boolean, tab?: string) => void;
+  libraryTab: string | null;
   // openLibraryGame loads a game of the library and shows its analysis,
   // at a turn if one is given.
   openLibraryGame: (name: string, turn?: number) => Promise<void>;
@@ -328,7 +340,14 @@ export type State = {
   noteDraft: { line: number; turn: number; text: string } | null;
   setNoteDraft: (text: string) => void;
   setPlayers: (names: string[]) => Promise<void>;
-  exportGCG: () => Promise<void>;
+  // exportGCG saves a line as a GCG (the path, "" if not saved): the line
+  // shown, or line, which is then shown. Asked of a game with variations
+  // with no line, it asks which line first (saveLineAsk).
+  exportGCG: (line?: number) => Promise<string>;
+  saveLineAsk: boolean;
+  // toLine shows a line (at the turn where it parts from the one shown):
+  // whether it's shown.
+  toLine: (id: number) => Promise<boolean>;
   // copyCGP puts the position shown on the clipboard as a CGP.
   copyCGP: () => Promise<void>;
   notice: string | null;
@@ -426,6 +445,7 @@ export const useApp = create<State>((set, get) => ({
   volunteerSettings: new VolunteerSettings(),
   volunteerOpen: false,
   libraryOpen: false,
+  libraryTab: null,
   notice: null,
   scoresAsWritten: false,
   batch: null,
@@ -438,7 +458,7 @@ export const useApp = create<State>((set, get) => ({
   view: "top",
   freeCamera: false,
   cameraReset: 0,
-  look: { style: "lagoon", tileColor: "", boardColor: "" },
+  look: { style: "lagoon", tileColor: "", boardColor: "", mode: "dark" },
   busy: null,
   error: null,
   lexiconFit: null,
@@ -921,7 +941,7 @@ export const useApp = create<State>((set, get) => ({
     if (!u.running) set({ volunteerOpen: true });
   },
 
-  openLibrary: (open) => set({ libraryOpen: open }),
+  openLibrary: (open, tab) => set({ libraryOpen: open, libraryTab: tab ?? null }),
   picks: {},
   setPicks: (picks) => set({ picks }),
   batchDraft: null,
@@ -968,7 +988,7 @@ export const useApp = create<State>((set, get) => ({
     const d = get().defaults;
     const look = s.look ?? d.look;
     set({
-      look: { style: boardStyle(look?.style), tileColor: look?.tileColor ?? "", boardColor: look?.boardColor ?? "" },
+      look: { style: boardStyle(look?.style), tileColor: look?.tileColor ?? "", boardColor: look?.boardColor ?? "", mode: colorMode(look?.mode) },
       simSettings: new SimSettings({ ...(s.sim ?? d.sim), oppRack: "", cycle: true }),
       endgameSettings: new EndgameSettings(s.endgame ?? d.endgame ?? {}),
       inferSettings: new InferSettings(s.infer ?? d.infer ?? {}),
@@ -1141,15 +1161,30 @@ export const useApp = create<State>((set, get) => ({
     if (game) set({ noteDraft: { line: game.line, turn, text } });
   },
   setPlayers: (names) => edit(set, get, () => GameService.SetPlayers(names), get().turn),
-  exportGCG: async () => {
-    if (!get().game) return;
+  saveLineAsk: false,
+  exportGCG: async (line) => {
+    const game = get().game;
+    if (!game) return "";
+    if (line === undefined && (game.lines ?? []).length > 1) {
+      set({ saveLineAsk: true });
+      return "";
+    }
+    if (line !== undefined && !(await get().toLine(line))) return "";
     set({ error: null, notice: null });
     try {
       const path = await GameService.ExportGCG();
       if (path) set({ notice: `Saved as ${path}` });
+      return path;
     } catch (e) {
       set({ error: message(e) });
+      return "";
     }
+  },
+  toLine: async (id) => {
+    const game = get().game;
+    if (!game) return false;
+    if (game.line !== id) await get().switchLine(id, lineTurn(game, id, get().turn));
+    return get().game?.line === id;
   },
   copyCGP: async () => {
     if (!get().game) return;
@@ -1190,6 +1225,13 @@ export const useApp = create<State>((set, get) => ({
 useApp.subscribe((s, prev) => {
   if (s.game?.alphabet !== prev.game?.alphabet) setTileLetters((s.game?.alphabet ?? []).map((a) => a.letter));
 });
+
+// lineTurn is the turn to show another line at: where it parts from the
+// line shown, or the turn shown.
+export function lineTurn(game: GameView, id: number, turn: number) {
+  const b = game.branches.find((b) => b.line === id);
+  return b ? b.turn : turn;
+}
 
 // persist writes the settings to the settings file.
 function persist(set: (s: Partial<State>) => void, get: () => State) {

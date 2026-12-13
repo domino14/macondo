@@ -9,8 +9,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"github.com/domino14/macondo/gcgio"
 	"github.com/domino14/macondo/session"
 )
@@ -71,7 +69,7 @@ func (s *GameService) CopyCGP(turns int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !application.Get().Clipboard.SetText(cgp) {
+	if !hostClipboard(cgp) {
 		return "", errors.New("couldn't put the CGP on the clipboard")
 	}
 	return cgp, nil
@@ -109,14 +107,7 @@ func (s *GameService) ExportGCG() (string, error) {
 		return "", err
 	}
 	dir, name := gcgName(source, v.Players)
-	d := application.Get().Dialog.SaveFile().
-		SetFilename(name).
-		AddFilter("Games (*.gcg)", "*.gcg").
-		CanCreateDirectories(true)
-	if dir != "" {
-		d.SetDirectory(dir)
-	}
-	path, err := d.PromptForSingleSelection()
+	path, err := hostSaveFile(name, dir, [2]string{"Games (*.gcg)", "*.gcg"})
 	if err != nil || path == "" {
 		return "", err
 	}
@@ -150,11 +141,7 @@ func (s *GameService) SaveImage(dataURL, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path, err := application.Get().Dialog.SaveFile().
-		SetFilename(name).
-		AddFilter("Images (*.png)", "*.png").
-		CanCreateDirectories(true).
-		PromptForSingleSelection()
+	path, err := hostSaveFile(name, "", [2]string{"Images (*.png)", "*.png"})
 	if err != nil || path == "" {
 		return "", err
 	}

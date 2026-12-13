@@ -10,11 +10,14 @@ import {
   Button,
   Center,
   Group,
+  Menu,
+  Modal,
   Paper,
   Popover,
   Select,
   SegmentedControl,
   Stack,
+  Tabs,
   Text,
   TextInput,
   Title,
@@ -25,6 +28,7 @@ import { useHotkeys, useMediaQuery } from "@mantine/hooks";
 import icon from "../../build/appicon.svg";
 import {
   IconBook2,
+  IconDots,
   IconChevronLeft,
   IconChevronRight,
   IconChevronsLeft,
@@ -45,7 +49,7 @@ import {
   IconRefresh,
   IconSettings,
 } from "@tabler/icons-react";
-import { Board } from "./board/Board";
+import { Board, drawn3D } from "./board/Board";
 import { boardColors, tileColors } from "./board/studio";
 import { Moves } from "./panels/Moves";
 import { Players } from "./panels/Players";
@@ -58,12 +62,15 @@ import { Explanation } from "./panels/Explain";
 import { VolunteerModal, VolunteerScreen } from "./panels/Volunteer";
 import { AnalysisButton, GameAnalysis } from "./panels/Analysis";
 import { LibraryButton, LibraryModal } from "./panels/Library";
+import { LoadSearch } from "./panels/LoadSearch";
+import { FindGamesModal } from "./panels/FindGames";
 import { EngineInfo } from "./panels/EngineInfo";
 import { AppSettingsModal } from "./panels/AppSettings";
 import { AboutModal } from "./panels/About";
 import { ShortcutsModal } from "./panels/Shortcuts";
 import { ErrorNotice, LexiconNotice } from "./panels/ErrorNotice";
 import { QuitModal } from "./panels/QuitModal";
+import { SaveLineModal } from "./panels/SaveLine";
 import { UpdateNotice } from "./panels/UpdateNotice";
 import { WhatsNewButton } from "./panels/WhatsNew";
 import { LexiconBadge } from "./panels/Challenge";
@@ -73,9 +80,11 @@ import { inOrder, knownFirst, splitRack, tileFace, tileKeys, typedTile, without 
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { posKey, useApp } from "./store";
+import { isWeb } from "./phone";
 import { guide } from "./guide/targets";
 import { Guide, GuideButton, openGuide } from "./guide/Guide";
-import type { BoardStyle } from "./store";
+import type { BoardStyle, ColorMode } from "./store";
+import { followsWoogles } from "./board/look";
 
 // A header item that keeps its size when the header is short of room.
 const noShrink = { flexShrink: 0 };
@@ -137,12 +146,14 @@ export default function App() {
 
 // The app: a game on the board, and its analysis.
 function Workbench({ source, setSource }: { source: string; setSource: (s: string) => void }) {
+  // Browse all games: the library's finder, or in the browser (no library)
+  // the finder alone.
+  const [browsing, setBrowsing] = useState(false);
+  const browse = () => (isWeb ? setBrowsing(true) : useApp.getState().openLibrary(true, "find"));
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
-  const view = useApp((s) => s.view);
-  const look = useApp((s) => s.look);
   const busy = useApp((s) => s.busy);
-  const { load, openFile, step, setTurn, toggleView, setLook, openVolunteer, exportGCG, copyCGP, clearNotice } = useApp.getState();
+  const { load, openFile, step, setTurn, toggleView, openVolunteer, exportGCG, copyCGP, clearNotice } = useApp.getState();
   // A narrow window: the header's buttons without their labels.
   const roomy = useMediaQuery("(min-width: 992px)", true);
   // A wide window: three columns, the scorecard and the bag on the left
@@ -222,17 +233,43 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
     ["PageDown", () => step(1)],
     ["Home", () => setTurn(0)],
     ["End", last],
-    // Quackle's keys for these.
-    ["mod+b", () => step(-1)],
-    ["mod+f", () => step(1)],
+    // Quackle's keys for these (not in a browser, which keeps Ctrl+F for
+    // finding in the page).
+    ...(isWeb
+      ? []
+      : ([
+          ["mod+b", () => step(-1)],
+          ["mod+f", () => step(1)],
+        ] as [string, () => void][])),
     ["mod+Home", () => setTurn(0)],
     ["mod+End", last],
-    ["v", toggleView],
+    ["v", () => drawn3D(useApp.getState().look.style) && toggleView()],
     ["shift+?", () => setShortcutsOpen(true)],
     ["mod+o", () => openFile()],
     ["mod+s", () => exportGCG()],
-    ["mod+n", () => setStarting(true)],
+    // A browser keeps Ctrl+N for a new window.
+    ...(isWeb ? [] : ([["mod+n", () => setStarting(true)]] as [string, () => void][])),
   ]);
+
+  // A phone: the board across the screen, the panels in tabs under it.
+  const phone = useMediaQuery("(max-width: 767px)", false);
+  if (phone)
+    return (
+      <>
+        <PhoneWorkbench source={source} setSource={setSource} onNew={() => setStarting(true)} onSettings={() => setSettingsOpen(true)} onAbout={() => setAboutOpen(true)} />
+        <NewGame opened={starting} onClose={() => setStarting(false)} />
+        <AppSettingsModal opened={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        <AboutModal opened={aboutOpen} onClose={() => setAboutOpen(false)} />
+        <SimDetails />
+        <Inference />
+        <PegExplorer />
+        <Explanation />
+        <GameAnalysis />
+        <LibraryModal />
+        <ErrorNotice />
+        <LexiconNotice />
+      </>
+    );
 
   return (
     <AppShell header={{ height: 56 }} navbar={left ? { width: left, breakpoint: 0 } : undefined} aside={{ width: rightWidth, breakpoint: 0 }} padding={0}>
@@ -251,21 +288,18 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 </Group>
               </UnstyledButton>
             </Tooltip>
-            <form
-              {...guide("load")}
-              style={{ flex: 1, minWidth: 120, maxWidth: 420 }}
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (source.trim()) load(source.trim());
-              }}
-            >
-              <TextInput
-                size="xs"
-                placeholder="A Woogles game's or annotated game's URL, woog:<id>, xt:<id>, a GCG's URL or path, or a CGP"
+            <div {...guide("load")} style={{ flex: 1, minWidth: 120, maxWidth: 420 }}>
+              <LoadSearch
+                placeholder={
+                  isWeb
+                    ? "Search for a player, or paste a Woogles or cross-tables game's URL, woog:<id>, xt:<id> or a CGP"
+                    : "Search for a player, or paste a Woogles or cross-tables game's URL, woog:<id>, xt:<id>, a GCG's URL or path, or a CGP"
+                }
                 value={source}
-                onChange={(e) => setSource(e.currentTarget.value)}
+                onChange={setSource}
+                onBrowse={browse}
               />
-            </form>
+            </div>
             <Button
               size="xs"
               variant="default"
@@ -282,7 +316,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </ActionIcon>
             </Tooltip>
             <Tooltip label="Save the game (the line shown) as a GCG file (Ctrl+S)">
-              <ActionIcon {...guide("save-gcg")} variant="default" style={noShrink} onClick={exportGCG} disabled={!game} aria-label="Save as GCG">
+              <ActionIcon {...guide("save-gcg")} variant="default" style={noShrink} onClick={() => exportGCG()} disabled={!game} aria-label="Save as GCG">
                 <IconDeviceFloppy size={18} />
               </ActionIcon>
             </Tooltip>
@@ -291,11 +325,12 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 <IconClipboardCopy size={18} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label="New game (Ctrl+N)">
+            <Tooltip label={isWeb ? "New game" : "New game (Ctrl+N)"}>
               <ActionIcon {...guide("new-game")} variant="default" style={noShrink} onClick={() => setStarting(true)} aria-label="New game">
                 <IconPlus size={18} />
               </ActionIcon>
             </Tooltip>
+            {!isWeb && (
             <Tooltip label="Analyze Woogles players' games on this computer">
               {roomy ? (
                 <Button {...guide("volunteer")} size="xs" variant="default" style={noShrink} leftSection={<IconHeartHandshake size={16} />} onClick={() => openVolunteer(true)}>
@@ -307,9 +342,12 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 </ActionIcon>
               )}
             </Tooltip>
-            <LibraryButton compact={!roomy} />
+            )}
+            {/* The library keeps analyses; a browser's are gone on reload. */}
+            {!isWeb && <LibraryButton compact={!roomy} />}
             <GuideButton compact={!roomy} />
-            <WhatsNewButton compact={!roomy} />
+            {/* The desktop app's releases; the board updates with the site. */}
+            {!isWeb && <WhatsNewButton compact={!roomy} />}
           </Group>
           <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
             {game && <LexiconBadge game={game} />}
@@ -343,72 +381,20 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 <IconSettings size={18} />
               </ActionIcon>
             </Tooltip>
-            <Popover position="bottom-end" withArrow shadow="md">
-              <Popover.Target>
-                <Tooltip label="The look: tiles, board and style">
-                  <ActionIcon variant="default" aria-label="The look">
-                    <IconPalette size={18} />
-                  </ActionIcon>
-                </Tooltip>
-              </Popover.Target>
-              <Popover.Dropdown>
-                <Stack gap="xs">
-                  <SegmentedControl
-                    size="xs"
-                    value={look.style}
-                    onChange={(v) => setLook({ style: v as BoardStyle })}
-                    data={[
-                      { label: "Lagoon", value: "lagoon" },
-                      { label: "Woogles", value: "woogles" },
-                      { label: "Studio", value: "studio" },
-                    ]}
-                  />
-                  {look.style === "studio" && (
-                    <>
-                      <Select
-                        size="xs"
-                        label="Tiles"
-                        value={look.tileColor}
-                        onChange={(v) => v && setLook({ tileColor: v })}
-                        data={Object.keys(tileColors)}
-                        allowDeselect={false}
-                        comboboxProps={{ withinPortal: false }}
-                      />
-                      <Select
-                        size="xs"
-                        label="Board"
-                        value={look.boardColor}
-                        onChange={(v) => v && setLook({ boardColor: v })}
-                        data={Object.keys(boardColors)}
-                        allowDeselect={false}
-                        comboboxProps={{ withinPortal: false }}
-                      />
-                    </>
-                  )}
-                </Stack>
-              </Popover.Dropdown>
-            </Popover>
-            <SegmentedControl
-              size="xs"
-              value={view}
-              onChange={() => toggleView()}
-              data={[
-                { label: "Top", value: "top" },
-                { label: "3D", value: "3d" },
-              ]}
-            />
+            <LookMenu />
+            <ViewSwitch />
           </Group>
         </Group>
       </AppShell.Header>
 
       <AppShell.Main style={{ height: "100vh" }}>
-        <div {...guide("board")} style={fullView ? { position: "fixed", inset: 0, zIndex: 250, background: "#1a1b1e" } : { position: "absolute", inset: `56px ${rightWidth}px 0 ${left}px` }}>
+        <div {...guide("board")} style={fullView ? { position: "fixed", inset: 0, zIndex: 250, background: "var(--app-board-bg)" } : { position: "absolute", inset: `56px ${rightWidth}px 0 ${left}px` }}>
           {game && game.positions[turn] ? (
             <BoardPane />
           ) : (
             <Center h="100%">
               <Stack align="center" gap="xs">
-                <Text c="dimmed">Load a game: paste a Woogles game's URL (an annotated game's too) or a CGP above, or open a GCG or CGP file.</Text>
+                <Text c="dimmed">Load a game: click the box above for your games and the games annotated lately, search for a player, or paste a game's URL or a CGP; or open a GCG or CGP file.</Text>
                 <Group gap="xs">
                   <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => setStarting(true)}>
                     New game
@@ -476,12 +462,274 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <GameAnalysis />
       <VolunteerModal />
       <LibraryModal />
+      <FindGamesModal opened={browsing} onClose={() => setBrowsing(false)} />
       <UpdateNotice />
       <QuitModal />
+      <SaveLineModal />
       <ErrorNotice />
       <LexiconNotice />
       <Guide leftWidth={left} rightWidth={rightWidth} />
     </AppShell>
+  );
+}
+
+// The phone's layout: a short header (the turn, and a menu for the rest),
+// the board across the screen, and under it the panels in tabs: the moves
+// and their analysis, the turn (its rack, note, pass, exchange,
+// challenge), and the game (players, scorecard, unseen tiles).
+// The look's menu: light or dark, the board's style, and the Studio
+// style's tiles and board; on a phone, the view too (no room for it
+// beside).
+function LookMenu({ size, withView = false }: { size?: string; withView?: boolean }) {
+  const look = useApp((s) => s.look);
+  const { setLook } = useApp.getState();
+  return (
+    <Popover position="bottom-end" withArrow shadow="md">
+      <Popover.Target>
+        <Tooltip label="The look: light or dark, the board's style, tiles and board">
+          <ActionIcon size={size} variant="default" aria-label="The look">
+            <IconPalette size={18} />
+          </ActionIcon>
+        </Tooltip>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack gap="xs">
+          {followsWoogles() ? (
+            <Text size="xs" c="dimmed">
+              Light or dark as Woogles is
+            </Text>
+          ) : (
+            <SegmentedControl
+              size="xs"
+              value={look.mode}
+              onChange={(v) => setLook({ mode: v as ColorMode })}
+              data={[
+                { label: "Dark", value: "dark" },
+                { label: "Light", value: "light" },
+                { label: "System", value: "system" },
+              ]}
+            />
+          )}
+          <SegmentedControl
+            size="xs"
+            value={look.style}
+            onChange={(v) => setLook({ style: v as BoardStyle })}
+            data={[
+              { label: "Lagoon", value: "lagoon" },
+              { label: "Studio", value: "studio" },
+              { label: "Woogles", value: "woogles" },
+            ]}
+          />
+          {look.style === "studio" && (
+            <>
+              <Select
+                size="xs"
+                label="Tiles"
+                value={look.tileColor}
+                onChange={(v) => v && setLook({ tileColor: v })}
+                data={Object.keys(tileColors)}
+                allowDeselect={false}
+                comboboxProps={{ withinPortal: false }}
+              />
+              <Select
+                size="xs"
+                label="Board"
+                value={look.boardColor}
+                onChange={(v) => v && setLook({ boardColor: v })}
+                data={Object.keys(boardColors)}
+                allowDeselect={false}
+                comboboxProps={{ withinPortal: false }}
+              />
+            </>
+          )}
+          {withView && <ViewSwitch />}
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
+// The view: from above, or tilted (the 3D styles alone: Woogles' board is
+// drawn in the page, from above).
+function ViewSwitch() {
+  const view = useApp((s) => s.view);
+  const style = useApp((s) => s.look.style);
+  const { toggleView } = useApp.getState();
+  const flat = !drawn3D(style);
+  return (
+    <Tooltip label={flat ? "The Woogles board is seen from above only" : "Seen from above, or tilted (V)"}>
+      <SegmentedControl
+        size="xs"
+        value={flat ? "top" : view}
+        disabled={flat}
+        onChange={() => toggleView()}
+        data={[
+          { label: "Top", value: "top" },
+          { label: "3D", value: "3d" },
+        ]}
+      />
+    </Tooltip>
+  );
+}
+
+function PhoneWorkbench({
+  source,
+  setSource,
+  onNew,
+  onSettings,
+  onAbout,
+}: {
+  source: string;
+  setSource: (s: string) => void;
+  onNew: () => void;
+  onSettings: () => void;
+  onAbout: () => void;
+}) {
+  const game = useApp((s) => s.game);
+  const turn = useApp((s) => s.turn);
+  const busy = useApp((s) => s.busy);
+  const notice = useApp((s) => s.notice);
+  const { load, openFile, step, setTurn, exportGCG, copyCGP, clearNotice } = useApp.getState();
+  const [loading, setLoading] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
+  const [tab, setTab] = useState<string | null>("moves");
+  const dim = game?.dim ?? 15;
+  return (
+    <div style={{ height: "100dvh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <Group h={48} px={8} gap={4} wrap="nowrap" justify="space-between" style={{ borderBottom: "1px solid var(--app-line)", flexShrink: 0 }}>
+        <UnstyledButton onClick={onAbout} aria-label="About Macondo" style={noShrink}>
+          <img src={icon} alt="" width={26} height={26} />
+        </UnstyledButton>
+        {game ? (
+          <Group gap={0} wrap="nowrap">
+            <ActionIcon size="lg" variant="subtle" onClick={() => setTurn(0)} aria-label="First move">
+              <IconChevronsLeft size={20} />
+            </ActionIcon>
+            <ActionIcon size="lg" variant="subtle" onClick={() => step(-1)} aria-label="Previous move">
+              <IconChevronLeft size={20} />
+            </ActionIcon>
+            <Text size="xs" w={86} ta="center">
+              {turn < game.turns.length ? `Move ${turn + 1}/${game.turns.length}` : "Game over"}
+            </Text>
+            <ActionIcon size="lg" variant="subtle" onClick={() => step(1)} aria-label="Next move">
+              <IconChevronRight size={20} />
+            </ActionIcon>
+            <ActionIcon size="lg" variant="subtle" onClick={() => setTurn(Number.MAX_SAFE_INTEGER)} aria-label="Last move">
+              <IconChevronsRight size={20} />
+            </ActionIcon>
+          </Group>
+        ) : (
+          <Text size="sm" fw={600}>
+            Analysis Board
+          </Text>
+        )}
+        <Group gap={4} wrap="nowrap">
+          {game && <LexiconBadge game={game} />}
+          <LookMenu size="lg" withView />
+          <Menu position="bottom-end" withinPortal>
+            <Menu.Target>
+              <ActionIcon size="lg" variant="default" aria-label="Menu">
+                <IconDots size={20} />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item leftSection={<IconRefresh size={16} />} onClick={() => setLoading(true)}>
+                Load a game…
+              </Menu.Item>
+              <Menu.Item leftSection={<IconFolderOpen size={16} />} onClick={() => openFile()}>
+                Open a GCG or CGP file
+              </Menu.Item>
+              <Menu.Item leftSection={<IconPlus size={16} />} onClick={onNew}>
+                New game
+              </Menu.Item>
+              <Menu.Divider />
+              <Menu.Item leftSection={<IconDeviceFloppy size={16} />} disabled={!game} onClick={() => exportGCG()}>
+                Save as GCG
+              </Menu.Item>
+              <Menu.Item leftSection={<IconClipboardCopy size={16} />} disabled={!game} onClick={() => copyCGP()}>
+                Copy the position (CGP)
+              </Menu.Item>
+              <Menu.Divider />
+              <Menu.Item leftSection={<IconSettings size={16} />} onClick={onSettings}>
+                Settings
+              </Menu.Item>
+              <Menu.Item leftSection={<IconBook2 size={16} />} onClick={() => openGuide()}>
+                Guide
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        </Group>
+      </Group>
+      {/* The board: a square and its rack, as wide as the screen. */}
+      <div {...guide("board")} style={{ position: "relative", width: "100%", aspectRatio: `${dim + 1} / ${dim + 2.6}`, maxHeight: "58dvh", flexShrink: 0 }}>
+        {game && game.positions[turn] ? (
+          <BoardPane />
+        ) : (
+          <Center h="100%" p="md">
+            <Text c="dimmed" size="sm" ta="center">
+              {busy ?? "Load a game from the menu: search for a player, or paste a game's URL or a CGP."}
+            </Text>
+          </Center>
+        )}
+      </div>
+      {notice && (
+        <Alert color="teal" withCloseButton onClose={clearNotice} py={4} mx={6}>
+          <Text size="xs" style={{ wordBreak: "break-all" }}>
+            {notice}
+          </Text>
+        </Alert>
+      )}
+      {game && (
+        <Tabs value={tab} onChange={setTab} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+          <Tabs.List grow>
+            <Tabs.Tab value="moves">Moves</Tabs.Tab>
+            <Tabs.Tab value="turn">Turn</Tabs.Tab>
+            <Tabs.Tab value="game">Game</Tabs.Tab>
+          </Tabs.List>
+          {/* The panel scrolls on a short screen: the lists keep room
+              for their rows under the status lines. */}
+          <Tabs.Panel value="moves" style={{ flex: 1, minHeight: 0, overflow: "auto" }} p={6}>
+            <div style={{ height: "100%", minHeight: 460 }}>
+              <Moves />
+            </div>
+          </Tabs.Panel>
+          <Tabs.Panel value="turn" style={{ flex: 1, minHeight: 0, overflow: "auto" }} p={6}>
+            <Turn />
+          </Tabs.Panel>
+          <Tabs.Panel value="game" style={{ flex: 1, minHeight: 0, overflow: "auto" }} p={6}>
+            <Stack gap="xs" h="100%">
+              <Players />
+              <ScorecardSection flex="1 0 320px" />
+              <Unseen />
+            </Stack>
+          </Tabs.Panel>
+        </Tabs>
+      )}
+      <Modal opened={loading} onClose={() => setLoading(false)} title="Load a game">
+        <Stack gap="sm">
+          <LoadSearch
+            size="sm"
+            placeholder="Search for a player, or paste a game's URL, woog:<id>, xt:<id> or a CGP"
+            value={source}
+            onChange={setSource}
+            onBrowse={() => setBrowsing(true)}
+            onLoad={() => setLoading(false)}
+            dropdownWidth="target"
+            autoFocus
+          />
+          <Button
+            disabled={!source.trim()}
+            onClick={() => {
+              load(source.trim());
+              setLoading(false);
+            }}
+          >
+            Load
+          </Button>
+        </Stack>
+      </Modal>
+      <FindGamesModal opened={browsing} onClose={() => setBrowsing(false)} />
+    </div>
   );
 }
 
@@ -844,6 +1092,7 @@ function Section({ children }: { children: string }) {
 // beside it), and in 3D the camera's.
 function BoardButtons({ caption }: { caption: string[] }) {
   const view = useApp((s) => s.view);
+  const style = useApp((s) => s.look.style);
   const turn = useApp((s) => s.turn);
   const fullView = useApp((s) => s.fullView);
   const setFullView = useApp((s) => s.setFullView);
@@ -853,8 +1102,8 @@ function BoardButtons({ caption }: { caption: string[] }) {
       .catch((e) => useApp.setState({ error: e instanceof Error ? e.message : String(e) }));
   return (
     <Group gap={4} style={{ position: "absolute", top: 12, left: 12 }}>
-      <Tooltip label="Save a picture of the board, as it's shown (its heat map too)">
-        <ActionIcon variant="default" onClick={save} aria-label="Save a picture">
+      <Tooltip label={drawn3D(style) ? "Save a picture of the board, as it's shown (its heat map too)" : "Pictures are of the 3D styles' boards: Lagoon or Studio"}>
+        <ActionIcon variant="default" onClick={save} disabled={!drawn3D(style)} aria-label="Save a picture">
           <IconPhotoDown size={16} />
         </ActionIcon>
       </Tooltip>
@@ -863,7 +1112,7 @@ function BoardButtons({ caption }: { caption: string[] }) {
           {fullView ? <IconMinimize size={16} /> : <IconMaximize size={16} />}
         </ActionIcon>
       </Tooltip>
-      {view === "3d" && <CameraButtons />}
+      {view === "3d" && drawn3D(style) && <CameraButtons />}
     </Group>
   );
 }

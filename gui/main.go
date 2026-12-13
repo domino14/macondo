@@ -1,3 +1,5 @@
+//go:build !js
+
 // Macondo's desktop app: games and their analysis on the board, the
 // searches the engine's (macondo-zig, over SIU).
 //

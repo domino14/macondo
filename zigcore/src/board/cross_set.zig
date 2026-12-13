@@ -157,7 +157,7 @@ pub const Cache = struct {
 
     pub fn init(gpa: std.mem.Allocator, index_bits: u6) std.mem.Allocator.Error!Cache {
         std.debug.assert(index_bits >= 1);
-        const entries = try gpa.alloc(Entry, @as(usize, 1) << index_bits);
+        const entries = try gpa.alloc(Entry, @as(usize, 1) << @intCast(index_bits));
         @memset(entries, .{});
         return .{ .entries = entries, .shift = @intCast(@as(u7, 64) - index_bits) };
     }
@@ -168,7 +168,7 @@ pub const Cache = struct {
     }
 
     fn entry(self: *Cache, k: u64) *Entry {
-        return &self.entries[k >> self.shift];
+        return &self.entries[@intCast(k >> self.shift)];
     }
 
     /// The key of the words from left_col to right_col beside the empty

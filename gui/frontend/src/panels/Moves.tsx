@@ -30,6 +30,7 @@ import { SimSettingsModal } from "./SimSettingsModal";
 import { splitRack } from "../tiles";
 import { useGrowing } from "./VirtualRows";
 import { exactDetail, rankNote, rankingTip, winText } from "../simText";
+import { isWeb } from "../phone";
 
 // The pre-endgame is offered with at most this many tiles in the bag (past
 // that it is very slow), and before a sim with at most pegFirst.
@@ -116,7 +117,9 @@ export function Moves() {
   // A language model explains the sim's best play, with two tiles or more
   // in the bag; the explanation of the position, if there is one, is
   // opened again rather than paid for again.
-  const explainOK = pos.playing && pos.inBag >= 2;
+  // Not in the browser: no key there (an explain service on Woogles is to
+  // come).
+  const explainOK = !isWeb && pos.playing && pos.inBag >= 2;
   const explainHere = explain && explain.line === game.line && explain.turn === turn ? explain : null;
   // Asking a model costs money: confirmed first.
   const [askExplain, explainGate] = useExplainGate();
@@ -265,7 +268,7 @@ export function Moves() {
                 {pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
                 <Menu.Item onClick={() => setSettings("sim")}>Simulation settings</Menu.Item>
                 {pegOK && !pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
-                <Menu.Item onClick={() => setSettings("explain")}>Explanation settings</Menu.Item>
+                {!isWeb && <Menu.Item onClick={() => setSettings("explain")}>Explanation settings</Menu.Item>}
               </Menu.Dropdown>
             </Menu>
           ) : (
@@ -730,7 +733,7 @@ function Pinned({ peg }: { peg: PegUpdate | null }) {
   const most = shown ? Math.max(0, ...shown.plays.map((p) => p.iters)) : 0;
   const missing = shown && pins.some((p) => !shown.plays.some((x) => x.move.siu === p.move.siu));
   return (
-    <Stack {...guide("pinned")} gap={2} px={6} py={4} style={{ borderRadius: 6, background: "var(--mantine-color-dark-6)" }}>
+    <Stack {...guide("pinned")} gap={2} px={6} py={4} style={{ borderRadius: 6, background: "var(--app-sunken)" }}>
       <Group justify="space-between">
         <Text size="xs" fw={700} c="dimmed">
           Your plays
@@ -832,7 +835,9 @@ function NetButton({ sius }: { sius: string[] }) {
   const net = useNet();
   const running = useApp((s) => !!s.sim?.running || !!s.endgame?.running || !!s.infer?.running || !!s.peg?.running || !!s.analysis?.running);
   const all = !!net && sius.every((s) => net.values[s]);
-  if (all) return null;
+  // The nets run in the desktop app's engine (or a Triton server), not in
+  // a browser.
+  if (all || isWeb) return null;
   return (
     <Tooltip label="Have the value net judge these moves: its chance to win after each">
       <Button

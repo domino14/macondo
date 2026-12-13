@@ -20,17 +20,17 @@ pub const Table = struct {
 
     /// Whether a thread is in the position `key`.
     pub fn busy(self: *const Table, key: u64) bool {
-        return self.counts[key & (size - 1)].load(.monotonic) > 0;
+        return self.counts[@intCast(key & (size - 1))].load(.monotonic) > 0;
     }
 
     /// Counts a thread into the position `key`.
     pub fn enter(self: *Table, key: u64) void {
-        _ = self.counts[key & (size - 1)].fetchAdd(1, .monotonic);
+        _ = self.counts[@intCast(key & (size - 1))].fetchAdd(1, .monotonic);
     }
 
     /// Counts a thread out of the position `key`.
     pub fn leave(self: *Table, key: u64) void {
-        _ = self.counts[key & (size - 1)].fetchSub(1, .monotonic);
+        _ = self.counts[@intCast(key & (size - 1))].fetchSub(1, .monotonic);
     }
 };
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { drawerSize } from "../phone";
 import { Alert, Badge, Button, Drawer, Group, Loader, ScrollArea, SegmentedControl, Select, Stack, Table, Tabs, Text, Tooltip } from "@mantine/core";
 import { IconEye } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
@@ -35,7 +36,7 @@ export function SimDetails() {
       opened={opened}
       onClose={() => openDetails(null)}
       position="right"
-      size={520}
+      size={drawerSize(520)}
       withOverlay={false}
       lockScroll={false}
       title={<Text fw={700}>Sim details</Text>}
@@ -615,14 +616,14 @@ function Histogram({ counts, total }: { counts: ScoreCount[]; total: number }) {
           const ty = y((t / 100) * total);
           return (
             <g key={t}>
-              <line x1={left} x2={W - 6} y1={ty} y2={ty} stroke="var(--mantine-color-dark-4)" strokeWidth={1} />
+              <line x1={left} x2={W - 6} y1={ty} y2={ty} stroke="var(--app-line)" strokeWidth={1} />
               <text x={left - 4} y={ty + 3} textAnchor="end" fontSize={10} fill="var(--mantine-color-dimmed)">
                 {t}%
               </text>
             </g>
           );
         })}
-        <line x1={left} x2={W - 6} y1={8 + plotH} y2={8 + plotH} stroke="var(--mantine-color-dark-3)" strokeWidth={1} />
+        <line x1={left} x2={W - 6} y1={8 + plotH} y2={8 + plotH} stroke="var(--app-line-strong)" strokeWidth={1} />
         {xTicks.map((t) => (
           <text key={t} x={x(t)} y={H - 6} textAnchor="middle" fontSize={10} fill="var(--mantine-color-dimmed)">
             {t}
@@ -722,7 +723,7 @@ function Lanes({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
                     </Table.Td>
                     <Table.Td>
                       <Group gap={6} wrap="nowrap">
-                        <div style={{ width: 60, height: 8, background: "var(--mantine-color-dark-5)", borderRadius: 4 }}>
+                        <div style={{ width: 60, height: 8, background: "var(--app-raised)", borderRadius: 4 }}>
                           <div style={{ width: `${(60 * l.pct) / most}px`, height: 8, background: "var(--mantine-color-blue-5)", borderRadius: 4 }} />
                         </div>
                         <Text size="sm" span>
@@ -809,7 +810,7 @@ function Tiles({ sim }: { sim: SimUpdate }) {
                     </Table.Td>
                     <Table.Td>
                       <Group gap={6} wrap="nowrap">
-                        <div style={{ width: 120, height: 8, background: "var(--mantine-color-dark-5)", borderRadius: 4 }}>
+                        <div style={{ width: 120, height: 8, background: "var(--app-raised)", borderRadius: 4 }}>
                           <div style={{ width: `${1.2 * t.chance}px`, height: 8, background: "var(--mantine-color-blue-5)", borderRadius: 4 }} />
                         </div>
                         <Text size="sm" span>

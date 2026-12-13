@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
-	"github.com/wailsapp/wails/v3/pkg/application"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -33,10 +32,6 @@ import (
 // source, unedited, is kept in the analysis store (analysis.db in the data
 // folder, the shell's), under the name the shell gives the game, and shown
 // again when the game is loaded.
-
-func init() {
-	application.RegisterEvent[AnalysisUpdate]("analysis")
-}
 
 // AnalysisSettings are how a game is analyzed (Analyze game, and a
 // batch's games; volunteering goes by Woogles' settings): whose moves (""
@@ -499,9 +494,7 @@ func (s *GameService) emitAnalysis(u AnalysisUpdate) {
 		s.onAnalysis(u)
 		return
 	}
-	if app := application.Get(); app != nil {
-		app.Event.Emit("analysis", u)
-	}
+	hostEmit("analysis", u)
 }
 
 // news is the update to send, if there is news; ga.mu is held.

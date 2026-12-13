@@ -1,6 +1,40 @@
 # Unreleased
 
+## The analysis board
+
+- **Macondo in a browser.** The app is ready to run in a web page as Woogles'
+  Analysis Board: the engine and the app built as WebAssembly, the
+  engine's searches on the computer's own threads. You will be able 
+  to open a finished or annotated Woogles game in it, or a cross-tables 
+  annotated game, to sim, solve its endgames and pre-endgames and read racks. 
+  On phones the board fills the width and the panels are tabs under it; the look's
+  menu is beside the menu. What needs the desktop app (the library, explanations,
+  value nets, volunteering) is left out, and About says where to get it.
+
+- **More memory for bigger tables.** On a computer the engine has 2 GB
+  in a browser; the settings' Engine memory gives it 3 or 4 GB (taken
+  when the page loads again), and the endgame tables can have up to
+  half of it.
+
 ## The board and the app
+
+- **Find games from the load box.** Click it for the loaded game's
+  players' other games and the games annotated lately on Woogles (and, on
+  Woogles' analysis board, your own); type a name to find Woogles players
+  (pick one for their games and the games they annotated), and, if you ask,
+  cross-tables' annotated games; or paste a game's address or a CGP as
+  before. Browse all games opens the full finder.
+
+- **A light mode.** The look's menu sets the app dark (as it was), light,
+  or as the computer is. The Lagoon board has light colors of its own,
+  the Woogles board Woogles' light mode; Studio is as it was. As the
+  analysis board on Woogles, the app is light or dark as your Woogles is.
+
+- **The Woogles style is Woogles' own board.** It is drawn in the page
+  from Woogles' styles, its blanks included, rather than in 3D, so it is
+  seen from above only; as the analysis board on Woogles it is in your
+  Woogles board and tile styles. It is also the board where a computer
+  has no WebGL.
 
 - **CGPs with dashed options open in their lexicon.** A CGP whose
   options are written `-lex OSPD1` (as the engine writes them) opened in
@@ -16,6 +50,11 @@
   tiles. It used to clash with the rack the game had dealt the opponent
   where the record didn't know theirs: the opponent read as having gone
   out with their last play, and the move couldn't be played.
+  
+- **Saving a game with variations asks which line to save.** A GCG holds
+  one line of the game; Save as GCG (and saving on quitting) now asks
+  which, the line shown picked, instead of saving the line shown without
+  saying so. The line saved is then shown.
 
 # v1.0.3 (December 2026)
 

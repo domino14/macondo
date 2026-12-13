@@ -1,3 +1,5 @@
+//go:build !js
+
 package explainer
 
 import (
@@ -40,22 +42,6 @@ func (s *Service) createLlamaCppClient() (interfaces.LLM, error) {
 	return client, nil
 }
 
-// afterThinking returns what follows the last </think> in a reply. A server only
-// separates a model's reasoning from its answer when the reply has the shape it
-// expects, and with thinking off Qwen sometimes writes a draft, a stray </think>
-// and then the real answer, all as content. A reply with nothing after the tag
-// comes back whole, since showing the draft beats showing nothing.
-func afterThinking(reply string) string {
-	const closeTag = "</think>"
-	i := strings.LastIndex(reply, closeTag)
-	if i < 0 {
-		return reply
-	}
-	if answer := strings.TrimSpace(reply[i+len(closeTag):]); answer != "" {
-		return answer
-	}
-	return reply
-}
 
 // systemMessagesFirst rewrites a chat request so that its system message comes
 // first. The SDK appends the system message after the user's, and its last-ditch

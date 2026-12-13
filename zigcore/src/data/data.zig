@@ -590,7 +590,7 @@ pub const Store = struct {
             const size = header.content_size orelse return error.InvalidData;
             if (max > 0 and size > max) return .{ .too_big = size };
             // Room made before it is in memory.
-            self.makeRoomForWordMap(size);
+            self.makeRoomForWordMap(@intCast(size));
             // The decompressor wants a block's room past the end.
             const roomy = try self.gpa.alignedAlloc(u8, .of(u32), @intCast(size + zstd.block_size_max));
             const n = unzstd(packed_bytes, roomy, header) catch |err| {
@@ -617,7 +617,7 @@ pub const Store = struct {
                     else => |e| return e,
                 };
                 if (max > 0 and size > max) return .{ .too_big = size };
-                self.makeRoomForWordMap(size);
+                self.makeRoomForWordMap(@intCast(size));
             }
         }
         self.tell(.{ .loading = .{ .name = name, .rel = rel } });

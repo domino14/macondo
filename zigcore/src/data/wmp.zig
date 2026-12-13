@@ -195,21 +195,21 @@ pub const ForLength = struct {
         var words: u64 = 64;
         while (words * 64 < @as(u64, n) * filter_bits_per_entry) words <<= 1;
         const shift: u6 = @intCast(@as(u7, 64) - std.math.log2_int(u64, words));
-        const filter = try gpa.alloc(u64, words);
+        const filter = try gpa.alloc(u64, @intCast(words));
         errdefer gpa.free(filter);
         @memset(filter, 0);
 
         const min_slots = (@as(u64, n) * 100 + index_max_fill_percent - 1) / index_max_fill_percent;
         var buckets: u64 = 16;
         while (buckets * index_bucket_slots < min_slots) buckets <<= 1;
-        const index = try gpa.alignedAlloc(Entry, .@"64", buckets * index_bucket_slots);
+        const index = try gpa.alignedAlloc(Entry, .@"64", @intCast(buckets * index_bucket_slots));
         @memset(std.mem.sliceAsBytes(index), 0);
         const index_shift: u6 = @intCast(@as(u7, 64) - std.math.log2_int(u64, buckets));
         const mask: u32 = @intCast(buckets - 1);
 
         for (self.words.entries) |*e| {
             const hash = indexHash(entryRack(e));
-            filter[hash >> shift] |= filterBits(hash, shift);
+            filter[@intCast(hash >> shift)] |= filterBits(hash, shift);
             var b: u32 = @intCast(hash >> index_shift);
             place: while (true) : (b = (b + 1) & mask) {
                 for (index[b * index_bucket_slots ..][0..index_bucket_slots]) |*slot| {
@@ -247,7 +247,7 @@ pub const ForLength = struct {
         if (self.words.num_buckets == 0) return false;
         if (self.filter.len == 0) return true;
         const bits = filterBits(hash, self.filter_shift);
-        return self.filter[hash >> self.filter_shift] & bits == bits;
+        return self.filter[@intCast(hash >> self.filter_shift)] & bits == bits;
     }
 
     pub fn wordEntry(self: *const ForLength, br: BitRack) ?*const Entry {

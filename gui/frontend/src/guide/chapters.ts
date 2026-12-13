@@ -4,6 +4,7 @@ import { posKey, useApp } from "../store";
 import type { Target } from "./targets";
 import { openExample, useGuide } from "./state";
 import quExplanation from "./explanations/sim-qu.md?raw";
+import { isWeb } from "../phone";
 
 // The guide's chapters. A step's text is markdown; it can point at a
 // control (target), be on one of the examples built into the app
@@ -42,9 +43,11 @@ export type Step = {
   done?: (app: State) => boolean;
   // Text quoted in a box (markdown), and a note on where it's from.
   quote?: { text: string; note: string };
+  // Only in the desktop app (what it's about isn't in the browser's).
+  desktopOnly?: boolean;
 };
 
-export type Chapter = { title: string; blurb: string; steps: Step[] };
+export type Chapter = { title: string; blurb: string; steps: Step[]; desktopOnly?: boolean };
 
 // The position shown.
 function pos(app: State) {
@@ -212,7 +215,7 @@ const volunteerPanel: Need = {
   setup: () => useApp.getState().openVolunteer(true),
 };
 
-export const chapters: Chapter[] = [
+const allChapters: Chapter[] = [
   {
     title: "Annotating a game",
     blurb:
@@ -475,6 +478,7 @@ One read deals one sim; read again to sim again.`,
   },
   {
     title: "Explaining the best play",
+    desktopOnly: true,
     blurb:
       "A language model says why the sim's best play is best, from what the sim saw.",
     steps: [
@@ -704,6 +708,7 @@ A graph shows the chances to win after each move, its dots colored by mistake; c
       {
         title: "The library",
         target: "library",
+        desktopOnly: true,
         text: `A game loaded from Woogles, cross-tables, a web address or a GCG file, unedited, keeps its analysis, and shows it whenever it's loaded again. (The guide's examples don't: analyzing one here leaves your library as it was.) The **Library** lists them all: search by player or file, open a game with its analysis, and see each player's mistake index across their games.
 
 **Batches** analyze many games at once: GCG files, folders, or Woogles and cross-tables games, one per line, for both players or one.
@@ -714,6 +719,7 @@ The **Report** shows many games' turns on one page, one game after another, with
   },
   {
     title: "Volunteering",
+    desktopOnly: true,
     blurb:
       "Lend your computer to Woogles: it analyzes players' games for them.",
     steps: [
@@ -753,3 +759,9 @@ Thank you!`,
     ],
   },
 ];
+
+// The chapters and steps of this app: in the browser, those about what it
+// has (no explanations, volunteering or library there).
+export const chapters: Chapter[] = isWeb
+  ? allChapters.filter((c) => !c.desktopOnly).map((c) => ({ ...c, steps: c.steps.filter((s) => !s.desktopOnly) }))
+  : allChapters;

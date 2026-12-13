@@ -159,3 +159,46 @@ func TestCrossTablesReadsAsPage(t *testing.T) {
 	is.Equal(h.Players[0].RealName, "Ann Ash")
 	is.Equal(len(h.Events), 1)
 }
+
+// Through Woogles (the analysis board's way to cross-tables): a game and a
+// list, read from Woogles' CrossTablesService, not from the site.
+func TestCrossTablesThroughWoogles(t *testing.T) {
+	is := is.New(t)
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		asked = append(asked, r.URL.Path+" "+string(b))
+		switch r.URL.Path {
+		case "/api/crosstables_service.CrossTablesService/GetAnnotatedGame":
+			io.WriteString(w, `{"id":12345,"gcg":"#player1 ann Ann\n#player2 bo Bo\n>ann: QUIXOTE 8D QUIXOTE +130 130\n","lexicon":"NWL23","player_names":["Ann Ash","Bo Day"]}`)
+		case "/api/crosstables_service.CrossTablesService/ListAnnotatedGames":
+			io.WriteString(w, `{"games":[{"id":62113,"lexicon":"NWL23","player_names":["Ann O'Hara","Bob Day"],"bingos":"LIMBIER, CURITEs"},{"id":61723,"lexicon":"CSW24","player_names":["Cy Ng","Ann O'Hara"],"video":true}],"page":3,"pages":14}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	oldSite := crossTablesSite
+	crossTablesSite = "http://cross-tables.invalid/" // never read
+	SetCrossTablesAPI(srv.URL + "/api")
+	defer func() { crossTablesSite = oldSite; SetCrossTablesAPI("") }()
+
+	l, err := CrossTablesGames(" ann ", "CSW24", 3)
+	is.NoErr(err)
+	is.Equal(asked[0], `/api/crosstables_service.CrossTablesService/ListAnnotatedGames {"lexicon":"CSW24","page":3,"player":"ann"}`)
+	is.Equal(l.Games[0], Found{Source: "xt:62113", Players: [2]string{"Ann O'Hara", "Bob Day"}, Lexicon: "NWL23", Note: "LIMBIER, CURITEs"})
+	is.Equal(l.Games[1].Video, true)
+	is.Equal(l.Page, 3)
+	is.Equal(l.Pages, 14)
+
+	cfg := config.DefaultConfig()
+	h, err := CrossTables(cfg, "12345")
+	if err != nil && strings.Contains(err.Error(), "lexicon") {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.NoErr(err)
+	is.Equal(asked[1], `/api/crosstables_service.CrossTablesService/GetAnnotatedGame {"id":12345}`)
+	is.Equal(h.Lexicon, "NWL23")
+	is.Equal(h.Players[0].RealName, "Ann Ash")
+	is.Equal(len(h.Events), 1)
+}
