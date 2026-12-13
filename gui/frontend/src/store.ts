@@ -328,7 +328,14 @@ export type State = {
   noteDraft: { line: number; turn: number; text: string } | null;
   setNoteDraft: (text: string) => void;
   setPlayers: (names: string[]) => Promise<void>;
-  exportGCG: () => Promise<void>;
+  // exportGCG saves a line as a GCG (the path, "" if not saved): the line
+  // shown, or line, which is then shown. Asked of a game with variations
+  // with no line, it asks which line first (saveLineAsk).
+  exportGCG: (line?: number) => Promise<string>;
+  saveLineAsk: boolean;
+  // toLine shows a line (at the turn where it parts from the one shown):
+  // whether it's shown.
+  toLine: (id: number) => Promise<boolean>;
   // copyCGP puts the position shown on the clipboard as a CGP.
   copyCGP: () => Promise<void>;
   notice: string | null;
@@ -1141,15 +1148,30 @@ export const useApp = create<State>((set, get) => ({
     if (game) set({ noteDraft: { line: game.line, turn, text } });
   },
   setPlayers: (names) => edit(set, get, () => GameService.SetPlayers(names), get().turn),
-  exportGCG: async () => {
-    if (!get().game) return;
+  saveLineAsk: false,
+  exportGCG: async (line) => {
+    const game = get().game;
+    if (!game) return "";
+    if (line === undefined && (game.lines ?? []).length > 1) {
+      set({ saveLineAsk: true });
+      return "";
+    }
+    if (line !== undefined && !(await get().toLine(line))) return "";
     set({ error: null, notice: null });
     try {
       const path = await GameService.ExportGCG();
       if (path) set({ notice: `Saved as ${path}` });
+      return path;
     } catch (e) {
       set({ error: message(e) });
+      return "";
     }
+  },
+  toLine: async (id) => {
+    const game = get().game;
+    if (!game) return false;
+    if (game.line !== id) await get().switchLine(id, lineTurn(game, id, get().turn));
+    return get().game?.line === id;
   },
   copyCGP: async () => {
     if (!get().game) return;
@@ -1190,6 +1212,13 @@ export const useApp = create<State>((set, get) => ({
 useApp.subscribe((s, prev) => {
   if (s.game?.alphabet !== prev.game?.alphabet) setTileLetters((s.game?.alphabet ?? []).map((a) => a.letter));
 });
+
+// lineTurn is the turn to show another line at: where it parts from the
+// line shown, or the turn shown.
+export function lineTurn(game: GameView, id: number, turn: number) {
+  const b = game.branches.find((b) => b.line === id);
+  return b ? b.turn : turn;
+}
 
 // persist writes the settings to the settings file.
 function persist(set: (s: Partial<State>) => void, get: () => State) {

@@ -11,6 +11,11 @@
   lexicon X" names the folder the word graph should be in, when it isn't
   there and Woogles doesn't publish it.
 
+- **Saving a game with variations asks which line to save.** A GCG holds
+  one line of the game; Save as GCG (and saving on quitting) now asks
+  which, the line shown picked, instead of saving the line shown without
+  saying so. The line saved is then shown.
+
 # v1.0.3 (December 2026)
 
 ## Analysis
