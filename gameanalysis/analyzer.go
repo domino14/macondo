@@ -13,6 +13,7 @@ import (
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
 
+	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
@@ -820,7 +821,24 @@ func (a *Analyzer) analyzeTurn(ctx context.Context, g *game.Game, playedMove *mo
 		return nil, err
 	}
 
+	// Written on the board they were found on, so a play through letters
+	// names them: 10A (CAR)AT, not 10A ...AT.
+	bd := g.Board()
+	analysis.PlayedMoveStr = describeMove(analysis.PlayedMove, bd)
+	analysis.OptimalMoveStr = describeMove(analysis.OptimalMove, bd)
 	return analysis, nil
+}
+
+// describeMove is how analysis writes a move: the letters it plays through
+// in parentheses, read off bd, the board it is played on.
+func describeMove(m *move.Move, bd *board.GameBoard) string {
+	if m == nil {
+		return ""
+	}
+	if bd == nil {
+		return strings.TrimSpace(m.ShortDescription())
+	}
+	return strings.TrimSpace(bd.MoveDescriptionWithPlaythrough(m))
 }
 
 // categorizeMistake categorizes a mistake as Small, Medium, or Large
@@ -1093,7 +1111,7 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 
 	// Enriched data: top 5 plays + played move (pruned plays included with a
 	// flag).
-	analysis.TopSimPlays = extractTopSimPlays(plays, moves, analysis.PlayedMove, checkTrans, 5)
+	analysis.TopSimPlays = extractTopSimPlays(plays, moves, analysis.PlayedMove, g.Board(), checkTrans, 5)
 
 	// The sim as a whole: what the report's header shows.
 	if st, ok := siuengine.FinalSimStatus(lines); ok {
@@ -1166,13 +1184,13 @@ func tiebreakByEquity(optimalWinProb, playedWinProb float64) bool {
 
 // extractTopSimPlays returns at most maxTop plays plus ensuring the played move is included.
 // Pruned plays are included with IsIgnored=true so the frontend can mark them.
-func extractTopSimPlays(plays []siuengine.SimPlay, moves []*move.Move, playedMove *move.Move, checkTrans bool, maxTop int) []*SimPlayResult {
+func extractTopSimPlays(plays []siuengine.SimPlay, moves []*move.Move, playedMove *move.Move, bd *board.GameBoard, checkTrans bool, maxTop int) []*SimPlayResult {
 	results := make([]*SimPlayResult, 0, maxTop+1)
 	playedIncluded := false
 	for i := range plays {
 		isPlayed := moves[i].Equals(playedMove, checkTrans, true)
 		if len(results) < maxTop || (isPlayed && !playedIncluded) {
-			results = append(results, simPlayToResult(&plays[i], moves[i], isPlayed))
+			results = append(results, simPlayToResult(&plays[i], moves[i], bd, isPlayed))
 		}
 		if isPlayed {
 			playedIncluded = true
@@ -1184,7 +1202,7 @@ func extractTopSimPlays(plays []siuengine.SimPlay, moves []*move.Move, playedMov
 	return results
 }
 
-func simPlayToResult(p *siuengine.SimPlay, m *move.Move, isPlayed bool) *SimPlayResult {
+func simPlayToResult(p *siuengine.SimPlay, m *move.Move, bd *board.GameBoard, isPlayed bool) *SimPlayResult {
 	plyResults := make([]*PlyStatResult, len(p.Plies))
 	for i, pl := range p.Plies {
 		plyResults[i] = &PlyStatResult{
@@ -1196,7 +1214,7 @@ func simPlayToResult(p *siuengine.SimPlay, m *move.Move, isPlayed bool) *SimPlay
 		}
 	}
 	return &SimPlayResult{
-		MoveDescription: strings.TrimSpace(m.ShortDescription()),
+		MoveDescription: describeMove(m, bd),
 		Score:           m.Score(),
 		Leave:           m.LeaveString(),
 		IsBingo:         m.BingoPlayed(),
@@ -1311,7 +1329,7 @@ func (a *Analyzer) analyzeWithPEG(ctx context.Context, g *game.Game, analysis *T
 	for i := range plays {
 		isPlayed := i == played_
 		if len(results) < 5 || (isPlayed && !playedIncluded) {
-			r, err := a.pegPlayToResult(&plays[i], moves[i], noutcomes, isPlayed)
+			r, err := a.pegPlayToResult(&plays[i], moves[i], g.Board(), noutcomes, isPlayed)
 			if err != nil {
 				return err
 			}
@@ -1330,7 +1348,7 @@ func (a *Analyzer) analyzeWithPEG(ctx context.Context, g *game.Game, analysis *T
 
 // pegPlayToResult is a pre-endgame play's result, its orderings read from
 // the engine (`result outcomes`).
-func (a *Analyzer) pegPlayToResult(p *siuengine.PegPlay, m *move.Move, noutcomes float64, isPlayed bool) (*PEGPlayResult, error) {
+func (a *Analyzer) pegPlayToResult(p *siuengine.PegPlay, m *move.Move, bd *board.GameBoard, noutcomes float64, isPlayed bool) (*PEGPlayResult, error) {
 	winProb := 0.0
 	if noutcomes > 0 {
 		winProb = p.Points / noutcomes
@@ -1350,7 +1368,7 @@ func (a *Analyzer) pegPlayToResult(p *siuengine.PegPlay, m *move.Move, noutcomes
 		avgSpread = float64(p.Spread) / float64(p.Orderings())
 	}
 	return &PEGPlayResult{
-		MoveDescription: strings.TrimSpace(m.ShortDescription()),
+		MoveDescription: describeMove(m, bd),
 		Score:           m.Score(),
 		Leave:           m.LeaveString(),
 		IsBingo:         m.BingoPlayed(),
@@ -1415,7 +1433,7 @@ func (a *Analyzer) analyzeWithEndgame(ctx context.Context, g *game.Game, analysi
 			analysis.SpreadLoss = int16(best.Spread - r.Spread)
 			playedFound = true
 		}
-		variations = append(variations, pvLineToResult(moves, int16(r.Spread), r.Searched))
+		variations = append(variations, pvLineToResult(moves, g.Board(), int16(r.Spread), r.Searched))
 	}
 	if !playedFound {
 		log.Warn().Str("move", analysis.PlayedMove.ShortDescription()).
@@ -1429,7 +1447,7 @@ func (a *Analyzer) analyzeWithEndgame(ctx context.Context, g *game.Game, analysi
 
 	// Everything past the searched prefix is the greedy playout's
 	// continuation, so it is marked rather than presented as solved.
-	analysis.PrincipalVariation = pvLineToResult(pv, int16(best.Spread), best.Searched)
+	analysis.PrincipalVariation = pvLineToResult(pv, g.Board(), int16(best.Spread), best.Searched)
 	analysis.OtherVariations = variations
 	return nil
 }
@@ -1437,14 +1455,23 @@ func (a *Analyzer) analyzeWithEndgame(ctx context.Context, g *game.Game, analysi
 // pvLineToResult converts a slice of moves and final spread into an
 // EndgameVariationResult. numSearched is how many leading moves the search
 // itself proved; the rest came from the greedy playout and are marked estimated.
-func pvLineToResult(moves []*move.Move, finalSpread int16, numSearched int) *EndgameVariationResult {
+// The moves are written on a copy of bd, the board the line starts from, each
+// played on it in turn.
+func pvLineToResult(moves []*move.Move, bd *board.GameBoard, finalSpread int16, numSearched int) *EndgameVariationResult {
 	moveResults := make([]*EndgameMoveResult, 0, len(moves))
+	if bd != nil {
+		bd = bd.Copy()
+	}
 	for i, m := range moves {
 		if m == nil {
 			break
 		}
+		desc := describeMove(m, bd)
+		if bd != nil && m.Action() == move.MoveTypePlay {
+			bd.PlaceMoveTiles(m)
+		}
 		moveResults = append(moveResults, &EndgameMoveResult{
-			MoveDescription: strings.TrimSpace(m.ShortDescription()),
+			MoveDescription: desc,
 			Score:           m.Score(),
 			MoveNumber:      i + 1,
 			IsEstimated:     i >= numSearched,

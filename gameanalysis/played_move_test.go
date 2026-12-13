@@ -24,6 +24,8 @@ func TestEndgameOneTilePlayWrittenDown(t *testing.T) {
 	ta, err := analyzeEndgameTurn(t, "testdata/one_tile_endgame.gcg", 26)
 	is.NoErr(err)
 	is.Equal(ta.PlayedMove.BoardCoords(), "G8")
+	// Written with the S it plays through.
+	is.Equal(ta.PlayedDescription(), "G8 (S)O")
 	is.True(ta.WasOptimal)
 	is.Equal(ta.OptimalMove.Score(), 10)
 }
@@ -40,7 +42,7 @@ func TestEndgamePhonyPlayed(t *testing.T) {
 	is.Equal(ta.OptimalMove.Score(), 10)
 	found := false
 	for _, v := range ta.OtherVariations {
-		if len(v.Moves) > 0 && v.Moves[0].MoveDescription == strings.TrimSpace(ta.PlayedMove.ShortDescription()) {
+		if len(v.Moves) > 0 && v.Moves[0].MoveDescription == ta.PlayedDescription() {
 			found = true
 		}
 	}

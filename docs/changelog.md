@@ -16,6 +16,13 @@
   which, the line shown picked, instead of saving the line shown without
   saying so. The line saved is then shown.
 
+- **Game analysis names the letters a play goes through.** The analysis
+  wrote a play through tiles on the board with dots, `A10 ...AT`; it
+  writes them now, `A10 (CAR)AT`, as the rest of the app and the shell
+  do: the played and best moves, the top plays and the endgame lines,
+  in the app and the shell's `analyze`. Analyses saved before keep their
+  dots.
+
 # v1.0.3 (December 2026)
 
 ## Analysis

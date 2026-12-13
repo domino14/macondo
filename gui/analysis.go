@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -664,6 +665,10 @@ func moveOf(g *game.Game, desc string) *move.Move {
 			return nil
 		}
 		kind, coords, word = "play", f[0], f[1]
+		var ok bool
+		if word, ok = dotPlaythrough(word, g.Alphabet()); !ok {
+			return nil
+		}
 	}
 	mv, err := makeMove(g, kind, coords, word, tiles)
 	if err != nil {
@@ -671,4 +676,31 @@ func moveOf(g *game.Game, desc string) *move.Move {
 		return nil
 	}
 	return mv
+}
+
+// dotPlaythrough writes a play's word as a move is made from: the letters
+// in parentheses, those on the board it plays through, as a dot each.
+// (CAR)AT is ...AT. Analyses write their moves with the letters; older
+// ones wrote the dots, which come back as they are.
+func dotPlaythrough(word string, alph *tilemapping.TileMapping) (string, bool) {
+	var b strings.Builder
+	for {
+		open := strings.IndexByte(word, '(')
+		if open < 0 {
+			b.WriteString(word)
+			break
+		}
+		closing := strings.IndexByte(word[open:], ')')
+		if closing < 0 {
+			return "", false
+		}
+		mls, err := tilemapping.ToMachineLetters(word[open+1:open+closing], alph)
+		if err != nil {
+			return "", false
+		}
+		b.WriteString(word[:open])
+		b.WriteString(strings.Repeat(".", len(mls)))
+		word = word[open+closing+1:]
+	}
+	return b.String(), true
 }

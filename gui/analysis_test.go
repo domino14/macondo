@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domino14/word-golib/tilemapping"
 	"github.com/matryer/is"
 
 	"github.com/domino14/macondo/config"
@@ -184,4 +185,29 @@ func TestAnalysisConfig(t *testing.T) {
 	is.Equal(ac.PEGMaxBag, 3)
 	is.Equal(ac.PEGModel, "practical")
 	is.Equal(ac.PEGTime, 30*time.Minute)
+}
+
+// An analysis writes a play with the letters it plays through; a move is
+// made from dots in their place. Older analyses wrote the dots.
+func TestDotPlaythrough(t *testing.T) {
+	ld, err := tilemapping.EnglishLetterDistribution(config.DefaultConfig().WGLConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	alph := ld.TileMapping()
+	for _, tc := range []struct{ in, want string }{
+		{"(CAR)AT", "...AT"},
+		{"...AT", "...AT"},
+		{"B(OO)K(S)", "B..K."},
+		{"QUIRE", "QUIRE"},
+		{"(c)AT", ".AT"},
+	} {
+		got, ok := dotPlaythrough(tc.in, alph)
+		if !ok || got != tc.want {
+			t.Errorf("dotPlaythrough(%q) = %q, %v; want %q", tc.in, got, ok, tc.want)
+		}
+	}
+	if _, ok := dotPlaythrough("(CAR", alph); ok {
+		t.Error("an unclosed parenthesis was read")
+	}
 }
