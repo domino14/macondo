@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Badge, Group, NumberInput, Table, Text } from "@mantine/core";
 import type { AnalyzedTurn, GameView, LivePlay } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { winText } from "../simText";
+import { MoveCells, MoveHeader } from "./MoveCells";
 
 // A game's analysis as it goes, as the volunteer screen and the game's
 // analysis panel show it: the sim's leading plays, and the turns analyzed.
@@ -48,7 +49,7 @@ export function LivePlays({
     <Table fz="xs" verticalSpacing={2} highlightOnHover>
       <Table.Thead>
         <Table.Tr>
-          <Table.Th>Play</Table.Th>
+          <MoveHeader label="Play" />
           <Table.Th ta="right">Win %</Table.Th>
           <Table.Th ta="right">Equity</Table.Th>
           <Table.Th ta="right">Rollouts</Table.Th>
@@ -63,14 +64,16 @@ export function LivePlays({
             bg={picked === p.move.siu ? "var(--mantine-color-teal-light)" : p.played ? "var(--mantine-color-blue-light)" : undefined}
             style={onPick ? { cursor: "pointer" } : undefined}
           >
-            <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>
-              {p.move.move.trim()}{" "}
-              {p.played && (
-                <Badge size="xs" variant="light">
-                  played
-                </Badge>
-              )}
-            </Table.Td>
+            <MoveCells
+              move={p.move.move}
+              after={
+                p.played && (
+                  <Badge ml={4} size="xs" variant="light">
+                    played
+                  </Badge>
+                )
+              }
+            />
             <Table.Td ta="right">{winText(p.win)}</Table.Td>
             <Table.Td ta="right">{p.equity.toFixed(1)}</Table.Td>
             <Table.Td ta="right">{count(p.iters)}</Table.Td>
@@ -111,8 +114,8 @@ export function AnalyzedTurns({ turns, game, onClick }: { turns: AnalyzedTurn[];
       <Table.Thead>
         <Table.Tr>
           <Table.Th>#</Table.Th>
-          <Table.Th>Played</Table.Th>
-          <Table.Th>Best</Table.Th>
+          <MoveHeader label="Played" />
+          <MoveHeader label="Best" />
           <Table.Th ta="right">Cost</Table.Th>
         </Table.Tr>
       </Table.Thead>
@@ -120,8 +123,8 @@ export function AnalyzedTurns({ turns, game, onClick }: { turns: AnalyzedTurn[];
         {[...turns].reverse().map((t) => (
           <Table.Tr key={t.turn} onClick={onClick ? () => onClick(t.turn) : undefined} style={onClick ? { cursor: "pointer" } : undefined}>
             <Table.Td>{t.turn + 1}</Table.Td>
-            <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>{game?.turns[t.turn]?.move.trim() ?? ""}</Table.Td>
-            <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>{t.optimal ? "" : t.best.trim()}</Table.Td>
+            <MoveCells move={game?.turns[t.turn]?.move ?? ""} />
+            <MoveCells move={t.optimal ? "" : t.best} />
             <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
               <Cost optimal={t.optimal} winLoss={t.winLoss} spreadLoss={t.spreadLoss} mistake={t.mistake} />
             </Table.Td>

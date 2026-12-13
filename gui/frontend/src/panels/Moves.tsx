@@ -29,6 +29,7 @@ import { PegStart } from "./PegStart";
 import { SimSettingsModal } from "./SimSettingsModal";
 import { splitRack } from "../tiles";
 import { useGrowing } from "./VirtualRows";
+import { MoveCells, MoveHeader } from "./MoveCells";
 import { exactDetail, rankNote, rankingTip, winText } from "../simText";
 
 // The pre-endgame is offered with at most this many tiles in the bag (past
@@ -362,7 +363,7 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
       <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
         <Table.Thead>
           <Table.Tr>
-            <Table.Th>Move</Table.Th>
+            <MoveHeader />
             <Table.Th>Leave</Table.Th>
             <Table.Th ta="right">Score</Table.Th>
             <Table.Th ta="right">Equity</Table.Th>
@@ -380,9 +381,7 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
                 bg={on ? "var(--mantine-color-teal-light)" : undefined}
                 style={{ cursor: "pointer" }}
               >
-                <Table.Td ff="monospace" fw={m.bingo ? 700 : undefined}>
-                  {m.move}
-                </Table.Td>
+                <MoveCells move={m.move} bold={m.bingo} />
                 <Table.Td ff="monospace">{m.leave}</Table.Td>
                 <Table.Td ta="right">{m.score}</Table.Td>
                 <Table.Td ta="right">{m.equity.toFixed(1)}</Table.Td>
@@ -478,24 +477,34 @@ function SimTable({ sim }: { sim: SimUpdate }) {
         bg={on ? "var(--mantine-color-teal-light)" : undefined}
         style={top ? ({ cursor: "pointer", "--pin-above": j, "--pin-below": kept.length - 1 - j } as CSSProperties) : { cursor: "pointer" }}
       >
-        <Table.Td ff="monospace" fw={m.bingo ? 700 : undefined}>
-          <Group gap={4} wrap="nowrap">
+        {kept.length > 0 && (
+          <Table.Td pr={0}>
             {top && (
               <span className="sim-rank" title={`Its rank: #${rank + 1} of ${sim.plays.length}`}>
                 #{rank + 1}
               </span>
             )}
+          </Table.Td>
+        )}
+        <MoveCells
+          move={m.move}
+          bold={m.bingo}
+          word={(w) => (
             <Tooltip label="The move played here" disabled={!isPlayed(m)}>
-              <span style={{ textDecoration: isPlayed(m) ? "underline dotted" : undefined }}>{m.move.trim()}</span>
+              <span style={{ textDecoration: isPlayed(m) ? "underline dotted" : undefined }}>{w}</span>
             </Tooltip>
-            {pinned(m) && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" />}
-            {p.matched && (
-              <Tooltip label="Simmed as much as the leader, on the same luck">
-                <IconEqual size={12} color="var(--mantine-color-teal-5)" />
-              </Tooltip>
-            )}
-          </Group>
-        </Table.Td>
+          )}
+          after={
+            <>
+              {pinned(m) && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" style={{ marginLeft: 4 }} />}
+              {p.matched && (
+                <Tooltip label="Simmed as much as the leader, on the same luck">
+                  <IconEqual size={12} color="var(--mantine-color-teal-5)" style={{ marginLeft: 4 }} />
+                </Tooltip>
+              )}
+            </>
+          }
+        />
         <Table.Td ff="monospace">{m.leave}</Table.Td>
         <Table.Td ta="right">{m.score}</Table.Td>
         <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
@@ -550,7 +559,8 @@ function SimTable({ sim }: { sim: SimUpdate }) {
         <Table ref={table} stickyHeader highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>Move</Table.Th>
+              {kept.length > 0 && <Table.Th pr={0} />}
+              <MoveHeader />
               <Table.Th>Leave</Table.Th>
               <Table.Th ta="right">Score</Table.Th>
               <Table.Th ta="right">

@@ -24,6 +24,7 @@ import { guide } from "../guide/targets";
 import { AnalyzedTurns, Cost, LivePlays, count, duration, mistakeColors, searchNames, useNow } from "./LiveAnalysis";
 import { AnalysisSettingsButton } from "./AnalysisSettingsModal";
 import { LineTable } from "./Endgame";
+import { MoveCells, MoveHeader } from "./MoveCells";
 
 // The game's analysis: every move of the line shown graded against the
 // best the engine finds, as Woogles' analyses are. It runs here, the board
@@ -406,8 +407,8 @@ function ReportTurns({ game, report, turn, onTurn }: { game: GameView; report: G
         <Table.Tr>
           <Table.Th>#</Table.Th>
           <Table.Th>Player</Table.Th>
-          <Table.Th>Played</Table.Th>
-          <Table.Th>Best</Table.Th>
+          <MoveHeader label="Played" />
+          <MoveHeader label="Best" />
           <Table.Th ta="right">Cost</Table.Th>
         </Table.Tr>
       </Table.Thead>
@@ -421,11 +422,8 @@ function ReportTurns({ game, report, turn, onTurn }: { game: GameView; report: G
                   {game.players[t.player]}
                 </Text>
               </Table.Td>
-              <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>
-                {made(game, t)}
-                <Notes t={t} />
-              </Table.Td>
-              <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>{t.optimal ? "" : t.best.move.trim()}</Table.Td>
+              <MoveCells move={made(game, t)} after={<Notes t={t} />} />
+              <MoveCells move={t.optimal ? "" : t.best.move} />
               <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
                 <Cost optimal={t.optimal} winLoss={t.winLoss} spreadLoss={t.spreadLoss} mistake={t.mistake} />
               </Table.Td>
@@ -433,7 +431,7 @@ function ReportTurns({ game, report, turn, onTurn }: { game: GameView; report: G
             {turn === t.turn && (
               <Table.Tr>
                 <Table.Td />
-                <Table.Td colSpan={4}>
+                <Table.Td colSpan={6}>
                   <TurnDetail t={t} them={game.players[1 - t.player] ?? "Opponent"} />
                 </Table.Td>
               </Table.Tr>
@@ -499,14 +497,16 @@ function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
                   bg={picked === p.move.siu ? "var(--mantine-color-teal-light)" : p.played ? "var(--mantine-color-blue-light)" : undefined}
                   style={{ cursor: "pointer" }}
                 >
-                  <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>
-                    {p.move.move.trim()}{" "}
-                    {p.played && (
-                      <Badge size="xs" variant="light">
-                        played
-                      </Badge>
-                    )}
-                  </Table.Td>
+                  <MoveCells
+                    move={p.move.move}
+                    after={
+                      p.played && (
+                        <Badge ml={4} size="xs" variant="light">
+                          played
+                        </Badge>
+                      )
+                    }
+                  />
                   <Table.Td ta="right">{p.win.toFixed(1)}%</Table.Td>
                   <Table.Td ta="right" c="dimmed">
                     {peg ? `${p.spread >= 0 ? "+" : ""}${p.spread.toFixed(1)}` : `${p.equity.toFixed(1)} eq`}
@@ -537,7 +537,7 @@ function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
                 </Table.Tr>
                 {opened === i && (
                   <Table.Tr>
-                    <Table.Td colSpan={5} pb={6}>
+                    <Table.Td colSpan={6} pb={6}>
                       <PlyTable play={p} name={t.name} />
                     </Table.Td>
                   </Table.Tr>

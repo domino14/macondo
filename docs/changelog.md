@@ -34,6 +34,11 @@
   scored, as the endgame panel does, instead of all on one line; a move
   clicked shows the line up to it on the board.
 
+- **Moves line up.** The move lists (the moves panel's, a sim's, a game
+  analysis's turns and plays, an endgame's lines, the games report's)
+  put a move's coordinates and its word in columns of their own, so the
+  words start at the same place on every row.
+
 # v1.0.3 (December 2026)
 
 ## Analysis

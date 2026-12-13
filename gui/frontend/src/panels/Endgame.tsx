@@ -5,6 +5,7 @@ import { EndgameSettings } from "../../bindings/github.com/domino14/macondo/gui/
 import type { EndgameLine, EndgameUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { useGrowing } from "./VirtualRows";
+import { MoveCells, MoveHeader } from "./MoveCells";
 
 // The endgame: the engine's search of a position with the bag empty,
 // shown as it deepens (the best line at each depth it finishes), then its
@@ -301,7 +302,7 @@ export function LineTable({ line, me, them, fz = "sm" }: { line: EndgameLine; me
         <Table.Tr>
           <Table.Th>#</Table.Th>
           <Table.Th>Whose</Table.Th>
-          <Table.Th>Move</Table.Th>
+          <MoveHeader />
           <Table.Th ta="right">Score</Table.Th>
         </Table.Tr>
       </Table.Thead>
@@ -311,7 +312,7 @@ export function LineTable({ line, me, them, fz = "sm" }: { line: EndgameLine; me
             {/* The search's depth: the moves below it are its estimate. */}
             {!s.searched && (k === 0 || line.steps[k - 1].searched) && (
               <Table.Tr>
-                <Table.Td colSpan={4} py={2}>
+                <Table.Td colSpan={5} py={2}>
                   <Divider
                     variant="dashed"
                     labelPosition="center"
@@ -331,7 +332,7 @@ export function LineTable({ line, me, them, fz = "sm" }: { line: EndgameLine; me
             >
               <Table.Td c="dimmed">{k + 1}</Table.Td>
               <Table.Td>{s.player === 0 ? me : them}</Table.Td>
-              <Table.Td ff="monospace">{s.move.move.trim()}</Table.Td>
+              <MoveCells move={s.move.move} />
               <Table.Td ta="right">{s.move.score}</Table.Td>
             </Table.Tr>
           </Fragment>
