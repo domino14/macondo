@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Modal, Stack, Text, Title } from "@mantine/core";
+import { Browser } from "@wailsio/runtime";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import icon from "../../../build/appicon.svg";
 import { AllNotesModal } from "./WhatsNew";
@@ -24,6 +25,9 @@ export function AboutModal({ opened, onClose }: { opened: boolean; onClose: () =
         {version && <Text size="sm">Version {version}</Text>}
         <Button size="compact-xs" variant="subtle" onClick={() => setNotes(true)}>
           Release notes
+        </Button>
+        <Button size="compact-xs" variant="subtle" onClick={() => Browser.OpenURL("https://github.com/domino14/macondo")}>
+          Free software (GPL-3.0): the source
         </Button>
         <Text size="xs" c="dimmed" mt="sm">
           Copyright © 2014–{new Date().getFullYear()} César Del Solar
