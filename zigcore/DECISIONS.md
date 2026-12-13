@@ -367,6 +367,84 @@ atomics, or across an await.
   another. Tests that time a search (a 100 ms `movetime`) fail under the
   sanitizer's slowdown.
 
+## The browser build
+
+`zig build wasm` makes the engine for the browser (`src/adapter/wasm.zig`,
+run by `web/engine.js`); the analysis board (`gui/web`) runs it.
+
+- **wasm32-wasi with wasi-threads, Zig's own `Io.Threaded`.** The engine
+  takes its threads from the `std.Io` it is given, and Zig's threaded one
+  works on WASI with shared memory, but its threads need an allocator for
+  their stacks that the standard library's copy doesn't pass, so the
+  adapter has its own copy (`wasm_threaded.zig`, one change). No
+  Emscripten: nothing but the adapter knows it is in a browser.
+- **A pool of workers made up front.** `thread-spawn` hands a thread to
+  an idle Web Worker the page made at the start, through a shared control
+  array: a worker made on demand starts only once its maker's event loop
+  runs, and the maker may be blocked waiting for it. Each worker keeps the
+  thread it gets (Io.Threaded's pool keeps its threads), so the pool is
+  the search threads and one for the search in the background.
+- **Output in order.** Lines come from whichever worker writes them (the
+  command's, a search's), each piece numbered from a shared counter; the
+  page puts them back in order. Messages from different workers can
+  arrive out of order.
+- **Data by synchronous requests.** The engine reads a file while a
+  command runs; a worker may make a synchronous XMLHttpRequest, so data
+  files are fetched when first needed, only the lexicon the game uses.
+- **Its own allocator** (`wasm_alloc.zig`): small blocks in power-of-two
+  classes, big ones in exact runs of 64 KB pages reused first-fit, all
+  under one lock. WebAssembly memory never shrinks; rounding big blocks
+  to powers of two (as Zig's BrkAllocator does) doubled a 256 MB endgame
+  table and ran a 2 GB page out of memory.
+- **All the memory at the start.** The allocator takes the whole budget
+  when the engine starts and hands it out from there; it never grows the
+  memory while threads run. V8 traps a thread that touches memory
+  another thread has just grown: searches of six threads or more lost
+  threads to traps, then hung or crawled waiting for them (the endgame
+  below took 18.8 s in Chrome). Memory taken but not written costs
+  nothing; the memory the engine reports is what it has handed out.
+- **Thread stacks below their blocks.** Zig's WASI threads start with
+  their stack pointer at the bottom of the stack they allocate, and
+  WebAssembly stacks grow down: a thread had the 64 KB guard page under
+  it, then wrote over the block allocated before its own. The adapter's
+  copy of `Io.Threaded` gives `std.Thread.spawn` an allocator that puts
+  each thread's 2 MB stack below its block, where it grows.
+- **A trapped thread ends the engine.** The page drops the engine's
+  workers and ends its output, as a process's ends when it dies, and the
+  app starts a new engine for its next search.
+- **64-bit atomics by inline assembly** (`src/atomic.zig`): Zig takes
+  atomics of 32 bits at most on wasm32, though WebAssembly has 64-bit ones.
+- **Memory by device.** The page reserves the memory up front, less after
+  each refusal (as lichess does), 2 GB on a desktop and 768 MB on a phone
+  (384 MB where the browser says it has 2 GB or less), and the engine is
+  told its budget, so a word map is made only where it fits: the 384 MB
+  devices go without. The word map is made in the browser (the site
+  doesn't serve one): about a second for NWL23 at 120 MB, for sims five
+  times faster. Phones get four threads at most and a 32 MB endgame
+  table; no rack tables anywhere.
+
+### Numbers
+
+Chromium 159 against the native engine (ReleaseFast, built for the
+machine) on one machine (16 cores), alike in everything else: the same
+threads, the default 256 MB endgame table, the word map read from the
+same file, a fresh engine for each. Node's V8 gives the same numbers.
+
+| Search | Browser | Native | Native ÷ browser |
+| --- | --- | --- | --- |
+| Opening sim, 4 s (NWL23), iterations per play, 1 thread | 7,285 | 10,052 | 1.38 |
+| The same, 15 threads | 62,574 | 91,616 | 1.46 |
+| The same, 15 threads, no word map | 11,792 | | |
+| Golden endgame 1 (NWL20), depth 25, exact, 15 threads | 5.9 s, 182M nodes | 4.6 s, 181M nodes | 1.28 |
+
+- What is left is V8's code against LLVM's: a native build for the
+  plainest x86-64 sims 9,830 iterations, nearly as fast, and a wasm build
+  with every feature Chromium has (multivalue, tail calls, relaxed SIMD)
+  no faster.
+- A browser that checks every memory access (V8 without its trap
+  handler, as Flatpak's Chrome runs) is slower again: 5,585 and 44,000
+  iterations, 7.0 s for the endgame.
+
 ## Measuring speed
 
 - **A fresh engine for each configuration.** The engine keeps its

@@ -1,0 +1,116 @@
+# The analysis board: the app in a browser
+
+The desktop app (`gui/`), unchanged, in a web page: Woogles' Analysis
+Board. The engine is `macondo-zig.wasm` (`zigcore/`, `zig build wasm`),
+the app's Go side `gui.wasm` (this folder's Go code built for `GOOS=js`),
+the frontend the app's own (`gui/frontend`, entry `web.html`). Why it is
+built this way, and what Woogles does with it: `DESIGN.md`.
+
+```
+ web.html  ──  the app's frontend (React), its Wails calls and events
+   │             sent to Go through @wailsio/runtime's setTransport
+   │
+ gui.wasm  ──  GameService (games, rules, records), GOOS=js
+   │             files: a file system of the page's (frontend/src/web/goFs.ts)
+   │             SIU lines over postMessage
+   │
+ macondo-zig.wasm in Web Workers on one shared memory
+                 (zigcore/web/engine.js and engine-worker.js)
+```
+
+## What changes in a browser
+
+- **The engine** runs in Web Workers on a shared memory: one runs the
+  commands, a pool made up front runs its threads. The page must be
+  cross-origin isolated (COOP `same-origin`, COEP `require-corp` or
+  `credentialless`) for `SharedArrayBuffer`. It starts at the first line
+  Go sends it, at the first search or move list (`boot.ts`), so opening
+  the board and browsing games fetch none of it.
+- **Go's side** is the desktop app's: `host_js.go` stands in for Wails
+  (events, file dialogs, the clipboard), `main_js.go` answers the
+  frontend's calls by Wails' method ids and starts the engine session
+  (`siuengine.StartPipes`). What a browser can't have stays out of that
+  build: SQLite (analyses are kept in memory), the updater, the
+  explainer's providers.
+- **Files.** Go's `os` calls go to `goFs.ts`: `/data` is Macondo's data
+  folder read over HTTP (listed by `manifest.json`, fetched when first
+  opened), `/config` is kept in `localStorage`, a file closed under
+  `/downloads` is handed to the user as a download (Save as GCG, PNGs,
+  pre-endgame exports), a file the user picks goes under `/uploads`. The
+  engine reads the same data folder itself, by synchronous requests from
+  its workers.
+- **Woogles games** load from the site serving the page (`/api/`, same
+  origin): `woog:<id>`, played or annotated. cross-tables' games come
+  through Woogles too (liwords' `CrossTablesService`; `SetCrossTablesAPI`),
+  as cross-tables lets no other site's pages read it. Other sites' GCGs load
+  only where the site allows it (`Access-Control-Allow-Origin`).
+- **The load box finds games** (`src/panels/LoadSearch.tsx`, both apps):
+  yours, the loaded game's players', the games annotated lately, Woogles
+  players by name, and cross-tables games by name when asked (an entry to
+  pick, never as you type). Who's logged in to Woogles comes
+  from its socket token, as Woogles' own pages read it (`WooglesMe`); the
+  desktop app has no Woogles session.
+- **The board**: the Woogles style is drawn in the page (`FlatBoard`),
+  and so is every style where the browser has no WebGL; on phones the
+  layout is the board across the screen and the panels in tabs under it.
+  It is Woogles' board: liwords' markup and class names and its own
+  styles (`src/board/woogles.css`, made from a liwords checkout by
+  `woogles-styles.mjs`; run it again when liwords' board changes). On
+  Woogles the app takes the player's color mode, light or dark, from
+  Woogles' settings, and the Woogles board its board and tile styles too
+  (`src/board/look.ts`).
+- **Memory and threads by device** (`zigcore/web/engine.js`,
+  `deviceLimits`): a phone gets at most four threads, 768 MB (384 MB on a
+  small one, which goes without a word map), a 32 MB endgame table and
+  64 MB for a sim's endgames; a computer 2 GB and 256 MB tables. On a
+  computer the settings' Engine memory (`src/engineMemory.ts`, kept in
+  localStorage) asks for 3 or 4 GB at the next load instead; the tables
+  can have up to half the engine's memory.
+- **What the browser leaves out** (`isWeb`, `src/phone.ts`): the library
+  and its batches (its analyses would be in memory only, gone on a
+  reload), volunteering, the release notes, value nets (they run in the
+  desktop app's engine), the lexica's downloads (the page reads Woogles'),
+  explanations (no key in a page; a service on Woogles is planned in
+  liwords' `docs/explain_service_plan.md`) and Ctrl+N (the browser's). The
+  guide leaves their chapters out, and About points to the desktop app.
+
+## Building
+
+```
+gui/web/build.sh                    # the engine, gui.wasm, the frontend: frontend/dist-web
+gui/web/data.sh <data> <out> NWL23 CSW24   # a data folder and its manifest
+```
+
+`build.sh wasm` builds the two modules only, into
+`frontend/public-web` (where the dev server serves them).
+
+## Developing
+
+```
+gui/web/build.sh wasm
+gui/web/data.sh ~/path/to/macondo/data gui/web/data NWL23 CSW24
+ln -sfn ../../web/data gui/frontend/public-web/data
+cd gui/frontend && npm run dev:web
+```
+
+Then `http://127.0.0.1:9246/web.html?game=woog:<id>` (the dev server sends
+`/api` to woogles.io), `?gcgUrl=<a GCG's URL>`, or `phone.html?...` (copy
+it from here into `public-web`) for the board in a phone-sized frame.
+Page options (query, `window.MACONDO_WEB` or `site.json` beside the page):
+`game`, `gcgUrl`, `turn`, `lexicon`, `dataUrl`, `lexicaUrl`, `wooglesApi`,
+`threads`, `memory` (MB); and in `site.json`, `woogles` (the app's color
+mode and the board follow the Woogles settings kept by the same site).
+
+The engine alone: `cd zigcore && zig build wasm && python3 web/serve.py`,
+then `http://127.0.0.1:8723/demo.html` (SIU commands typed in).
+
+## In liwords
+
+`install-liwords.sh <liwords-ui> <data> CSW24 NWL23 ...` puts the board
+in `public/analysis-board/` with its data and a `site.json` that reads the
+lexica from `/wasm/2026/`, where Woogles already serves them, and has the
+board look as the player's Woogles does. liwords-ui's
+dev server sends the isolation headers for `/analysis-board/` alone;
+`LIWORDS_API_PROXY=https://woogles.io` points its `/api` at Woogles, to try
+the board on real games without the backend. The game page's Analysis
+Board button, and `/analysis/<game id>`, open it.

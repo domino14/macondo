@@ -29,6 +29,7 @@
 //! ported.
 
 const std = @import("std");
+const atomic64 = @import("../atomic.zig");
 const Allocator = std.mem.Allocator;
 const tiles = @import("../data/tiles.zig");
 const game_mod = @import("../game/game.zig");
@@ -581,8 +582,8 @@ pub const Sim = struct {
     initial_spread: i32,
     workers: []Worker,
     /// Plain runs: iterations claimed by workers, and finished.
-    claimed: std.atomic.Value(u64) = .init(0),
-    finished: std.atomic.Value(u64) = .init(0),
+    claimed: atomic64.Value(u64) = .init(0),
+    finished: atomic64.Value(u64) = .init(0),
     /// Iterations: of a plain run, finished; of a best-arm run, rollouts
     /// over plays.
     iterations: u64 = 0,
@@ -633,10 +634,10 @@ pub const Sim = struct {
     /// Counts of the leaves: searched, found kept, and searches that gave
     /// up; and the time the searches took, in nanoseconds over the
     /// workers (with a clock).
-    leaf_searches: std.atomic.Value(u64) = .init(0),
-    leaf_hits: std.atomic.Value(u64) = .init(0),
-    leaf_failures: std.atomic.Value(u64) = .init(0),
-    leaf_ns: std.atomic.Value(u64) = .init(0),
+    leaf_searches: atomic64.Value(u64) = .init(0),
+    leaf_hits: atomic64.Value(u64) = .init(0),
+    leaf_failures: atomic64.Value(u64) = .init(0),
+    leaf_ns: atomic64.Value(u64) = .init(0),
     /// The `io` of the run in progress, plain or best-arm, and its stop
     /// flag (which the rollouts' endgame searches heed too).
     run_io: ?std.Io = null,
@@ -660,7 +661,7 @@ pub const Sim = struct {
     /// 2-ply searches) in 90% of the time; within 10, 0.42.
     leaf_enum_close: u32 = leaf_enum_default_close,
     /// Enumerated endgames the quick search settled (leaf_enum_close).
-    enum_quick: std.atomic.Value(u64) = .init(0),
+    enum_quick: atomic64.Value(u64) = .init(0),
     /// The most positions a leaf's search may visit.
     leaf_nodes: u64 = leaf_node_limit,
     /// Set to end the enumeration (a share of a time limit): the plays
@@ -690,19 +691,19 @@ pub const Sim = struct {
     enum_ns: u64 = 0,
     /// Endgames to enumerate, and those done so far: for progress
     /// reports while the enumeration runs.
-    enum_total: std.atomic.Value(u64) = .init(0),
-    enum_finished: std.atomic.Value(u64) = .init(0),
+    enum_total: atomic64.Value(u64) = .init(0),
+    enum_finished: atomic64.Value(u64) = .init(0),
     /// The endgames each enumerated play has (the same for every one).
-    enum_per_play: std.atomic.Value(u64) = .init(0),
+    enum_per_play: atomic64.Value(u64) = .init(0),
     /// When the first run's rollouts started (the awake clock, in ns; 0
     /// before): their speed is measured from then, not from a read or an
     /// enumeration before them.
-    rollouts_start_ns: std.atomic.Value(u64) = .init(0),
+    rollouts_start_ns: atomic64.Value(u64) = .init(0),
     /// The enumeration's time once the rollouts had started (ns), and when
     /// one under way then began (0 if none is): left out of the rollouts'
     /// time.
-    enum_paused_ns: std.atomic.Value(u64) = .init(0),
-    enum_since_ns: std.atomic.Value(u64) = .init(0),
+    enum_paused_ns: atomic64.Value(u64) = .init(0),
+    enum_since_ns: atomic64.Value(u64) = .init(0),
     /// Set (summarize) when the rollouts are summarized: the workers' own
     /// summaries in plain runs, this one in best-arm runs (added to as
     /// samples fold, in order). summaryOf merges them.
@@ -1272,7 +1273,7 @@ pub const Sim = struct {
                 defer w.mutex.unlock(io);
                 w.stats[i].reset();
             }
-            for (0..n) |_| {
+            for (0..@intCast(n)) |_| {
                 w0.dealOpponent();
                 const start = std.Io.Timestamp.now(io, .awake);
                 var r = try w0.rollout(i);
@@ -1622,7 +1623,7 @@ pub const Sim = struct {
             const p = &self.plays[i];
             p.stats.reset();
             values.clearRetainingCapacity();
-            for (0..runner.count(i)) |o| {
+            for (0..@intCast(runner.count(i))) |o| {
                 var held: Sample = undefined;
                 try values.append(self.gpa, try self.drawSample(0, i, o, &held, false));
                 for (held.rollouts[0..held.n]) |*r| p.stats.add(r);
@@ -1775,7 +1776,7 @@ pub const Worker = struct {
     stats: []PlayStats,
     stat_buf: []Stat,
     mutex: std.Io.Mutex = .init,
-    nodes: std.atomic.Value(u64) = .init(0),
+    nodes: atomic64.Value(u64) = .init(0),
     /// Endgame leaves: the searches' caches.
     leaf_workspace: ?endgame.Workspace = null,
     leaf_solver: ?*endgame.Solver = null,

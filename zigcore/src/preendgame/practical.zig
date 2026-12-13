@@ -21,6 +21,7 @@
 //! pessimistic model, the positions and the endgames are peg.zig's.
 
 const std = @import("std");
+const atomic64 = @import("../atomic.zig");
 const Allocator = std.mem.Allocator;
 const tiles = @import("../data/tiles.zig");
 const Move = @import("../board/move.zig").Move;
@@ -78,7 +79,7 @@ const Shard = struct {
 /// other endgames, other passes or another root (as peg.NestedCache).
 pub const Cache = struct {
     shards: [64]Shard = @splat(.{}),
-    bytes: std.atomic.Value(u64) = .init(0),
+    bytes: atomic64.Value(u64) = .init(0),
     plies: u32 = 0,
     skip_deep_pass: bool = false,
     root: u64 = 0,
@@ -222,7 +223,7 @@ const Info = struct {
     cands: []Cand,
     next: std.atomic.Value(usize) = .init(0),
     /// The fewest points a play loses so far (an f64's bits).
-    min_lost: std.atomic.Value(u64) = .init(@bitCast(std.math.inf(f64))),
+    min_lost: atomic64.Value(u64) = .init(@bitCast(std.math.inf(f64))),
     mutex: std.Io.Mutex = .init,
     /// Over the plays tied for best: the sum of their chances by ordering.
     win: []f64,

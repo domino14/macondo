@@ -215,6 +215,15 @@ func Woogles(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
 // wooglesAPI is where Woogles' API is (a test's server, in tests).
 var wooglesAPI = "https://woogles.io/api/"
 
+// SetWooglesAPI says where Woogles' API is: the analysis board, served by
+// Woogles, asks its own site (same origin, so no CORS).
+func SetWooglesAPI(url string) {
+	if !strings.HasSuffix(url, "/") {
+		url += "/"
+	}
+	wooglesAPI = url
+}
+
 // wooglesCall calls a method of Woogles' game metadata service for a game.
 func wooglesCall(method, gameID string) ([]byte, error) {
 	b, err := json.Marshal(map[string]string{"gameId": gameID})
@@ -255,17 +264,7 @@ func CrossTables(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
 	if err != nil {
 		return nil, errors.New("badly formatted game ID")
 	}
-	var info CrossTablesInfo
-	if page, err := http.NewRequest("GET", crossTablesSite+"annotated.php?u="+gameID, nil); err == nil {
-		if html, err := fetch(page); err == nil {
-			info = ParseCrossTablesPage(string(html))
-		}
-	}
-	req, err := http.NewRequest("GET", crossTablesSite+"annotated/selfgcg/"+strconv.Itoa(id/100)+"/anno"+gameID+".gcg", nil)
-	if err != nil {
-		return nil, err
-	}
-	body, err := fetch(req)
+	info, body, err := crossTablesGame(id)
 	if err != nil {
 		return nil, fmt.Errorf("cross-tables game %s: %w", gameID, err)
 	}
@@ -284,6 +283,52 @@ func CrossTables(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
 		}
 	}
 	return h, nil
+}
+
+// crossTablesGame reads an annotated game's page (what it says of the game,
+// empty if it can't be read) and its GCG: from cross-tables, or through
+// Woogles where it's the way to it (SetCrossTablesAPI).
+func crossTablesGame(id int) (CrossTablesInfo, []byte, error) {
+	var info CrossTablesInfo
+	if crossTablesAPI != "" {
+		var g struct {
+			GCG         string   `json:"gcg"`
+			Lexicon     string   `json:"lexicon"`
+			PlayerNames []string `json:"player_names"`
+		}
+		if err := apiPost(crossTablesAPI, "crosstables_service.CrossTablesService/GetAnnotatedGame", map[string]int{"id": id}, &g); err != nil {
+			return info, nil, err
+		}
+		info.Lexicon = g.Lexicon
+		copy(info.Players[:], g.PlayerNames)
+		return info, []byte(g.GCG), nil
+	}
+	gameID := strconv.Itoa(id)
+	if page, err := http.NewRequest("GET", crossTablesSite+"annotated.php?u="+gameID, nil); err == nil {
+		if html, err := fetch(page); err == nil {
+			info = ParseCrossTablesPage(string(html))
+		}
+	}
+	req, err := http.NewRequest("GET", crossTablesSite+"annotated/selfgcg/"+strconv.Itoa(id/100)+"/anno"+gameID+".gcg", nil)
+	if err != nil {
+		return info, nil, err
+	}
+	body, err := fetch(req)
+	return info, body, err
+}
+
+// crossTablesAPI, when set, is where cross-tables is read from instead of
+// the site: Woogles' API, whose CrossTablesService reads it for pages that
+// can't (cross-tables lets no other site's pages read it).
+var crossTablesAPI string
+
+// SetCrossTablesAPI says to read cross-tables through Woogles' API at url:
+// the analysis board's way to it.
+func SetCrossTablesAPI(url string) {
+	if url != "" && !strings.HasSuffix(url, "/") {
+		url += "/"
+	}
+	crossTablesAPI = url
 }
 
 // CrossTablesInfo is what an annotated game's page says of it besides its

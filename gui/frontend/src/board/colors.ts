@@ -1,4 +1,8 @@
-// The board's colors: squares by bonus, tiles, and highlights.
+import { useContext } from "react";
+import { Light } from "./mono";
+
+// The Lagoon board's colors, in the app's dark mode: squares by bonus,
+// tiles, and highlights.
 export const colors = {
   frame: "#1f4e4a",
   square: "#2f6e67",
@@ -10,7 +14,9 @@ export const colors = {
     "4WS": "#8b2d6b",
     "4LS": "#4a3d9c",
   } as Record<string, string>,
+  // The bonus squares' labels, by bonus (else the first).
   bonusLabel: "#f5f2ea",
+  bonusLabelOn: {} as Record<string, string>,
   tile: "#f2d9a6",
   // The last play's tiles: a darker shade of the tiles', as in Studio.
   tileLast: "#e8c46b",
@@ -32,6 +38,30 @@ export const colors = {
   rackTray: "#4f311b",
   rackSlot: "#3f2614",
 };
+
+// In its light mode: a shallow lagoon, its pale squares framed by a
+// deeper teal, the bonuses as bright; dark labels on the pale bonuses.
+// The tiles and the rack as in the dark.
+const lightColors: typeof colors = {
+  ...colors,
+  frame: "#5b9e95",
+  square: "#c4e4de",
+  bonus: {
+    TWS: "#d04a40",
+    DWS: "#f0aaa4",
+    TLS: "#3576b8",
+    DLS: "#a6cfee",
+    "4WS": "#9b3a7a",
+    "4LS": "#5a4cb0",
+  },
+  bonusLabelOn: { DWS: "#5a1f1a", DLS: "#173a5c" },
+  coords: "#2f6e67",
+};
+
+// The colors in the app's color mode.
+export function useColors(): typeof colors {
+  return useContext(Light) ? lightColors : colors;
+}
 
 // Short labels for the bonus squares.
 export const bonusLabel: Record<string, string> = {

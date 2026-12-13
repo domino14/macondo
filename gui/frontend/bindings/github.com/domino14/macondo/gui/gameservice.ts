@@ -1034,6 +1034,15 @@ export function VolunteerState(): $CancellablePromise<$models.VolunteerUpdate | 
 }
 
 /**
+ * WooglesMe is the username of whoever is logged in to Woogles here: the
+ * analysis board's player, on Woogles' own site ("" for no one, and in the
+ * desktop app, which has no Woogles session).
+ */
+export function WooglesMe(): $CancellablePromise<string> {
+    return $Call.ByID(3832931);
+}
+
+/**
  * WooglesUsers are the Woogles usernames that start with a prefix.
  */
 export function WooglesUsers(prefix: string): $CancellablePromise<string[]> {

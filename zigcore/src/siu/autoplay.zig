@@ -2,6 +2,7 @@
 //! bot's own turn, `go turn` and `go auto`.
 
 const std = @import("std");
+const atomic64 = @import("../atomic.zig");
 const Writer = std.Io.Writer;
 const data = @import("../data/data.zig");
 const tiles = @import("../data/tiles.zig");
@@ -119,7 +120,7 @@ pub fn autoplay(self: *Engine, args: []const u8, out: *Writer) Error!void {
     gen.rit = p.rit;
     var cross_cache: cross_set.Cache = try .init(self.gpa, cross_set.Cache.default_index_bits);
     defer cross_cache.deinit(self.gpa);
-    for (0..games) |gi| {
+    for (0..@intCast(games)) |gi| {
         const seed = game_mod.deriveSeed(master, if (pairs) gi / 2 else gi);
         var g: game_mod.Game = .start(p, seed, pairs);
         g.cross_cache = &cross_cache;
@@ -623,8 +624,8 @@ const AutoplayRun = struct {
     /// A bot carries its reads: each row also has `carryBits`.
     log_carry: bool = false,
     /// The next game, or pair, to play.
-    next: std.atomic.Value(u64) = .init(0),
-    played: std.atomic.Value(u64) = .init(0),
+    next: atomic64.Value(u64) = .init(0),
+    played: atomic64.Value(u64) = .init(0),
     err: ?anyerror = null,
     err_mutex: std.Io.Mutex = .init,
 
