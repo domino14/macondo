@@ -11,10 +11,16 @@
 
 ## The board and the app
 
+- **A light mode.** The look's menu sets the app dark (as it was), light,
+  or as the computer is. The Lagoon and Woogles boards have light colors
+  of their own (the Woogles board's are Woogles' light mode); Studio is
+  as it was. As the analysis board on Woogles, the app is light or dark
+  as your Woogles is.
+
 - **The Flat style.** The board can be drawn without 3D (the look's Flat
   style), as it is where a computer has no WebGL. It is Woogles' board,
   its blanks included; as the analysis board on Woogles it is in your
-  Woogles color mode, light or dark, and board and tile styles.
+  Woogles board and tile styles.
 
 - **CGPs with dashed options open in their lexicon.** A CGP whose
   options are written `-lex OSPD1` (as the engine writes them) opened in

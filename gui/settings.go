@@ -59,13 +59,15 @@ type EngineSettings struct {
 	PegTableMB     int `yaml:"peg-table-mb,omitempty" json:"pegTableMB"`
 }
 
-// Look is the board's look: its style (woogles, lagoon or studio; older
-// files say minimal or classic, which the app reads), and the studio
-// style's tile and board colors.
+// Look is the app's look: the board's style (woogles, lagoon, studio or
+// flat; older files say minimal or classic, which the app reads), the
+// studio style's tile and board colors, and the color mode (dark, light,
+// or system: the computer's).
 type Look struct {
 	Style      string `yaml:"style" json:"style"`
 	TileColor  string `yaml:"tile-color" json:"tileColor"`
 	BoardColor string `yaml:"board-color" json:"boardColor"`
+	Mode       string `yaml:"mode,omitempty" json:"mode"`
 }
 
 // SettingsFileName is the settings file's name, in Macondo's config folder.

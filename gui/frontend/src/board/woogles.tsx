@@ -1,25 +1,25 @@
-import { memo, useMemo } from "react";
+import { memo, useContext, useMemo } from "react";
 import * as THREE from "three";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { Arrow } from "../editor/placement";
 import { Clickable } from "./Clickable";
 import { cssEm, glyphOnLine, glyphRun } from "./glyphs";
 import { at } from "./lagoon";
-import { useTint } from "./mono";
+import { Light, useTint } from "./mono";
 import { splitRack, tileFace } from "../tiles";
 import { unseenAt } from "./unseen";
 import { RackButtons } from "./RackButtons";
 
-// The Woogles style: the board of woogles.io (liwords) in its dark mode,
-// with its default board and tiles. Squares of flat color on a dark grid,
+// The Woogles style: the board of woogles.io (liwords) in the app's color
+// mode, with its default board and tiles. Squares of flat color on a dark grid,
 // no bonus labels but the center's star, low tiles with Roboto Mono
 // letters, the coordinates in Courier Prime. The colors are liwords'
-// (color_modes.scss, dark), as are the sizes: a square there is 34 pixels,
+// (color_modes.scss), as are the sizes: a square there is 34 pixels,
 // its letters 0.68 of it (in CSS ems), its points 2.8 times smaller. Drawn as it is
 // there from above, without lighting (the board's and the tops' colors are
 // exactly liwords'), but for the tiles' sides, which the 3D view shows.
 
-export const woogles = {
+const wooglesDark = {
   grid: "#232323",
   empty: "#313131",
   bonus: {
@@ -44,7 +44,35 @@ export const woogles = {
   arrow: "#b2e49b",
 };
 
-export type TileColors = typeof woogles.tile;
+// liwords' light mode (its default).
+const wooglesLight: typeof wooglesDark = {
+  grid: "#c3c3c3",
+  empty: "#ffffff",
+  bonus: {
+    DLS: "#b9e7f5",
+    TLS: "#3b88ca",
+    DWS: "#f6c0c0",
+    TWS: "#a92e2e",
+    "4WS": "#693072",
+    "4LS": "#ac8bb0",
+  },
+  star: "#a92e2e",
+  coords: "#414141",
+  tile: { body: "#6b268b", text: "#ffffff", blank: "#cfb7d1", blankText: "#6b268b" },
+  last: { body: "#f4b000", text: "#414141", blank: "#414141", blankText: "#f4b000" },
+  preview: { body: "#955f9a", text: "#ffffff", blank: "#dec5e4", blankText: "#6b268b" },
+  reply: { body: "#449e2d", text: "#ffffff", blank: "#e5ffdf", blankText: "#449e2d" },
+  selected: "#e5ffdf",
+  arrow: "#449e2d",
+};
+
+type Palette = typeof wooglesDark;
+export type TileColors = Palette["tile"];
+
+// The colors in the app's color mode.
+function useWoogles(): Palette {
+  return useContext(Light) ? wooglesLight : wooglesDark;
+}
 
 // Colors mixed as Sass mixes them: w of a, the rest of b.
 function mix(a: string, b: string, w: number): string {
@@ -54,7 +82,7 @@ function mix(a: string, b: string, w: number): string {
 }
 
 // The square typed from: liwords' selected square, by its bonus.
-function selectedFill(b: string): string {
+function selectedFill(woogles: Palette, b: string): string {
   switch (b) {
     case "TWS":
       return mix(woogles.bonus.TWS, "#ffffff", 0.7);
@@ -220,6 +248,7 @@ export function WooglesTile({
 export const WooglesSquares = memo(function WooglesSquares({ bonuses, arrow }: { bonuses: string[][]; arrow: Arrow | null }) {
   const dim = bonuses.length;
   const tint = useTint();
+  const woogles = useWoogles();
   const mid = (dim - 1) / 2;
   const sel = arrow && arrow.row < dim && arrow.col < dim ? arrow : null;
   return (
@@ -242,7 +271,7 @@ export const WooglesSquares = memo(function WooglesSquares({ bonuses, arrow }: {
               )}
               <mesh>
                 <planeGeometry args={selected ? [SQUARE - 0.02, SQUARE - 0.02] : [SQUARE, SQUARE]} />
-                <meshBasicMaterial color={tint(selected ? selectedFill(b) : (woogles.bonus[b] ?? woogles.empty))} toneMapped={false} />
+                <meshBasicMaterial color={tint(selected ? selectedFill(woogles, b) : (woogles.bonus[b] ?? woogles.empty))} toneMapped={false} />
               </mesh>
               {r === mid && c === mid && !selected && (
                 <mesh geometry={star} position={[0, 0, 0.002]}>
@@ -284,6 +313,7 @@ export const WooglesSquares = memo(function WooglesSquares({ bonuses, arrow }: {
 // The tiles on the board, apart from the play being placed, which changes
 // with each key: the last play's in liwords' second color.
 export const WooglesTiles = memo(function WooglesTiles({ tiles, last, dim }: { tiles: Tile[]; last: Set<number>; dim: number }) {
+  const woogles = useWoogles();
   return (
     <>
       {tiles.map((t) => {
@@ -330,6 +360,7 @@ export function WooglesRack({
   onTile?: (letter: string) => void;
 }) {
   const letters = useMemo(() => splitRack(rack), [rack]);
+  const woogles = useWoogles();
   const y = -(dim / 2 + 1.35);
   const x = (i: number) => (i - (letters.length - 1) / 2) * RACK_PITCH;
   return (
@@ -360,6 +391,7 @@ export function WooglesRack({
 // The unseen tiles beside the board (the full view), a little smaller.
 export function WooglesUnseen({ tiles, dim, scores }: { tiles: string[]; dim: number; scores: Map<string, number> }) {
   const x0 = dim / 2 + 1.2;
+  const woogles = useWoogles();
   return (
     <>
       {tiles.map((l, i) => {
@@ -400,6 +432,7 @@ export function WooglesScene({
   rackButtons?: boolean;
 }) {
   const dim = bonuses.length;
+  const woogles = useWoogles();
   const placed = (ts: Tile[], colors: TileColors, key: string) =>
     ts.map((t) => {
       const [x, y] = at(t.row, t.col, dim);

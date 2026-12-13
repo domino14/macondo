@@ -2,7 +2,9 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { Drawer, MantineProvider, Modal, createTheme } from "@mantine/core";
 import "@mantine/core/styles.css";
+import "./theme.css";
 import App from "./App";
+import { useScheme } from "./board/look";
 import { loadDefaults, loadSettings } from "./settings";
 import { useApp } from "./store";
 
@@ -18,12 +20,19 @@ const theme = createTheme({
     : {},
 });
 
+// The app in its color mode (the look's menu's, or Woogles').
+function Root() {
+  return (
+    <MantineProvider forceColorScheme={useScheme()} theme={theme}>
+      <App />
+    </MantineProvider>
+  );
+}
+
 function render() {
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
-      <MantineProvider defaultColorScheme="dark" theme={theme}>
-        <App />
-      </MantineProvider>
+      <Root />
     </React.StrictMode>,
   );
 }

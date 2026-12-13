@@ -7,7 +7,8 @@ import { StudioLights, StudioScene, surface } from "./studio";
 import type { Arrow } from "../editor/placement";
 import { Clickable } from "./Clickable";
 import { colors } from "./colors";
-import { Mono, useTint } from "./mono";
+import { Light, Mono, useTint } from "./mono";
+import { useScheme } from "./look";
 import { FlatRack, FlatRackButtons, LagoonUnseen, Squares, TileMesh, at } from "./lagoon";
 import { studioUnseenX } from "./studio";
 import { WooglesScene } from "./woogles";
@@ -369,6 +370,10 @@ function Board3D({
   rackButtons?: boolean;
 }) {
   const dim = bonuses.length;
+  // The page's color mode: the board's background, and the Lagoon and
+  // Woogles styles' colors (theme.css's --app-board-bg, as the canvas
+  // can't read it).
+  const light = useScheme() === "light";
   const z = style === "studio" ? surface(dim) : 0;
   const lastSet = useMemo(() => new Set(last.map(([r, c]) => r * dim + c)), [last, dim]);
   const scores = useMemo(() => new Map(alphabet.map((a) => [a.letter, a.score])), [alphabet]);
@@ -378,7 +383,8 @@ function Board3D({
   return (
     <Canvas frameloop="demand" camera={{ position: [0, 0, 400], fov: 2 }} dpr={[1, 2]} gl={{ antialias: true }} shadows="soft">
       <Mono.Provider value={!!heat}>
-      <color attach="background" args={["#1a1b1e"]} />
+      <Light.Provider value={light}>
+      <color attach="background" args={[light ? "#ffffff" : "#1a1b1e"]} />
       <CameraRig view={view} dim={dim} free={freeCamera} reset={cameraReset} span={span} />
       <Snapshot />
       {freeCamera && <FreeCamera />}
@@ -396,6 +402,7 @@ function Board3D({
       {/* The Woogles style draws its own, as liwords does. */}
       {arrow && style !== "woogles" && <ArrowMark arrow={arrow} dim={dim} z={z} />}
       {heat && heat.dim === dim && <HeatOverlay heat={heat} z={z} />}
+      </Light.Provider>
       </Mono.Provider>
     </Canvas>
   );

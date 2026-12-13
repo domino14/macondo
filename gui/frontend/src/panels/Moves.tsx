@@ -730,7 +730,7 @@ function Pinned({ peg }: { peg: PegUpdate | null }) {
   const most = shown ? Math.max(0, ...shown.plays.map((p) => p.iters)) : 0;
   const missing = shown && pins.some((p) => !shown.plays.some((x) => x.move.siu === p.move.siu));
   return (
-    <Stack {...guide("pinned")} gap={2} px={6} py={4} style={{ borderRadius: 6, background: "var(--mantine-color-dark-6)" }}>
+    <Stack {...guide("pinned")} gap={2} px={6} py={4} style={{ borderRadius: 6, background: "var(--app-sunken)" }}>
       <Group justify="space-between">
         <Text size="xs" fw={700} c="dimmed">
           Your plays

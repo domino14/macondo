@@ -2,8 +2,9 @@
 // that have none, and phones, where it is lighter and its squares are the
 // page's own (tapped, sized and read by the browser). It is Woogles' board:
 // liwords' markup and class names, styled by liwords' own styles
-// (woogles.css, made by gui/web/woogles-styles.mjs), in Woogles' color mode
-// and board and tile styles where it is Woogles' analysis board (look.ts).
+// (woogles.css, made by gui/web/woogles-styles.mjs), in the app's color
+// mode, and in the player's board and tile styles where it is Woogles'
+// analysis board (look.ts).
 // The same props as Board's that it can show.
 import "@fontsource/roboto-mono/400.css";
 import "@fontsource/mulish/800.css";
@@ -14,7 +15,7 @@ import { memo, useMemo } from "react";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { Arrow } from "../editor/placement";
 import type { Heat } from "./Board";
-import { lookClasses, useWooglesLook } from "./look";
+import { lookClasses, useBoardLook } from "./look";
 
 // Macondo's bonus names -> liwords' classes and labels (board_space.tsx).
 const bonusOf: Record<string, [string, string]> = {
@@ -104,7 +105,7 @@ export function FlatBoard({
   heat?: Heat | null;
   reply?: Tile[];
 }) {
-  const look = useWooglesLook();
+  const look = useBoardLook();
   const dim = bonuses.length;
   const scores = useMemo(() => new Map(alphabet.map((a) => [a.letter, a.score])), [alphabet]);
   const cells = useMemo(() => {

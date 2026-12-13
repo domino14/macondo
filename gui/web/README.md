@@ -44,8 +44,9 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   screen and the panels in tabs under it. It is Woogles' board: liwords'
   markup and class names and its own styles (`src/board/woogles.css`,
   made from a liwords checkout by `woogles-styles.mjs`; run it again when
-  liwords' board changes). On Woogles it takes the player's color mode
-  and board and tile styles from Woogles' settings (`src/board/look.ts`).
+  liwords' board changes). On Woogles the app takes the player's color
+  mode, light or dark, from Woogles' settings, and the Flat board its
+  board and tile styles too (`src/board/look.ts`).
 - **Memory and threads by device** (`zigcore/web/engine.js`,
   `deviceLimits`): a phone gets at most four threads, 768 MB (384 MB on a
   small one, which goes without a word map) and a 32 MB endgame table.
@@ -74,8 +75,8 @@ Then `http://127.0.0.1:9246/web.html?game=woog:<id>` (the dev server sends
 it from here into `public-web`) for the board in a phone-sized frame.
 Page options (query, `window.MACONDO_WEB` or `site.json` beside the page):
 `game`, `gcgUrl`, `turn`, `lexicon`, `dataUrl`, `lexicaUrl`, `wooglesApi`,
-`threads`, `memory` (MB); and in `site.json`, `woogles` (the board follows
-the Woogles settings kept by the same site).
+`threads`, `memory` (MB); and in `site.json`, `woogles` (the app's color
+mode and the board follow the Woogles settings kept by the same site).
 
 The engine alone: `cd zigcore && zig build wasm && python3 web/serve.py`,
 then `http://127.0.0.1:8723/demo.html` (SIU commands typed in).

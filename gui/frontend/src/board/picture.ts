@@ -4,9 +4,11 @@ import { captureBoard } from "./Board";
 // A picture of the board as it's shown (its heat map too), under a caption
 // of the position: saved as a PNG where the user picks.
 
-const bg = "#1a1b1e";
-const ink = "#e9ecef";
-const dim = "#a6a7ab";
+// In the page's color mode, as the board is.
+function palette() {
+  const light = document.documentElement.getAttribute("data-mantine-color-scheme") === "light";
+  return light ? { bg: "#ffffff", ink: "#212529", dim: "#868e96" } : { bg: "#1a1b1e", ink: "#e9ecef", dim: "#a6a7ab" };
+}
 
 // savePicture saves the board under caption's lines (the first in bold),
 // suggested as the game's name and the turn; the file's path, "" if the
@@ -14,6 +16,7 @@ const dim = "#a6a7ab";
 export async function savePicture(caption: string[], turn: number): Promise<string> {
   const board = captureBoard();
   if (!board) return "";
+  const { bg, ink, dim } = palette();
   const scale = Math.max(1, board.width / 1200);
   const line = Math.round(26 * scale);
   const pad = Math.round(14 * scale);

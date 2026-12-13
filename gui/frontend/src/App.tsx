@@ -80,7 +80,8 @@ import { posKey, useApp } from "./store";
 import { isWeb } from "./phone";
 import { guide } from "./guide/targets";
 import { Guide, GuideButton, openGuide } from "./guide/Guide";
-import type { BoardStyle } from "./store";
+import type { BoardStyle, ColorMode } from "./store";
+import { followsWoogles } from "./board/look";
 
 // A header item that keeps its size when the header is short of room.
 const noShrink = { flexShrink: 0 };
@@ -372,7 +373,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
             </Tooltip>
             <Popover position="bottom-end" withArrow shadow="md">
               <Popover.Target>
-                <Tooltip label="The look: tiles, board and style">
+                <Tooltip label="The look: light or dark, the board's style, tiles and board">
                   <ActionIcon variant="default" aria-label="The look">
                     <IconPalette size={18} />
                   </ActionIcon>
@@ -380,6 +381,22 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </Popover.Target>
               <Popover.Dropdown>
                 <Stack gap="xs">
+                  {followsWoogles() ? (
+                    <Text size="xs" c="dimmed">
+                      Light or dark as Woogles is
+                    </Text>
+                  ) : (
+                    <SegmentedControl
+                      size="xs"
+                      value={look.mode}
+                      onChange={(v) => setLook({ mode: v as ColorMode })}
+                      data={[
+                        { label: "Dark", value: "dark" },
+                        { label: "Light", value: "light" },
+                        { label: "System", value: "system" },
+                      ]}
+                    />
+                  )}
                   <SegmentedControl
                     size="xs"
                     value={look.style}
@@ -430,7 +447,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       </AppShell.Header>
 
       <AppShell.Main style={{ height: "100vh" }}>
-        <div {...guide("board")} style={fullView ? { position: "fixed", inset: 0, zIndex: 250, background: "#1a1b1e" } : { position: "absolute", inset: `56px ${rightWidth}px 0 ${left}px` }}>
+        <div {...guide("board")} style={fullView ? { position: "fixed", inset: 0, zIndex: 250, background: "var(--app-board-bg)" } : { position: "absolute", inset: `56px ${rightWidth}px 0 ${left}px` }}>
           {game && game.positions[turn] ? (
             <BoardPane />
           ) : (
@@ -540,7 +557,7 @@ function PhoneWorkbench({
   const dim = game?.dim ?? 15;
   return (
     <div style={{ height: "100dvh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
-      <Group h={48} px={8} gap={4} wrap="nowrap" justify="space-between" style={{ borderBottom: "1px solid var(--mantine-color-dark-4)", flexShrink: 0 }}>
+      <Group h={48} px={8} gap={4} wrap="nowrap" justify="space-between" style={{ borderBottom: "1px solid var(--app-line)", flexShrink: 0 }}>
         <UnstyledButton onClick={onAbout} aria-label="About Macondo" style={noShrink}>
           <img src={icon} alt="" width={26} height={26} />
         </UnstyledButton>

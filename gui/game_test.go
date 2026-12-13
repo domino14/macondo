@@ -467,7 +467,7 @@ func TestSettings(t *testing.T) {
 	is.Equal(*st.Sim, *DefaultSettings().Sim) // no file: the defaults
 
 	want := Settings{
-		Look:    &Look{Style: "lagoon", TileColor: "white", BoardColor: "jade"},
+		Look:    &Look{Style: "lagoon", TileColor: "white", BoardColor: "jade", Mode: "light"},
 		NewGame: &NewGameOptions{Players: []string{"Amaranta", "Rebeca"}, Lexicon: "CSW24", Variant: "classic", Challenge: "5pt"},
 		Sim:     &SimSettings{Plies: 5, Candidates: 100, Stop: "99", BestCap: 10000, Cycle: true, EndgameLeavesBag: 7, OppRack: "QZ"},
 	}
@@ -475,6 +475,7 @@ func TestSettings(t *testing.T) {
 	b, err := os.ReadFile(path)
 	is.NoErr(err)
 	is.True(strings.Contains(string(b), "\n  tile-color: white\n"))
+	is.True(strings.Contains(string(b), "\n  mode: light\n"))
 	is.True(strings.Contains(string(b), "best-cap: 10000"))
 	is.True(!strings.Contains(string(b), "QZ"))
 

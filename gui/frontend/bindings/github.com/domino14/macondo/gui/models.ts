@@ -2759,14 +2759,16 @@ export class LivePlay {
 }
 
 /**
- * Look is the board's look: its style (woogles, lagoon or studio; older
- * files say minimal or classic, which the app reads), and the studio
- * style's tile and board colors.
+ * Look is the app's look: the board's style (woogles, lagoon, studio or
+ * flat; older files say minimal or classic, which the app reads), the
+ * studio style's tile and board colors, and the color mode (dark, light,
+ * or system: the computer's).
  */
 export class Look {
     "style": string;
     "tileColor": string;
     "boardColor": string;
+    "mode": string;
 
     /** Creates a new Look instance. */
     constructor($$source: Partial<Look> = {}) {
@@ -2778,6 +2780,9 @@ export class Look {
         }
         if (!("boardColor" in $$source)) {
             this["boardColor"] = "";
+        }
+        if (!("mode" in $$source)) {
+            this["mode"] = "";
         }
 
         Object.assign(this, $$source);
