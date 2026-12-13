@@ -223,6 +223,9 @@ type ReportPlay struct {
 	Spread  float64 `json:"spread"`
 	Played  bool    `json:"played"`
 	Ignored bool    `json:"ignored"`
+	// Plies: a sim's play, what its rollouts scored at each ply after it,
+	// the opponent's reply first, and how often with a bingo.
+	Plies []SimPly `json:"plies"`
 }
 
 // LineMove is a move of an endgame's line: as written, its score, and
@@ -599,8 +602,12 @@ func turnReport(t *pb.TurnAnalysis, sess *session.Session) TurnReport {
 	tr.Played = read(t.PlayedMove, t.PlayedScore)
 	tr.Best = read(t.OptimalMove, t.OptimalScore)
 	for i, sp := range t.TopSimPlays {
+		plies := make([]SimPly, len(sp.PlyStats))
+		for j, ps := range sp.PlyStats {
+			plies[j] = SimPly{Score: ps.ScoreMean, Stdev: ps.ScoreStdev, Bingo: ps.BingoPct * 100, Iters: int(ps.Rollouts)}
+		}
 		tr.Plays = append(tr.Plays, ReportPlay{Move: read(sp.MoveDescription, sp.Score), Win: sp.WinProb * 100, WinSE: sp.WinProbStderr * 100,
-			Equity: sp.Equity, Iters: int(sp.Iterations), Played: sp.IsPlayedMove, Ignored: sp.IsIgnored})
+			Equity: sp.Equity, Iters: int(sp.Iterations), Played: sp.IsPlayedMove, Ignored: sp.IsIgnored, Plies: plies})
 		if i == 0 {
 			tr.BestWin = sp.WinProb * 100
 		}

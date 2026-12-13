@@ -88,6 +88,13 @@ func TestAnalyzeGame(t *testing.T) {
 	is.Equal(len(t0.Played.Tiles), 5)
 	is.True(len(t0.Best.Tiles) > 0)
 	is.True(len(t0.Plays) > 0)
+	// A sim's play says what came after it, ply by ply: the opponent's
+	// reply first, its bingos as a percentage.
+	is.True(len(t0.Plays[0].Plies) > 0)
+	is.True(t0.Plays[0].Plies[0].Score > 0)
+	for _, p := range t0.Plays[0].Plies {
+		is.True(p.Bingo >= 0 && p.Bingo <= 100)
+	}
 	is.True(t0.Win >= 0 && t0.Win <= 100)
 	is.True(t0.BestWin >= t0.Win)
 	is.Equal(r.Turns[2].Played.Move, "E3 JAVE(LI)N") // through the board's tiles
@@ -102,6 +109,7 @@ func TestAnalyzeGame(t *testing.T) {
 	is.Equal(len(saved.Report.Turns), 4)
 	is.Equal(saved.Report.Turns[2].Played.Move, "E3 JAVE(LI)N")
 	is.Equal(saved.Report.Players[1].MistakeIndex, r.Players[1].MistakeIndex)
+	is.Equal(saved.Report.Turns[0].Plays[0].Plies, t0.Plays[0].Plies) // kept with it
 
 	// One player's moves.
 	_, err = s.AnalyzeGame(analysisWith("1"))

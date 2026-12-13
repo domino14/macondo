@@ -4440,6 +4440,12 @@ export class ReportPlay {
     "played": boolean;
     "ignored": boolean;
 
+    /**
+     * Plies: a sim's play, what its rollouts scored at each ply after it,
+     * the opponent's reply first, and how often with a bingo.
+     */
+    "plies": SimPly[];
+
     /** Creates a new ReportPlay instance. */
     constructor($$source: Partial<ReportPlay> = {}) {
         if (!("move" in $$source)) {
@@ -4466,6 +4472,9 @@ export class ReportPlay {
         if (!("ignored" in $$source)) {
             this["ignored"] = false;
         }
+        if (!("plies" in $$source)) {
+            this["plies"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -4475,9 +4484,13 @@ export class ReportPlay {
      */
     static createFrom($$source: any = {}): ReportPlay {
         const $$createField0_0 = $$createType14;
+        const $$createField8_0 = $$createType95;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("move" in $$parsedSource) {
             $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
+        }
+        if ("plies" in $$parsedSource) {
+            $$parsedSource["plies"] = $$createField8_0($$parsedSource["plies"]);
         }
         return new ReportPlay($$parsedSource as Partial<ReportPlay>);
     }
@@ -4672,18 +4685,18 @@ export class Settings {
      * Creates a new Settings instance from a string or object.
      */
     static createFrom($$source: any = {}): Settings {
-        const $$createField0_0 = $$createType95;
-        const $$createField1_0 = $$createType97;
-        const $$createField2_0 = $$createType99;
-        const $$createField3_0 = $$createType101;
-        const $$createField4_0 = $$createType103;
-        const $$createField5_0 = $$createType105;
-        const $$createField6_0 = $$createType107;
-        const $$createField7_0 = $$createType108;
-        const $$createField8_0 = $$createType110;
-        const $$createField9_0 = $$createType112;
-        const $$createField10_0 = $$createType114;
-        const $$createField11_0 = $$createType115;
+        const $$createField0_0 = $$createType97;
+        const $$createField1_0 = $$createType99;
+        const $$createField2_0 = $$createType101;
+        const $$createField3_0 = $$createType103;
+        const $$createField4_0 = $$createType105;
+        const $$createField5_0 = $$createType107;
+        const $$createField6_0 = $$createType109;
+        const $$createField7_0 = $$createType110;
+        const $$createField8_0 = $$createType112;
+        const $$createField9_0 = $$createType114;
+        const $$createField10_0 = $$createType116;
+        const $$createField11_0 = $$createType117;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("look" in $$parsedSource) {
             $$parsedSource["look"] = $$createField0_0($$parsedSource["look"]);
@@ -4899,7 +4912,7 @@ export class SimPlay {
      */
     static createFrom($$source: any = {}): SimPlay {
         const $$createField0_0 = $$createType14;
-        const $$createField6_0 = $$createType117;
+        const $$createField6_0 = $$createType95;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("move" in $$parsedSource) {
             $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
@@ -6053,30 +6066,30 @@ const $$createType90 = $Create.Array($Create.Any);
 const $$createType91 = $Create.Map($Create.Any, $Create.Any);
 const $$createType92 = InferEarlier.createFrom;
 const $$createType93 = $Create.Nullable($$createType92);
-const $$createType94 = Look.createFrom;
-const $$createType95 = $Create.Nullable($$createType94);
-const $$createType96 = NewGameOptions.createFrom;
+const $$createType94 = SimPly.createFrom;
+const $$createType95 = $Create.Array($$createType94);
+const $$createType96 = Look.createFrom;
 const $$createType97 = $Create.Nullable($$createType96);
-const $$createType98 = SimSettings.createFrom;
+const $$createType98 = NewGameOptions.createFrom;
 const $$createType99 = $Create.Nullable($$createType98);
-const $$createType100 = EndgameSettings.createFrom;
+const $$createType100 = SimSettings.createFrom;
 const $$createType101 = $Create.Nullable($$createType100);
-const $$createType102 = InferSettings.createFrom;
+const $$createType102 = EndgameSettings.createFrom;
 const $$createType103 = $Create.Nullable($$createType102);
-const $$createType104 = PegSettings.createFrom;
+const $$createType104 = InferSettings.createFrom;
 const $$createType105 = $Create.Nullable($$createType104);
-const $$createType106 = ExplainSettings.createFrom;
+const $$createType106 = PegSettings.createFrom;
 const $$createType107 = $Create.Nullable($$createType106);
-const $$createType108 = $Create.Nullable($$createType9);
-const $$createType109 = VolunteerSettings.createFrom;
-const $$createType110 = $Create.Nullable($$createType109);
-const $$createType111 = BatchSettings.createFrom;
+const $$createType108 = ExplainSettings.createFrom;
+const $$createType109 = $Create.Nullable($$createType108);
+const $$createType110 = $Create.Nullable($$createType9);
+const $$createType111 = VolunteerSettings.createFrom;
 const $$createType112 = $Create.Nullable($$createType111);
-const $$createType113 = EngineSettings.createFrom;
+const $$createType113 = BatchSettings.createFrom;
 const $$createType114 = $Create.Nullable($$createType113);
-const $$createType115 = $Create.Nullable($$createType70);
-const $$createType116 = SimPly.createFrom;
-const $$createType117 = $Create.Array($$createType116);
+const $$createType115 = EngineSettings.createFrom;
+const $$createType116 = $Create.Nullable($$createType115);
+const $$createType117 = $Create.Nullable($$createType70);
 const $$createType118 = SimPlay.createFrom;
 const $$createType119 = $Create.Array($$createType118);
 const $$createType120 = ReportPlay.createFrom;

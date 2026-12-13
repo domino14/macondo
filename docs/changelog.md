@@ -23,6 +23,12 @@
   in the app and the shell's `analyze`. Analyses saved before keep their
   dots.
 
+- **A game analysis's sims say what came after each play.** A sim turn's
+  plays in the report open (the arrow at the end of the row) to what the
+  rollouts scored after the play, ply by ply: each side's points and how
+  often a bingo, and what each side made over the plies, added up. Saved
+  analyses have them too.
+
 # v1.0.3 (December 2026)
 
 ## Analysis
