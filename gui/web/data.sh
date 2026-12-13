@@ -1,0 +1,38 @@
+#!/bin/sh
+# Makes the analysis board's data folder: what Macondo's data/ has that the
+# app and the engine read, for the lexica named, and manifest.json (each
+# file's path and size), which the page's file system lists.
+#
+#   gui/web/data.sh <Macondo data folder> <out folder> NWL23 CSW24 ...
+#
+# No word maps (.wmp: the engine makes them in memory where it has room)
+# and no rack tables: both are hundreds of MB.
+set -e
+src=$1; out=$2; shift 2
+mkdir -p "$out"
+cp -r "$src/letterdistributions" "$out/"
+[ -d "$src/layouts" ] && cp -r "$src/layouts" "$out/"
+mkdir -p "$out/strategy/default" "$out/lexica/gaddag"
+for f in winpct.csv preendgame.json; do
+  [ -f "$src/strategy/default/$f" ] && cp "$src/strategy/default/$f" "$out/strategy/default/"
+done
+[ -f "$src/strategy/winpct.csv" ] && cp "$src/strategy/winpct.csv" "$out/strategy/"
+for lex in "$@"; do
+  for ext in kwg klv2; do
+    [ -f "$src/lexica/gaddag/$lex.$ext" ] && cp "$src/lexica/gaddag/$lex.$ext" "$out/lexica/gaddag/"
+  done
+  [ -d "$src/strategy/$lex" ] && [ -f "$src/strategy/$lex/preendgame.json" ] && mkdir -p "$out/strategy/$lex" && cp "$src/strategy/$lex/preendgame.json" "$out/strategy/$lex/"
+done
+cd "$out"
+python3 - <<'PY'
+import json, os
+files = {}
+for root, _, names in os.walk("."):
+    for n in names:
+        if n == "manifest.json":
+            continue
+        p = os.path.join(root, n)[2:]
+        files[p] = os.path.getsize(p)
+json.dump({"files": files}, open("manifest.json", "w"), indent=0, sort_keys=True)
+print(len(files), "files,", sum(files.values()) // 1024, "KB")
+PY

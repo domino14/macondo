@@ -361,6 +361,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                       { label: "Lagoon", value: "lagoon" },
                       { label: "Woogles", value: "woogles" },
                       { label: "Studio", value: "studio" },
+                      { label: "Flat", value: "flat" },
                     ]}
                   />
                   {look.style === "studio" && (

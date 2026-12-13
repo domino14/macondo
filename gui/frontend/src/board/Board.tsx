@@ -11,6 +11,7 @@ import { Mono, useTint } from "./mono";
 import { FlatRack, FlatRackButtons, LagoonUnseen, Squares, TileMesh, at } from "./lagoon";
 import { studioUnseenX } from "./studio";
 import { WooglesScene } from "./woogles";
+import { FlatBoard, hasWebGL } from "./FlatBoard";
 import { UNSEEN_WIDTH, unseenTiles } from "./unseen";
 import type { BoardStyle, View } from "../store";
 
@@ -305,7 +306,14 @@ function LagoonScene({
   );
 }
 
-export function Board({
+// The board: the 3D scene, or drawn in the page (FlatBoard) in the flat
+// style and where the browser has no WebGL.
+export function Board(props: Parameters<typeof Board3D>[0]) {
+  if (props.style === "flat" || !hasWebGL()) return <FlatBoard {...props} />;
+  return <Board3D {...props} />;
+}
+
+function Board3D({
   bonuses,
   tiles,
   last,

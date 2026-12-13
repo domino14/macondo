@@ -1,0 +1,224 @@
+// The app in a browser: the analysis board. Starts the engine
+// (macondo-zig.wasm in Web Workers), then the app's Go side (gui.wasm, Go's
+// js/wasm) on a file system of its own, and points the frontend's Wails
+// calls and events at it. The frontend is the desktop app's, unchanged.
+//
+// The page is configured by window.MACONDO_WEB (set by the page that hosts
+// it) or the URL's query:
+//
+//   dataUrl      where Macondo's data folder is served (with manifest.json)
+//   wasmUrl      where macondo-zig.wasm and gui.wasm are (default: beside the page)
+//   game         the game to open: a path in the page's file system, a URL
+//                of a GCG, woog:<id>
+//   gcgUrl       a GCG to fetch and open (same origin)
+//   lexicon      the lexicon for games that don't name one
+
+import { setTransport, objectNames } from "@wailsio/runtime";
+import { startEngine, deviceLimits, canRunEngine } from "../../../../zigcore/web/engine.js";
+import { makeGoFs } from "./goFs";
+
+declare global {
+  interface Window {
+    MACONDO_WEB?: Record<string, string>;
+    _wails: { dispatchWailsEvent?: (e: { name: string; data: unknown }) => void };
+    Go: new () => { importObject: WebAssembly.Imports; run(i: WebAssembly.Instance): Promise<void>; argv: string[]; env: Record<string, string> };
+    macondoHost: unknown;
+    macondoBridge: { call(id: number, args: string): Promise<string>; engineLine(l: string): void; ready: boolean };
+  }
+}
+
+export type BootProgress = (what: string) => void;
+
+function config(): Record<string, string> {
+  const out: Record<string, string> = { ...(window.MACONDO_WEB ?? {}) };
+  const q = new URLSearchParams(location.search);
+  for (const k of ["dataUrl", "wasmUrl", "game", "gcgUrl", "lexicon", "threads", "memory"]) {
+    const v = q.get(k);
+    if (v) out[k] = v;
+  }
+  return out;
+}
+
+function loadScript(src: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error("couldn't load " + src));
+    document.head.appendChild(s);
+  });
+}
+
+function download(name: string, data: Uint8Array) {
+  const blob = new Blob([data as BlobPart]);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  }, 1000);
+}
+
+/** What the page's engine is, for the app's engine panel. */
+export const webEngineInfo: { threads: number; memoryMB: number; mobile: boolean; files: Record<string, number> } = {
+  threads: 0,
+  memoryMB: 0,
+  mobile: false,
+  files: {},
+};
+
+export async function boot(progress: BootProgress): Promise<void> {
+  if (!canRunEngine()) {
+    throw new Error(
+      "This page can't run the engine: it needs SharedArrayBuffer, which a page has only when it is cross-origin isolated (served with Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy headers).",
+    );
+  }
+  const cfg = config();
+  const dataUrl = new URL(cfg.dataUrl || "./data", location.href).href.replace(/\/$/, "");
+  const wasmUrl = new URL(cfg.wasmUrl || "./", location.href).href.replace(/\/?$/, "/");
+  const limits = deviceLimits();
+  const threads = Number(cfg.threads) || limits.threads;
+  const memoryMB = Number(cfg.memory) || limits.memoryMB;
+
+  progress("Reading the data's list");
+  const manifestResp = await fetch(dataUrl + "/manifest.json");
+  if (!manifestResp.ok) throw new Error(`no data at ${dataUrl} (manifest.json: ${manifestResp.status})`);
+  const manifest = (await manifestResp.json()) as { files: Record<string, number> };
+
+  const { fs, putUpload } = makeGoFs({
+    dataUrl,
+    manifest: manifest.files,
+    onDownload: download,
+    onFetch: (p, n) => (webEngineInfo.files[p] = n),
+  });
+  const g = globalThis as unknown as Record<string, unknown>;
+  g.fs = fs;
+  g.process = {
+    getuid: () => -1,
+    getgid: () => -1,
+    geteuid: () => -1,
+    getegid: () => -1,
+    getgroups() {
+      throw Object.assign(new Error("not implemented"), { code: "ENOSYS" });
+    },
+    pid: -1,
+    ppid: -1,
+    umask: () => 0o22,
+    cwd: () => "/",
+    chdir() {
+      throw Object.assign(new Error("not implemented"), { code: "ENOSYS" });
+    },
+  };
+
+  // The engine. Its lines go to Go once Go is up; Go starts the session.
+  progress(`Starting the engine (${threads} threads, up to ${memoryMB} MB)`);
+  let engine: { send(l: string): void; terminate(): void; threads: number; memoryMB: number } | null = null;
+  let starting: Promise<void> | null = null;
+  const queued: string[] = [];
+  const start = () => {
+    starting = startEngine({
+      wasmUrl: wasmUrl + "macondo-zig.wasm",
+      workerUrl: new URL("../../../../zigcore/web/engine-worker.js", import.meta.url),
+      dataUrl,
+      threads,
+      memoryMB,
+      onLine: (l: string) => window.macondoBridge?.engineLine(l),
+      onTrap: (m: string) => console.error("engine trap", m),
+    }).then((e: typeof engine) => {
+      engine = e;
+      webEngineInfo.threads = e!.threads;
+      webEngineInfo.memoryMB = e!.memoryMB;
+      webEngineInfo.mobile = limits.mobile;
+      for (const l of queued.splice(0)) e!.send(l);
+    });
+    return starting;
+  };
+  await start();
+
+  let initialGame = cfg.game || "";
+  if (cfg.gcgUrl) {
+    progress("Fetching the game");
+    const r = await fetch(cfg.gcgUrl, { credentials: "same-origin" });
+    if (!r.ok) throw new Error(`couldn't fetch the game (${r.status})`);
+    const name = (cfg.gcgName || "game") + ".gcg";
+    initialGame = putUpload(name, new Uint8Array(await r.arrayBuffer()));
+  }
+
+  window.macondoHost = {
+    limits: { threads, tableMB: limits.mobile ? 32 : 256, mobile: limits.mobile },
+    lexicon: cfg.lexicon || "",
+    initialGame,
+    sendEngine(line: string) {
+      if (engine) engine.send(line);
+      else queued.push(line);
+    },
+    restartEngine() {
+      if (engine) engine.terminate();
+      engine = null;
+      start();
+    },
+    emit(name: string, json: string) {
+      window._wails?.dispatchWailsEvent?.({ name, data: JSON.parse(json) });
+    },
+    pickFiles(_title: string, accept: string, multiple: boolean, done: (paths: string[]) => void) {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = accept;
+      input.multiple = multiple;
+      input.onchange = async () => {
+        const paths: string[] = [];
+        for (const f of Array.from(input.files ?? [])) {
+          paths.push(putUpload(f.name, new Uint8Array(await f.arrayBuffer())));
+        }
+        done(paths);
+      };
+      input.oncancel = () => done([]);
+      input.click();
+    },
+    clipboard(text: string) {
+      navigator.clipboard?.writeText(text).catch(() => {});
+    },
+  };
+
+  progress("Starting the app");
+  const goReady = new Promise<void>((resolve) => {
+    (window.macondoHost as Record<string, unknown>).onBridgeReady = resolve;
+  });
+  await loadScript(new URL("./wasm_exec.js", wasmUrl).href);
+  const go = new window.Go();
+  const resp = fetch(wasmUrl + "gui.wasm");
+  const { instance } = WebAssembly.instantiateStreaming
+    ? await WebAssembly.instantiateStreaming(resp, go.importObject)
+    : await WebAssembly.instantiate(await (await resp).arrayBuffer(), go.importObject);
+  go.run(instance).then(() => console.error("the app's Go side exited"));
+  await goReady;
+
+  // The frontend's calls, as Wails' runtime makes them, to Go.
+  setTransport({
+    async call(objectID: number, method: number, _windowName: string, args: Record<string, unknown> | null) {
+      switch (objectID) {
+        case objectNames.Call: {
+          if (method !== 0 || !args) return null; // a cancel: calls aren't cancelled here
+          const res = await window.macondoBridge.call(args.methodID as number, JSON.stringify(args.args ?? []));
+          return JSON.parse(res);
+        }
+        case objectNames.Browser:
+          if (args && typeof args.url === "string") window.open(args.url, "_blank", "noopener");
+          return null;
+        case objectNames.Clipboard:
+          if (args && typeof args.text === "string") await navigator.clipboard?.writeText(args.text);
+          return args && "text" in args ? null : await navigator.clipboard?.readText();
+        case objectNames.Window:
+          // Fullscreen and back: the page's.
+          if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+          else document.exitFullscreen?.().catch(() => {});
+          return null;
+        default:
+          return null;
+      }
+    },
+  });
+}

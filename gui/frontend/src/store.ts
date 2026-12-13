@@ -21,7 +21,8 @@ export function posKey(s: { game: GameView | null; turn: number }): string {
 // The board's styles: Lagoon (flat, teal; the default), Woogles
 // (woogles.io's board in its dark mode) and Studio (macondo render's, lit
 // by a photo studio).
-export type BoardStyle = "woogles" | "lagoon" | "studio";
+// flat: drawn in the page, without WebGL (FlatBoard).
+export type BoardStyle = "woogles" | "lagoon" | "studio" | "flat";
 
 // The board's look.
 type Look = { style: BoardStyle; tileColor: string; boardColor: string };
@@ -34,6 +35,8 @@ function boardStyle(s: string | undefined): BoardStyle {
       return "studio";
     case "woogles":
       return "woogles";
+    case "flat":
+      return "flat";
   }
   return "lagoon";
 }
