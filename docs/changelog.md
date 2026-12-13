@@ -44,6 +44,13 @@
   put a move's coordinates and its word in columns of their own, so the
   words start at the same place on every row.
 
+- **Read no longer hangs after a phony comes off.** Read on the move
+  after a phony was taken off showed "Reading… 0 s" for good, and Stop
+  did nothing: the read had ended at once (there's nothing to read from a
+  phony taken back), and the app then took its start for the latest word
+  on it. It says why there's nothing to read now. The same could happen
+  to any search that ended at once.
+
 # v1.0.3 (December 2026)
 
 ## Analysis
