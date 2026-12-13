@@ -2,7 +2,8 @@ import { ActionIcon, Alert, Button, Group, Menu, NumberInput, Popover, ScrollAre
 import { IconCornerDownRight, IconDots, IconNote } from "@tabler/icons-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { GameView, Turn } from "../../bindings/github.com/domino14/macondo/gui/models";
-import { useApp } from "../store";
+import { lineTurn, useApp } from "../store";
+import { lineOptions } from "./SaveLine";
 import { mistakeColors } from "./LiveAnalysis";
 import "./scorecard.css";
 
@@ -298,10 +299,7 @@ const lineName = (id: number) => (id === 0 ? "Main line" : `Variation ${id}`);
 function Lines({ game, turn }: { game: GameView; turn: number }) {
   const { switchLine, promoteLine, deleteLine } = useApp.getState();
   const busy = useApp((s) => s.busy);
-  const data = game.lines.map((l) => ({
-    value: String(l.id),
-    label: l.id === 0 ? "Main line" : `Variation ${l.id}: move ${l.parts + 1}, ${l.move}`,
-  }));
+  const data = lineOptions(game);
   return (
     <Group gap="xs" wrap="nowrap" mt={4}>
       <Select
@@ -315,8 +313,7 @@ function Lines({ game, turn }: { game: GameView; turn: number }) {
         onChange={(v) => {
           if (v === null) return;
           const id = Number(v);
-          const b = game.branches.find((b) => b.line === id);
-          switchLine(id, b ? b.turn : turn);
+          switchLine(id, lineTurn(game, id, turn));
         }}
       />
       <Menu position="bottom-end" withinPortal>

@@ -64,6 +64,7 @@ import { AboutModal } from "./panels/About";
 import { ShortcutsModal } from "./panels/Shortcuts";
 import { ErrorNotice, LexiconNotice } from "./panels/ErrorNotice";
 import { QuitModal } from "./panels/QuitModal";
+import { SaveLineModal } from "./panels/SaveLine";
 import { UpdateNotice } from "./panels/UpdateNotice";
 import { WhatsNewButton } from "./panels/WhatsNew";
 import { LexiconBadge } from "./panels/Challenge";
@@ -282,7 +283,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </ActionIcon>
             </Tooltip>
             <Tooltip label="Save the game (the line shown) as a GCG file (Ctrl+S)">
-              <ActionIcon {...guide("save-gcg")} variant="default" style={noShrink} onClick={exportGCG} disabled={!game} aria-label="Save as GCG">
+              <ActionIcon {...guide("save-gcg")} variant="default" style={noShrink} onClick={() => exportGCG()} disabled={!game} aria-label="Save as GCG">
                 <IconDeviceFloppy size={18} />
               </ActionIcon>
             </Tooltip>
@@ -478,6 +479,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <LibraryModal />
       <UpdateNotice />
       <QuitModal />
+      <SaveLineModal />
       <ErrorNotice />
       <LexiconNotice />
       <Guide leftWidth={left} rightWidth={rightWidth} />
