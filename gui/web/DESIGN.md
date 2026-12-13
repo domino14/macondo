@@ -97,11 +97,13 @@ board doesn't annotate Woogles games in place. Instead:
 
 ## Memory and devices
 
-- The engine's memory is reserved when the page starts, and WebAssembly
+- The engine's memory is reserved when the page starts and taken all at
+  once by the engine (it costs nothing until written to), and WebAssembly
   memory never shrinks: what a search frees is reused, never given back.
   The budget is the device's (`deviceLimits`); the engine makes a word
-  map only where it fits, and phones go without one (sims about three
-  times slower, and within budget).
+  map (120 to 170 MB for English, in about a second) only where it fits,
+  and only the smallest devices (384 MB) go without one: sims are five
+  times faster with it.
 - Lexica are fetched when a game needs them; a word graph and its leaves
   are a few MB. Woogles serves them already, at `/wasm/<year>/`, for
   wolges; the board reads the same files, so the browser's cache has

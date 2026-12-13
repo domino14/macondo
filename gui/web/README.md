@@ -44,7 +44,7 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   screen and the panels in tabs under it.
 - **Memory and threads by device** (`zigcore/web/engine.js`,
   `deviceLimits`): a phone gets at most four threads, 768 MB (384 MB on a
-  small one), no word map and a 32 MB endgame table.
+  small one, which goes without a word map) and a 32 MB endgame table.
 
 ## Building
 

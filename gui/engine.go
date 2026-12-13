@@ -120,10 +120,15 @@ func (e *Engine) restart() (*siuengine.Engine, error) {
 	return e.start()
 }
 
-// start starts the engine if it isn't running; e.mu is held.
+// start starts the engine if it isn't running, or has stopped (crashed):
+// e.mu is held.
 func (e *Engine) start() (*siuengine.Engine, error) {
-	if e.eng != nil {
+	if e.eng != nil && !e.eng.Gone() {
 		return e.eng, nil
+	}
+	if e.eng != nil {
+		e.eng.Close()
+		e.eng = nil
 	}
 	hashMB := e.tableMB()
 	eng, path, err := launchEngine(e.cfg, siuengine.Options{

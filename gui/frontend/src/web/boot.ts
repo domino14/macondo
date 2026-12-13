@@ -26,7 +26,7 @@ declare global {
     _wails: { dispatchWailsEvent?: (e: { name: string; data: unknown }) => void };
     Go: new () => { importObject: WebAssembly.Imports; run(i: WebAssembly.Instance): Promise<void>; argv: string[]; env: Record<string, string> };
     macondoHost: unknown;
-    macondoBridge: { call(id: number, args: string): Promise<string>; engineLine(l: string): void; ready: boolean };
+    macondoBridge: { call(id: number, args: string): Promise<string>; engineLine(l: string): void; engineEnd(): void; ready: boolean };
   }
 }
 
@@ -143,6 +143,18 @@ export async function boot(progress: BootProgress): Promise<void> {
   let engine: { send(l: string): void; terminate(): void; threads: number; memoryMB: number } | null = null;
   let starting: Promise<void> | null = null;
   const queued: string[] = [];
+  // Set when the engine crashed, until the app starts another: what the app
+  // sends the dead one (its quit) goes nowhere.
+  let crashed = false;
+  const crash = (m: string) => {
+    console.error("engine trap", m);
+    if (crashed) return;
+    crashed = true;
+    engine?.terminate();
+    engine = null;
+    queued.length = 0;
+    window.macondoBridge?.engineEnd();
+  };
   const start = () => {
     starting = startEngine({
       wasmUrl: wasmUrl + "macondo-zig.wasm",
@@ -152,7 +164,7 @@ export async function boot(progress: BootProgress): Promise<void> {
       threads,
       memoryMB,
       onLine: (l: string) => window.macondoBridge?.engineLine(l),
-      onTrap: (m: string) => console.error("engine trap", m),
+      onTrap: crash,
     }).then((e: typeof engine) => {
       engine = e;
       webEngineInfo.threads = e!.threads;
@@ -174,18 +186,20 @@ export async function boot(progress: BootProgress): Promise<void> {
   }
 
   window.macondoHost = {
-    limits: { threads, tableMB: limits.mobile ? 32 : 256, mobile: limits.mobile },
+    limits: { threads, memoryMB: webEngineInfo.memoryMB, tableMB: limits.mobile ? 32 : 256, mobile: limits.mobile },
     lexicon: cfg.lexicon || "",
     // Woogles' API: the site serving the board, unless told otherwise.
     wooglesApi: cfg.wooglesApi || location.origin + "/api/",
     initialGame,
     sendEngine(line: string) {
+      if (crashed) return;
       if (engine) engine.send(line);
       else queued.push(line);
     },
     restartEngine() {
       if (engine) engine.terminate();
       engine = null;
+      crashed = false;
       start();
     },
     emit(name: string, json: string) {

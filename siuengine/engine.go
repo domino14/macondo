@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/domino14/macondo/internal/nowindow"
@@ -42,6 +43,10 @@ const StartTimeout = 30 * time.Second
 // it is stopped, and then how long it has to answer the stop.
 const DefaultStopGrace = 15 * time.Second
 
+// Gone says whether the engine's output has ended (its process exited or
+// crashed): the session can do nothing more.
+func (e *Engine) Gone() bool { return e.gone.Load() }
+
 // ErrEngineGone is returned once the engine process has ended.
 var ErrEngineGone = errors.New("siuengine: the engine is gone")
 
@@ -55,6 +60,7 @@ type Engine struct {
 	cmd   *exec.Cmd
 	stdin io.WriteCloser
 	lines chan string
+	gone  atomic.Bool
 	// Name is the engine's `id name` (its name and version), Author its
 	// `id author`, Protocol its `id protocol` (siu and the version), and
 	// Capabilities the words of its `capability` line.
@@ -113,6 +119,7 @@ func startSession(e *Engine, stdout io.Reader, opts Options) (*Engine, error) {
 			e.trace("<", sc.Text())
 			e.lines <- sc.Text()
 		}
+		e.gone.Store(true)
 		close(e.lines)
 	}()
 	if err := e.handshake(opts); err != nil {

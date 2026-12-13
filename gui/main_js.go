@@ -12,12 +12,13 @@
 //	                              written into the page's file system
 //	download(path)                hand a file written there to the user
 //	clipboard(text)
-//	limits: {threads, tableMB, mobile}
+//	limits: {threads, memoryMB, tableMB, mobile}
 //
 // and it sets globalThis.macondoBridge:
 //
 //	call(methodID, argsJSON) -> Promise<resultJSON>
 //	engineLine(line)              a line from the engine
+//	engineEnd()                   the engine crashed: its output ends
 //	ready: true
 //
 // Files are Go's os calls on the page's file system (wasm_exec's fs, which
@@ -66,9 +67,11 @@ func main() {
 	limits := hostObj.Get("limits")
 	browserThreads = max(1, limits.Get("threads").Int())
 	defaultTableMB = max(16, limits.Get("tableMB").Int())
-	// Phones: no word map (about 120 MB for English) and no rack tables;
-	// sims are slower, and fit.
-	if limits.Get("mobile").Truthy() {
+	// A word map (120 to 170 MB for English, made in a second or so) makes
+	// sims five times faster; the engine makes one only where it fits the
+	// memory it was given. The smallest devices (384 MB) go without, to
+	// keep that memory for the rest. No rack tables anywhere.
+	if limits.Get("memoryMB").Int() < 512 {
 		engineOptions = append(engineOptions, [2]string{"WordMaps", "false"})
 	}
 	engineOptions = append(engineOptions, [2]string{"RackTables", "false"})
@@ -112,6 +115,12 @@ func main() {
 		engineOut.push(args[0].String())
 		return nil
 	}))
+	// The engine crashed (a thread trapped): its output ends, as a
+	// process's does when it dies, and the next search starts another.
+	bridge.Set("engineEnd", js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		engineOut.end()
+		return nil
+	}))
 	bridge.Set("ready", true)
 	js.Global().Set("macondoBridge", bridge)
 	if cb := hostObj.Get("onBridgeReady"); cb.Type() == js.TypeFunction {
@@ -135,6 +144,7 @@ type lineQueue struct {
 	cond  *sync.Cond
 	lines []string
 	buf   []byte
+	ended bool
 }
 
 var engineOut = newLineQueue()
@@ -152,11 +162,22 @@ func (q *lineQueue) push(l string) {
 	q.cond.Signal()
 }
 
+// end ends the output: Read returns io.EOF once the lines before are read.
+func (q *lineQueue) end() {
+	q.mu.Lock()
+	q.ended = true
+	q.mu.Unlock()
+	q.cond.Broadcast()
+}
+
 func (q *lineQueue) Read(p []byte) (int, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for len(q.buf) == 0 {
 		for len(q.lines) == 0 {
+			if q.ended {
+				return 0, io.EOF
+			}
 			q.cond.Wait()
 		}
 		q.buf = append(q.buf, q.lines[0]...)
@@ -191,6 +212,8 @@ var engineStarted bool
 // launchEngine starts a session with the page's engine. It runs from page
 // load to page close: a "restart" is a new session with it.
 func launchEngine(cfg *config.Config, opts siuengine.Options) (*siuengine.Engine, string, error) {
+	// A fresh output for each session: the one before may have ended.
+	engineOut = newLineQueue()
 	if engineStarted {
 		// The session before was closed with quit: the page starts its
 		// engine again.
