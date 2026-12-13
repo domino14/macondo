@@ -2,13 +2,13 @@
 
 ## The analysis board
 
-- **Macondo in a browser.** The app runs in a web page as Woogles'
+- **Macondo in a browser.** The app is ready to run in a web page as Woogles'
   Analysis Board: the engine and the app built as WebAssembly, the
-  engine's searches on the computer's own threads. Open a finished or
-  annotated Woogles game in it, or a cross-tables annotated game, to sim,
-  solve its endgames and pre-endgames and read racks. On phones the board
-  fills the width and the panels are tabs under it; the look's menu is
-  beside the menu. What needs the desktop app (the library, explanations,
+  engine's searches on the computer's own threads. You will be able 
+  to open a finished or annotated Woogles game in it, or a cross-tables 
+  annotated game, to sim, solve its endgames and pre-endgames and read racks. 
+  On phones the board fills the width and the panels are tabs under it; the look's
+  menu is beside the menu. What needs the desktop app (the library, explanations,
   value nets, volunteering) is left out, and About says where to get it.
 
 - **More memory for bigger tables.** On a computer the engine has 2 GB
@@ -45,6 +45,12 @@
   lexicon X" names the folder the word graph should be in, when it isn't
   there and Woogles doesn't publish it.
 
+- **Setting a rack once the bag is empty.** With the bag empty, a rack
+  set for the player on turn gives the opponent the rest of the unseen
+  tiles. It used to clash with the rack the game had dealt the opponent
+  where the record didn't know theirs: the opponent read as having gone
+  out with their last play, and the move couldn't be played.
+  
 - **Saving a game with variations asks which line to save.** A GCG holds
   one line of the game; Save as GCG (and saving on quitting) now asks
   which, the line shown picked, instead of saving the line shown without
