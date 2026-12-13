@@ -70,20 +70,16 @@ func TestNewFromHistoryIncomplete4(t *testing.T) {
 
 	g, err := game.NewFromHistory(gameHistory, rules, 0)
 	is.NoErr(err)
-	err = g.PlayToTurn(20)
-	is.NoErr(err)
 
 	// The Elise GCG is very malformed. Besides having play-through letters
 	// instead of `.` signs, it also uses the capital version of these
-	// letters (see COMFIT for example in the gcg), and specifies
-	// the last known racks incorrectly. Rack2 is impossible given the
-	// pool, so let's just ignore these two tests and find a better
-	// use of #rack1 and #rack2
-	// is.Equal(game.RackLettersFor(0), "AEEIILZ")
-	// is.Equal(game.RackLettersFor(1), "AAAELQS")
-
-	// Since it's malformed we end the game. Oops; do not load this GCG!
-	is.Equal(g.Playing(), pb.PlayState_WAITING_FOR_FINAL_PASS)
+	// letters (see COMFIT for example in the gcg), and specifies the last
+	// known racks incorrectly: rack2, AAAELQS, is impossible given the
+	// pool. Racks that don't fit are an error; set anyway, both racks were
+	// left empty, and the game read a player as having gone out.
+	err = g.PlayToTurn(20)
+	is.True(err != nil)
+	is.True(strings.Contains(err.Error(), "don't fit the game"))
 }
 
 func TestNewFromHistoryIncomplete5(t *testing.T) {

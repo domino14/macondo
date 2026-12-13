@@ -11,6 +11,12 @@
   lexicon X" names the folder the word graph should be in, when it isn't
   there and Woogles doesn't publish it.
 
+- **Setting a rack once the bag is empty.** With the bag empty, a rack
+  set for the player on turn gives the opponent the rest of the unseen
+  tiles. It used to clash with the rack the game had dealt the opponent
+  where the record didn't know theirs: the opponent read as having gone
+  out with their last play, and the move couldn't be played.
+
 # v1.0.3 (December 2026)
 
 ## Analysis

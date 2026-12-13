@@ -589,6 +589,97 @@ func TestBagEmptyHoldsShownRacks(t *testing.T) {
 	is.Equal(sorted(held+g.RackLettersFor(1)), sorted(shown[0]+shown[1]))
 }
 
+// A game entered with Logan's racks unknown: Sean_Roberson empties the
+// bag with .UQ (the tile drawn unknown), and Logan plays IRE from the rack
+// the game dealt at the empty bag, EEGIMNR. The record keeps the racks
+// left: EGMN, and ADEST (the tile drawn after .UQ isn't known).
+const dealtAtEmptyBagGCG = `#character-encoding UTF-8
+#lexicon NWL23
+#player1 Logan Logan
+#player2 Sean_Roberson Sean Roberson
+>Logan: AAAA -AAAA +0 0
+>Sean_Roberson: EIOPUVV -OUVV +0 0
+>Logan: GITW 8E TWIG +16 16
+>Sean_Roberson: ?AEIOPV F5 AVO. +18 18
+>Logan: BF G7 F.B +24 40
+>Sean_Roberson: ?CDEEIP E3 CEP +22 40
+>Logan: ORTU E8 .ROUT +10 50
+>Sean_Roberson: ?DDEINV 4B DIV. +16 56
+>Logan: GQR -QGR +0 50
+>Sean_Roberson: ?ADENTX 3B AX +39 95
+>Logan: APT A1 PAT +25 75
+>Sean_Roberson: ?DEENOT F11 TOE +7 102
+>Logan: ANY G3 ANY +15 90
+>Sean_Roberson: ?DEEENS 14C NEEDlES +70 172
+>Logan: JTU H1 JUT +32 122
+>Sean_Roberson: DEGIIOU 15H DOGIE +35 207
+>Logan: ELL B2 L..LE +20 142
+>Sean_Roberson: FHIMOUY A6 YUM +29 236
+>Logan: AKNR 14L RANK +18 160
+>Sean_Roberson: ?AEFHIO O12 FA.E +45 281
+>Logan: ILR H8 .IRL +9 169
+>Sean_Roberson: ?BHIORS I1 OH +19 300
+>Logan: Z 9G ..Z +24 193
+>Sean_Roberson: ?BEIRSW 15A BREW +50 350
+>Logan: AA 13L AA +11 204
+>Sean_Roberson: ?CILORS 12J ROC +22 372
+>Logan: N 6A ..N +6 210
+>Sean_Roberson: ?IIILNS 1H ..IN +11 383
+>Logan: O C13 O.. +6 216
+>Sean_Roberson: ?HIIILS K1 .IHILISm +70 453
+>Logan: O 6J O. +4 220
+>Sean_Roberson: ADEQSTU 7K .UQ +22 475
+>Logan: EEGIMNR 8M IRE +20 240
+#rack1 EGMN
+#rack2 ADEST
+`
+
+// With the bag empty, a rack set at the end gives the other player the
+// rest of the unseen tiles: Sean_Roberson's ADEETS needs the E the game had
+// dealt Logan, who then holds GMNS. It took the E twice: the racks didn't
+// fit, both were left empty, and the game read Logan as having gone out
+// with IRE.
+func TestBagEmptyRackSetGivesOtherTheRest(t *testing.T) {
+	is := is.New(t)
+	path := filepath.Join(t.TempDir(), "dealt.gcg")
+	is.NoErr(os.WriteFile(path, []byte(dealtAtEmptyBagGCG), 0o600))
+	s, err := Load(config.DefaultConfig(), path)
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(s.Turns(), 33)
+	is.NoErr(s.SetRack(33, 1, "ADEETS"))
+	is.Equal(s.History().LastKnownRacks, []string{"GMNS", "ADEEST"})
+	is.True(!s.Waiting(33))
+	g, err := s.At(33)
+	is.NoErr(err)
+	is.Equal(g.Playing(), pb.PlayState_PLAYING)
+	is.Equal(g.Bag().TilesRemaining(), 0)
+	is.Equal(g.RackLettersFor(0), "GMNS")
+	is.Equal(g.RackLettersFor(1), "ADEEST")
+
+	is.NoErr(s.Play(33, "", "O3", "SEDAT."))
+	g, err = s.At(34)
+	is.NoErr(err)
+	is.Equal(g.Playing(), pb.PlayState_PLAYING)
+	is.Equal(g.RackLettersFor(0), "GMNS")
+	is.Equal(g.RackLettersFor(1), "E")
+}
+
+// Racks at the end that don't fit the unseen tiles together are an error,
+// not a game whose racks are both empty.
+func TestEndRacksThatDontFit(t *testing.T) {
+	is := is.New(t)
+	path := filepath.Join(t.TempDir(), "dealt.gcg")
+	bad := strings.Replace(dealtAtEmptyBagGCG, "#rack2 ADEST", "#rack2 ADEEST", 1)
+	is.NoErr(os.WriteFile(path, []byte(bad), 0o600))
+	_, err := Load(config.DefaultConfig(), path)
+	if err != nil && strings.Contains(err.Error(), "lexicon") {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.True(err != nil)
+}
+
 // A game's challenge rule is its own: a new game's can't change; a guessed
 // one (a record that doesn't say, a position) is set once.
 func TestChallengeRuleGuessed(t *testing.T) {
