@@ -1121,7 +1121,7 @@ func TestLexiconDefault(t *testing.T) {
 // 9), TEIID plays the T and an I (turn 11).
 func TestSimDealsPhonyTiles(t *testing.T) {
 	is := is.New(t)
-	cfg := config.DefaultConfig()
+	cfg := testConfig(t, true)
 	s := &GameService{cfg: cfg, engine: &Engine{cfg: cfg}}
 	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
 	is.NoErr(err)
@@ -1184,7 +1184,7 @@ func TestInferAfterPhony(t *testing.T) {
 // game's by their names, where the record gives them.
 func TestPlayerNames(t *testing.T) {
 	is := is.New(t)
-	cfg := config.DefaultConfig()
+	cfg := testConfig(t, true)
 	b, err := os.ReadFile("../gcgio/testdata/doug_v_emely.gcg")
 	is.NoErr(err)
 	named := strings.Replace(strings.Replace(string(b),

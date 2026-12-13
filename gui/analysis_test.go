@@ -203,7 +203,7 @@ func TestAnalysisConfig(t *testing.T) {
 // An analysis writes a play with the letters it plays through; a move is
 // made from dots in their place. Older analyses wrote the dots.
 func TestDotPlaythrough(t *testing.T) {
-	ld, err := tilemapping.EnglishLetterDistribution(config.DefaultConfig().WGLConfig())
+	ld, err := tilemapping.EnglishLetterDistribution(testConfig(t, false).WGLConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestDotPlaythrough(t *testing.T) {
 // turns. Without the game at the turn, the moves are as written.
 func TestReportLine(t *testing.T) {
 	is := is.New(t)
-	cfg := config.DefaultConfig()
+	cfg := testConfig(t, true)
 	h, err := gcgio.ParseGCG(cfg, "../gameanalysis/testdata/one_tile_endgame.gcg")
 	is.NoErr(err)
 	sess, err := session.FromHistory(cfg, h)
@@ -300,4 +300,23 @@ func TestReportPlayStats(t *testing.T) {
 	is.Equal(r.EndgameWin, 25.0)
 	is.Equal(r.RolloutMs, 2000.0)
 	is.Equal(r.Plies[0].Bingo, 10.0)
+}
+
+// testConfig is the default configuration, its data in the repository's
+// data folder if MACONDO_DATA_PATH doesn't say where (the letter
+// distributions are checked in). With lexica, a test that needs them
+// runs; without (as in CI), it's skipped.
+func testConfig(t *testing.T, lexica bool) *config.Config {
+	t.Helper()
+	cfg := config.DefaultConfig()
+	if cfg.GetString(config.ConfigDataPath) == "" {
+		cfg.Set(config.ConfigDataPath, "../data")
+	}
+	if lexica {
+		kwgs, _ := filepath.Glob(filepath.Join(cfg.GetString(config.ConfigDataPath), "lexica", "gaddag", "*.kwg"))
+		if len(kwgs) == 0 {
+			t.Skip("no lexica in the data folder (set MACONDO_DATA_PATH)")
+		}
+	}
+	return cfg
 }
