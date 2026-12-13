@@ -157,3 +157,18 @@ func analyzeTurn(t *testing.T, gcg, lexicon string, turn int) (*TurnAnalysis, er
 	a.SetEngine(e)
 	return a.AnalyzeSingleTurnFromHistory(context.Background(), h, turn)
 }
+
+// The tiles of a phony challenged off stay known on its player's rack
+// until they play them, every turn of the opponent's analyzed meanwhile
+// dealing them: emely's 4B TIL(AX) comes off, doug's 9G EAU right after
+// and A5 LATINO (her Z(AX) kept them) both know ILT; after her TEIID, which
+// played the T and an I, L.
+func TestKnownOppTilesHeld(t *testing.T) {
+	is := is.New(t)
+	for turn, want := range map[int]string{7: "ILT", 9: "ILT", 11: "L"} {
+		ta, err := analyzeTurn(t, "../gcgio/testdata/doug_v_emely.gcg", "NWL23", turn)
+		is.NoErr(err)
+		is.Equal(ta.PlayerName, "doug")
+		is.Equal(ta.KnownOppRack, want)
+	}
+}

@@ -341,24 +341,12 @@ func (a *Analyzer) AnalyzeSingleTurn(ctx context.Context, history *pb.GameHistor
 		}
 	}
 
-	// Check if we have a known opponent rack from a previous challenged phony
+	// The tiles known on the opponent's rack: those of a phony of theirs
+	// challenged off, less what they've played since (not only on the turn
+	// right after it), as the app's sims and the bot deal them.
 	var knownOppRack []tilemapping.MachineLetter
-	if a.analysisCfg.UseExposedOppRacks && turnNum > 0 {
-		// Look back to see if the previous event was a PHONY_TILES_RETURNED
-		prevEvent := history.Events[turnNum-1]
-		if prevEvent.Type == pb.GameEvent_PHONY_TILES_RETURNED {
-			// The event before that should be the phony play by the opponent
-			if turnNum >= 2 {
-				phonyPlayEvent := history.Events[turnNum-2]
-				if int(phonyPlayEvent.PlayerIndex) != playerIndex {
-					// Opponent's phony was challenged off, we know their rack
-					knownOppRack = extractExposedTiles(prevEvent.PlayedTiles, g.Alphabet())
-					log.Info().
-						Str("exposedTiles", prevEvent.PlayedTiles).
-						Msg("extracted known opponent rack from challenged phony")
-				}
-			}
-		}
+	if a.analysisCfg.UseExposedOppRacks {
+		knownOppRack = g.KnownOppTiles()
 	}
 
 	// Analyze the position (phony flags set before so analyzeWithEndgame can use them)
@@ -731,26 +719,6 @@ func (a *Analyzer) isAnalyzableEvent(evt *pb.GameEvent) bool {
 	// graded as the pass it amounts to (as it was when a GCG read it back
 	// as a pass).
 	return isMove(evt)
-}
-
-// extractExposedTiles converts PlayedTiles from PHONY_TILES_RETURNED event
-// to MachineLetters, filtering out play-through tiles (0) and converting
-// designated blanks to undesignated blanks (since blanks return to rack undesignated).
-func extractExposedTiles(playedTiles string, alph *tilemapping.TileMapping) []tilemapping.MachineLetter {
-	tiles, err := tilemapping.ToMachineLetters(playedTiles, alph)
-	if err != nil {
-		log.Err(err).Str("playedTiles", playedTiles).Msg("unable-to-convert-exposed-tiles")
-		return nil
-	}
-	// Filter out play-through tiles and convert blanks to undesignated (rack format)
-	var result []tilemapping.MachineLetter
-	for _, t := range tiles {
-		if t != 0 {
-			// Use IntrinsicTileIdx to convert designated blanks (blank-A) to undesignated blank (0)
-			result = append(result, t.IntrinsicTileIdx())
-		}
-	}
-	return result
 }
 
 // isPhony checks if a move is a phony by validating the words formed

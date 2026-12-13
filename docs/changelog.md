@@ -44,6 +44,11 @@
   put a move's coordinates and its word in columns of their own, so the
   words start at the same place on every row.
 
+- **A game analysis keeps a phony's tiles on its player's rack.** A
+  phony challenged off shows the tiles on its player's rack; the
+  analysis dealt them to the opponent only on the turn right after it,
+  and then forgot them. It deals them until they're played, as sims do.
+
 - **Read no longer hangs after a phony comes off.** Read on the move
   after a phony was taken off showed "Reading… 0 s" for good, and Stop
   did nothing: the read had ended at once (there's nothing to read from a

@@ -33,6 +33,12 @@ func (g *Game) eventTiles(evt *pb.GameEvent) []tilemapping.MachineLetter {
 	return out
 }
 
+// KnownOppTiles is the tiles the player on turn knows are on the
+// opponent's rack (knownOppTiles): those a bot or an analysis deals them.
+func (g *Game) KnownOppTiles() []tilemapping.MachineLetter {
+	return g.knownOppTiles()
+}
+
 // knownOppTiles is the tiles the player on turn knows are on the opponent's
 // rack: those of a phony of theirs that was challenged off, less the tiles
 // they have played since. A later phony adds its tiles (they hold at least as
