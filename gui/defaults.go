@@ -12,7 +12,7 @@ import "github.com/domino14/macondo/gameanalysis"
 // DefaultSettings are the defaults of every setting.
 func DefaultSettings() Settings {
 	return Settings{
-		Look:    &Look{Style: "lagoon", TileColor: "orange", BoardColor: "jade"},
+		Look:    &Look{Style: "lagoon", TileColor: "orange", BoardColor: "jade", Mode: "dark"},
 		NewGame: &NewGameOptions{Players: []string{"Player 1", "Player 2"}, Variant: "classic", Challenge: "double"},
 		// 5 plies, the best 100 plays (and the move played, simmed as
 		// much as the leader), stopping once the best play is told apart

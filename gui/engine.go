@@ -3,11 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
-	"runtime"
 	"sync"
 	"time"
-
-	"github.com/rs/zerolog/log"
 
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/siuengine"
@@ -43,7 +40,19 @@ var (
 // the shell's default, a quarter of the machine's memory, takes seconds
 // even when the search takes milliseconds. The config's endgame-hash,
 // set, is taken instead.
-const defaultTableMB = 1024
+var defaultTableMB = 1024
+
+// defaultSimTableMB is the table a sim's endgames share by default; 0 is
+// by the machine's memory (config.SimTableMB). The browser sets it: a page
+// can't see the machine's memory, and a phone's is small.
+var defaultSimTableMB = 0
+
+func simTableMB() int {
+	if defaultSimTableMB > 0 {
+		return defaultSimTableMB
+	}
+	return config.SimTableMB()
+}
 
 // tableMB is the table size the app starts the engine with.
 func (e *Engine) tableMB() int {
@@ -123,26 +132,26 @@ func (e *Engine) restart() (*siuengine.Engine, error) {
 	return e.start()
 }
 
-// start starts the engine if it isn't running; e.mu is held.
+// start starts the engine if it isn't running, or has stopped (crashed):
+// e.mu is held.
 func (e *Engine) start() (*siuengine.Engine, error) {
-	if e.eng != nil {
+	if e.eng != nil && !e.eng.Gone() {
 		return e.eng, nil
 	}
-	path := e.cfg.ZigEnginePath()
-	if path == "" {
-		return nil, errors.New("no engine: put macondo-zig beside the app (make macondo_zig builds it into bin/), or name it with the zig-engine setting (setconfig zig-engine <path> in the shell, or MACONDO_ZIG_ENGINE)")
+	if e.eng != nil {
+		e.eng.Close()
+		e.eng = nil
 	}
 	hashMB := e.tableMB()
-	log.Info().Str("path", path).Int("table-mb", hashMB).Msg("Starting macondo-zig engine")
-	eng, err := siuengine.Start(path, siuengine.Options{
+	eng, path, err := launchEngine(e.cfg, siuengine.Options{
 		DataPath:      e.cfg.GetString(config.ConfigDataPath),
 		KWGPathPrefix: e.cfg.GetString(config.ConfigKWGPathPrefix),
-		Threads:       runtime.NumCPU(),
+		Threads:       engineThreads(),
 		HashMB:        hashMB,
-		Other:         [][2]string{{"FullRacks", "true"}},
+		Other:         append([][2]string{{"FullRacks", "true"}}, engineOptions...),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("starting the engine (%s): %w", path, err)
+		return nil, err
 	}
 	e.eng = eng
 	e.hashMB = hashMB
@@ -197,7 +206,7 @@ func (e *Engine) info() EngineInfo {
 	out.Name, out.Author, out.Protocol = e.eng.Name, e.eng.Author, e.eng.Protocol
 	out.Capabilities = e.eng.Capabilities
 	out.Path, out.Pid = e.path, e.eng.Pid()
-	out.Threads = runtime.NumCPU()
+	out.Threads = engineThreads()
 	out.TableMB = e.hashMB
 	out.Started = e.started.UnixMilli()
 	if e.held != nil {

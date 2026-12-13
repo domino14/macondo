@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Analysis Board · Macondo</title>
+    <style>
+      html, body { background: #1a1b1e; color: #c1c2c5; margin: 0; }
+      #boot { font: 15px system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; gap: 0.6em; padding: 1em; text-align: center; box-sizing: border-box; }
+      #boot .err { color: #ff8787; max-width: 40em; }
+      html[data-mantine-color-scheme="light"], html[data-mantine-color-scheme="light"] body { background: #fff; color: #212529; }
+      html[data-mantine-color-scheme="light"] #boot .err { color: #e03131; }
+    </style>
+  </head>
+  <body>
+    <div id="boot"><div>Macondo · Analysis Board</div><div id="boot-step">Loading…</div></div>
+    <div id="root"></div>
+    <script type="module" src="/src/web/main.tsx"></script>
+  </body>
+</html>

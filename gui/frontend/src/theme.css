@@ -1,0 +1,22 @@
+/* The app's own colors beside Mantine's, in each color mode: lines,
+   raised and sunken surfaces, and the board's background. */
+:root[data-mantine-color-scheme="dark"] {
+  --app-line: var(--app-line);
+  --app-line-strong: var(--app-line-strong);
+  --app-raised: var(--app-raised);
+  --app-sunken: var(--app-sunken);
+  --app-board-bg: #1a1b1e;
+}
+:root[data-mantine-color-scheme="light"] {
+  --app-line: var(--mantine-color-gray-3);
+  --app-line-strong: var(--mantine-color-gray-5);
+  --app-raised: var(--mantine-color-gray-2);
+  --app-sunken: var(--mantine-color-gray-0);
+  --app-board-bg: #ffffff;
+}
+/* The page under the app (the web page's loading screen says its own). */
+:root[data-mantine-color-scheme],
+:root[data-mantine-color-scheme] body {
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+}

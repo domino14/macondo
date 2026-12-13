@@ -1,3 +1,5 @@
+//go:build !js
+
 package gameanalysis
 
 import (
@@ -5,9 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
-	"time"
 
-	"google.golang.org/protobuf/encoding/protojson"
 	_ "modernc.org/sqlite"
 
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
@@ -29,20 +29,6 @@ CREATE TABLE IF NOT EXISTS analyses (
 CREATE INDEX IF NOT EXISTS idx_analyses_batch ON analyses(batch_name);
 CREATE INDEX IF NOT EXISTS idx_analyses_created ON analyses(created_at DESC);
 `
-
-// StoredAnalysis is a row from the analyses table.
-type StoredAnalysis struct {
-	ID              int
-	Name            string
-	BatchName       string
-	PlayerInfo      string
-	Lexicon         string
-	AnalysisVersion int
-	AnalyzerVersion string
-	ResultJSON      []byte
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-}
 
 // AnalysisStore is a thin wrapper around the local SQLite analysis database.
 type AnalysisStore struct {
@@ -122,25 +108,6 @@ func (s *AnalysisStore) ListByBatch(batchName string) ([]StoredAnalysis, error) 
 func (s *AnalysisStore) SetBatch(name, batchName string) error {
 	_, err := s.db.Exec(`UPDATE analyses SET batch_name = ? WHERE name = ?`, batchName, name)
 	return err
-}
-
-// ReadJSON reads a stored analysis, or part of one: one an earlier Macondo
-// made may have fields since dropped.
-var ReadJSON = protojson.UnmarshalOptions{DiscardUnknown: true}
-
-// AnalysisSummary is a stored analysis without its turns: its row, the
-// number of turns analyzed and each player's summary.
-type AnalysisSummary struct {
-	Name            string
-	BatchName       string
-	PlayerInfo      string
-	Lexicon         string
-	AnalysisVersion int
-	AnalyzerVersion string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	Turns           int
-	Players         []*pb.PlayerSummary
 }
 
 // Summaries are the stored analyses without their turns, the latest

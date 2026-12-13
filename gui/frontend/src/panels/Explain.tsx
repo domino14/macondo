@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { drawerSize } from "../phone";
 import {
   Alert,
   Badge,
@@ -414,7 +415,7 @@ export function Explanation() {
       opened={open && !!game}
       onClose={() => openExplain(false)}
       position="right"
-      size={520}
+      size={drawerSize(520)}
       withOverlay={false}
       lockScroll={false}
       title={

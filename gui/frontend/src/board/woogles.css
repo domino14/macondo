@@ -1,0 +1,1900 @@
+/* Woogles' board and tile styles, made from liwords' SCSS
+   (woogles-io/liwords, AGPL-3.0) by gui/web/woogles-styles.mjs: don't edit
+   by hand, run it again. Scoped to .woogles-board (the Flat board). */
+
+.woogles-board {
+  --woogles-color-white: #ffffff;
+  --woogles-color-background: #ffffff;
+  --woogles-color-gray-extreme: #414141;
+  --woogles-color-grid: #c3c3c3;
+  --woogles-color-board-dls: #b9e7f5;
+  --woogles-color-board-dws: #f6c0c0;
+  --woogles-color-board-tws: #a92e2e;
+  --woogles-color-board-tls: #3b88ca;
+  --woogles-color-board-qws: #693072;
+  --woogles-color-board-qls: #ac8bb0;
+  --woogles-color-board-empty: #ffffff;
+  --woogles-color-tile-background: #6b268b;
+  --woogles-color-tile-background-secondary: #cfb7d1;
+  --woogles-color-tile-background-tertiary: #955f9a;
+  --woogles-color-tile-background-quaternary: #dec5e4;
+  --woogles-color-tile-blank-text: #6b268b;
+  --woogles-color-tile-text: #ffffff;
+  --woogles-color-tile-last-background: #f4b000;
+  --woogles-color-tile-last-text: #414141;
+  --woogles-color-tile-last-blank: #414141;
+  --woogles-color-tile-border: 0px solid transparent;
+  --woogles-color-timer-light: #e5ffdf;
+  --woogles-color-timer-dark: #449e2d;
+  --woogles-d-qws-label: rgb(77, 59.9, 79.7);
+  --woogles-d-qws-selected: rgb(154.6, 130.8, 157.6);
+  --woogles-d-tws-label: rgb(96.2, 59.3, 59.3);
+  --woogles-d-tws-selected: rgb(194.8, 108.7, 108.7);
+  --woogles-d-dws-selected: rgb(239.2, 217.2, 204.4);
+  --woogles-d-qls-label: rgb(86.4, 79.8, 87.2);
+  --woogles-d-qls-selected: rgb(211.9, 220.2, 208.9);
+  --woogles-d-tls-label: rgb(63.8, 79.2, 92.4);
+  --woogles-d-tls-selected: rgb(117.8, 171.7, 217.9);
+  --woogles-d-dls-selected: rgb(215.8, 247.8, 229.6);
+  --woogles-d-timer-light-shade: rgb(190.1625, 255, 175.2)
+}
+.woogles-board.mode--dark {
+  --woogles-color-white: #ffffff;
+  --woogles-color-background: #282828;
+  --woogles-color-gray-extreme: #ffffff;
+  --woogles-color-grid: #232323;
+  --woogles-color-board-dls: #6dadc9;
+  --woogles-color-board-tls: #115d92;
+  --woogles-color-board-dws: #a9545a;
+  --woogles-color-board-tws: #6b2125;
+  --woogles-color-board-qws: #5f3367;
+  --woogles-color-board-qls: #96729e;
+  --woogles-color-board-empty: #313131;
+  --woogles-color-tile-background: #baadbb;
+  --woogles-color-tile-background-secondary: #643e69;
+  --woogles-color-tile-background-tertiary: #b094b3;
+  --woogles-color-tile-background-quaternary: #5d4269;
+  --woogles-color-tile-blank-text: #baadbb;
+  --woogles-color-tile-text: #313131;
+  --woogles-color-tile-last-background: #fbe5ae;
+  --woogles-color-tile-last-text: #414141;
+  --woogles-color-tile-last-blank: #414141;
+  --woogles-color-tile-border: 0px solid transparent;
+  --woogles-color-timer-light: #24542d;
+  --woogles-color-timer-dark: #b2e49b;
+  --woogles-d-qws-label: rgb(207, 193.8, 209.4);
+  --woogles-d-qws-selected: rgb(71.4, 64.2, 79.8);
+  --woogles-d-tws-label: rgb(210.6, 188.4, 189.6);
+  --woogles-d-tws-selected: rgb(151.4, 99.6, 102.4);
+  --woogles-d-dws-selected: rgb(115.8, 84, 72);
+  --woogles-d-qls-label: rgb(234, 226.8, 235.6);
+  --woogles-d-qls-selected: rgb(70.2, 93, 78.9);
+  --woogles-d-tls-label: rgb(207.4, 222.6, 233.2);
+  --woogles-d-tls-selected: rgb(88.4, 141.6, 178.7);
+  --woogles-d-dls-selected: rgb(57.9, 110.7, 91.8);
+  --woogles-d-timer-light-shade: rgb(32.4, 75.6, 40.5)
+}
+
+
+.woogles-board .board-spaces-container {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  width: calc(var(--sq) * var(--dim, 15));
+  height: calc(var(--sq) * var(--dim, 15));
+  background: var(--woogles-color-grid);
+}
+.woogles-board.board--cheery .board-spaces-container {
+  background: #c30e39;
+}
+.woogles-board.board--aflame .board-spaces-container {
+  background: #232323;
+}
+.woogles-board.board--charcoal .board-spaces-container {
+  background: #232323;
+}
+.woogles-board.board--tealish .board-spaces-container {
+  background: #232323;
+}
+.woogles-board.board--pastel .board-spaces-container {
+  background: #b4a1b7;
+}
+.woogles-board.board--forest .board-spaces-container {
+  background: #175133;
+}
+.woogles-board.board--metallic .board-spaces-container {
+  background: #d9d9d9;
+}
+.woogles-board.board--vintage .board-spaces-container {
+  background: #665e59;
+}
+.woogles-board.board--balsa .board-spaces-container {
+  background: #665e59;
+}
+.woogles-board.board--mahogany .board-spaces-container {
+  background: #3e332f;
+}
+.woogles-board.board--nassc .board-spaces-container {
+  background: #c3c3c3;
+}
+
+.woogles-board .board-spaces,
+.woogles-board .tiles {
+  width: calc(var(--sq) * var(--dim, 15));
+  height: calc(var(--sq) * var(--dim, 15));
+  min-width: calc(var(--sq) * 360 / 34);
+  display: grid;
+  grid-template-columns: repeat(var(--dim, 15), 1fr);
+  grid-template-rows: repeat(var(--dim, 15), 1fr);
+  gap: 1px;
+}
+
+.woogles-board .tiles {
+  position: absolute;
+  background-color: transparent;
+  border-color: transparent;
+  gap: 0;
+  border: 0;
+}
+.woogles-board .tiles p {
+  color: var(--woogles-color-tile-text);
+}
+
+.woogles-board .board-space {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border: transparent 1px solid;
+  background-color: var(--woogles-color-background);
+  border-color: transparent transparent var(--woogles-color-grid) var(--woogles-color-grid);
+}
+.woogles-board.board--cheery .board-space {
+  opacity: 1;
+  mix-blend-mode: normal;
+  background-color: #ffe292;
+  border-color: transparent transparent #c30e39 #c30e39;
+}
+.woogles-board.board--aflame .board-space {
+  opacity: 1;
+  mix-blend-mode: normal;
+  background-color: #313131;
+  border-color: transparent transparent #232323 #232323;
+}
+.woogles-board.board--charcoal .board-space {
+  opacity: 1;
+  mix-blend-mode: normal;
+  background-color: #ababab;
+  border-color: transparent transparent #232323 #232323;
+}
+.woogles-board.board--tealish .board-space {
+  opacity: 1;
+  mix-blend-mode: normal;
+  background-color: #a2d3cc;
+  border-color: transparent transparent #232323 #232323;
+}
+.woogles-board.board--pastel .board-space {
+  opacity: 1;
+  mix-blend-mode: normal;
+  background-color: #fff;
+  border-color: transparent transparent #b4a1b7 #b4a1b7;
+}
+.woogles-board.board--forest .board-space {
+  opacity: 1;
+  mix-blend-mode: normal;
+  background-color: #afd782;
+  border-color: transparent transparent #175133 #175133;
+}
+.woogles-board.board--metallic .board-space {
+  opacity: 1;
+  mix-blend-mode: hard-light;
+  background-color: rgba(255, 255, 255, 0);
+  border-color: transparent transparent #d9d9d9 #d9d9d9;
+}
+.woogles-board.board--vintage .board-space {
+  opacity: 1;
+  mix-blend-mode: hard-light;
+  background-color: rgba(255, 255, 255, 0);
+  border-color: transparent transparent #665e59 #665e59;
+}
+.woogles-board.board--balsa .board-space {
+  opacity: 1;
+  mix-blend-mode: hard-light;
+  background-color: rgba(255, 255, 255, 0);
+  border-color: transparent transparent #665e59 #665e59;
+}
+.woogles-board.board--mahogany .board-space {
+  opacity: 1;
+  mix-blend-mode: screen;
+  background-color: rgba(255, 255, 255, 0);
+  border-color: transparent transparent #3e332f #3e332f;
+}
+.woogles-board.board--nassc .board-space {
+  opacity: 1;
+  mix-blend-mode: normal;
+  background-color: #ffffff;
+  border-color: transparent transparent #c3c3c3 #c3c3c3;
+}
+
+.woogles-board .board-space::before {
+  content: "";
+  padding-bottom: 100%;
+  display: inline-block;
+  vertical-align: top;
+}
+
+.woogles-board .board-space {
+  display: flex;
+}
+.woogles-board .board-space .anticon {
+  position: absolute;
+  font-size: calc(var(--sq) * 0.68);
+  color: var(--woogles-color-timer-dark);
+}
+.woogles-board.board--cheery .board-space .anticon {
+  color: #5fa53d;
+}
+.woogles-board.board--aflame .board-space .anticon {
+  color: #5f5f5f;
+}
+.woogles-board.board--charcoal .board-space .anticon {
+  color: #5f5f5f;
+}
+.woogles-board.board--tealish .board-space .anticon {
+  color: #2f4031;
+}
+.woogles-board.board--pastel .board-space .anticon {
+  color: #2f4031;
+}
+.woogles-board.board--forest .board-space .anticon {
+  color: #162d0e;
+}
+.woogles-board.board--metallic .board-space .anticon {
+  color: #335322;
+}
+.woogles-board.board--vintage .board-space .anticon {
+  color: #335322;
+}
+.woogles-board.board--balsa .board-space .anticon {
+  color: #335322;
+}
+.woogles-board.board--mahogany .board-space .anticon {
+  color: #538638;
+}
+.woogles-board.board--nassc .board-space .anticon {
+  color: #5fa53d;
+}
+.woogles-board .board-space .bonus-label {
+  text-align: center;
+  font-family: "Mulish", sans-serif;
+  font-size: calc(var(--sq) * 10 / 34);
+  font-weight: 800;
+  max-width: calc(var(--sq) * 30 / 34);
+  position: absolute;
+  line-height: 1em;
+  padding: 0 0 1px;
+}
+.woogles-board:not(.show-bonus-labels) .board-space .bonus-label {
+  opacity: 0;
+}
+.woogles-board .board-space .bonus-label {
+  color: var(--woogles-color-background);
+}
+.woogles-board.board--cheery .board-space .bonus-label {
+  color: #333;
+}
+.woogles-board.board--aflame .board-space .bonus-label {
+  color: #313131;
+}
+.woogles-board.board--charcoal .board-space .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--tealish .board-space .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--pastel .board-space .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--forest .board-space .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--metallic .board-space .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--vintage .board-space .bonus-label {
+  color: #292522;
+}
+.woogles-board.board--balsa .board-space .bonus-label {
+  color: #292522;
+}
+.woogles-board.board--mahogany .board-space .bonus-label {
+  color: #c8ae91;
+}
+.woogles-board.board--nassc .board-space .bonus-label {
+  color: #ffffff;
+}
+.woogles-board:not(.show-bonus-labels) .board-space:hover .bonus-label {
+  animation: fadeIn 700ms cubic-bezier(0.17, 0.67, 0.29, 1) 400ms forwards;
+}
+.woogles-board .board-space.selected .bonus-label {
+  display: none;
+}
+.woogles-board .board-space.bonus-none {
+  background: var(--woogles-color-board-empty);
+}
+.woogles-board.board--cheery .board-space.bonus-none {
+  background: #ffe292;
+}
+.woogles-board.board--aflame .board-space.bonus-none {
+  background: #313131;
+}
+.woogles-board.board--charcoal .board-space.bonus-none {
+  background: #ababab;
+}
+.woogles-board.board--tealish .board-space.bonus-none {
+  background: #a2d3cc;
+}
+.woogles-board.board--pastel .board-space.bonus-none {
+  background: #fff;
+}
+.woogles-board.board--forest .board-space.bonus-none {
+  background: #afd782;
+}
+.woogles-board.board--metallic .board-space.bonus-none {
+  background: rgba(255, 255, 255, 0);
+}
+.woogles-board.board--vintage .board-space.bonus-none {
+  background: rgba(255, 255, 255, 0);
+}
+.woogles-board.board--balsa .board-space.bonus-none {
+  background: rgba(255, 255, 255, 0);
+}
+.woogles-board.board--mahogany .board-space.bonus-none {
+  background: rgba(255, 255, 255, 0);
+}
+.woogles-board.board--nassc .board-space.bonus-none {
+  background: #ffffff;
+}
+.woogles-board .board-space.bonus-4WS {
+  background-color: var(--woogles-color-board-qws);
+}
+.woogles-board.board--cheery .board-space.bonus-4WS {
+  background-color: #952da4;
+}
+.woogles-board.board--aflame .board-space.bonus-4WS {
+  background-color: #569b1a;
+}
+.woogles-board.board--charcoal .board-space.bonus-4WS {
+  background-color: #3e3152;
+}
+.woogles-board.board--tealish .board-space.bonus-4WS {
+  background-color: #09445e;
+}
+.woogles-board.board--pastel .board-space.bonus-4WS {
+  background-color: #794880;
+}
+.woogles-board.board--forest .board-space.bonus-4WS {
+  background-color: #3d1e62;
+}
+.woogles-board.board--metallic .board-space.bonus-4WS {
+  background-color: #4c385e;
+}
+.woogles-board.board--vintage .board-space.bonus-4WS {
+  background-color: #382d42;
+}
+.woogles-board.board--balsa .board-space.bonus-4WS {
+  background-color: #382d42;
+}
+.woogles-board.board--mahogany .board-space.bonus-4WS {
+  background-color: #570f48;
+}
+.woogles-board.board--nassc .board-space.bonus-4WS {
+  background-color: #f4b000;
+}
+.woogles-board .board-space.bonus-4WS .bonus-label {
+  color: var(--woogles-d-qws-label);
+}
+.woogles-board.board--cheery .board-space.bonus-4WS .bonus-label {
+  color: #333;
+}
+.woogles-board.board--aflame .board-space.bonus-4WS .bonus-label {
+  color: #313131;
+}
+.woogles-board.board--charcoal .board-space.bonus-4WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--tealish .board-space.bonus-4WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--pastel .board-space.bonus-4WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--forest .board-space.bonus-4WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--metallic .board-space.bonus-4WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--vintage .board-space.bonus-4WS .bonus-label {
+  color: #292522;
+}
+.woogles-board.board--balsa .board-space.bonus-4WS .bonus-label {
+  color: #292522;
+}
+.woogles-board.board--mahogany .board-space.bonus-4WS .bonus-label {
+  color: #c8ae91;
+}
+.woogles-board.board--nassc .board-space.bonus-4WS .bonus-label {
+  color: #ffffff;
+}
+.woogles-board .board-space.bonus-4WS.selected {
+  background-color: var(--woogles-d-qws-selected);
+}
+.woogles-board.board--cheery .board-space.bonus-4WS.selected {
+  background-color: rgb(202, 135.5, 155);
+  border-color: rgb(85.5, 148.5, 54.9);
+}
+.woogles-board.board--aflame .board-space.bonus-4WS.selected {
+  background-color: rgb(67.5, 102, 37.5);
+  border-color: rgb(85.5, 85.5, 85.5);
+}
+.woogles-board.board--charcoal .board-space.bonus-4WS.selected {
+  background-color: rgb(116.5, 110, 126.5);
+  border-color: rgb(85.5, 85.5, 85.5);
+}
+.woogles-board.board--tealish .board-space.bonus-4WS.selected {
+  background-color: rgb(85.5, 139.5, 149);
+  border-color: rgb(42.3, 57.6, 44.1);
+}
+.woogles-board.board--pastel .board-space.bonus-4WS.selected {
+  background-color: rgb(188, 163.5, 191.5);
+  border-color: rgb(42.3, 57.6, 44.1);
+}
+.woogles-board.board--forest .board-space.bonus-4WS.selected {
+  background-color: rgb(118, 122.5, 114);
+  border-color: rgb(19.8, 40.5, 12.6);
+}
+.woogles-board.board--metallic .board-space.bonus-4WS.selected {
+  background-color: rgba(76, 56, 94, 0.5);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--vintage .board-space.bonus-4WS.selected {
+  background-color: rgba(56, 45, 66, 0.5);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--balsa .board-space.bonus-4WS.selected {
+  background-color: rgba(56, 45, 66, 0.5);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--mahogany .board-space.bonus-4WS.selected {
+  background-color: rgba(87, 15, 72, 0.5);
+  border-color: rgb(74.7, 120.6, 50.4);
+}
+.woogles-board.board--nassc .board-space.bonus-4WS.selected {
+  background-color: rgb(249.5, 215.5, 127.5);
+  border-color: rgb(85.5, 148.5, 54.9);
+}
+.woogles-board .board-space.bonus-4WS.selected .anticon {
+  color: var(--woogles-color-timer-dark);
+}
+.woogles-board.board--cheery .board-space.bonus-4WS.selected .anticon {
+  color: #5fa53d;
+}
+.woogles-board.board--aflame .board-space.bonus-4WS.selected .anticon {
+  color: #5f5f5f;
+}
+.woogles-board.board--charcoal .board-space.bonus-4WS.selected .anticon {
+  color: #5f5f5f;
+}
+.woogles-board.board--tealish .board-space.bonus-4WS.selected .anticon {
+  color: #2f4031;
+}
+.woogles-board.board--pastel .board-space.bonus-4WS.selected .anticon {
+  color: #2f4031;
+}
+.woogles-board.board--forest .board-space.bonus-4WS.selected .anticon {
+  color: #162d0e;
+}
+.woogles-board.board--metallic .board-space.bonus-4WS.selected .anticon {
+  color: #335322;
+}
+.woogles-board.board--vintage .board-space.bonus-4WS.selected .anticon {
+  color: #335322;
+}
+.woogles-board.board--balsa .board-space.bonus-4WS.selected .anticon {
+  color: #335322;
+}
+.woogles-board.board--mahogany .board-space.bonus-4WS.selected .anticon {
+  color: #538638;
+}
+.woogles-board.board--nassc .board-space.bonus-4WS.selected .anticon {
+  color: #5fa53d;
+}
+.woogles-board .board-space.bonus-3WS {
+  background-color: var(--woogles-color-board-tws);
+}
+.woogles-board.board--cheery .board-space.bonus-3WS {
+  background-color: #dc1d4b;
+}
+.woogles-board.board--aflame .board-space.bonus-3WS {
+  background-color: #9d0215;
+}
+.woogles-board.board--charcoal .board-space.bonus-3WS {
+  background-color: #644448;
+}
+.woogles-board.board--tealish .board-space.bonus-3WS {
+  background-color: #481d35;
+}
+.woogles-board.board--pastel .board-space.bonus-3WS {
+  background-color: #9a3c49;
+}
+.woogles-board.board--forest .board-space.bonus-3WS {
+  background-color: #175133;
+}
+.woogles-board.board--metallic .board-space.bonus-3WS {
+  background-color: rgba(72, 9, 26, 0.55);
+}
+.woogles-board.board--vintage .board-space.bonus-3WS {
+  background-color: rgba(72, 9, 26, 0.55);
+}
+.woogles-board.board--balsa .board-space.bonus-3WS {
+  background-color: rgba(72, 3, 3, 0.65);
+}
+.woogles-board.board--mahogany .board-space.bonus-3WS {
+  background-color: #5d121e;
+}
+.woogles-board.board--nassc .board-space.bonus-3WS {
+  background-color: #ff6b00;
+}
+.woogles-board .board-space.bonus-3WS .bonus-label {
+  color: var(--woogles-color-white);
+}
+.woogles-board.board--cheery .board-space.bonus-3WS .bonus-label {
+  color: #333;
+}
+.woogles-board.board--aflame .board-space.bonus-3WS .bonus-label {
+  color: #313131;
+}
+.woogles-board.board--charcoal .board-space.bonus-3WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--tealish .board-space.bonus-3WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--pastel .board-space.bonus-3WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--forest .board-space.bonus-3WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--metallic .board-space.bonus-3WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--vintage .board-space.bonus-3WS .bonus-label {
+  color: #292522;
+}
+.woogles-board.board--balsa .board-space.bonus-3WS .bonus-label {
+  color: #292522;
+}
+.woogles-board.board--mahogany .board-space.bonus-3WS .bonus-label {
+  color: #c8ae91;
+}
+.woogles-board.board--nassc .board-space.bonus-3WS .bonus-label {
+  color: #ffffff;
+}
+.woogles-board .board-space.bonus-3WS.selected {
+  background-color: var(--woogles-d-tws-selected);
+  border-color: var(--woogles-d-timer-light-shade);
+}
+.woogles-board.board--cheery .board-space.bonus-3WS.selected {
+  background-color: rgb(237.5, 127.5, 110.5);
+  border-color: rgb(85.5, 148.5, 54.9);
+}
+.woogles-board.board--aflame .board-space.bonus-3WS.selected {
+  background-color: rgb(103, 25.5, 35);
+  border-color: rgb(85.5, 85.5, 85.5);
+}
+.woogles-board.board--charcoal .board-space.bonus-3WS.selected {
+  background-color: rgb(135.5, 119.5, 121.5);
+  border-color: rgb(85.5, 85.5, 85.5);
+}
+.woogles-board.board--tealish .board-space.bonus-3WS.selected {
+  background-color: rgb(117, 120, 128.5);
+  border-color: rgb(42.3, 57.6, 44.1);
+}
+.woogles-board.board--pastel .board-space.bonus-3WS.selected {
+  background-color: rgb(204.5, 157.5, 164);
+  border-color: rgb(42.3, 57.6, 44.1);
+}
+.woogles-board.board--forest .board-space.bonus-3WS.selected {
+  background-color: rgb(99, 148, 90.5);
+  border-color: rgb(19.8, 40.5, 12.6);
+}
+.woogles-board.board--metallic .board-space.bonus-3WS.selected {
+  background-color: rgba(113.175, 64.35, 77.525, 0.275);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--vintage .board-space.bonus-3WS.selected {
+  background-color: rgba(113.175, 64.35, 77.525, 0.275);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--balsa .board-space.bonus-3WS.selected {
+  background-color: rgba(104.025, 47.1, 47.1, 0.325);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--mahogany .board-space.bonus-3WS.selected {
+  background-color: rgba(93, 18, 30, 0.5);
+  border-color: rgb(74.7, 120.6, 50.4);
+}
+.woogles-board.board--nassc .board-space.bonus-3WS.selected {
+  background-color: rgb(255, 181, 127.5);
+  border-color: rgb(85.5, 148.5, 54.9);
+}
+.woogles-board .board-space.bonus-3WS.selected .anticon {
+  color: var(--woogles-d-timer-light-shade);
+}
+.woogles-board.board--cheery .board-space.bonus-3WS.selected .anticon {
+  color: #5fa53d;
+}
+.woogles-board.board--aflame .board-space.bonus-3WS.selected .anticon {
+  color: #5f5f5f;
+}
+.woogles-board.board--charcoal .board-space.bonus-3WS.selected .anticon {
+  color: #5f5f5f;
+}
+.woogles-board.board--tealish .board-space.bonus-3WS.selected .anticon {
+  color: #2f4031;
+}
+.woogles-board.board--pastel .board-space.bonus-3WS.selected .anticon {
+  color: #2f4031;
+}
+.woogles-board.board--forest .board-space.bonus-3WS.selected .anticon {
+  color: #162d0e;
+}
+.woogles-board.board--metallic .board-space.bonus-3WS.selected .anticon {
+  color: #335322;
+}
+.woogles-board.board--vintage .board-space.bonus-3WS.selected .anticon {
+  color: #335322;
+}
+.woogles-board.board--balsa .board-space.bonus-3WS.selected .anticon {
+  color: #335322;
+}
+.woogles-board.board--mahogany .board-space.bonus-3WS.selected .anticon {
+  color: #538638;
+}
+.woogles-board.board--nassc .board-space.bonus-3WS.selected .anticon {
+  color: #5fa53d;
+}
+.woogles-board .board-space.bonus-2WS {
+  background-color: var(--woogles-color-board-dws);
+}
+.woogles-board.board--cheery .board-space.bonus-2WS {
+  background-color: #ee8834;
+}
+.woogles-board.board--aflame .board-space.bonus-2WS {
+  background-color: #e06329;
+}
+.woogles-board.board--charcoal .board-space.bonus-2WS {
+  background-color: #948285;
+}
+.woogles-board.board--tealish .board-space.bonus-2WS {
+  background-color: #6c596f;
+}
+.woogles-board.board--pastel .board-space.bonus-2WS {
+  background-color: #e08c8c;
+}
+.woogles-board.board--forest .board-space.bonus-2WS {
+  background-color: #4e8639;
+}
+.woogles-board.board--metallic .board-space.bonus-2WS {
+  background-color: rgba(119, 90, 90, 0.73);
+}
+.woogles-board.board--vintage .board-space.bonus-2WS {
+  background-color: rgba(119, 90, 90, 0.73);
+}
+.woogles-board.board--balsa .board-space.bonus-2WS {
+  background-color: rgba(109, 69, 71, 0.73);
+}
+.woogles-board.board--mahogany .board-space.bonus-2WS {
+  background-color: rgba(181, 91, 96, 0.53);
+}
+.woogles-board.board--nassc .board-space.bonus-2WS {
+  background-color: #ff3131;
+}
+.woogles-board .board-space.bonus-2WS .anticon-star {
+  color: var(--woogles-color-board-tws);
+}
+.woogles-board.board--cheery .board-space.bonus-2WS .anticon-star {
+  color: #dc1d4b;
+}
+.woogles-board.board--aflame .board-space.bonus-2WS .anticon-star {
+  color: #a9081c;
+}
+.woogles-board.board--charcoal .board-space.bonus-2WS .anticon-star {
+  color: #633d42;
+}
+.woogles-board.board--tealish .board-space.bonus-2WS .anticon-star {
+  color: #481d35;
+}
+.woogles-board.board--pastel .board-space.bonus-2WS .anticon-star {
+  color: #9a3c49;
+}
+.woogles-board.board--forest .board-space.bonus-2WS .anticon-star {
+  color: #1a4843;
+}
+.woogles-board.board--metallic .board-space.bonus-2WS .anticon-star {
+  color: rgba(76, 30, 30, 0.8784313725);
+}
+.woogles-board.board--vintage .board-space.bonus-2WS .anticon-star {
+  color: rgba(76, 30, 30, 0.8784313725);
+}
+.woogles-board.board--balsa .board-space.bonus-2WS .anticon-star {
+  color: rgba(76, 30, 30, 0.8784313725);
+}
+.woogles-board.board--mahogany .board-space.bonus-2WS .anticon-star {
+  color: #c8ae91;
+}
+.woogles-board.board--nassc .board-space.bonus-2WS .anticon-star {
+  color: #ffffff;
+}
+.woogles-board .board-space.bonus-2WS .bonus-label {
+  color: var(--woogles-d-tws-label);
+}
+.woogles-board.board--cheery .board-space.bonus-2WS .bonus-label {
+  color: #333;
+}
+.woogles-board.board--aflame .board-space.bonus-2WS .bonus-label {
+  color: #313131;
+}
+.woogles-board.board--charcoal .board-space.bonus-2WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--tealish .board-space.bonus-2WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--pastel .board-space.bonus-2WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--forest .board-space.bonus-2WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--metallic .board-space.bonus-2WS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--vintage .board-space.bonus-2WS .bonus-label {
+  color: #292522;
+}
+.woogles-board.board--balsa .board-space.bonus-2WS .bonus-label {
+  color: #292522;
+}
+.woogles-board.board--mahogany .board-space.bonus-2WS .bonus-label {
+  color: #c8ae91;
+}
+.woogles-board.board--nassc .board-space.bonus-2WS .bonus-label {
+  color: #ffffff;
+}
+.woogles-board .board-space.bonus-2WS.selected {
+  background-color: var(--woogles-d-dws-selected);
+}
+.woogles-board.board--cheery .board-space.bonus-2WS.selected {
+  background-color: rgb(246.5, 181, 99);
+  border-color: rgb(85.5, 148.5, 54.9);
+}
+.woogles-board.board--aflame .board-space.bonus-2WS.selected {
+  background-color: rgb(136.5, 74, 45);
+  border-color: rgb(85.5, 85.5, 85.5);
+}
+.woogles-board.board--charcoal .board-space.bonus-2WS.selected {
+  background-color: rgb(159.5, 150.5, 152);
+  border-color: rgb(85.5, 85.5, 85.5);
+}
+.woogles-board.board--tealish .board-space.bonus-2WS.selected {
+  background-color: rgb(135, 150, 157.5);
+  border-color: rgb(42.3, 57.6, 44.1);
+}
+.woogles-board.board--pastel .board-space.bonus-2WS.selected {
+  background-color: rgb(239.5, 197.5, 197.5);
+  border-color: rgb(42.3, 57.6, 44.1);
+}
+.woogles-board.board--forest .board-space.bonus-2WS.selected {
+  background-color: rgb(126.5, 174.5, 93.5);
+  border-color: rgb(19.8, 40.5, 12.6);
+}
+.woogles-board.board--metallic .board-space.bonus-2WS.selected {
+  background-color: rgba(137.36, 112.275, 112.275, 0.365);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--vintage .board-space.bonus-2WS.selected {
+  background-color: rgba(137.36, 112.275, 112.275, 0.365);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--balsa .board-space.bonus-2WS.selected {
+  background-color: rgba(128.71, 94.11, 95.84, 0.365);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--mahogany .board-space.bonus-2WS.selected {
+  background-color: rgba(198.39, 129.54, 133.365, 0.265);
+  border-color: rgb(74.7, 120.6, 50.4);
+}
+.woogles-board.board--nassc .board-space.bonus-2WS.selected {
+  background-color: #ff9898;
+  border-color: rgb(85.5, 148.5, 54.9);
+}
+.woogles-board .board-space.bonus-2WS.selected .anticon {
+  color: var(--woogles-color-timer-dark);
+}
+.woogles-board.board--cheery .board-space.bonus-2WS.selected .anticon {
+  color: #5fa53d;
+}
+.woogles-board.board--aflame .board-space.bonus-2WS.selected .anticon {
+  color: #5f5f5f;
+}
+.woogles-board.board--charcoal .board-space.bonus-2WS.selected .anticon {
+  color: #5f5f5f;
+}
+.woogles-board.board--tealish .board-space.bonus-2WS.selected .anticon {
+  color: #2f4031;
+}
+.woogles-board.board--pastel .board-space.bonus-2WS.selected .anticon {
+  color: #2f4031;
+}
+.woogles-board.board--forest .board-space.bonus-2WS.selected .anticon {
+  color: #162d0e;
+}
+.woogles-board.board--metallic .board-space.bonus-2WS.selected .anticon {
+  color: #335322;
+}
+.woogles-board.board--vintage .board-space.bonus-2WS.selected .anticon {
+  color: #335322;
+}
+.woogles-board.board--balsa .board-space.bonus-2WS.selected .anticon {
+  color: #335322;
+}
+.woogles-board.board--mahogany .board-space.bonus-2WS.selected .anticon {
+  color: #538638;
+}
+.woogles-board.board--nassc .board-space.bonus-2WS.selected .anticon {
+  color: #5fa53d;
+}
+.woogles-board .board-space.bonus-2WS.selected .anticon-star {
+  display: none;
+}
+.woogles-board .board-space.bonus-4LS {
+  background-color: var(--woogles-color-board-qls);
+}
+.woogles-board.board--cheery .board-space.bonus-4LS {
+  background-color: #d57cce;
+}
+.woogles-board.board--aflame .board-space.bonus-4LS {
+  background-color: #b5f569;
+}
+.woogles-board.board--charcoal .board-space.bonus-4LS {
+  background-color: #8a7ca1;
+}
+.woogles-board.board--tealish .board-space.bonus-4LS {
+  background-color: #5798b6;
+}
+.woogles-board.board--pastel .board-space.bonus-4LS {
+  background-color: #d794de;
+}
+.woogles-board.board--forest .board-space.bonus-4LS {
+  background-color: #a083c2;
+}
+.woogles-board.board--metallic .board-space.bonus-4LS {
+  background-color: #65596b;
+}
+.woogles-board.board--vintage .board-space.bonus-4LS {
+  background-color: #65596b;
+}
+.woogles-board.board--balsa .board-space.bonus-4LS {
+  background-color: #65596b;
+}
+.woogles-board.board--mahogany .board-space.bonus-4LS {
+  background-color: #6c4860;
+}
+.woogles-board.board--nassc .board-space.bonus-4LS {
+  background-color: #67296c;
+}
+.woogles-board .board-space.bonus-4LS.selected {
+  background-color: var(--woogles-d-qls-selected);
+}
+.woogles-board.board--cheery .board-space.bonus-4LS.selected {
+  background-color: #eaafb0;
+  border-color: rgb(85.5, 148.5, 54.9);
+}
+.woogles-board.board--aflame .board-space.bonus-4LS.selected {
+  background-color: #73934d;
+  border-color: rgb(85.5, 85.5, 85.5);
+}
+.woogles-board.board--charcoal .board-space.bonus-4LS.selected {
+  background-color: rgb(154.5, 147.5, 166);
+  border-color: rgb(85.5, 85.5, 85.5);
+}
+.woogles-board.board--tealish .board-space.bonus-4LS.selected {
+  background-color: rgb(124.5, 181.5, 193);
+  border-color: rgb(42.3, 57.6, 44.1);
+}
+.woogles-board.board--pastel .board-space.bonus-4LS.selected {
+  background-color: rgb(235, 201.5, 238.5);
+  border-color: rgb(42.3, 57.6, 44.1);
+}
+.woogles-board.board--forest .board-space.bonus-4LS.selected {
+  background-color: rgb(167.5, 173, 162);
+  border-color: rgb(19.8, 40.5, 12.6);
+}
+.woogles-board.board--metallic .board-space.bonus-4LS.selected {
+  background-color: rgba(101, 89, 107, 0.5);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--vintage .board-space.bonus-4LS.selected {
+  background-color: rgba(101, 89, 107, 0.5);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--balsa .board-space.bonus-4LS.selected {
+  background-color: rgba(101, 89, 107, 0.5);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--mahogany .board-space.bonus-4LS.selected {
+  background-color: rgba(108, 72, 96, 0.5);
+  border-color: rgb(74.7, 120.6, 50.4);
+}
+.woogles-board.board--nassc .board-space.bonus-4LS.selected {
+  background-color: rgb(179, 148, 181.5);
+  border-color: rgb(85.5, 148.5, 54.9);
+}
+.woogles-board .board-space.bonus-4LS .bonus-label {
+  color: var(--woogles-d-qls-label);
+}
+.woogles-board.board--cheery .board-space.bonus-4LS .bonus-label {
+  color: #333;
+}
+.woogles-board.board--aflame .board-space.bonus-4LS .bonus-label {
+  color: #313131;
+}
+.woogles-board.board--charcoal .board-space.bonus-4LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--tealish .board-space.bonus-4LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--pastel .board-space.bonus-4LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--forest .board-space.bonus-4LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--metallic .board-space.bonus-4LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--vintage .board-space.bonus-4LS .bonus-label {
+  color: #292522;
+}
+.woogles-board.board--balsa .board-space.bonus-4LS .bonus-label {
+  color: #292522;
+}
+.woogles-board.board--mahogany .board-space.bonus-4LS .bonus-label {
+  color: #c8ae91;
+}
+.woogles-board.board--nassc .board-space.bonus-4LS .bonus-label {
+  color: #ffffff;
+}
+.woogles-board .board-space.bonus-3LS {
+  background-color: var(--woogles-color-board-tls);
+}
+.woogles-board.board--cheery .board-space.bonus-3LS {
+  background-color: #108ebe;
+}
+.woogles-board.board--aflame .board-space.bonus-3LS {
+  background-color: #f8aa4b;
+}
+.woogles-board.board--charcoal .board-space.bonus-3LS {
+  background-color: #3e494c;
+}
+.woogles-board.board--tealish .board-space.bonus-3LS {
+  background-color: #094949;
+}
+.woogles-board.board--pastel .board-space.bonus-3LS {
+  background-color: #54bebe;
+}
+.woogles-board.board--forest .board-space.bonus-3LS {
+  background-color: #156960;
+}
+.woogles-board.board--metallic .board-space.bonus-3LS {
+  background-color: rgba(7, 56, 80, 0.55);
+}
+.woogles-board.board--vintage .board-space.bonus-3LS {
+  background-color: rgba(7, 56, 80, 0.55);
+}
+.woogles-board.board--balsa .board-space.bonus-3LS {
+  background-color: rgba(4, 61, 90, 0.65);
+}
+.woogles-board.board--mahogany .board-space.bonus-3LS {
+  background-color: rgba(3, 66, 99, 0.65);
+}
+.woogles-board.board--nassc .board-space.bonus-3LS {
+  background-color: #8fd76d;
+}
+.woogles-board .board-space.bonus-3LS .bonus-label {
+  color: var(--woogles-color-white);
+}
+.woogles-board.board--cheery .board-space.bonus-3LS .bonus-label {
+  color: #333;
+}
+.woogles-board.board--aflame .board-space.bonus-3LS .bonus-label {
+  color: #313131;
+}
+.woogles-board.board--charcoal .board-space.bonus-3LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--tealish .board-space.bonus-3LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--pastel .board-space.bonus-3LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--forest .board-space.bonus-3LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--metallic .board-space.bonus-3LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--vintage .board-space.bonus-3LS .bonus-label {
+  color: #292522;
+}
+.woogles-board.board--balsa .board-space.bonus-3LS .bonus-label {
+  color: #292522;
+}
+.woogles-board.board--mahogany .board-space.bonus-3LS .bonus-label {
+  color: #c8ae91;
+}
+.woogles-board.board--nassc .board-space.bonus-3LS .bonus-label {
+  color: #ffffff;
+}
+.woogles-board .board-space.bonus-3LS.selected {
+  background-color: var(--woogles-d-tls-selected);
+  border-color: var(--woogles-d-timer-light-shade);
+}
+.woogles-board.board--cheery .board-space.bonus-3LS.selected {
+  background-color: rgb(135.5, 184, 168);
+  border-color: rgb(85.5, 148.5, 54.9);
+}
+.woogles-board.board--aflame .board-space.bonus-3LS.selected {
+  background-color: rgb(148.5, 109.5, 62);
+  border-color: rgb(85.5, 85.5, 85.5);
+}
+.woogles-board.board--charcoal .board-space.bonus-3LS.selected {
+  background-color: rgb(116.5, 122, 123.5);
+  border-color: rgb(85.5, 85.5, 85.5);
+}
+.woogles-board.board--tealish .board-space.bonus-3LS.selected {
+  background-color: rgb(85.5, 142, 138.5);
+  border-color: rgb(42.3, 57.6, 44.1);
+}
+.woogles-board.board--pastel .board-space.bonus-3LS.selected {
+  background-color: rgb(169.5, 222.5, 222.5);
+  border-color: rgb(42.3, 57.6, 44.1);
+}
+.woogles-board.board--forest .board-space.bonus-3LS.selected {
+  background-color: #62a071;
+  border-color: rgb(19.8, 40.5, 12.6);
+}
+.woogles-board.board--metallic .board-space.bonus-3LS.selected {
+  background-color: rgba(62.8, 100.775, 119.375, 0.275);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--vintage .board-space.bonus-3LS.selected {
+  background-color: rgba(62.8, 100.775, 119.375, 0.275);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--balsa .board-space.bonus-3LS.selected {
+  background-color: rgba(47.925, 94.95, 118.875, 0.325);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--mahogany .board-space.bonus-3LS.selected {
+  background-color: rgba(47.1, 99.075, 126.3, 0.325);
+  border-color: rgb(74.7, 120.6, 50.4);
+}
+.woogles-board.board--nassc .board-space.bonus-3LS.selected {
+  background-color: #c7ebb6;
+  border-color: rgb(85.5, 148.5, 54.9);
+}
+.woogles-board .board-space.bonus-3LS.selected .anticon {
+  color: var(--woogles-d-timer-light-shade);
+}
+.woogles-board.board--cheery .board-space.bonus-3LS.selected .anticon {
+  color: #5fa53d;
+}
+.woogles-board.board--aflame .board-space.bonus-3LS.selected .anticon {
+  color: #5f5f5f;
+}
+.woogles-board.board--charcoal .board-space.bonus-3LS.selected .anticon {
+  color: #5f5f5f;
+}
+.woogles-board.board--tealish .board-space.bonus-3LS.selected .anticon {
+  color: #2f4031;
+}
+.woogles-board.board--pastel .board-space.bonus-3LS.selected .anticon {
+  color: #2f4031;
+}
+.woogles-board.board--forest .board-space.bonus-3LS.selected .anticon {
+  color: #162d0e;
+}
+.woogles-board.board--metallic .board-space.bonus-3LS.selected .anticon {
+  color: #335322;
+}
+.woogles-board.board--vintage .board-space.bonus-3LS.selected .anticon {
+  color: #335322;
+}
+.woogles-board.board--balsa .board-space.bonus-3LS.selected .anticon {
+  color: #335322;
+}
+.woogles-board.board--mahogany .board-space.bonus-3LS.selected .anticon {
+  color: #538638;
+}
+.woogles-board.board--nassc .board-space.bonus-3LS.selected .anticon {
+  color: #5fa53d;
+}
+.woogles-board .board-space.bonus-2LS {
+  background-color: var(--woogles-color-board-dls);
+}
+.woogles-board.board--cheery .board-space.bonus-2LS {
+  background-color: #84d738;
+}
+.woogles-board.board--aflame .board-space.bonus-2LS {
+  background-color: #fad757;
+}
+.woogles-board.board--charcoal .board-space.bonus-2LS {
+  background-color: #7f9194;
+}
+.woogles-board.board--tealish .board-space.bonus-2LS {
+  background-color: #058484;
+}
+.woogles-board.board--pastel .board-space.bonus-2LS {
+  background-color: #a3e5de;
+}
+.woogles-board.board--forest .board-space.bonus-2LS {
+  background-color: #66afa5;
+}
+.woogles-board.board--metallic .board-space.bonus-2LS {
+  background-color: rgba(60, 98, 114, 0.47);
+}
+.woogles-board.board--vintage .board-space.bonus-2LS {
+  background-color: rgba(60, 98, 114, 0.47);
+}
+.woogles-board.board--balsa .board-space.bonus-2LS {
+  background-color: rgba(60, 98, 114, 0.65);
+}
+.woogles-board.board--mahogany .board-space.bonus-2LS {
+  background-color: rgba(95, 175, 208, 0.45);
+}
+.woogles-board.board--nassc .board-space.bonus-2LS {
+  background-color: #0099d4;
+}
+.woogles-board .board-space.bonus-2LS.selected {
+  background-color: var(--woogles-d-dls-selected);
+}
+.woogles-board.board--cheery .board-space.bonus-2LS.selected {
+  background-color: rgb(193.5, 220.5, 101);
+  border-color: rgb(85.5, 148.5, 54.9);
+}
+.woogles-board.board--aflame .board-space.bonus-2LS.selected {
+  background-color: rgb(149.5, 132, 68);
+  border-color: rgb(85.5, 85.5, 85.5);
+}
+.woogles-board.board--charcoal .board-space.bonus-2LS.selected {
+  background-color: rgb(149, 158, 159.5);
+  border-color: rgb(85.5, 85.5, 85.5);
+}
+.woogles-board.board--tealish .board-space.bonus-2LS.selected {
+  background-color: rgb(83.5, 171.5, 168);
+  border-color: rgb(42.3, 57.6, 44.1);
+}
+.woogles-board.board--pastel .board-space.bonus-2LS.selected {
+  background-color: rgb(209, 242, 238.5);
+  border-color: rgb(42.3, 57.6, 44.1);
+}
+.woogles-board.board--forest .board-space.bonus-2LS.selected {
+  background-color: rgb(138.5, 195, 147.5);
+  border-color: rgb(19.8, 40.5, 12.6);
+}
+.woogles-board.board--metallic .board-space.bonus-2LS.selected {
+  background-color: rgba(111.675, 139.605, 151.365, 0.235);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--vintage .board-space.bonus-2LS.selected {
+  background-color: rgba(111.675, 139.605, 151.365, 0.235);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--balsa .board-space.bonus-2LS.selected {
+  background-color: rgba(94.125, 125.475, 138.675, 0.325);
+  border-color: rgb(45.9, 74.7, 30.6);
+}
+.woogles-board.board--mahogany .board-space.bonus-2LS.selected {
+  background-color: rgba(139, 197, 220.925, 0.225);
+  border-color: rgb(74.7, 120.6, 50.4);
+}
+.woogles-board.board--nassc .board-space.bonus-2LS.selected {
+  background-color: rgb(127.5, 204, 233.5);
+  border-color: rgb(85.5, 148.5, 54.9);
+}
+.woogles-board .board-space.bonus-2LS .bonus-label {
+  color: var(--woogles-d-tls-label);
+}
+.woogles-board.board--cheery .board-space.bonus-2LS .bonus-label {
+  color: #333;
+}
+.woogles-board.board--aflame .board-space.bonus-2LS .bonus-label {
+  color: #313131;
+}
+.woogles-board.board--charcoal .board-space.bonus-2LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--tealish .board-space.bonus-2LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--pastel .board-space.bonus-2LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--forest .board-space.bonus-2LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--metallic .board-space.bonus-2LS .bonus-label {
+  color: #fff;
+}
+.woogles-board.board--vintage .board-space.bonus-2LS .bonus-label {
+  color: #292522;
+}
+.woogles-board.board--balsa .board-space.bonus-2LS .bonus-label {
+  color: #292522;
+}
+.woogles-board.board--mahogany .board-space.bonus-2LS .bonus-label {
+  color: #c8ae91;
+}
+.woogles-board.board--nassc .board-space.bonus-2LS .bonus-label {
+  color: #ffffff;
+}
+.woogles-board .board-space.selected {
+  border: 1px solid var(--woogles-color-timer-dark);
+  background-color: var(--woogles-color-timer-light);
+}
+.woogles-board.board--cheery .board-space.selected {
+  border: 1px solid #5fa53d;
+  background-color: rgb(175, 195.5, 103.5);
+}
+.woogles-board.board--aflame .board-space.selected {
+  border: 1px solid #5f5f5f;
+  background-color: #484848;
+}
+.woogles-board.board--charcoal .board-space.selected {
+  border: 1px solid #5f5f5f;
+  background-color: #858585;
+}
+.woogles-board.board--tealish .board-space.selected {
+  border: 1px solid #2f4031;
+  background-color: rgb(104.5, 137.5, 126.5);
+}
+.woogles-board.board--pastel .board-space.selected {
+  border: 1px solid #2f4031;
+  background-color: rgb(151, 159.5, 152);
+}
+.woogles-board.board--forest .board-space.selected {
+  border: 1px solid #162d0e;
+  background-color: rgb(98.5, 130, 72);
+}
+.woogles-board.board--metallic .board-space.selected {
+  border: 1px solid #335322;
+  background-color: rgba(51, 83, 34, 0.5);
+}
+.woogles-board.board--vintage .board-space.selected {
+  border: 1px solid #335322;
+  background-color: rgba(51, 83, 34, 0.5);
+}
+.woogles-board.board--balsa .board-space.selected {
+  border: 1px solid #335322;
+  background-color: rgba(51, 83, 34, 0.5);
+}
+.woogles-board.board--mahogany .board-space.selected {
+  border: 1px solid #538638;
+  background-color: rgba(83, 134, 56, 0.5);
+}
+.woogles-board.board--nassc .board-space.selected {
+  border: 1px solid #5fa53d;
+  background-color: #afd29e;
+}
+
+.woogles-board .coord-label {
+  text-align: right;
+  margin: 0;
+  font-size: calc(var(--sq) * 14 / 34);
+  font-weight: normal;
+  font-family: "Courier Prime", monospace;
+  letter-spacing: -0.05em;
+  color: var(--woogles-color-gray-extreme);
+}
+.woogles-board .tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 7%;
+  line-height: 0;
+  text-align: center;
+  width: calc(var(--sq));
+  height: calc(var(--sq));
+}
+
+.woogles-board .tile {
+  background: var(--woogles-color-tile-background);
+  border: var(--woogles-color-tile-border);
+  /* TODO
+  &.tile-p0.tile-p0 {
+    background-color: #0000ff;
+  }
+  &.tile-p1.tile-p1 {
+    background-color: #ff0000;
+  }
+  */
+}
+.woogles-board.tile--whitish .tile {
+  background: #f3f3f3;
+  border: 0px solid transparent;
+}
+.woogles-board.tile--metallic .tile {
+  background: linear-gradient(45deg, #97a0ca 0%, #e0d2c0 30%, #f1eee8 44%, #a7bdcd 96%);
+  border: 1px solid #888;
+}
+.woogles-board.tile--balsa .tile {
+  background: #efd8c0;
+  border: 0px solid transparent;
+}
+.woogles-board.tile--mahogany .tile {
+  background: #582d25;
+  border: 0px solid transparent;
+}
+.woogles-board.tile--brick .tile {
+  background: #831721;
+  border: 0px solid transparent;
+}
+.woogles-board.tile--plumish .tile {
+  background: #63304c;
+  border: 0px solid transparent;
+}
+.woogles-board.tile--forest .tile {
+  background: #175133;
+  border: 0px solid transparent;
+}
+.woogles-board.tile--tealish .tile {
+  background: #008080;
+  border: 0px solid transparent;
+}
+.woogles-board.tile--pastel .tile {
+  background: #f8cdc1;
+  border: 0px solid transparent;
+}
+.woogles-board.tile--fuchsiaish .tile {
+  background: #c82559;
+  border: 0px solid transparent;
+}
+.woogles-board.tile--blueish .tile {
+  background: #2d6a9e;
+  border: 0px solid transparent;
+}
+.woogles-board.tile--charcoal .tile {
+  background: #2c2c2c;
+  border: 0px solid transparent;
+}
+.woogles-board .tile p.rune > span {
+  display: inline-block;
+}
+.woogles-board .tile[data-length="2"] p.rune > span {
+  transform: scaleX(0.6666666667);
+}
+.woogles-board .tile[data-length="3"] p.rune > span {
+  transform: scaleX(0.5555555556);
+  letter-spacing: -1em;
+}
+
+.woogles-board .tile.blank {
+  display: flex;
+  justify-content: center;
+  /* TODO
+  &.blank.tile-p0 p.rune {
+    @include colorModed() {
+      background-color: #c0c0ff;
+      color: #4040ff;
+    }
+  }
+  &.blank.tile-p1 p.rune {
+    @include colorModed() {
+      background-color: #ffc0c0;
+      color: #ff4040;
+    }
+  }
+  */
+}
+.woogles-board .tile.blank[data-length="2"] p.rune > span {
+  transform: scaleX(0.6666666667);
+}
+.woogles-board .tile.blank[data-length="3"] p.rune > span {
+  transform: translate(0.05em) scaleX(0.5555555556);
+  letter-spacing: -1em;
+}
+
+.woogles-board .tile.blank p.rune {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: calc(var(--sq) * 2 / 34);
+  width: 70%;
+  height: 70%;
+  border-radius: 50%;
+  text-transform: uppercase;
+  transform: rotate(-10deg);
+  font-size: calc(var(--sq) * 0.68 * 0.95);
+  color: var(--woogles-color-tile-blank-text);
+  background-color: var(--woogles-color-tile-background-secondary);
+}
+.woogles-board.tile--whitish .tile.blank p.rune {
+  color: #efefef;
+  background: #777;
+}
+.woogles-board.tile--metallic .tile.blank p.rune {
+  color: #efefef;
+  background: rgba(1, 1, 1, 0.3);
+}
+.woogles-board.tile--balsa .tile.blank p.rune {
+  color: #f6ede3;
+  background: #856950;
+}
+.woogles-board.tile--mahogany .tile.blank p.rune {
+  color: #e9c3a7;
+  background: #321510;
+}
+.woogles-board.tile--brick .tile.blank p.rune {
+  color: #fac6b9;
+  background: #60080f;
+}
+.woogles-board.tile--plumish .tile.blank p.rune {
+  color: #fcf8f4;
+  background: #8d6e92;
+}
+.woogles-board.tile--forest .tile.blank p.rune {
+  color: #fbffe3;
+  background: #0e3926;
+}
+.woogles-board.tile--tealish .tile.blank p.rune {
+  color: #f0fae9;
+  background: #0e5454;
+}
+.woogles-board.tile--pastel .tile.blank p.rune {
+  color: #eea5a9;
+  background: #5c455f;
+}
+.woogles-board.tile--fuchsiaish .tile.blank p.rune {
+  color: #fff;
+  background: #ef5284;
+}
+.woogles-board.tile--blueish .tile.blank p.rune {
+  color: #fff;
+  background: #1c486e;
+}
+.woogles-board.tile--charcoal .tile.blank p.rune {
+  color: #ffffff;
+  background: #535353;
+}
+.woogles-board .tile.second-color.second-color {
+  border: 1px solid var(--woogles-color-tile-last-background);
+  background: var(--woogles-color-tile-last-background);
+  /* TODO
+  &.tile-p0 {
+    border: 1px solid m($someColor);
+    box-shadow: inset 0px 0px 0px 2px m($someColor);
+  }
+  &.tile-p1 {
+    border: 1px solid m($someColor);
+    box-shadow: inset 0px 0px 0px 2px m($someColor);;
+  }
+  */
+}
+.woogles-board.tile--whitish .tile.second-color.second-color {
+  border: 0px solid transparent;
+  border: 0px solid transparent;
+  background: #ccc;
+}
+.woogles-board.tile--metallic .tile.second-color.second-color {
+  border: 0px solid transparent;
+  border: 1px solid #888;
+  background: linear-gradient(76deg, #858bae 0%, #b1aca2 30%, #807b72 44%, #567791 96%);
+}
+.woogles-board.tile--balsa .tile.second-color.second-color {
+  border: 0px solid transparent;
+  border: 0px solid transparent;
+  background: #9d8367;
+}
+.woogles-board.tile--mahogany .tile.second-color.second-color {
+  border: 0px solid transparent;
+  border: 0px solid transparent;
+  background: #9d5442;
+}
+.woogles-board.tile--brick .tile.second-color.second-color {
+  border: 0px solid transparent;
+  border: 0px solid transparent;
+  background: #cb6369;
+}
+.woogles-board.tile--plumish .tile.second-color.second-color {
+  border: 0px solid transparent;
+  border: 0px solid transparent;
+  background: #8d6e92;
+}
+.woogles-board.tile--forest .tile.second-color.second-color {
+  border: 0px solid transparent;
+  border: 0px solid transparent;
+  background: #57ae6a;
+}
+.woogles-board.tile--tealish .tile.second-color.second-color {
+  border: 0px solid transparent;
+  border: 0px solid transparent;
+  background: #61bab3;
+}
+.woogles-board.tile--pastel .tile.second-color.second-color {
+  border: 0px solid transparent;
+  border: 0px solid transparent;
+  background: #674f69;
+}
+.woogles-board.tile--fuchsiaish .tile.second-color.second-color {
+  border: 0px solid transparent;
+  border: 0px solid transparent;
+  background: #ef5284;
+}
+.woogles-board.tile--blueish .tile.second-color.second-color {
+  border: 0px solid transparent;
+  border: 0px solid transparent;
+  background: #a4dffc;
+}
+.woogles-board.tile--charcoal .tile.second-color.second-color {
+  border: 0px solid transparent;
+  border: 0px solid transparent;
+  background: #888;
+}
+.woogles-board .tile.second-color.second-color.blank p.rune {
+  background-color: var(--woogles-color-tile-last-blank);
+  color: var(--woogles-color-tile-last-background);
+}
+.woogles-board.tile--whitish .tile.second-color.second-color.blank p.rune {
+  color: #efefef;
+  color: #ccc;
+  background: #414141;
+}
+.woogles-board.tile--metallic .tile.second-color.second-color.blank p.rune {
+  color: #efefef;
+  color: linear-gradient(76deg, #858bae 0%, #b1aca2 30%, #807b72 44%, #567791 96%);
+  background: rgba(1, 1, 1, 0.3);
+}
+.woogles-board.tile--balsa .tile.second-color.second-color.blank p.rune {
+  color: #f6ede3;
+  color: #9d8367;
+  background: #f6ede3;
+}
+.woogles-board.tile--mahogany .tile.second-color.second-color.blank p.rune {
+  color: #e9c3a7;
+  color: #9d5442;
+  background: #f5ddb7;
+}
+.woogles-board.tile--brick .tile.second-color.second-color.blank p.rune {
+  color: #fac6b9;
+  color: #cb6369;
+  background: #431417;
+}
+.woogles-board.tile--plumish .tile.second-color.second-color.blank p.rune {
+  color: #fcf8f4;
+  color: #8d6e92;
+  background: #481d35;
+}
+.woogles-board.tile--forest .tile.second-color.second-color.blank p.rune {
+  color: #fbffe3;
+  color: #57ae6a;
+  background: #043511;
+}
+.woogles-board.tile--tealish .tile.second-color.second-color.blank p.rune {
+  color: #f0fae9;
+  color: #61bab3;
+  background: #124545;
+}
+.woogles-board.tile--pastel .tile.second-color.second-color.blank p.rune {
+  color: #eea5a9;
+  color: #674f69;
+  background: #fad4c9;
+}
+.woogles-board.tile--fuchsiaish .tile.second-color.second-color.blank p.rune {
+  color: #fff;
+  color: #ef5284;
+  background: #fff;
+}
+.woogles-board.tile--blueish .tile.second-color.second-color.blank p.rune {
+  color: #fff;
+  color: #a4dffc;
+  background: #193a57;
+}
+.woogles-board.tile--charcoal .tile.second-color.second-color.blank p.rune {
+  color: #ffffff;
+  color: #888;
+  background: #222;
+}
+.woogles-board .tile.second-color.second-color p.rune,
+.woogles-board .tile.second-color.second-color p.point-value {
+  color: var(--woogles-color-tile-last-text);
+}
+.woogles-board.tile--whitish .tile.second-color.second-color p.rune,
+.woogles-board.tile--whitish .tile.second-color.second-color p.point-value {
+  color: #414141;
+}
+.woogles-board.tile--metallic .tile.second-color.second-color p.rune,
+.woogles-board.tile--metallic .tile.second-color.second-color p.point-value {
+  color: #fff;
+}
+.woogles-board.tile--balsa .tile.second-color.second-color p.rune,
+.woogles-board.tile--balsa .tile.second-color.second-color p.point-value {
+  color: #fff0da;
+}
+.woogles-board.tile--mahogany .tile.second-color.second-color p.rune,
+.woogles-board.tile--mahogany .tile.second-color.second-color p.point-value {
+  color: #f5ddb7;
+}
+.woogles-board.tile--brick .tile.second-color.second-color p.rune,
+.woogles-board.tile--brick .tile.second-color.second-color p.point-value {
+  color: #431417;
+}
+.woogles-board.tile--plumish .tile.second-color.second-color p.rune,
+.woogles-board.tile--plumish .tile.second-color.second-color p.point-value {
+  color: #fcf8f4;
+}
+.woogles-board.tile--forest .tile.second-color.second-color p.rune,
+.woogles-board.tile--forest .tile.second-color.second-color p.point-value {
+  color: #043511;
+}
+.woogles-board.tile--tealish .tile.second-color.second-color p.rune,
+.woogles-board.tile--tealish .tile.second-color.second-color p.point-value {
+  color: #124545;
+}
+.woogles-board.tile--pastel .tile.second-color.second-color p.rune,
+.woogles-board.tile--pastel .tile.second-color.second-color p.point-value {
+  color: #fad4c9;
+}
+.woogles-board.tile--fuchsiaish .tile.second-color.second-color p.rune,
+.woogles-board.tile--fuchsiaish .tile.second-color.second-color p.point-value {
+  color: #fff;
+}
+.woogles-board.tile--blueish .tile.second-color.second-color p.rune,
+.woogles-board.tile--blueish .tile.second-color.second-color p.point-value {
+  color: #193a57;
+}
+.woogles-board.tile--charcoal .tile.second-color.second-color p.rune,
+.woogles-board.tile--charcoal .tile.second-color.second-color p.point-value {
+  color: #222;
+}
+
+.woogles-board .tile.tentative {
+  background: var(--woogles-color-tile-background-tertiary);
+  /* TODO
+
+  &.tile-p0 {
+   @include colorModed() {
+      background: m($someColor);
+    }
+  }
+  &.tile-p1 {
+         @include colorModed() {
+      background: m($someColor);
+    }
+  }
+  */
+}
+.woogles-board.tile--whitish .tile.tentative {
+  background: #c8c8c8;
+}
+.woogles-board.tile--metallic .tile.tentative {
+  background: linear-gradient(126deg, #9398b7 0%, #e9e2d4 30%, #c3bdb5 64%, #6b8191 96%);
+}
+.woogles-board.tile--balsa .tile.tentative {
+  background: #c3a589;
+}
+.woogles-board.tile--mahogany .tile.tentative {
+  background: #401e18;
+}
+.woogles-board.tile--brick .tile.tentative {
+  background: #660810;
+}
+.woogles-board.tile--plumish .tile.tentative {
+  background: #6b3a57;
+}
+.woogles-board.tile--forest .tile.tentative {
+  background: #2e8554;
+}
+.woogles-board.tile--tealish .tile.tentative {
+  background: #054a51;
+}
+.woogles-board.tile--pastel .tile.tentative {
+  background: #de979a;
+}
+.woogles-board.tile--fuchsiaish .tile.tentative {
+  background: #940e39;
+}
+.woogles-board.tile--blueish .tile.tentative {
+  background: #1a3e5f;
+}
+.woogles-board.tile--charcoal .tile.tentative {
+  background: #484848;
+}
+.woogles-board .tile.tentative.blank p.rune {
+  background-color: var(--woogles-color-tile-background-quaternary);
+  color: var(--woogles-color-tile-background);
+}
+.woogles-board.tile--whitish .tile.tentative.blank p.rune {
+  background-color: #777;
+  color: #efefef;
+}
+.woogles-board.tile--metallic .tile.tentative.blank p.rune {
+  background-color: rgba(1, 1, 1, 0.3);
+  color: #efefef;
+}
+.woogles-board.tile--balsa .tile.tentative.blank p.rune {
+  background-color: #5d4a37;
+  color: #f6ede3;
+}
+.woogles-board.tile--mahogany .tile.tentative.blank p.rune {
+  background-color: #5f362f;
+  color: #e9c3a7;
+}
+.woogles-board.tile--brick .tile.tentative.blank p.rune {
+  background-color: #881c26;
+  color: #fac6b9;
+}
+.woogles-board.tile--plumish .tile.tentative.blank p.rune {
+  background-color: #8d6e92;
+  color: #fcf8f4;
+}
+.woogles-board.tile--forest .tile.tentative.blank p.rune {
+  background-color: #12432e;
+  color: #fbffe3;
+}
+.woogles-board.tile--tealish .tile.tentative.blank p.rune {
+  background-color: #008080;
+  color: #f0fae9;
+}
+.woogles-board.tile--pastel .tile.tentative.blank p.rune {
+  background-color: #725975;
+  color: #eea5a9;
+}
+.woogles-board.tile--fuchsiaish .tile.tentative.blank p.rune {
+  background-color: #c82559;
+  color: #fff;
+}
+.woogles-board.tile--blueish .tile.tentative.blank p.rune {
+  background-color: #2d6a9e;
+  color: #fff;
+}
+.woogles-board.tile--charcoal .tile.tentative.blank p.rune {
+  background-color: #2c2c2c;
+  color: #ffffff;
+}
+
+.woogles-board .tile::before {
+  content: "";
+  padding-bottom: 100%;
+  display: inline-block;
+  vertical-align: top;
+}
+
+.woogles-board p.rune {
+  font-family: "Courier Prime", monospace;
+  font-style: normal;
+  font-size: calc(var(--sq) * 14 / 34);
+  line-height: calc(var(--sq) * 18 / 34);
+  font-family: "Roboto Mono", monospace;
+  margin: 0;
+  line-height: 0;
+  font-size: calc(var(--sq) * 0.68);
+  font-weight: 800;
+  width: 100%;
+  padding-bottom: calc(var(--sq) * 3 / 34);
+  color: var(--woogles-color-background);
+}
+.woogles-board.tile--whitish p.rune {
+  color: #292929;
+}
+.woogles-board.tile--metallic p.rune {
+  color: #292929;
+}
+.woogles-board.tile--balsa p.rune {
+  color: #432;
+}
+.woogles-board.tile--mahogany p.rune {
+  color: #e9c3a7;
+}
+.woogles-board.tile--brick p.rune {
+  color: #ffe6e3;
+}
+.woogles-board.tile--plumish p.rune {
+  color: #fcf8f4;
+}
+.woogles-board.tile--forest p.rune {
+  color: #fbffe3;
+}
+.woogles-board.tile--tealish p.rune {
+  color: #f0fae9;
+}
+.woogles-board.tile--pastel p.rune {
+  color: #5c455f;
+}
+.woogles-board.tile--fuchsiaish p.rune {
+  color: #fff;
+}
+.woogles-board.tile--blueish p.rune {
+  color: #fff;
+}
+.woogles-board.tile--charcoal p.rune {
+  color: #fff;
+}
+
+.woogles-board .tile.blank p.rune {
+  font-size: calc(var(--sq) * 0.68 * 0.9);
+}
+
+.woogles-board .tile .point-value {
+  position: absolute;
+  bottom: calc(var(--sq) * 5 / 34);
+  right: 0.05em;
+  padding: calc(var(--sq) * 3 / 34) calc(var(--sq) * 2 / 34);
+  line-height: 0;
+  margin: 0;
+  letter-spacing: -0.13em;
+  font-size: calc(var(--sq) * 0.68 / 3.1);
+  font-weight: 600;
+  color: var(--woogles-color-background);
+}
+.woogles-board.tile--whitish .tile .point-value {
+  color: #292929;
+}
+.woogles-board.tile--metallic .tile .point-value {
+  color: #292929;
+}
+.woogles-board.tile--balsa .tile .point-value {
+  color: #432;
+}
+.woogles-board.tile--mahogany .tile .point-value {
+  color: #e9c3a7;
+}
+.woogles-board.tile--brick .tile .point-value {
+  color: #ffe6e3;
+}
+.woogles-board.tile--plumish .tile .point-value {
+  color: #fcf8f4;
+}
+.woogles-board.tile--forest .tile .point-value {
+  color: #fbffe3;
+}
+.woogles-board.tile--tealish .tile .point-value {
+  color: #f0fae9;
+}
+.woogles-board.tile--pastel .tile .point-value {
+  color: #5c455f;
+}
+.woogles-board.tile--fuchsiaish .tile .point-value {
+  color: #fff;
+}
+.woogles-board.tile--blueish .tile .point-value {
+  color: #fff;
+}
+.woogles-board.tile--charcoal .tile .point-value {
+  color: #fff;
+}
+
+@keyframes fadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}

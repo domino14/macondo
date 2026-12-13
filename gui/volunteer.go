@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
-	"github.com/wailsapp/wails/v3/pkg/application"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/domino14/macondo/config"
@@ -32,10 +31,6 @@ import (
 // the turn's sim beside it. The engine is the analysis's meanwhile, and
 // the app is told how it stands by "volunteer" events. Each game analyzed
 // is noted in the volunteer's history, a file beside the settings.
-
-func init() {
-	application.RegisterEvent[VolunteerUpdate]("volunteer")
-}
 
 // VolunteerSettings are how the app volunteers: on how many threads (0:
 // every core).
@@ -503,9 +498,7 @@ func (s *GameService) emitVolunteer(u VolunteerUpdate) {
 		s.onVolunteer(u)
 		return
 	}
-	if app := application.Get(); app != nil {
-		app.Event.Emit("volunteer", u)
-	}
+	hostEmit("volunteer", u)
 }
 
 // analysisURL is the page of a game's analysis on Woogles.

@@ -10,6 +10,7 @@
 //! move is always its own position's. zigcore/DECISIONS.md.
 
 const std = @import("std");
+const atomic64 = @import("../atomic.zig");
 
 pub const exact: u8 = 1;
 pub const lower: u8 = 2;
@@ -80,7 +81,7 @@ pub const Table = struct {
     /// the search) the hash bits between the index's and the stored ones
     /// go unchecked: a collision in 2^40.
     pub fn resetPower(self: *Table, gpa: std.mem.Allocator, power: u6) std.mem.Allocator.Error!void {
-        const n = @as(usize, 1) << power;
+        const n = @as(usize, 1) << @intCast(power);
         if (self.slots.len != n) {
             gpa.free(self.slots);
             self.slots = &.{};
@@ -98,9 +99,9 @@ pub const Table = struct {
     /// The entry in slot `idx`: one whose words came from different
     /// stores has a stray key, which no lookup matches (but once in 2^40).
     inline fn load(self: *const Table, idx: u64) Entry {
-        const s = &self.slots[idx];
-        const x = @atomicLoad(u64, &s.word1, .monotonic);
-        const w2 = @atomicLoad(u64, &s.word2, .monotonic);
+        const s = &self.slots[@intCast(idx)];
+        const x = atomic64.load(&s.word1);
+        const w2 = atomic64.load(&s.word2);
         return .{ .word1 = x ^ w2, .word2 = w2 };
     }
 
@@ -164,9 +165,9 @@ pub const Table = struct {
             }
         }
         const w1 = (top4 << 32) | (@as(u64, @as(u16, @bitCast(score))) << 16) | (@as(u64, fifth) << 8) | flag_and_depth;
-        const s = &self.slots[victim];
-        @atomicStore(u64, &s.word2, play, .monotonic);
-        @atomicStore(u64, &s.word1, w1 ^ play, .monotonic);
+        const s = &self.slots[@intCast(victim)];
+        atomic64.store(&s.word2, play);
+        atomic64.store(&s.word1, w1 ^ play);
     }
 };
 
@@ -215,10 +216,10 @@ test "an entry whose words come from different stores is not found" {
     } else unreachable;
     // Another store's move with this one's first word (two threads storing
     // to the slot at once): not this position's entry, nor anyone's.
-    @atomicStore(u64, &t.slots[idx].word2, 1234, .monotonic);
+    atomic64.store(&t.slots[idx].word2, 1234);
     try std.testing.expect(!t.lookup(key).valid());
     // Its own move back: found again.
-    @atomicStore(u64, &t.slots[idx].word2, 9, .monotonic);
+    atomic64.store(&t.slots[idx].word2, 9);
     try std.testing.expectEqual(9, t.lookup(key).play());
 }
 

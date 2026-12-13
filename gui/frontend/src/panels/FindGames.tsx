@@ -1,5 +1,23 @@
 import { useEffect, useState } from "react";
-import { Autocomplete, Badge, Button, Checkbox, Group, Loader, Pagination, Paper, ScrollArea, SegmentedControl, Select, Stack, Table, Text, TextInput, Tooltip } from "@mantine/core";
+import {
+  Autocomplete,
+  Badge,
+  Button,
+  Checkbox,
+  Group,
+  Loader,
+  Modal,
+  Pagination,
+  Paper,
+  ScrollArea,
+  SegmentedControl,
+  Select,
+  Stack,
+  Table,
+  Text,
+  TextInput,
+  Tooltip,
+} from "@mantine/core";
 import { IconBrandYoutube, IconChevronLeft, IconChevronRight, IconSearch } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { FindQuery, type FoundPage } from "../../bindings/github.com/domino14/macondo/gui/models";
@@ -50,7 +68,9 @@ function UserInput({ value, onChange, onEnter }: { value: string; onChange: (v: 
   );
 }
 
-export function FindGames({ onAnalyze }: { onAnalyze: (sources: string[]) => void }) {
+// batch: games can be picked, to analyze as a batch (not in the browser,
+// which has no library).
+export function FindGames({ onAnalyze, batch = true }: { onAnalyze?: (sources: string[]) => void; batch?: boolean }) {
   const picks = useApp((s) => s.picks);
   const { setPicks, openLibrary, openLibraryGame, load } = useApp.getState();
   const [site, setSite] = useState<Site>("xt");
@@ -157,12 +177,27 @@ export function FindGames({ onAnalyze }: { onAnalyze: (sources: string[]) => voi
               onChange={(e) => setPlayer(e.currentTarget.value)}
               onKeyDown={(e) => e.key === "Enter" && search()}
             />
-            <Select size="xs" w={140} placeholder="Any lexicon" data={crossTablesLexica} value={lexicon} onChange={setLexicon} clearable comboboxProps={{ withinPortal: false }} />
+            <Select
+              size="xs"
+              w={140}
+              placeholder="Any lexicon"
+              data={crossTablesLexica}
+              value={lexicon}
+              onChange={setLexicon}
+              clearable
+              comboboxProps={{ withinPortal: false }}
+            />
           </>
         ) : (
           kind !== "recent" && <UserInput value={user} onChange={setUser} onEnter={search} />
         )}
-        <Button size="xs" leftSection={<IconSearch size={14} />} onClick={search} loading={busy} disabled={site === "woogles" && kind !== "recent" && !user.trim()}>
+        <Button
+          size="xs"
+          leftSection={<IconSearch size={14} />}
+          onClick={search}
+          loading={busy}
+          disabled={site === "woogles" && kind !== "recent" && !user.trim()}
+        >
           {site === "woogles" && kind === "collections" ? "Find collections" : "Find games"}
         </Button>
         <Text size="xs" c="dimmed">
@@ -254,17 +289,19 @@ export function FindGames({ onAnalyze }: { onAnalyze: (sources: string[]) => voi
               <Table fz="sm" verticalSpacing={3} highlightOnHover stickyHeader>
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th w={30}>
-                      <Tooltip label="Pick every game on this page">
-                        <Checkbox
-                          size="xs"
-                          checked={pickedHere === games.length}
-                          indeterminate={pickedHere > 0 && pickedHere < games.length}
-                          onChange={(e) => pick(games, e.currentTarget.checked)}
-                          aria-label="Pick every game on this page"
-                        />
-                      </Tooltip>
-                    </Table.Th>
+                    {batch && (
+                      <Table.Th w={30}>
+                        <Tooltip label="Pick every game on this page">
+                          <Checkbox
+                            size="xs"
+                            checked={pickedHere === games.length}
+                            indeterminate={pickedHere > 0 && pickedHere < games.length}
+                            onChange={(e) => pick(games, e.currentTarget.checked)}
+                            aria-label="Pick every game on this page"
+                          />
+                        </Tooltip>
+                      </Table.Th>
+                    )}
                     <Table.Th>Players</Table.Th>
                     <Table.Th>Lexicon</Table.Th>
                     {site === "woogles" && <Table.Th>Date</Table.Th>}
@@ -276,9 +313,11 @@ export function FindGames({ onAnalyze }: { onAnalyze: (sources: string[]) => voi
                 <Table.Tbody>
                   {games.map((g) => (
                     <Table.Tr key={g.source}>
-                      <Table.Td>
-                        <Checkbox size="xs" checked={!!picks[g.source]} onChange={(e) => pick([g], e.currentTarget.checked)} aria-label="Pick the game" />
-                      </Table.Td>
+                      {batch && (
+                        <Table.Td>
+                          <Checkbox size="xs" checked={!!picks[g.source]} onChange={(e) => pick([g], e.currentTarget.checked)} aria-label="Pick the game" />
+                        </Table.Td>
+                      )}
                       <Table.Td style={{ whiteSpace: "nowrap" }}>
                         {g.players[0] || "?"} vs. {g.players[1] || "?"}
                         {g.video && (
@@ -321,11 +360,23 @@ export function FindGames({ onAnalyze }: { onAnalyze: (sources: string[]) => voi
                 <Pagination size="sm" total={shown.pages} value={shown.page} onChange={toPage} disabled={busy} />
               ) : (
                 <>
-                  <Button size="compact-xs" variant="default" leftSection={<IconChevronLeft size={12} />} disabled={busy || shown.page <= 1} onClick={() => toPage(shown.page - 1)}>
+                  <Button
+                    size="compact-xs"
+                    variant="default"
+                    leftSection={<IconChevronLeft size={12} />}
+                    disabled={busy || shown.page <= 1}
+                    onClick={() => toPage(shown.page - 1)}
+                  >
                     Newer
                   </Button>
                   <Text size="xs">Page {shown.page}</Text>
-                  <Button size="compact-xs" variant="default" rightSection={<IconChevronRight size={12} />} disabled={busy || !shown.more} onClick={() => toPage(shown.page + 1)}>
+                  <Button
+                    size="compact-xs"
+                    variant="default"
+                    rightSection={<IconChevronRight size={12} />}
+                    disabled={busy || !shown.more}
+                    onClick={() => toPage(shown.page + 1)}
+                  >
                     Older
                   </Button>
                 </>
@@ -336,23 +387,44 @@ export function FindGames({ onAnalyze }: { onAnalyze: (sources: string[]) => voi
         </>
       )}
 
-      <Paper withBorder p="xs">
-        <Group justify="space-between">
-          <Text size="sm">
-            {picked.length ? `${picked.length} game${picked.length === 1 ? "" : "s"} picked` : "Pick games in the lists, from any page and either site, to analyze them as a batch."}
-          </Text>
-          <Group gap="xs">
-            {picked.length > 0 && (
-              <Button size="xs" variant="default" onClick={() => setPicks({})}>
-                Clear
+      {batch && (
+        <Paper withBorder p="xs">
+          <Group justify="space-between">
+            <Text size="sm">
+              {picked.length
+                ? `${picked.length} game${picked.length === 1 ? "" : "s"} picked`
+                : "Pick games in the lists, from any page and either site, to analyze them as a batch."}
+            </Text>
+            <Group gap="xs">
+              {picked.length > 0 && (
+                <Button size="xs" variant="default" onClick={() => setPicks({})}>
+                  Clear
+                </Button>
+              )}
+              <Button size="xs" disabled={!picked.length} onClick={() => onAnalyze?.(picked)}>
+                Analyze as a batch
               </Button>
-            )}
-            <Button size="xs" disabled={!picked.length} onClick={() => onAnalyze(picked)}>
-              Analyze as a batch
-            </Button>
+            </Group>
           </Group>
-        </Group>
-      </Paper>
+        </Paper>
+      )}
     </Stack>
+  );
+}
+
+// Finding games on their own, where there's no library to find them in
+// (the browser): to open one.
+export function FindGamesModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
+  const game = useApp((s) => s.game);
+  // A game opened from here closes it.
+  const [at] = useState(() => ({ game }));
+  useEffect(() => {
+    if (opened && game && game !== at.game) onClose();
+    at.game = game;
+  }, [opened, game, at, onClose]);
+  return (
+    <Modal opened={opened} onClose={onClose} title="Find games" size="xl">
+      <FindGames batch={false} />
+    </Modal>
   );
 }

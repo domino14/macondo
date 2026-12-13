@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>macondo-zig in the browser</title>
+<style>
+body { font: 14px system-ui, sans-serif; margin: 1em; }
+#log { white-space: pre-wrap; font: 12px ui-monospace, monospace; background: #111; color: #ddd; padding: 0.5em; height: 60vh; overflow: auto; }
+input { width: 100%; font: 13px ui-monospace, monospace; padding: 0.4em; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<p id="status">Starting…</p>
+<div id="log"></div>
+<input id="cmd" placeholder="SIU command, Enter to send (e.g. siu, isready)" autofocus>
+<script type="module">
+import { startEngine, deviceLimits } from "./engine.js";
+const log = document.getElementById("log");
+const add = (s, color) => {
+  const d = document.createElement("div");
+  d.textContent = s;
+  if (color) d.style.color = color;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+};
+const params = new URLSearchParams(location.search);
+const t0 = performance.now();
+const engine = await startEngine({
+  wasmUrl: "/wasm/macondo-zig.wasm",
+  workerUrl: new URL("./engine-worker.js", import.meta.url),
+  dataUrl: "/data",
+  threads: Number(params.get("threads")) || undefined,
+  onLine: (l) => add(l),
+  onFile: (p, n) => add(`(read ${p}: ${n} bytes)`, "#8a8"),
+  onTrap: (m) => add("TRAP " + m, "#f66"),
+});
+window.engine = engine;
+document.getElementById("status").textContent =
+  `Engine up in ${Math.round(performance.now() - t0)} ms: ${engine.threads} threads, ${engine.memoryMB} MB (device: ${JSON.stringify(deviceLimits())})`;
+const input = document.getElementById("cmd");
+input.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  for (const l of input.value.split(";;")) {
+    add("> " + l.trim(), "#6af");
+    engine.send(l.trim());
+  }
+  input.value = "";
+});
+for (const l of (params.get("cmds") || "").split(";;").filter(Boolean)) {
+  add("> " + l, "#6af");
+  engine.send(l);
+}
+</script>
+</body>
+</html>
