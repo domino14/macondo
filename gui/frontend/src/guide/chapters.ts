@@ -455,13 +455,30 @@ The **bits** badge says how far the read moved from the tile counts alone. A rea
         target: "sim-read",
         text: `**Sim with this read** sims the position with the opponent's racks **dealt from the read**, rather than at random: the sim plays against what they likely hold.
 
-One read deals one sim; read again to sim again.
-
-**Compare with no read** sims the same plays twice: first with their racks at random, then from the read. The table then shows each play's win % both ways and the change (**Δ**: green, the read helps it; red, it hurts; **≈**, within the noise), with the places it moved. Above it: whether the read changes the pick, which tiles the read makes likelier, and why the plays that moved most did. Click **Δ** to sort by it. **Simulation settings → Compare with no read** does this in every sim that reads.`,
+One read deals one sim; read again to sim again.`,
         tryIt: "Press Sim with this read.",
         show: {
           label: "Show me",
           run: (app) => app.startSim({ lastRead: true }),
+        },
+      },
+      {
+        title: "What the read changes",
+        example: "infer-aceta",
+        needs: [atExample],
+        done: (app) => here(app.sim, app) && !!app.sim!.baseline && !app.sim!.running,
+        target: "moves",
+        text: `2019 NSC, round 8: Josh Sokol has just played **K6 AC(E)TA** for 7 points. Seven points is little for a play that opens the board, unless it's a setup. Will Anderson, holding AEFNOOU, played **J10 FOU**.
+
+A sim that **compares** sims the same plays twice: first with Josh's racks at random, then from a read of ACETA. The table shows each play's win % with the read, **No read**, and the change **Δ**: green, the read helps it; red, it hurts it; **≈**, within the sims' noise; *few*, too few rollouts to tell. The arrow is the places it moved. Click **Δ** to sort by it.
+
+Above the table: whether the read changes the pick, which tiles the read makes likelier (here, almost surely the **Z**), and for the plays that moved most, why: after FOU, Josh's reply scores far more once he holds the Z. With the read, the pick becomes the block, **I6 UN(R)OOF**, as Will's own annotation of the game says it should be.
+
+In the Inference panel, **Compare with no read** does this with the read you made; **Simulation settings → Compare with no read**, in every sim that reads. It takes twice the time.`,
+        tryIt: "Press Show me: it reads ACETA and sims both ways (a minute or so).",
+        show: {
+          label: "Show me",
+          run: (app) => app.startSim({ infer: true, compare: true }),
         },
       },
       {
