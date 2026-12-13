@@ -32,7 +32,7 @@ export type BootProgress = (what: string) => void;
 function config(): Record<string, string> {
   const out: Record<string, string> = { ...(window.MACONDO_WEB ?? {}) };
   const q = new URLSearchParams(location.search);
-  for (const k of ["dataUrl", "wasmUrl", "game", "gcgUrl", "lexicon", "threads", "memory"]) {
+  for (const k of ["dataUrl", "wasmUrl", "game", "gcgUrl", "lexicon", "threads", "memory", "wooglesApi"]) {
     const v = q.get(k);
     if (v) out[k] = v;
   }
@@ -150,6 +150,8 @@ export async function boot(progress: BootProgress): Promise<void> {
   window.macondoHost = {
     limits: { threads, tableMB: limits.mobile ? 32 : 256, mobile: limits.mobile },
     lexicon: cfg.lexicon || "",
+    // Woogles' API: the site serving the board, unless told otherwise.
+    wooglesApi: cfg.wooglesApi || location.origin + "/api/",
     initialGame,
     sendEngine(line: string) {
       if (engine) engine.send(line);

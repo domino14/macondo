@@ -20,6 +20,8 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 9246,
     headers: isolation,
+    // Woogles' API, as the board finds it when Woogles serves it.
+    proxy: { "/api": { target: "https://woogles.io", changeOrigin: true } },
     fs: { allow: ["..", "../../zigcore/web", "../../docs/changelog.md"] },
   },
   preview: { headers: isolation },

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { drawerSize } from "../phone";
 import { ActionIcon, Badge, Button, Divider, Drawer, Group, ScrollArea, SegmentedControl, Stack, Switch, Text, Tooltip } from "@mantine/core";
 import { IconArrowLeft, IconChevronLeft, IconChevronRight, IconPinFilled, IconScissors } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
@@ -59,7 +60,7 @@ export function PegExplorer() {
       opened={shown}
       onClose={closeExplore}
       position="right"
-      size={520}
+      size={drawerSize(520)}
       withOverlay={false}
       lockScroll={false}
       title={

@@ -215,6 +215,15 @@ func Woogles(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
 // wooglesAPI is where Woogles' API is (a test's server, in tests).
 var wooglesAPI = "https://woogles.io/api/"
 
+// SetWooglesAPI says where Woogles' API is: the analysis board, served by
+// Woogles, asks its own site (same origin, so no CORS).
+func SetWooglesAPI(url string) {
+	if !strings.HasSuffix(url, "/") {
+		url += "/"
+	}
+	wooglesAPI = url
+}
+
 // wooglesCall calls a method of Woogles' game metadata service for a game.
 func wooglesCall(method, gameID string) ([]byte, error) {
 	b, err := json.Marshal(map[string]string{"gameId": gameID})

@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/siuengine"
 )

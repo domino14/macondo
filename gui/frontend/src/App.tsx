@@ -10,11 +10,14 @@ import {
   Button,
   Center,
   Group,
+  Menu,
+  Modal,
   Paper,
   Popover,
   Select,
   SegmentedControl,
   Stack,
+  Tabs,
   Text,
   TextInput,
   Title,
@@ -25,6 +28,7 @@ import { useHotkeys, useMediaQuery } from "@mantine/hooks";
 import icon from "../../build/appicon.svg";
 import {
   IconBook2,
+  IconDots,
   IconChevronLeft,
   IconChevronRight,
   IconChevronsLeft,
@@ -233,6 +237,26 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
     ["mod+s", () => exportGCG()],
     ["mod+n", () => setStarting(true)],
   ]);
+
+  // A phone: the board across the screen, the panels in tabs under it.
+  const phone = useMediaQuery("(max-width: 767px)", false);
+  if (phone)
+    return (
+      <>
+        <PhoneWorkbench source={source} setSource={setSource} onNew={() => setStarting(true)} onSettings={() => setSettingsOpen(true)} onAbout={() => setAboutOpen(true)} />
+        <NewGame opened={starting} onClose={() => setStarting(false)} />
+        <AppSettingsModal opened={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        <AboutModal opened={aboutOpen} onClose={() => setAboutOpen(false)} />
+        <SimDetails />
+        <Inference />
+        <PegExplorer />
+        <Explanation />
+        <GameAnalysis />
+        <LibraryModal />
+        <ErrorNotice />
+        <LexiconNotice />
+      </>
+    );
 
   return (
     <AppShell header={{ height: 56 }} navbar={left ? { width: left, breakpoint: 0 } : undefined} aside={{ width: rightWidth, breakpoint: 0 }} padding={0}>
@@ -483,6 +507,161 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <LexiconNotice />
       <Guide leftWidth={left} rightWidth={rightWidth} />
     </AppShell>
+  );
+}
+
+// The phone's layout: a short header (the turn, and a menu for the rest),
+// the board across the screen, and under it the panels in tabs: the moves
+// and their analysis, the turn (its rack, note, pass, exchange,
+// challenge), and the game (players, scorecard, unseen tiles).
+function PhoneWorkbench({
+  source,
+  setSource,
+  onNew,
+  onSettings,
+  onAbout,
+}: {
+  source: string;
+  setSource: (s: string) => void;
+  onNew: () => void;
+  onSettings: () => void;
+  onAbout: () => void;
+}) {
+  const game = useApp((s) => s.game);
+  const turn = useApp((s) => s.turn);
+  const busy = useApp((s) => s.busy);
+  const notice = useApp((s) => s.notice);
+  const { load, openFile, step, setTurn, exportGCG, copyCGP, clearNotice } = useApp.getState();
+  const [loading, setLoading] = useState(false);
+  const [tab, setTab] = useState<string | null>("moves");
+  const dim = game?.dim ?? 15;
+  return (
+    <div style={{ height: "100dvh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <Group h={48} px={8} gap={4} wrap="nowrap" justify="space-between" style={{ borderBottom: "1px solid var(--mantine-color-dark-4)", flexShrink: 0 }}>
+        <UnstyledButton onClick={onAbout} aria-label="About Macondo" style={noShrink}>
+          <img src={icon} alt="" width={26} height={26} />
+        </UnstyledButton>
+        {game ? (
+          <Group gap={0} wrap="nowrap">
+            <ActionIcon size="lg" variant="subtle" onClick={() => setTurn(0)} aria-label="First move">
+              <IconChevronsLeft size={20} />
+            </ActionIcon>
+            <ActionIcon size="lg" variant="subtle" onClick={() => step(-1)} aria-label="Previous move">
+              <IconChevronLeft size={20} />
+            </ActionIcon>
+            <Text size="xs" w={86} ta="center">
+              {turn < game.turns.length ? `Move ${turn + 1}/${game.turns.length}` : "Game over"}
+            </Text>
+            <ActionIcon size="lg" variant="subtle" onClick={() => step(1)} aria-label="Next move">
+              <IconChevronRight size={20} />
+            </ActionIcon>
+            <ActionIcon size="lg" variant="subtle" onClick={() => setTurn(Number.MAX_SAFE_INTEGER)} aria-label="Last move">
+              <IconChevronsRight size={20} />
+            </ActionIcon>
+          </Group>
+        ) : (
+          <Text size="sm" fw={600}>
+            Analysis Board
+          </Text>
+        )}
+        <Group gap={4} wrap="nowrap">
+          {game && <LexiconBadge game={game} />}
+          <Menu position="bottom-end" withinPortal>
+            <Menu.Target>
+              <ActionIcon size="lg" variant="default" aria-label="Menu">
+                <IconDots size={20} />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item leftSection={<IconRefresh size={16} />} onClick={() => setLoading(true)}>
+                Load a game…
+              </Menu.Item>
+              <Menu.Item leftSection={<IconFolderOpen size={16} />} onClick={() => openFile()}>
+                Open a GCG or CGP file
+              </Menu.Item>
+              <Menu.Item leftSection={<IconPlus size={16} />} onClick={onNew}>
+                New game
+              </Menu.Item>
+              <Menu.Divider />
+              <Menu.Item leftSection={<IconDeviceFloppy size={16} />} disabled={!game} onClick={() => exportGCG()}>
+                Save as GCG
+              </Menu.Item>
+              <Menu.Item leftSection={<IconClipboardCopy size={16} />} disabled={!game} onClick={() => copyCGP()}>
+                Copy the position (CGP)
+              </Menu.Item>
+              <Menu.Divider />
+              <Menu.Item leftSection={<IconSettings size={16} />} onClick={onSettings}>
+                Settings
+              </Menu.Item>
+              <Menu.Item leftSection={<IconBook2 size={16} />} onClick={() => openGuide()}>
+                Guide
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        </Group>
+      </Group>
+      {/* The board: a square and its rack, as wide as the screen. */}
+      <div {...guide("board")} style={{ position: "relative", width: "100%", aspectRatio: `${dim + 1} / ${dim + 2.6}`, maxHeight: "58dvh", flexShrink: 0 }}>
+        {game && game.positions[turn] ? (
+          <BoardPane />
+        ) : (
+          <Center h="100%" p="md">
+            <Text c="dimmed" size="sm" ta="center">
+              {busy ?? "Load a game from the menu: a Woogles game's URL, woog:<id>, or a GCG file."}
+            </Text>
+          </Center>
+        )}
+      </div>
+      {notice && (
+        <Alert color="teal" withCloseButton onClose={clearNotice} py={4} mx={6}>
+          <Text size="xs" style={{ wordBreak: "break-all" }}>
+            {notice}
+          </Text>
+        </Alert>
+      )}
+      {game && (
+        <Tabs value={tab} onChange={setTab} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+          <Tabs.List grow>
+            <Tabs.Tab value="moves">Moves</Tabs.Tab>
+            <Tabs.Tab value="turn">Turn</Tabs.Tab>
+            <Tabs.Tab value="game">Game</Tabs.Tab>
+          </Tabs.List>
+          <Tabs.Panel value="moves" style={{ flex: 1, minHeight: 0 }} p={6}>
+            <div style={{ height: "100%" }}>
+              <Moves />
+            </div>
+          </Tabs.Panel>
+          <Tabs.Panel value="turn" style={{ flex: 1, minHeight: 0, overflow: "auto" }} p={6}>
+            <Turn />
+          </Tabs.Panel>
+          <Tabs.Panel value="game" style={{ flex: 1, minHeight: 0, overflow: "auto" }} p={6}>
+            <Stack gap="xs" h="100%">
+              <Players />
+              <ScorecardSection flex="1 0 320px" />
+              <Unseen />
+            </Stack>
+          </Tabs.Panel>
+        </Tabs>
+      )}
+      <Modal opened={loading} onClose={() => setLoading(false)} title="Load a game" centered>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (source.trim()) {
+              load(source.trim());
+              setLoading(false);
+            }
+          }}
+        >
+          <Stack gap="sm">
+            <TextInput placeholder="A Woogles game's URL, woog:<id>, or a CGP" value={source} onChange={(e) => setSource(e.currentTarget.value)} data-autofocus />
+            <Button type="submit" disabled={!source.trim()}>
+              Load
+            </Button>
+          </Stack>
+        </form>
+      </Modal>
+    </div>
   );
 }
 

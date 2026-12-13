@@ -1,15 +1,27 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { MantineProvider } from "@mantine/core";
+import { Drawer, MantineProvider, Modal, createTheme } from "@mantine/core";
 import "@mantine/core/styles.css";
 import App from "./App";
 import { loadDefaults, loadSettings } from "./settings";
 import { useApp } from "./store";
 
+// On a phone, dialogs and drawers take the whole screen.
+const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+const theme = createTheme({
+  primaryColor: "teal",
+  components: phone
+    ? {
+        Modal: Modal.extend({ defaultProps: { fullScreen: true } }),
+        Drawer: Drawer.extend({ defaultProps: { size: "100%", position: "bottom" } }),
+      }
+    : {},
+});
+
 function render() {
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
-      <MantineProvider defaultColorScheme="dark" theme={{ primaryColor: "teal" }}>
+      <MantineProvider defaultColorScheme="dark" theme={theme}>
         <App />
       </MantineProvider>
     </React.StrictMode>,

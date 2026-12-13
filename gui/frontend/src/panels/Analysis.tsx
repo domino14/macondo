@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
+import { drawerSize } from "../phone";
 import {
   Alert,
   Badge,
@@ -60,7 +61,7 @@ export function GameAnalysis() {
         setAgain(false);
       }}
       position="right"
-      size={600}
+      size={drawerSize(600)}
       withOverlay={false}
       lockScroll={false}
       title={

@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"os"
 	"reflect"
 	"strings"
 	"sync"
@@ -39,6 +40,8 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/gamesource"
+	"github.com/domino14/macondo/lexicon"
 	"github.com/domino14/macondo/siuengine"
 )
 
@@ -70,6 +73,10 @@ func main() {
 	}
 	engineOptions = append(engineOptions, [2]string{"RackTables", "false"})
 
+	// The data is the page's: nothing to check for or download (the
+	// engine reads the same files over HTTP).
+	os.Setenv(lexicon.LexiconAutoUpdateEnv, "false")
+	os.Setenv("HOME", ConfigDir)
 	cfg := &config.Config{}
 	if err := cfg.Load(); err != nil {
 		log.Warn().Err(err).Msg("config")
@@ -81,6 +88,9 @@ func main() {
 	engine := &Engine{cfg: cfg}
 	games := &GameService{cfg: cfg, engine: engine, settingsPath: ConfigDir + "/macondo/" + SettingsFileName}
 
+	if api := hostObj.Get("wooglesApi"); api.Type() == js.TypeString && api.String() != "" {
+		gamesource.SetWooglesAPI(api.String())
+	}
 	if g := hostObj.Get("initialGame"); g.Type() == js.TypeString {
 		games.initial = g.String()
 	}
