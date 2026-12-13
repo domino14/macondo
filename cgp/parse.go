@@ -8,6 +8,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/domino14/macondo/cgp/cgpops"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
@@ -55,9 +56,9 @@ func ParseCGP(cfg *config.Config, cgpstr string) (*ParsedCGP, error) {
 		return nil, err
 	}
 
-	var ops []string
+	var ops []cgpops.Op
 	if len(fields) == 5 {
-		ops = strings.Split(fields[4], ";")
+		ops = cgpops.Operations(fields[4])
 	}
 
 	// These are our defaults, but they can be overridden by operations.
@@ -70,12 +71,11 @@ func ParseCGP(cfg *config.Config, cgpstr string) (*ParsedCGP, error) {
 	opcodes := map[string]string{}
 
 	for _, op := range ops {
-		op := strings.TrimSpace(op)
-		if len(op) == 0 {
-			continue
+		opWithParams := []string{op.Name}
+		if op.Arg != "" {
+			opWithParams = append(opWithParams, op.Arg)
 		}
-		opWithParams := strings.SplitN(op, " ", 2)
-		switch opWithParams[0] {
+		switch op.Name {
 		case "bdn":
 			if len(opWithParams) != 2 {
 				return nil, errors.New("wrong number of arguments for bdn operation")
@@ -121,7 +121,7 @@ func ParseCGP(cfg *config.Config, cgpstr string) (*ParsedCGP, error) {
 			opcodes["var"] = opWithParams[1]
 
 		case "tmr":
-			opcodes["tmr"] = opWithParams[1]
+			opcodes["tmr"] = op.Arg
 
 		}
 

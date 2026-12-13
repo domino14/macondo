@@ -1,3 +1,12 @@
+# Unreleased
+
+## The board and the app
+
+- **CGPs with dashed options open in their lexicon.** A CGP whose
+  options are written `-lex OSPD1` (as the engine writes them) opened in
+  NWL23; it opens in its own lexicon now, as one written `lex OSPD1;`
+  does, in the app and the shell's `load cgp`.
+
 # v1.0.3 (December 2026)
 
 ## Analysis

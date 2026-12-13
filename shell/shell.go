@@ -26,6 +26,7 @@ import (
 	"github.com/domino14/macondo/automatic"
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/cgp"
+	"github.com/domino14/macondo/cgp/cgpops"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/dataloaders"
 	"github.com/domino14/macondo/explainer"
@@ -725,22 +726,14 @@ func (sc *ShellController) loadGCG(args []string) error {
 	return sc.initGameDataStructures()
 }
 
-// lexiconFromCGP extracts the lexicon name from the ops field of a CGP string
-// (the semicolon-separated key-value pairs after the 4th space-delimited
-// field). Returns "" if no "lex" op is present.
+// lexiconFromCGP is the lexicon a CGP names ("-lex CSW24" or "lex
+// CSW24;"), "" if it names none.
 func lexiconFromCGP(cgpstr string) string {
 	fields := strings.SplitN(cgpstr, " ", 5)
 	if len(fields) < 5 {
 		return ""
 	}
-	for _, op := range strings.Split(fields[4], ";") {
-		op = strings.TrimSpace(op)
-		parts := strings.SplitN(op, " ", 2)
-		if len(parts) == 2 && parts[0] == "lex" {
-			return strings.TrimSpace(parts[1])
-		}
-	}
-	return ""
+	return cgpops.Operation(fields[4], "lex")
 }
 
 func (sc *ShellController) loadCGP(cgpstr string) error {

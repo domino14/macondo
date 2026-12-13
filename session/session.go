@@ -18,6 +18,7 @@ import (
 
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/cgp"
+	"github.com/domino14/macondo/cgp/cgpops"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gamesource"
@@ -89,7 +90,7 @@ func cgpOf(source string) (string, bool) {
 func FromCGP(cfg *config.Config, text string) (*Session, error) {
 	f := strings.Fields(text)
 	if len(f) >= 5 {
-		if lex := cgpOp(strings.Join(f[4:], " "), "lex"); lex != "" {
+		if lex := cgpops.Operation(strings.Join(f[4:], " "), "lex"); lex != "" {
 			if err := turnplayer.EnsureKWG(lex, cfg.WGLConfig()); err != nil {
 				return nil, fmt.Errorf("could not get lexicon %s: %w", lex, err)
 			}
@@ -111,17 +112,6 @@ func FromCGP(cfg *config.Config, text string) (*Session, error) {
 		return nil, fmt.Errorf("the CGP: %w", err)
 	}
 	return s, nil
-}
-
-// cgpOp is an operation's value in a CGP's operations ("lex NWL23;").
-func cgpOp(ops, name string) string {
-	for _, op := range strings.Split(ops, ";") {
-		k, v, ok := strings.Cut(strings.TrimSpace(op), " ")
-		if ok && k == name {
-			return strings.TrimSpace(v)
-		}
-	}
-	return ""
 }
 
 // newGame is the game of a record at a turn: replayed from the empty

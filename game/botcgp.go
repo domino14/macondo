@@ -7,6 +7,7 @@ import (
 
 	"github.com/domino14/word-golib/tilemapping"
 
+	"github.com/domino14/macondo/cgp/cgpops"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
@@ -249,17 +250,12 @@ func (g *Game) EarlierReadCGP() (string, error) {
 	return "", nil
 }
 
-// cgpOpcode is the value of a CGP's opcode (`lm 8D.QI 22;` -> "8D.QI 22"),
-// "" if it has none.
+// cgpOpcode is the value of a CGP's opcode (`-lm 8D.QI 22` or `lm 8D.QI
+// 22;` -> "8D.QI 22"), "" if it has none.
 func cgpOpcode(cgp, name string) string {
 	fields := strings.SplitN(strings.TrimSpace(cgp), " ", 5)
 	if len(fields) < 5 {
 		return ""
 	}
-	for _, op := range strings.Split(fields[4], ";") {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(op), name+" "); ok {
-			return strings.TrimSpace(v)
-		}
-	}
-	return ""
+	return cgpops.Operation(fields[4], name)
 }
