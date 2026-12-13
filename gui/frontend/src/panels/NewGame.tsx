@@ -103,8 +103,8 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
             nothingFoundMessage="No such lexicon"
             maxDropdownHeight={240}
           />
-          <Select label="Variant" data={variants} value={o.variant} onChange={(v) => v && setO({ ...o, variant: v })} allowDeselect={false} />
           <Select label="Challenge rule" data={rules} value={o.challenge} onChange={(v) => v && setO({ ...o, challenge: v })} allowDeselect={false} />
+          <Select label="Variant" data={variants} value={o.variant} onChange={(v) => v && setO({ ...o, variant: v })} allowDeselect={false} />
           {error && (
             <Alert color="red" p="xs">
               {error}

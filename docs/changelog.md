@@ -45,7 +45,9 @@
   words start at the same place on every row.
 
 - **New game names its players "First player" and "Second player"**,
-  not "Goes first" and "Goes second".
+  not "Goes first" and "Goes second", and puts the challenge rule right
+  after the lexicon, the two chosen together; the variant, seldom
+  changed, comes last.
 
 - **Woogles games show usernames.** The players of a game from Woogles
   (its record says so: `#id io.woogles`) are shown by their usernames, as
