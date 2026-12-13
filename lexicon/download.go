@@ -145,9 +145,9 @@ func EnsureLexiconFileProgress(lexname, ext string, cfg *wglconfig.Config, progr
 	if err != nil {
 		if !onDisk {
 			if errors.Is(err, ErrNotPublished) {
-				return fmt.Errorf("%s: %w", name, ErrNotPublished)
+				return fmt.Errorf("%s is not in %s, and %w", name, dir, ErrNotPublished)
 			}
-			return fmt.Errorf("%s is not on disk and could not be downloaded: %w", name, err)
+			return fmt.Errorf("%s is not in %s and could not be downloaded: %w", name, dir, err)
 		}
 		if errors.Is(err, ErrNotPublished) {
 			// Somebody's own file; nothing to compare it with.

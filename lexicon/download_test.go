@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -105,8 +106,10 @@ func TestEnsureLexiconFile(t *testing.T) {
 	// and the site's page is never saved as the file
 	is.NoErr(EnsureLexiconFile("MINE", ".klv2", cfg))
 	is.Equal(read(t, filepath.Join(dir, "MINE.klv2")), "my leaves")
-	is.True(errors.Is(EnsureLexiconFile("NONE", ".klv2", cfg), ErrNotPublished))
-	_, err := os.Stat(filepath.Join(dir, "NONE.klv2"))
+	err := EnsureLexiconFile("NONE", ".klv2", cfg)
+	is.True(errors.Is(err, ErrNotPublished))
+	is.True(strings.Contains(err.Error(), "NONE.klv2 is not in "+dir)) // says where it looked
+	_, err = os.Stat(filepath.Join(dir, "NONE.klv2"))
 	is.True(os.IsNotExist(err))
 
 	// a download that is not the published file: an error with nothing on
