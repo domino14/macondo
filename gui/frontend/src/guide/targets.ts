@@ -10,7 +10,7 @@ export const targets = {
   volunteer: "The Volunteer button at the top",
   settings: "The gear at the top right",
   board: "The board, once a game is loaded",
-  "play-bar": "Under the board, while you place a play or pick a move",
+  "play-bar": "In the right panel, over the moves, while you place a play or pick a move",
   "turn-panel": "On the right, above the moves, while a game is going",
   rack: "In the panel on the right, above the moves, while a game is going",
   note: "In the panel on the right, once a move has been made from the turn shown",

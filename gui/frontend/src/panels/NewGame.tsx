@@ -82,13 +82,13 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
       >
         <Stack gap="sm">
           <Group gap="xs" align="flex-end" wrap="nowrap">
-            <TextInput style={{ flex: 1 }} label="Goes first" value={o.players[0]} onChange={(e) => player(0, e.currentTarget.value)} data-autofocus />
-            <Tooltip label="Swap who goes first">
+            <TextInput style={{ flex: 1 }} label="First player" value={o.players[0]} onChange={(e) => player(0, e.currentTarget.value)} data-autofocus />
+            <Tooltip label="Swap the first and second players">
               <ActionIcon variant="default" size="lg" mb={1} onClick={() => setO({ ...o, players: [o.players[1], o.players[0]] })} aria-label="Swap">
                 <IconArrowsLeftRight size={16} />
               </ActionIcon>
             </Tooltip>
-            <TextInput style={{ flex: 1 }} label="Goes second" value={o.players[1]} onChange={(e) => player(1, e.currentTarget.value)} />
+            <TextInput style={{ flex: 1 }} label="Second player" value={o.players[1]} onChange={(e) => player(1, e.currentTarget.value)} />
           </Group>
           {/* A Select, searchable: an Autocomplete's list holds only what
               matches its text, which is the lexicon chosen. */}
@@ -103,8 +103,8 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
             nothingFoundMessage="No such lexicon"
             maxDropdownHeight={240}
           />
-          <Select label="Variant" data={variants} value={o.variant} onChange={(v) => v && setO({ ...o, variant: v })} allowDeselect={false} />
           <Select label="Challenge rule" data={rules} value={o.challenge} onChange={(v) => v && setO({ ...o, challenge: v })} allowDeselect={false} />
+          <Select label="Variant" data={variants} value={o.variant} onChange={(v) => v && setO({ ...o, variant: v })} allowDeselect={false} />
           {error && (
             <Alert color="red" p="xs">
               {error}

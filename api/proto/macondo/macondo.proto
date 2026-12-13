@@ -318,6 +318,17 @@ message SimmedPlayInfo {
   // The time its rollouts took, in milliseconds, added up over the sim's
   // threads (rollout_ms / iterations is the time a rollout took).
   double rollout_ms = 15;
+  // exact: the play empties the bag and was scored by solving every endgame
+  // it can lead to (each deal of the unseen tiles), not by rollouts, so its
+  // win_prob and equity have no sampling error. Of those endgames: how many,
+  // how many it loses and ties, and the chance (0-1) the deal leads to a
+  // loss or a tie (the endgames are weighted by how likely their deal is).
+  bool exact = 16;
+  int32 exact_endgames = 17;
+  int32 exact_lost = 18;
+  int32 exact_tied = 19;
+  double exact_loss_prob = 20;
+  double exact_tie_prob = 21;
 }
 
 // PlyStats holds per-ply score and bingo statistics for a simmed play

@@ -100,7 +100,7 @@ export function Inference() {
                 Stop
               </Button>
             ) : (
-              <Button size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={startInfer} disabled={!canRead}>
+              <Button size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={() => startInfer()} disabled={!canRead}>
                 {shown ? "Read again" : "Read"}
               </Button>
             )}
@@ -174,6 +174,49 @@ export function Inference() {
   );
 }
 
+// Their last move says nothing of their rack (a pass, or a phony taken
+// back): what is known all the same, the tiles of a phony of theirs, which
+// a sim deals them; and, where they played before, that play's read held
+// over, a two-turn read for this once.
+function NothingToRead({ r }: { r: InferUpdate }) {
+  const startInfer = useApp((s) => s.startInfer);
+  return (
+    <Alert p="xs" color="gray">
+      <Stack gap={6}>
+        <Text size="xs">{r.error}</Text>
+        {r.known && (
+          <Text size="xs">
+            They hold{" "}
+            <Text span ff="monospace" fw={700}>
+              {spaced(r.known)}
+            </Text>
+            : the tiles of a phony of theirs taken back. A sim deals them these, and the rest of their rack at random.
+          </Text>
+        )}
+        {r.earlier && (
+          <Group gap="xs" wrap="nowrap">
+            <Tooltip
+              multiline
+              w={300}
+              label="A two-turn read, this once: the read of their play before, held over, with the tiles known on their rack. To do this every time, turn the two-turn read on in the settings."
+            >
+              <Button size="compact-xs" variant="light" onClick={() => startInfer({ carry: 1, carryBag: 0 })}>
+                Hold over the read of {r.earlier}
+              </Button>
+            </Tooltip>
+          </Group>
+        )}
+      </Stack>
+    </Alert>
+  );
+}
+
+// Tiles spaced out to read: "ILT" is "I L T" (a multi-letter tile, in
+// brackets, kept whole).
+function spaced(tiles: string): string {
+  return (tiles.match(/\[[^\]]*\]|./gu) ?? []).join(" ");
+}
+
 // The read's status: running (and for how long), failed, or what it read.
 function Status({ r }: { r: InferUpdate }) {
   if (r.running) {
@@ -186,6 +229,7 @@ function Status({ r }: { r: InferUpdate }) {
       </Alert>
     );
   }
+  if (r.nothingToRead) return <NothingToRead r={r} />;
   if (r.error) {
     return (
       <Alert p="xs" color="orange">
@@ -234,7 +278,8 @@ function Status({ r }: { r: InferUpdate }) {
       </Group>
       {s.held && (
         <Text size="xs" c="dimmed">
-          They passed or a phony came off since their play before: that play's read, held over (power {s.carry}).
+          They passed or a phony came off since their play before: that play's read, held over (power {s.carry})
+          {r.known ? `, with ${spaced(r.known)} on their rack, the tiles of a phony of theirs taken back` : ""}.
         </Text>
       )}
       {s.earlier && (

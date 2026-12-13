@@ -56,6 +56,73 @@
   which, the line shown picked, instead of saving the line shown without
   saying so. The line saved is then shown.
 
+- **Game analysis names the letters a play goes through.** The analysis
+  wrote a play through tiles on the board with dots, `A10 ...AT`; it
+  writes them now, `A10 (CAR)AT`, as the rest of the app and the shell
+  do: the played and best moves, the top plays and the endgame lines,
+  in the app and the shell's `analyze`. Analyses saved before keep their
+  dots.
+
+- **A game analysis's sims say what came after each play.** A sim turn's
+  plays in the report open (the arrow at the end of the row) to what the
+  rollouts scored after the play, ply by ply: each side's points and how
+  often a bingo, and what each side made over the plies, added up; with
+  the rollouts' time, and how often the bag emptied and the endgames
+  were won. A play that empties the bag, scored by solving every endgame
+  it can lead to rather than by rollouts, says so: its win % is marked
+  exact, and it opens to how many endgames it loses and ties. Analyses
+  keep this now, those sent to Woogles too. Saved analyses show what they
+  kept.
+
+- **A game analysis's endgame line is a table.** An endgame turn in the
+  report shows its best line a move to a row, whose it is and what it
+  scored, as the endgame panel does, instead of all on one line; a move
+  clicked shows the line up to it on the board.
+
+- **Moves line up.** The move lists (the moves panel's, a sim's, a game
+  analysis's turns and plays, an endgame's lines, the games report's)
+  put a move's coordinates and its word in columns of their own, so the
+  words start at the same place on every row.
+
+- **A sim's All plays table sorts.** In the sim's details, click a
+  column (win %, mean, std. dev., bingo %, rollouts) to sort the plays by
+  it at the ply shown, again for the other way, or Play for the sim's
+  order: sort by the opponent's mean at ply 2 to find the most defensive
+  play.
+
+- **The play to make is in the right panel.** The bar under the board
+  (the play picked or being placed, Submit, Pin, Cancel), which could
+  cover the rack, is a card over the moves now, beside the rest of
+  making a play; and atop the game analysis and the pre-endgame
+  explorer, which cover the right panel and pick plays. Enter,
+  Shift+Enter and Esc work as before.
+
+- **New game names its players "First player" and "Second player"**,
+  not "Goes first" and "Goes second", and puts the challenge rule right
+  after the lexicon, the two chosen together; the variant, seldom
+  changed, comes last.
+
+- **Woogles games show usernames.** The players of a game from Woogles
+  (its record says so: `#id io.woogles`) are shown by their usernames, as
+  on Woogles, not their real names: on the board, in reports, in a read,
+  and in the volunteer history. Other games still show real names where
+  the record gives them.
+
+- **A game analysis keeps a phony's tiles on its player's rack.** A
+  phony challenged off shows the tiles on its player's rack; the
+  analysis dealt them to the opponent only on the turn right after it,
+  and then forgot them. It deals them until they're played, as sims do.
+
+- **Read no longer hangs after a phony comes off.** Read on the move
+  after a phony was taken off showed "Reading… 0 s" for good, and Stop
+  did nothing: the read had ended at once (there's nothing to read from a
+  phony taken back), and the app then took its start for the latest word
+  on it. It says why there's nothing to read now, names the tiles of the
+  phony, which are known to be on their rack (and which sims deal them),
+  and offers to hold over the read of their play before, a two-turn read
+  for this once. The same hang could happen to any search that ended at
+  once.
+
 # v1.0.3 (December 2026)
 
 ## Analysis

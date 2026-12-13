@@ -28,10 +28,20 @@ type SimPlayResult struct {
 	EndgameRollouts int
 	EndgameWinProb  float64
 	// The time its rollouts took, in milliseconds, over all threads.
-	RolloutMs    float64
-	PlyStats     []*PlyStatResult
-	IsPlayedMove bool
-	IsIgnored    bool
+	RolloutMs float64
+	// Exact: the play empties the bag and was scored by solving every
+	// endgame it can lead to, not by rollouts. Of those: how many, how many
+	// it loses and ties, and the chance (0-1) the deal leads to a loss or a
+	// tie.
+	Exact         bool
+	ExactEndgames int
+	ExactLost     int
+	ExactTied     int
+	ExactLossProb float64
+	ExactTieProb  float64
+	PlyStats      []*PlyStatResult
+	IsPlayedMove  bool
+	IsIgnored     bool
 }
 
 // PlyStatResult holds per-ply score and bingo statistics for a simmed play.
@@ -126,7 +136,11 @@ type TurnAnalysis struct {
 	PlayedMove *move.Move
 	// The optimal move according to analysis
 	OptimalMove *move.Move
-	// Display strings used when loaded from storage (PlayedMove/OptimalMove are nil)
+	// The moves as written for display, the letters they play through in
+	// parentheses (10A (CAR)AT): set by the analysis, which has the board,
+	// and all there is of the moves when loaded from storage
+	// (PlayedMove/OptimalMove are nil). Read them with PlayedDescription and
+	// OptimalDescription.
 	PlayedMoveStr  string
 	OptimalMoveStr string
 
@@ -275,4 +289,22 @@ func (r *GameAnalysisResult) FailureReport() string {
 	}
 	fmt.Fprintf(&b, "\nDetails: %v", r.Failed[0])
 	return b.String()
+}
+
+// PlayedDescription is the played move as written for display.
+func (t *TurnAnalysis) PlayedDescription() string {
+	return describeOr(t.PlayedMoveStr, t.PlayedMove)
+}
+
+// OptimalDescription is the best move as written for display.
+func (t *TurnAnalysis) OptimalDescription() string {
+	return describeOr(t.OptimalMoveStr, t.OptimalMove)
+}
+
+// describeOr is desc, or without one m's description without the board.
+func describeOr(desc string, m *move.Move) string {
+	if desc != "" || m == nil {
+		return desc
+	}
+	return strings.TrimSpace(m.ShortDescription())
 }

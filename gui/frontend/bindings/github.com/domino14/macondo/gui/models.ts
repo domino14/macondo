@@ -2186,6 +2186,18 @@ export class InferUpdate {
     "tiles": InferTile[];
     "pairs": InferPairs | null;
 
+    /**
+     * Known: the tiles known on their rack (a phony of theirs taken back,
+     * less what they've played since), as the read and a sim deal them.
+     * NothingToRead: their last move says nothing of their rack (a pass,
+     * or a phony taken back), and the read wasn't a two-turn one; Earlier,
+     * then, their play before, whose read a two-turn read holds over ("" if
+     * there's none).
+     */
+    "known": string;
+    "nothingToRead": boolean;
+    "earlier": string;
+
     /** Creates a new InferUpdate instance. */
     constructor($$source: Partial<InferUpdate> = {}) {
         if (!("id" in $$source)) {
@@ -2226,6 +2238,15 @@ export class InferUpdate {
         }
         if (!("pairs" in $$source)) {
             this["pairs"] = null;
+        }
+        if (!("known" in $$source)) {
+            this["known"] = "";
+        }
+        if (!("nothingToRead" in $$source)) {
+            this["nothingToRead"] = false;
+        }
+        if (!("earlier" in $$source)) {
+            this["earlier"] = "";
         }
 
         Object.assign(this, $$source);
@@ -2652,39 +2673,6 @@ export class LibraryQuery {
     static createFrom($$source: any = {}): LibraryQuery {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new LibraryQuery($$parsedSource as Partial<LibraryQuery>);
-    }
-}
-
-/**
- * LineMove is a move of an endgame's line: as written, its score, and
- * whether it is past what the search proved (a plausible playout).
- */
-export class LineMove {
-    "move": string;
-    "score": number;
-    "estimated": boolean;
-
-    /** Creates a new LineMove instance. */
-    constructor($$source: Partial<LineMove> = {}) {
-        if (!("move" in $$source)) {
-            this["move"] = "";
-        }
-        if (!("score" in $$source)) {
-            this["score"] = 0;
-        }
-        if (!("estimated" in $$source)) {
-            this["estimated"] = false;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new LineMove instance from a string or object.
-     */
-    static createFrom($$source: any = {}): LineMove {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new LineMove($$parsedSource as Partial<LineMove>);
     }
 }
 
@@ -4458,6 +4446,29 @@ export class ReportPlay {
     "played": boolean;
     "ignored": boolean;
 
+    /**
+     * Plies: a sim's play, what its rollouts scored at each ply after it,
+     * the opponent's reply first, and how often with a bingo.
+     */
+    "plies": SimPly[];
+
+    /**
+     * As a sim's SimPlay: the rollouts whose bag emptied and whose
+     * endgame was solved, and their win %; the time the rollouts took
+     * (ms, over threads); and Exact, a play that empties the bag scored
+     * by solving every endgame it can lead to, with how many, how many
+     * lost and tied, and the chance (%) the deal leads to a loss or a tie.
+     */
+    "endgames": number;
+    "endgameWin": number;
+    "rolloutMs": number;
+    "exact": boolean;
+    "exactEndgames": number;
+    "exactLost": number;
+    "exactTied": number;
+    "exactLostPct": number;
+    "exactTiedPct": number;
+
     /** Creates a new ReportPlay instance. */
     constructor($$source: Partial<ReportPlay> = {}) {
         if (!("move" in $$source)) {
@@ -4484,6 +4495,36 @@ export class ReportPlay {
         if (!("ignored" in $$source)) {
             this["ignored"] = false;
         }
+        if (!("plies" in $$source)) {
+            this["plies"] = [];
+        }
+        if (!("endgames" in $$source)) {
+            this["endgames"] = 0;
+        }
+        if (!("endgameWin" in $$source)) {
+            this["endgameWin"] = 0;
+        }
+        if (!("rolloutMs" in $$source)) {
+            this["rolloutMs"] = 0;
+        }
+        if (!("exact" in $$source)) {
+            this["exact"] = false;
+        }
+        if (!("exactEndgames" in $$source)) {
+            this["exactEndgames"] = 0;
+        }
+        if (!("exactLost" in $$source)) {
+            this["exactLost"] = 0;
+        }
+        if (!("exactTied" in $$source)) {
+            this["exactTied"] = 0;
+        }
+        if (!("exactLostPct" in $$source)) {
+            this["exactLostPct"] = 0;
+        }
+        if (!("exactTiedPct" in $$source)) {
+            this["exactTiedPct"] = 0;
+        }
 
         Object.assign(this, $$source);
     }
@@ -4493,9 +4534,13 @@ export class ReportPlay {
      */
     static createFrom($$source: any = {}): ReportPlay {
         const $$createField0_0 = $$createType14;
+        const $$createField8_0 = $$createType95;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("move" in $$parsedSource) {
             $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
+        }
+        if ("plies" in $$parsedSource) {
+            $$parsedSource["plies"] = $$createField8_0($$parsedSource["plies"]);
         }
         return new ReportPlay($$parsedSource as Partial<ReportPlay>);
     }
@@ -4690,18 +4735,18 @@ export class Settings {
      * Creates a new Settings instance from a string or object.
      */
     static createFrom($$source: any = {}): Settings {
-        const $$createField0_0 = $$createType95;
-        const $$createField1_0 = $$createType97;
-        const $$createField2_0 = $$createType99;
-        const $$createField3_0 = $$createType101;
-        const $$createField4_0 = $$createType103;
-        const $$createField5_0 = $$createType105;
-        const $$createField6_0 = $$createType107;
-        const $$createField7_0 = $$createType108;
-        const $$createField8_0 = $$createType110;
-        const $$createField9_0 = $$createType112;
-        const $$createField10_0 = $$createType114;
-        const $$createField11_0 = $$createType115;
+        const $$createField0_0 = $$createType97;
+        const $$createField1_0 = $$createType99;
+        const $$createField2_0 = $$createType101;
+        const $$createField3_0 = $$createType103;
+        const $$createField4_0 = $$createType105;
+        const $$createField5_0 = $$createType107;
+        const $$createField6_0 = $$createType109;
+        const $$createField7_0 = $$createType110;
+        const $$createField8_0 = $$createType112;
+        const $$createField9_0 = $$createType114;
+        const $$createField10_0 = $$createType116;
+        const $$createField11_0 = $$createType117;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("look" in $$parsedSource) {
             $$parsedSource["look"] = $$createField0_0($$parsedSource["look"]);
@@ -4917,7 +4962,7 @@ export class SimPlay {
      */
     static createFrom($$source: any = {}): SimPlay {
         const $$createField0_0 = $$createType14;
-        const $$createField6_0 = $$createType117;
+        const $$createField6_0 = $$createType95;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("move" in $$parsedSource) {
             $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
@@ -5545,8 +5590,12 @@ export class TurnReport {
     "win": number;
     "bestWin": number;
     "plays": ReportPlay[];
-    "line": LineMove[];
-    "lineSpread": number;
+
+    /**
+     * Line: an endgame's best line, as the endgame panel shows one (its
+     * spread what it makes for the player on turn, from here to the end).
+     */
+    "line": EndgameLine | null;
 
     /** Creates a new TurnReport instance. */
     constructor($$source: Partial<TurnReport> = {}) {
@@ -5614,10 +5663,7 @@ export class TurnReport {
             this["plays"] = [];
         }
         if (!("line" in $$source)) {
-            this["line"] = [];
-        }
-        if (!("lineSpread" in $$source)) {
-            this["lineSpread"] = 0;
+            this["line"] = null;
         }
 
         Object.assign(this, $$source);
@@ -5630,7 +5676,7 @@ export class TurnReport {
         const $$createField6_0 = $$createType14;
         const $$createField7_0 = $$createType14;
         const $$createField20_0 = $$createType121;
-        const $$createField21_0 = $$createType123;
+        const $$createField21_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("played" in $$parsedSource) {
             $$parsedSource["played"] = $$createField6_0($$parsedSource["played"]);
@@ -5799,7 +5845,7 @@ export class VolunteerJob {
      * Creates a new VolunteerJob instance from a string or object.
      */
     static createFrom($$source: any = {}): VolunteerJob {
-        const $$createField3_0 = $$createType125;
+        const $$createField3_0 = $$createType123;
         const $$createField4_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("game" in $$parsedSource) {
@@ -5883,7 +5929,7 @@ export class VolunteerSetup {
      * Creates a new VolunteerSetup instance from a string or object.
      */
     static createFrom($$source: any = {}): VolunteerSetup {
-        const $$createField4_0 = $$createType127;
+        const $$createField4_0 = $$createType125;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("speed" in $$parsedSource) {
             $$parsedSource["speed"] = $$createField4_0($$parsedSource["speed"]);
@@ -5967,7 +6013,7 @@ export class VolunteerUpdate {
      * Creates a new VolunteerUpdate instance from a string or object.
      */
     static createFrom($$source: any = {}): VolunteerUpdate {
-        const $$createField9_0 = $$createType129;
+        const $$createField9_0 = $$createType127;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("job" in $$parsedSource) {
             $$parsedSource["job"] = $$createField9_0($$parsedSource["job"]);
@@ -6071,39 +6117,37 @@ const $$createType90 = $Create.Array($Create.Any);
 const $$createType91 = $Create.Map($Create.Any, $Create.Any);
 const $$createType92 = InferEarlier.createFrom;
 const $$createType93 = $Create.Nullable($$createType92);
-const $$createType94 = Look.createFrom;
-const $$createType95 = $Create.Nullable($$createType94);
-const $$createType96 = NewGameOptions.createFrom;
+const $$createType94 = SimPly.createFrom;
+const $$createType95 = $Create.Array($$createType94);
+const $$createType96 = Look.createFrom;
 const $$createType97 = $Create.Nullable($$createType96);
-const $$createType98 = SimSettings.createFrom;
+const $$createType98 = NewGameOptions.createFrom;
 const $$createType99 = $Create.Nullable($$createType98);
-const $$createType100 = EndgameSettings.createFrom;
+const $$createType100 = SimSettings.createFrom;
 const $$createType101 = $Create.Nullable($$createType100);
-const $$createType102 = InferSettings.createFrom;
+const $$createType102 = EndgameSettings.createFrom;
 const $$createType103 = $Create.Nullable($$createType102);
-const $$createType104 = PegSettings.createFrom;
+const $$createType104 = InferSettings.createFrom;
 const $$createType105 = $Create.Nullable($$createType104);
-const $$createType106 = ExplainSettings.createFrom;
+const $$createType106 = PegSettings.createFrom;
 const $$createType107 = $Create.Nullable($$createType106);
-const $$createType108 = $Create.Nullable($$createType9);
-const $$createType109 = VolunteerSettings.createFrom;
-const $$createType110 = $Create.Nullable($$createType109);
-const $$createType111 = BatchSettings.createFrom;
+const $$createType108 = ExplainSettings.createFrom;
+const $$createType109 = $Create.Nullable($$createType108);
+const $$createType110 = $Create.Nullable($$createType9);
+const $$createType111 = VolunteerSettings.createFrom;
 const $$createType112 = $Create.Nullable($$createType111);
-const $$createType113 = EngineSettings.createFrom;
+const $$createType113 = BatchSettings.createFrom;
 const $$createType114 = $Create.Nullable($$createType113);
-const $$createType115 = $Create.Nullable($$createType70);
-const $$createType116 = SimPly.createFrom;
-const $$createType117 = $Create.Array($$createType116);
+const $$createType115 = EngineSettings.createFrom;
+const $$createType116 = $Create.Nullable($$createType115);
+const $$createType117 = $Create.Nullable($$createType70);
 const $$createType118 = SimPlay.createFrom;
 const $$createType119 = $Create.Array($$createType118);
 const $$createType120 = ReportPlay.createFrom;
 const $$createType121 = $Create.Array($$createType120);
-const $$createType122 = LineMove.createFrom;
-const $$createType123 = $Create.Array($$createType122);
-const $$createType124 = GameView.createFrom;
+const $$createType122 = GameView.createFrom;
+const $$createType123 = $Create.Nullable($$createType122);
+const $$createType124 = SpeedResult.createFrom;
 const $$createType125 = $Create.Nullable($$createType124);
-const $$createType126 = SpeedResult.createFrom;
+const $$createType126 = VolunteerJob.createFrom;
 const $$createType127 = $Create.Nullable($$createType126);
-const $$createType128 = VolunteerJob.createFrom;
-const $$createType129 = $Create.Nullable($$createType128);

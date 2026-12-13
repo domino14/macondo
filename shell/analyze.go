@@ -168,9 +168,9 @@ func (sc *ShellController) formatAnalysisResults(result *gameanalysis.GameAnalys
 func formatTurnTable(result *gameanalysis.GameAnalysisResult) string {
 	var sb strings.Builder
 
-	sb.WriteString(fmt.Sprintf("%-4s  %-12s  %-8s  %-22s  %-22s  %-6s  %-8s  %-8s  %s\n",
+	sb.WriteString(fmt.Sprintf("%-4s  %-12s  %-8s  %-26s  %-26s  %-6s  %-8s  %-8s  %s\n",
 		"Turn", "Player", "Rack", "Played", "Optimal", "Diff", "Phase", "Mistake", "Note"))
-	sb.WriteString(strings.Repeat("-", 125))
+	sb.WriteString(strings.Repeat("-", 133))
 	sb.WriteString("\n")
 
 	for _, turn := range result.Turns {
@@ -183,26 +183,16 @@ func formatTurnTable(result *gameanalysis.GameAnalysisResult) string {
 			rack = string([]rune(rack)[:7])
 		}
 
-		var played, optimal string
-		if turn.PlayedMove != nil {
-			played = turn.PlayedMove.ShortDescription()
-		} else {
-			played = turn.PlayedMoveStr
-		}
-		if turn.OptimalMove != nil {
-			optimal = turn.OptimalMove.ShortDescription()
-		} else {
-			optimal = turn.OptimalMoveStr
-		}
+		played, optimal := turn.PlayedDescription(), turn.OptimalDescription()
 		// A turn can be optimal without being the engine's move, by tying it.
 		// Say so, or the row reads as though the two columns disagree.
 		tiedBest := turn.WasOptimal && played != optimal
 
-		if len([]rune(played)) > 22 {
-			played = string([]rune(played)[:22])
+		if len([]rune(played)) > 26 {
+			played = string([]rune(played)[:26])
 		}
-		if len([]rune(optimal)) > 22 {
-			optimal = string([]rune(optimal)[:22])
+		if len([]rune(optimal)) > 26 {
+			optimal = string([]rune(optimal)[:26])
 		}
 
 		diff := formatDiff(turn.Phase == gameanalysis.PhaseEndgame, turn.WinProbLoss, int(turn.SpreadLoss))
@@ -239,7 +229,7 @@ func formatTurnTable(result *gameanalysis.GameAnalysisResult) string {
 		}
 		note := strings.Join(notes, " ")
 
-		sb.WriteString(fmt.Sprintf("%-4d  %-12s  %-8s  %-22s  %-22s  %-6s  %-8s  %-8s  %s\n",
+		sb.WriteString(fmt.Sprintf("%-4d  %-12s  %-8s  %-26s  %-26s  %-6s  %-8s  %-8s  %s\n",
 			turn.TurnNumber, player, rack, played, optimal, diff, phaseDisplay, mistake, note))
 	}
 	sb.WriteString("\n")
@@ -371,7 +361,7 @@ func formatSingleTurnAnalysis(turn *gameanalysis.TurnAnalysis) string {
 	}
 
 	// Played move
-	sb.WriteString(fmt.Sprintf("Played Move: %s\n", turn.PlayedMove.ShortDescription()))
+	sb.WriteString(fmt.Sprintf("Played Move: %s\n", turn.PlayedDescription()))
 	sb.WriteString(fmt.Sprintf("  Score: %d points\n", turn.PlayedMove.Score()))
 	if turn.PlayedIsBingo {
 		sb.WriteString("  BINGO!\n")
@@ -379,7 +369,7 @@ func formatSingleTurnAnalysis(turn *gameanalysis.TurnAnalysis) string {
 	sb.WriteString("\n")
 
 	// Optimal move
-	sb.WriteString(fmt.Sprintf("Optimal Move: %s\n", turn.OptimalMove.ShortDescription()))
+	sb.WriteString(fmt.Sprintf("Optimal Move: %s\n", turn.OptimalDescription()))
 	sb.WriteString(fmt.Sprintf("  Score: %d points\n", turn.OptimalMove.Score()))
 	if turn.OptimalIsBingo {
 		sb.WriteString("  BINGO!\n")
@@ -388,7 +378,7 @@ func formatSingleTurnAnalysis(turn *gameanalysis.TurnAnalysis) string {
 
 	// Analysis metrics
 	if turn.WasOptimal {
-		if turn.PlayedMove.ShortDescription() != turn.OptimalMove.ShortDescription() {
+		if turn.PlayedDescription() != turn.OptimalDescription() {
 			sb.WriteString("✓ Optimal play! (ties the move above)\n")
 		} else {
 			sb.WriteString("✓ Optimal play!\n")

@@ -5,6 +5,7 @@ import { type GamesReport, type LibraryQuery, type ReportGame, type ReportTotal,
 import { useApp } from "../store";
 import { Cost, count, mistakeColors } from "./LiveAnalysis";
 import { Notes } from "./Analysis";
+import { MoveCells, MoveHeader } from "./MoveCells";
 import { shortName } from "./Library";
 
 // A report on many games at once, as the shell's analyze-batch prints
@@ -180,8 +181,8 @@ function GameTurns({ g, player, mistakesOnly }: { g: ReportGame; player: string;
               <Table.Th w={36}>#</Table.Th>
               {!player && <Table.Th w={110}>Player</Table.Th>}
               <Table.Th w={80}>Rack</Table.Th>
-              <Table.Th>Played</Table.Th>
-              <Table.Th>Best</Table.Th>
+              <MoveHeader label="Played" />
+              <MoveHeader label="Best" />
               <Table.Th w={90}>Phase</Table.Th>
               <Table.Th ta="right" w={110}>
                 Cost
@@ -214,23 +215,21 @@ function Turn({ t, showPlayer, onOpen }: { t: TurnReport; showPlayer: boolean; o
         </Table.Td>
       )}
       <Table.Td style={mono}>{t.rack}</Table.Td>
-      <Table.Td style={mono}>
-        {t.played.move.trim()}
-        <Notes t={t} />
-      </Table.Td>
-      <Table.Td style={mono}>
-        {t.optimal ? (
-          t.best.move.trim() !== t.played.move.trim() ? (
-            <Text span size="xs" c="dimmed">
-              tie
-            </Text>
-          ) : (
-            ""
-          )
-        ) : (
-          t.best.move.trim()
-        )}
-      </Table.Td>
+      <MoveCells move={t.played.move} after={<Notes t={t} />} />
+      {t.optimal ? (
+        <>
+          <Table.Td />
+          <Table.Td>
+            {t.best.move.trim() !== t.played.move.trim() && (
+              <Text span size="xs" c="dimmed">
+                tie
+              </Text>
+            )}
+          </Table.Td>
+        </>
+      ) : (
+        <MoveCells move={t.best.move} />
+      )}
       <Table.Td c="dimmed">{phaseLabel(t)}</Table.Td>
       <Table.Td ta="right">
         <Cost optimal={t.optimal} winLoss={t.winLoss} spreadLoss={t.spreadLoss} mistake={t.mistake} />

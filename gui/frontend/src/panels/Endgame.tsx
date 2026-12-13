@@ -5,6 +5,7 @@ import { EndgameSettings } from "../../bindings/github.com/domino14/macondo/gui/
 import type { EndgameLine, EndgameUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { useGrowing } from "./VirtualRows";
+import { MoveCells, MoveHeader } from "./MoveCells";
 
 // The endgame: the engine's search of a position with the bag empty,
 // shown as it deepens (the best line at each depth it finishes), then its
@@ -279,7 +280,10 @@ function upTo(line: EndgameLine, k: number): { mine: Tile[]; theirs: Tile[] } {
   return { mine, theirs };
 }
 
-function LineTable({ line, me, them }: { line: EndgameLine; me: string; them: string }) {
+// A line's moves, a row each; clicked, the line up to the move is shown on
+// the board, and its first move picked. Also a game analysis's endgame
+// turns' (fz "xs", in its report).
+export function LineTable({ line, me, them, fz = "sm" }: { line: EndgameLine; me: string; them: string; fz?: "xs" | "sm" }) {
   const showLine = useApp((s) => s.showLine);
   const select = useApp((s) => s.select);
   const [shown, setShown] = useState<number | null>(null);
@@ -288,16 +292,17 @@ function LineTable({ line, me, them }: { line: EndgameLine; me: string; them: st
   const toggle = (k: number) => {
     const off = shown === k;
     setShown(off ? null : k);
-    select(off ? null : line.steps[0].move);
+    // A move the report couldn't read on the board has nothing to pick.
+    if (line.steps[0].move.siu) select(off ? null : line.steps[0].move);
     showLine(off ? null : upTo(line, k));
   };
   return (
-    <Table highlightOnHover verticalSpacing={3} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+    <Table highlightOnHover verticalSpacing={fz === "xs" ? 1 : 3} horizontalSpacing={6} fz={fz} style={{ whiteSpace: "nowrap" }}>
       <Table.Thead>
         <Table.Tr>
           <Table.Th>#</Table.Th>
           <Table.Th>Whose</Table.Th>
-          <Table.Th>Move</Table.Th>
+          <MoveHeader />
           <Table.Th ta="right">Score</Table.Th>
         </Table.Tr>
       </Table.Thead>
@@ -307,7 +312,7 @@ function LineTable({ line, me, them }: { line: EndgameLine; me: string; them: st
             {/* The search's depth: the moves below it are its estimate. */}
             {!s.searched && (k === 0 || line.steps[k - 1].searched) && (
               <Table.Tr>
-                <Table.Td colSpan={4} py={2}>
+                <Table.Td colSpan={5} py={2}>
                   <Divider
                     variant="dashed"
                     labelPosition="center"
@@ -327,7 +332,7 @@ function LineTable({ line, me, them }: { line: EndgameLine; me: string; them: st
             >
               <Table.Td c="dimmed">{k + 1}</Table.Td>
               <Table.Td>{s.player === 0 ? me : them}</Table.Td>
-              <Table.Td ff="monospace">{s.move.move.trim()}</Table.Td>
+              <MoveCells move={s.move.move} />
               <Table.Td ta="right">{s.move.score}</Table.Td>
             </Table.Tr>
           </Fragment>

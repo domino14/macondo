@@ -1116,3 +1116,94 @@ func TestLexiconDefault(t *testing.T) {
 	is.NoErr(err)
 	is.True(!v.LexiconDefault)
 }
+
+// A sim deals the opponent the tiles of their phony taken back, until they
+// play them: emely's 4B TIL(AX) comes off (turn 7), Z(AX) keeps them (turn
+// 9), TEIID plays the T and an I (turn 11).
+func TestSimDealsPhonyTiles(t *testing.T) {
+	is := is.New(t)
+	cfg := testConfig(t, true)
+	s := &GameService{cfg: cfg, engine: &Engine{cfg: cfg}}
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	for turns, want := range map[int]string{7: "ILT", 9: "ILT", 11: "L"} {
+		g, _, err := s.at(turns)
+		is.NoErr(err)
+		cgp, _, err := simLine(g, *DefaultSettings().Sim)
+		is.NoErr(err)
+		racks := strings.Fields(cgp)[1]
+		_, theirs, _ := strings.Cut(racks, "/")
+		is.Equal(theirs, want) // the tiles known on their rack
+	}
+}
+
+// A read just after a phony of theirs came off: nothing to read from it,
+// but the panel names the tiles known on their rack and the play before
+// whose read a two-turn read holds over; that read, asked for, holds the
+// phony's tiles in every leave.
+func TestInferAfterPhony(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	done := make(chan InferUpdate, 100)
+	s := &GameService{cfg: cfg, engine: engine, onInfer: func(u InferUpdate) {
+		if !u.Running {
+			done <- u
+		}
+	}}
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	// emely's 4B TIL(AX) came off (turn 7).
+	_, err = s.Infer(7, inferWith(func(st *InferSettings) { st.Budget, st.Threads = 50, 2 }))
+	is.NoErr(err)
+	u := <-done
+	is.True(u.NothingToRead)
+	is.Equal(u.Known, "ILT")
+	is.Equal(u.Earlier, "F2 VOX")
+	is.True(u.Read == nil)
+
+	_, err = s.Infer(7, inferWith(func(st *InferSettings) { st.Budget, st.Threads, st.Carry = 50, 2, 1 }))
+	is.NoErr(err)
+	u = <-done
+	is.Equal(u.Error, "")
+	is.True(!u.NothingToRead)
+	is.Equal(u.Earlier, "") // a two-turn read already
+	is.True(u.Read != nil && u.Read.Held)
+	is.True(len(u.Top) > 0)
+	for _, l := range u.Top {
+		for _, c := range "ILT" {
+			is.True(strings.ContainsRune(l.Leave, c)) // the phony's tiles, kept
+		}
+	}
+}
+
+// A Woogles game's players go by their usernames, as on Woogles; another
+// game's by their names, where the record gives them.
+func TestPlayerNames(t *testing.T) {
+	is := is.New(t)
+	cfg := testConfig(t, true)
+	b, err := os.ReadFile("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	named := strings.Replace(strings.Replace(string(b),
+		"#player1 doug doug", "#player1 doug Doug Example", 1),
+		"#player2 emely emely", "#player2 emely Emely Example", 1)
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		header string
+		want   []string
+	}{
+		{"", []string{"Doug Example", "Emely Example"}},
+		{"#id io.woogles AbCdEfGh\n", []string{"doug", "emely"}},
+	} {
+		path := filepath.Join(dir, "game.gcg")
+		is.NoErr(os.WriteFile(path, []byte(tc.header+named), 0o644))
+		s := &GameService{cfg: cfg, engine: &Engine{cfg: cfg}}
+		v, err := s.Load(path)
+		is.NoErr(err)
+		is.Equal(v.Players, tc.want)
+	}
+}

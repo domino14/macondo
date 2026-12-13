@@ -609,11 +609,7 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 	}
 	fromWoogles := strings.HasPrefix(gamesource.Name(source), "woog:")
 	for _, p := range h.Players {
-		name := p.RealName
-		if name == "" {
-			name = p.Nickname
-		}
-		v.Players = append(v.Players, name)
+		v.Players = append(v.Players, playerName(h, p))
 		if fromWoogles {
 			v.Usernames = append(v.Usernames, p.Nickname)
 		}
@@ -870,6 +866,23 @@ func (s *GameService) moves(g *game.Game, n int) ([]GenMove, error) {
 		out = append(out, genMove(m, g.Board(), ld))
 	}
 	return out, nil
+}
+
+// wooglesIDAuth is the ID authority of Woogles' games (their GCGs'
+// "#id io.woogles <id>").
+const wooglesIDAuth = "io.woogles"
+
+// playerName is how the app names a player of h's game: by their username
+// in a Woogles game, where that is who they are; elsewhere by their name
+// where the record gives one.
+func playerName(h *pb.GameHistory, p *pb.PlayerInfo) string {
+	if p.Nickname != "" && (p.RealName == "" || h.GetIdAuth() == wooglesIDAuth) {
+		return p.Nickname
+	}
+	if p.RealName != "" {
+		return p.RealName
+	}
+	return p.Nickname
 }
 
 func genMove(m *move.Move, b *board.GameBoard, ld *tilemapping.LetterDistribution) GenMove {

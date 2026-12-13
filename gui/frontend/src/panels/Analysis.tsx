@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { drawerSize } from "../phone";
 import {
+  ActionIcon,
   Alert,
   Badge,
   Button,
@@ -17,12 +18,16 @@ import {
   Text,
   Tooltip,
 } from "@mantine/core";
-import { IconPlayerStopFilled, IconReportAnalytics } from "@tabler/icons-react";
-import { AnalysisSettings, type GameReport, type GameView, type TurnReport } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { IconChevronDown, IconChevronRight, IconPlayerStopFilled, IconReportAnalytics } from "@tabler/icons-react";
+import { AnalysisSettings, type GameReport, type GameView, type ReportPlay, type TurnReport } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { guide } from "../guide/targets";
 import { AnalyzedTurns, Cost, LivePlays, count, duration, mistakeColors, searchNames, useNow } from "./LiveAnalysis";
 import { AnalysisSettingsButton } from "./AnalysisSettingsModal";
+import { LineTable } from "./Endgame";
+import { PlayCard } from "./PlayCard";
+import { exactDetail } from "../simText";
+import { MoveCells, MoveHeader } from "./MoveCells";
 
 // The game's analysis: every move of the line shown graded against the
 // best the engine finds, as Woogles' analyses are. It runs here, the board
@@ -152,6 +157,7 @@ function Running({ game }: { game: GameView }) {
   const turn = p.turn >= 0 ? game.turns[p.turn] : null;
   return (
     <Stack h="100%" gap="sm">
+      <PlayCard />
       <Paper withBorder p="sm">
         <Group justify="space-between" wrap="nowrap">
           <Text size="sm" fw={600}>
@@ -214,6 +220,7 @@ function Report({ game, report, saved, saveError, ms, onAgain }: { game: GameVie
   const players = report.players ?? [];
   return (
     <Stack h="100%" gap="sm">
+      <PlayCard />
       <SimpleGrid cols={2} spacing="sm">
         {players.map((p, i) => (
           <PlayerCard key={i} p={p} name={game.players[i] ?? p.name} />
@@ -405,8 +412,8 @@ function ReportTurns({ game, report, turn, onTurn }: { game: GameView; report: G
         <Table.Tr>
           <Table.Th>#</Table.Th>
           <Table.Th>Player</Table.Th>
-          <Table.Th>Played</Table.Th>
-          <Table.Th>Best</Table.Th>
+          <MoveHeader label="Played" />
+          <MoveHeader label="Best" />
           <Table.Th ta="right">Cost</Table.Th>
         </Table.Tr>
       </Table.Thead>
@@ -420,11 +427,8 @@ function ReportTurns({ game, report, turn, onTurn }: { game: GameView; report: G
                   {game.players[t.player]}
                 </Text>
               </Table.Td>
-              <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>
-                {made(game, t)}
-                <Notes t={t} />
-              </Table.Td>
-              <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>{t.optimal ? "" : t.best.move.trim()}</Table.Td>
+              <MoveCells move={made(game, t)} after={<Notes t={t} />} />
+              <MoveCells move={t.optimal ? "" : t.best.move} />
               <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
                 <Cost optimal={t.optimal} winLoss={t.winLoss} spreadLoss={t.spreadLoss} mistake={t.mistake} />
               </Table.Td>
@@ -432,8 +436,8 @@ function ReportTurns({ game, report, turn, onTurn }: { game: GameView; report: G
             {turn === t.turn && (
               <Table.Tr>
                 <Table.Td />
-                <Table.Td colSpan={4}>
-                  <TurnDetail t={t} />
+                <Table.Td colSpan={6}>
+                  <TurnDetail t={t} them={game.players[1 - t.player] ?? "Opponent"} />
                 </Table.Td>
               </Table.Tr>
             )}
@@ -472,11 +476,14 @@ export function Notes({ t }: { t: TurnReport }) {
 
 // A turn's best plays as its search compared them, or its endgame's line.
 // A play pointed at is shown on the board; clicked, it's picked, to submit
-// or pin, and clicked again, put back.
-function TurnDetail({ t }: { t: TurnReport }) {
+// or pin, and clicked again, put back. A sim's play opens to what its
+// rollouts scored after it.
+function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
   const { select, setPeek } = useApp.getState();
   const picked = useApp((s) => s.selected?.siu);
+  const [opened, setOpened] = useState<number | null>(null);
   const peg = t.phase === "pre-endgame";
+  const byPly = (t.plays ?? []).some(hasDetail);
   return (
     <Stack gap={4} py={4}>
       <Text size="xs" c="dimmed">
@@ -488,48 +495,173 @@ function TurnDetail({ t }: { t: TurnReport }) {
         <Table fz="xs" verticalSpacing={1} highlightOnHover withRowBorders={false}>
           <Table.Tbody onMouseLeave={() => setPeek(null)}>
             {t.plays.map((p, i) => (
-              <Table.Tr
-                key={i}
-                onMouseEnter={() => setPeek(p.move.tiles?.length ? p.move : null)}
-                onClick={() => select(picked === p.move.siu ? null : p.move)}
-                bg={picked === p.move.siu ? "var(--mantine-color-teal-light)" : p.played ? "var(--mantine-color-blue-light)" : undefined}
-                style={{ cursor: "pointer" }}
-              >
-                <Table.Td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>
-                  {p.move.move.trim()}{" "}
-                  {p.played && (
-                    <Badge size="xs" variant="light">
-                      played
-                    </Badge>
+              <Fragment key={i}>
+                <Table.Tr
+                  onMouseEnter={() => setPeek(p.move.tiles?.length ? p.move : null)}
+                  onClick={() => select(picked === p.move.siu ? null : p.move)}
+                  bg={picked === p.move.siu ? "var(--mantine-color-teal-light)" : p.played ? "var(--mantine-color-blue-light)" : undefined}
+                  style={{ cursor: "pointer" }}
+                >
+                  <MoveCells
+                    move={p.move.move}
+                    after={
+                      p.played && (
+                        <Badge ml={4} size="xs" variant="light">
+                          played
+                        </Badge>
+                      )
+                    }
+                  />
+                  <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                    {p.exact ? (
+                      <Tooltip multiline w={320} label={exactDetail(p)}>
+                        <span style={{ cursor: "help" }}>
+                          {p.win.toFixed(1)}%
+                          <Text span size="xs" c="teal">
+                            {" "}exact
+                          </Text>
+                        </span>
+                      </Tooltip>
+                    ) : (
+                      `${p.win.toFixed(1)}%`
+                    )}
+                  </Table.Td>
+                  <Table.Td ta="right" c="dimmed">
+                    {peg ? `${p.spread >= 0 ? "+" : ""}${p.spread.toFixed(1)}` : `${p.equity.toFixed(1)} eq`}
+                  </Table.Td>
+                  <Table.Td ta="right" c="dimmed">
+                    {peg ? "" : p.exact && p.exactEndgames ? `${count(p.exactEndgames)} endgames` : `${count(p.iters)} rollouts`}
+                  </Table.Td>
+                  {byPly && (
+                    <Table.Td w={24} px={0}>
+                      {hasDetail(p) && (
+                        <Tooltip label={opened === i ? "Hide" : p.exact ? "Its endgames" : "Its rollouts: what each side scored after it, ply by ply"} openDelay={400}>
+                          <ActionIcon
+                            size="xs"
+                            variant="subtle"
+                            color="gray"
+                            aria-label="Ply by ply"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpened(opened === i ? null : i);
+                            }}
+                          >
+                            {opened === i ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
+                          </ActionIcon>
+                        </Tooltip>
+                      )}
+                    </Table.Td>
                   )}
-                </Table.Td>
-                <Table.Td ta="right">{p.win.toFixed(1)}%</Table.Td>
-                <Table.Td ta="right" c="dimmed">
-                  {peg ? `${p.spread >= 0 ? "+" : ""}${p.spread.toFixed(1)}` : `${p.equity.toFixed(1)} eq`}
-                </Table.Td>
-                <Table.Td ta="right" c="dimmed">
-                  {peg ? "" : `${count(p.iters)} rollouts`}
-                </Table.Td>
-              </Table.Tr>
+                </Table.Tr>
+                {opened === i && (
+                  <Table.Tr>
+                    <Table.Td colSpan={6} pb={6}>
+                      <PlayDetail play={p} name={t.name} />
+                    </Table.Td>
+                  </Table.Tr>
+                )}
+              </Fragment>
             ))}
           </Table.Tbody>
         </Table>
       )}
-      {(t.line ?? []).length > 0 && (
-        <Text size="xs">
-          {t.line.map((m, i) => (
-            <span key={i} style={{ fontFamily: "monospace", opacity: m.estimated ? 0.6 : 1 }}>
-              {i ? " · " : ""}
-              {m.move} {m.score}
-            </span>
-          ))}{" "}
-          <Text span size="xs" c="dimmed">
-            ({t.lineSpread >= 0 ? "+" : ""}
-            {t.lineSpread}
-            {t.line.some((m) => m.estimated) ? "; faded moves are a playout past the depth solved" : ""})
+      {t.line && (t.line.steps ?? []).length > 0 && (
+        <Stack gap={0}>
+          <Text size="xs">
+            The best line: {t.name} {t.line.spread >= 0 ? "+" : ""}
+            {t.line.spread} from here to the end.{" "}
+            <Text span size="xs" c="dimmed">
+              Click a move to see the line up to it on the board.
+            </Text>
           </Text>
-        </Text>
+          <LineTable line={t.line} me={t.name} them={them} fz="xs" />
+        </Stack>
       )}
     </Stack>
+  );
+}
+
+// Whether a sim's play has more to say than its row: its endgames, its
+// rollouts' time or how many emptied the bag, or what came after it.
+function hasDetail(p: ReportPlay): boolean {
+  return p.exact || p.endgames > 0 || p.rolloutMs > 0 || (p.plies ?? []).length > 0;
+}
+
+// A sim's play, opened: a play that empties the bag, its endgames, each
+// solved; another, its rollouts (their time, how many emptied the bag and
+// what those endgames came to) and what came after it, ply by ply.
+function PlayDetail({ play, name }: { play: ReportPlay; name: string }) {
+  const plies = play.plies ?? [];
+  const notes: string[] = [];
+  if (play.exact) notes.push(exactDetail(play));
+  else if (play.iters > 0) {
+    let n = `${count(play.iters)} rollouts`;
+    if (play.rolloutMs > 0) n += `, ${perRollout(play.rolloutMs / play.iters)} each`;
+    notes.push(n + ".");
+    if (play.endgames > 0) {
+      const share = Math.round((100 * play.endgames) / play.iters);
+      notes.push(
+        `The bag emptied in ${count(play.endgames)} of them (${share}%), and their endgames were solved: ${play.endgameWin.toFixed(1)}% won.`,
+      );
+    }
+  }
+  return (
+    <Stack gap={4} ml={4}>
+      {notes.map((n, i) => (
+        <Text key={i} size="xs" c="dimmed">
+          {n}
+        </Text>
+      ))}
+      {plies.length > 0 && <PlyTable play={play} name={name} />}
+    </Stack>
+  );
+}
+
+// A rollout's time: in ms, or µs when under one.
+function perRollout(ms: number): string {
+  return ms >= 1 ? `${ms.toFixed(ms < 10 ? 1 : 0)} ms` : `${Math.round(ms * 1000)} µs`;
+}
+
+// What a sim's rollouts scored after a play, ply by ply, the opponent's
+// reply first: points (mean and standard deviation) and how often a
+// bingo; and what each side made over the plies, added up.
+function PlyTable({ play, name }: { play: ReportPlay; name: string }) {
+  const plies = play.plies ?? [];
+  const whose = (i: number) => (i % 2 === 0 ? "Opponent" : name || "Player");
+  const total = (side: number) => plies.reduce((sum, p, i) => (i % 2 === side ? sum + p.score : sum), 0);
+  return (
+    <Paper withBorder px={6} py={2}>
+      <Table fz="xs" verticalSpacing={1} horizontalSpacing={6} withRowBorders={false} style={{ whiteSpace: "nowrap" }}>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Ply</Table.Th>
+            <Table.Th>Whose</Table.Th>
+            <Table.Th ta="right">Points</Table.Th>
+            <Table.Th ta="right">SD</Table.Th>
+            <Table.Th ta="right">Bingo %</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {plies.map((p, i) => (
+            <Table.Tr key={i}>
+              <Table.Td c="dimmed">{i + 1}</Table.Td>
+              <Table.Td>
+                <Text size="xs" truncate maw={110}>
+                  {whose(i)}
+                </Text>
+              </Table.Td>
+              <Table.Td ta="right">{p.score.toFixed(1)}</Table.Td>
+              <Table.Td ta="right" c="dimmed">
+                {p.stdev.toFixed(1)}
+              </Table.Td>
+              <Table.Td ta="right">{p.bingo.toFixed(1)}</Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+      <Text size="xs" c="dimmed" pb={2}>
+        Over {plies.length} {plies.length === 1 ? "ply" : "plies"}: {whose(1)} {total(1).toFixed(1)}, the opponent {total(0).toFixed(1)}
+      </Text>
+    </Paper>
   );
 }

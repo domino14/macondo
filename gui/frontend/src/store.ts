@@ -191,7 +191,7 @@ export type State = {
   netBusy: boolean;
   evalNet: (sius: string[]) => Promise<void>;
   setNewGameOptions: (o: NewGameOptions) => void;
-  startInfer: () => Promise<void>;
+  startInfer: (with_?: Partial<InferSettings>) => Promise<void>;
   stopInfer: () => Promise<void>;
   onInfer: (u: InferUpdate) => void;
   setInferSettings: (s: InferSettings) => void;
@@ -381,6 +381,19 @@ const fresh = {
   exploreOpen: false,
 };
 
+// fresher: whether a search's update u is to replace cur, the one held. A
+// search's updates come two ways: as events, and as the first update, the
+// start's answer. A search that ends at once (a read with nothing to read)
+// sends its last update before the start answers, so the answer, older,
+// arrives after it: it mustn't put the search back to running, with
+// nothing left to end it. A later search (a higher id) always replaces.
+function fresher(cur: { id: number; running: boolean } | null | undefined, u: { id: number; running: boolean }): boolean {
+  if (!cur || u.id > cur.id) return true;
+  if (u.id < cur.id) return false;
+  // The same search: an update of one that has ended is its last.
+  return !(u.running && !cur.running);
+}
+
 export const useApp = create<State>((set, get) => ({
   game: null,
   turn: 0,
@@ -568,7 +581,7 @@ export const useApp = create<State>((set, get) => ({
         simSettings,
         pins.map((p) => new SimExtra({ siu: p.move.siu, match: p.match })),
       );
-      if (u) set({ sim: u, searchShown: "sim" });
+      if (u) set(fresher(get().sim, u) ? { sim: u, searchShown: "sim" } : { searchShown: "sim" });
       // Tiles known on the opponent's rack were for this sim.
       if (simSettings.oppRack) set({ simSettings: new SimSettings({ ...get().simSettings, oppRack: "" }) });
     } catch (e) {
@@ -586,8 +599,7 @@ export const useApp = create<State>((set, get) => ({
 
   // An update of the sim running, or its last; an older sim's is dropped.
   onSim: (u) => {
-    const s = get().sim;
-    if (s && u.id < s.id) return;
+    if (!fresher(get().sim, u)) return;
     set({ sim: u });
   },
 
@@ -654,13 +666,16 @@ export const useApp = create<State>((set, get) => ({
 
   // A read of the opponent's leave before the position shown, its panel
   // opened; its updates come as "infer" events.
-  startInfer: async () => {
-    const { game, turn, inferSettings } = get();
+  // with_: settings for this read only (the panel's "hold over" a two-turn
+  // read where there's nothing else to read).
+  startInfer: async (with_) => {
+    const { game, turn } = get();
+    const inferSettings = with_ ? new InferSettings({ ...get().inferSettings, ...with_ }) : get().inferSettings;
     if (!game) return;
     set({ error: null, inferError: null, inferOpen: true, details: null, heat: null, reply: null, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false });
     try {
       const u = await GameService.Infer(turn, inferSettings);
-      if (u) set({ infer: u });
+      if (u && fresher(get().infer, u)) set({ infer: u });
     } catch (e) {
       // In the panel the read opened, not under it.
       set({ inferError: message(e) });
@@ -674,8 +689,7 @@ export const useApp = create<State>((set, get) => ({
     }
   },
   onInfer: (u) => {
-    const s = get().infer;
-    if (s && u.id < s.id) return;
+    if (!fresher(get().infer, u)) return;
     set({ infer: u });
   },
   setInferSettings: (s) => {
@@ -692,7 +706,7 @@ export const useApp = create<State>((set, get) => ({
     set({ error: null, selected: null, lineShown: null });
     try {
       const u = await GameService.Endgame(turn, endgameSettings);
-      if (u) set({ endgame: u });
+      if (u && fresher(get().endgame, u)) set({ endgame: u });
     } catch (e) {
       set({ error: message(e) });
     }
@@ -707,8 +721,7 @@ export const useApp = create<State>((set, get) => ({
   // An update of the search running, or its last; an older one's is
   // dropped (sims and searches share their numbering).
   onEndgame: (u) => {
-    const s = get().endgame;
-    if (s && u.id < s.id) return;
+    if (!fresher(get().endgame, u)) return;
     set({ endgame: u });
   },
   setEndgameSettings: (s) => {
@@ -739,7 +752,7 @@ export const useApp = create<State>((set, get) => ({
         return get().explainOneOrder(st, plays);
       }
       const u = await GameService.Peg(turn, st, plays);
-      if (u) set({ peg: u, searchShown: "peg" });
+      if (u) set(fresher(get().peg, u) ? { peg: u, searchShown: "peg" } : { searchShown: "peg" });
       once();
     } catch (e) {
       set({ error: message(e) });
@@ -754,7 +767,7 @@ export const useApp = create<State>((set, get) => ({
   },
   onPeg: (u) => {
     const s = get().peg;
-    if (s && u.id < s.id) return;
+    if (!fresher(s, u)) return;
     // A progress report keeps the plays it has (the same array, so the
     // lists showing them aren't drawn again).
     if (u.same && s && s.id === u.id) {
@@ -821,7 +834,7 @@ export const useApp = create<State>((set, get) => ({
         simSettings,
         pins.map((p) => new SimExtra({ siu: p.move.siu, match: p.match })),
       );
-      if (u) set({ explain: u });
+      if (u && fresher(get().explain, u)) set({ explain: u });
     } catch (e) {
       set({ error: message(e), explainOpen: !!get().explain });
     }
@@ -834,8 +847,7 @@ export const useApp = create<State>((set, get) => ({
     }
   },
   onExplain: (u) => {
-    const s = get().explain;
-    if (s && u.id < s.id) return;
+    if (!fresher(get().explain, u)) return;
     set({ explain: u });
   },
   openExplain: (open) =>
@@ -868,7 +880,7 @@ export const useApp = create<State>((set, get) => ({
     set({ error: null });
     try {
       const u = await GameService.AnalyzeGame(get().analysisSettings);
-      if (u) set({ analysis: u });
+      if (u && fresher(get().analysis, u)) set({ analysis: u });
     } catch (e) {
       set({ error: message(e) });
     }
@@ -878,7 +890,7 @@ export const useApp = create<State>((set, get) => ({
   },
   onAnalysis: (u) => {
     const a = get().analysis;
-    if (a && a.id > u.id) return;
+    if (!fresher(a, u)) return;
     set({ analysis: u });
     // The board follows the turn being analyzed, on the line analyzed.
     const { game, analysisFollow } = get();

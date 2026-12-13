@@ -1,8 +1,6 @@
 package gameanalysis
 
 import (
-	"strings"
-
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
@@ -35,9 +33,9 @@ func (t *TurnAnalysis) ToProto() *pb.TurnAnalysis {
 		Rack:               t.Rack,
 		Phase:              phaseToProto(t.Phase),
 		TilesInBag:         int32(t.TilesInBag),
-		PlayedMove:         strings.TrimSpace(t.PlayedMove.ShortDescription()),
+		PlayedMove:         t.PlayedDescription(),
 		PlayedScore:        int32(t.PlayedMove.Score()),
-		OptimalMove:        strings.TrimSpace(t.OptimalMove.ShortDescription()),
+		OptimalMove:        t.OptimalDescription(),
 		OptimalScore:       int32(t.OptimalMove.Score()),
 		WinProbLoss:        t.WinProbLoss,
 		SpreadLoss:         int32(t.SpreadLoss),
@@ -91,6 +89,12 @@ func simPlaysToProto(plays []*SimPlayResult) []*pb.SimmedPlayInfo {
 			EndgameRollouts: int32(p.EndgameRollouts),
 			EndgameWinProb:  p.EndgameWinProb,
 			RolloutMs:       p.RolloutMs,
+			Exact:           p.Exact,
+			ExactEndgames:   int32(p.ExactEndgames),
+			ExactLost:       int32(p.ExactLost),
+			ExactTied:       int32(p.ExactTied),
+			ExactLossProb:   p.ExactLossProb,
+			ExactTieProb:    p.ExactTieProb,
 			PlyStats:        plyStats,
 			IsPlayedMove:    p.IsPlayedMove,
 			IsIgnored:       p.IsIgnored,

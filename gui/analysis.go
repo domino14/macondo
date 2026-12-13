@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -200,8 +201,9 @@ type TurnReport struct {
 	Win             float64      `json:"win"`
 	BestWin         float64      `json:"bestWin"`
 	Plays           []ReportPlay `json:"plays"`
-	Line            []LineMove   `json:"line"`
-	LineSpread      int          `json:"lineSpread"`
+	// Line: an endgame's best line, as the endgame panel shows one (its
+	// spread what it makes for the player on turn, from here to the end).
+	Line *EndgameLine `json:"line"`
 }
 
 // ReportPlay is a play the turn's search compared: its win % (± its
@@ -217,14 +219,23 @@ type ReportPlay struct {
 	Spread  float64 `json:"spread"`
 	Played  bool    `json:"played"`
 	Ignored bool    `json:"ignored"`
-}
-
-// LineMove is a move of an endgame's line: as written, its score, and
-// whether it is past what the search proved (a plausible playout).
-type LineMove struct {
-	Move      string `json:"move"`
-	Score     int    `json:"score"`
-	Estimated bool   `json:"estimated"`
+	// Plies: a sim's play, what its rollouts scored at each ply after it,
+	// the opponent's reply first, and how often with a bingo.
+	Plies []SimPly `json:"plies"`
+	// As a sim's SimPlay: the rollouts whose bag emptied and whose
+	// endgame was solved, and their win %; the time the rollouts took
+	// (ms, over threads); and Exact, a play that empties the bag scored
+	// by solving every endgame it can lead to, with how many, how many
+	// lost and tied, and the chance (%) the deal leads to a loss or a tie.
+	Endgames      int     `json:"endgames"`
+	EndgameWin    float64 `json:"endgameWin"`
+	RolloutMs     float64 `json:"rolloutMs"`
+	Exact         bool    `json:"exact"`
+	ExactEndgames int     `json:"exactEndgames"`
+	ExactLost     int     `json:"exactLost"`
+	ExactTied     int     `json:"exactTied"`
+	ExactLostPct  float64 `json:"exactLostPct"`
+	ExactTiedPct  float64 `json:"exactTiedPct"`
 }
 
 // gameAnalysis is the game's analysis under way, or the last.
@@ -591,8 +602,15 @@ func turnReport(t *pb.TurnAnalysis, sess *session.Session) TurnReport {
 	tr.Played = read(t.PlayedMove, t.PlayedScore)
 	tr.Best = read(t.OptimalMove, t.OptimalScore)
 	for i, sp := range t.TopSimPlays {
+		plies := make([]SimPly, len(sp.PlyStats))
+		for j, ps := range sp.PlyStats {
+			plies[j] = SimPly{Score: ps.ScoreMean, Stdev: ps.ScoreStdev, Bingo: ps.BingoPct * 100, Iters: int(ps.Rollouts)}
+		}
 		tr.Plays = append(tr.Plays, ReportPlay{Move: read(sp.MoveDescription, sp.Score), Win: sp.WinProb * 100, WinSE: sp.WinProbStderr * 100,
-			Equity: sp.Equity, Iters: int(sp.Iterations), Played: sp.IsPlayedMove, Ignored: sp.IsIgnored})
+			Equity: sp.Equity, Iters: int(sp.Iterations), Played: sp.IsPlayedMove, Ignored: sp.IsIgnored, Plies: plies,
+			Endgames: int(sp.EndgameRollouts), EndgameWin: sp.EndgameWinProb * 100, RolloutMs: sp.RolloutMs,
+			Exact: sp.Exact, ExactEndgames: int(sp.ExactEndgames), ExactLost: int(sp.ExactLost), ExactTied: int(sp.ExactTied),
+			ExactLostPct: sp.ExactLossProb * 100, ExactTiedPct: sp.ExactTieProb * 100})
 		if i == 0 {
 			tr.BestWin = sp.WinProb * 100
 		}
@@ -611,10 +629,7 @@ func turnReport(t *pb.TurnAnalysis, sess *session.Session) TurnReport {
 		}
 	}
 	if pv := t.PrincipalVariation; pv != nil {
-		for _, m := range pv.Moves {
-			tr.Line = append(tr.Line, LineMove{Move: m.MoveDescription, Score: int(m.Score), Estimated: m.IsEstimated})
-		}
-		tr.LineSpread = int(pv.FinalSpread)
+		tr.Line = reportLine(g, pv)
 		// An endgame's chances are its outcome: the spread now and what
 		// the rest of the game adds to it, with the best and the move made.
 		if g != nil {
@@ -627,6 +642,35 @@ func turnReport(t *pb.TurnAnalysis, sess *session.Session) TurnReport {
 		tr.Win = tr.BestWin
 	}
 	return tr
+}
+
+// reportLine is an endgame analysis's line as the endgame panel shows
+// one: each move read on the board as it stands then, played out on a
+// copy of g, the game at the turn (the bag empty, so both racks are
+// known). Past a move that can't be read there (no game, or one it
+// doesn't fit), the moves are as the analysis wrote them, with no tiles
+// to show.
+func reportLine(g *game.Game, pv *pb.EndgameVariation) *EndgameLine {
+	l := &EndgameLine{Spread: int(pv.FinalSpread)}
+	var c *game.Game
+	if g != nil {
+		c = g.Copy()
+	}
+	for i, m := range pv.Moves {
+		step := EndgameStep{Move: GenMove{Move: m.MoveDescription, Score: int(m.Score)}, Player: i % 2, Searched: !m.IsEstimated}
+		if c != nil {
+			if mv := moveOf(c, m.MoveDescription); mv != nil {
+				step.Move = genMove(mv, c.Board(), c.Rules().LetterDistribution())
+				if err := c.PlayMove(mv, false, 0); err != nil {
+					c = nil
+				}
+			} else {
+				c = nil
+			}
+		}
+		l.Steps = append(l.Steps, step)
+	}
+	return l
 }
 
 // outcome is a final spread's win %: 100 a win, 50 a tie, 0 a loss.
@@ -657,6 +701,10 @@ func moveOf(g *game.Game, desc string) *move.Move {
 			return nil
 		}
 		kind, coords, word = "play", f[0], f[1]
+		var ok bool
+		if word, ok = dotPlaythrough(word, g.Alphabet()); !ok {
+			return nil
+		}
 	}
 	mv, err := makeMove(g, kind, coords, word, tiles)
 	if err != nil {
@@ -664,4 +712,31 @@ func moveOf(g *game.Game, desc string) *move.Move {
 		return nil
 	}
 	return mv
+}
+
+// dotPlaythrough writes a play's word as a move is made from: the letters
+// in parentheses, those on the board it plays through, as a dot each.
+// (CAR)AT is ...AT. Analyses write their moves with the letters; older
+// ones wrote the dots, which come back as they are.
+func dotPlaythrough(word string, alph *tilemapping.TileMapping) (string, bool) {
+	var b strings.Builder
+	for {
+		open := strings.IndexByte(word, '(')
+		if open < 0 {
+			b.WriteString(word)
+			break
+		}
+		closing := strings.IndexByte(word[open:], ')')
+		if closing < 0 {
+			return "", false
+		}
+		mls, err := tilemapping.ToMachineLetters(word[open+1:open+closing], alph)
+		if err != nil {
+			return "", false
+		}
+		b.WriteString(word[:open])
+		b.WriteString(strings.Repeat(".", len(mls)))
+		word = word[open+closing+1:]
+	}
+	return b.String(), true
 }

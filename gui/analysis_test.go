@@ -3,13 +3,19 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/domino14/word-golib/tilemapping"
 	"github.com/matryer/is"
 
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gameanalysis"
+	"github.com/domino14/macondo/gcgio"
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+	"github.com/domino14/macondo/session"
 )
 
 // A game analyzed: followed as it goes, the engine refused to the app's
@@ -87,6 +93,13 @@ func TestAnalyzeGame(t *testing.T) {
 	is.Equal(len(t0.Played.Tiles), 5)
 	is.True(len(t0.Best.Tiles) > 0)
 	is.True(len(t0.Plays) > 0)
+	// A sim's play says what came after it, ply by ply: the opponent's
+	// reply first, its bingos as a percentage.
+	is.True(len(t0.Plays[0].Plies) > 0)
+	is.True(t0.Plays[0].Plies[0].Score > 0)
+	for _, p := range t0.Plays[0].Plies {
+		is.True(p.Bingo >= 0 && p.Bingo <= 100)
+	}
 	is.True(t0.Win >= 0 && t0.Win <= 100)
 	is.True(t0.BestWin >= t0.Win)
 	is.Equal(r.Turns[2].Played.Move, "E3 JAVE(LI)N") // through the board's tiles
@@ -101,6 +114,7 @@ func TestAnalyzeGame(t *testing.T) {
 	is.Equal(len(saved.Report.Turns), 4)
 	is.Equal(saved.Report.Turns[2].Played.Move, "E3 JAVE(LI)N")
 	is.Equal(saved.Report.Players[1].MistakeIndex, r.Players[1].MistakeIndex)
+	is.Equal(saved.Report.Turns[0].Plays[0].Plies, t0.Plays[0].Plies) // kept with it
 
 	// One player's moves.
 	_, err = s.AnalyzeGame(analysisWith("1"))
@@ -184,4 +198,125 @@ func TestAnalysisConfig(t *testing.T) {
 	is.Equal(ac.PEGMaxBag, 3)
 	is.Equal(ac.PEGModel, "practical")
 	is.Equal(ac.PEGTime, 30*time.Minute)
+}
+
+// An analysis writes a play with the letters it plays through; a move is
+// made from dots in their place. Older analyses wrote the dots.
+func TestDotPlaythrough(t *testing.T) {
+	ld, err := tilemapping.EnglishLetterDistribution(testConfig(t, false).WGLConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	alph := ld.TileMapping()
+	for _, tc := range []struct{ in, want string }{
+		{"(CAR)AT", "...AT"},
+		{"...AT", "...AT"},
+		{"B(OO)K(S)", "B..K."},
+		{"QUIRE", "QUIRE"},
+		{"(c)AT", ".AT"},
+	} {
+		got, ok := dotPlaythrough(tc.in, alph)
+		if !ok || got != tc.want {
+			t.Errorf("dotPlaythrough(%q) = %q, %v; want %q", tc.in, got, ok, tc.want)
+		}
+	}
+	if _, ok := dotPlaythrough("(CAR", alph); ok {
+		t.Error("an unclosed parenthesis was read")
+	}
+}
+
+// An endgame turn's line in the report is read on the board move by move,
+// as the endgame panel's: each move with its tiles, the players taking
+// turns. Without the game at the turn, the moves are as written.
+func TestReportLine(t *testing.T) {
+	is := is.New(t)
+	cfg := testConfig(t, true)
+	h, err := gcgio.ParseGCG(cfg, "../gameanalysis/testdata/one_tile_endgame.gcg")
+	is.NoErr(err)
+	sess, err := session.FromHistory(cfg, h)
+	is.NoErr(err)
+	const turn = 26
+	g, err := sess.At(turn)
+	is.NoErr(err)
+	is.Equal(g.Bag().TilesRemaining(), 0)
+	// The game's own moves from the turn on are a line to read.
+	pv := &pb.EndgameVariation{FinalSpread: 7}
+	c := g.Copy()
+	for i := turn; i < len(h.Events); i++ {
+		e := h.Events[i]
+		if e.Type != pb.GameEvent_TILE_PLACEMENT_MOVE && e.Type != pb.GameEvent_PASS {
+			break
+		}
+		m, err := game.MoveFromEvent(e, c.Alphabet(), c.Board())
+		is.NoErr(err)
+		pv.Moves = append(pv.Moves, &pb.EndgameMove{
+			MoveDescription: strings.TrimSpace(c.Board().MoveDescriptionWithPlaythrough(m)),
+			Score:           int32(m.Score()), IsEstimated: len(pv.Moves) >= 1,
+		})
+		is.NoErr(c.PlayMove(m, false, 0))
+	}
+	is.True(len(pv.Moves) >= 2)
+
+	l := reportLine(g, pv)
+	is.Equal(l.Spread, 7)
+	is.Equal(len(l.Steps), len(pv.Moves))
+	for i, s := range l.Steps {
+		is.Equal(s.Player, i%2)
+		is.Equal(s.Searched, i == 0)
+		is.Equal(s.Move.Move, pv.Moves[i].MoveDescription)
+		is.Equal(s.Move.Score, int(pv.Moves[i].Score))
+		is.True(s.Move.Siu != "") // read on the board: it can be shown
+	}
+
+	l = reportLine(nil, pv)
+	is.Equal(l.Steps[0].Move.Move, pv.Moves[0].MoveDescription)
+	is.Equal(l.Steps[0].Move.Siu, "")
+}
+
+// A saved sim turn's plays come to the report with what the sim knew of
+// them: an exact play's endgames, and another's rollouts that reached an
+// endgame and their time.
+func TestReportPlayStats(t *testing.T) {
+	is := is.New(t)
+	tr := turnReport(&pb.TurnAnalysis{
+		TurnNumber: 1,
+		TopSimPlays: []*pb.SimmedPlayInfo{
+			{MoveDescription: "8K (Z)ES(T)Y", WinProb: 0.5, Iterations: 12620, EndgameRollouts: 12620, EndgameWinProb: 0.5,
+				Exact: true, ExactEndgames: 988, ExactLost: 640, ExactTied: 3, ExactLossProb: 0.671, ExactTieProb: 0.004},
+			{MoveDescription: "10J X(I)S", WinProb: 0.4, Iterations: 10008, EndgameRollouts: 5000, EndgameWinProb: 0.25, RolloutMs: 2000,
+				PlyStats: []*pb.PlyStats{{Ply: 1, ScoreMean: 30, BingoPct: 0.1, Rollouts: 10008}}},
+		},
+	}, nil)
+	is.Equal(len(tr.Plays), 2)
+	x := tr.Plays[0]
+	is.True(x.Exact)
+	is.Equal(x.ExactEndgames, 988)
+	is.Equal(x.ExactLost, 640)
+	is.Equal(x.ExactTied, 3)
+	is.True(x.ExactLostPct > 67.09 && x.ExactLostPct < 67.11) // a %, as the live sim's
+	r := tr.Plays[1]
+	is.True(!r.Exact)
+	is.Equal(r.Endgames, 5000)
+	is.Equal(r.EndgameWin, 25.0)
+	is.Equal(r.RolloutMs, 2000.0)
+	is.Equal(r.Plies[0].Bingo, 10.0)
+}
+
+// testConfig is the default configuration, its data in the repository's
+// data folder if MACONDO_DATA_PATH doesn't say where (the letter
+// distributions are checked in). With lexica, a test that needs them
+// runs; without (as in CI), it's skipped.
+func testConfig(t *testing.T, lexica bool) *config.Config {
+	t.Helper()
+	cfg := config.DefaultConfig()
+	if cfg.GetString(config.ConfigDataPath) == "" {
+		cfg.Set(config.ConfigDataPath, "../data")
+	}
+	if lexica {
+		kwgs, _ := filepath.Glob(filepath.Join(cfg.GetString(config.ConfigDataPath), "lexica", "gaddag", "*.kwg"))
+		if len(kwgs) == 0 {
+			t.Skip("no lexica in the data folder (set MACONDO_DATA_PATH)")
+		}
+	}
+	return cfg
 }
