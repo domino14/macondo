@@ -1115,3 +1115,23 @@ func TestLexiconDefault(t *testing.T) {
 	is.NoErr(err)
 	is.True(!v.LexiconDefault)
 }
+
+// A sim deals the opponent the tiles of their phony taken back, until they
+// play them: emely's 4B TIL(AX) comes off (turn 7), Z(AX) keeps them (turn
+// 9), TEIID plays the T and an I (turn 11).
+func TestSimDealsPhonyTiles(t *testing.T) {
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	s := &GameService{cfg: cfg, engine: &Engine{cfg: cfg}}
+	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+	for turns, want := range map[int]string{7: "ILT", 9: "ILT", 11: "L"} {
+		g, _, err := s.at(turns)
+		is.NoErr(err)
+		cgp, _, err := simLine(g, *DefaultSettings().Sim)
+		is.NoErr(err)
+		racks := strings.Fields(cgp)[1]
+		_, theirs, _ := strings.Cut(racks, "/")
+		is.Equal(theirs, want) // the tiles known on their rack
+	}
+}
