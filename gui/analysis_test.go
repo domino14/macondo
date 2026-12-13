@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,7 +11,11 @@ import (
 	"github.com/matryer/is"
 
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gameanalysis"
+	"github.com/domino14/macondo/gcgio"
+	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+	"github.com/domino14/macondo/session"
 )
 
 // A game analyzed: followed as it goes, the engine refused to the app's
@@ -218,4 +223,52 @@ func TestDotPlaythrough(t *testing.T) {
 	if _, ok := dotPlaythrough("(CAR", alph); ok {
 		t.Error("an unclosed parenthesis was read")
 	}
+}
+
+// An endgame turn's line in the report is read on the board move by move,
+// as the endgame panel's: each move with its tiles, the players taking
+// turns. Without the game at the turn, the moves are as written.
+func TestReportLine(t *testing.T) {
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	h, err := gcgio.ParseGCG(cfg, "../gameanalysis/testdata/one_tile_endgame.gcg")
+	is.NoErr(err)
+	sess, err := session.FromHistory(cfg, h)
+	is.NoErr(err)
+	const turn = 26
+	g, err := sess.At(turn)
+	is.NoErr(err)
+	is.Equal(g.Bag().TilesRemaining(), 0)
+	// The game's own moves from the turn on are a line to read.
+	pv := &pb.EndgameVariation{FinalSpread: 7}
+	c := g.Copy()
+	for i := turn; i < len(h.Events); i++ {
+		e := h.Events[i]
+		if e.Type != pb.GameEvent_TILE_PLACEMENT_MOVE && e.Type != pb.GameEvent_PASS {
+			break
+		}
+		m, err := game.MoveFromEvent(e, c.Alphabet(), c.Board())
+		is.NoErr(err)
+		pv.Moves = append(pv.Moves, &pb.EndgameMove{
+			MoveDescription: strings.TrimSpace(c.Board().MoveDescriptionWithPlaythrough(m)),
+			Score:           int32(m.Score()), IsEstimated: len(pv.Moves) >= 1,
+		})
+		is.NoErr(c.PlayMove(m, false, 0))
+	}
+	is.True(len(pv.Moves) >= 2)
+
+	l := reportLine(g, pv)
+	is.Equal(l.Spread, 7)
+	is.Equal(len(l.Steps), len(pv.Moves))
+	for i, s := range l.Steps {
+		is.Equal(s.Player, i%2)
+		is.Equal(s.Searched, i == 0)
+		is.Equal(s.Move.Move, pv.Moves[i].MoveDescription)
+		is.Equal(s.Move.Score, int(pv.Moves[i].Score))
+		is.True(s.Move.Siu != "") // read on the board: it can be shown
+	}
+
+	l = reportLine(nil, pv)
+	is.Equal(l.Steps[0].Move.Move, pv.Moves[0].MoveDescription)
+	is.Equal(l.Steps[0].Move.Siu, "")
 }

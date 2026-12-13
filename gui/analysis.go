@@ -206,8 +206,9 @@ type TurnReport struct {
 	Win             float64      `json:"win"`
 	BestWin         float64      `json:"bestWin"`
 	Plays           []ReportPlay `json:"plays"`
-	Line            []LineMove   `json:"line"`
-	LineSpread      int          `json:"lineSpread"`
+	// Line: an endgame's best line, as the endgame panel shows one (its
+	// spread what it makes for the player on turn, from here to the end).
+	Line *EndgameLine `json:"line"`
 }
 
 // ReportPlay is a play the turn's search compared: its win % (± its
@@ -226,14 +227,6 @@ type ReportPlay struct {
 	// Plies: a sim's play, what its rollouts scored at each ply after it,
 	// the opponent's reply first, and how often with a bingo.
 	Plies []SimPly `json:"plies"`
-}
-
-// LineMove is a move of an endgame's line: as written, its score, and
-// whether it is past what the search proved (a plausible playout).
-type LineMove struct {
-	Move      string `json:"move"`
-	Score     int    `json:"score"`
-	Estimated bool   `json:"estimated"`
 }
 
 // gameAnalysis is the game's analysis under way, or the last.
@@ -626,10 +619,7 @@ func turnReport(t *pb.TurnAnalysis, sess *session.Session) TurnReport {
 		}
 	}
 	if pv := t.PrincipalVariation; pv != nil {
-		for _, m := range pv.Moves {
-			tr.Line = append(tr.Line, LineMove{Move: m.MoveDescription, Score: int(m.Score), Estimated: m.IsEstimated})
-		}
-		tr.LineSpread = int(pv.FinalSpread)
+		tr.Line = reportLine(g, pv)
 		// An endgame's chances are its outcome: the spread now and what
 		// the rest of the game adds to it, with the best and the move made.
 		if g != nil {
@@ -642,6 +632,35 @@ func turnReport(t *pb.TurnAnalysis, sess *session.Session) TurnReport {
 		tr.Win = tr.BestWin
 	}
 	return tr
+}
+
+// reportLine is an endgame analysis's line as the endgame panel shows
+// one: each move read on the board as it stands then, played out on a
+// copy of g, the game at the turn (the bag empty, so both racks are
+// known). Past a move that can't be read there (no game, or one it
+// doesn't fit), the moves are as the analysis wrote them, with no tiles
+// to show.
+func reportLine(g *game.Game, pv *pb.EndgameVariation) *EndgameLine {
+	l := &EndgameLine{Spread: int(pv.FinalSpread)}
+	var c *game.Game
+	if g != nil {
+		c = g.Copy()
+	}
+	for i, m := range pv.Moves {
+		step := EndgameStep{Move: GenMove{Move: m.MoveDescription, Score: int(m.Score)}, Player: i % 2, Searched: !m.IsEstimated}
+		if c != nil {
+			if mv := moveOf(c, m.MoveDescription); mv != nil {
+				step.Move = genMove(mv, c.Board(), c.Rules().LetterDistribution())
+				if err := c.PlayMove(mv, false, 0); err != nil {
+					c = nil
+				}
+			} else {
+				c = nil
+			}
+		}
+		l.Steps = append(l.Steps, step)
+	}
+	return l
 }
 
 // outcome is a final spread's win %: 100 a win, 50 a tie, 0 a loss.

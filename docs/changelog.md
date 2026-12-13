@@ -29,6 +29,11 @@
   often a bingo, and what each side made over the plies, added up. Saved
   analyses have them too.
 
+- **A game analysis's endgame line is a table.** An endgame turn in the
+  report shows its best line a move to a row, whose it is and what it
+  scored, as the endgame panel does, instead of all on one line; a move
+  clicked shows the line up to it on the board.
+
 # v1.0.3 (December 2026)
 
 ## Analysis

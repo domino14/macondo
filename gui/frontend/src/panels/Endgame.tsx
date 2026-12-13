@@ -279,7 +279,10 @@ function upTo(line: EndgameLine, k: number): { mine: Tile[]; theirs: Tile[] } {
   return { mine, theirs };
 }
 
-function LineTable({ line, me, them }: { line: EndgameLine; me: string; them: string }) {
+// A line's moves, a row each; clicked, the line up to the move is shown on
+// the board, and its first move picked. Also a game analysis's endgame
+// turns' (fz "xs", in its report).
+export function LineTable({ line, me, them, fz = "sm" }: { line: EndgameLine; me: string; them: string; fz?: "xs" | "sm" }) {
   const showLine = useApp((s) => s.showLine);
   const select = useApp((s) => s.select);
   const [shown, setShown] = useState<number | null>(null);
@@ -288,11 +291,12 @@ function LineTable({ line, me, them }: { line: EndgameLine; me: string; them: st
   const toggle = (k: number) => {
     const off = shown === k;
     setShown(off ? null : k);
-    select(off ? null : line.steps[0].move);
+    // A move the report couldn't read on the board has nothing to pick.
+    if (line.steps[0].move.siu) select(off ? null : line.steps[0].move);
     showLine(off ? null : upTo(line, k));
   };
   return (
-    <Table highlightOnHover verticalSpacing={3} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+    <Table highlightOnHover verticalSpacing={fz === "xs" ? 1 : 3} horizontalSpacing={6} fz={fz} style={{ whiteSpace: "nowrap" }}>
       <Table.Thead>
         <Table.Tr>
           <Table.Th>#</Table.Th>

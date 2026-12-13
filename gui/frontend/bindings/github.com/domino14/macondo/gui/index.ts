@@ -50,7 +50,6 @@ export {
     LibraryPage,
     LibraryPlayer,
     LibraryQuery,
-    LineMove,
     LineView,
     LivePlay,
     Look,

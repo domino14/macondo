@@ -23,6 +23,7 @@ import { useApp } from "../store";
 import { guide } from "../guide/targets";
 import { AnalyzedTurns, Cost, LivePlays, count, duration, mistakeColors, searchNames, useNow } from "./LiveAnalysis";
 import { AnalysisSettingsButton } from "./AnalysisSettingsModal";
+import { LineTable } from "./Endgame";
 
 // The game's analysis: every move of the line shown graded against the
 // best the engine finds, as Woogles' analyses are. It runs here, the board
@@ -433,7 +434,7 @@ function ReportTurns({ game, report, turn, onTurn }: { game: GameView; report: G
               <Table.Tr>
                 <Table.Td />
                 <Table.Td colSpan={4}>
-                  <TurnDetail t={t} />
+                  <TurnDetail t={t} them={game.players[1 - t.player] ?? "Opponent"} />
                 </Table.Td>
               </Table.Tr>
             )}
@@ -474,7 +475,7 @@ export function Notes({ t }: { t: TurnReport }) {
 // A play pointed at is shown on the board; clicked, it's picked, to submit
 // or pin, and clicked again, put back. A sim's play opens to what its
 // rollouts scored after it.
-function TurnDetail({ t }: { t: TurnReport }) {
+function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
   const { select, setPeek } = useApp.getState();
   const picked = useApp((s) => s.selected?.siu);
   const [opened, setOpened] = useState<number | null>(null);
@@ -546,20 +547,17 @@ function TurnDetail({ t }: { t: TurnReport }) {
           </Table.Tbody>
         </Table>
       )}
-      {(t.line ?? []).length > 0 && (
-        <Text size="xs">
-          {t.line.map((m, i) => (
-            <span key={i} style={{ fontFamily: "monospace", opacity: m.estimated ? 0.6 : 1 }}>
-              {i ? " · " : ""}
-              {m.move} {m.score}
-            </span>
-          ))}{" "}
-          <Text span size="xs" c="dimmed">
-            ({t.lineSpread >= 0 ? "+" : ""}
-            {t.lineSpread}
-            {t.line.some((m) => m.estimated) ? "; faded moves are a playout past the depth solved" : ""})
+      {t.line && (t.line.steps ?? []).length > 0 && (
+        <Stack gap={0}>
+          <Text size="xs">
+            The best line: {t.name} {t.line.spread >= 0 ? "+" : ""}
+            {t.line.spread} from here to the end.{" "}
+            <Text span size="xs" c="dimmed">
+              Click a move to see the line up to it on the board.
+            </Text>
           </Text>
-        </Text>
+          <LineTable line={t.line} me={t.name} them={them} fz="xs" />
+        </Stack>
       )}
     </Stack>
   );
