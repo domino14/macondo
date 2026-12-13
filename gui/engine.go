@@ -42,6 +42,18 @@ var (
 // set, is taken instead.
 var defaultTableMB = 1024
 
+// defaultSimTableMB is the table a sim's endgames share by default; 0 is
+// by the machine's memory (config.SimTableMB). The browser sets it: a page
+// can't see the machine's memory, and a phone's is small.
+var defaultSimTableMB = 0
+
+func simTableMB() int {
+	if defaultSimTableMB > 0 {
+		return defaultSimTableMB
+	}
+	return config.SimTableMB()
+}
+
 // tableMB is the table size the app starts the engine with.
 func (e *Engine) tableMB() int {
 	if mb := e.cfg.GetInt(config.ConfigEndgameHash); mb > 0 {

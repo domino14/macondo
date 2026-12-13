@@ -14,7 +14,6 @@ import (
 	"github.com/domino14/word-golib/tilemapping"
 	"lukechampine.com/frand"
 
-	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
@@ -235,7 +234,7 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	if st.searchesEndgames() {
 		mb := st.TableMB
 		if mb <= 0 {
-			mb = config.SimTableMB()
+			mb = simTableMB()
 		}
 		if err := s.engine.setTableMB(e, mb); err != nil {
 			return nil, err

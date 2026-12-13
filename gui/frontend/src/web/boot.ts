@@ -194,7 +194,7 @@ export async function boot(progress: BootProgress): Promise<void> {
   }
 
   window.macondoHost = {
-    limits: { threads, memoryMB: webEngineInfo.memoryMB, tableMB: limits.mobile ? 32 : 256, mobile: limits.mobile },
+    limits: { threads, memoryMB: webEngineInfo.memoryMB, tableMB: limits.mobile ? 32 : 256, simTableMB: limits.mobile ? 64 : 256, mobile: limits.mobile },
     lexicon: cfg.lexicon || "",
     // Woogles' API: the site serving the board, unless told otherwise.
     wooglesApi: cfg.wooglesApi || location.origin + "/api/",

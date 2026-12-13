@@ -360,7 +360,7 @@ type TableSizes struct {
 // default by the machine's memory.
 func (s *GameService) SimTableSizes() TableSizes {
 	quarter, _ := s.cfg.EndgameHashMB()
-	out := TableSizes{Default: config.SimTableMB()}
+	out := TableSizes{Default: simTableMB()}
 	for mb := 64; mb <= max(quarter, 1024); mb *= 2 {
 		out.Sizes = append(out.Sizes, mb)
 	}

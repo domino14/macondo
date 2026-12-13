@@ -12,7 +12,7 @@
 //	                              written into the page's file system
 //	download(path)                hand a file written there to the user
 //	clipboard(text)
-//	limits: {threads, memoryMB, tableMB, mobile}
+//	limits: {threads, memoryMB, tableMB, simTableMB, mobile}
 //
 // and it sets globalThis.macondoBridge:
 //
@@ -67,6 +67,7 @@ func main() {
 	limits := hostObj.Get("limits")
 	browserThreads = max(1, limits.Get("threads").Int())
 	defaultTableMB = max(16, limits.Get("tableMB").Int())
+	defaultSimTableMB = max(16, limits.Get("simTableMB").Int())
 	// A word map (120 to 170 MB for English, made in a second or so) makes
 	// sims five times faster; the engine makes one only where it fits the
 	// memory it was given. The smallest devices (384 MB) go without, to

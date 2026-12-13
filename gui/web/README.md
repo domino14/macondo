@@ -49,7 +49,8 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   board and tile styles too (`src/board/look.ts`).
 - **Memory and threads by device** (`zigcore/web/engine.js`,
   `deviceLimits`): a phone gets at most four threads, 768 MB (384 MB on a
-  small one, which goes without a word map) and a 32 MB endgame table.
+  small one, which goes without a word map), a 32 MB endgame table and
+  64 MB for a sim's endgames; a computer 256 MB for each.
 
 ## Building
 
