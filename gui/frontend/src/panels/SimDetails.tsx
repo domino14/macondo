@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Alert, Badge, Button, Drawer, Group, Loader, ScrollArea, SegmentedControl, Select, Stack, Table, Tabs, Text, Tooltip } from "@mantine/core";
-import { IconEye } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowUp, IconEye } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { ScoreCount, SimPlay, SimUpdate, TileChance } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { FollowupFamily, LaneStats, PlayStats } from "../../bindings/github.com/domino14/macondo/simstats/models";
@@ -8,6 +8,7 @@ import { tilesOf } from "../editor/notation";
 import { tileFace } from "../tiles";
 import { type Pin, posKey, useApp } from "../store";
 import { exactDetail, winText } from "../simText";
+import { MoveCells } from "./MoveCells";
 
 // A sim's details, beside the board: a play's rollouts by ply, every
 // play's at a ply, what follows the play (the opponent's replies, the
@@ -234,11 +235,47 @@ function ByPly({ play }: { play: SimPlay }) {
   );
 }
 
+// The columns All plays sorts by: each a play's number (undefined where it
+// has none, at the ply shown: those go last), and which way is better for
+// the player on turn, the way a first click sorts.
+type SortKey = "win" | "mean" | "stdev" | "bingo" | "iters";
+const sortCols: { key: SortKey; label: string; value: (p: SimPlay, k: number) => number | undefined; better: (k: number) => "desc" | "asc" }[] = [
+  { key: "win", label: "Win %", value: (p) => (p.iters > 0 || p.exact ? p.win : undefined), better: () => "desc" },
+  // Their points: fewer is better for you.
+  { key: "mean", label: "Mean", value: (p, k) => p.plies?.[k]?.score, better: (k) => (who(k) === "You" ? "desc" : "asc") },
+  { key: "stdev", label: "Std. dev.", value: (p, k) => p.plies?.[k]?.stdev, better: () => "desc" },
+  { key: "bingo", label: "Bingo %", value: (p, k) => p.plies?.[k]?.bingo, better: (k) => (who(k) === "You" ? "desc" : "asc") },
+  { key: "iters", label: "Rollouts", value: (p) => p.iters, better: () => "desc" },
+];
+
+// Every play of the sim at a ply after it, a row each; sorted by a column
+// clicked (again: the other way), the sim's order with Play. Clicked, a
+// play is the one the details are of.
 function Compare({ sim, current }: { sim: SimUpdate; current: string }) {
   const openDetails = useApp((s) => s.openDetails);
   const plies = sim.plays[0]?.plies?.length ?? 0;
   const [ply, setPly] = useState("0");
   const k = Math.min(Number(ply), Math.max(plies - 1, 0));
+  const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>(null);
+  const rows = useMemo(() => {
+    if (!sort) return sim.plays;
+    const col = sortCols.find((c) => c.key === sort.key)!;
+    const sign = sort.dir === "asc" ? 1 : -1;
+    // Stable: ties keep the sim's order.
+    return sim.plays
+      .map((p, i) => ({ p, i, v: col.value(p, k) }))
+      .sort((a, b) => {
+        if (a.v === undefined || b.v === undefined) return a.v === b.v ? a.i - b.i : a.v === undefined ? 1 : -1;
+        return a.v === b.v ? a.i - b.i : sign * (a.v - b.v);
+      })
+      .map((r) => r.p);
+  }, [sim.plays, sort, k]);
+  const click = (key: SortKey) => {
+    const col = sortCols.find((c) => c.key === key)!;
+    if (sort?.key !== key) setSort({ key, dir: col.better(k) });
+    else setSort({ key, dir: sort.dir === "asc" ? "desc" : "asc" });
+  };
+  const arrow = (key: SortKey) => (sort?.key === key ? sort.dir === "asc" ? <IconArrowUp size={12} /> : <IconArrowDown size={12} /> : null);
   return (
     <Stack h="100%" gap="xs">
       <SegmentedControl
@@ -248,19 +285,26 @@ function Compare({ sim, current }: { sim: SimUpdate; current: string }) {
         data={Array.from({ length: plies }, (_, i) => ({ value: String(i), label: `${i + 1} · ${who(i) === "You" ? "you" : "opp"}` }))}
       />
       <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-        <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+        <Table stickyHeader highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>Play</Table.Th>
-              <Table.Th ta="right">Win %</Table.Th>
-              <Table.Th ta="right">Mean</Table.Th>
-              <Table.Th ta="right">Std. dev.</Table.Th>
-              <Table.Th ta="right">Bingo %</Table.Th>
-              <Table.Th ta="right">Rollouts</Table.Th>
+              <Table.Th colSpan={2} style={{ cursor: "pointer" }} onClick={() => setSort(null)}>
+                <Tooltip label="The sim's order" openDelay={400}>
+                  <span>Play</span>
+                </Tooltip>
+              </Table.Th>
+              {sortCols.map((c) => (
+                <Table.Th key={c.key} ta="right" style={{ cursor: "pointer", userSelect: "none" }} onClick={() => click(c.key)}>
+                  <Group gap={2} justify="flex-end" wrap="nowrap">
+                    {arrow(c.key)}
+                    {c.label}
+                  </Group>
+                </Table.Th>
+              ))}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {sim.plays.map((p) => {
+            {rows.map((p) => {
               const pl = p.plies?.[k];
               return (
                 <Table.Tr
@@ -269,7 +313,7 @@ function Compare({ sim, current }: { sim: SimUpdate; current: string }) {
                   bg={p.move.siu === current ? "var(--mantine-color-teal-light)" : undefined}
                   style={{ cursor: "pointer" }}
                 >
-                  <Table.Td ff="monospace">{p.move.move.trim()}</Table.Td>
+                  <MoveCells move={p.move.move} />
                   <Table.Td ta="right">{winText(p.win)}</Table.Td>
                   <Table.Td ta="right">{pl ? pl.score.toFixed(2) : ""}</Table.Td>
                   <Table.Td ta="right">{pl ? pl.stdev.toFixed(2) : ""}</Table.Td>
@@ -281,6 +325,10 @@ function Compare({ sim, current }: { sim: SimUpdate; current: string }) {
           </Table.Tbody>
         </Table>
       </ScrollArea>
+      <Text size="xs" c="dimmed">
+        Click a column to sort by it, again for the other way; the first click puts what's best for you on top (on the opponent's plies, their
+        fewest points and bingos). Play: the sim's order.
+      </Text>
     </Stack>
   );
 }

@@ -44,6 +44,12 @@
   put a move's coordinates and its word in columns of their own, so the
   words start at the same place on every row.
 
+- **A sim's All plays table sorts.** In the sim's details, click a
+  column (win %, mean, std. dev., bingo %, rollouts) to sort the plays by
+  it at the ply shown, again for the other way, or Play for the sim's
+  order: sort by the opponent's mean at ply 2 to find the most defensive
+  play.
+
 - **The play to make is in the right panel.** The bar under the board
   (the play picked or being placed, Submit, Pin, Cancel), which could
   cover the rack, is a card over the moves now, beside the rest of
