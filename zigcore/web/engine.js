@@ -7,7 +7,8 @@
 //   engine.send("siu");
 //
 // dataUrl is where Macondo's data/ folder is served: the engine reads
-// lexica/gaddag/NWL23.kwg as dataUrl + "/lexica/gaddag/NWL23.kwg".
+// lexica/gaddag/NWL23.kwg as dataUrl + "/lexica/gaddag/NWL23.kwg", or as
+// lexicaUrl + "/NWL23.kwg" if lexicaUrl is given.
 
 const CONTROL_SLOTS = 4;
 
@@ -112,7 +113,7 @@ export async function startEngine(opts) {
         break;
     }
   };
-  const base = { type: "init", module, memory, control, dataUrl: new URL(opts.dataUrl, location.href).href, poolSize };
+  const base = { type: "init", module, memory, control, dataUrl: new URL(opts.dataUrl, location.href).href, lexicaUrl: opts.lexicaUrl ? new URL(opts.lexicaUrl, location.href).href : undefined, poolSize };
   const ready = [];
   const spawn = (msg) => {
     const w = new Worker(opts.workerUrl, { type: "module", name: msg.role === "thread" ? `macondo-thread-${msg.index}` : "macondo-engine" });

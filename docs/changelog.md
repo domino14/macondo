@@ -1,6 +1,18 @@
 # Unreleased
 
+## The analysis board
+
+- **Macondo in a browser.** The app runs in a web page as Woogles'
+  Analysis Board: the engine and the app built as WebAssembly, the
+  engine's searches on the computer's own threads. Open a finished or
+  annotated Woogles game in it to sim, solve its endgames and
+  pre-endgames and read racks. On phones the board fills the width and
+  the panels are tabs under it.
+
 ## The board and the app
+
+- **The Flat style.** The board can be drawn without 3D (the look's Flat
+  style), as it is where a computer has no WebGL.
 
 - **CGPs with dashed options open in their lexicon.** A CGP whose
   options are written `-lex OSPD1` (as the engine writes them) opened in

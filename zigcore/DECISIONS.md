@@ -367,6 +367,54 @@ atomics, or across an await.
   another. Tests that time a search (a 100 ms `movetime`) fail under the
   sanitizer's slowdown.
 
+## The browser build
+
+`zig build wasm` makes the engine for the browser (`src/adapter/wasm.zig`,
+run by `web/engine.js`); the analysis board (`gui/web`) runs it.
+
+- **wasm32-wasi with wasi-threads, Zig's own `Io.Threaded`.** The engine
+  takes its threads from the `std.Io` it is given, and Zig's threaded one
+  works on WASI with shared memory, but its threads need an allocator for
+  their stacks that the standard library's copy doesn't pass, so the
+  adapter has its own copy (`wasm_threaded.zig`, one change). No
+  Emscripten: nothing but the adapter knows it is in a browser.
+- **A pool of workers made up front.** `thread-spawn` hands a thread to
+  an idle Web Worker the page made at the start, through a shared control
+  array: a worker made on demand starts only once its maker's event loop
+  runs, and the maker may be blocked waiting for it. Each worker keeps the
+  thread it gets (Io.Threaded's pool keeps its threads), so the pool is
+  the search threads and one for the search in the background.
+- **Output in order.** Lines come from whichever worker writes them (the
+  command's, a search's), each piece numbered from a shared counter; the
+  page puts them back in order. Messages from different workers can
+  arrive out of order.
+- **Data by synchronous requests.** The engine reads a file while a
+  command runs; a worker may make a synchronous XMLHttpRequest, so data
+  files are fetched when first needed, only the lexicon the game uses.
+- **Its own allocator** (`wasm_alloc.zig`): small blocks in power-of-two
+  classes, big ones in exact runs of 64 KB pages reused first-fit, all
+  under one lock. WebAssembly memory never shrinks; rounding big blocks
+  to powers of two (as Zig's BrkAllocator does) doubled a 256 MB endgame
+  table and ran a 2 GB page out of memory.
+- **64-bit atomics by inline assembly** (`src/atomic.zig`): Zig takes
+  atomics of 32 bits at most on wasm32, though WebAssembly has 64-bit ones.
+- **Memory by device.** The page reserves the memory up front, less after
+  each refusal (as lichess does), 2 GB on a desktop and 768 MB on a phone
+  (384 MB where the browser says it has 2 GB or less), and the engine is
+  told its budget, so a word map is made only where it fits. Phones get no
+  word map, four threads at most and a 32 MB endgame table; no rack
+  tables anywhere.
+
+### Numbers
+
+Measured on one machine (16 cores), 15 threads, Chrome, against the
+native engine on the same machine:
+
+| Search | Browser | Native |
+| --- | --- | --- |
+| Opening sim, 4 s (NWL23, word map), iterations per play | 20,400 | 68,300 |
+| Golden endgame 1 (NWL20), depth 25, exact | 18.8 s, 209M nodes | 4.5 s, 181M nodes |
+
 ## Measuring speed
 
 - **A fresh engine for each configuration.** The engine keeps its

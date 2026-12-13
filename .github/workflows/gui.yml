@@ -58,6 +58,15 @@ jobs:
         working-directory: gui
         run: go build -trimpath -tags production -o macondo-gui .
 
+      # The analysis board: the app's Go side for the browser, and its
+      # frontend (gui/web).
+      - name: Browser build
+        working-directory: gui
+        run: |
+          GOOS=js GOARCH=wasm go vet .
+          GOOS=js GOARCH=wasm go build -trimpath -ldflags "-s -w" -o /tmp/gui.wasm .
+          cd frontend && npx vite build --config vite.web.config.ts
+
       # The tests that drive the engine skip without one.
       - name: Test
         working-directory: gui

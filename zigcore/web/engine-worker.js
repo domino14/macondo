@@ -32,6 +32,9 @@ let memory;
 let control; // Int32Array over the shared control buffer
 let instance;
 let dataUrl;
+// Where the word graphs and leaves are, if not under dataUrl (Woogles
+// serves them at /wasm/<year>/, for its other tools too).
+let lexicaUrl;
 let poolSize;
 const pendingFiles = new Map(); // path -> Uint8Array (between size and read)
 const decoder = new TextDecoder();
@@ -68,7 +71,11 @@ function urlOf(path) {
       break;
     }
   }
-  return dataUrl.replace(/\/$/, "") + "/" + rel.replace(/^\/+/, "");
+  rel = rel.replace(/^\/+/, "");
+  if (lexicaUrl && rel.startsWith("lexica/gaddag/")) {
+    return lexicaUrl.replace(/\/$/, "") + "/" + rel.slice("lexica/gaddag/".length);
+  }
+  return dataUrl.replace(/\/$/, "") + "/" + rel;
 }
 
 function fetchSync(path) {
@@ -286,6 +293,7 @@ self.onmessage = async (ev) => {
     memory = msg.memory;
     control = new Int32Array(msg.control);
     dataUrl = msg.dataUrl;
+    lexicaUrl = msg.lexicaUrl;
     poolSize = msg.poolSize;
     await instantiate(msg.module);
     if (msg.role === "thread") {

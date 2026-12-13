@@ -3,10 +3,13 @@
 // js/wasm) on a file system of its own, and points the frontend's Wails
 // calls and events at it. The frontend is the desktop app's, unchanged.
 //
-// The page is configured by window.MACONDO_WEB (set by the page that hosts
-// it) or the URL's query:
+// The page is configured by site.json beside it, window.MACONDO_WEB (set by
+// the page that hosts it) or the URL's query, the last first:
 //
 //   dataUrl      where Macondo's data folder is served (with manifest.json)
+//   lexicaUrl    where its lexica/gaddag files are, if elsewhere (Woogles'
+//                /wasm/<year>/, which its other tools load too)
+//   turn         the turn to show first (with game)
 //   wasmUrl      where macondo-zig.wasm and gui.wasm are (default: beside the page)
 //   game         the game to open: a path in the page's file system, a URL
 //                of a GCG, woog:<id>
@@ -29,10 +32,23 @@ declare global {
 
 export type BootProgress = (what: string) => void;
 
+// The site's settings (site.json beside the page, if any: where the site
+// keeps the data and lexica), under window.MACONDO_WEB's and the URL's.
+let site: Record<string, string> = {};
+
+async function loadSite() {
+  try {
+    const r = await fetch("./site.json");
+    if (r.ok && (r.headers.get("Content-Type") || "").includes("json")) site = await r.json();
+  } catch {
+    // None: the defaults.
+  }
+}
+
 function config(): Record<string, string> {
-  const out: Record<string, string> = { ...(window.MACONDO_WEB ?? {}) };
+  const out: Record<string, string> = { ...site, ...(window.MACONDO_WEB ?? {}) };
   const q = new URLSearchParams(location.search);
-  for (const k of ["dataUrl", "wasmUrl", "game", "gcgUrl", "lexicon", "threads", "memory", "wooglesApi"]) {
+  for (const k of ["dataUrl", "lexicaUrl", "wasmUrl", "game", "gcgUrl", "turn", "lexicon", "threads", "memory", "wooglesApi"]) {
     const v = q.get(k);
     if (v) out[k] = v;
   }
@@ -70,14 +86,22 @@ export const webEngineInfo: { threads: number; memoryMB: number; mobile: boolean
   files: {},
 };
 
+/** The turn to show once the game is loaded (the page's turn=), if any. */
+export function initialTurn(): number | null {
+  const t = config().turn;
+  return t !== undefined && t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
+}
+
 export async function boot(progress: BootProgress): Promise<void> {
   if (!canRunEngine()) {
     throw new Error(
       "This page can't run the engine: it needs SharedArrayBuffer, which a page has only when it is cross-origin isolated (served with Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy headers).",
     );
   }
+  await loadSite();
   const cfg = config();
   const dataUrl = new URL(cfg.dataUrl || "./data", location.href).href.replace(/\/$/, "");
+  const lexicaUrl = cfg.lexicaUrl ? new URL(cfg.lexicaUrl, location.href).href : undefined;
   const wasmUrl = new URL(cfg.wasmUrl || "./", location.href).href.replace(/\/?$/, "/");
   const limits = deviceLimits();
   const threads = Number(cfg.threads) || limits.threads;
@@ -90,6 +114,7 @@ export async function boot(progress: BootProgress): Promise<void> {
 
   const { fs, putUpload } = makeGoFs({
     dataUrl,
+    lexicaUrl,
     manifest: manifest.files,
     onDownload: download,
     onFetch: (p, n) => (webEngineInfo.files[p] = n),
@@ -123,6 +148,7 @@ export async function boot(progress: BootProgress): Promise<void> {
       wasmUrl: wasmUrl + "macondo-zig.wasm",
       workerUrl: new URL("../../../../zigcore/web/engine-worker.js", import.meta.url),
       dataUrl,
+      lexicaUrl,
       threads,
       memoryMB,
       onLine: (l: string) => window.macondoBridge?.engineLine(l),

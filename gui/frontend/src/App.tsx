@@ -77,6 +77,7 @@ import { inOrder, knownFirst, splitRack, tileFace, tileKeys, typedTile, without 
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { posKey, useApp } from "./store";
+import { isWeb } from "./phone";
 import { guide } from "./guide/targets";
 import { Guide, GuideButton, openGuide } from "./guide/Guide";
 import type { BoardStyle } from "./store";
@@ -320,6 +321,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 <IconPlus size={18} />
               </ActionIcon>
             </Tooltip>
+            {!isWeb && (
             <Tooltip label="Analyze Woogles players' games on this computer">
               {roomy ? (
                 <Button {...guide("volunteer")} size="xs" variant="default" style={noShrink} leftSection={<IconHeartHandshake size={16} />} onClick={() => openVolunteer(true)}>
@@ -331,6 +333,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 </ActionIcon>
               )}
             </Tooltip>
+            )}
             <LibraryButton compact={!roomy} />
             <GuideButton compact={!roomy} />
             <WhatsNewButton compact={!roomy} />
@@ -626,8 +629,10 @@ function PhoneWorkbench({
             <Tabs.Tab value="turn">Turn</Tabs.Tab>
             <Tabs.Tab value="game">Game</Tabs.Tab>
           </Tabs.List>
-          <Tabs.Panel value="moves" style={{ flex: 1, minHeight: 0 }} p={6}>
-            <div style={{ height: "100%" }}>
+          {/* The panel scrolls on a short screen: the lists keep room
+              for their rows under the status lines. */}
+          <Tabs.Panel value="moves" style={{ flex: 1, minHeight: 0, overflow: "auto" }} p={6}>
+            <div style={{ height: "100%", minHeight: 460 }}>
               <Moves />
             </div>
           </Tabs.Panel>

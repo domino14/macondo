@@ -64,6 +64,8 @@ type OpenFile = { path: string; node: Node; flags: number; pos: number; dirty: b
 
 export type GoFsOptions = {
   dataUrl: string;
+  // Where lexica/gaddag's files are, if not under dataUrl.
+  lexicaUrl?: string;
   // Path -> size, relative to the data folder.
   manifest: Record<string, number>;
   onDownload: (name: string, data: Uint8Array) => void;
@@ -93,8 +95,10 @@ export function makeGoFs(opts: GoFsOptions) {
   ensureDir("/uploads");
   ensureDir("/tmp");
   const dataBase = opts.dataUrl.replace(/\/$/, "");
+  const lexicaBase = opts.lexicaUrl?.replace(/\/$/, "");
   for (const [rel, size] of Object.entries(opts.manifest)) {
-    addFile("/data/" + rel, { dir: false, size, mtime: now, remote: dataBase + "/" + rel });
+    const remote = lexicaBase && rel.startsWith("lexica/gaddag/") ? lexicaBase + "/" + rel.slice("lexica/gaddag/".length) : dataBase + "/" + rel;
+    addFile("/data/" + rel, { dir: false, size, mtime: now, remote });
   }
   // Settings kept from earlier visits.
   try {
