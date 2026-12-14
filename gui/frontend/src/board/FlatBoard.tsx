@@ -61,9 +61,10 @@ function Icon({ d, name }: { d: string; name: string }) {
 
 type Kind = "played" | "last" | "preview" | "reply";
 
-// A tile, as liwords' Tile draws it: the letter (a blank's in its circle),
-// the score, the last play's in the second color, a play being shown
-// tentative.
+// A tile, as liwords' Tile draws it: the letter (a played blank's in its
+// circle; one not played yet, on a rack or unseen, is an empty tile, as on
+// Woogles), the score, the last play's in the second color, a play being
+// shown tentative.
 const FlatTile = memo(function FlatTile({ letter, blank, score, kind }: { letter: string; blank: boolean; score?: number; kind: Kind }) {
   const cls = [
     "tile",
@@ -222,7 +223,7 @@ export function FlatBoard({
         {unseen && (
           <div className="flat-unseen">
             {shownUnseen.map((l, i) => (
-              <FlatTile key={i} letter={l === "?" ? "" : l} blank={l === "?"} score={scores.get(l)} kind="played" />
+              <FlatTile key={i} letter={l === "?" ? "" : l} blank={false} score={scores.get(l)} kind="played" />
             ))}
           </div>
         )}
@@ -246,7 +247,7 @@ export function FlatBoard({
                 cursor: onRackTile ? "pointer" : undefined,
               }}
             >
-              <FlatTile letter={l === "?" ? "" : l} blank={l === "?"} score={scores.get(l)} kind="played" />
+              <FlatTile letter={l === "?" ? "" : l} blank={false} score={scores.get(l)} kind="played" />
             </div>
           ))}
         </div>
