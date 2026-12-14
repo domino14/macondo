@@ -53,6 +53,9 @@
   analysis store as" the file's path, which read as if the file had been
   changed.
 
+- **Analyze game looks like a button.** Beside the scorecard's title it
+  read as a label; it has the other action buttons' look now.
+
 - **Game analysis numbers turns as the scorecard does**: by round, both
   players' turns in one, not 1, 3, 5… for the first player.
 

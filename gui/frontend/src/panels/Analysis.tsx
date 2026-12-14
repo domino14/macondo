@@ -45,9 +45,13 @@ export function AnalysisButton() {
   if (a?.running) label = a.progress.total ? `Analyzing: ${a.progress.done} of ${a.progress.total}` : "Analyzing…";
   else if (a?.report && game && a.line === game.line) label = "Game analysis";
   return (
-    <Button {...guide("analyze")} size="compact-xs" variant={a?.running ? "light" : "subtle"} leftSection={<IconReportAnalytics size={14} />} onClick={() => openAnalysis(true)}>
-      {label}
-    </Button>
+    // A button like the others that act (Details, Infer), not a label's
+    // look beside the scorecard's title.
+    <Tooltip label={a?.report || a?.running ? "Open the game's analysis" : "Compare every move of the game with the best the engine finds"} openDelay={400}>
+      <Button {...guide("analyze")} size="compact-xs" variant={a?.running ? "light" : "default"} leftSection={<IconReportAnalytics size={12} />} onClick={() => openAnalysis(true)}>
+        {label}
+      </Button>
+    </Tooltip>
   );
 }
 
