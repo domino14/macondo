@@ -58,6 +58,13 @@ func (t *TurnAnalysis) ToProto() *pb.TurnAnalysis {
 		ReadLeaves:         int32(t.ReadLeaves),
 		ReadBits:           t.ReadBits,
 		ReadSkipped:        t.ReadSkipped,
+		PegDepth:           int32(t.PEGDepth),
+		PegPlies:           int32(t.PEGPlies),
+		PegStatus:          t.PEGStatus,
+		PegEndgames:        t.PEGEndgames,
+		PegMs:              t.PEGMs,
+		PegOrderings:       int32(t.PEGOrderings),
+		PegModel:           t.PEGModel,
 		TopSimPlays:        simPlaysToProto(t.TopSimPlays),
 		TopPegPlays:        pegPlaysToProto(t.TopPEGPlays),
 		PrincipalVariation: endgameVarToProto(t.PrincipalVariation),
@@ -120,6 +127,9 @@ func pegPlaysToProto(plays []*PEGPlayResult) []*pb.PEGPlayInfo {
 				Tiles:   o.Tiles,
 				Outcome: pegOutcomeStrToProto(o.Outcome),
 				Count:   int32(o.Count),
+				Win:     o.Win,
+				Draw:    o.Draw,
+				Loss:    o.Loss,
 			}
 		}
 		result[i] = &pb.PEGPlayInfo{
@@ -133,6 +143,9 @@ func pegPlaysToProto(plays []*PEGPlayResult) []*pb.PEGPlayInfo {
 			AvgSpread:       p.AvgSpread,
 			IsPlayedMove:    p.IsPlayedMove,
 			IsIgnored:       p.IsIgnored,
+			Wins:            p.Wins,
+			Draws:           p.Draws,
+			Losses:          p.Losses,
 		}
 	}
 	return result
@@ -146,6 +159,8 @@ func pegOutcomeStrToProto(s string) pb.PEGOutcomeType {
 		return pb.PEGOutcomeType_PEG_OUTCOME_DRAW
 	case "loss":
 		return pb.PEGOutcomeType_PEG_OUTCOME_LOSS
+	case "mixed":
+		return pb.PEGOutcomeType_PEG_OUTCOME_MIXED
 	default:
 		return pb.PEGOutcomeType_PEG_OUTCOME_UNKNOWN
 	}

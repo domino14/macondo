@@ -354,13 +354,25 @@ message PEGPlayInfo {
   double avg_spread = 8;
   bool is_played_move = 9;
   bool is_ignored = 10;
+  // The orderings of the bag it won, drew and lost: whole, or with the
+  // practical model sums of chances.
+  double wins = 11;
+  double draws = 12;
+  double losses = 13;
 }
 
-// PEGOutcomeInfo holds the outcome for a specific tile draw in PEG analysis
+// PEGOutcomeInfo holds the outcome for a specific tile draw in PEG analysis:
+// the tiles in the order they are drawn, and how many orderings it stands
+// for. A mixed outcome (the practical model: it hangs on which of the
+// players' tied plays is made) has the chances of each result, win, draw
+// and loss.
 message PEGOutcomeInfo {
   string tiles = 1;
   PEGOutcomeType outcome = 2;
   int32 count = 3;
+  double win = 4;
+  double draw = 5;
+  double loss = 6;
 }
 
 enum PEGOutcomeType {
@@ -368,6 +380,7 @@ enum PEGOutcomeType {
   PEG_OUTCOME_WIN = 1;
   PEG_OUTCOME_DRAW = 2;
   PEG_OUTCOME_LOSS = 3;
+  PEG_OUTCOME_MIXED = 4;
 }
 
 // EndgameVariation holds a move sequence from endgame analysis
@@ -464,6 +477,19 @@ message TurnAnalysis {
   int32 read_leaves = 33;
   double read_bits = 34;
   string read_skipped = 35;
+
+  // The pre-endgame (its phase): the depth of its endgames it finished and
+  // the depth asked for, how it ended (done, or movetime: its time ran out
+  // with that depth finished), the endgames it solved, its wall time in
+  // milliseconds, the orderings of the bag each play is valued over, and
+  // how it played the later turns (pessimistic or practical).
+  int32 peg_depth = 36;
+  int32 peg_plies = 37;
+  string peg_status = 38;
+  int64 peg_endgames = 39;
+  int64 peg_ms = 40;
+  int32 peg_orderings = 41;
+  string peg_model = 42;
 }
 
 enum GamePhase {

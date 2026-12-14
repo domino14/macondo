@@ -1275,6 +1275,12 @@ func (a *Analyzer) analyzeWithPEG(ctx context.Context, g *game.Game, analysis *T
 	if len(plays) == 0 {
 		return errors.New("PEG solver produced no results")
 	}
+	analysis.PEGPlies = plies
+	if st, ok := siuengine.FinalPegStatus(lines); ok {
+		analysis.PEGDepth, analysis.PEGStatus = st.Depth, st.Status
+		analysis.PEGEndgames, analysis.PEGMs = st.Endgames, st.TimeMs
+		analysis.PEGOrderings, analysis.PEGModel = st.Orderings, st.Model
+	}
 	moves := make([]*move.Move, len(plays))
 	for i, p := range plays {
 		if moves[i], err = siuengine.MoveFromSIU(g, p.Move); err != nil {
@@ -1368,7 +1374,7 @@ func (a *Analyzer) pegPlayToResult(p *siuengine.PegPlay, m *move.Move, bd *board
 			return nil, err
 		}
 		for _, o := range siuengine.PegOutcomes(lines) {
-			outcomes = append(outcomes, &PEGOutcomeResult{Tiles: o.Bag, Outcome: o.Outcome, Count: o.Count})
+			outcomes = append(outcomes, &PEGOutcomeResult{Tiles: o.Bag, Outcome: o.Outcome, Count: o.Count, Win: o.Win, Draw: o.Draw, Loss: o.Loss})
 		}
 	}
 	avgSpread := 0.0
@@ -1386,6 +1392,9 @@ func (a *Analyzer) pegPlayToResult(p *siuengine.PegPlay, m *move.Move, bd *board
 		AvgSpread:       avgSpread,
 		IsPlayedMove:    isPlayed,
 		IsIgnored:       p.Cut,
+		Wins:            p.Wins,
+		Draws:           p.Draws,
+		Losses:          p.Losses,
 	}, nil
 }
 
