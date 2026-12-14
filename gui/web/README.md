@@ -84,6 +84,11 @@ gui/web/data.sh <data> <out> NWL23 CSW24   # a data folder and its manifest
 `build.sh wasm` builds the two modules only, into
 `frontend/public-web` (where the dev server serves them).
 
+`bundle.sh <version> <out>` packs a build for a site to serve:
+`analysis-board-<version>.tar.gz` and its sha256, with the page and its
+files, the data folder without lexica (the site adds those to the
+manifest) and `VERSION`. Each release has one, which Woogles pins.
+
 ## Developing
 
 ```
@@ -115,5 +120,5 @@ lexica from `/wasm/2026/`, where Woogles already serves them, and has the
 board look as the player's Woogles does. liwords-ui's
 dev server sends the isolation headers for `/analysis-board/` alone;
 `LIWORDS_API_PROXY=https://woogles.io` points its `/api` at Woogles, to try
-the board on real games without the backend. The game page's Analysis
-Board button, and `/analysis/<game id>`, open it.
+the board on real games without the backend. On woogles.io it is a
+release's bundle, pinned by liwords (`liwords-ui/analysis-board.json`).
