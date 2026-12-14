@@ -462,6 +462,8 @@ func (sc *ShellController) analyzeBatch(cmd *shellcmd) (*Response, error) {
 				if serr := store.Save(source.Original, batchName, gameResult.GameInfo,
 					history.Lexicon, result.AnalysisVersion, result.AnalyzerVersion, resultJSON); serr != nil {
 					sc.showMessage(fmt.Sprintf("  Warning: failed to save to store: %v", serr))
+				} else if kerr := store.KeepGame(source.Original, history); kerr != nil {
+					sc.showMessage(fmt.Sprintf("  Warning: failed to keep the game with its analysis: %v", kerr))
 				} else if jsonFile != "" {
 					exportEntries = append(exportEntries, batchExportEntry{
 						Name:   source.Original,

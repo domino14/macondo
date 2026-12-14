@@ -2,6 +2,8 @@ package main
 
 import (
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/game"
+	"github.com/domino14/macondo/gamesource"
 	"github.com/domino14/macondo/siuengine"
 )
 
@@ -1187,6 +1190,12 @@ func TestInferAfterPhony(t *testing.T) {
 func TestPlayerNames(t *testing.T) {
 	is := is.New(t)
 	cfg := testConfig(t, true)
+	// The Woogles game's rule, asked of Woogles: here, of no one.
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	was := gamesource.WooglesAPI()
+	gamesource.SetWooglesAPI(srv.URL)
+	defer gamesource.SetWooglesAPI(was)
 	b, err := os.ReadFile("../gcgio/testdata/doug_v_emely.gcg")
 	is.NoErr(err)
 	named := strings.Replace(strings.Replace(string(b),
@@ -1320,4 +1329,16 @@ func TestSimCompare(t *testing.T) {
 			break
 		}
 	}
+}
+
+// A file given to the app before its page asks for its game is the game
+// it starts with; one given after goes to the page (an event), leaving
+// the game it started with as it was.
+func TestOpened(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{initial: "argv.gcg"}
+	s.Opened("dropped.gcg")
+	is.Equal(s.Initial(), "dropped.gcg")
+	s.Opened("later.gcg")
+	is.Equal(s.Initial(), "dropped.gcg")
 }

@@ -1,6 +1,8 @@
 package session
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -452,7 +454,7 @@ func TestChallengeRuleLocked(t *testing.T) {
 	// A challenge ruled here, in a variation, locks it too.
 	s = load(t)
 	is.NoErr(s.RuleFits(pb.ChallengeRule_SINGLE)) // only a phony off so far
-	is.NoErr(s.Challenge(1, nil, false))         // WINDY is good: emely loses her turn (double, the guess)
+	is.NoErr(s.Challenge(1, nil, false))          // WINDY is good: emely loses her turn (double, the guess)
 	is.NoErr(s.Switch(0))
 	err = s.RuleFits(pb.ChallengeRule_FIVE_POINT)
 	is.True(err != nil)
@@ -833,4 +835,58 @@ func TestKnownRuleIsntGuessed(t *testing.T) {
 	is.NoErr(err)
 	is.True(s.RuleGuessed())
 	is.True(s.History().ChallengeRule != pb.ChallengeRule_VOID)
+}
+
+// useWoogles points Woogles' API at handler for a test.
+func useWoogles(t *testing.T, handler http.HandlerFunc) {
+	srv := httptest.NewServer(handler)
+	was := gamesource.WooglesAPI()
+	gamesource.SetWooglesAPI(srv.URL)
+	t.Cleanup(func() {
+		gamesource.SetWooglesAPI(was)
+		srv.Close()
+	})
+}
+
+// A GCG downloaded from Woogles keeps its game's #id but not its rule:
+// the rule is Woogles', asked for; Woogles not answering, it's guessed.
+func TestDownloadedWooglesRule(t *testing.T) {
+	is := is.New(t)
+	gcg := `#id io.woogles AbCdEfGh
+#lexicon NWL23
+#player1 doug doug
+#player2 emely emely
+>doug: DINNVWY 8D WINDY +32 32
+>emely: ADEEGIL 7C GALE +16 16
+`
+	path := filepath.Join(t.TempDir(), "downloaded.gcg")
+	is.NoErr(os.WriteFile(path, []byte(gcg), 0o600))
+
+	var asked []string
+	useWoogles(t, func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		w.Write([]byte(`{"game_request":{"challenge_rule":"FIVE_POINT"}}`))
+	})
+	s, err := Load(config.DefaultConfig(), path)
+	is.NoErr(err)
+	is.Equal(asked, []string{"/game_service.GameMetadataService/GetMetadata"})
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_FIVE_POINT)
+	is.True(!s.RuleGuessed())
+
+	// Void, Woogles' rule left out: void, not guessed.
+	useWoogles(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"game_request":{}}`))
+	})
+	s, err = Load(config.DefaultConfig(), path)
+	is.NoErr(err)
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_VOID)
+	is.True(!s.RuleGuessed())
+
+	useWoogles(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "down", http.StatusServiceUnavailable)
+	})
+	s, err = Load(config.DefaultConfig(), path)
+	is.NoErr(err)
+	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_DOUBLE) // NWL's usual
+	is.True(s.RuleGuessed())
 }

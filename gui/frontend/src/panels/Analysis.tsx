@@ -27,6 +27,7 @@ import { AnalysisSettingsButton } from "./AnalysisSettingsModal";
 import { LineTable } from "./Endgame";
 import { PlayCard } from "./PlayCard";
 import { exactDetail } from "../simText";
+import { roundNumbers } from "./rounds";
 import { MoveCells, MoveHeader } from "./MoveCells";
 
 // The game's analysis: every move of the line shown graded against the
@@ -44,9 +45,13 @@ export function AnalysisButton() {
   if (a?.running) label = a.progress.total ? `Analyzing: ${a.progress.done} of ${a.progress.total}` : "Analyzing…";
   else if (a?.report && game && a.line === game.line) label = "Game analysis";
   return (
-    <Button {...guide("analyze")} size="compact-xs" variant={a?.running ? "light" : "subtle"} leftSection={<IconReportAnalytics size={14} />} onClick={() => openAnalysis(true)}>
-      {label}
-    </Button>
+    // A button like the others that act (Details, Infer), not a label's
+    // look beside the scorecard's title.
+    <Tooltip label={a?.report || a?.running ? "Open the game's analysis" : "Compare every move of the game with the best the engine finds"} openDelay={400}>
+      <Button {...guide("analyze")} size="compact-xs" variant={a?.running ? "light" : "default"} leftSection={<IconReportAnalytics size={12} />} onClick={() => openAnalysis(true)}>
+        {label}
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -112,8 +117,8 @@ function Start({ game, onStart }: { game: GameView; onStart: () => void }) {
         each turn's best plays. A game takes a few minutes; nothing else can be searched meanwhile.
       </Text>
       <Text size="sm" c="dimmed">
-        A game loaded from Woogles, cross-tables, a web address or a GCG file, unedited, keeps its analysis in Macondo's
-        analysis store (the shell's too), and shows it whenever it's loaded again.
+        A game loaded from Woogles, cross-tables, a web address or a GCG file, unedited, keeps its analysis in the Library, with a
+        copy of the game, and shows it whenever it's loaded again.
       </Text>
       <Stack gap={4}>
         <Text size="sm" fw={500}>
@@ -178,7 +183,7 @@ function Running({ game }: { game: GameView }) {
       {turn && (
         <Stack gap={4}>
           <Text size="sm">
-            Move {p.turn + 1}: <b>{game.players[turn.player]}</b>, with <span style={{ fontFamily: "monospace" }}>{turn.rack}</span>, played{" "}
+            Round {roundNumbers(game)[p.turn] ?? p.turn + 1}: <b>{game.players[turn.player]}</b>, with <span style={{ fontFamily: "monospace" }}>{turn.rack}</span>, played{" "}
             <b style={{ fontFamily: "monospace" }}>{turn.move.trim()}</b> for {turn.score}
           </Text>
           {p.search && (
@@ -241,7 +246,7 @@ function Report({ game, report, saved, saveError, ms, onAgain }: { game: GameVie
       </ScrollArea>
       <Group justify="space-between" wrap="nowrap">
         <Text size="xs" c="dimmed" style={{ flex: 1 }}>
-          {saved ? `Saved in the analysis store as ${saved}. ` : saveError ? `Not saved: ${saveError}. ` : ""}
+          {saved ? "Saved in the Library, with a copy of the game. " : saveError ? `Not saved in the Library: ${saveError}. ` : ""}
           By Macondo {report.analyzer}
           {report.when ? `, ${new Date(report.when).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : ""}
           {ms ? ` in ${duration(ms)}` : ""}.
@@ -394,7 +399,7 @@ function WinGraph({ game, report, turn, onTurn }: { game: GameView; report: Game
             style={{ position: "absolute", top: 0, left: `${(x(h.t.turn) / graphW) * 100}%`, transform: `translateX(${x(h.t.turn) > graphW / 2 ? "-105%" : "5%"})`, pointerEvents: "none" }}
           >
             <Text size="xs">
-              Move {h.t.turn + 1}: {game.players[h.t.player]} <span style={{ fontFamily: "monospace" }}>{made(game, h.t)}</span>
+              Round {roundNumbers(game)[h.t.turn] ?? h.t.turn + 1}: {game.players[h.t.player]} <span style={{ fontFamily: "monospace" }}>{made(game, h.t)}</span>
             </Text>
             <Text size="xs" c="dimmed">
               {first} {h.y.toFixed(0)}%{h.t.mistake ? ` · ${h.t.mistake.toLowerCase()} mistake` : ""}
@@ -409,6 +414,8 @@ function WinGraph({ game, report, turn, onTurn }: { game: GameView; report: Game
 // The turns analyzed: clicked, the board goes there, and the turn opens to
 // its best plays (pointed at, shown on the board) or its endgame's line.
 function ReportTurns({ game, report, turn, onTurn }: { game: GameView; report: GameReport; turn: number; onTurn: (t: number) => void }) {
+  // Numbered as the scorecard's rounds, both players' turns in one.
+  const rounds = useMemo(() => roundNumbers(game), [game]);
   return (
     <Table fz="xs" verticalSpacing={3} highlightOnHover>
       <Table.Thead>
@@ -424,7 +431,7 @@ function ReportTurns({ game, report, turn, onTurn }: { game: GameView; report: G
         {(report.turns ?? []).map((t) => (
           <Fragment key={t.turn}>
             <Table.Tr onClick={() => onTurn(t.turn)} bg={turn === t.turn ? "var(--mantine-color-teal-light)" : undefined} style={{ cursor: "pointer" }}>
-              <Table.Td>{t.turn + 1}</Table.Td>
+              <Table.Td>{rounds[t.turn] ?? t.turn + 1}</Table.Td>
               <Table.Td>
                 <Text size="xs" truncate maw={90}>
                   {game.players[t.player]}

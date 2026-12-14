@@ -1,4 +1,5 @@
 import { ActionIcon, Alert, Button, Group, Menu, NumberInput, Popover, ScrollArea, Select, Stack, Text, Tooltip } from "@mantine/core";
+import { roundsOf } from "./rounds";
 import { IconCornerDownRight, IconDots, IconNote } from "@tabler/icons-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { GameView, Turn } from "../../bindings/github.com/domino14/macondo/gui/models";
@@ -31,20 +32,8 @@ export function Scorecard() {
   }, [analysis, game.line]);
   const n = game.turns.length;
   const end = game.positions[n];
-  // The rounds: each player's turns side by side. A player's turns in a
-  // row (a play and its challenge bonus, say) share a cell; the first
-  // player's next turn starts a round.
-  const rounds = useMemo(() => {
-    const out: [number[], number[]][] = [];
-    const put = (i: number, p: number) => {
-      let r = out[out.length - 1];
-      if (!r || (p === 0 && r[1].length > 0)) out.push((r = [[], []]));
-      r[p === 0 ? 0 : 1].push(i);
-    };
-    game.turns.forEach((t, i) => put(i, t.player));
-    if (end.playing || end.waiting) put(n, end.onTurn);
-    return out;
-  }, [game.turns, end, n]);
+  // The rounds: each player's turns side by side (rounds.ts).
+  const rounds = useMemo(() => roundsOf(game), [game]);
   // In braces: scrollIntoView may return a promise, which React would take
   // for the effect's cleanup.
   useEffect(() => {

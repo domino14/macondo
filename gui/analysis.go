@@ -505,7 +505,10 @@ func (s *GameService) saveAnalysis(name string, h *pb.GameHistory, p *pb.GameAna
 	}
 	defer store.Close()
 	players := fmt.Sprintf("%s vs %s", h.Players[0].Nickname, h.Players[1].Nickname)
-	return store.Save(name, "", players, h.Lexicon, int(p.AnalysisVersion), p.AnalyzerVersion, b)
+	if err := store.Save(name, "", players, h.Lexicon, int(p.AnalysisVersion), p.AnalyzerVersion, b); err != nil {
+		return err
+	}
+	return store.KeepGame(name, h)
 }
 
 // eventsKey names a record's moves: the same for the same moves.

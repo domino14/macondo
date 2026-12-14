@@ -546,6 +546,15 @@ export function OpenRouterModels(): $CancellablePromise<explainer$0.Model[]> {
 }
 
 /**
+ * Opened takes a file given to the app (dropped on its icon, or opened
+ * with it from the Finder): the page loads it, or, not yet started, takes
+ * it as the game the app starts with.
+ */
+export function Opened(path: string): $CancellablePromise<void> {
+    return $Call.ByID(3803344746, path);
+}
+
+/**
  * Pass passes at a turn; rack as for Play.
  */
 export function Pass(turn: number, rack: string): $CancellablePromise<$models.GameView | null> {

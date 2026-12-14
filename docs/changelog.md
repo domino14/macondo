@@ -44,6 +44,41 @@
 
 ## The board and the app
 
+- **Menus.** On the Mac, the menu bar: File has New Game, Open,
+  Library, Find Games, Save as GCG and Copy Position as CGP; Game has
+  Game Analysis and Volunteer; Help has the guide, the keyboard shortcuts
+  and the release notes; Settings is under Macondo (⌘,). On Windows and
+  Linux the same actions are in a menu (≡) at the end of the toolbar,
+  and Ctrl+L opens the library and Ctrl+, the settings.
+
+- **Open a game by dropping it on the app's icon** on the Mac, or with
+  Open With in the Finder: GCG and CGP files.
+
+- **The library keeps the game with its analysis.** Analyze a game from
+  a GCG file, then move or delete the file, and the library still opens
+  the game, from the copy it kept, saying so. (Analyses made before
+  this keep no copy.)
+
+- **Game analysis says it's saved in the Library**, not "in the
+  analysis store as" the file's path, which read as if the file had been
+  changed.
+
+- **A GCG downloaded from Woogles gets its game's challenge rule.** The
+  file keeps the game's Woogles ID but not its rule, which the app
+  guessed; it asks Woogles for it now, as for a game loaded from
+  Woogles itself. Offline, it guesses as before.
+
+- **The lexicon badge says what's guessed.** For a game whose record
+  doesn't give its challenge rule, as a Woogles GCG doesn't, the badge's
+  tooltip said the rule was "a guess" in a way that read as if the
+  lexicon were; it says it's the challenge rule.
+
+- **Analyze game looks like a button.** Beside the scorecard's title it
+  read as a label; it has the other action buttons' look now.
+
+- **Game analysis numbers turns as the scorecard does**: by round, both
+  players' turns in one, not 1, 3, 5… for the first player.
+
 - **Find games opens on Woogles.** The library's Find games tab lists
   Woogles first, and opens on it; Cross-tables comes second.
 

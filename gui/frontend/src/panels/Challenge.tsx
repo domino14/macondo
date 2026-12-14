@@ -49,7 +49,7 @@ export function LexiconBadge({ game }: { game: GameView }) {
   return (
     <Menu position="bottom-end" withArrow width={360}>
       <Menu.Target>
-        <Tooltip label={`The lexicon the game is played with; ${challengeName(game.challenge)}, a guess (the record doesn't say). Click to set the rule it was played under.`}>
+        <Tooltip label={`The lexicon the game is played with. The challenge rule is a guess, as the record doesn't say: ${challengeName(game.challenge)}. Click to set the rule it was played under.`}>
           {badge}
         </Tooltip>
       </Menu.Target>

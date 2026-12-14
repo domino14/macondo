@@ -10,6 +10,8 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/domino14/macondo/gcgio"
+
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
@@ -23,6 +25,7 @@ CREATE TABLE IF NOT EXISTS analyses (
   analysis_version INTEGER NOT NULL DEFAULT 0,
   analyzer_version TEXT NOT NULL DEFAULT '',
   result_json TEXT NOT NULL,
+  gcg TEXT NOT NULL DEFAULT '',
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -47,7 +50,66 @@ func OpenStore(dataPath string) (*AnalysisStore, error) {
 		db.Close()
 		return nil, fmt.Errorf("create analyses table: %w", err)
 	}
+	if err := addGCGColumn(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return &AnalysisStore{db: db}, nil
+}
+
+// addGCGColumn adds the gcg column to a store made before it: the game
+// analyzed, as a GCG, kept with its analysis so that the game can be
+// opened again when its source (a file moved or deleted, a site down)
+// can't be read. '' for an analysis saved without it.
+func addGCGColumn(db *sql.DB) error {
+	rows, err := db.Query(`PRAGMA table_info(analyses)`)
+	if err != nil {
+		return fmt.Errorf("read analyses columns: %w", err)
+	}
+	has := false
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, typ string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk); err != nil {
+			rows.Close()
+			return fmt.Errorf("read analyses columns: %w", err)
+		}
+		has = has || name == "gcg"
+	}
+	rows.Close()
+	if has {
+		return nil
+	}
+	if _, err := db.Exec(`ALTER TABLE analyses ADD COLUMN gcg TEXT NOT NULL DEFAULT ''`); err != nil {
+		return fmt.Errorf("add the gcg column: %w", err)
+	}
+	return nil
+}
+
+// SetGCG keeps the game of the analysis saved as name, as a GCG, with it.
+func (s *AnalysisStore) SetGCG(name, gcg string) error {
+	_, err := s.db.Exec(`UPDATE analyses SET gcg = ? WHERE name = ?`, gcg, name)
+	return err
+}
+
+// KeepGame keeps h, the game the analysis saved as name is of, with it,
+// as a GCG: opened from the library when its source can't be read (a
+// file moved or deleted), it's opened from this copy.
+func (s *AnalysisStore) KeepGame(name string, h *pb.GameHistory) error {
+	gcg, err := gcgio.GameHistoryToGCG(h, true)
+	if err != nil {
+		return fmt.Errorf("the game, to keep with its analysis: %w", err)
+	}
+	return s.SetGCG(name, gcg)
+}
+
+// GCG is the game kept with the analysis saved as name ("" if it was
+// saved without one); sql.ErrNoRows if there's no such analysis.
+func (s *AnalysisStore) GCG(name string) (string, error) {
+	var gcg string
+	err := s.db.QueryRow(`SELECT gcg FROM analyses WHERE name = ?`, name).Scan(&gcg)
+	return gcg, err
 }
 
 // Close closes the database connection.

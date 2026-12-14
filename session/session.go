@@ -6,12 +6,14 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/domino14/word-golib/tilemapping"
 	"google.golang.org/protobuf/proto"
@@ -63,6 +65,28 @@ func LoadAs(cfg *config.Config, source, lexicon string) (*Session, error) {
 		return nil, err
 	}
 	return fromHistory(cfg, h, gamesource.HasRule(source))
+}
+
+// wooglesRuleWait is how long loading a record waits for Woogles to give
+// its game's challenge rule (wooglesRule).
+const wooglesRuleWait = 5 * time.Second
+
+// wooglesRule sets the challenge rule of a Woogles game's record that
+// isn't Woogles' own (a GCG downloaded from Woogles, which keeps the game's
+// #id but not its rule), from Woogles: true if it did. Not got (offline,
+// say), it's guessed, as for any GCG.
+func wooglesRule(h *pb.GameHistory) bool {
+	if h.IdAuth != "io.woogles" || h.Uid == "" {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), wooglesRuleWait)
+	defer cancel()
+	rule, err := gamesource.WooglesRule(ctx, h.Uid)
+	if err != nil {
+		return false
+	}
+	h.ChallengeRule = rule
+	return true
 }
 
 // cgpOf is the CGP source is, or holds (a .cgp file's); false if it's
@@ -283,6 +307,7 @@ func fromHistory(cfg *config.Config, h *pb.GameHistory, ruleKnown bool) (*Sessio
 	if err != nil {
 		return nil, err
 	}
+	ruleKnown = ruleKnown || wooglesRule(h)
 	guessed := !ruleKnown && h.ChallengeRule == pb.ChallengeRule_VOID
 	if guessed {
 		h.ChallengeRule = guessRule(h)

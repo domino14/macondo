@@ -498,6 +498,8 @@ export const useApp = create<State>((set, get) => ({
           .catch(() => {});
       }
       set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, scoresKept: false, noteDraft: null, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
+      // Its file gone, the library's copy of it.
+      if (game?.copy) set({ notice: game.copy });
       // Its analysis, if one was saved.
       GameService.SavedAnalysis()
         .then((a) => {

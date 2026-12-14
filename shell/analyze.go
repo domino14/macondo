@@ -99,6 +99,8 @@ func (sc *ShellController) analyze(cmd *shellcmd) (*Response, error) {
 				if err := store.Save(sc.gameSource, "", playerInfo, history.Lexicon,
 					result.AnalysisVersion, result.AnalyzerVersion, resultJSON); err != nil {
 					sc.showMessage(fmt.Sprintf("Warning: failed to save analysis to store: %v", err))
+				} else if err := store.KeepGame(sc.gameSource, history); err != nil {
+					sc.showMessage(fmt.Sprintf("Warning: failed to keep the game with its analysis: %v", err))
 				} else {
 					sc.showMessage(fmt.Sprintf("Analysis saved to local store as '%s'", sc.gameSource))
 				}
