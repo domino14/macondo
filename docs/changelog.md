@@ -63,6 +63,11 @@
   analysis store as" the file's path, which read as if the file had been
   changed.
 
+- **A GCG downloaded from Woogles gets its game's challenge rule.** The
+  file keeps the game's Woogles ID but not its rule, which the app
+  guessed; it asks Woogles for it now, as for a game loaded from
+  Woogles itself. Offline, it guesses as before.
+
 - **The lexicon badge says what's guessed.** For a game whose record
   doesn't give its challenge rule, as a Woogles GCG doesn't, the badge's
   tooltip said the rule was "a guess" in a way that read as if the

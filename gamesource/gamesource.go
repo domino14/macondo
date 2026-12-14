@@ -5,6 +5,7 @@ package gamesource
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -189,9 +190,20 @@ func Woogles(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
 	if err != nil {
 		return nil, err
 	}
-	body, err = wooglesCall("GetMetadata", gameID)
+	rule, err := WooglesRule(context.Background(), gameID)
 	if err != nil {
-		return nil, fmt.Errorf("woogles game %s: %w", gameID, err)
+		return nil, err
+	}
+	h.ChallengeRule = rule
+	return h, nil
+}
+
+// WooglesRule is a Woogles game's challenge rule, from its metadata (one
+// row of Woogles' games table: no history read).
+func WooglesRule(ctx context.Context, gameID string) (pb.ChallengeRule, error) {
+	body, err := wooglesCallCtx(ctx, "GetMetadata", gameID)
+	if err != nil {
+		return 0, fmt.Errorf("woogles game %s: %w", gameID, err)
 	}
 	var meta struct {
 		Request struct {
@@ -199,21 +211,24 @@ func Woogles(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
 		} `json:"game_request"`
 	}
 	if err := json.Unmarshal(body, &meta); err != nil {
-		return nil, fmt.Errorf("woogles game %s: %w", gameID, err)
+		return 0, fmt.Errorf("woogles game %s: %w", gameID, err)
 	}
 	// A rule left out is the proto's zero value, VOID.
-	if meta.Request.Rule != "" {
-		rule, ok := pb.ChallengeRule_value[meta.Request.Rule]
-		if !ok {
-			return nil, fmt.Errorf("woogles game %s: unknown challenge rule %s", gameID, meta.Request.Rule)
-		}
-		h.ChallengeRule = pb.ChallengeRule(rule)
+	if meta.Request.Rule == "" {
+		return pb.ChallengeRule_VOID, nil
 	}
-	return h, nil
+	rule, ok := pb.ChallengeRule_value[meta.Request.Rule]
+	if !ok {
+		return 0, fmt.Errorf("woogles game %s: unknown challenge rule %s", gameID, meta.Request.Rule)
+	}
+	return pb.ChallengeRule(rule), nil
 }
 
 // wooglesAPI is where Woogles' API is (a test's server, in tests).
 var wooglesAPI = "https://woogles.io/api/"
+
+// WooglesAPI is where Woogles' API is (SetWooglesAPI).
+func WooglesAPI() string { return wooglesAPI }
 
 // SetWooglesAPI says where Woogles' API is: the analysis board, served by
 // Woogles, asks its own site (same origin, so no CORS).
@@ -226,11 +241,16 @@ func SetWooglesAPI(url string) {
 
 // wooglesCall calls a method of Woogles' game metadata service for a game.
 func wooglesCall(method, gameID string) ([]byte, error) {
+	return wooglesCallCtx(context.Background(), method, gameID)
+}
+
+// wooglesCallCtx is wooglesCall, given up when ctx is done.
+func wooglesCallCtx(ctx context.Context, method, gameID string) ([]byte, error) {
 	b, err := json.Marshal(map[string]string{"gameId": gameID})
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequest("POST", wooglesAPI+"game_service.GameMetadataService/"+method, strings.NewReader(string(b)))
+	req, err := http.NewRequestWithContext(ctx, "POST", wooglesAPI+"game_service.GameMetadataService/"+method, strings.NewReader(string(b)))
 	if err != nil {
 		return nil, err
 	}
