@@ -36,7 +36,10 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   folder read over HTTP (listed by `manifest.json`, fetched when first
   opened), `/config` is kept in `localStorage`, a file closed under
   `/downloads` is handed to the user as a download (Save as GCG, PNGs,
-  pre-endgame exports), a file the user picks goes under `/uploads`. The
+  pre-endgame exports), a file the user picks goes under `/uploads`. The library's analyses (each with a copy of
+  its game) are records of the page's IndexedDB (`web/library.ts`,
+  `gameanalysis/store_js.go`), so they last across reloads; batches take
+  files picked and addresses, not folders. The
   engine reads the same data folder itself, by synchronous requests from
   its workers.
 - **Woogles games** load from the site serving the page (`/api/`, same
@@ -74,9 +77,8 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   making one, about six times it. So a phone reads them and never makes
   one (`WordMaps read`, `main_js.go`), a computer makes those it isn't
   given where they fit, and a small phone has none.
-- **What the browser leaves out** (`isWeb`, `src/phone.ts`): the library
-  and its batches (its analyses would be in memory only, gone on a
-  reload), volunteering, the release notes, value nets (they run in the
+- **What the browser leaves out** (`isWeb`, `src/phone.ts`):
+  volunteering, the release notes, value nets (they run in the
   desktop app's engine), the lexica's downloads (the page reads Woogles'),
   explanations (no key in a page; a service on Woogles is planned in
   liwords' `docs/explain_service_plan.md`) and Ctrl+N (the browser's). The

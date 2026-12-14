@@ -763,10 +763,9 @@ A graph shows the chances to win after each move, its dots colored by mistake; c
       {
         title: "The library",
         target: "library",
-        desktopOnly: true,
-        text: `A game loaded from Woogles, cross-tables, a web address or a GCG file, unedited, keeps its analysis, and shows it whenever it's loaded again. (The guide's examples don't: analyzing one here leaves your library as it was.) The **Library** lists them all: search by player or file, open a game with its analysis, and see each player's mistake index across their games.
+        text: `A game loaded from Woogles, cross-tables, a web address or a GCG file, unedited, keeps its analysis, and shows it whenever it's loaded again${isWeb ? " (in this browser: clearing the site's data clears them)" : ""}. (The guide's examples don't: analyzing one here leaves your library as it was.) The **Library** lists them all: search by player or file, open a game with its analysis, and see each player's mistake index across their games.
 
-**Batches** analyze many games at once: GCG files, folders, or Woogles and cross-tables games, one per line, for both players or one.
+**Batches** analyze many games at once: GCG files${isWeb ? "" : ", folders,"} or Woogles and cross-tables games, one per line, for both players or one.
 
 The **Report** shows many games' turns on one page, one game after another, with each player's totals over them (best moves, mistakes by size, average mistake index, bingos missed). It reports on the games the library's filters find: a batch, a player, a search. Show only one player's turns, or only the mistakes; click a turn to open its game there.`,
       },

@@ -29,6 +29,7 @@ import { useHotkeys, useMediaQuery } from "@mantine/hooks";
 import icon from "../../build/appicon.svg";
 import {
   IconBook2,
+  IconBooks,
   IconDots,
   IconChevronLeft,
   IconChevronRight,
@@ -395,7 +396,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   if (phone)
     return (
       <>
-        <PhoneWorkbench source={source} setSource={setSource} onNew={() => setStarting(true)} onSettings={() => setSettingsOpen(true)} onAbout={() => setAboutOpen(true)} />
+        <PhoneWorkbench source={source} setSource={setSource} onLibrary={() => useApp.getState().openLibrary(true)} onNew={() => setStarting(true)} onSettings={() => setSettingsOpen(true)} onAbout={() => setAboutOpen(true)} />
         <NewGame opened={starting} onClose={() => setStarting(false)} />
         <AppSettingsModal opened={settingsOpen} onClose={() => setSettingsOpen(false)} />
         <AboutModal opened={aboutOpen} onClose={() => setAboutOpen(false)} />
@@ -492,8 +493,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               )}
             </Tooltip>
             )}
-            {/* The library keeps analyses; a browser's are gone on reload. */}
-            {!isWeb && <LibraryButton compact={!roomy} />}
+            <LibraryButton compact={!roomy} />
             <GuideButton compact={!roomy} />
             {/* The desktop app's releases; the board updates with the site. */}
             {!isWeb && <WhatsNewButton compact={!roomy} />}
@@ -744,12 +744,14 @@ function ViewSwitch() {
 function PhoneWorkbench({
   source,
   setSource,
+  onLibrary,
   onNew,
   onSettings,
   onAbout,
 }: {
   source: string;
   setSource: (s: string) => void;
+  onLibrary: () => void;
   onNew: () => void;
   onSettings: () => void;
   onAbout: () => void;
@@ -823,6 +825,9 @@ function PhoneWorkbench({
               </Menu.Item>
               <Menu.Item leftSection={<IconPlus size={16} />} onClick={onNew}>
                 New game
+              </Menu.Item>
+              <Menu.Item leftSection={<IconBooks size={16} />} onClick={onLibrary}>
+                Library
               </Menu.Item>
               <Menu.Divider />
               <Menu.Item leftSection={<IconDeviceFloppy size={16} />} disabled={!game} onClick={() => exportGCG()}>
