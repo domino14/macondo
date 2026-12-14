@@ -19,7 +19,7 @@ import {
 import { IconAlertTriangle, IconCircleCheckFilled, IconHelpCircle, IconPinFilled, IconPlayerStopFilled, IconScissors } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { PegSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
-import type { EndgameStep, PegEnding, PegExplanation, PegOutcome, PegPlay, PegStep, PegUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
+import type { EndgameStep, PegEnding, PegExplanation, PegOutcome, PegPlay, PegStep, PegTile, PegUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { VirtualRows } from "./VirtualRows";
 import { splitRack, tileFace } from "../tiles";
@@ -528,8 +528,8 @@ export function leaving(ts: string[]): string {
 export const share = (p: number) => `${Math.round(100 * p)}%`;
 
 // An order of the bag: the tiles the play draws boxed, then those it leaves,
-// in the order they'd be drawn.
-export function Order({ o, color, on, onClick }: { o: PegOutcome; color: string; on: boolean; onClick: () => void }) {
+// in the order they'd be drawn. Without onClick, it's only shown.
+export function Order({ o, color, on, onClick }: { o: PegOutcome; color: string; on: boolean; onClick?: () => void }) {
   const ours = splitRack(o.ours);
   const then = splitRack(o.then);
   const tip =
@@ -548,7 +548,7 @@ export function Order({ o, color, on, onClick }: { o: PegOutcome; color: string;
         gap: 3,
         padding: "2px 4px",
         borderRadius: 5,
-        cursor: "pointer",
+        cursor: onClick ? "pointer" : undefined,
         border: `1px solid var(--mantine-color-${color}-${on ? "filled" : "light"})`,
         background: on ? `var(--mantine-color-${color}-light)` : undefined,
       }}
@@ -589,7 +589,7 @@ export function Order({ o, color, on, onClick }: { o: PegOutcome; color: string;
 // How the play does by each tile it draws: the orders in which it draws
 // one won, drawn and lost. With onPick, clicking a tile picks it (again:
 // none), to show only the orders that draw it.
-export function ByTile({ play, model, picked, onPick }: { play: PegPlay; model: string; picked?: string | null; onPick?: (t: string | null) => void }) {
+export function ByTile({ play, model, picked, onPick }: { play: { tiles: PegTile[] }; model: string; picked?: string | null; onPick?: (t: string | null) => void }) {
   return (
     <div>
       <Text size="xs" fw={700} c="dimmed" mb={2}>

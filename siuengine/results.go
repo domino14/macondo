@@ -305,6 +305,47 @@ func PegPlays(lines []string) []PegPlay {
 	return out
 }
 
+// PegStatus is a pre-endgame's status line: `info peg status <status>
+// depth <d> endgames <n> time <ms> orderings <n> [model practical]`. Status
+// is done, movetime (the time ran out) or stopped; Depth the depth of its
+// endgames last finished; Orderings those of the bag each play is valued
+// over; Model pessimistic or practical.
+type PegStatus struct {
+	Status           string
+	Depth            int
+	Endgames, TimeMs int64
+	Orderings        int
+	Model            string
+}
+
+// FinalPegStatus is the last status line of a pre-endgame's lines.
+func FinalPegStatus(lines []string) (PegStatus, bool) {
+	for i := len(lines) - 1; i >= 0; i-- {
+		f := strings.Fields(lines[i])
+		if len(f) < 4 || f[0] != "info" || f[1] != "peg" || f[2] != "status" {
+			continue
+		}
+		st := PegStatus{Status: f[3], Model: "pessimistic"}
+		for j := 4; j+1 < len(f); j += 2 {
+			n, _ := strconv.ParseInt(f[j+1], 10, 64)
+			switch f[j] {
+			case "depth":
+				st.Depth = int(n)
+			case "endgames":
+				st.Endgames = n
+			case "time":
+				st.TimeMs = n
+			case "orderings":
+				st.Orderings = int(n)
+			case "model":
+				st.Model = f[j+1]
+			}
+		}
+		return st, true
+	}
+	return PegStatus{}, false
+}
+
 // PegPrelim is a running pre-endgame's last finished depth and its plays'
 // results then (`info pegplay depth <d> move <m> ...`, ended by the depth's
 // `info peg depth <d> ...` line), best first as the engine sends them;

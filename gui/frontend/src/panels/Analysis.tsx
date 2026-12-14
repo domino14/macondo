@@ -19,7 +19,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { IconChevronDown, IconChevronRight, IconPlayerStopFilled, IconReportAnalytics } from "@tabler/icons-react";
-import { AnalysisSettings, type GameReport, type GameView, type ReportPlay, type TurnReport } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { AnalysisSettings, type GameReport, type GameView, type ReportPeg, type ReportPlay, type TurnReport } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { guide } from "../guide/targets";
 import { AnalyzedTurns, Cost, LivePlays, count, duration, mistakeColors, searchNames, useNow } from "./LiveAnalysis";
@@ -29,6 +29,8 @@ import { PlayCard } from "./PlayCard";
 import { exactDetail } from "../simText";
 import { roundNumbers } from "./rounds";
 import { MoveCells, MoveHeader } from "./MoveCells";
+import { ByTile, PegMode, pegAssumes, pegRecord, resultsOf, tally } from "./Peg";
+import { ResultOrders, ordered } from "./PegExplorer";
 
 // The game's analysis: every move of the line shown graded against the
 // best the engine finds, as Woogles' analyses are. It runs here, the board
@@ -506,6 +508,7 @@ function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
             : ""}
         {t.win >= 0 ? ` · ${t.name} ${t.win.toFixed(0)}% after the move made${t.optimal ? "" : `, ${t.bestWin.toFixed(0)}% after the best`}` : ""}
       </Text>
+      {peg && t.peg && <PegSearch peg={t.peg} />}
       {(t.plays ?? []).length > 0 && (
         <Table fz="xs" verticalSpacing={1} highlightOnHover withRowBorders={false}>
           <Table.Tbody onMouseLeave={() => setPeek(null)}>
@@ -544,13 +547,30 @@ function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
                   <Table.Td ta="right" c="dimmed">
                     {peg ? `${p.spread >= 0 ? "+" : ""}${p.spread.toFixed(1)}` : `${p.equity.toFixed(1)} eq`}
                   </Table.Td>
-                  <Table.Td ta="right" c="dimmed">
-                    {peg ? "" : p.exact && p.exactEndgames ? `${count(p.exactEndgames)} endgames` : `${count(p.iters)} rollouts`}
+                  <Table.Td ta="right" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+                    {peg ? (
+                      <PegTally p={p} model={t.peg?.model ?? ""} />
+                    ) : p.exact && p.exactEndgames ? (
+                      `${count(p.exactEndgames)} endgames`
+                    ) : (
+                      `${count(p.iters)} rollouts`
+                    )}
                   </Table.Td>
                   {byPly && (
                     <Table.Td w={24} px={0}>
                       {hasDetail(p) && (
-                        <Tooltip label={opened === i ? "Hide" : p.exact ? "Its endgames" : "Its rollouts: what each side scored after it, ply by ply"} openDelay={400}>
+                        <Tooltip
+                          label={
+                            opened === i
+                              ? "Hide"
+                              : peg
+                                ? "Its orders of the bag: which it wins and loses, and by the tile it draws"
+                                : p.exact
+                                  ? "Its endgames"
+                                  : "Its rollouts: what each side scored after it, ply by ply"
+                          }
+                          openDelay={400}
+                        >
                           <ActionIcon
                             size="xs"
                             variant="subtle"
@@ -571,7 +591,7 @@ function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
                 {opened === i && (
                   <Table.Tr>
                     <Table.Td colSpan={6} pb={6}>
-                      <PlayDetail play={p} name={t.name} />
+                      {peg ? <PegPlayDetail play={p} model={t.peg?.model ?? ""} bag={t.bag} name={t.name} /> : <PlayDetail play={p} name={t.name} />}
                     </Table.Td>
                   </Table.Tr>
                 )}
@@ -596,10 +616,87 @@ function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
   );
 }
 
-// Whether a sim's play has more to say than its row: its endgames, its
-// rollouts' time or how many emptied the bag, or what came after it.
+// Whether a play has more to say than its row: a sim's endgames, its
+// rollouts' time or how many emptied the bag, or what came after it; a
+// pre-endgame's orders of the bag.
 function hasDetail(p: ReportPlay): boolean {
-  return p.exact || p.endgames > 0 || p.rolloutMs > 0 || (p.plies ?? []).length > 0;
+  return p.exact || p.endgames > 0 || p.rolloutMs > 0 || (p.plies ?? []).length > 0 || (p.outcomes ?? []).length > 0;
+}
+
+// How a pre-endgame's search went: how it played the later turns, how
+// deep its endgames were solved (the last depth finished, if its time ran
+// out first), the endgames it solved, its time, and the orders of the bag
+// each play was valued over.
+function PegSearch({ peg }: { peg: ReportPeg }) {
+  const plies = (n: number) => `${n} ${n === 1 ? "ply" : "plies"}`;
+  const short = peg.status !== "done" && peg.depth < peg.plies;
+  const depth =
+    peg.depth === 0
+      ? `No depth finished of the ${plies(peg.plies)} asked for`
+      : short
+        ? `Endgames solved ${plies(peg.depth)} deep, of the ${peg.plies} asked for: its time ran out`
+        : `Endgames solved ${plies(peg.depth)} deep`;
+  const parts = [`${count(peg.endgames)} endgames`, duration(peg.ms)];
+  if (peg.orderings > 0) parts.push(`${count(peg.orderings)} orders of the bag`);
+  return (
+    <Group gap={6} wrap="nowrap" align="center">
+      <PegMode model={peg.model} />
+      <Text size="xs" c={short ? "orange" : "dimmed"}>
+        {depth}
+        <Text span size="xs" c="dimmed">
+          {" "}· {parts.join(" · ")}
+        </Text>
+      </Text>
+    </Group>
+  );
+}
+
+// A pre-endgame's play, in its row: the orders it wins (a draw half) of
+// those it was valued over, its record on hover; cut off if it was stopped
+// once it couldn't be best.
+function PegTally({ p, model }: { p: ReportPlay; model: string }) {
+  const n = p.wins + p.draws + p.losses;
+  if (p.ignored)
+    return (
+      <Tooltip label="Cut off: stopped once it couldn't be the best play, so only some of its orders of the bag were solved">
+        <span style={{ cursor: "help" }}>cut off</span>
+      </Tooltip>
+    );
+  if (n === 0) return null;
+  return (
+    <Tooltip label={pegRecord(p.wins, p.draws, p.losses, model)}>
+      <span style={{ cursor: "help" }}>
+        {tally(p.wins + p.draws / 2)}/{tally(n)}
+      </span>
+    </Tooltip>
+  );
+}
+
+// A pre-endgame's play, opened: its record, how it does by the tile it
+// draws, and its orders of the bag by result, losses first.
+function PegPlayDetail({ play, model, bag, name }: { play: ReportPlay; model: string; bag: number; name: string }) {
+  const outcomes = play.outcomes ?? [];
+  const draws = outcomes[0]?.ours.length ?? 0;
+  const all = ordered({ outcomes });
+  return (
+    <Stack gap={6} ml={4}>
+      <Text size="xs" c="dimmed">
+        {pegRecord(play.wins, play.draws, play.losses, model)}
+        {play.ignored ? ", of the orders solved before it was cut off" : ""}. {pegAssumes(name || "the player", "the opponent", model)}
+      </Text>
+      {(play.tiles ?? []).length > 0 && <ByTile play={{ tiles: play.tiles }} model={model} />}
+      <Text size="xs" c="dimmed">
+        Each is an order the bag's {bag} tile{bag === 1 ? "" : "s"} could be drawn in, read left to right
+        {draws > 0
+          ? `; boxed, the ${draws === 1 ? "tile" : `${draws} tiles`} this play draws${draws < bag ? ", then those it leaves in the bag" : ""}.`
+          : ". This play draws nothing: they're drawn in this order on later turns."}{" "}
+        To see how one plays out, solve the pre-endgame on this turn and explore it.
+      </Text>
+      {[...resultsOf(model)].reverse().map((r) => (
+        <ResultOrders key={r.key} r={r} outcomes={all.filter((o) => o.result === r.key)} group="all" />
+      ))}
+    </Stack>
+  );
 }
 
 // A sim's play, opened: a play that empties the bag, its endgames, each

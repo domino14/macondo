@@ -78,6 +78,7 @@ export {
     Position,
     ReadSummary,
     ReportGame,
+    ReportPeg,
     ReportPlay,
     ReportTotal,
     ScoreCount,

@@ -21,7 +21,7 @@ const orderKey = (o: PegOutcome) => (o.ours ? `[${o.ours}]` : "") + o.then;
 
 // A play's orders in the order the panel lists (and steps through) them:
 // losses, those that hang on a tie, draws, then wins, each by its tiles.
-function ordered(play: PegPlay): PegOutcome[] {
+export function ordered(play: { outcomes: PegOutcome[] }): PegOutcome[] {
   const rank = { loss: 0, mixed: 1, draw: 2, win: 3 } as Record<string, number>;
   return [...(play.outcomes ?? [])].sort((a, b) => (rank[a.result] ?? 4) - (rank[b.result] ?? 4) || orderKey(a).localeCompare(orderKey(b)));
 }
@@ -347,8 +347,8 @@ function ExportResults({ siu }: { siu: string }) {
 
 // A result's orders of the bag (sure wins, say), grouped as asked. There
 // can be thousands: they're drawn a few hundred at a time, as they're
-// scrolled to.
-function ResultOrders({
+// scrolled to. Without onOrder, they're only shown.
+export function ResultOrders({
   r,
   outcomes,
   group,
@@ -357,7 +357,7 @@ function ResultOrders({
   r: Result;
   outcomes: PegOutcome[];
   group: "all" | "ours" | "then";
-  onOrder: (o: PegOutcome) => void;
+  onOrder?: (o: PegOutcome) => void;
 }) {
   const [n, more] = useGrowing<HTMLDivElement>(outcomes.length, 300, outcomes);
   if (!outcomes.length) return null;
@@ -383,7 +383,7 @@ function ResultOrders({
           )}
           <Group gap={4}>
             {os.map((o) => (
-              <Order key={o.draw} o={o} color={r.color} on={false} onClick={() => onOrder(o)} />
+              <Order key={o.draw} o={o} color={r.color} on={false} onClick={onOrder && (() => onOrder(o))} />
             ))}
           </Group>
         </Group>

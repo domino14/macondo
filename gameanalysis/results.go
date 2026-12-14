@@ -66,13 +66,19 @@ type PEGPlayResult struct {
 	AvgSpread       float64
 	IsPlayedMove    bool
 	IsIgnored       bool
+	// The orderings it won, drew and lost (sums of chances, with the
+	// practical model).
+	Wins, Draws, Losses float64
 }
 
-// PEGOutcomeResult holds a single tile-draw outcome from PEG analysis.
+// PEGOutcomeResult holds a single tile-draw outcome from PEG analysis: a
+// mixed one (the practical model) has the chances of a win, a draw and a
+// loss, a sure one a 1 for its result.
 type PEGOutcomeResult struct {
-	Tiles   string // human-readable, e.g. "A", "EI"
-	Outcome string // "win", "draw", "loss", "unknown"
-	Count   int
+	Tiles           string // human-readable, e.g. "A", "EI"
+	Outcome         string // "win", "draw", "loss", "mixed", "unknown"
+	Count           int
+	Win, Draw, Loss float64
 }
 
 // EndgameVariationResult holds a move sequence from endgame analysis.
@@ -184,6 +190,19 @@ type TurnAnalysis struct {
 	SimMs           int64
 	SimThreads      int
 	SimEndgamePlies int
+
+	// The pre-endgame (its phase): the depth of its endgames it finished
+	// and the depth asked for, how it ended (done, movetime), the
+	// endgames it solved, its wall time in milliseconds, the orderings of
+	// the bag each play is valued over, and its model (pessimistic or
+	// practical).
+	PEGDepth     int
+	PEGPlies     int
+	PEGStatus    string
+	PEGEndgames  int64
+	PEGMs        int64
+	PEGOrderings int
+	PEGModel     string
 
 	// The read, in an analysis that reads (AnalysisConfig.ReadBudget):
 	// SimRead if the sim dealt the opponent's racks from a read of their

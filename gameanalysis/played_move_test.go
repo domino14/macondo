@@ -103,8 +103,21 @@ func TestPEGPhonyPlayed(t *testing.T) {
 		if p.IsPlayedMove {
 			played++
 		}
+		// Every play loses every ordering it was solved over.
+		if !p.IsIgnored {
+			is.Equal(p.Wins+p.Draws, 0.0)
+			is.True(p.Losses > 0)
+		}
 	}
 	is.Equal(played, 1)
+	// How the search went: the depth it finished, of those asked for.
+	is.Equal(ta.PEGStatus, "done")
+	is.Equal(ta.PEGPlies, 2) // analyzeTurnWith's
+	is.Equal(ta.PEGDepth, ta.PEGPlies)
+	is.Equal(ta.PEGModel, "pessimistic")
+	is.True(ta.PEGEndgames > 0)
+	is.True(ta.PEGOrderings > 0)
+	t.Logf("peg: %s, depth %d of %d, %d endgames, %d ms, %d orderings", ta.PEGStatus, ta.PEGDepth, ta.PEGPlies, ta.PEGEndgames, ta.PEGMs, ta.PEGOrderings)
 }
 
 // A challenge that cost the turn (a valid TiTBITS challenged under double

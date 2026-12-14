@@ -23,6 +23,7 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/session"
+	"github.com/domino14/macondo/siuengine"
 )
 
 // A game's analysis: every move of the line shown graded against the best
@@ -224,6 +225,24 @@ type TurnReport struct {
 	// Line: an endgame's best line, as the endgame panel shows one (its
 	// spread what it makes for the player on turn, from here to the end).
 	Line *EndgameLine `json:"line"`
+	// Peg: how a pre-endgame's search went (nil for other turns, and for
+	// one analyzed before analyses kept it).
+	Peg *ReportPeg `json:"peg"`
+}
+
+// ReportPeg is how a pre-endgame's search went: the depth of its endgames
+// it finished, of Plies asked for; Status done, or movetime if its time ran
+// out first (then Depth is the last depth it finished); the endgames it
+// solved, its time (ms), the orderings of the bag each play is valued
+// over, and its model (pessimistic or practical).
+type ReportPeg struct {
+	Depth     int    `json:"depth"`
+	Plies     int    `json:"plies"`
+	Status    string `json:"status"`
+	Endgames  int64  `json:"endgames"`
+	Ms        int64  `json:"ms"`
+	Orderings int    `json:"orderings"`
+	Model     string `json:"model"`
 }
 
 // ReportPlay is a play the turn's search compared: its win % (± its
@@ -256,6 +275,15 @@ type ReportPlay struct {
 	ExactTied     int     `json:"exactTied"`
 	ExactLostPct  float64 `json:"exactLostPct"`
 	ExactTiedPct  float64 `json:"exactTiedPct"`
+	// A pre-endgame's play: the orderings of the bag it won, drew and lost
+	// (sums of chances, with the practical model), each ordering's result
+	// as the pre-endgame panel shows them, and how it does by each tile it
+	// draws.
+	Wins     float64      `json:"wins"`
+	Draws    float64      `json:"draws"`
+	Losses   float64      `json:"losses"`
+	Outcomes []PegOutcome `json:"outcomes"`
+	Tiles    []PegTile    `json:"tiles"`
 }
 
 // gameAnalysis is the game's analysis under way, or the last.
@@ -648,14 +676,17 @@ func turnReport(t *pb.TurnAnalysis, sess *session.Session) TurnReport {
 		}
 	}
 	for i, pp := range t.TopPegPlays {
-		tr.Plays = append(tr.Plays, ReportPlay{Move: read(pp.MoveDescription, pp.Score), Win: pp.WinProb * 100, Spread: pp.AvgSpread,
-			Played: pp.IsPlayedMove, Ignored: pp.IsIgnored})
+		tr.Plays = append(tr.Plays, reportPegPlay(pp, read(pp.MoveDescription, pp.Score), g))
 		if i == 0 {
 			tr.BestWin = pp.WinProb * 100
 		}
 		if pp.IsPlayedMove {
 			tr.Win = pp.WinProb * 100
 		}
+	}
+	if t.PegStatus != "" {
+		tr.Peg = &ReportPeg{Depth: int(t.PegDepth), Plies: int(t.PegPlies), Status: t.PegStatus, Endgames: t.PegEndgames,
+			Ms: t.PegMs, Orderings: int(t.PegOrderings), Model: t.PegModel}
 	}
 	if pv := t.PrincipalVariation; pv != nil {
 		tr.Line = reportLine(g, pv)
@@ -671,6 +702,39 @@ func turnReport(t *pb.TurnAnalysis, sess *session.Session) TurnReport {
 		tr.Win = tr.BestWin
 	}
 	return tr
+}
+
+// reportPegPlay is a pre-endgame's play, its move m read on g, the game
+// at the turn (nil if there is none): its orderings' results as the
+// pre-endgame panel shows them. An analysis saved before analyses kept
+// a play's record and an outcome's chances has the record added up from
+// its outcomes, and a sure outcome's chances from its result.
+func reportPegPlay(pp *pb.PEGPlayInfo, m GenMove, g *game.Game) ReportPlay {
+	rp := ReportPlay{Move: m, Win: pp.WinProb * 100, Spread: pp.AvgSpread, Played: pp.IsPlayedMove, Ignored: pp.IsIgnored,
+		Wins: pp.Wins, Draws: pp.Draws, Losses: pp.Losses}
+	var wins, draws, losses float64
+	for _, o := range pp.Outcomes {
+		r := siuengine.PegOutcome{Bag: o.Tiles, Count: int(o.Count), Win: o.Win, Draw: o.Draw, Loss: o.Loss}
+		switch o.Outcome {
+		case pb.PEGOutcomeType_PEG_OUTCOME_WIN:
+			r.Outcome, r.Win, r.Draw, r.Loss = "win", 1, 0, 0
+		case pb.PEGOutcomeType_PEG_OUTCOME_DRAW:
+			r.Outcome, r.Win, r.Draw, r.Loss = "draw", 0, 1, 0
+		case pb.PEGOutcomeType_PEG_OUTCOME_LOSS:
+			r.Outcome, r.Win, r.Draw, r.Loss = "loss", 0, 0, 1
+		default:
+			r.Outcome = "mixed"
+		}
+		wins += r.Win * float64(r.Count)
+		draws += r.Draw * float64(r.Count)
+		losses += r.Loss * float64(r.Count)
+		rp.Outcomes = addPegOutcome(rp.Outcomes, pegOutcome(m, o.Tiles, r, g))
+	}
+	if rp.Wins+rp.Draws+rp.Losses == 0 {
+		rp.Wins, rp.Draws, rp.Losses = wins, draws, losses
+	}
+	rp.Tiles = pegTiles(rp.Outcomes)
+	return rp
 }
 
 // reportLine is an endgame analysis's line as the endgame panel shows

@@ -1,5 +1,18 @@
 # Unreleased
 
+## Analysis
+
+- **Game analysis shows how each pre-endgame was solved.** A
+  pre-endgame turn of the report says how deep its endgames were solved
+  (and, when its time ran out first, the depth it reached of the one
+  asked for), how many endgames it solved, how long it took, the orders
+  of the bag each play was valued over, and whether it played the later
+  turns the pessimistic or the practical way. Each play shows the orders
+  it wins of those, and opens to its record, how it does by the tile it
+  draws, and every order of the bag it wins, draws or loses, as the
+  pre-endgame panel shows them. (Analyses made before this have the
+  plays' orders, but no account of the search.)
+
 ## Macondo in a browser
 
 - **Back to game.** The Analysis Board opened from a Woogles game now

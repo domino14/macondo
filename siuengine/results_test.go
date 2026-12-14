@@ -51,6 +51,29 @@ func TestFinalSimStatus(t *testing.T) {
 	}
 }
 
+// A pre-endgame's status: how it ended, the depth it finished, and its
+// model (pessimistic unless the line says).
+func TestFinalPegStatus(t *testing.T) {
+	lines := []string{
+		"info peg depth 1 endgames 120 time 40 best 8D.RETAINS points 6",
+		"info peg move 8D.RETAINS points 6 win 6 draw 0 loss 2",
+		"info peg status movetime depth 1 endgames 512 time 2001 orderings 8",
+		"bestmove 8D.RETAINS",
+	}
+	st, ok := FinalPegStatus(lines)
+	want := PegStatus{Status: "movetime", Depth: 1, Endgames: 512, TimeMs: 2001, Orderings: 8, Model: "pessimistic"}
+	if !ok || st != want {
+		t.Errorf("got %+v %v, want %+v", st, ok, want)
+	}
+	st, ok = FinalPegStatus([]string{"info peg status done depth 3 endgames 9 time 5 orderings 2 model practical"})
+	if !ok || st.Model != "practical" || st.Depth != 3 || st.Status != "done" {
+		t.Errorf("got %+v %v", st, ok)
+	}
+	if _, ok := FinalPegStatus(lines[:2]); ok {
+		t.Error("read a status from no status line")
+	}
+}
+
 // The practical model's results: fractions of orderings, and the chances of
 // one that hangs on a tie.
 func TestPegPractical(t *testing.T) {
