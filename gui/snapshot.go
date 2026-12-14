@@ -1,0 +1,66 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/domino14/macondo/session"
+)
+
+// snapshot is the open game as the app keeps it to reopen (a page's
+// IndexedDB: web/library.ts): the session's (session.Snapshot), and what
+// the app knows of it besides.
+type snapshot struct {
+	Session        json.RawMessage `json:"session"`
+	Source         string          `json:"source"`
+	Loaded         string          `json:"loaded"`
+	LexiconDefault bool            `json:"lexiconDefault"`
+	// Unsaved is whether it had changes not saved as a GCG.
+	Unsaved bool `json:"unsaved"`
+}
+
+// Snapshot is the open game, every line of it, as text to give Restore;
+// "" if there is none.
+func (s *GameService) Snapshot() (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.game == nil {
+		return "", nil
+	}
+	b, err := s.game.Snapshot()
+	if err != nil {
+		return "", err
+	}
+	out, err := json.Marshal(snapshot{b, s.source, s.loaded, s.lexiconDefault, savedKey(s.game) != s.saved})
+	return string(out), err
+}
+
+// Restore opens the game a Snapshot was made of, as it was: its lines, the
+// one being looked at, whether it had unsaved changes.
+func (s *GameService) Restore(snap string) (*GameView, error) {
+	var sn snapshot
+	if err := json.Unmarshal([]byte(snap), &sn); err != nil {
+		return nil, fmt.Errorf("the saved game: %w", err)
+	}
+	if len(sn.Session) == 0 {
+		return nil, errors.New("the saved game is empty")
+	}
+	sess, err := session.Restore(s.cfg, sn.Session)
+	if err != nil {
+		return nil, err
+	}
+	s.StopSim()
+	s.StopEndgame()
+	s.StopPeg()
+	s.StopExplain()
+	s.StopAnalysis()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.game, s.source, s.loaded, s.lexiconDefault = sess, sn.Source, sn.Loaded, sn.LexiconDefault
+	s.saved = savedKey(sess)
+	if sn.Unsaved {
+		s.saved = ""
+	}
+	return s.view()
+}

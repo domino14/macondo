@@ -1,17 +1,23 @@
 // The library's analyses in IndexedDB, for gameanalysis/store_js.go: one
 // record per game, keyed by its name, each a JSON string (the analysis and
 // the game kept with it). Go keeps them in memory too, and writes through.
+// And the game open on the board (web/board.ts), one record of its own.
 
 const DB = "macondo";
 const STORE = "analyses";
+const BOARD = "board";
 
 let opened: Promise<IDBDatabase> | null = null;
 
 function open(): Promise<IDBDatabase> {
   opened ??= new Promise((resolve, reject) => {
     if (typeof indexedDB === "undefined") return reject(new Error("this browser has no IndexedDB"));
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    const req = indexedDB.open(DB, 2);
+    req.onupgradeneeded = () => {
+      for (const name of [STORE, BOARD]) {
+        if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name);
+      }
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
     req.onblocked = () => reject(new Error("the library is open in an older version of this page"));
@@ -21,12 +27,12 @@ function open(): Promise<IDBDatabase> {
   return opened;
 }
 
-function run<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+function run<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>, store = STORE): Promise<T> {
   return open().then(
     (db) =>
       new Promise<T>((resolve, reject) => {
-        const tx = db.transaction(STORE, mode);
-        const req = f(tx.objectStore(STORE));
+        const tx = db.transaction(store, mode);
+        const req = f(tx.objectStore(store));
         tx.oncomplete = () => resolve(req.result);
         tx.onerror = tx.onabort = () => reject(tx.error ?? req.error);
       }),
@@ -73,3 +79,15 @@ export function libraryHost() {
     },
   };
 }
+
+// The open game's record: the app's snapshot of it (GameService.Snapshot)
+// and the turn shown.
+export type BoardRecord = { snapshot: string; turn: number; savedAt: number };
+
+const BOARD_KEY = "current";
+
+export const board = {
+  get: () => run("readonly", (s) => s.get(BOARD_KEY) as IDBRequest<BoardRecord | undefined>, BOARD),
+  put: (r: BoardRecord) => run("readwrite", (s) => s.put(r, BOARD_KEY), BOARD).then(() => {}),
+  clear: () => run("readwrite", (s) => s.delete(BOARD_KEY), BOARD).then(() => {}),
+};

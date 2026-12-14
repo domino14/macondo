@@ -99,6 +99,12 @@ export function initialTurn(): number | null {
   return t !== undefined && t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
 }
 
+/** Whether the page names a game to open (game=, gcgUrl=): then none is reopened from the last visit. */
+export function hasInitialGame(): boolean {
+  const c = config();
+  return !!(c.game || c.gcgUrl);
+}
+
 export async function boot(progress: BootProgress): Promise<void> {
   if (!canRunEngine()) {
     throw new Error(
