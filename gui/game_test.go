@@ -1321,3 +1321,15 @@ func TestSimCompare(t *testing.T) {
 		}
 	}
 }
+
+// A file given to the app before its page asks for its game is the game
+// it starts with; one given after goes to the page (an event), leaving
+// the game it started with as it was.
+func TestOpened(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{initial: "argv.gcg"}
+	s.Opened("dropped.gcg")
+	is.Equal(s.Initial(), "dropped.gcg")
+	s.Opened("later.gcg")
+	is.Equal(s.Initial(), "dropped.gcg")
+}

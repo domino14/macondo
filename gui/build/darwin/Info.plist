@@ -26,5 +26,73 @@
     <true/>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.education</string>
+    <!-- The files the app opens, dropped on its icon or opened with it
+         from the Finder (#684): it views them, as other apps that open
+         them may (Alternate). -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>GCG game</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>io.github.domino14.macondo.gcg</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>CGP position</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>io.github.domino14.macondo.cgp</string>
+            </array>
+        </dict>
+    </array>
+    <!-- Imported, not exported: the formats aren't the app's own. -->
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>io.github.domino14.macondo.gcg</string>
+            <key>UTTypeDescription</key>
+            <string>GCG game</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.plain-text</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>gcg</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>io.github.domino14.macondo.cgp</string>
+            <key>UTTypeDescription</key>
+            <string>CGP position</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.plain-text</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>cgp</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
 </dict>
 </plist>

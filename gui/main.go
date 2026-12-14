@@ -87,6 +87,14 @@ func main() {
 		BackgroundColour: application.NewRGB(26, 27, 30),
 		URL:              "/",
 	})
+	setMenu(app)
+	// A file dropped on the app's icon, or opened with it from the Finder
+	// (the plist's document types, build/darwin).
+	app.Event.OnApplicationEvent(events.Common.ApplicationOpenedWithFile, func(e *application.ApplicationEvent) {
+		if f := e.Context().Filename(); f != "" {
+			games.Opened(f)
+		}
+	})
 	// A game with changes not saved: ask first (quit.go).
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if games.holdQuit() {

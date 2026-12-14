@@ -19,6 +19,8 @@ declare module "@wailsio/runtime" {
             "explain": main$0.ExplainUpdate;
             "infer": main$0.InferUpdate;
             "lexicon": main$0.LexiconProgress;
+            "menu": string;
+            "open-file": string;
             "peg": main$0.PegUpdate;
             "sim": main$0.SimUpdate;
             "update": main$0.UpdateProgress;

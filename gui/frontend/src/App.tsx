@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { Analysis, Batch, Endgame, Explain, Infer, Peg, Sim, Volunteer } from "../bindings/events";
+import { Analysis, Batch, Endgame, Explain, Infer, Menu as MenuEvent, OpenFile, Peg, Sim, Volunteer } from "../bindings/events";
 import type { GameView } from "../bindings/github.com/domino14/macondo/gui/models";
 import { Events } from "@wailsio/runtime";
 import {
@@ -66,6 +66,7 @@ import { FindGamesModal } from "./panels/FindGames";
 import { EngineInfo } from "./panels/EngineInfo";
 import { AppSettingsModal } from "./panels/AppSettings";
 import { AboutModal } from "./panels/About";
+import { AllNotesModal } from "./panels/WhatsNew";
 import { ShortcutsModal } from "./panels/Shortcuts";
 import { ErrorNotice, LexiconNotice } from "./panels/ErrorNotice";
 import { QuitModal } from "./panels/QuitModal";
@@ -167,7 +168,57 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const fullView = useApp((s) => s.fullView);
+
+  // The menus' items (on macOS, menu.go): each does what its button does.
+  useEffect(
+    () =>
+      Events.On(MenuEvent, (e) => {
+        const s = useApp.getState();
+        switch (e.data) {
+          case "about":
+            return setAboutOpen(true);
+          case "settings":
+            return setSettingsOpen(true);
+          case "open":
+            return openFile();
+          case "library":
+            return s.openLibrary(true);
+          case "find-games":
+            return s.openLibrary(true, "find");
+          case "new-game":
+            return setStarting(true);
+          case "save-gcg":
+            return s.game && exportGCG();
+          case "copy-cgp":
+            return s.game && copyCGP();
+          case "analysis":
+            return s.game && s.openAnalysis(true);
+          case "volunteer":
+            return openVolunteer(true);
+          case "full-view":
+            return s.game && s.setFullView(!s.fullView);
+          case "guide":
+            return openGuide();
+          case "shortcuts":
+            return setShortcutsOpen(true);
+          case "release-notes":
+            return setNotesOpen(true);
+        }
+      }),
+    [openFile, exportGCG, copyCGP, openVolunteer],
+  );
+  // A file given to the app while it runs: dropped on its icon, or opened
+  // with it from the Finder.
+  useEffect(
+    () =>
+      Events.On(OpenFile, (e) => {
+        setSource(e.data);
+        load(e.data);
+      }),
+    [load],
+  );
 
   // While the arrow is out, letters go to the board (before the hotkeys,
   // so that typing V doesn't change the view).
@@ -457,6 +508,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <AppSettingsModal opened={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <AboutModal opened={aboutOpen} onClose={() => setAboutOpen(false)} />
       <ShortcutsModal opened={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <AllNotesModal opened={notesOpen} onClose={() => setNotesOpen(false)} />
       <SimDetails />
       <Inference />
       <PegExplorer />

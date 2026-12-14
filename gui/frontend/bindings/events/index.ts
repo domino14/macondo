@@ -44,6 +44,16 @@ export const Infer = "infer";
 export const Lexicon = "lexicon";
 
 /**
+ * Name of the custom event "menu".
+ */
+export const Menu = "menu";
+
+/**
+ * Name of the custom event "open-file".
+ */
+export const OpenFile = "open-file";
+
+/**
  * Name of the custom event "peg".
  */
 export const Peg = "peg";

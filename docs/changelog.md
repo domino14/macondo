@@ -44,6 +44,14 @@
 
 ## The board and the app
 
+- **Menus on the Mac.** File has New Game, Open, Library, Find Games,
+  Save as GCG and Copy Position as CGP; Game has Game Analysis and
+  Volunteer; Help has the guide, the keyboard shortcuts and the release
+  notes; Settings is under Macondo (⌘,).
+
+- **Open a game by dropping it on the app's icon** on the Mac, or with
+  Open With in the Finder: GCG and CGP files.
+
 - **The library keeps the game with its analysis.** Analyze a game from
   a GCG file, then move or delete the file, and the library still opens
   the game, from the copy it kept, saying so. (Analyses made before

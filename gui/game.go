@@ -184,8 +184,13 @@ type GenMove struct {
 type GameService struct {
 	cfg    *config.Config
 	engine *Engine
-	// initial is the game named on the command line, if any.
-	initial string
+	// initial is the game named on the command line, or given to the app
+	// (dropped on its icon) before its page asked for it, if any; asked,
+	// that the page has asked (Initial), files given later going to it
+	// as they come (Opened). initialMu guards both.
+	initialMu sync.Mutex
+	initial   string
+	asked     bool
 	// settingsPath is the settings file's (settings.go).
 	settingsPath string
 
@@ -973,7 +978,24 @@ func (s *GameService) PromoteLine(id int) (*GameView, error) {
 // Initial is the game the app was started with (its command line's
 // argument: a GCG file's path or any source Load takes), "" if none.
 func (s *GameService) Initial() string {
+	s.initialMu.Lock()
+	defer s.initialMu.Unlock()
+	s.asked = true
 	return s.initial
+}
+
+// Opened takes a file given to the app (dropped on its icon, or opened
+// with it from the Finder): the page loads it, or, not yet started, takes
+// it as the game the app starts with.
+func (s *GameService) Opened(path string) {
+	s.initialMu.Lock()
+	if !s.asked {
+		s.initial = path
+		s.initialMu.Unlock()
+		return
+	}
+	s.initialMu.Unlock()
+	hostEmit("open-file", path)
 }
 
 // OpenFile asks for a game (a GCG) or a position (a CGP) file and returns
