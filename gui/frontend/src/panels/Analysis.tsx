@@ -245,6 +245,9 @@ function Report({ game, report, saved, saveError, ms, onAgain }: { game: GameVie
           By Macondo {report.analyzer}
           {report.when ? `, ${new Date(report.when).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : ""}
           {ms ? ` in ${duration(ms)}` : ""}.
+          {report.readBudget > 0
+            ? ` Its sims read the opponent's leave from their last play first (${report.readBudget.toLocaleString()} mini-sims), and dealt their racks from the read.`
+            : " Its sims dealt the opponent's racks at random."}
         </Text>
         <Button size="xs" variant="default" onClick={onAgain}>
           Analyze again
@@ -489,6 +492,11 @@ function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
       <Text size="xs" c="dimmed">
         {t.phase === "endgame" ? "Endgame" : peg ? "Pre-endgame" : "Sim"}, {t.bag} in the bag, rack <span style={{ fontFamily: "monospace" }}>{t.rack}</span>
         {t.knownOppRack ? `, the opponent known to hold ${t.knownOppRack}` : ""}
+        {t.read
+          ? `, their racks dealt from a read (${t.readLeaves.toLocaleString()} leaves${t.readBits ? `, ${t.readBits.toFixed(2)} bits` : ""})`
+          : t.noRead
+            ? `, no read (${t.noRead.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase())}): their racks at random`
+            : ""}
         {t.win >= 0 ? ` · ${t.name} ${t.win.toFixed(0)}% after the move made${t.optimal ? "" : `, ${t.bestWin.toFixed(0)}% after the best`}` : ""}
       </Text>
       {(t.plays ?? []).length > 0 && (

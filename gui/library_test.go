@@ -230,6 +230,23 @@ func TestBatch(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(lib.Total, 1)
 
+	// A batch that reads analyzes a game analyzed without reads again, and
+	// its analysis, which read, answers a batch that doesn't.
+	reads := *defaultAnalysisSettings()
+	reads.Read, reads.ReadBudget = true, 50
+	_, err = s.StartBatch(BatchSettings{Analysis: reads, Name: "reads", Sources: []string{filepath.Join(games, "one.gcg")}, Threads: 1})
+	is.NoErr(err)
+	u = done()
+	is.Equal(u.Games[0].Outcome, "analyzed")
+	_, err = s.StartBatch(BatchSettings{Analysis: reads, Name: "reads again", Sources: []string{filepath.Join(games, "one.gcg")}, Threads: 1})
+	is.NoErr(err)
+	u = done()
+	is.Equal(u.Games[0].Outcome, "kept")
+	_, err = s.StartBatch(BatchSettings{Analysis: *defaultAnalysisSettings(), Name: "no reads", Sources: []string{filepath.Join(games, "one.gcg")}, Threads: 1})
+	is.NoErr(err)
+	u = done()
+	is.Equal(u.Games[0].Outcome, "kept")
+
 	// One player's moves, analyzed again.
 	_, err = s.StartBatch(BatchSettings{Analysis: *defaultAnalysisSettings(), Name: "emely", Sources: []string{filepath.Join(games, "one.gcg")}, Player: "Emely", Again: true, Threads: 1})
 	is.NoErr(err)

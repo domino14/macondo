@@ -185,6 +185,14 @@ type TurnAnalysis struct {
 	SimThreads      int
 	SimEndgamePlies int
 
+	// The read, in an analysis that reads (AnalysisConfig.ReadBudget):
+	// SimRead if the sim dealt the opponent's racks from a read of their
+	// last play, its leaves and bits; ReadSkipped why it read none.
+	SimRead     bool
+	ReadLeaves  int
+	ReadBits    float64
+	ReadSkipped string
+
 	// Enriched data (v2+)
 	TopSimPlays        []*SimPlayResult
 	TopPEGPlays        []*PEGPlayResult
@@ -218,6 +226,9 @@ type GameAnalysisResult struct {
 	PlayerSummaries [2]*PlayerSummary
 	AnalysisVersion int
 	AnalyzerVersion string
+	// ReadBudget is the mini-sims each sim read the opponent's leave
+	// with (AnalysisConfig.ReadBudget; 0: no reads).
+	ReadBudget int
 	// Failed is the turns whose analysis failed, after a retry on a
 	// restarted engine (SetRestart): they are missing from Turns.
 	Failed []*TurnFailure

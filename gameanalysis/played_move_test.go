@@ -132,6 +132,12 @@ func hasPlayedSim(ta *TurnAnalysis) bool {
 // analyzeTurn analyzes one turn of a game on the engine, with small sims.
 func analyzeTurn(t *testing.T, gcg, lexicon string, turn int) (*TurnAnalysis, error) {
 	t.Helper()
+	return analyzeTurnWith(t, gcg, lexicon, turn, nil)
+}
+
+// analyzeTurnWith is analyzeTurn with the configuration changed by tweak.
+func analyzeTurnWith(t *testing.T, gcg, lexicon string, turn int, tweak func(*AnalysisConfig)) (*TurnAnalysis, error) {
+	t.Helper()
 	path := enginePath(t)
 	cfg := config.DefaultConfig()
 	dataPath := cfg.GetString(config.ConfigDataPath)
@@ -153,6 +159,9 @@ func analyzeTurn(t *testing.T, gcg, lexicon string, turn int) (*TurnAnalysis, er
 	ac.SimPlaysEarlyPreEndgame, ac.SimPliesEarlyPreEndgame, ac.SimStopEarlyPreEndgame = 10, 2, 95
 	ac.SimBestPlayCap = 2000
 	ac.PEGPlies = 2
+	if tweak != nil {
+		tweak(ac)
+	}
 	a := New(cfg, ac, "test")
 	a.SetEngine(e)
 	return a.AnalyzeSingleTurnFromHistory(context.Background(), h, turn)

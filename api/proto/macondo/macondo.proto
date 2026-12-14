@@ -395,6 +395,11 @@ message GameAnalysisResult {
   repeated PlayerSummary player_summaries = 2;
   int32 analysis_version = 3;
   string analyzer_version = 4;
+  // read_budget, if positive, is the mini-sims each sim of the analysis
+  // read the opponent's leave from their last play with before simming,
+  // dealing their racks from the read (0: their racks at random). Each
+  // turn says what its read found (sim_read).
+  int32 read_budget = 5;
 }
 
 // TurnAnalysis contains analysis for a single turn
@@ -449,6 +454,16 @@ message TurnAnalysis {
   int64 sim_ms = 29;
   int32 sim_threads = 30;
   int32 sim_endgame_plies = 31;
+
+  // The read (an analysis with a read_budget, sim phases): sim_read if the
+  // sim's racks for the opponent were dealt from a read of their last
+  // play; its leaves and how far it moved from the tile counts alone, in
+  // bits. read_skipped, if the sim read none, says why (the engine's
+  // reason: no play to read, as on the first move or after a pass).
+  bool sim_read = 32;
+  int32 read_leaves = 33;
+  double read_bits = 34;
+  string read_skipped = 35;
 }
 
 enum GamePhase {

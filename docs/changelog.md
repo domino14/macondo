@@ -30,6 +30,17 @@
   **Simulation settings → Compare with no read**, in every sim that
   reads. It takes twice the time.
 
+## Reads
+
+- **Game analysis can read.** A new analysis setting, **Read their
+  leave** (off by default), has each sim of Analyze game and of the
+  library's batches first read what the opponent kept from their last
+  play, and deal their racks from the read rather than at random, with
+  as many mini-sims as you choose (1,000 by default). The report says
+  whether the analysis read, and of each turn what its read found or why
+  there was none (the first move, a pass). A batch that reads analyzes
+  again the games analyzed without reads. Volunteering doesn't read.
+
 ## The board and the app
 
 - **Find games from the load box.** Click it for the loaded game's

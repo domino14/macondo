@@ -21,6 +21,7 @@ func (r *GameAnalysisResult) ToProto() *pb.GameAnalysisResult {
 		PlayerSummaries: playerSummaries,
 		AnalysisVersion: int32(r.AnalysisVersion),
 		AnalyzerVersion: r.AnalyzerVersion,
+		ReadBudget:      int32(r.ReadBudget),
 	}
 }
 
@@ -53,6 +54,10 @@ func (t *TurnAnalysis) ToProto() *pb.TurnAnalysis {
 		SimMs:              t.SimMs,
 		SimThreads:         int32(t.SimThreads),
 		SimEndgamePlies:    int32(t.SimEndgamePlies),
+		SimRead:            t.SimRead,
+		ReadLeaves:         int32(t.ReadLeaves),
+		ReadBits:           t.ReadBits,
+		ReadSkipped:        t.ReadSkipped,
 		TopSimPlays:        simPlaysToProto(t.TopSimPlays),
 		TopPegPlays:        pegPlaysToProto(t.TopPEGPlays),
 		PrincipalVariation: endgameVarToProto(t.PrincipalVariation),
@@ -201,6 +206,7 @@ func GameAnalysisResultFromProto(p *pb.GameAnalysisResult) *GameAnalysisResult {
 	r := &GameAnalysisResult{
 		AnalysisVersion: int(p.AnalysisVersion),
 		AnalyzerVersion: p.AnalyzerVersion,
+		ReadBudget:      int(p.ReadBudget),
 	}
 
 	// Populate turns with display fields (PlayedMove/OptimalMove are nil since
@@ -228,6 +234,10 @@ func GameAnalysisResultFromProto(p *pb.GameAnalysisResult) *GameAnalysisResult {
 			OptimalIsBingo:  pt.OptimalIsBingo,
 			PlayedIsBingo:   pt.PlayedIsBingo,
 			KnownOppRack:    pt.KnownOppRack,
+			SimRead:         pt.SimRead,
+			ReadLeaves:      int(pt.ReadLeaves),
+			ReadBits:        pt.ReadBits,
+			ReadSkipped:     pt.ReadSkipped,
 		}
 	}
 

@@ -697,7 +697,8 @@ func (s *GameService) batchGame(ctx context.Context, b *batchRun, batch, src str
 }
 
 // kept is whether the library's analysis of a game answers what a batch
-// asks: made by this analysis, of the moves asked for.
+// asks: made by this analysis, of the moves asked for, and with reads if
+// the batch reads (one that read answers a batch that doesn't).
 func kept(store *gameanalysis.AnalysisStore, name string, ac *gameanalysis.AnalysisConfig, players []*pb.PlayerInfo) bool {
 	sa, err := store.Get(name)
 	if err != nil || sa.AnalysisVersion < gameanalysis.CurrentAnalysisVersion {
@@ -705,6 +706,9 @@ func kept(store *gameanalysis.AnalysisStore, name string, ac *gameanalysis.Analy
 	}
 	p := &pb.GameAnalysisResult{}
 	if gameanalysis.ReadJSON.Unmarshal(sa.ResultJSON, p) != nil {
+		return false
+	}
+	if ac.ReadBudget > 0 && p.ReadBudget == 0 {
 		return false
 	}
 	return gameanalysis.GameAnalysisResultFromProto(p).Covers(ac, players) == gameanalysis.CoverageComplete

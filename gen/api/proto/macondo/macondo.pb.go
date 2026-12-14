@@ -2495,8 +2495,13 @@ type GameAnalysisResult struct {
 	PlayerSummaries []*PlayerSummary       `protobuf:"bytes,2,rep,name=player_summaries,json=playerSummaries,proto3" json:"player_summaries,omitempty"`
 	AnalysisVersion int32                  `protobuf:"varint,3,opt,name=analysis_version,json=analysisVersion,proto3" json:"analysis_version,omitempty"`
 	AnalyzerVersion string                 `protobuf:"bytes,4,opt,name=analyzer_version,json=analyzerVersion,proto3" json:"analyzer_version,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// read_budget, if positive, is the mini-sims each sim of the analysis
+	// read the opponent's leave from their last play with before simming,
+	// dealing their racks from the read (0: their racks at random). Each
+	// turn says what its read found (sim_read).
+	ReadBudget    int32 `protobuf:"varint,5,opt,name=read_budget,json=readBudget,proto3" json:"read_budget,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GameAnalysisResult) Reset() {
@@ -2557,6 +2562,13 @@ func (x *GameAnalysisResult) GetAnalyzerVersion() string {
 	return ""
 }
 
+func (x *GameAnalysisResult) GetReadBudget() int32 {
+	if x != nil {
+		return x.ReadBudget
+	}
+	return 0
+}
+
 // TurnAnalysis contains analysis for a single turn
 type TurnAnalysis struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2601,8 +2613,17 @@ type TurnAnalysis struct {
 	SimMs           int64 `protobuf:"varint,29,opt,name=sim_ms,json=simMs,proto3" json:"sim_ms,omitempty"`
 	SimThreads      int32 `protobuf:"varint,30,opt,name=sim_threads,json=simThreads,proto3" json:"sim_threads,omitempty"`
 	SimEndgamePlies int32 `protobuf:"varint,31,opt,name=sim_endgame_plies,json=simEndgamePlies,proto3" json:"sim_endgame_plies,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The read (an analysis with a read_budget, sim phases): sim_read if the
+	// sim's racks for the opponent were dealt from a read of their last
+	// play; its leaves and how far it moved from the tile counts alone, in
+	// bits. read_skipped, if the sim read none, says why (the engine's
+	// reason: no play to read, as on the first move or after a pass).
+	SimRead       bool    `protobuf:"varint,32,opt,name=sim_read,json=simRead,proto3" json:"sim_read,omitempty"`
+	ReadLeaves    int32   `protobuf:"varint,33,opt,name=read_leaves,json=readLeaves,proto3" json:"read_leaves,omitempty"`
+	ReadBits      float64 `protobuf:"fixed64,34,opt,name=read_bits,json=readBits,proto3" json:"read_bits,omitempty"`
+	ReadSkipped   string  `protobuf:"bytes,35,opt,name=read_skipped,json=readSkipped,proto3" json:"read_skipped,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TurnAnalysis) Reset() {
@@ -2843,6 +2864,34 @@ func (x *TurnAnalysis) GetSimEndgamePlies() int32 {
 		return x.SimEndgamePlies
 	}
 	return 0
+}
+
+func (x *TurnAnalysis) GetSimRead() bool {
+	if x != nil {
+		return x.SimRead
+	}
+	return false
+}
+
+func (x *TurnAnalysis) GetReadLeaves() int32 {
+	if x != nil {
+		return x.ReadLeaves
+	}
+	return 0
+}
+
+func (x *TurnAnalysis) GetReadBits() float64 {
+	if x != nil {
+		return x.ReadBits
+	}
+	return 0
+}
+
+func (x *TurnAnalysis) GetReadSkipped() string {
+	if x != nil {
+		return x.ReadSkipped
+	}
+	return ""
 }
 
 // PlayerSummary contains aggregate statistics for one player
@@ -3669,12 +3718,15 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\x05score\x18\x02 \x01(\x05R\x05score\x12\x1f\n" +
 	"\vmove_number\x18\x03 \x01(\x05R\n" +
 	"moveNumber\x12!\n" +
-	"\fis_estimated\x18\x04 \x01(\bR\visEstimated\"\xda\x01\n" +
+	"\fis_estimated\x18\x04 \x01(\bR\visEstimated\"\xfb\x01\n" +
 	"\x12GameAnalysisResult\x12+\n" +
 	"\x05turns\x18\x01 \x03(\v2\x15.macondo.TurnAnalysisR\x05turns\x12A\n" +
 	"\x10player_summaries\x18\x02 \x03(\v2\x16.macondo.PlayerSummaryR\x0fplayerSummaries\x12)\n" +
 	"\x10analysis_version\x18\x03 \x01(\x05R\x0fanalysisVersion\x12)\n" +
-	"\x10analyzer_version\x18\x04 \x01(\tR\x0fanalyzerVersion\"\xbf\t\n" +
+	"\x10analyzer_version\x18\x04 \x01(\tR\x0fanalyzerVersion\x12\x1f\n" +
+	"\vread_budget\x18\x05 \x01(\x05R\n" +
+	"readBudget\"\xbb\n" +
+	"\n" +
 	"\fTurnAnalysis\x12\x1f\n" +
 	"\vturn_number\x18\x01 \x01(\x05R\n" +
 	"turnNumber\x12!\n" +
@@ -3713,7 +3765,12 @@ const file_api_proto_macondo_macondo_proto_rawDesc = "" +
 	"\x06sim_ms\x18\x1d \x01(\x03R\x05simMs\x12\x1f\n" +
 	"\vsim_threads\x18\x1e \x01(\x05R\n" +
 	"simThreads\x12*\n" +
-	"\x11sim_endgame_plies\x18\x1f \x01(\x05R\x0fsimEndgamePlies\"\xb4\x03\n" +
+	"\x11sim_endgame_plies\x18\x1f \x01(\x05R\x0fsimEndgamePlies\x12\x19\n" +
+	"\bsim_read\x18  \x01(\bR\asimRead\x12\x1f\n" +
+	"\vread_leaves\x18! \x01(\x05R\n" +
+	"readLeaves\x12\x1b\n" +
+	"\tread_bits\x18\" \x01(\x01R\breadBits\x12!\n" +
+	"\fread_skipped\x18# \x01(\tR\vreadSkipped\"\xb4\x03\n" +
 	"\rPlayerSummary\x12\x1f\n" +
 	"\vplayer_name\x18\x01 \x01(\tR\n" +
 	"playerName\x12!\n" +
