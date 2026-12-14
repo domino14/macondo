@@ -24,8 +24,9 @@
   ways and the change (green: the read helps it; red: it hurts; ≈:
   within the sims' noise), with the places it moved; click Δ to sort by
   it. Above the table: whether the read changes the pick, which tiles
-  the read makes likelier or less likely, and, for the plays that moved
-  most, why (their reply scores less, they bingo less often, …). The
+  the read makes likelier or less likely, and why the plays the
+  decision is between moved: the two picks, then the plays near the top
+  either way (their reply scores less, they bingo less often, …). The
   Inference panel's **Compare with no read** does it with its read;
   **Simulation settings → Compare with no read**, in every sim that
   reads. It takes twice the time.

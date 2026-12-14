@@ -175,11 +175,7 @@ export function CompareNote({ sim }: { sim: SimUpdate }) {
       ? `${prefix}the read changes the pick: ${basePick.move.move.trim()} without it, ${pick.move.move.trim()} with it.`
       : `${prefix}the same pick either way, ${pick.move.move.trim()}; the read moved ${told === 0 ? "no play" : told === 1 ? "one play" : `${told} plays`} by more than the noise.`;
   const tiles = !sim.running && sim.tiles?.length && b.tiles?.length ? tileShift(sim.tiles, b.tiles) : "";
-  const movers = sim.plays
-    .map((p) => ({ p, c: ch.get(p.move.siu) }))
-    .filter((x): x is { p: SimPlay; c: Change } => !!x.c && (x.c.kind === "up" || x.c.kind === "down"))
-    .sort((x, y) => Math.abs(y.c.d) - Math.abs(x.c.d))
-    .slice(0, 3);
+  const movers = explained(sim, ch);
   return (
     <Group0>
       <Stack gap={2}>
@@ -196,9 +192,8 @@ export function CompareNote({ sim }: { sim: SimUpdate }) {
             const w = why(p, c.base);
             return (
               <Text key={p.move.siu} size="xs" c="dimmed">
-                <Text span ff="monospace" fw={600} c={c.kind === "up" ? "teal" : "red"}>
-                  {p.move.move.trim()} {c.d > 0 ? "+" : "−"}
-                  {Math.abs(c.d).toFixed(1)}
+                <Text span ff="monospace" fw={600} c={c.kind === "up" ? "teal" : c.kind === "down" ? "red" : "dimmed"}>
+                  {p.move.move.trim()} {c.kind === "up" || c.kind === "down" ? `${c.d > 0 ? "+" : "−"}${Math.abs(c.d).toFixed(1)}` : "≈"}
                 </Text>
                 {w ? `: with the read, ${w}` : ""}
               </Text>
@@ -207,6 +202,33 @@ export function CompareNote({ sim }: { sim: SimUpdate }) {
       </Stack>
     </Group0>
   );
+}
+
+// The plays to explain, at most three: those the decision is between.
+// The pick with the read and the pick without it, if they differ; then
+// the plays in the top five either way (those the read lifts into it
+// too) that it changed beyond the noise, the most first. A weak play
+// that fell further isn't one anyone would play either way.
+export function explained(sim: SimUpdate, ch: Map<string, Change>): { p: SimPlay; c: Change }[] {
+  const top = 5;
+  const b = sim.baseline;
+  if (!b || !sim.plays.length || !b.plays.length) return [];
+  const baseRank = new Map(b.plays.map((p, i) => [p.move.siu, i]));
+  const out: { p: SimPlay; c: Change }[] = [];
+  const add = (p: SimPlay | undefined) => {
+    const c = p && ch.get(p.move.siu);
+    if (p && c && !out.some((x) => x.p.move.siu === p.move.siu)) out.push({ p, c });
+  };
+  if (sim.plays[0].move.siu !== b.plays[0].move.siu) {
+    add(sim.plays[0]);
+    add(sim.plays.find((p) => p.move.siu === b.plays[0].move.siu));
+  }
+  sim.plays
+    .map((p, i) => ({ p, c: ch.get(p.move.siu), i }))
+    .filter((x) => !!x.c && (x.c.kind === "up" || x.c.kind === "down") && (x.i < top || (baseRank.get(x.p.move.siu) ?? top) < top))
+    .sort((x, y) => Math.abs(y.c!.d) - Math.abs(x.c!.d))
+    .forEach((x) => add(x.p));
+  return out.slice(0, 3);
 }
 
 function Group0({ children }: { children: React.ReactNode }) {

@@ -475,7 +475,7 @@ One read deals one sim; read again to sim again.`,
 
 A sim that **compares** sims the same plays twice: first with Josh's racks at random, then from a read of ACETA. The table shows each play's win % with the read, **No read**, and the change **Δ**: green, the read helps it; red, it hurts it; **≈**, within the sims' noise; *few*, too few rollouts to tell. The arrow is the places it moved. Click **Δ** to sort by it.
 
-Above the table: whether the read changes the pick, which tiles the read makes likelier (here, almost surely the **Z**), and for the plays that moved most, why: after FOU, Josh's reply scores far more once he holds the Z. With the read, the pick becomes the block, **I6 UN(R)OOF**, as Will's own annotation of the game says it should be.
+Above the table: whether the read changes the pick, which tiles the read makes likelier (here, almost surely the **Z**), and why, for the plays the decision is between (the two picks, then the plays near the top either way): after FOU, Josh's reply scores far more once he holds the Z. With the read, the pick becomes the block, **I6 UN(R)OOF**, as Will's own annotation of the game says it should be.
 
 In the Inference panel, **Compare with no read** does this with the read you made; **Simulation settings → Compare with no read**, in every sim that reads. It takes twice the time.`,
         tryIt: "Press Show me: it reads ACETA and sims both ways (a minute or so).",
