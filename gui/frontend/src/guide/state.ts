@@ -50,7 +50,7 @@ useApp.subscribe((s, prev) => {
 // Opens an example in the app (the game shown is replaced), at its last
 // position.
 export async function openExample(name: string) {
-  await useApp.getState().load(`example:${name}`);
+  if (!(await useApp.getState().load(`example:${name}`))) return;
   const s = useApp.getState();
   if (!s.error && s.game) useGuide.setState({ opened: name, at: { line: s.game.line, turn: s.turn } });
 }

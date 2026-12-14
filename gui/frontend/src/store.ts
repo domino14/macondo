@@ -159,10 +159,19 @@ export type State = {
   // The rack of the player on turn being edited, in a box over the rack.
   editingRack: boolean;
 
-  load: (source: string) => Promise<void>;
-  loadAs: (source: string, lexicon: string) => Promise<void>;
-  // newGame starts a game; it returns why it couldn't, or null.
-  newGame: (o: NewGameOptions) => Promise<string | null>;
+  // load and loadAs replace the game with source's (as lexicon, or the one
+  // its record names): false if the user kept the game shown, which has
+  // changes not saved (askReplace); true otherwise, loaded or not (error).
+  load: (source: string) => Promise<boolean>;
+  loadAs: (source: string, lexicon: string) => Promise<boolean>;
+  // newGame starts a game; it returns why it couldn't, null, or undefined
+  // if the user kept the game shown.
+  newGame: (o: NewGameOptions) => Promise<string | null | undefined>;
+  // askReplace, before the game is replaced (by what: a source, or "" for
+  // a new game), asks the user if it has changes not saved (ReplaceModal):
+  // to save it first, drop them, or keep it. Whether to go ahead.
+  askReplace: (what: string) => Promise<boolean>;
+  replacing: { what: string; answer: (go: boolean) => void } | null;
   // focusRack: a game just started, or a move just made, the rack to type
   // next (the Turn panel focuses its rack's input, then clears it).
   focusRack: boolean;
@@ -490,7 +499,32 @@ export const useApp = create<State>((set, get) => ({
 
   load: (source) => get().loadAs(source, ""),
 
+  replacing: null,
+  askReplace: async (what) => {
+    if (!get().game) return true;
+    let unsaved = false;
+    try {
+      unsaved = await GameService.Unsaved();
+    } catch {
+      // Not known: go ahead, as before the app asked.
+    }
+    if (!unsaved) return true;
+    get().replacing?.answer(false); // an earlier ask, overtaken
+    return new Promise<boolean>((resolve) =>
+      set({
+        replacing: {
+          what,
+          answer: (go) => {
+            set({ replacing: null });
+            resolve(go);
+          },
+        },
+      }),
+    );
+  },
+
   loadAs: async (source, lexicon) => {
+    if (!(await get().askReplace(source))) return false;
     set({ busy: "Loading " + source, error: null, lexiconFit: null, lexiconNote: null });
     try {
       const game = await GameService.LoadAs(source, lexicon);
@@ -527,11 +561,13 @@ export const useApp = create<State>((set, get) => ({
     } finally {
       set({ busy: null });
     }
+    return true;
   },
 
   focusRack: false,
   rackFocused: () => set({ focusRack: false }),
   newGame: async (o) => {
+    if (!(await get().askReplace(""))) return undefined;
     set({ busy: "Starting a game", error: null });
     try {
       const game = await GameService.New(o);
@@ -971,7 +1007,7 @@ export const useApp = create<State>((set, get) => ({
   setBatchDraft: (batchDraft) => set({ batchDraft }),
   openLibraryGame: async (name, turn) => {
     set({ libraryOpen: false });
-    await get().load(name);
+    if (!(await get().load(name))) return;
     if (get().error || !get().game) return;
     if (turn !== undefined) get().setTurn(turn);
     try {

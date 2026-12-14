@@ -6,4 +6,5 @@ Exec=@EXEC@ %f
 Icon=io.github.domino14.macondo
 Terminal=false
 Categories=Game;BoardGame;
+MimeType=text/x-gcg;text/x-cgp;
 StartupWMClass=io.github.domino14.macondo

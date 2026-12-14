@@ -13,6 +13,7 @@ import (
 	"embed"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/rs/zerolog/log"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -61,6 +62,10 @@ func main() {
 	if len(os.Args) > 1 {
 		games.initial = os.Args[1]
 	}
+	// Started by the app it replaces (an update): that one quits first, or
+	// this one would find it running and hand it over (single.go).
+	installer.WaitReplaced(20 * time.Second)
+	var win *application.WebviewWindow
 
 	app := application.New(application.Options{
 		Name:        "Macondo",
@@ -78,10 +83,11 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
-		ShouldQuit: func() bool { return !games.holdQuit() },
+		ShouldQuit:     func() bool { return !games.holdQuit() },
+		SingleInstance: singleInstance(games, &win),
 	})
 	setMenu(app)
-	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
+	win = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Macondo",
 		Width:            1400,
 		Height:           900,

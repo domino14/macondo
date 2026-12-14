@@ -70,7 +70,7 @@ import { AboutModal } from "./panels/About";
 import { AllNotesModal } from "./panels/WhatsNew";
 import { ShortcutsModal } from "./panels/Shortcuts";
 import { ErrorNotice, LexiconNotice } from "./panels/ErrorNotice";
-import { QuitModal } from "./panels/QuitModal";
+import { QuitModal, ReplaceModal } from "./panels/QuitModal";
 import { SaveLineModal } from "./panels/SaveLine";
 import { UpdateNotice } from "./panels/UpdateNotice";
 import { WhatsNewButton } from "./panels/WhatsNew";
@@ -271,9 +271,8 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   // with it from the Finder.
   useEffect(
     () =>
-      Events.On(OpenFile, (e) => {
-        setSource(e.data);
-        load(e.data);
+      Events.On(OpenFile, async (e) => {
+        if (await load(e.data)) setSource(e.data);
       }),
     [load],
   );
@@ -591,6 +590,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <FindGamesModal opened={browsing} onClose={() => setBrowsing(false)} />
       <UpdateNotice />
       <QuitModal />
+      <ReplaceModal />
       <SaveLineModal />
       <ErrorNotice />
       <LexiconNotice />
