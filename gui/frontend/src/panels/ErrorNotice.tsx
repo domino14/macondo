@@ -60,7 +60,21 @@ export function LexiconNotice() {
   if (!note || error || !others.length) return null;
   return (
     <div style={{ position: "fixed", top: 64, left: "50%", transform: "translateX(-50%)", width: "min(560px, calc(100vw - 32px))", zIndex: 400 }}>
-      <Alert color="yellow" withCloseButton onClose={closeLexiconNote} title={`Read as ${note.lexicon}`} styles={{ root: { boxShadow: "var(--mantine-shadow-lg)" } }}>
+      {/* A light alert's tint is translucent, made to lie on the page:
+          over the board it's laid on the page's color, to be read. */}
+      <Alert
+        color="yellow"
+        withCloseButton
+        onClose={closeLexiconNote}
+        title={`Read as ${note.lexicon}`}
+        styles={{
+          root: {
+            boxShadow: "var(--mantine-shadow-lg)",
+            backgroundImage: "linear-gradient(var(--alert-bg), var(--alert-bg))",
+            backgroundColor: "var(--mantine-color-body)",
+          },
+        }}
+      >
         <Stack gap="xs">
           <Text size="sm">
             The GCG doesn't name its lexicon, so it was read as {note.lexicon}, the default. Its tiles fit {others.join(", ")} too: if it was
