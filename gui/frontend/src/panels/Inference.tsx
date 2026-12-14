@@ -139,6 +139,7 @@ export function Inference() {
                 w={280}
               >
                 <Button
+                  {...guide("sim-compare")}
                   size="compact-xs"
                   variant="default"
                   disabled={!pos?.rack || shown.simmed || !fresh}
