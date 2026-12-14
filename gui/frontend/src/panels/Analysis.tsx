@@ -112,8 +112,8 @@ function Start({ game, onStart }: { game: GameView; onStart: () => void }) {
         each turn's best plays. A game takes a few minutes; nothing else can be searched meanwhile.
       </Text>
       <Text size="sm" c="dimmed">
-        A game loaded from Woogles, cross-tables, a web address or a GCG file, unedited, keeps its analysis in Macondo's
-        analysis store (the shell's too), and shows it whenever it's loaded again.
+        A game loaded from Woogles, cross-tables, a web address or a GCG file, unedited, keeps its analysis in the Library, with a
+        copy of the game, and shows it whenever it's loaded again.
       </Text>
       <Stack gap={4}>
         <Text size="sm" fw={500}>
@@ -241,7 +241,7 @@ function Report({ game, report, saved, saveError, ms, onAgain }: { game: GameVie
       </ScrollArea>
       <Group justify="space-between" wrap="nowrap">
         <Text size="xs" c="dimmed" style={{ flex: 1 }}>
-          {saved ? `Saved in the analysis store as ${saved}. ` : saveError ? `Not saved: ${saveError}. ` : ""}
+          {saved ? "Saved in the Library, with a copy of the game. " : saveError ? `Not saved in the Library: ${saveError}. ` : ""}
           By Macondo {report.analyzer}
           {report.when ? `, ${new Date(report.when).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : ""}
           {ms ? ` in ${duration(ms)}` : ""}.
