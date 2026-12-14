@@ -1,23 +1,4 @@
-# Unreleased
-
-## The board and the app
-
-- **Opening a game asks first when yours has changes not saved.** Loading
-  another game (from the Load box, the library, the guide's examples or a
-  file opened with Macondo) or starting a new one replaced the game shown
-  without a word, and edits not saved as a GCG were lost. Now Macondo
-  asks whether to save it first, drop the changes, or keep it.
-
-## Installing and updating
-
-- **GCG and CGP files open with Macondo on Windows and Linux.**
-  Installing adds Macondo to Explorer's Open with for them, and makes it
-  what a double-click opens where no other app does; on Linux the app
-  tells the desktop the file types it opens when it starts, so the file
-  manager offers it. A file opened while Macondo runs goes to its window,
-  rather than starting a second Macondo.
-
-# v1.0.4 (December 2026)
+# v1.0.4 (December 13, 2026)
 
 ## Analysis
 
@@ -203,7 +184,25 @@
   solve endgames and pre-endgames and read racks, with a phone layout
   and up to 4 GB for the engine (the settings' Engine memory). What
   needs the desktop app (the library, explanations, value nets,
-  volunteering) is left out.
+  volunteering) is left out. (Note: the Woogles end of this has
+  not been released yet, but it will come)
+
+- **Opening a game asks first when yours has changes not saved.** Loading
+  another game (from the Load box, the library, the guide's examples or a
+  file opened with Macondo) or starting a new one replaced the game shown
+  without a word, and edits not saved as a GCG were lost. Now Macondo
+  asks whether to save it first, drop the changes, or keep it.
+
+
+
+## Installing and updating
+
+- **GCG and CGP files open with Macondo on Windows and Linux.**
+  Installing adds Macondo to Explorer's Open with for them, and makes it
+  what a double-click opens where no other app does; on Linux the app
+  tells the desktop the file types it opens when it starts, so the file
+  manager offers it. A file opened while Macondo runs goes to its window,
+  rather than starting a second Macondo.
 
 # v1.0.3 (December 2026)
 
