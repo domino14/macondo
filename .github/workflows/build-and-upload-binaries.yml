@@ -15,8 +15,17 @@ on:
       - "tasks.py"
       - "release/**"
       - "gui/build/**"
+      - "gui/web/bundle.sh"
       - ".github/workflows/build-and-upload-binaries.yml"
+  # By hand: the release build on a branch, or, with a tag, the analysis
+  # board's bundle added to that tag's release (one made before the
+  # workflow built it).
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "A release's tag, to add the analysis board's bundle to it"
+        required: false
+        default: ""
 
 jobs:
   # A release's notes: its section of docs/changelog.md, written before it
@@ -43,6 +52,7 @@ jobs:
   # architectures with lipo); Go and the engine cross-compile, so the
   # runners could be one.
   build:
+    if: ${{ !inputs.tag }}
     strategy:
       fail-fast: false
       matrix:
@@ -118,9 +128,68 @@ jobs:
             macondo-*.dmg
           if-no-files-found: error
 
+  # The analysis board (the app in a browser), for sites that serve it, such
+  # as Woogles: analysis-board-<version>.tar.gz (gui/web/bundle.sh).
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref }}
+
+      # A tag from before the bundle was built has no bundle.sh: this
+      # workflow's own.
+      - name: The bundle script
+        if: ${{ inputs.tag }}
+        run: |
+          git show "$GITHUB_SHA:gui/web/bundle.sh" > gui/web/bundle.sh
+          chmod +x gui/web/bundle.sh
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: gui/go.mod
+          cache-dependency-path: gui/go.sum
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gui/frontend/package-lock.json
+
+      # Exactly the version pinned in zigcore/build.zig.zon.
+      - name: Setup Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Build
+        run: |
+          (cd gui/frontend && npm ci)
+          gui/web/build.sh
+
+      - name: Bundle
+        run: gui/web/bundle.sh "${{ inputs.tag || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || github.sha }}" dist
+
+      - name: Upload bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: macondo-web
+          path: dist/analysis-board-*
+          if-no-files-found: error
+
+      - name: Add it to the release
+        if: ${{ inputs.tag }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ inputs.tag }}" dist/analysis-board-* --clobber
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [notes, build]
+    needs: [notes, build, web]
     runs-on: ubuntu-latest
     steps:
       - name: Download builds
@@ -130,7 +199,7 @@ jobs:
           merge-multiple: true
 
       - name: Checksums
-        run: cd dist && sha256sum macondo-*.zip macondo-*.dmg > SHA256SUMS && cat SHA256SUMS
+        run: cd dist && sha256sum macondo-*.zip macondo-*.dmg analysis-board-*.tar.gz > SHA256SUMS && cat SHA256SUMS
 
       # A tag with a suffix (v0.15.0-rc.1) is a preview: a pre-release,
       # which GitHub's latest release (what `update` offers) skips.
@@ -144,4 +213,5 @@ jobs:
           files: |
             dist/macondo-*.zip
             dist/macondo-*.dmg
+            dist/analysis-board-*
             dist/SHA256SUMS
