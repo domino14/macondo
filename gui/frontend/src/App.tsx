@@ -509,9 +509,15 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
           {game && game.positions[turn] ? (
             <BoardPane />
           ) : (
-            <Center h="100%">
-              <Stack align="center" gap="xs">
-                <Text c="dimmed">Load a game: click the box above for your games and the games annotated lately, search for a player, or paste a game's URL or a CGP; or open a GCG or CGP file.</Text>
+            <Center h="100%" px="xl">
+              <Stack align="center" gap="xs" maw={560}>
+                {/* Your games and those annotated lately are the analysis
+                    board's (LoadSearch): it knows who you are on Woogles. */}
+                <Text c="dimmed" ta="center">
+                  {isWeb
+                    ? "Load a game: click the box above for your games and the games annotated lately, search for a player, or paste a game's URL or a CGP; or open a GCG or CGP file."
+                    : "Load a game: search for a player in the box above, or paste a game's URL or a CGP; or open a GCG or CGP file."}
+                </Text>
                 <Group gap="xs">
                   <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => setStarting(true)}>
                     New game
