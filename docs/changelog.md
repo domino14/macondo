@@ -63,6 +63,11 @@
   analysis store as" the file's path, which read as if the file had been
   changed.
 
+- **The lexicon badge says what's guessed.** For a game whose record
+  doesn't give its challenge rule, as a Woogles GCG doesn't, the badge's
+  tooltip said the rule was "a guess" in a way that read as if the
+  lexicon were; it says it's the challenge rule.
+
 - **Analyze game looks like a button.** Beside the scorecard's title it
   read as a label; it has the other action buttons' look now.
 
