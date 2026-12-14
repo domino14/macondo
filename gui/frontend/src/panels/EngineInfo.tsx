@@ -3,6 +3,7 @@ import { ActionIcon, Badge, Code, Group, Popover, Stack, Table, Text, Tooltip } 
 import { IconCpu } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { EngineInfo as Info } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { isWeb } from "../phone";
 
 // How long ago a time in Unix milliseconds was, roughly.
 function ago(ms: number): string {
@@ -34,7 +35,9 @@ export function EngineInfo() {
         )}
         {info?.running && (
           <Stack gap={6}>
-            <Text fw={600}>{info.name}</Text>
+            {/* In the browser, the same engine built for WebAssembly, in the
+                page: no process, no program file. */}
+            <Text fw={600}>{isWeb ? `${info.name} (WASM)` : info.name}</Text>
             <Table withRowBorders={false} verticalSpacing={2} horizontalSpacing={6} fz="xs">
               <Table.Tbody>
                 <Table.Tr>
@@ -52,17 +55,20 @@ export function EngineInfo() {
                 <Table.Tr>
                   <Table.Td c="dimmed" style={{ whiteSpace: "nowrap" }}>Started</Table.Td>
                   <Table.Td>
-                    {ago(info.started)} (process {info.pid})
+                    {ago(info.started)}
+                    {!isWeb && ` (process ${info.pid})`}
                   </Table.Td>
                 </Table.Tr>
-                <Table.Tr>
-                  <Table.Td c="dimmed" style={{ verticalAlign: "top", whiteSpace: "nowrap" }}>
-                    Program
-                  </Table.Td>
-                  <Table.Td>
-                    <Code style={{ wordBreak: "break-all" }}>{info.path}</Code>
-                  </Table.Td>
-                </Table.Tr>
+                {!isWeb && (
+                  <Table.Tr>
+                    <Table.Td c="dimmed" style={{ verticalAlign: "top", whiteSpace: "nowrap" }}>
+                      Program
+                    </Table.Td>
+                    <Table.Td>
+                      <Code style={{ wordBreak: "break-all" }}>{info.path}</Code>
+                    </Table.Td>
+                  </Table.Tr>
+                )}
               </Table.Tbody>
             </Table>
             {(info.capabilities?.length ?? 0) > 0 && (
