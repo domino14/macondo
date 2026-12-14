@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Badge, Group, NumberInput, Table, Text } from "@mantine/core";
 import type { AnalyzedTurn, GameView, LivePlay } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { winText } from "../simText";
+import { roundNumbers } from "./rounds";
 import { MoveCells, MoveHeader } from "./MoveCells";
 
 // A game's analysis as it goes, as the volunteer screen and the game's
@@ -109,6 +110,8 @@ export function Cost({ optimal, winLoss, spreadLoss, mistake }: { optimal: boole
 // The turns analyzed so far, the latest first; a turn clicked is told to
 // onClick.
 export function AnalyzedTurns({ turns, game, onClick }: { turns: AnalyzedTurn[]; game: GameView | null; onClick?: (turn: number) => void }) {
+  // Numbered as the scorecard's rounds, both players' turns in one.
+  const rounds = game ? roundNumbers(game) : [];
   return (
     <Table fz="xs" verticalSpacing={2} highlightOnHover={!!onClick}>
       <Table.Thead>
@@ -122,7 +125,7 @@ export function AnalyzedTurns({ turns, game, onClick }: { turns: AnalyzedTurn[];
       <Table.Tbody>
         {[...turns].reverse().map((t) => (
           <Table.Tr key={t.turn} onClick={onClick ? () => onClick(t.turn) : undefined} style={onClick ? { cursor: "pointer" } : undefined}>
-            <Table.Td>{t.turn + 1}</Table.Td>
+            <Table.Td>{rounds[t.turn] ?? t.turn + 1}</Table.Td>
             <MoveCells move={game?.turns[t.turn]?.move ?? ""} />
             <MoveCells move={t.optimal ? "" : t.best} />
             <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>

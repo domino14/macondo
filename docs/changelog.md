@@ -44,6 +44,18 @@
 
 ## The board and the app
 
+- **The library keeps the game with its analysis.** Analyze a game from
+  a GCG file, then move or delete the file, and the library still opens
+  the game, from the copy it kept, saying so. (Analyses made before
+  this keep no copy.)
+
+- **Game analysis says it's saved in the Library**, not "in the
+  analysis store as" the file's path, which read as if the file had been
+  changed.
+
+- **Game analysis numbers turns as the scorecard does**: by round, both
+  players' turns in one, not 1, 3, 5… for the first player.
+
 - **Find games opens on Woogles.** The library's Find games tab lists
   Woogles first, and opens on it; Cross-tables comes second.
 
