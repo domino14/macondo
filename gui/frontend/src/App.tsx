@@ -83,6 +83,7 @@ import { inOrder, knownFirst, splitRack, tileFace, tileKeys, typedTile, without 
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { posKey, useApp } from "./store";
+import { isPhone } from "./phone";
 import { isWeb } from "./phone";
 import { backTo } from "./web/back";
 
@@ -897,6 +898,7 @@ function BoardPane() {
   const clickSquare = useApp((s) => s.clickSquare);
   const editingRack = useApp((s) => s.editingRack);
   const blankFor = useApp((s) => s.blankFor);
+  const swap = useApp((s) => s.swap);
   const { editRack, clickRackTile } = useApp.getState();
   const sim = useApp((s) => s.sim);
   // The play the sim's details are of, shown with its heat map.
@@ -1022,8 +1024,10 @@ function BoardPane() {
               }
             : undefined
         }
-        onRack={pos.playing && !arrow ? () => editRack(true) : undefined}
-        onRackTile={pos.playing && arrow ? clickRackTile : undefined}
+        // On a phone the rack's box is the Turn tab's: a tap on the rack
+        // would raise the keyboard by mistake.
+        onRack={pos.playing && !arrow && !isPhone ? () => editRack(true) : undefined}
+        onRackTile={pos.playing && (arrow || swap !== null) ? clickRackTile : undefined}
         rackButtons={pos.playing && !!pos.rack}
         heat={detailsPlay && !peek ? heat : null}
         reply={lineShown && !placed.length ? lineShown.theirs : detailsPlay && !peek && reply ? reply.tiles : []}
@@ -1133,7 +1137,7 @@ function BlankPicker() {
   return (
     <Paper withBorder shadow="md" p="xs" style={{ position: "absolute", bottom: 64, left: "50%", transform: "translateX(-50%)", zIndex: 3 }}>
       <Text size="xs" c="dimmed" mb={6}>
-        The blank is which letter? (Esc: none)
+        The blank is which letter?{isPhone ? "" : " (Esc: none)"}
       </Text>
       <Group gap={4} maw={420}>
         {game.alphabet
@@ -1144,6 +1148,11 @@ function BlankPicker() {
             </Button>
           ))}
       </Group>
+      {isPhone && (
+        <Button size="compact-sm" variant="default" mt={6} onClick={() => placeBlank(null)}>
+          No letter
+        </Button>
+      )}
     </Paper>
   );
 }

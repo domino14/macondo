@@ -303,6 +303,10 @@ export type State = {
   // as if typed; a blank asks which letter it is (blankFor).
   clickRackTile: (letter: string) => void;
   blankFor: boolean;
+  // The tiles typed or tapped for an exchange (null: none being made); a
+  // rack tile tapped meanwhile adds to them, or takes them away.
+  swap: string | null;
+  setSwap: (tiles: string | null) => void;
   placeBlank: (letter: string | null) => void;
   editRack: (open: boolean) => void;
   type: (letter: string, blank: boolean) => void;
@@ -428,6 +432,7 @@ export const useApp = create<State>((set, get) => ({
   netValues: {},
   netBusy: false,
   blankFor: false,
+  swap: null,
   evalNet: async (sius) => {
     const { game, turn, netBusy } = get();
     if (!game || netBusy) return;
@@ -1089,10 +1094,18 @@ export const useApp = create<State>((set, get) => ({
       set({ arrow: arrow.down ? null : { ...arrow, down: true } });
       return;
     }
-    set({ arrow: { row, col, down: false }, placed: [], selected: null, editingRack: false });
+    set({ arrow: { row, col, down: false }, placed: [], selected: null, editingRack: false, swap: null });
   },
 
+  setSwap: (swap) => set(swap === null ? { swap } : { swap, arrow: null, placed: [], blankFor: false }),
   clickRackTile: (letter) => {
+    const { swap, game, turn } = get();
+    if (swap !== null) {
+      const held = [...(game?.positions[turn]?.rack ?? "")].filter((l) => l === letter).length;
+      const taken = [...swap].filter((l) => l === letter).length;
+      set({ swap: taken < held ? swap + letter : [...swap].filter((l) => l !== letter).join("") });
+      return;
+    }
     if (!get().arrow) return;
     if (letter === "?") set({ blankFor: true });
     else get().type(letter, false);
