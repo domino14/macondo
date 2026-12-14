@@ -30,6 +30,7 @@ import icon from "../../build/appicon.svg";
 import {
   IconBook2,
   IconBooks,
+  IconReportAnalytics,
   IconDots,
   IconChevronLeft,
   IconChevronRight,
@@ -760,7 +761,7 @@ function PhoneWorkbench({
   const turn = useApp((s) => s.turn);
   const busy = useApp((s) => s.busy);
   const notice = useApp((s) => s.notice);
-  const { load, openFile, step, setTurn, exportGCG, copyCGP, clearNotice } = useApp.getState();
+  const { load, openFile, step, setTurn, exportGCG, copyCGP, clearNotice, openAnalysis } = useApp.getState();
   const [loading, setLoading] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [tab, setTab] = useState<string | null>("moves");
@@ -830,6 +831,9 @@ function PhoneWorkbench({
                 Library
               </Menu.Item>
               <Menu.Divider />
+              <Menu.Item leftSection={<IconReportAnalytics size={16} />} disabled={!game} onClick={() => openAnalysis(true)}>
+                Analyze game
+              </Menu.Item>
               <Menu.Item leftSection={<IconDeviceFloppy size={16} />} disabled={!game} onClick={() => exportGCG()}>
                 Save as GCG
               </Menu.Item>
