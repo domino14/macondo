@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ActionIcon, Alert, Button, Collapse, Group, Modal, NumberInput, Popover, Select, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { ActionIcon, Alert, Button, Collapse, Group, Modal, NumberInput, Popover, Select, SimpleGrid, Stack, Switch, Text, Title } from "@mantine/core";
 import { IconChevronDown, IconChevronRight, IconQuestionMark, IconSettings } from "@tabler/icons-react";
 import { AnalysisSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
@@ -72,6 +72,28 @@ export function AnalysisSettingsModal({ opened, onClose }: { opened: boolean; on
         <Text size="sm" c="dimmed">
           How Analyze game and the library's batches search each turn. Volunteering analyzes with Woogles' settings, not these.
         </Text>
+
+        <Stack gap="xs">
+          <Title order={6}>The sims: the opponent</Title>
+          <Switch
+            label="Read their leave"
+            description="Each sim first reads what the opponent kept from their last play, and deals their racks from the read rather than at random. A read takes about as long as a short sim, so the analysis takes longer."
+            checked={st.read}
+            onChange={(e) => set({ read: e.currentTarget.checked })}
+          />
+          {st.read && (
+            <NumberInput
+              size="xs"
+              w={220}
+              label="Mini-sims per read"
+              description="More, a surer read and a slower one"
+              min={1}
+              step={100}
+              value={st.readBudget}
+              onChange={(v) => set({ readBudget: int(v, 1, 100000) })}
+            />
+          )}
+        </Stack>
 
         <Stack gap="xs">
           <Title order={6}>Pre-endgame</Title>

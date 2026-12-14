@@ -710,7 +710,9 @@ In **Endgame settings**: **Only look for a win** (faster, not the spread), **Bes
 
 A game takes a few minutes, and nothing else can be searched meanwhile.
 
-Choose **Whose moves** (both players', or one's), and how soon its sims **solve endgames** (from 7 in the bag), then **Analyze**. The board follows the turn being analyzed, unless you turn that off.`,
+Choose **Whose moves** (both players', or one's), and how soon its sims **solve endgames** (from 7 in the bag), then **Analyze**. The board follows the turn being analyzed, unless you turn that off.
+
+The analysis settings (the gear) can have each sim **read the opponent's leave** from their last play first and deal their racks from the read, as **Read their leave** does for a sim of your own; the analysis then takes longer. The report says of each turn whether its sim read.`,
         show: { label: "Show me", run: (app) => app.openAnalysis(true) },
       },
       {

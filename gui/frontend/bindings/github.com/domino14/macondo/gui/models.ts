@@ -121,6 +121,14 @@ export class AnalysisSettings {
     "endgamePlies": number;
     "endgameMaxTime": number;
 
+    /**
+     * Read has each sim read the opponent's leave from their last play
+     * first, with ReadBudget mini-sims, and deal their racks from the read
+     * (off by default).
+     */
+    "read": boolean;
+    "readBudget": number;
+
     /** Creates a new AnalysisSettings instance. */
     constructor($$source: Partial<AnalysisSettings> = {}) {
         if (!("player" in $$source)) {
@@ -164,6 +172,12 @@ export class AnalysisSettings {
         }
         if (!("endgameMaxTime" in $$source)) {
             this["endgameMaxTime"] = 0;
+        }
+        if (!("read" in $$source)) {
+            this["read"] = false;
+        }
+        if (!("readBudget" in $$source)) {
+            this["readBudget"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -1457,6 +1471,12 @@ export class GameReport {
     "analyzer": string;
     "when": number;
 
+    /**
+     * ReadBudget is the mini-sims each sim read the opponent's leave with
+     * (0: no reads, their racks at random).
+     */
+    "readBudget": number;
+
     /** Creates a new GameReport instance. */
     constructor($$source: Partial<GameReport> = {}) {
         if (!("players" in $$source)) {
@@ -1473,6 +1493,9 @@ export class GameReport {
         }
         if (!("when" in $$source)) {
             this["when"] = 0;
+        }
+        if (!("readBudget" in $$source)) {
+            this["readBudget"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -5691,6 +5714,15 @@ export class TurnReport {
     "missedBingo": boolean;
     "blownEndgame": boolean;
     "knownOppRack": string;
+
+    /**
+     * A sim's read, in an analysis that reads: Read if their racks were
+     * dealt from it, its leaves and bits; NoRead why there was none.
+     */
+    "read": boolean;
+    "readLeaves": number;
+    "readBits": number;
+    "noRead": string;
     "win": number;
     "bestWin": number;
     "plays": ReportPlay[];
@@ -5757,6 +5789,18 @@ export class TurnReport {
         if (!("knownOppRack" in $$source)) {
             this["knownOppRack"] = "";
         }
+        if (!("read" in $$source)) {
+            this["read"] = false;
+        }
+        if (!("readLeaves" in $$source)) {
+            this["readLeaves"] = 0;
+        }
+        if (!("readBits" in $$source)) {
+            this["readBits"] = 0;
+        }
+        if (!("noRead" in $$source)) {
+            this["noRead"] = "";
+        }
         if (!("win" in $$source)) {
             this["win"] = 0;
         }
@@ -5779,8 +5823,8 @@ export class TurnReport {
     static createFrom($$source: any = {}): TurnReport {
         const $$createField6_0 = $$createType14;
         const $$createField7_0 = $$createType14;
-        const $$createField20_0 = $$createType125;
-        const $$createField21_0 = $$createType16;
+        const $$createField24_0 = $$createType125;
+        const $$createField25_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("played" in $$parsedSource) {
             $$parsedSource["played"] = $$createField6_0($$parsedSource["played"]);
@@ -5789,10 +5833,10 @@ export class TurnReport {
             $$parsedSource["best"] = $$createField7_0($$parsedSource["best"]);
         }
         if ("plays" in $$parsedSource) {
-            $$parsedSource["plays"] = $$createField20_0($$parsedSource["plays"]);
+            $$parsedSource["plays"] = $$createField24_0($$parsedSource["plays"]);
         }
         if ("line" in $$parsedSource) {
-            $$parsedSource["line"] = $$createField21_0($$parsedSource["line"]);
+            $$parsedSource["line"] = $$createField25_0($$parsedSource["line"]);
         }
         return new TurnReport($$parsedSource as Partial<TurnReport>);
     }

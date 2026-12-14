@@ -103,6 +103,14 @@ type AnalysisConfig struct {
 	// below 0: none.
 	SimLeafBag int
 
+	// ReadBudget, if positive, has each sim read the opponent's leave from
+	// their last play first, with this many mini-sims, and deal their
+	// racks from the read rather than at random (the app's reads: 2-ply
+	// mini-sims of 200 iterations, the temperature fitted to the bag and
+	// capped at 0.1). A read costs about a short sim's time. 0: no reads
+	// (the default, and a volunteer's).
+	ReadBudget int
+
 	// Pre-endgame (1 tile in bag, or up to PEGMaxBag) - uses PEG solver
 	PEGEarlyCutoff bool
 	// PEGPlies is the depth of each endgame the pre-endgame solves.
@@ -404,6 +412,7 @@ func (a *Analyzer) AnalyzeGame(ctx context.Context, history *pb.GameHistory) (*G
 		Turns:           make([]*TurnAnalysis, 0),
 		AnalysisVersion: CurrentAnalysisVersion,
 		AnalyzerVersion: a.version,
+		ReadBudget:      max(a.analysisCfg.ReadBudget, 0),
 		PlayerSummaries: [2]*PlayerSummary{
 			{
 				PlayerName:   history.Players[0].Nickname,
@@ -970,6 +979,13 @@ func (a *Analyzer) determinePhase(tilesInBag int) GamePhase {
 	return PhaseEndgame
 }
 
+// A read's mini-sims: their iterations, and the cap on the temperature
+// fitted to the bag, the app's (and the engine's) defaults.
+const (
+	analyzerReadIterations = 200
+	analyzerReadTauCap     = 0.1
+)
+
 // analyzeWithSim analyzes a turn using Monte Carlo simulation
 func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *TurnAnalysis,
 	numPlays, plies, stopCondition int, knownOppRack []tilemapping.MachineLetter) error {
@@ -1019,9 +1035,24 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 	if a.analysisCfg.Threads > 0 {
 		args += fmt.Sprintf(" threads %d", a.analysisCfg.Threads)
 	}
+	// A read of the opponent's last play first, the sim dealing their racks
+	// from it (the tiles they're known to hold, of a phony taken back, are
+	// on their rack either way). The read draws from the sim's seed.
+	if a.analysisCfg.ReadBudget > 0 {
+		args += fmt.Sprintf(" useinference inferbudget %d infertaucap %g inferiterations %d", a.analysisCfg.ReadBudget, analyzerReadTauCap, analyzerReadIterations)
+	}
 	lines, err := a.search(ctx, cgp, args)
 	if err != nil {
 		return fmt.Errorf("simulation failed: %w", err)
+	}
+	if a.analysisCfg.ReadBudget > 0 {
+		r := siuengine.ReadInfer(lines, g.Alphabet(), nil)
+		analysis.ReadSkipped = r.Skipped
+		if len(r.Summary) > 0 {
+			analysis.SimRead = true
+			analysis.ReadLeaves, _ = strconv.Atoi(r.Summary["leaves"])
+			analysis.ReadBits, _ = strconv.ParseFloat(r.Summary["bits"], 64)
+		}
 	}
 	plays := siuengine.FinalSimPlays(lines)
 	if len(plays) == 0 {
@@ -1106,7 +1137,10 @@ func (a *Analyzer) positionCGP(g *game.Game, analysis *TurnAnalysis, knownOppRac
 		analysis.KnownOppRack = opp
 		log.Info().Str("knownOppRack", opp).Msg("analyzing with known opponent rack from challenged phony")
 	}
-	return siuengine.SetRackField(g.ToCGP(false), opp)
+	// A read needs the opponent's last play (the CGP's lm), which the bot's
+	// form has; an analysis without reads gives the position as it always
+	// has.
+	return siuengine.SetRackField(g.ToCGP(a.analysisCfg.ReadBudget > 0), opp)
 }
 
 // search runs `go <args>` on the position in the engine, until it answers

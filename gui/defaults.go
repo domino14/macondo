@@ -61,5 +61,6 @@ func defaultAnalysisSettings() *AnalysisSettings {
 		SimPlaysLate: ac.SimPlaysEarlyPreEndgame, SimPliesLate: ac.SimPliesEarlyPreEndgame, SimStopLate: ac.SimStopEarlyPreEndgame,
 		PegMaxBag: ac.PEGMaxBag, PegModel: pegPessimistic, PegPlies: ac.PEGPlies, PegMaxTime: ac.PEGTime.Seconds(),
 		EndgamePlies: ac.EndgamePlies, EndgameMaxTime: ac.EndgameTime.Seconds(),
+		ReadBudget: 1000,
 	}
 }

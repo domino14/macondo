@@ -67,6 +67,11 @@ type AnalysisSettings struct {
 	// deepened as the pre-endgame is.
 	EndgamePlies   int     `yaml:"endgame-plies" json:"endgamePlies"`
 	EndgameMaxTime float64 `yaml:"endgame-max-time" json:"endgameMaxTime"`
+	// Read has each sim read the opponent's leave from their last play
+	// first, with ReadBudget mini-sims, and deal their racks from the read
+	// (off by default).
+	Read       bool `yaml:"read" json:"read"`
+	ReadBudget int  `yaml:"read-budget" json:"readBudget"`
 }
 
 // analysisConfig is the analyzer's configuration for a game analyzed with
@@ -117,6 +122,12 @@ func (s *GameService) analysisConfig(st AnalysisSettings) (*gameanalysis.Analysi
 	ac.EndgameTime = time.Duration(st.EndgameMaxTime * float64(time.Second))
 	ac.Threads = max(own(st.Threads, s.engineSettings().Threads), 0)
 	ac.SimLeafBag = analyzerLeafBag(st.EndgameLeavesBag)
+	if st.Read {
+		if st.ReadBudget < 1 {
+			return nil, fmt.Errorf("a read needs at least one mini-sim, not %d", st.ReadBudget)
+		}
+		ac.ReadBudget = st.ReadBudget
+	}
 	ac.SkipPartialRacks = true
 	if s.tuneAnalysis != nil {
 		s.tuneAnalysis(ac)
@@ -152,6 +163,9 @@ type GameReport struct {
 	Failed   []string       `json:"failed"`
 	Analyzer string         `json:"analyzer"`
 	When     int64          `json:"when"`
+	// ReadBudget is the mini-sims each sim read the opponent's leave with
+	// (0: no reads, their racks at random).
+	ReadBudget int `json:"readBudget"`
 }
 
 // PlayerReport is a player's game: their turns analyzed, the best moves
@@ -180,27 +194,33 @@ type PlayerReport struct {
 // after the best (-1 if not known); the best plays the search compared
 // (a sim's or a pre-endgame's), or the endgame's line.
 type TurnReport struct {
-	Turn            int          `json:"turn"`
-	Player          int          `json:"player"`
-	Name            string       `json:"name"`
-	Rack            string       `json:"rack"`
-	Phase           string       `json:"phase"`
-	Bag             int          `json:"bag"`
-	Played          GenMove      `json:"played"`
-	Best            GenMove      `json:"best"`
-	Optimal         bool         `json:"optimal"`
-	WinLoss         float64      `json:"winLoss"`
-	SpreadLoss      int          `json:"spreadLoss"`
-	Mistake         string       `json:"mistake"`
-	Phony           bool         `json:"phony"`
-	PhonyChallenged bool         `json:"phonyChallenged"`
-	MissedChallenge bool         `json:"missedChallenge"`
-	MissedBingo     bool         `json:"missedBingo"`
-	BlownEndgame    bool         `json:"blownEndgame"`
-	KnownOppRack    string       `json:"knownOppRack"`
-	Win             float64      `json:"win"`
-	BestWin         float64      `json:"bestWin"`
-	Plays           []ReportPlay `json:"plays"`
+	Turn            int     `json:"turn"`
+	Player          int     `json:"player"`
+	Name            string  `json:"name"`
+	Rack            string  `json:"rack"`
+	Phase           string  `json:"phase"`
+	Bag             int     `json:"bag"`
+	Played          GenMove `json:"played"`
+	Best            GenMove `json:"best"`
+	Optimal         bool    `json:"optimal"`
+	WinLoss         float64 `json:"winLoss"`
+	SpreadLoss      int     `json:"spreadLoss"`
+	Mistake         string  `json:"mistake"`
+	Phony           bool    `json:"phony"`
+	PhonyChallenged bool    `json:"phonyChallenged"`
+	MissedChallenge bool    `json:"missedChallenge"`
+	MissedBingo     bool    `json:"missedBingo"`
+	BlownEndgame    bool    `json:"blownEndgame"`
+	KnownOppRack    string  `json:"knownOppRack"`
+	// A sim's read, in an analysis that reads: Read if their racks were
+	// dealt from it, its leaves and bits; NoRead why there was none.
+	Read       bool         `json:"read"`
+	ReadLeaves int          `json:"readLeaves"`
+	ReadBits   float64      `json:"readBits"`
+	NoRead     string       `json:"noRead"`
+	Win        float64      `json:"win"`
+	BestWin    float64      `json:"bestWin"`
+	Plays      []ReportPlay `json:"plays"`
 	// Line: an endgame's best line, as the endgame panel shows one (its
 	// spread what it makes for the player on turn, from here to the end).
 	Line *EndgameLine `json:"line"`
@@ -526,7 +546,7 @@ func (ga *gameAnalysis) update() AnalysisUpdate {
 
 // report is an analysis's report, its moves read on the game analyzed.
 func report(p *pb.GameAnalysisResult, sess *session.Session, failed []*gameanalysis.TurnFailure, when time.Time) *GameReport {
-	r := &GameReport{Analyzer: p.AnalyzerVersion, When: when.UnixMilli()}
+	r := &GameReport{Analyzer: p.AnalyzerVersion, When: when.UnixMilli(), ReadBudget: int(p.ReadBudget)}
 	for _, ps := range p.PlayerSummaries {
 		r.Players = append(r.Players, PlayerReport{
 			Name:            ps.PlayerName,
@@ -584,8 +604,14 @@ func turnReport(t *pb.TurnAnalysis, sess *session.Session) TurnReport {
 		MissedBingo:     t.MissedBingo,
 		BlownEndgame:    t.BlownEndgame,
 		KnownOppRack:    t.KnownOppRack,
+		Read:            t.SimRead,
+		ReadLeaves:      int(t.ReadLeaves),
+		ReadBits:        t.ReadBits,
 		Win:             -1,
 		BestWin:         -1,
+	}
+	if t.ReadSkipped != "" {
+		tr.NoRead = noRead(t.ReadSkipped)
 	}
 	var g *game.Game
 	if sess != nil {

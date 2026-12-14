@@ -175,6 +175,8 @@ func TestAnalysisConfig(t *testing.T) {
 	is.Equal(ac.SimPliesEarlyPreEndgame, d.SimPliesEarlyPreEndgame)
 	is.Equal(ac.SimLeafBag, 7)
 	is.True(ac.SkipPartialRacks)
+	// No reads by default; a read's budget only with reads on.
+	is.Equal(ac.ReadBudget, 0)
 
 	for _, bad := range []func(*AnalysisSettings){
 		func(st *AnalysisSettings) { st.PegMaxBag = 4 },
@@ -185,6 +187,7 @@ func TestAnalysisConfig(t *testing.T) {
 		func(st *AnalysisSettings) { st.PegPlies = 0 },
 		func(st *AnalysisSettings) { st.SimPlaysEarlyMid = 0 },
 		func(st *AnalysisSettings) { st.SimStopLate = 97 },
+		func(st *AnalysisSettings) { st.Read, st.ReadBudget = true, 0 },
 	} {
 		st := *defaultAnalysisSettings()
 		bad(&st)
@@ -198,6 +201,12 @@ func TestAnalysisConfig(t *testing.T) {
 	is.Equal(ac.PEGMaxBag, 3)
 	is.Equal(ac.PEGModel, "practical")
 	is.Equal(ac.PEGTime, 30*time.Minute)
+
+	st = *defaultAnalysisSettings()
+	st.Read = true
+	ac, err = s.analysisConfig(st)
+	is.NoErr(err)
+	is.Equal(ac.ReadBudget, 1000)
 }
 
 // An analysis writes a play with the letters it plays through; a move is
@@ -319,4 +328,22 @@ func testConfig(t *testing.T, lexica bool) *config.Config {
 		}
 	}
 	return cfg
+}
+
+// The report says whether the analysis read, and of each sim's turn what
+// its read found, or why it read none, from the saved analysis.
+func TestReportReads(t *testing.T) {
+	is := is.New(t)
+	p := &pb.GameAnalysisResult{ReadBudget: 1000, Turns: []*pb.TurnAnalysis{
+		{TurnNumber: 0, ReadSkipped: "NoLastMove"},
+		{TurnNumber: 1, SimRead: true, ReadLeaves: 2998, ReadBits: 7.02},
+	}}
+	r := report(p, nil, nil, time.Time{})
+	is.Equal(r.ReadBudget, 1000)
+	is.True(!r.Turns[0].Read)
+	is.Equal(r.Turns[0].NoRead, "There's no play to read: the opponent hasn't moved.")
+	is.True(r.Turns[1].Read)
+	is.Equal(r.Turns[1].ReadLeaves, 2998)
+	is.Equal(r.Turns[1].ReadBits, 7.02)
+	is.Equal(r.Turns[1].NoRead, "")
 }
