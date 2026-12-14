@@ -176,6 +176,17 @@ const readDone: Need = {
   setup: () => useApp.getState().startInfer(),
 };
 
+// The right panel in view: no panel open over it (the Inference panel,
+// a sim's details, the pre-endgame's explorer, an explanation, the
+// game's analysis), for a step that points at a control in it.
+const rightPanel: Need = {
+  label: "No panel open over the moves",
+  ok: (app) => !app.inferOpen && !app.details && !app.exploreOpen && !app.explainOpen && !app.analysisOpen,
+  setup: () => {
+    useApp.setState({ inferOpen: false, details: null, heat: null, reply: null, exploreOpen: false, explainOpen: false, analysisOpen: false });
+  },
+};
+
 const inferPanel: Need = {
   label: "The Inference panel open",
   ok: (app) => app.inferOpen,
@@ -468,7 +479,7 @@ One read deals one sim; read again to sim again.`,
       {
         title: "A cheap play: a setup?",
         example: "infer-aceta",
-        needs: [atExample],
+        needs: [atExample, rightPanel],
         done: (app) => here(app.infer, app) && !app.infer!.running && !!app.infer!.read,
         target: "infer",
         text: `A game from the 2019 Nationals. Josh Sokol has just played **AC(E)TA** for only 7 points. A cheap play that opens the board is often a setup: he may have kept a tile that scores big there.
@@ -485,7 +496,7 @@ Will Anderson, on turn, has AEFNOOU. Before simming, read what Josh kept.`,
         target: "sim-compare",
         text: `The read says Josh almost surely kept the **Z**. Does that change Will's best play?
 
-**Compare with no read** sims the same plays twice: first with Josh's tiles drawn at random, then dealt from the read. It takes about a minute.
+**Compare with no read** sims the same plays twice: first with Josh's tiles drawn at random, then dealt from the read.
 
 Then the table shows each play's **Win %** with the read and without it (**No read**), and the difference, **Δ**:
 
