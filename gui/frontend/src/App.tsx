@@ -983,7 +983,17 @@ function BoardPane() {
         tileColor={look.tileColor}
         boardColor={look.boardColor}
         arrow={arrow}
-        onSquare={pos.playing ? clickSquare : undefined}
+        onSquare={
+          pos.playing
+            ? (row: number, col: number) => {
+                // A square clicked, the word is typed on the board: out of
+                // the rack's box, which has the focus after a move.
+                const el = document.activeElement;
+                if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.blur();
+                clickSquare(row, col);
+              }
+            : undefined
+        }
         onRack={pos.playing && !arrow ? () => editRack(true) : undefined}
         onRackTile={pos.playing && arrow ? clickRackTile : undefined}
         rackButtons={pos.playing && !!pos.rack}
