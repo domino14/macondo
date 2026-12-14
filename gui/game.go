@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,6 +21,7 @@ import (
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gameanalysis"
 	"github.com/domino14/macondo/gamesource"
+	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/session"
@@ -98,7 +100,10 @@ type Position struct {
 // GameView is a loaded game, every position of it included, so the
 // frontend can go through it without asking again.
 type GameView struct {
-	Source  string `json:"source"`
+	Source string `json:"source"`
+	// Copy, in a game just loaded, says why it's the library's copy of
+	// the game (kept with its analysis): its file is gone.
+	Copy    string `json:"copy"`
 	Lexicon string `json:"lexicon"`
 	// LexiconDefault: the lexicon is the app's default, the record (a GCG)
 	// not naming one; it may be another's whose tiles are the same (a CSW
@@ -281,10 +286,17 @@ func (s *GameService) LoadAs(source, lexicon string) (*GameView, error) {
 	}
 	var sess *session.Session
 	var err error
+	copied := ""
 	if name, ok := exampleName(source); ok {
 		sess, err = loadExample(s.cfg, name)
 	} else {
 		sess, err = session.LoadAs(s.cfg, source, lexicon)
+		if err != nil {
+			if c, cerr := s.libraryCopy(source); cerr == nil && c != nil {
+				sess, err = c, nil
+				copied = fmt.Sprintf("%s is gone (moved or deleted): this is the copy the library kept with its analysis. Save it as a GCG to keep it elsewhere.", source)
+			}
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -300,8 +312,39 @@ func (s *GameService) LoadAs(source, lexicon string) (*GameView, error) {
 	s.saved = savedKey(sess)
 	// Read as the default lexicon, not one chosen, its record naming none.
 	_, example := exampleName(source)
-	s.lexiconDefault = lexicon == "" && !example && !gamesource.NamesLexicon(source)
-	return s.view()
+	s.lexiconDefault = lexicon == "" && !example && !gamesource.NamesLexicon(source) && copied == ""
+	v, err := s.view()
+	if v != nil {
+		v.Copy = copied
+	}
+	return v, err
+}
+
+// libraryCopy is the game the library kept with its analysis of source, a
+// file that no longer exists; nil if source is there, or the library has
+// no copy of it.
+func (s *GameService) libraryCopy(source string) (*session.Session, error) {
+	if _, err := os.Stat(source); !errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	name := gamesource.Name(source)
+	if name == "" {
+		return nil, nil
+	}
+	store, err := s.analysisStore()
+	if err != nil {
+		return nil, err
+	}
+	defer store.Close()
+	gcg, err := store.GCG(name)
+	if err != nil || gcg == "" {
+		return nil, err
+	}
+	h, err := gcgio.ParseGCGFromReader(s.cfg, strings.NewReader(gcg))
+	if err != nil {
+		return nil, fmt.Errorf("the library's copy of %s: %w", source, err)
+	}
+	return session.FromHistory(s.cfg, h)
 }
 
 // NewGameOptions are what a new game is played with.

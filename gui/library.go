@@ -692,6 +692,9 @@ func (s *GameService) batchGame(ctx context.Context, b *batchRun, batch, src str
 	if err := store.Save(g.Name, batch, g.Players, h.Lexicon, int(p.AnalysisVersion), p.AnalyzerVersion, j); err != nil {
 		return fail(err)
 	}
+	if err := store.KeepGame(g.Name, h); err != nil {
+		return fail(err)
+	}
 	g.Outcome = "analyzed"
 	return g
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/gameanalysis"
+	"github.com/domino14/macondo/gamesource"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
@@ -279,4 +280,36 @@ func TestBatch(t *testing.T) {
 	lib, err = s.Library(LibraryQuery{Batch: "stopped"})
 	is.NoErr(err)
 	is.Equal(lib.Total, 0)
+}
+
+// The library keeps the game with its analysis: its file deleted, it's
+// opened from that copy, said so, with its analysis; a file that's there
+// is read as ever, and one never analyzed fails as ever.
+func TestLibraryCopy(t *testing.T) {
+	is := is.New(t)
+	cfg := testConfig(t, true)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "downloaded.gcg")
+	is.NoErr(os.WriteFile(path, []byte(fourTurns), 0o600))
+	s := &GameService{cfg: cfg, engine: &Engine{cfg: cfg}, storeDir: dir}
+	v, err := s.Load(path)
+	is.NoErr(err)
+	is.Equal(v.Copy, "")
+	h := s.game.History()
+	p := &pb.GameAnalysisResult{AnalysisVersion: int32(gameanalysis.CurrentAnalysisVersion),
+		PlayerSummaries: []*pb.PlayerSummary{{PlayerName: "doug", TurnsPlayed: 2}, {PlayerName: "emely", TurnsPlayed: 2}}}
+	is.NoErr(s.saveAnalysis(gamesource.Name(path), h, p))
+
+	is.NoErr(os.Remove(path))
+	v, err = s.Load(path)
+	is.NoErr(err)
+	is.True(strings.Contains(v.Copy, "is gone"))
+	is.Equal(v.Source, path)
+	is.Equal(len(v.Turns), len(h.Events))
+	a, err := s.SavedAnalysis()
+	is.NoErr(err)
+	is.True(a != nil && a.Report != nil)
+
+	_, err = s.Load(filepath.Join(dir, "never.gcg"))
+	is.True(err != nil)
 }
