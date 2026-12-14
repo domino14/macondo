@@ -824,6 +824,9 @@ function PhoneWorkbench({
           </Text>
         </Alert>
       )}
+      {/* Submit, Pin and Cancel for tiles placed or a move picked: there's
+          no Enter on a phone. Nothing when there's neither. */}
+      {game && <PlayCard style={{ margin: "0 6px 6px", flexShrink: 0 }} />}
       {game && (
         <Tabs value={tab} onChange={setTab} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
           <Tabs.List grow>
