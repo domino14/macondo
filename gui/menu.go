@@ -8,12 +8,12 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// The app's menus: what its toolbar does, where a desktop's apps keep it
-// (File > Open…, Save…). Each of the app's own items sends a "menu" event
-// naming its action, which the frontend takes as a click on the matching
-// button (App.tsx). On macOS they're in the menu bar, with the menus every
-// Mac app has; on Windows and Linux in the window, Settings and Quit under
-// File and About under Help, as there.
+// The app's menus on macOS, in its menu bar: what its toolbar does,
+// where a Mac's apps keep it (File > Open…, Save…), and the menus every
+// Mac app has. Each of the app's own items sends a "menu" event naming its
+// action, which the frontend takes as a click on the matching button
+// (App.tsx). Windows and Linux, whose apps mostly have no menu bar now,
+// have the same actions in a menu in the toolbar (AppMenu, App.tsx).
 
 // menuActions are the actions a menu item sends, as the frontend reads
 // them.
@@ -29,13 +29,15 @@ func init() {
 	application.RegisterEvent[string]("open-file")
 }
 
-// setMenu gives the app its menus; before its window is made, which takes
-// them (UseApplicationMenu).
+// setMenu gives the app its menu bar, on macOS.
 func setMenu(app *application.App) {
-	app.Menu.SetApplicationMenu(appMenu(app, runtime.GOOS == "darwin"))
+	if runtime.GOOS == "darwin" {
+		app.Menu.SetApplicationMenu(appMenu(app, true))
+	}
 }
 
-// appMenu is the menu bar; mac, macOS's.
+// appMenu is the menu bar; mac, macOS's (the rest, a menu bar in the
+// window for Windows and Linux, is unused, kept should they want one).
 func appMenu(app *application.App, mac bool) *application.Menu {
 	send := func(action string) func(*application.Context) {
 		return func(*application.Context) { app.Event.Emit("menu", action) }

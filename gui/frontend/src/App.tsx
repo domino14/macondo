@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import { Analysis, Batch, Endgame, Explain, Infer, Menu as MenuEvent, OpenFile, Peg, Sim, Volunteer } from "../bindings/events";
 import type { GameView } from "../bindings/github.com/domino14/macondo/gui/models";
@@ -41,6 +41,7 @@ import {
   IconLock,
   IconLockOpen,
   IconMaximize,
+  IconMenu2,
   IconMinimize,
   IconPhotoDown,
   IconPalette,
@@ -145,6 +146,63 @@ export default function App() {
   return volunteering ? <VolunteerScreen /> : <Workbench source={source} setSource={setSource} />;
 }
 
+// The Mac's apps have the menu bar (menu.go); Windows' and Linux's, a
+// menu in the toolbar (AppMenu).
+const isMac = /Mac/.test(navigator.userAgent);
+const mod = isMac ? "⌘" : "Ctrl+";
+
+// AppMenu is the toolbar's menu on Windows and Linux: what the Mac's menu
+// bar has, the toolbar's buttons' actions among them. run takes an
+// action, as menu.go names it.
+function AppMenu({ run }: { run: (action: string) => void }) {
+  const game = useApp((s) => s.game);
+  const item = (action: string, label: string, keys?: string, needsGame = false) => (
+    <Menu.Item
+      onClick={() => run(action)}
+      disabled={needsGame && !game}
+      rightSection={
+        keys && (
+          <Text size="xs" c="dimmed">
+            {keys}
+          </Text>
+        )
+      }
+    >
+      {label}
+    </Menu.Item>
+  );
+  return (
+    <Menu position="bottom-end" withinPortal width={240}>
+      <Menu.Target>
+        <Tooltip label="Menu">
+          <ActionIcon variant="default" aria-label="Menu">
+            <IconMenu2 size={18} />
+          </ActionIcon>
+        </Tooltip>
+      </Menu.Target>
+      <Menu.Dropdown>
+        {item("new-game", "New game…", `${mod}N`)}
+        {item("open", "Open…", `${mod}O`)}
+        {item("library", "Library", `${mod}L`)}
+        {item("find-games", "Find games…")}
+        <Menu.Divider />
+        {item("save-gcg", "Save as GCG…", `${mod}S`, true)}
+        {item("copy-cgp", "Copy the position as CGP", undefined, true)}
+        <Menu.Divider />
+        {item("analysis", "Game analysis", undefined, true)}
+        {item("volunteer", "Volunteer…")}
+        {item("full-view", "Full view", undefined, true)}
+        <Menu.Divider />
+        {item("settings", "Settings…", `${mod},`)}
+        {item("guide", "The guide")}
+        {item("shortcuts", "Keyboard shortcuts", "?")}
+        {item("release-notes", "Release notes")}
+        {item("about", "About Macondo")}
+      </Menu.Dropdown>
+    </Menu>
+  );
+}
+
 // The app: a game on the board, and its analysis.
 function Workbench({ source, setSource }: { source: string; setSource: (s: string) => void }) {
   // Browse all games: the library's finder, or in the browser (no library)
@@ -171,44 +229,44 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   const [notesOpen, setNotesOpen] = useState(false);
   const fullView = useApp((s) => s.fullView);
 
-  // The menus' items (on macOS, menu.go): each does what its button does.
-  useEffect(
-    () =>
-      Events.On(MenuEvent, (e) => {
-        const s = useApp.getState();
-        switch (e.data) {
-          case "about":
-            return setAboutOpen(true);
-          case "settings":
-            return setSettingsOpen(true);
-          case "open":
-            return openFile();
-          case "library":
-            return s.openLibrary(true);
-          case "find-games":
-            return s.openLibrary(true, "find");
-          case "new-game":
-            return setStarting(true);
-          case "save-gcg":
-            return s.game && exportGCG();
-          case "copy-cgp":
-            return s.game && copyCGP();
-          case "analysis":
-            return s.game && s.openAnalysis(true);
-          case "volunteer":
-            return openVolunteer(true);
-          case "full-view":
-            return s.game && s.setFullView(!s.fullView);
-          case "guide":
-            return openGuide();
-          case "shortcuts":
-            return setShortcutsOpen(true);
-          case "release-notes":
-            return setNotesOpen(true);
-        }
-      }),
-    [openFile, exportGCG, copyCGP, openVolunteer],
-  );
+  // The menus' actions, the Mac's menu bar's (menu.go) and the toolbar's
+  // menu elsewhere (AppMenu): each does what its button does.
+  const runMenu = (action: string) => {
+    const s = useApp.getState();
+    switch (action) {
+      case "about":
+        return setAboutOpen(true);
+      case "settings":
+        return setSettingsOpen(true);
+      case "open":
+        return openFile();
+      case "library":
+        return s.openLibrary(true);
+      case "find-games":
+        return s.openLibrary(true, "find");
+      case "new-game":
+        return setStarting(true);
+      case "save-gcg":
+        return s.game && exportGCG();
+      case "copy-cgp":
+        return s.game && copyCGP();
+      case "analysis":
+        return s.game && s.openAnalysis(true);
+      case "volunteer":
+        return openVolunteer(true);
+      case "full-view":
+        return s.game && s.setFullView(!s.fullView);
+      case "guide":
+        return openGuide();
+      case "shortcuts":
+        return setShortcutsOpen(true);
+      case "release-notes":
+        return setNotesOpen(true);
+    }
+  };
+  const menuRef = useRef(runMenu);
+  menuRef.current = runMenu;
+  useEffect(() => Events.On(MenuEvent, (e) => menuRef.current(e.data)), []);
   // A file given to the app while it runs: dropped on its icon, or opened
   // with it from the Finder.
   useEffect(
@@ -298,6 +356,13 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
     ["shift+?", () => setShortcutsOpen(true)],
     ["mod+o", () => openFile()],
     ["mod+s", () => exportGCG()],
+    // The menus' (a browser keeps Ctrl+L for its address bar).
+    ...(isWeb
+      ? []
+      : ([
+          ["mod+l", () => useApp.getState().openLibrary(true)],
+          ["mod+,", () => setSettingsOpen(true)],
+        ] as [string, () => void][])),
     // A browser keeps Ctrl+N for a new window.
     ...(isWeb ? [] : ([["mod+n", () => setStarting(true)]] as [string, () => void][])),
   ]);
@@ -434,6 +499,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
             </Tooltip>
             <LookMenu />
             <ViewSwitch />
+            {!isWeb && !isMac && <AppMenu run={runMenu} />}
           </Group>
         </Group>
       </AppShell.Header>
