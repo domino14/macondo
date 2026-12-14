@@ -1,3 +1,12 @@
+# Unreleased
+
+## Macondo in a browser
+
+- **Back to game.** The Analysis Board opened from a Woogles game now
+  opens in the same tab, with a **Back to game** link at the top left
+  (in the menu on a phone) that returns to the game, at the turn you
+  left it.
+
 # v1.0.4 (December 13, 2026)
 
 ## Analysis

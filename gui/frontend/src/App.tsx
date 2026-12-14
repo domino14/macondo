@@ -33,6 +33,7 @@ import {
   IconChevronRight,
   IconChevronsLeft,
   IconChevronsRight,
+  IconArrowLeft,
   IconClipboardCopy,
   IconDeviceFloppy,
   IconFolderOpen,
@@ -83,6 +84,11 @@ import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { posKey, useApp } from "./store";
 import { isWeb } from "./phone";
+import { backTo } from "./web/back";
+
+// The page the analysis board was opened from (Woogles' game room), to go
+// back to; null in the desktop app, or opened from nowhere in particular.
+const back = isWeb ? backTo() : null;
 import { guide } from "./guide/targets";
 import { Guide, GuideButton, openGuide } from "./guide/Guide";
 import type { BoardStyle, ColorMode } from "./store";
@@ -393,6 +399,11 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
           {/* The source box gives way when the header is short of room;
               the buttons keep their size. */}
           <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
+            {back && (
+              <Button component="a" href={back} size="xs" variant="subtle" style={noShrink} leftSection={<IconArrowLeft size={16} />}>
+                Back to game
+              </Button>
+            )}
             <Tooltip label="About Macondo">
               <UnstyledButton onClick={() => setAboutOpen(true)} aria-label="About Macondo" style={noShrink}>
                 <Group gap="xs" wrap="nowrap">
@@ -759,6 +770,14 @@ function PhoneWorkbench({
               </ActionIcon>
             </Menu.Target>
             <Menu.Dropdown>
+              {back && (
+                <>
+                  <Menu.Item component="a" href={back} leftSection={<IconArrowLeft size={16} />}>
+                    Back to game
+                  </Menu.Item>
+                  <Menu.Divider />
+                </>
+              )}
               <Menu.Item leftSection={<IconRefresh size={16} />} onClick={() => setLoading(true)}>
                 Load a game…
               </Menu.Item>

@@ -100,6 +100,9 @@ Page options (query, `window.MACONDO_WEB` or `site.json` beside the page):
 `game`, `gcgUrl`, `turn`, `lexicon`, `dataUrl`, `lexicaUrl`, `wooglesApi`,
 `threads`, `memory` (MB); and in `site.json`, `woogles` (the app's color
 mode and the board follow the Woogles settings kept by the same site).
+In the query only, `back`: a path on the same site that the header's
+**Back to game** goes to (Woogles passes the game room the board was
+opened from); another site's address is ignored.
 
 The engine alone: `cd zigcore && zig build wasm && python3 web/serve.py`,
 then `http://127.0.0.1:8723/demo.html` (SIU commands typed in).
