@@ -574,24 +574,35 @@ func (ps *pegSearch) addOutcome(f []string) {
 		return
 	}
 	r := parsed[0]
-	count := r.Count
-	draw := field(f, "bag")
+	p := &ps.plays[i]
+	p.Outcomes = addPegOutcome(p.Outcomes, pegOutcome(p.Move, field(f, "bag"), r, ps.g))
+}
+
+// pegOutcome is an ordering's result for play m, the ordering's tiles in
+// the order drawn (bag, "-" for none) read with g's alphabet: those the
+// play draws (sorted, as they go to our rack) and those it leaves.
+func pegOutcome(m GenMove, bag string, r siuengine.PegOutcome, g *game.Game) PegOutcome {
+	draw := bag
 	if draw == "-" {
 		draw = ""
 	}
-	p := &ps.plays[i]
-	tiles := bagTiles(draw, ps.g)
-	n := min(pegDrawn(p.Move), len(tiles))
+	tiles := bagTiles(draw, g)
+	n := min(pegDrawn(m), len(tiles))
 	ours := slices.Clone(tiles[:n])
 	slices.Sort(ours)
-	o := PegOutcome{Ours: strings.Join(ours, ""), Then: strings.Join(tiles[n:], ""), Result: r.Outcome, Win: r.Win, Tie: r.Draw, Loss: r.Loss, Count: count, Draw: draw}
-	for k := range p.Outcomes {
-		if q := &p.Outcomes[k]; q.Ours == o.Ours && q.Then == o.Then {
+	return PegOutcome{Ours: strings.Join(ours, ""), Then: strings.Join(tiles[n:], ""), Result: r.Outcome, Win: r.Win, Tie: r.Draw, Loss: r.Loss, Count: r.Count, Draw: draw}
+}
+
+// addPegOutcome adds o to a play's outcomes: orderings that differ only in
+// the order the play draws its tiles are one, their counts added.
+func addPegOutcome(outs []PegOutcome, o PegOutcome) []PegOutcome {
+	for k := range outs {
+		if q := &outs[k]; q.Ours == o.Ours && q.Then == o.Then {
 			q.Count += o.Count
-			return
+			return outs
 		}
 	}
-	p.Outcomes = append(p.Outcomes, o)
+	return append(outs, o)
 }
 
 // bagTiles is an order of the bag's tiles, a tile each: read with g's
@@ -631,32 +642,39 @@ func pegDrawn(m GenMove) int {
 func (ps *pegSearch) finish() {
 	for i := range ps.plays {
 		p := &ps.plays[i]
-		counts := map[rune]*PegTile{}
-		var order []rune
-		for _, o := range p.Outcomes {
-			seen := map[rune]bool{}
-			for _, t := range o.Ours {
-				if seen[t] {
-					continue
-				}
-				seen[t] = true
-				c := counts[t]
-				if c == nil {
-					c = &PegTile{Tile: string(t)}
-					counts[t] = c
-					order = append(order, t)
-				}
-				c.Wins += o.Win * float64(o.Count)
-				c.Draws += o.Tie * float64(o.Count)
-				c.Losses += o.Loss * float64(o.Count)
+		p.Tiles = pegTiles(p.Outcomes)
+	}
+}
+
+// pegTiles is how a play does by each tile it draws, from its outcomes:
+// the orderings in which it draws one won, drawn and lost.
+func pegTiles(outs []PegOutcome) []PegTile {
+	counts := map[rune]*PegTile{}
+	var order []rune
+	for _, o := range outs {
+		seen := map[rune]bool{}
+		for _, t := range o.Ours {
+			if seen[t] {
+				continue
 			}
-		}
-		slices.Sort(order)
-		p.Tiles = nil
-		for _, t := range order {
-			p.Tiles = append(p.Tiles, *counts[t])
+			seen[t] = true
+			c := counts[t]
+			if c == nil {
+				c = &PegTile{Tile: string(t)}
+				counts[t] = c
+				order = append(order, t)
+			}
+			c.Wins += o.Win * float64(o.Count)
+			c.Draws += o.Tie * float64(o.Count)
+			c.Losses += o.Loss * float64(o.Count)
 		}
 	}
+	slices.Sort(order)
+	var tiles []PegTile
+	for _, t := range order {
+		tiles = append(tiles, *counts[t])
+	}
+	return tiles
 }
 
 func (ps *pegSearch) update() PegUpdate {

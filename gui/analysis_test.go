@@ -311,6 +311,43 @@ func TestReportPlayStats(t *testing.T) {
 	is.Equal(r.Plies[0].Bingo, 10.0)
 }
 
+// A pre-endgame's turn says how its search went, and each play's orders of
+// the bag: their results (a sure one's chances from its result, as in an
+// analysis saved before it kept them), the record added up from them when
+// the analysis has none, and the play's results by the tile it draws.
+func TestReportPeg(t *testing.T) {
+	is := is.New(t)
+	tr := turnReport(&pb.TurnAnalysis{
+		TurnNumber: 1, Phase: pb.GamePhase_PHASE_PREENDGAME,
+		PegDepth: 2, PegPlies: 5, PegStatus: "movetime", PegEndgames: 512, PegMs: 2001, PegOrderings: 3, PegModel: "pessimistic",
+		TopPegPlays: []*pb.PEGPlayInfo{
+			{MoveDescription: "pass", WinProb: 2.0 / 3, Outcomes: []*pb.PEGOutcomeInfo{
+				{Tiles: "A", Outcome: pb.PEGOutcomeType_PEG_OUTCOME_WIN, Count: 2},
+				{Tiles: "E", Outcome: pb.PEGOutcomeType_PEG_OUTCOME_LOSS, Count: 1},
+			}},
+			{MoveDescription: "pass", WinProb: 0.5, Wins: 1, Losses: 1, Draws: 1, Outcomes: []*pb.PEGOutcomeInfo{
+				{Tiles: "A", Outcome: pb.PEGOutcomeType_PEG_OUTCOME_MIXED, Count: 2, Win: 0.5, Loss: 0.5},
+				{Tiles: "E", Outcome: pb.PEGOutcomeType_PEG_OUTCOME_DRAW, Count: 1},
+			}},
+		},
+	}, nil)
+	is.Equal(tr.Phase, "pre-endgame")
+	is.Equal(*tr.Peg, ReportPeg{Depth: 2, Plies: 5, Status: "movetime", Endgames: 512, Ms: 2001, Orderings: 3, Model: "pessimistic"})
+	p := tr.Plays[0]
+	is.Equal([]float64{p.Wins, p.Draws, p.Losses}, []float64{2, 0, 1})
+	is.Equal(len(p.Outcomes), 2)
+	is.Equal(p.Outcomes[0], PegOutcome{Then: "A", Result: "win", Win: 1, Count: 2, Draw: "A"}) // a pass draws nothing
+	is.Equal(p.Outcomes[1].Result, "loss")
+	q := tr.Plays[1]
+	is.Equal([]float64{q.Wins, q.Draws, q.Losses}, []float64{1, 1, 1}) // the analysis's
+	is.Equal(q.Outcomes[0].Result, "mixed")
+	is.Equal(q.Outcomes[0].Win, 0.5)
+	is.Equal(q.Outcomes[1].Tie, 1.0)
+
+	// No search kept (an older analysis): no account of it.
+	is.True(turnReport(&pb.TurnAnalysis{TurnNumber: 1, Phase: pb.GamePhase_PHASE_PREENDGAME}, nil).Peg == nil)
+}
+
 // testConfig is the default configuration, its data in the repository's
 // data folder if MACONDO_DATA_PATH doesn't say where (the letter
 // distributions are checked in). With lexica, a test that needs them

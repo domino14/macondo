@@ -4477,6 +4477,58 @@ export class ReportGame {
 }
 
 /**
+ * ReportPeg is how a pre-endgame's search went: the depth of its endgames
+ * it finished, of Plies asked for; Status done, or movetime if its time ran
+ * out first (then Depth is the last depth it finished); the endgames it
+ * solved, its time (ms), the orderings of the bag each play is valued
+ * over, and its model (pessimistic or practical).
+ */
+export class ReportPeg {
+    "depth": number;
+    "plies": number;
+    "status": string;
+    "endgames": number;
+    "ms": number;
+    "orderings": number;
+    "model": string;
+
+    /** Creates a new ReportPeg instance. */
+    constructor($$source: Partial<ReportPeg> = {}) {
+        if (!("depth" in $$source)) {
+            this["depth"] = 0;
+        }
+        if (!("plies" in $$source)) {
+            this["plies"] = 0;
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("endgames" in $$source)) {
+            this["endgames"] = 0;
+        }
+        if (!("ms" in $$source)) {
+            this["ms"] = 0;
+        }
+        if (!("orderings" in $$source)) {
+            this["orderings"] = 0;
+        }
+        if (!("model" in $$source)) {
+            this["model"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ReportPeg instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ReportPeg {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ReportPeg($$parsedSource as Partial<ReportPeg>);
+    }
+}
+
+/**
  * ReportPlay is a play the turn's search compared: its win % (± its
  * standard error, for a sim), a sim's equity and rollouts, a pre-endgame's
  * average spread, and whether it's the move made, or was ignored (not
@@ -4514,6 +4566,18 @@ export class ReportPlay {
     "exactTied": number;
     "exactLostPct": number;
     "exactTiedPct": number;
+
+    /**
+     * A pre-endgame's play: the orderings of the bag it won, drew and lost
+     * (sums of chances, with the practical model), each ordering's result
+     * as the pre-endgame panel shows them, and how it does by each tile it
+     * draws.
+     */
+    "wins": number;
+    "draws": number;
+    "losses": number;
+    "outcomes": PegOutcome[];
+    "tiles": PegTile[];
 
     /** Creates a new ReportPlay instance. */
     constructor($$source: Partial<ReportPlay> = {}) {
@@ -4571,6 +4635,21 @@ export class ReportPlay {
         if (!("exactTiedPct" in $$source)) {
             this["exactTiedPct"] = 0;
         }
+        if (!("wins" in $$source)) {
+            this["wins"] = 0;
+        }
+        if (!("draws" in $$source)) {
+            this["draws"] = 0;
+        }
+        if (!("losses" in $$source)) {
+            this["losses"] = 0;
+        }
+        if (!("outcomes" in $$source)) {
+            this["outcomes"] = [];
+        }
+        if (!("tiles" in $$source)) {
+            this["tiles"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -4581,12 +4660,20 @@ export class ReportPlay {
     static createFrom($$source: any = {}): ReportPlay {
         const $$createField0_0 = $$createType14;
         const $$createField8_0 = $$createType95;
+        const $$createField21_0 = $$createType81;
+        const $$createField22_0 = $$createType83;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("move" in $$parsedSource) {
             $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
         }
         if ("plies" in $$parsedSource) {
             $$parsedSource["plies"] = $$createField8_0($$parsedSource["plies"]);
+        }
+        if ("outcomes" in $$parsedSource) {
+            $$parsedSource["outcomes"] = $$createField21_0($$parsedSource["outcomes"]);
+        }
+        if ("tiles" in $$parsedSource) {
+            $$parsedSource["tiles"] = $$createField22_0($$parsedSource["tiles"]);
         }
         return new ReportPlay($$parsedSource as Partial<ReportPlay>);
     }
@@ -5756,6 +5843,12 @@ export class TurnReport {
      */
     "line": EndgameLine | null;
 
+    /**
+     * Peg: how a pre-endgame's search went (nil for other turns, and for
+     * one analyzed before analyses kept it).
+     */
+    "peg": ReportPeg | null;
+
     /** Creates a new TurnReport instance. */
     constructor($$source: Partial<TurnReport> = {}) {
         if (!("turn" in $$source)) {
@@ -5836,6 +5929,9 @@ export class TurnReport {
         if (!("line" in $$source)) {
             this["line"] = null;
         }
+        if (!("peg" in $$source)) {
+            this["peg"] = null;
+        }
 
         Object.assign(this, $$source);
     }
@@ -5848,6 +5944,7 @@ export class TurnReport {
         const $$createField7_0 = $$createType14;
         const $$createField24_0 = $$createType125;
         const $$createField25_0 = $$createType16;
+        const $$createField26_0 = $$createType127;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("played" in $$parsedSource) {
             $$parsedSource["played"] = $$createField6_0($$parsedSource["played"]);
@@ -5860,6 +5957,9 @@ export class TurnReport {
         }
         if ("line" in $$parsedSource) {
             $$parsedSource["line"] = $$createField25_0($$parsedSource["line"]);
+        }
+        if ("peg" in $$parsedSource) {
+            $$parsedSource["peg"] = $$createField26_0($$parsedSource["peg"]);
         }
         return new TurnReport($$parsedSource as Partial<TurnReport>);
     }
@@ -6016,7 +6116,7 @@ export class VolunteerJob {
      * Creates a new VolunteerJob instance from a string or object.
      */
     static createFrom($$source: any = {}): VolunteerJob {
-        const $$createField3_0 = $$createType127;
+        const $$createField3_0 = $$createType129;
         const $$createField4_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("game" in $$parsedSource) {
@@ -6100,7 +6200,7 @@ export class VolunteerSetup {
      * Creates a new VolunteerSetup instance from a string or object.
      */
     static createFrom($$source: any = {}): VolunteerSetup {
-        const $$createField4_0 = $$createType129;
+        const $$createField4_0 = $$createType131;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("speed" in $$parsedSource) {
             $$parsedSource["speed"] = $$createField4_0($$parsedSource["speed"]);
@@ -6184,7 +6284,7 @@ export class VolunteerUpdate {
      * Creates a new VolunteerUpdate instance from a string or object.
      */
     static createFrom($$source: any = {}): VolunteerUpdate {
-        const $$createField9_0 = $$createType131;
+        const $$createField9_0 = $$createType133;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("job" in $$parsedSource) {
             $$parsedSource["job"] = $$createField9_0($$parsedSource["job"]);
@@ -6320,9 +6420,11 @@ const $$createType122 = SimBaseline.createFrom;
 const $$createType123 = $Create.Nullable($$createType122);
 const $$createType124 = ReportPlay.createFrom;
 const $$createType125 = $Create.Array($$createType124);
-const $$createType126 = GameView.createFrom;
+const $$createType126 = ReportPeg.createFrom;
 const $$createType127 = $Create.Nullable($$createType126);
-const $$createType128 = SpeedResult.createFrom;
+const $$createType128 = GameView.createFrom;
 const $$createType129 = $Create.Nullable($$createType128);
-const $$createType130 = VolunteerJob.createFrom;
+const $$createType130 = SpeedResult.createFrom;
 const $$createType131 = $Create.Nullable($$createType130);
+const $$createType132 = VolunteerJob.createFrom;
+const $$createType133 = $Create.Nullable($$createType132);
