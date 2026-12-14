@@ -135,3 +135,17 @@ func (s *AnalysisStore) Delete(name string) error {
 	}
 	return nil
 }
+
+// KeepGame: the browser has no files to lose, and keeps no copy.
+func (s *AnalysisStore) KeepGame(name string, h *pb.GameHistory) error { return nil }
+
+// GCG: no copy kept ("" for an analysis saved, sql.ErrNoRows for none).
+func (s *AnalysisStore) GCG(name string) (string, error) {
+	if !s.Exists(name) {
+		return "", sql.ErrNoRows
+	}
+	return "", nil
+}
+
+// SetGCG: no copy kept.
+func (s *AnalysisStore) SetGCG(name, gcg string) error { return nil }
