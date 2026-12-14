@@ -32,6 +32,10 @@
 
 ## The board and the app
 
+- **The "Read as" notice is opaque.** The note that a GCG was read in
+  the default lexicon let the board show through it, and was hard to
+  read over the board.
+
 - **Find games from the load box.** Click it for the loaded game's
   players' other games and the games annotated lately on Woogles (and, on
   Woogles' analysis board, your own); type a name to find Woogles players
