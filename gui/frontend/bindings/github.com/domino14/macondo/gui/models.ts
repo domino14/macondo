@@ -2318,6 +2318,12 @@ export class Letter {
     "score": number;
     "count": number;
 
+    /**
+     * Vowel: the distribution's vowels (the blank is neither vowel nor
+     * consonant).
+     */
+    "vowel": boolean;
+
     /** Creates a new Letter instance. */
     constructor($$source: Partial<Letter> = {}) {
         if (!("letter" in $$source)) {
@@ -2328,6 +2334,9 @@ export class Letter {
         }
         if (!("count" in $$source)) {
             this["count"] = 0;
+        }
+        if (!("vowel" in $$source)) {
+            this["vowel"] = false;
         }
 
         Object.assign(this, $$source);
@@ -2794,14 +2803,16 @@ export class LivePlay {
 /**
  * Look is the app's look: the board's style (lagoon, studio or woogles;
  * older files say minimal, classic or flat, which the app reads), the
- * studio style's tile and board colors, and the color mode (dark, light,
- * or system: the computer's).
+ * studio style's tile and board colors, the color mode (dark, light, or
+ * system: the computer's), and the unseen tiles' order (alphabetical, or
+ * vowels: the vowels, then the consonants; "" is alphabetical).
  */
 export class Look {
     "style": string;
     "tileColor": string;
     "boardColor": string;
     "mode": string;
+    "pool": string;
 
     /** Creates a new Look instance. */
     constructor($$source: Partial<Look> = {}) {
@@ -2816,6 +2827,9 @@ export class Look {
         }
         if (!("mode" in $$source)) {
             this["mode"] = "";
+        }
+        if (!("pool" in $$source)) {
+            this["pool"] = "";
         }
 
         Object.assign(this, $$source);

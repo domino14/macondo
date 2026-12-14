@@ -54,6 +54,11 @@
 - **Open a game by dropping it on the app's icon** on the Mac, or with
   Open With in the Finder: GCG and CGP files.
 
+- **The unseen tiles: bigger, sorted, counted.** They're larger and
+  bolder; a menu beside them sorts them alphabetically or with the vowels
+  first, on a line of their own, as on Woogles (the choice is kept); and
+  under them, how many vowels, consonants and blanks are left.
+
 - **The library keeps the game with its analysis.** Analyze a game from
   a GCG file, then move or delete the file, and the library still opens
   the game, from the copy it kept, saying so. (Analyses made before

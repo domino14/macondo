@@ -27,7 +27,10 @@ export type BoardStyle = "woogles" | "lagoon" | "studio";
 export type ColorMode = "dark" | "light" | "system";
 
 // The app's look: the board's, and the color mode.
-type Look = { style: BoardStyle; tileColor: string; boardColor: string; mode: ColorMode };
+// pool: the unseen tiles' order, alphabetical or the vowels first (as
+// Woogles' "Alphabetical" and "Vowels first").
+export type PoolOrder = "alpha" | "vowels";
+type Look = { style: BoardStyle; tileColor: string; boardColor: string; mode: ColorMode; pool: PoolOrder };
 
 function colorMode(s: string | undefined): ColorMode {
   return s === "light" || s === "system" ? s : "dark";
@@ -471,7 +474,7 @@ export const useApp = create<State>((set, get) => ({
   view: "top",
   freeCamera: false,
   cameraReset: 0,
-  look: { style: "lagoon", tileColor: "", boardColor: "", mode: "dark" },
+  look: { style: "lagoon", tileColor: "", boardColor: "", mode: "dark", pool: "alpha" },
   busy: null,
   error: null,
   lexiconFit: null,
@@ -1002,7 +1005,13 @@ export const useApp = create<State>((set, get) => ({
     const d = get().defaults;
     const look = s.look ?? d.look;
     set({
-      look: { style: boardStyle(look?.style), tileColor: look?.tileColor ?? "", boardColor: look?.boardColor ?? "", mode: colorMode(look?.mode) },
+      look: {
+        style: boardStyle(look?.style),
+        tileColor: look?.tileColor ?? "",
+        boardColor: look?.boardColor ?? "",
+        mode: colorMode(look?.mode),
+        pool: look?.pool === "vowels" ? "vowels" : "alpha",
+      },
       simSettings: new SimSettings({ ...(s.sim ?? d.sim), oppRack: "", cycle: true }),
       endgameSettings: new EndgameSettings(s.endgame ?? d.endgame ?? {}),
       inferSettings: new InferSettings(s.infer ?? d.infer ?? {}),

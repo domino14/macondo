@@ -35,6 +35,9 @@ type Letter struct {
 	Letter string `json:"letter"`
 	Score  int    `json:"score"`
 	Count  int    `json:"count"`
+	// Vowel: the distribution's vowels (the blank is neither vowel nor
+	// consonant).
+	Vowel bool `json:"vowel"`
 }
 
 // Tile is a tile on a square: its letter (lower case for a blank) and score.
@@ -665,7 +668,7 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 	dist := ld.Distribution()
 	for i := range int(tm.NumLetters()) {
 		ml := tilemapping.MachineLetter(i)
-		v.Alphabet = append(v.Alphabet, Letter{Letter: ml.UserVisible(tm, false), Score: ld.Score(ml), Count: int(dist[i])})
+		v.Alphabet = append(v.Alphabet, Letter{Letter: ml.UserVisible(tm, false), Score: ld.Score(ml), Count: int(dist[i]), Vowel: i > 0 && ml.IsVowel(ld)})
 	}
 	off := [2]int{} // the totals written down, less the record's
 	for _, e := range h.Events {

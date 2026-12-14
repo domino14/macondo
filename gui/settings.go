@@ -61,13 +61,15 @@ type EngineSettings struct {
 
 // Look is the app's look: the board's style (lagoon, studio or woogles;
 // older files say minimal, classic or flat, which the app reads), the
-// studio style's tile and board colors, and the color mode (dark, light,
-// or system: the computer's).
+// studio style's tile and board colors, the color mode (dark, light, or
+// system: the computer's), and the unseen tiles' order (alphabetical, or
+// vowels: the vowels, then the consonants; "" is alphabetical).
 type Look struct {
 	Style      string `yaml:"style" json:"style"`
 	TileColor  string `yaml:"tile-color" json:"tileColor"`
 	BoardColor string `yaml:"board-color" json:"boardColor"`
 	Mode       string `yaml:"mode,omitempty" json:"mode"`
+	Pool       string `yaml:"pool,omitempty" json:"pool"`
 }
 
 // SettingsFileName is the settings file's name, in Macondo's config folder.
