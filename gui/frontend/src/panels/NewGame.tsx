@@ -66,6 +66,9 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
       return;
     }
     setNewGameOptions(new NewGameOptions({ players: [...o.players], lexicon: o.lexicon, variant: o.variant, challenge: o.challenge }));
+    // A lexicon other than the default becomes it (it is on disk now):
+    // positions and games without one, and the shell, use the last played.
+    if (lexica.length && o.lexicon !== lexica[0]) GameService.SetDefaultLexicon(o.lexicon).catch(() => {});
     setStarted(true);
     onClose();
   };
