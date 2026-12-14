@@ -15,6 +15,8 @@
 //                of a GCG, woog:<id>
 //   gcgUrl       a GCG to fetch and open (same origin)
 //   lexicon      the lexicon for games that don't name one
+//   back         a path on this site to go back to ("Back to game": the
+//                Woogles game room it was opened from; read by web/back.ts)
 
 import { followWooglesLook, wooglesDark } from "../board/look";
 import { setTransport, objectNames } from "@wailsio/runtime";
