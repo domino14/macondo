@@ -7,6 +7,11 @@
   file opened with Macondo) or starting a new one replaced the game shown
   without a word, and edits not saved as a GCG were lost. Now Macondo
   asks whether to save it first, drop the changes, or keep it.
+- **Searching for a player in the load box is smoother.** The box no
+  longer autocorrects names, which on macOS changed "cesar" to "Cesar" as
+  you clicked the player found, so it took a second click. And a game
+  opened from Browse all games no longer leaves the search's list open
+  over the board, the name still in the box.
 
 ## Installing and updating
 

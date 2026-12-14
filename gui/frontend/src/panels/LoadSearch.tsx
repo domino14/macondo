@@ -1,4 +1,4 @@
-import { type ReactElement, useEffect, useMemo, useState } from "react";
+import { type ReactElement, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Combobox, Group, Loader, Text, TextInput, useCombobox } from "@mantine/core";
 import { IconArrowLeft, IconListSearch, IconSearch, IconUser } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
@@ -205,8 +205,27 @@ export function LoadSearch({
   const { users, lists } = useSearch(text, user, xt);
   const shownLists = !text && !user ? starters : lists;
 
-  const go = (source: string) => {
+  // The box gives up the cursor as a game is asked for: the dialog that
+  // opens over it (the library's finder) would give it back as it closes,
+  // which opens the list again.
+  const input = useRef<HTMLInputElement>(null);
+  const leave = () => {
     combobox.closeDropdown();
+    input.current?.blur();
+  };
+  // A game loaded from elsewhere (the finder, the library, a file): a name
+  // being searched for gives way to it, as an address typed would.
+  const seen = useRef(loaded);
+  useEffect(() => {
+    if (loaded === seen.current) return;
+    seen.current = loaded;
+    if (!isSource(value)) onChange(loaded);
+    setUser(null);
+    setXt(null);
+  }, [loaded, value, onChange]);
+
+  const go = (source: string) => {
+    leave();
     setUser(null);
     onChange(source);
     load(source);
@@ -228,7 +247,7 @@ export function LoadSearch({
       combobox.resetSelectedOption();
     }
     else if (v === "browse") {
-      combobox.closeDropdown();
+      leave();
       onBrowse();
       onLoad?.();
     } else if (v === "as-is" && text) go(text);
@@ -326,6 +345,14 @@ export function LoadSearch({
     <Combobox store={combobox} onOptionSubmit={pick} withinPortal position="bottom-start" width={dropdownWidth}>
       <Combobox.Target>
         <TextInput
+          ref={input}
+          // A name or an address: nothing for the system to correct (on
+          // macOS it corrects as the box loses the cursor, to a click on
+          // a player found, which then reads as a new search).
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
           size={size}
           placeholder={placeholder}
           value={value}
