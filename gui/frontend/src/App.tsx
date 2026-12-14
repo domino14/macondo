@@ -746,7 +746,7 @@ function PhoneWorkbench({
               <IconChevronLeft size={20} />
             </ActionIcon>
             <Text size="xs" w={86} ta="center">
-              {turn < game.turns.length ? `Move ${turn + 1}/${game.turns.length}` : "Game over"}
+              {turn < game.turns.length ? `Move ${turn + 1}/${game.turns.length}` : game.positions[turn].playing ? "To play" : game.positions[turn].waiting ? "Final pass" : "Game over"}
             </Text>
             <ActionIcon size="lg" variant="subtle" onClick={() => step(1)} aria-label="Next move">
               <IconChevronRight size={20} />
