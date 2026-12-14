@@ -466,28 +466,49 @@ One read deals one sim; read again to sim again.`,
         },
       },
       {
-        title: "What the read changes",
+        title: "A cheap play: a setup?",
         example: "infer-aceta",
         needs: [atExample],
+        done: (app) => here(app.infer, app) && !app.infer!.running && !!app.infer!.read,
+        target: "infer",
+        text: `A game from the 2019 Nationals. Josh Sokol has just played **AC(E)TA** for only 7 points. A cheap play that opens the board is often a setup: he may have kept a tile that scores big there.
+
+Will Anderson, on turn, has AEFNOOU. Before simming, read what Josh kept.`,
+        tryIt: "Press Infer, then wait for the read to finish.",
+        show: { label: "Show me", run: (app) => app.startInfer() },
+      },
+      {
+        title: "With and without the read",
+        example: "infer-aceta",
+        needs: [atExample, readDone, inferPanel],
         done: (app) => here(app.sim, app) && !!app.sim!.baseline && !app.sim!.running,
-        target: "moves",
-        text: `2019 NSC, round 8: Josh Sokol has just played **K6 AC(E)TA** for 7 points. Seven points is little for a play that opens the board, unless it's a setup. Will Anderson, holding AEFNOOU, played **J10 FOU**.
+        target: "sim-compare",
+        text: `The read says Josh almost surely kept the **Z**. Does that change Will's best play?
 
-A sim that **compares** sims the same plays twice: first with Josh's racks at random, then from a read of ACETA. The table shows each play's win % with the read, **No read**, and the change **Δ**: green, the read helps it; red, it hurts it; **≈**, within the sims' noise; *few*, too few rollouts to tell. The arrow is the places it moved. Click **Δ** to sort by it.
+**Compare with no read** sims the same plays twice: first with Josh's tiles drawn at random, then dealt from the read. It takes about a minute.
 
-Above the table: whether the read changes the pick, which tiles the read makes likelier (here, almost surely the **Z**), and why, for the plays the decision is between (the two picks, then the plays near the top either way): after FOU, Josh's reply scores far more once he holds the Z. With the read, the pick becomes the block, **I6 UN(R)OOF**, as Will's own annotation of the game says it should be.
+Then the table shows each play's **Win %** with the read and without it (**No read**), and the difference, **Δ**:
 
-In the Inference panel, **Compare with no read** does this with the read you made; **Simulation settings → Compare with no read**, in every sim that reads. It takes twice the time.`,
-        tryIt: "Press Show me: it reads ACETA and sims both ways (a minute or so).",
+- green: the read makes the play better;
+- red: worse;
+- **≈**: no real difference.
+
+Here the best play changes. Without the read it's **FOU**, the play Will made. With it, it's **UN(R)OOF**, which blocks the spot for the Z. The lines above the table say why: after FOU, Josh's reply scores about 18 points more once he holds the Z.`,
+        tryIt: "Press Compare with no read in the Inference panel.",
         show: {
           label: "Show me",
-          run: (app) => app.startSim({ infer: true, compare: true }),
+          run: (app) => {
+            app.openInfer(false);
+            app.startSim({ lastRead: true, compare: true });
+          },
         },
       },
       {
         title: "A read in every sim",
         target: "search-settings",
         text: `To read every time you sim: **Simulation settings → The opponent → Read their leave**. Each sim then reads first, by its mini-sims or its time, and deals the opponent's racks from that.
+
+**Compare with no read**, under the same heading, makes every sim that reads compare as well.
 
 **Two-turn read** weighs the read by the read of their play before. After a pass, or a phony taken back, the earlier read is held over.
 

@@ -25,6 +25,7 @@ export const targets = {
   infer: "Above the moves, after the opponent's first move",
   explain: "Above the moves, with 2 or more tiles in the bag",
   "sim-read": "In the Inference panel, once a read has finished",
+  "sim-compare": "In the Inference panel, beside Sim with this read",
   peg: "Above the moves, with 1 to 6 tiles in the bag",
   explore: "Above the moves, once a pre-endgame has results",
   endgame: "Above the moves, once the bag is empty",
