@@ -44,18 +44,16 @@
 
 ## The board and the app
 
-- **The load box and Find games put Woogles first.** The desktop app's
-  load box no longer lists the games annotated lately on Woogles (the
-  analysis board in the browser still does), and Find games opens on its
-  Woogles tab, before Cross-tables.
+- **Find games opens on Woogles.** The library's Find games tab lists
+  Woogles first, and opens on it; Cross-tables comes second.
 
 - **The "Read as" notice is opaque.** The note that a GCG was read in
   the default lexicon let the board show through it, and was hard to
   read over the board.
 
 - **Find games from the load box.** Click it for the loaded game's
-  players' other games and the games annotated lately on Woogles (and, on
-  Woogles' analysis board, your own); type a name to find Woogles players
+  players' other games (and, on Woogles' analysis board, your own and
+  the games annotated lately on Woogles); type a name to find Woogles players
   (pick one for their games and the games they annotated), and, if you ask,
   cross-tables' annotated games; or paste a game's address or a CGP as
   before. Browse all games opens the full finder.
