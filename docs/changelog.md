@@ -1,5 +1,13 @@
 # Unreleased
 
+## The board and the app
+
+- **Opening a game asks first when yours has changes not saved.** Loading
+  another game (from the Load box, the library, the guide's examples or a
+  file opened with Macondo) or starting a new one replaced the game shown
+  without a word, and edits not saved as a GCG were lost. Now Macondo
+  asks whether to save it first, drop the changes, or keep it.
+
 ## Installing and updating
 
 - **GCG and CGP files open with Macondo on Windows and Linux.**

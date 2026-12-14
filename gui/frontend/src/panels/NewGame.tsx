@@ -60,6 +60,7 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
     setError(null);
     const err = await newGame({ players: o.players, lexicon: o.lexicon, variant: o.variant, challenge: o.challenge });
     setStarting(false);
+    if (err === undefined) return; // the game shown kept: the dialog stays
     if (err) {
       setError(err);
       return;
