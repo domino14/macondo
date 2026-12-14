@@ -44,10 +44,11 @@
 
 ## The board and the app
 
-- **Menus on the Mac.** File has New Game, Open, Library, Find Games,
-  Save as GCG and Copy Position as CGP; Game has Game Analysis and
-  Volunteer; Help has the guide, the keyboard shortcuts and the release
-  notes; Settings is under Macondo (⌘,).
+- **Menus.** File has New Game, Open, Library, Find Games, Save as GCG
+  and Copy Position as CGP; Game has Game Analysis and Volunteer; Help
+  has the guide, the keyboard shortcuts and the release notes. Settings
+  (Ctrl+, or ⌘,) is under File on Windows and Linux, under Macondo on
+  the Mac.
 
 - **Open a game by dropping it on the app's icon** on the Mac, or with
   Open With in the Finder: GCG and CGP files.

@@ -80,14 +80,15 @@ func main() {
 		},
 		ShouldQuit: func() bool { return !games.holdQuit() },
 	})
-	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "Macondo",
-		Width:            1400,
-		Height:           900,
-		BackgroundColour: application.NewRGB(26, 27, 30),
-		URL:              "/",
-	})
 	setMenu(app)
+	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:              "Macondo",
+		UseApplicationMenu: true,
+		Width:              1400,
+		Height:             900,
+		BackgroundColour:   application.NewRGB(26, 27, 30),
+		URL:                "/",
+	})
 	// A file dropped on the app's icon, or opened with it from the Finder
 	// (the plist's document types, build/darwin).
 	app.Event.OnApplicationEvent(events.Common.ApplicationOpenedWithFile, func(e *application.ApplicationEvent) {
