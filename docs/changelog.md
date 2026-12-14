@@ -1,204 +1,190 @@
-# Unreleased
+# v1.0.4 (December 2026)
 
-## The analysis board
-
-- **Macondo in a browser.** The app is ready to run in a web page as Woogles'
-  Analysis Board: the engine and the app built as WebAssembly, the
-  engine's searches on the computer's own threads. You will be able 
-  to open a finished or annotated Woogles game in it, or a cross-tables 
-  annotated game, to sim, solve its endgames and pre-endgames and read racks. 
-  On phones the board fills the width and the panels are tabs under it; the look's
-  menu is beside the menu. What needs the desktop app (the library, explanations,
-  value nets, volunteering) is left out, and About says where to get it.
-
-- **More memory for bigger tables.** On a computer the engine has 2 GB
-  in a browser; the settings' Engine memory gives it 3 or 4 GB (taken
-  when the page loads again), and the endgame tables can have up to
-  half of it.
-
-## Reads
-
-- **See what a read changes.** A sim that reads the opponent's leave can
-  now compare: it sims the same plays first with their racks at random,
-  then from the read, and the sim's table shows each play's win % both
-  ways and the change (green: the read helps it; red: it hurts; ≈:
-  within the sims' noise), with the places it moved; click Δ to sort by
-  it. Above the table: whether the read changes the pick, which tiles
-  the read makes likelier or less likely, and why the plays the
-  decision is between moved: the two picks, then the plays near the top
-  either way (their reply scores less, they bingo less often, …). The
-  Inference panel's **Compare with no read** does it with its read;
-  **Simulation settings → Compare with no read**, in every sim that
-  reads. It takes twice the time.
-
-## Reads
+## Analysis
 
 - **Game analysis can read.** A new analysis setting, **Read their
   leave** (off by default), has each sim of Analyze game and of the
   library's batches first read what the opponent kept from their last
   play, and deal their racks from the read rather than at random, with
   as many mini-sims as you choose (1,000 by default). The report says
-  whether the analysis read, and of each turn what its read found or why
+  whether the analysis read, and what each turn's read found or why
   there was none (the first move, a pass). A batch that reads analyzes
   again the games analyzed without reads. Volunteering doesn't read.
 
-## The board and the app
-
-- **The cursor goes to the rack.** Starting a game, or making a move,
-  puts the cursor in the rack's box, so the next rack can be typed at
-  once; click a square to type a word on the board instead.
-
-- **Menus.** On the Mac, the menu bar: File has New Game, Open,
-  Library, Find Games, Save as GCG and Copy Position as CGP; Game has
-  Game Analysis and Volunteer; Help has the guide, the keyboard shortcuts
-  and the release notes; Settings is under Macondo (⌘,). On Windows and
-  Linux the same actions are in a menu (≡) at the end of the toolbar,
-  and Ctrl+L opens the library and Ctrl+, the settings.
-
-- **Open a game by dropping it on the app's icon** on the Mac, or with
-  Open With in the Finder: GCG and CGP files.
-
-- **The unseen tiles: bigger, sorted, counted.** They're larger and
-  bolder; a menu beside them sorts them alphabetically or with the vowels
-  first, on a line of their own, as on Woogles (the choice is kept); and
-  under them, how many vowels, consonants and blanks are left.
-
 - **The library keeps the game with its analysis.** Analyze a game from
   a GCG file, then move or delete the file, and the library still opens
-  the game, from the copy it kept, saying so. (Analyses made before
+  the game, from the copy it kept, and says so. (Analyses made before
   this keep no copy.)
 
 - **Game analysis says it's saved in the Library**, not "in the
   analysis store as" the file's path, which read as if the file had been
   changed.
 
-- **A GCG downloaded from Woogles gets its game's challenge rule.** The
-  file keeps the game's Woogles ID but not its rule, which the app
-  guessed; it asks Woogles for it now, as for a game loaded from
-  Woogles itself. Offline, it guesses as before.
-
-- **The lexicon badge says what's guessed.** For a game whose record
-  doesn't give its challenge rule, as a Woogles GCG doesn't, the badge's
-  tooltip said the rule was "a guess" in a way that read as if the
-  lexicon were; it says it's the challenge rule.
+- **Game analysis numbers turns as the scorecard does**: by round, both
+  players' turns in one, not 1, 3, 5… for the first player.
 
 - **Analyze game looks like a button.** Beside the scorecard's title it
   read as a label; it has the other action buttons' look now.
 
-- **Game analysis numbers turns as the scorecard does**: by round, both
-  players' turns in one, not 1, 3, 5… for the first player.
+- **Game analysis names the letters a play goes through.** A play
+  through tiles on the board was written with dots, `A10 ...AT`; now
+  it's `A10 (CAR)AT`, as in the rest of the app and the shell: the
+  played and best moves, the top plays and the endgame lines, in the app
+  and the shell's `analyze`. Analyses saved before keep their dots.
+
+- **A game analysis's sims say what came after each play.** A sim
+  turn's plays in the report open (the arrow at the end of the row) to
+  what the rollouts scored after the play, ply by ply: each side's
+  points and bingo %, and what each side made over the plies, added up;
+  with the rollouts' time, and how often the bag emptied and those
+  endgames were won. A play that empties the bag, scored by solving
+  every endgame it can lead to, is marked exact and opens to how many
+  endgames it loses and ties. Analyses keep this now, those sent to
+  Woogles too.
+
+- **A game analysis's endgame line is a table.** An endgame turn shows
+  its best line a move to a row, whose it is and what it scored, as the
+  endgame panel does; click a move to see the line up to it on the
+  board.
+
+- **A game analysis keeps a phony's tiles on its player's rack.** A
+  phony challenged off puts its tiles back on its player's rack; the
+  analysis dealt them only on the turn right after, then forgot them. It
+  deals them until they're played, as sims do.
 
 - **Find games opens on Woogles.** The library's Find games tab lists
   Woogles first, and opens on it; Cross-tables comes second.
 
-- **The "Read as" notice is opaque.** The note that a GCG was read in
-  the default lexicon let the board show through it, and was hard to
-  read over the board.
+## Sims, reads, endgames and pre-endgames
 
-- **Find games from the load box.** Click it for the loaded game's
-  players' other games (and, on Woogles' analysis board, your own and
-  the games annotated lately on Woogles); type a name to find Woogles players
-  (pick one for their games and the games they annotated), and, if you ask,
-  cross-tables' annotated games; or paste a game's address or a CGP as
-  before. Browse all games opens the full finder.
+- **See what a read changes.** A sim that reads the opponent's leave can
+  compare: it sims the same plays first with their racks at random, then
+  from the read, and the sim's table shows each play's win % both ways
+  and the change (green: the read helps it; red: it hurts; ≈: within the
+  sims' noise), with the places it moved; click Δ to sort by it. Above
+  the table: whether the read changes the pick, which tiles the read
+  makes likelier or less likely, and why the plays the decision is
+  between moved (their reply scores less, they bingo less often, …).
+  The Inference panel's **Compare with no read** does it with its read;
+  **Simulation settings → Compare with no read**, in every sim that
+  reads. It takes twice the time.
+
+- **The guide shows a read changing the best play.** A new example, from
+  a game at the 2019 NSC, walks through reading a cheap play and
+  comparing the sims with and without the read.
+
+- **Read no longer hangs after a phony comes off.** Read on the move
+  after a phony was taken off showed "Reading… 0 s" for good, and Stop
+  did nothing. It says why there's nothing to read, names the phony's
+  tiles, which are known to be on their rack (and which sims deal), and
+  offers to read their play before instead, a two-turn read for this
+  once.
+
+- **A sim's All plays table sorts.** In the sim's details, click a
+  column (win %, mean, std. dev., bingo %, rollouts) to sort the plays
+  by it at the ply shown, again for the other way, or Play for the sim's
+  order: sort by the opponent's mean at ply 2 to find the most defensive
+  play.
+
+## The board and the app
+
+- **Menus.** On the Mac, the menu bar: File has New Game, Open,
+  Library, Find Games, Save as GCG and Copy Position as CGP; Game has
+  Game Analysis and Volunteer; Help has the guide, the keyboard
+  shortcuts and the release notes; Settings is under Macondo (⌘,). On
+  Windows and Linux the same actions are in a menu (≡) at the end of the
+  toolbar, and Ctrl+L opens the library and Ctrl+, the settings.
+
+- **Open a game by dropping it on the app's icon** on the Mac, or with
+  Open With in the Finder: GCG and CGP files.
 
 - **A light mode.** The look's menu sets the app dark (as it was), light,
   or as the computer is. The Lagoon board has light colors of its own,
-  the Woogles board Woogles' light mode; Studio is as it was. As the
-  analysis board on Woogles, the app is light or dark as your Woogles is.
+  the Woogles board Woogles' light mode; Studio is as it was.
 
 - **The Woogles style is Woogles' own board.** It is drawn in the page
   from Woogles' styles, its blanks included, rather than in 3D, so it is
-  seen from above only; as the analysis board on Woogles it is in your
-  Woogles board and tile styles. It is also the board where a computer
-  has no WebGL.
+  seen from above only. It is also the board where a computer has no
+  WebGL.
 
-- **CGPs with dashed options open in their lexicon.** A CGP whose
-  options are written `-lex OSPD1` (as the engine writes them) opened in
-  NWL23; it opens in its own lexicon now, as one written `lex OSPD1;`
-  does, in the app and the shell's `load cgp`.
+- **The unseen tiles: bigger, sorted, counted.** They're larger and
+  bolder; a menu beside them sorts them alphabetically or with the
+  vowels first, on a line of their own, as on Woogles (the choice is
+  kept); and under them, how many vowels, consonants and blanks are
+  left.
 
-- **A missing lexicon says where it was looked for.** "could not get
-  lexicon X" names the folder the word graph should be in, when it isn't
-  there and Woogles doesn't publish it.
+- **The cursor goes to the rack.** Starting a game, or making a move,
+  puts the cursor in the rack's box, so the next rack can be typed at
+  once; click a square to type a word on the board instead.
+
+- **The play to make is in the right panel.** The bar under the board
+  (the play picked or being placed, Submit, Pin, Cancel), which could
+  cover the rack, is a card over the moves now, and atop the game
+  analysis and the pre-endgame explorer. Enter, Shift+Enter and Esc work
+  as before.
+
+- **Moves line up.** The move lists (the moves panel's, a sim's, a game
+  analysis's, an endgame's lines, the games report's) put a move's
+  coordinates and its word in columns of their own, so the words start
+  at the same place on every row.
+
+- **Find games from the load box.** Click it for the loaded game's
+  players' other games; type a name to find Woogles players (pick one
+  for their games and the games they annotated), and, if you ask,
+  cross-tables' annotated games; or paste a game's address or a CGP as
+  before. Browse all games opens the full finder.
+
+- **Woogles games show usernames.** The players of a game from Woogles
+  are shown by their usernames, as on Woogles, not their real names: on
+  the board, in reports, in a read, and in the volunteer history. Other
+  games still show real names where the record gives them.
+
+- **A GCG downloaded from Woogles gets its game's challenge rule.** The
+  file keeps the game's Woogles ID but not its rule, which the app
+  guessed; it asks Woogles for it now, as for a game loaded from Woogles
+  itself. Offline, it guesses as before.
+
+- **The lexicon badge says what's guessed.** For a game whose record
+  doesn't give its challenge rule, the badge's tooltip said the rule was
+  "a guess" in a way that read as if the lexicon were; it says it's the
+  challenge rule.
+
+- **Saving a game with variations asks which line to save.** A GCG holds
+  one line of the game; Save as GCG (and saving on quitting) now asks
+  which, the line shown picked, instead of saving the line shown without
+  saying so. The line saved is then shown.
 
 - **Setting a rack once the bag is empty.** With the bag empty, a rack
   set for the player on turn gives the opponent the rest of the unseen
   tiles. It used to clash with the rack the game had dealt the opponent
   where the record didn't know theirs: the opponent read as having gone
   out with their last play, and the move couldn't be played.
-  
-- **Saving a game with variations asks which line to save.** A GCG holds
-  one line of the game; Save as GCG (and saving on quitting) now asks
-  which, the line shown picked, instead of saving the line shown without
-  saying so. The line saved is then shown.
 
-- **Game analysis names the letters a play goes through.** The analysis
-  wrote a play through tiles on the board with dots, `A10 ...AT`; it
-  writes them now, `A10 (CAR)AT`, as the rest of the app and the shell
-  do: the played and best moves, the top plays and the endgame lines,
-  in the app and the shell's `analyze`. Analyses saved before keep their
-  dots.
+- **CGPs with dashed options open in their lexicon.** A CGP whose
+  options are written `-lex OSPD1` (as the engine writes them) opened in
+  NWL23; it opens in its own lexicon now, in the app and the shell's
+  `load cgp`.
 
-- **A game analysis's sims say what came after each play.** A sim turn's
-  plays in the report open (the arrow at the end of the row) to what the
-  rollouts scored after the play, ply by ply: each side's points and how
-  often a bingo, and what each side made over the plies, added up; with
-  the rollouts' time, and how often the bag emptied and the endgames
-  were won. A play that empties the bag, scored by solving every endgame
-  it can lead to rather than by rollouts, says so: its win % is marked
-  exact, and it opens to how many endgames it loses and ties. Analyses
-  keep this now, those sent to Woogles too. Saved analyses show what they
-  kept.
-
-- **A game analysis's endgame line is a table.** An endgame turn in the
-  report shows its best line a move to a row, whose it is and what it
-  scored, as the endgame panel does, instead of all on one line; a move
-  clicked shows the line up to it on the board.
-
-- **Moves line up.** The move lists (the moves panel's, a sim's, a game
-  analysis's turns and plays, an endgame's lines, the games report's)
-  put a move's coordinates and its word in columns of their own, so the
-  words start at the same place on every row.
-
-- **A sim's All plays table sorts.** In the sim's details, click a
-  column (win %, mean, std. dev., bingo %, rollouts) to sort the plays by
-  it at the ply shown, again for the other way, or Play for the sim's
-  order: sort by the opponent's mean at ply 2 to find the most defensive
-  play.
-
-- **The play to make is in the right panel.** The bar under the board
-  (the play picked or being placed, Submit, Pin, Cancel), which could
-  cover the rack, is a card over the moves now, beside the rest of
-  making a play; and atop the game analysis and the pre-endgame
-  explorer, which cover the right panel and pick plays. Enter,
-  Shift+Enter and Esc work as before.
+- **A missing lexicon says where it was looked for.** "could not get
+  lexicon X" names the folder the word graph should be in, when it isn't
+  there and Woogles doesn't publish it.
 
 - **New game names its players "First player" and "Second player"**,
   not "Goes first" and "Goes second", and puts the challenge rule right
-  after the lexicon, the two chosen together; the variant, seldom
-  changed, comes last.
+  after the lexicon; the variant, seldom changed, comes last.
 
-- **Woogles games show usernames.** The players of a game from Woogles
-  (its record says so: `#id io.woogles`) are shown by their usernames, as
-  on Woogles, not their real names: on the board, in reports, in a read,
-  and in the volunteer history. Other games still show real names where
-  the record gives them.
+- **The "Read as" notice is opaque.** The note that a GCG was read in
+  the default lexicon let the board show through it, and was hard to
+  read over it.
 
-- **A game analysis keeps a phony's tiles on its player's rack.** A
-  phony challenged off shows the tiles on its player's rack; the
-  analysis dealt them to the opponent only on the turn right after it,
-  and then forgot them. It deals them until they're played, as sims do.
-
-- **Read no longer hangs after a phony comes off.** Read on the move
-  after a phony was taken off showed "Reading… 0 s" for good, and Stop
-  did nothing: the read had ended at once (there's nothing to read from a
-  phony taken back), and the app then took its start for the latest word
-  on it. It says why there's nothing to read now, names the tiles of the
-  phony, which are known to be on their rack (and which sims deal them),
-  and offers to hold over the read of their play before, a two-turn read
-  for this once. The same hang could happen to any search that ended at
-  once.
+- **Macondo in a browser.** The app now also runs in a web page, as
+  Woogles' Analysis Board: the engine and the app built as WebAssembly,
+  the searches on the computer's own threads. It opens finished or
+  annotated Woogles games, and cross-tables' annotated games, to sim,
+  solve endgames and pre-endgames and read racks, with a phone layout
+  and up to 4 GB for the engine (the settings' Engine memory). What
+  needs the desktop app (the library, explanations, value nets,
+  volunteering) is left out.
 
 # v1.0.3 (December 2026)
 
