@@ -40,10 +40,12 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
   const [lexica, setLexica] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [started, setStarted] = useState(false);
 
   useEffect(() => {
     if (!opened) return;
     setError(null);
+    setStarted(false);
     setO(fromLast());
     GameService.Lexica()
       .then((l) => {
@@ -63,6 +65,7 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
       return;
     }
     setNewGameOptions(new NewGameOptions({ players: [...o.players], lexicon: o.lexicon, variant: o.variant, challenge: o.challenge }));
+    setStarted(true);
     onClose();
   };
 
@@ -73,7 +76,9 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
   };
 
   return (
-    <Modal opened={opened} onClose={onClose} title="New game" centered>
+    // Started, the focus goes to the new game's rack (Turn), not back to
+    // the button that opened this.
+    <Modal opened={opened} onClose={onClose} title="New game" centered returnFocus={!started}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

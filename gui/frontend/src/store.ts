@@ -163,6 +163,10 @@ export type State = {
   loadAs: (source: string, lexicon: string) => Promise<void>;
   // newGame starts a game; it returns why it couldn't, or null.
   newGame: (o: NewGameOptions) => Promise<string | null>;
+  // focusRack: a game just started, its rack to type first (the Turn
+  // panel focuses its rack's input, then clears it).
+  focusRack: boolean;
+  rackFocused: () => void;
   openFile: () => Promise<void>;
   setTurn: (turn: number) => void;
   step: (delta: number) => void;
@@ -525,11 +529,13 @@ export const useApp = create<State>((set, get) => ({
     }
   },
 
+  focusRack: false,
+  rackFocused: () => set({ focusRack: false }),
   newGame: async (o) => {
     set({ busy: "Starting a game", error: null });
     try {
       const game = await GameService.New(o);
-      if (game) set({ game, turn: 0, ...fresh, scoresKept: false, noteDraft: null, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {}, lexiconNote: null, lexiconFit: null });
+      if (game) set({ game, turn: 0, focusRack: true, ...fresh, scoresKept: false, noteDraft: null, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {}, lexiconNote: null, lexiconFit: null });
       return null;
     } catch (e) {
       return message(e);

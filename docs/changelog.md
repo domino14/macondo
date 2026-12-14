@@ -44,6 +44,9 @@
 
 ## The board and the app
 
+- **A new game starts at its rack.** Starting a game puts the cursor in
+  the rack's box, so the first rack can be typed at once.
+
 - **Menus.** On the Mac, the menu bar: File has New Game, Open,
   Library, Find Games, Save as GCG and Copy Position as CGP; Game has
   Game Analysis and Volunteer; Help has the guide, the keyboard shortcuts
