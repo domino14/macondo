@@ -73,7 +73,7 @@ function UserInput({ value, onChange, onEnter }: { value: string; onChange: (v: 
 export function FindGames({ onAnalyze, batch = true }: { onAnalyze?: (sources: string[]) => void; batch?: boolean }) {
   const picks = useApp((s) => s.picks);
   const { setPicks, openLibrary, openLibraryGame, load } = useApp.getState();
-  const [site, setSite] = useState<Site>("xt");
+  const [site, setSite] = useState<Site>("woogles");
   const [kind, setKind] = useState<Kind>("recent");
   const [player, setPlayer] = useState("");
   const [lexicon, setLexicon] = useState<string | null>(null);
@@ -148,8 +148,8 @@ export function FindGames({ onAnalyze, batch = true }: { onAnalyze?: (sources: s
             setCollection(null);
           }}
           data={[
-            { label: "Cross-tables", value: "xt" },
             { label: "Woogles", value: "woogles" },
+            { label: "Cross-tables", value: "xt" },
           ]}
         />
         {site === "woogles" && (

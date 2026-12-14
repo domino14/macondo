@@ -44,6 +44,11 @@
 
 ## The board and the app
 
+- **The load box and Find games put Woogles first.** The desktop app's
+  load box no longer lists the games annotated lately on Woogles (the
+  analysis board in the browser still does), and Find games opens on its
+  Woogles tab, before Cross-tables.
+
 - **The "Read as" notice is opaque.** The note that a GCG was read in
   the default lexicon let the board show through it, and was hard to
   read over the board.

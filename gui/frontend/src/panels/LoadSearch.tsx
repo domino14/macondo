@@ -5,11 +5,12 @@ import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { FindQuery } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { Found } from "../../bindings/github.com/domino14/macondo/gamesource/models";
 import { useApp } from "../store";
+import { isWeb } from "../phone";
 
 // The load box: paste a game's address or a CGP and press Enter, as ever,
 // or search. Empty, it offers games to open: yours (on Woogles' analysis
 // board, where it knows who you are), the loaded game's players' others,
-// the games annotated on Woogles lately. A name finds Woogles players
+// and on the analysis board the games annotated on Woogles lately. A name finds Woogles players
 // (pick one for their games and the games they annotated); cross-tables'
 // annotated games with a player of that name only when asked (a small
 // site, not ours, asked for nothing it isn't asked for). Browse all opens
@@ -110,7 +111,9 @@ function useStarters(open: boolean): List[] {
         for (const p of new Set(game.usernames.filter((p) => p && p !== u)))
           show({ key: "w:" + p, title: `${p}'s games`, games: null }, find({ site: "woogles", kind: "played", user: p }, 5));
       }
-      show({ key: "recent", title: "Annotated lately on Woogles", games: null }, find({ site: "woogles", kind: "recent" }, 6));
+      // Woogles' latest annotated games: on its analysis board only (the
+      // browser's build), not in the desktop app.
+      if (isWeb) show({ key: "recent", title: "Annotated lately on Woogles", games: null }, find({ site: "woogles", kind: "recent" }, 6));
     });
     return () => {
       live = false;
