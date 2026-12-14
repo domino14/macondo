@@ -108,6 +108,7 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
             allowDeselect={false}
             nothingFoundMessage="No such lexicon"
             maxDropdownHeight={240}
+            comboboxProps={{ floatingStrategy: "fixed" }}
           />
           <Select label="Challenge rule" data={rules} value={o.challenge} onChange={(v) => v && setO({ ...o, challenge: v })} allowDeselect={false} />
           <Select label="Variant" data={variants} value={o.variant} onChange={(v) => v && setO({ ...o, variant: v })} allowDeselect={false} />
