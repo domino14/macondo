@@ -807,7 +807,7 @@ function PhoneWorkbench({
         </Group>
       </Group>
       {/* The board: a square and its rack, as wide as the screen. */}
-      <div {...guide("board")} style={{ position: "relative", width: "100%", aspectRatio: `${dim + 1} / ${dim + 2.6}`, maxHeight: "58dvh", flexShrink: 0 }}>
+      <div {...guide("board")} style={{ position: "relative", width: "100%", aspectRatio: `${dim + 1} / ${dim + 2.6}`, maxHeight: "62dvh", flexShrink: 0 }}>
         {game && game.positions[turn] ? (
           <BoardPane />
         ) : (
@@ -1192,6 +1192,8 @@ function BoardButtons({ caption }: { caption: string[] }) {
   const turn = useApp((s) => s.turn);
   const fullView = useApp((s) => s.fullView);
   const setFullView = useApp((s) => s.setFullView);
+  // No room for them over a phone's board: they covered its first column.
+  if (isPhone) return null;
   const save = () =>
     savePicture(caption, turn)
       .then((path) => path && useApp.setState({ notice: `Saved the picture as ${path}` }))

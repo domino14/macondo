@@ -32,7 +32,7 @@ import { splitRack } from "../tiles";
 import { useGrowing } from "./VirtualRows";
 import { MoveCells, MoveHeader } from "./MoveCells";
 import { exactDetail, rankNote, rankingTip, winText } from "../simText";
-import { isWeb } from "../phone";
+import { isPhone, isWeb } from "../phone";
 
 // The pre-endgame is offered with at most this many tiles in the bag (past
 // that it is very slow), and before a sim with at most pegFirst.
@@ -368,7 +368,7 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
         <Table.Thead>
           <Table.Tr>
             <MoveHeader />
-            <Table.Th>Leave</Table.Th>
+            {!isPhone && <Table.Th>Leave</Table.Th>}
             <Table.Th ta="right">Score</Table.Th>
             <Table.Th ta="right">Equity</Table.Th>
             {net && <NetHeader net={net.net} />}
@@ -386,7 +386,7 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
                 style={{ cursor: "pointer" }}
               >
                 <MoveCells move={m.move} bold={m.bingo} />
-                <Table.Td ff="monospace">{m.leave}</Table.Td>
+                {!isPhone && <Table.Td ff="monospace">{m.leave}</Table.Td>}
                 <Table.Td ta="right">{m.score}</Table.Td>
                 <Table.Td ta="right">{m.equity.toFixed(1)}</Table.Td>
                 {net && <NetCell v={net.values[m.siu]} />}
@@ -525,7 +525,7 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
             </>
           }
         />
-        <Table.Td ff="monospace">{m.leave}</Table.Td>
+        {!isPhone && <Table.Td ff="monospace">{m.leave}</Table.Td>}
         <Table.Td ta="right">{m.score}</Table.Td>
         <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
           {p.exact ? (
@@ -545,7 +545,7 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
           ) : (
             <>
               {winText(p.win)}
-              {!cmp && (
+              {!cmp && !isPhone && (
                 <Text span size="xs" c="dimmed">
                   {" "}±{(z99 * p.winSE).toFixed(1)}
                 </Text>
@@ -567,14 +567,14 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
             ) : (
               p.equity.toFixed(1)
             )}
-            {!p.exact && p.iters > 0 && (
+            {!p.exact && p.iters > 0 && !isPhone && (
               <Text span size="xs" c="dimmed">
                 {" "}±{(z99 * p.equitySE).toFixed(1)}
               </Text>
             )}
           </Table.Td>
         )}
-        <Table.Td ta="right">{p.iters.toLocaleString()}</Table.Td>
+        {!isPhone && <Table.Td ta="right">{p.iters.toLocaleString()}</Table.Td>}
         {net && <NetCell v={net.values[m.siu]} />}
       </Table.Tr>
     );
@@ -591,7 +591,7 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
             <Table.Tr>
               {kept.length > 0 && <Table.Th pr={0} />}
               <MoveHeader />
-              <Table.Th>Leave</Table.Th>
+              {!isPhone && <Table.Th>Leave</Table.Th>}
               <Table.Th ta="right">Score</Table.Th>
               <Table.Th ta="right">
                 <Tooltip multiline w={320} label={rankingTip}>
@@ -618,7 +618,7 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
               ) : (
                 <Table.Th ta="right">Equity</Table.Th>
               )}
-              <Table.Th ta="right">Rollouts</Table.Th>
+              {!isPhone && <Table.Th ta="right">Rollouts</Table.Th>}
               {net && <NetHeader net={net.net} />}
             </Table.Tr>
           </Table.Thead>
