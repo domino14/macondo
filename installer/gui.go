@@ -108,16 +108,87 @@ func replaceDir(src, dst string) error {
 }
 
 // addToMenus puts the installed app where the system lists apps, and
-// says where ("" where the app does it itself).
+// says where ("" where the app does it itself): on Windows the Start
+// menu, and Explorer's Open with for GCG and CGP files.
 func addToMenus(l Layout) (string, error) {
 	if goos == "windows" {
 		dir := filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return "", err
 		}
-		return "the Start menu", shortcut(filepath.Join(dir, "Macondo.lnk"), l.GUI(), l.App)
+		if err := shortcut(filepath.Join(dir, "Macondo.lnk"), l.GUI(), l.App); err != nil {
+			return "", err
+		}
+		if err := registerFileTypes(l.GUI()); err != nil {
+			return "the Start menu", fmt.Errorf("the app is in the Start menu, but GCG and CGP files don't open with it: %w", err)
+		}
+		return "the Start menu, and to Open with for GCG and CGP files", nil
 	}
 	return "", nil
+}
+
+// fileTypes are the files the app opens on Windows: their extension, the
+// app's name for the type (its ProgID), and the type's description.
+var fileTypes = [][3]string{
+	{".gcg", "Macondo.gcg", "GCG game"},
+	{".cgp", "Macondo.cgp", "CGP position"},
+}
+
+// registerFileTypes makes the app at exe one that opens GCG and CGP files,
+// in the user's own registry (no administrator): listed in Explorer's
+// Open with, and opening them on a double-click where no other app does.
+// Installed again (an update, the app moved), it says where the app is now.
+func registerFileTypes(exe string) error {
+	for _, args := range fileTypeCommands(exe, defaultFree) {
+		cmd := exec.Command("reg", args...)
+		nowindow.Hide(cmd)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("reg %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+		}
+	}
+	return nil
+}
+
+// fileTypeCommands are reg's commands for registerFileTypes: each type's
+// ProgID (its description, the app's icon, and the command that opens a
+// file, "exe" "%1"), listed among those that open the extension; and the
+// extension's default, where free says no other app has it.
+func fileTypeCommands(exe string, free func(ext, progID string) bool) [][]string {
+	const classes = `HKCU\Software\Classes\`
+	var out [][]string
+	for _, t := range fileTypes {
+		ext, id, desc := t[0], t[1], t[2]
+		out = append(out,
+			[]string{"add", classes + id, "/ve", "/d", desc, "/f"},
+			[]string{"add", classes + id + `\DefaultIcon`, "/ve", "/d", `"` + exe + `",0`, "/f"},
+			[]string{"add", classes + id + `\shell\open\command`, "/ve", "/d", `"` + exe + `" "%1"`, "/f"},
+			[]string{"add", classes + ext + `\OpenWithProgids`, "/v", id, "/t", "REG_NONE", "/f"},
+		)
+		if free(ext, id) {
+			out = append(out, []string{"add", classes + ext, "/ve", "/d", id, "/f"})
+		}
+	}
+	return out
+}
+
+// defaultFree is whether no other app opens files of ext by default (in
+// the user's registry or the machine's: HKCR is both), or this one does.
+func defaultFree(ext, progID string) bool {
+	cmd := exec.Command("reg", "query", `HKCR\`+ext, "/ve")
+	nowindow.Hide(cmd)
+	out, err := cmd.Output()
+	if err != nil {
+		return true // no key
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		// "    (Default)    REG_SZ    Some.ProgID"
+		if len(f) >= 3 && strings.HasPrefix(f[1], "REG_") {
+			v := strings.Join(f[2:], " ")
+			return v == "" || v == progID || strings.Contains(v, "value not set")
+		}
+	}
+	return true
 }
 
 // shortcut writes a Windows shortcut (.lnk) to target, through the

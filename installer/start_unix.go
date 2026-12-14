@@ -15,6 +15,7 @@ func StartGUI(l Layout) error {
 	if runtime.GOOS == "darwin" {
 		cmd = exec.Command("open", "-n", l.App+"/Macondo.app")
 	}
+	cmd.Env = replacing() // open passes no environment: macOS has no lock to wait for
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	return cmd.Start()
 }

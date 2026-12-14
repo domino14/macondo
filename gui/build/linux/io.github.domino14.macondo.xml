@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The files Macondo opens, for the desktop's file manager (the desktop
+     entry's MimeType): crossword game records and positions, as text. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="text/x-gcg">
+    <comment>GCG crossword game record</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.gcg"/>
+  </mime-type>
+  <mime-type type="text/x-cgp">
+    <comment>CGP crossword game position</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.cgp"/>
+  </mime-type>
+</mime-info>

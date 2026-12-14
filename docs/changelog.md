@@ -1,3 +1,14 @@
+# Unreleased
+
+## Installing and updating
+
+- **GCG and CGP files open with Macondo on Windows and Linux.**
+  Installing adds Macondo to Explorer's Open with for them, and makes it
+  what a double-click opens where no other app does; on Linux the app
+  tells the desktop the file types it opens when it starts, so the file
+  manager offers it. A file opened while Macondo runs goes to its window,
+  rather than starting a second Macondo.
+
 # v1.0.4 (December 2026)
 
 ## Analysis
