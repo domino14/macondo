@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Group, Paper, Text, TextInput, Textarea } from "@mantine/core";
 import { useApp } from "../store";
 import { guide } from "../guide/targets";
@@ -20,6 +20,17 @@ export function Turn() {
     setRackText(without(pos?.rack ?? "", pos?.drawn ?? ""));
     setSwap(null);
   }, [pos?.rack, pos?.drawn, turn, game]);
+  // A new game, or a move just made: the rack is typed next (selected,
+  // so that typing replaces one the game dealt). With none to type (the
+  // game over), the wish goes, not to take the focus later.
+  const rackInput = useRef<HTMLInputElement>(null);
+  const focusRack = useApp((s) => s.focusRack);
+  useEffect(() => {
+    if (!focusRack) return;
+    rackInput.current?.focus();
+    rackInput.current?.select();
+    useApp.getState().rackFocused();
+  });
   if (!game || !pos) return null;
   const who = game.players[pos.onTurn] ?? `Player ${pos.onTurn + 1}`;
   if (pos.waiting) return <FinalPass onChallenge={() => setChallenging(true)} challenging={challenging} onClose={() => setChallenging(false)} />;
@@ -62,6 +73,7 @@ export function Turn() {
           <TextInput
             size="xs"
             style={{ flex: 1 }}
+            ref={rackInput}
             aria-label="Rack"
             placeholder="Not known: type it, or just play"
             value={rack}
