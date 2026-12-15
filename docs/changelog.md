@@ -97,6 +97,17 @@
   move and sim tables keep every column (the leave, the rollouts, the
   margins) and scroll sideways, the move staying at the left.
 
+- **More on phones.** Opening **Load a game** no longer zooms an
+  iPhone in on its search box, and a pinch zooms in and out with any
+  dialog open (it couldn't, so a zoomed-in dialog couldn't be closed);
+  its list of suggestions ends above the keyboard, to scroll through.
+  **About** has a close button. The moves and sim lists start at their
+  top at each turn, not as far down as the last turn's was scrolled.
+
+- **Fewer requests for files.** The engine no longer asks the site for
+  files the board's data doesn't have (a word map, a lexicon's own
+  pre-endgame table), each of which held up a search for a round trip.
+
 - **More threads, where the browser undercounts.** The board's engine
   takes one thread fewer than the cores the browser reports, and some
   browsers report fewer than the computer has (4, say, of 16). Settings

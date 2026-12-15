@@ -8,16 +8,23 @@ import { useScheme } from "./board/look";
 import { loadDefaults, loadSettings } from "./settings";
 import { useApp } from "./store";
 
-// On a phone, dialogs and drawers take the whole screen.
+// On a phone, dialogs and drawers take the whole screen. Anywhere, a pinch
+// zooms with one open: their scroll lock takes two fingers for a scroll
+// and stops it otherwise, which left a phone zoomed in on a dialog (its
+// close button off the screen) with no way out.
 const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+const pinch = { removeScrollProps: { allowPinchZoom: true } };
 const theme = createTheme({
   primaryColor: "teal",
   components: phone
     ? {
-        Modal: Modal.extend({ defaultProps: { fullScreen: true } }),
-        Drawer: Drawer.extend({ defaultProps: { size: "100%", position: "bottom" } }),
+        Modal: Modal.extend({ defaultProps: { ...pinch, fullScreen: true } }),
+        Drawer: Drawer.extend({ defaultProps: { ...pinch, size: "100%", position: "bottom" } }),
       }
-    : {},
+    : {
+        Modal: Modal.extend({ defaultProps: pinch }),
+        Drawer: Drawer.extend({ defaultProps: pinch }),
+      },
 });
 
 // The app in its color mode (the look's menu's, or Woogles').

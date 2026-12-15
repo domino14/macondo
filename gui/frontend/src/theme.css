@@ -20,3 +20,13 @@
   background: var(--mantine-color-body);
   color: var(--mantine-color-text);
 }
+/* On a phone, text boxes have 16px text: smaller, an iPhone zooms in on
+   one tapped (as a dialog opens, on the one it focuses), and the page
+   stays zoomed in. (max-width as src/phone.ts's isPhone.) */
+@media (max-width: 767px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
