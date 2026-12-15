@@ -1,4 +1,4 @@
-# Unreleased
+# v1.0.5 (December 2026)
 
 ## Analysis
 
@@ -36,15 +36,6 @@
   asks is done. Nor does a step you've done go on pointing at a button
   your doing replaced or covered (Simulate, once it's Stop).
 
-- **Installing, in any window and from the menu.** A copy of the app
-  that isn't installed offers to install itself, and to update, in a
-  narrow window too (under 768 pixels wide, as a tiling desktop's often
-  is), which didn't show the offer. The menu has **Install Macondo…**
-  whenever the copy running isn't installed, to install after closing
-  the offer. On Linux, installing links the app as `macondo-gui` in
-  `~/.local/bin`, beside the shell's `macondo`, whether the app or the
-  shell installs it.
-
 - **A turn shows the rack before its play, as game viewers do.** Going
   through a game, each turn shows the board as it was before the move
   and the whole rack it was made from; the next turn plays it, marked as
@@ -66,6 +57,11 @@
   **Analyze game** is named as its button is. "Full view" is now **Full
   screen**. The Woogles board, seen from above only, no longer shows a
   disabled Top/3D switch.
+
+- **New game starts from the lexicon last used.** Start a game in a
+  lexicon other than the default, and it becomes the default: the next
+  New game opens on it, as do positions and games that don't name a
+  lexicon, and the shell.
 
 - **Fixing a rack clears what was found for the old one.** Set a rack
   again, before its move or after it was made, and the sim, read,
@@ -120,7 +116,10 @@
   dialog open (it couldn't, so a zoomed-in dialog couldn't be closed);
   its list of suggestions ends above the keyboard, to scroll through.
   **About** has a close button. The moves and sim lists start at their
-  top at each turn, not as far down as the last turn's was scrolled.
+  top at each turn, not as far down as the last turn's was scrolled. The
+  menu no longer offers the guide, which doesn't run in the phone
+  layout (nor in a desktop window under 768 pixels wide), so it did
+  nothing.
 
 - **Fewer requests for files.** The engine no longer asks the site for
   files the board's data doesn't have (a word map, a lexicon's own
@@ -149,6 +148,17 @@
   several times faster; a computer gets its map from the browser's
   cache after the first visit, not made again at each one. A computer
   still makes the maps the site doesn't serve, where they fit.
+
+## Installing and updating
+
+- **Installing, in any window and from the menu.** A copy of the app
+  that isn't installed offers to install itself, and to update, in a
+  narrow window too (under 768 pixels wide, as a tiling desktop's often
+  is), which didn't show the offer. The menu has **Install Macondo…**
+  whenever the copy running isn't installed, to install after closing
+  the offer. On Linux, installing links the app as `macondo-gui` in
+  `~/.local/bin`, beside the shell's `macondo`, whether the app or the
+  shell installs it.
 
 # v1.0.4 (December 13, 2026)
 
