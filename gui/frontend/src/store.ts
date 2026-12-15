@@ -165,6 +165,9 @@ export type State = {
   // its record names): false if the user kept the game shown, which has
   // changes not saved (askReplace); true otherwise, loaded or not (error).
   load: (source: string) => Promise<boolean>;
+  // The turn to show the game the app opens with at first (the analysis
+  // board's turn=), null for its last.
+  initialTurn: number | null;
   loadAs: (source: string, lexicon: string) => Promise<boolean>;
   // newGame starts a game; it returns why it couldn't, null, or undefined
   // if the user kept the game shown.
@@ -553,6 +556,7 @@ export const useApp = create<State>((set, get) => ({
   editingRack: false,
 
   load: (source) => get().loadAs(source, ""),
+  initialTurn: null,
 
   replacing: null,
   cutting: null,

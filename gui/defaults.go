@@ -9,10 +9,14 @@ import "github.com/domino14/macondo/gameanalysis"
 // exception is the engine's threads and its tables' memory, where 0 is
 // automatic: every core, and the app's size for each table.
 
+// defaultStyle is the board's style until one is chosen: Lagoon, but on
+// Woogles' analysis board Woogles' own board (main_js.go).
+var defaultStyle = "lagoon"
+
 // DefaultSettings are the defaults of every setting.
 func DefaultSettings() Settings {
 	return Settings{
-		Look:    &Look{Style: "lagoon", TileColor: "orange", BoardColor: "jade", Mode: "dark"},
+		Look:    &Look{Style: defaultStyle, TileColor: "orange", BoardColor: "jade", Mode: "dark"},
 		NewGame: &NewGameOptions{Players: []string{"Player 1", "Player 2"}, Variant: "classic", Challenge: "double"},
 		// 5 plies, the best 100 plays (and the move played, simmed as
 		// much as the leader), stopping once the best play is told apart

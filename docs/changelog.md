@@ -11,6 +11,24 @@
   edited since its analysis was made gets none, as the analysis no
   longer fits it.
 
+## The board and the app
+
+- **A sim's heat map on a phone.** On a phone the sim's details cover
+  the board, and closing them took the heat map away. Their **Show on
+  board** button now puts them away behind a bar at the bottom, so the
+  board shows the heat map (or the reply picked, over the play); tap the
+  bar to bring the details back.
+
+- **A sim's details don't say the engine is busy.** Switching a heat
+  map between their reply and your next move before the first had come
+  showed "the engine is busy with another command"; it now waits its
+  turn.
+
+- **Woogles' board on Woogles.** The Analysis Board opened from Woogles
+  now draws Woogles' own board, in your Woogles board and tile styles,
+  rather than Lagoon. Choose another style and the board keeps it, as it
+  keeps your other settings, in your browser.
+
 # v1.0.5 (December 14, 2026)
 
 ## Analysis
