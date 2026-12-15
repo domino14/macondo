@@ -25,6 +25,16 @@
 
 ## The board and the app
 
+- **Make a lexicon from your own word list.** For a lexicon Woogles
+  doesn't publish, such as an older one or one you have a license for,
+  Settings → Lexica now has **Make a lexicon from a word list…**: pick a
+  text file with one word to a line (a definition after the word, or
+  marks like # around it, are left out), name the lexicon, and Macondo
+  makes it on this computer in about a second, saying how many words it
+  read and which lines it left out. A game in a lexicon Macondo can't
+  download offers the same, with the lexicon's name filled in, and loads
+  once it's made. English letters only, for now; on the desktop app only.
+
 - **A new icon.** The yellow butterfly now sits in the middle of a darker,
   toffee-colored tile, with the M small in the corner where a tile's
   score goes. The app on Windows, macOS and Linux and this website all

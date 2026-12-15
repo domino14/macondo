@@ -1,5 +1,6 @@
 import { Alert, Button, Group, Select, Stack, Text } from "@mantine/core";
-import { isPhone } from "../phone";
+import { isPhone, isWeb } from "../phone";
+import { MakeLexiconModal } from "./MakeLexicon";
 import { useEffect, useState } from "react";
 import { useApp } from "../store";
 
@@ -9,6 +10,10 @@ import { useApp } from "../store";
 export function ErrorNotice() {
   const error = useApp((s) => s.error);
   const fit = useApp((s) => s.lexiconFit);
+  const missing = useApp((s) => (!isWeb && s.lexiconMissing && s.lexiconMissing.error === s.error ? s.lexiconMissing : null));
+  const [making, setMaking] = useState(false);
+  // Made, the game is loaded again once its report is read.
+  const [made, setMade] = useState(false);
   const busy = useApp((s) => s.busy);
   const { clearError, loadAs } = useApp.getState();
   const lexica = fit && fit.error === error ? fit.lexica : [];
@@ -24,6 +29,30 @@ export function ErrorNotice() {
           <Text size="sm" style={{ wordBreak: "break-word" }}>
             {error}
           </Text>
+          {missing && (
+            <>
+              <Text size="sm">
+                Woogles doesn't publish {missing.lexicon}. If you have its word list, Macondo can make the lexicon from it on this computer.
+              </Text>
+              <Group gap="xs">
+                <Button size="xs" color="white" c="red" onClick={() => setMaking(true)}>
+                  Make {missing.lexicon} from a word list…
+                </Button>
+              </Group>
+              <MakeLexiconModal
+                opened={making}
+                onClose={() => {
+                  setMaking(false);
+                  if (made) {
+                    setMade(false);
+                    loadAs(missing.source, "");
+                  }
+                }}
+                name={missing.lexicon}
+                onMade={(name) => setMade(name === missing.lexicon)}
+              />
+            </>
+          )}
           {lexica.length > 0 && fit && (
             <>
               <Text size="sm">

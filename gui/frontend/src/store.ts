@@ -151,6 +151,10 @@ export type State = {
   // can be loaded as instead of the default one (loadAs), while the error
   // is the one its load gave.
   lexiconFit: { source: string; default: string; lexica: string[]; pick: string; error: string } | null;
+  // A game that couldn't be loaded for its lexicon, which isn't on this
+  // computer and Woogles doesn't publish: it can be made from a word list
+  // (MakeLexiconModal), and the game loaded again.
+  lexiconMissing: { source: string; lexicon: string; error: string } | null;
   // lexiconNote: the game loaded was read as the default lexicon, its
   // record naming none, and its tiles fit others too (to read it as one).
   lexiconNote: { source: string; lexicon: string; lexica: string[]; pick: string } | null;
@@ -549,6 +553,7 @@ export const useApp = create<State>((set, get) => ({
   busy: null,
   error: null,
   lexiconFit: null,
+  lexiconMissing: null,
   lexiconNote: null,
   closeLexiconNote: () => set({ lexiconNote: null }),
   arrow: null,
@@ -585,7 +590,7 @@ export const useApp = create<State>((set, get) => ({
 
   loadAs: async (source, lexicon) => {
     if (!(await get().askReplace(source))) return false;
-    set({ busy: "Loading " + source, error: null, lexiconFit: null, lexiconNote: null });
+    set({ busy: "Loading " + source, error: null, lexiconFit: null, lexiconNote: null, lexiconMissing: null });
     try {
       const game = await GameService.LoadAs(source, lexicon);
       // Read as the default lexicon, its record naming none: said, if its
@@ -611,6 +616,8 @@ export const useApp = create<State>((set, get) => ({
     } catch (e) {
       const error = message(e);
       set({ error });
+      const missing = /could not get lexicon (\S+?):.*no such lexicon data file is published/.exec(error);
+      if (missing) set({ lexiconMissing: { source, lexicon: missing[1], error } });
       // A GCG that doesn't name its lexicon may be another's.
       if (!lexicon) {
         GameService.LexiconsFor(source)
