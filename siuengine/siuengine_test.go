@@ -253,3 +253,59 @@ func TestParseCoords(t *testing.T) {
 		}
 	}
 }
+
+// ListTopMoves is the first n of ListMoves, and gives the move played its
+// equity wherever it ranks.
+func TestListTopMoves(t *testing.T) {
+	is := is.New(t)
+	dataPath := config.DefaultConfig().GetString(config.ConfigDataPath)
+	if dataPath == "" {
+		t.Skip("no data path; set MACONDO_DATA_PATH")
+	}
+	e, err := Start(enginePath(t), Options{DataPath: dataPath, Threads: 1})
+	is.NoErr(err)
+	defer e.Close()
+	g, err := cgp.ParseCGP(config.DefaultConfig(),
+		"15/15/15/15/15/15/15/6CAT6/15/15/15/15/15/15/15 AEIRST?/ 0/0 0 lex NWL20;")
+	is.NoErr(err)
+	g.RecalculateBoard()
+
+	start := time.Now()
+	all, err := e.ListMoves(g.Game, nil)
+	is.NoErr(err)
+	allTook := time.Since(start)
+	start = time.Now()
+	top, err := e.ListTopMoves(g.Game, nil, 40)
+	is.NoErr(err)
+	t.Logf("%d moves in %v; the top 40 in %v", len(all), allTook, time.Since(start))
+	is.Equal(len(top), 40)
+	is.True(len(all) > 100)
+	for i, m := range top {
+		is.Equal(m.ShortDescription(), all[i].ShortDescription())
+		is.Equal(m.Equity(), all[i].Equity())
+	}
+
+	// A move ranked below the n asked for: its equity, and it comes after them.
+	low := all[len(all)/2]
+	made, err := MoveFromSIU(g.Game, MoveToSIU(low, g.Board(), g.Alphabet()))
+	is.NoErr(err)
+	top, err = e.ListTopMoves(g.Game, made, 5)
+	is.NoErr(err)
+	is.Equal(len(top), 6)
+	is.Equal(top[5].ShortDescription(), low.ShortDescription())
+	is.Equal(made.Equity(), low.Equity())
+
+	// A phony the engine places all the same (it doesn't check words it is
+	// given): valued, and after the n best.
+	phony, err := MoveFromSIU(g.Game, "8F.S(CAT)TRE") // SCATTRE
+	is.NoErr(err)
+	top, err = e.ListTopMoves(g.Game, phony, 5)
+	is.NoErr(err)
+	is.Equal(len(top), 6)
+	is.Equal(top[5].ShortDescription(), phony.ShortDescription())
+	is.Equal(phony.Equity(), top[5].Equity())
+
+	top, err = e.ListTopMoves(g.Game, nil, 0)
+	is.NoErr(err)
+	is.Equal(len(top), 0)
+}
