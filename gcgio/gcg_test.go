@@ -512,3 +512,47 @@ func TestRoundTripNotesAndLostTurn(t *testing.T) {
 	is.Equal(reparsed.Events[0].Note, "a good start\nscored as 12")
 	is.Equal(reparsed.Events[1].Type, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS)
 }
+
+// GCGs as other programs and hands write them, read as meant (cases from
+// cross-tables' annotated games): a nickname in other letters' case
+// (LexLuv's "slade" for "#player1 Slade") or cut short ("Rafi" for
+// "Rafi_Stern"); "#note" with nothing on its line, its text on the lines
+// after, or written "#note:"; a pass or an exchange scored "0" without
+// its "+", with spaces to spare; a pragma this parser doesn't know, before
+// the moves ignored, among them kept as the last move's note.
+func TestParseLenient(t *testing.T) {
+	is := is.New(t)
+	history, err := ParseGCGFromReader(DefaultConfig, strings.NewReader("#character-encoding UTF-8\r\n"+
+		"#date 2020-01-01\r\n"+
+		"#player1 Slade_Marilyn Slade Marilyn\r\n"+
+		"#player2 RoboTessa Robo Tessa\r\n"+
+		">slade: ACDEFGT 8H CAT +10 10\r\n"+
+		"#note \r\n"+
+		"a note on the lines after\r\n"+
+		">robotessa: ADEIRST -  0 0\r\n"+
+		"#note: scored as 0\r\n"+
+		">Slade: DEFGIOR  -FG 0 10\r\n"+
+		"#played DOG, looked again, then FOG.\r\n"+
+		">ROBOTESSA: ADEIRST - +0 0\r\n"))
+	is.NoErr(err)
+	is.Equal(len(history.Events), 4)
+	is.Equal([]uint32{history.Events[0].PlayerIndex, history.Events[1].PlayerIndex, history.Events[2].PlayerIndex, history.Events[3].PlayerIndex},
+		[]uint32{0, 1, 0, 1})
+	is.Equal(history.Events[0].Note, "a note on the lines after")
+	is.Equal(history.Events[1].Type, pb.GameEvent_PASS)
+	is.Equal(history.Events[1].Note, "scored as 0")
+	is.Equal(history.Events[2].Type, pb.GameEvent_EXCHANGE)
+	is.Equal(history.Events[2].Exchanged, "FG")
+	is.Equal(history.Events[2].Note, "played DOG, looked again, then FOG.")
+
+	// A nickname that's either player's (in its case, or cut short) names
+	// neither.
+	_, err = ParseGCGFromReader(DefaultConfig, strings.NewReader("#player1 Ann Ann\n#player2 ann Ann Two\n>ANN: ACDEFGT 8H CAT +10 10\n"))
+	is.Equal(err, errPlayerDoesNotExist)
+	_, err = ParseGCGFromReader(DefaultConfig, strings.NewReader("#player1 Ann_A Ann\n#player2 Ann_B Ann Two\n>Ann: ACDEFGT 8H CAT +10 10\n"))
+	is.Equal(err, errPlayerDoesNotExist)
+	// One of a nickname, in another's case, is that one.
+	h, err := ParseGCGFromReader(DefaultConfig, strings.NewReader("#player1 Ann Ann\n#player2 ann Ann Two\n>ann: ACDEFGT 8H CAT +10 10\n"))
+	is.NoErr(err)
+	is.Equal(h.Events[0].PlayerIndex, uint32(1))
+}
