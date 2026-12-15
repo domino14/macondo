@@ -230,3 +230,26 @@ func TestEngineBusy(t *testing.T) {
 	_, _, err = e.Search(opening, "gen", time.Second)
 	is.NoErr(err)
 }
+
+// A tile play's square: the row first across, the column letter first down,
+// either case; 21x21 boards reach row 21 and column U.
+func TestParseCoords(t *testing.T) {
+	for _, c := range []struct {
+		in       string
+		row, col int
+		vertical bool
+	}{
+		{"8G", 7, 6, false}, {"G8", 7, 6, true}, {"1A", 0, 0, false}, {"a1", 0, 0, true},
+		{"15O", 14, 14, false}, {"U21", 20, 20, true}, {"08h", 7, 7, false},
+	} {
+		row, col, vertical, err := parseCoords(c.in)
+		if err != nil || row != c.row || col != c.col || vertical != c.vertical {
+			t.Errorf("%q: got %d,%d,%v,%v", c.in, row, col, vertical, err)
+		}
+	}
+	for _, bad := range []string{"", "8", "G", "88", "GG", "0G", "G0", "8G8", "-1G", "8 G", "GG8"} {
+		if _, _, _, err := parseCoords(bad); err == nil {
+			t.Errorf("%q read", bad)
+		}
+	}
+}

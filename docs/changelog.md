@@ -1,3 +1,11 @@
+# Unreleased
+
+## Puzzles
+
+- **Puzzles are made faster.** Making puzzles reads back every move the
+  engine lists in each position, often thousands, and reading them now
+  takes about a third of the time it did.
+
 # v1.0.5 (December 14, 2026)
 
 ## Analysis
