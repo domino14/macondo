@@ -72,7 +72,7 @@ import { AboutModal } from "./panels/About";
 import { AllNotesModal } from "./panels/WhatsNew";
 import { ShortcutsModal } from "./panels/Shortcuts";
 import { ErrorNotice, LexiconNotice } from "./panels/ErrorNotice";
-import { QuitModal, ReplaceModal } from "./panels/QuitModal";
+import { QuitModal, RackCutModal, ReplaceModal } from "./panels/QuitModal";
 import { SaveLineModal } from "./panels/SaveLine";
 import { UpdateNotice } from "./panels/UpdateNotice";
 import { WhatsNewButton } from "./panels/WhatsNew";
@@ -390,6 +390,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
         <Explanation />
         <GameAnalysis />
         <LibraryModal />
+        <RackCutModal />
         <ErrorNotice />
         <LexiconNotice />
       </>
@@ -605,6 +606,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <UpdateNotice />
       <QuitModal />
       <ReplaceModal />
+      <RackCutModal />
       <SaveLineModal />
       <ErrorNotice />
       <LexiconNotice />

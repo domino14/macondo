@@ -378,6 +378,10 @@ export type State = {
   // to the game's end.
   setTimePenalty: (player: number, points: number) => Promise<void>;
   setRack: (player: number, rack: string) => Promise<void>;
+  // cutting: a rack set at a move it doesn't fit, which would delete the
+  // moves from there (RackCutModal): rack, the move played there, how many
+  // moves would go, and the answer (whether to set it).
+  cutting: { rack: string; move: string; moves: number; answer: (go: boolean) => void } | null;
   // The game's lines: switchLine shows one, at a turn.
   switchLine: (id: number, turn: number) => Promise<void>;
   deleteLine: (id: number) => Promise<void>;
@@ -549,6 +553,7 @@ export const useApp = create<State>((set, get) => ({
   load: (source) => get().loadAs(source, ""),
 
   replacing: null,
+  cutting: null,
   askReplace: async (what) => {
     if (!get().game) return true;
     let unsaved = false;
@@ -1328,9 +1333,36 @@ export const useApp = create<State>((set, get) => ({
   setScoredAs: (turn, points) => edit(set, get, () => GameService.SetScoredAs(turn, points), get().turn),
   setTimePenalty: (player, points) => edit(set, get, () => GameService.SetTimePenalty(player, points), Number.MAX_SAFE_INTEGER),
   // A rack that doesn't fit the move played (or the rest of the game)
-  // cuts the line there: said, as its moves from there are gone.
+  // cuts the line there: asked first (a typo would lose the rest of the
+  // game), and said, as its moves from there are gone.
   setRack: async (player, rack) => {
     const { game: before, turn } = get();
+    if (!before || get().busy) return;
+    if (turn < before.turns.length) {
+      let cuts = false;
+      try {
+        cuts = await GameService.RackCuts(turn, player, rack);
+      } catch {
+        // Not settable at all: SetRack says why.
+      }
+      if (cuts) {
+        get().cutting?.answer(false); // an earlier ask, overtaken
+        const go = await new Promise<boolean>((resolve) =>
+          set({
+            cutting: {
+              rack: rack.trim().toUpperCase(),
+              move: before.turns[turn].move.trim().replace(/\s+/g, " "),
+              moves: before.turns.length - turn,
+              answer: (go) => {
+                set({ cutting: null });
+                resolve(go);
+              },
+            },
+          }),
+        );
+        if (!go || get().game !== before || get().turn !== turn) return;
+      }
+    }
     await edit(set, get, () => GameService.SetRack(turn, player, rack), turn);
     const after = get().game;
     if (before && after && after.line === before.line && turn < before.turns.length && after.turns.length === turn)

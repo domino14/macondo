@@ -712,24 +712,43 @@ func (s *Session) SetTimePenalty(player, points int) error {
 // What the move then leaves goes on to the player's later racks, in place
 // of what it left before, where those hold the old leave (carryLeave).
 func (s *Session) SetRack(turn, player int, rack string) error {
+	_, err := s.setRack(turn, player, rack, false)
+	return err
+}
+
+// RackCuts is whether setting a rack (SetRack) would cut the line at its
+// turn, deleting the moves from there, without setting it; an error if it
+// can't be set at all.
+func (s *Session) RackCuts(turn, player int, rack string) (bool, error) {
+	return s.setRack(turn, player, rack, true)
+}
+
+// setRack is SetRack, or with dry, only whether it would cut the line.
+func (s *Session) setRack(turn, player int, rack string, dry bool) (cuts bool, err error) {
 	if turn < 0 || turn > s.Turns() {
-		return fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
+		return false, fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
 	}
 	if player != 0 && player != 1 {
-		return fmt.Errorf("no player %d", player)
+		return false, fmt.Errorf("no player %d", player)
+	}
+	cut := func() (bool, error) {
+		if dry {
+			return true, nil
+		}
+		return true, s.cut(turn, player, rack)
 	}
 	h := clone(s.lines.cur.history)
 	g, err := s.newGame(clone(h), turn)
 	if err != nil {
-		return err
+		return false, err
 	}
 	rack = strings.ToUpper(strings.TrimSpace(rack))
 	mls, err := tilemapping.ToMachineLetters(rack, g.Alphabet())
 	if err != nil {
-		return err
+		return false, err
 	}
 	if len(mls) > game.RackTileLimit {
-		return fmt.Errorf("a rack holds at most %d tiles", game.RackTileLimit)
+		return false, fmt.Errorf("a rack holds at most %d tiles", game.RackTileLimit)
 	}
 	r := tilemapping.NewRack(g.Alphabet())
 	r.Set(mls)
@@ -737,15 +756,15 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 	if turn < s.Turns() {
 		e := h.Events[turn]
 		if int(e.PlayerIndex) != player {
-			return errors.New("the record keeps only the rack of the player on turn before the end")
+			return false, errors.New("the record keeps only the rack of the player on turn before the end")
 		}
 		if e.Type == pb.GameEvent_TILE_PLACEMENT_MOVE || e.Type == pb.GameEvent_EXCHANGE {
 			m, err := game.MoveFromEvent(e, g.Alphabet(), g.Board())
 			if err != nil {
-				return err
+				return false, err
 			}
 			if _, err := tilemapping.Leave(mls, m.Tiles(), m.Action() == move.MoveTypePlay); err != nil {
-				return s.cut(turn, player, rack) // it doesn't hold the tiles played then
+				return cut() // it doesn't hold the tiles played then
 			}
 		}
 		e.Rack = rack
@@ -761,7 +780,7 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 			}
 		}
 		if _, err := s.newGame(clone(h), len(h.Events)); err != nil {
-			return s.cut(turn, player, rack) // the tiles drawn or played later aren't left
+			return cut() // the tiles drawn or played later aren't left
 		}
 	} else {
 		for len(h.LastKnownRacks) < 2 {
@@ -773,7 +792,7 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 		}
 	}
 	if _, err := s.newGame(clone(h), len(h.Events)); err != nil {
-		return fmt.Errorf("%s doesn't fit the game: %w", rack, err)
+		return false, fmt.Errorf("%s doesn't fit the game: %w", rack, err)
 	}
 	// The lines that share the turn have the same rack there.
 	if turn < s.Turns() {
@@ -793,9 +812,12 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 				}
 			}
 			if _, err := s.newGame(clone(lh), len(lh.Events)); err != nil {
-				return fmt.Errorf("%s doesn't fit variation %d: %w", rack, l.ID, err)
+				return false, fmt.Errorf("%s doesn't fit variation %d: %w", rack, l.ID, err)
 			}
 			shared = append(shared, lh)
+		}
+		if dry {
+			return false, nil
 		}
 		i := 0
 		for _, l := range s.lines.lines {
@@ -805,8 +827,11 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 			}
 		}
 	}
+	if dry {
+		return false, nil
+	}
 	s.lines.cur.history = h
-	return nil
+	return false, nil
 }
 
 // restOfUnseen is, where the bag is empty at a turn and the game is on,

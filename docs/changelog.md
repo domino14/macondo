@@ -33,7 +33,9 @@
   endgame, pre-endgame or explanation of the old rack goes (stopped if
   it was running), rather than staying with plays from tiles no longer
   there. A rack corrected after its move also carries what the move now
-  leaves on to the player's next rack, in place of the old leave.
+  leaves on to the player's next rack, in place of the old leave. A
+  rack that doesn't fit the move played there (a typo) asks before it
+  ends the game at that move, deleting the moves from there.
 
 - **The Macondo icon on Windows.** The app's program now carries its
   icon, so the taskbar, a pinned button and Explorer show it rather than

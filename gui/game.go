@@ -593,6 +593,17 @@ func (s *GameService) SetRack(turn, player int, rack string) (*GameView, error) 
 	return s.edit(func(g *session.Session) error { return g.SetRack(turn, player, rack) })
 }
 
+// RackCuts is whether setting a rack (SetRack) would cut the line at its
+// turn, deleting the moves from there: the app asks first.
+func (s *GameService) RackCuts(turn, player int, rack string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.game == nil {
+		return false, errors.New("no game loaded")
+	}
+	return s.game.RackCuts(turn, player, rack)
+}
+
 func (s *GameService) edit(f func(*session.Session) error) (*GameView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

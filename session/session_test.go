@@ -100,6 +100,16 @@ func TestSetRackCuts(t *testing.T) {
 
 	is.NoErr(s.Play(0, "", "8G", "WIND")) // a variation
 	is.NoErr(s.Switch(0))
+	// Asked first, without setting it.
+	cuts, err := s.RackCuts(2, 0, "BCFHKMP")
+	is.NoErr(err)
+	is.True(cuts)
+	is.Equal(s.Turns(), n)
+	cuts, err = s.RackCuts(1, 1, "ADEEGIL")
+	is.NoErr(err)
+	is.True(!cuts)
+	_, err = s.RackCuts(1, 0, "ADEEGIL") // not the player on turn
+	is.True(err != nil)
 	is.NoErr(s.SetRack(2, 0, "BCFHKMP")) // doesn't hold JAVE..N
 	is.Equal(s.Turns(), 2)
 	h := s.History()
