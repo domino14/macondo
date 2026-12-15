@@ -1,3 +1,18 @@
+# Unreleased
+
+## The board and the app
+
+- **A sim's heat map on a phone.** On a phone the sim's details cover
+  the board, and closing them took the heat map away. Their **Show on
+  board** button now puts them away behind a bar at the bottom, so the
+  board shows the heat map (or the reply picked, over the play); tap the
+  bar to bring the details back.
+
+- **Woogles' board on Woogles.** The Analysis Board opened from Woogles
+  now draws Woogles' own board, in your Woogles board and tile styles,
+  rather than Lagoon. Choose another style and the board keeps it, as it
+  keeps your other settings, in your browser.
+
 # v1.0.5 (December 14, 2026)
 
 ## Analysis
