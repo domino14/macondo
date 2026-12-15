@@ -122,6 +122,17 @@ export async function boot(progress: BootProgress): Promise<void> {
   // device's default.
   const memoryMB = Number(cfg.memory) || (limits.mobile ? 0 : savedEngineMemory()) || limits.memoryMB;
 
+  // The word maps the site serves (lexica/<name>.wmp.zst, a sixth of the
+  // map): the engine reads those it's given, unpacking each to about six
+  // times its file, the file still in memory: wordMapRead times it in all.
+  // Given only where that fits in three eighths of the engine's memory (a
+  // 768 MB phone gets each but RD29's), and none under 512 MB, which goes
+  // without (main_js.go). Phones never make one; a computer makes any not
+  // given where it fits (about six times the map, at its peak).
+  const isWordMap = (p: string) => /^lexica\/[^/]+\.wmp\.zst$/.test(p);
+  const wordMapRead = 7;
+  const wordMapRoom = memoryMB < 512 ? 0 : (memoryMB * 1048576 * 3) / 8;
+
   progress("Reading the data's list");
   const manifestResp = await fetch(dataUrl + "/manifest.json");
   if (!manifestResp.ok) throw new Error(`no data at ${dataUrl} (manifest.json: ${manifestResp.status})`);
@@ -182,7 +193,9 @@ export async function boot(progress: BootProgress): Promise<void> {
       dataUrl,
       lexicaUrl,
       // The data's list: a file not on it isn't asked for.
-      dataFiles: Object.keys(manifest.files),
+      dataFiles: Object.entries(manifest.files)
+        .filter(([p, n]) => !isWordMap(p) || n * wordMapRead <= wordMapRoom)
+        .map(([p]) => p),
       threads,
       memoryMB,
       onLine: (l: string) => window.macondoBridge?.engineLine(l),

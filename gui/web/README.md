@@ -66,6 +66,14 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   computer the settings' Engine memory (`src/engineMemory.ts`, kept in
   localStorage) asks for 3 or 4 GB at the next load instead; the tables
   can have up to half the engine's memory.
+- **Word maps** (sims several times faster): read from
+  `lexica/<lexicon>.wmp.zst` where the site serves one (Woogles: beside
+  the lexica, in `/wasm/<year>/`) and lists it in the manifest; a
+  device's engine is given only those that fit unpacked in three eighths
+  of its memory (`boot.ts`). Reading one takes little more than the map;
+  making one, about six times it. So a phone reads them and never makes
+  one (`WordMaps read`, `main_js.go`), a computer makes those it isn't
+  given where they fit, and a small phone has none.
 - **What the browser leaves out** (`isWeb`, `src/phone.ts`): the library
   and its batches (its analyses would be in memory only, gone on a
   reload), volunteering, the release notes, value nets (they run in the

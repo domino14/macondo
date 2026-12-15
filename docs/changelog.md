@@ -124,6 +124,14 @@
   none (a phone with too little memory to make one, say). In a browser
   they also show the engine's memory.
 
+- **Word maps from the site.** Where the site serves a lexicon's word
+  map (Woogles, for the lexica in use), the board reads it instead of
+  making one, which takes about six times the memory. Phones now get
+  word maps (they had too little memory to make one), so their sims run
+  several times faster; a computer gets its map from the browser's
+  cache after the first visit, not made again at each one. A computer
+  still makes the maps the site doesn't serve, where they fit.
+
 # v1.0.4 (December 13, 2026)
 
 ## Analysis
