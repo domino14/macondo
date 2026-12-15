@@ -49,7 +49,9 @@ function makeMemory(memoryMB) {
 
 /**
  * Starts the engine. Options: wasmUrl, workerUrl (engine-worker.js), dataUrl,
- * threads, memoryMB, onLine(line), onFile(path, bytes), onTrap(message).
+ * lexicaUrl, dataFiles (the paths under dataUrl there are: no other is asked
+ * for; all are, without it), threads, memoryMB, onLine(line),
+ * onFile(path, bytes), onTrap(message).
  * Returns { send(line), memoryUsed(), terminate(), threads, memoryMB }.
  */
 export async function startEngine(opts) {
@@ -113,7 +115,7 @@ export async function startEngine(opts) {
         break;
     }
   };
-  const base = { type: "init", module, memory, control, dataUrl: new URL(opts.dataUrl, location.href).href, lexicaUrl: opts.lexicaUrl ? new URL(opts.lexicaUrl, location.href).href : undefined, poolSize };
+  const base = { type: "init", module, memory, control, dataUrl: new URL(opts.dataUrl, location.href).href, lexicaUrl: opts.lexicaUrl ? new URL(opts.lexicaUrl, location.href).href : undefined, dataFiles: opts.dataFiles, poolSize };
   const ready = [];
   const spawn = (msg) => {
     const w = new Worker(opts.workerUrl, { type: "module", name: msg.role === "thread" ? `macondo-thread-${msg.index}` : "macondo-engine" });

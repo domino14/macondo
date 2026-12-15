@@ -84,6 +84,7 @@ import { inOrder, knownFirst, splitRack, tileFace, tileKeys, typedTile, without 
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { posKey, useApp } from "./store";
+import { useScrollTop } from "./scrollTop";
 import { isMac, isPhone, isWeb, mod } from "./phone";
 import { backTo } from "./web/back";
 
@@ -744,6 +745,9 @@ function PhoneWorkbench({
   const [loading, setLoading] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [tab, setTab] = useState<string | null>("moves");
+  // The moves tab scrolls as well as its list (the list keeps room for its
+  // rows): another position starts at its top.
+  const movesPanel = useScrollTop<HTMLDivElement>(useApp(posKey));
   const dim = game?.dim ?? 15;
   return (
     <div style={{ height: "100dvh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
@@ -850,7 +854,7 @@ function PhoneWorkbench({
           </Tabs.List>
           {/* The panel scrolls on a short screen: the lists keep room
               for their rows under the status lines. */}
-          <Tabs.Panel value="moves" style={{ flex: 1, minHeight: 0, overflow: "auto" }} p={6}>
+          <Tabs.Panel ref={movesPanel} value="moves" style={{ flex: 1, minHeight: 0, overflow: "auto" }} p={6}>
             <div style={{ height: "100%", minHeight: 460 }}>
               <Moves />
             </div>

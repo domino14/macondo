@@ -16,7 +16,10 @@
 //
 // Data files are read synchronously (siu asks while a command runs): with a
 // synchronous XMLHttpRequest, which workers may make, under the page's data
-// URL.
+// URL. Where the page gives the data's list (its manifest), a file not on
+// it is missing without asking: the engine looks for files that may not be
+// there (a word map, a lexicon's own pre-endgame table) before others, and
+// each request holds up the search for a round trip, more on a phone.
 
 /* global self */
 
@@ -35,6 +38,9 @@ let dataUrl;
 // Where the word graphs and leaves are, if not under dataUrl (Woogles
 // serves them at /wasm/<year>/, for its other tools too).
 let lexicaUrl;
+// The data's files (paths under the data folder), if the page gave them;
+// null: ask the server for any.
+let dataFiles = null;
 let poolSize;
 const pendingFiles = new Map(); // path -> Uint8Array (between size and read)
 const decoder = new TextDecoder();
@@ -62,8 +68,9 @@ function siuWrite(ptr, len) {
   post({ type: "out", seq, text: str(ptr, len) });
 }
 
-// A data path as the engine names it (DataPath/rel) -> its URL.
-function urlOf(path) {
+// A data path as the engine names it (DataPath/rel) -> its path under the
+// data folder.
+function relOf(path) {
   let rel = path;
   for (const prefix of ["./data/", "data/", "/data/"]) {
     if (rel.startsWith(prefix)) {
@@ -71,7 +78,11 @@ function urlOf(path) {
       break;
     }
   }
-  rel = rel.replace(/^\/+/, "");
+  return rel.replace(/^\/+/, "");
+}
+
+// A path under the data folder -> its URL.
+function urlOf(rel) {
   if (lexicaUrl && rel.startsWith("lexica/gaddag/")) {
     return lexicaUrl.replace(/\/$/, "") + "/" + rel.slice("lexica/gaddag/".length);
   }
@@ -79,7 +90,9 @@ function urlOf(path) {
 }
 
 function fetchSync(path) {
-  const url = urlOf(path);
+  const rel = relOf(path);
+  if (dataFiles && !dataFiles.has(rel)) return null;
+  const url = urlOf(rel);
   const xhr = new XMLHttpRequest();
   xhr.open("GET", url, false);
   xhr.responseType = "arraybuffer";
@@ -294,6 +307,7 @@ self.onmessage = async (ev) => {
     control = new Int32Array(msg.control);
     dataUrl = msg.dataUrl;
     lexicaUrl = msg.lexicaUrl;
+    dataFiles = msg.dataFiles ? new Set(msg.dataFiles) : null;
     poolSize = msg.poolSize;
     await instantiate(msg.module);
     if (msg.role === "thread") {

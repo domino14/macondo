@@ -1,11 +1,11 @@
-import { type ReactElement, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactElement, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Badge, Combobox, Group, Loader, Text, TextInput, useCombobox } from "@mantine/core";
 import { IconArrowLeft, IconListSearch, IconSearch, IconUser } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { FindQuery } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { Found } from "../../bindings/github.com/domino14/macondo/gamesource/models";
 import { useApp } from "../store";
-import { isWeb } from "../phone";
+import { isPhone, isWeb } from "../phone";
 
 // The load box: paste a game's address or a CGP and press Enter, as ever,
 // or search. Empty, it offers games to open: yours (on Woogles' analysis
@@ -209,6 +209,8 @@ export function LoadSearch({
   // opens over it (the library's finder) would give it back as it closes,
   // which opens the list again.
   const input = useRef<HTMLInputElement>(null);
+  // On a phone, the list ends above the keyboard, to scroll there.
+  const room = useRoomBelow(input, isPhone && combobox.dropdownOpened);
   const leave = () => {
     combobox.closeDropdown();
     input.current?.blur();
@@ -378,10 +380,43 @@ export function LoadSearch({
         />
       </Combobox.Target>
       <Combobox.Dropdown>
-        <Combobox.Options mah={420} style={{ overflowY: "auto" }}>
+        <Combobox.Options mah={isPhone ? Math.min(420, room) : 420} style={{ overflowY: "auto" }}>
           {options}
         </Combobox.Options>
       </Combobox.Dropdown>
     </Combobox>
   );
+}
+
+// useRoomBelow is the height on the screen below el while on: a phone's
+// keyboard takes the bottom of the screen from the visual viewport (not
+// from the page's), and a list running under it can't be scrolled to.
+// Measured at each render and as the visible part changes, and again once
+// a dialog opening has slid into place (the box moves with it).
+function useRoomBelow(el: RefObject<HTMLElement | null>, on: boolean): number {
+  const [room, setRoom] = useState(420);
+  const measure = () => {
+    const r = el.current?.getBoundingClientRect();
+    if (!r) return;
+    const vv = window.visualViewport;
+    const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    // Room for the dropdown's padding; never less than a few rows.
+    setRoom(Math.max(120, Math.floor(bottom - r.bottom - 16)));
+  };
+  useLayoutEffect(() => {
+    if (on) measure();
+  });
+  useEffect(() => {
+    if (!on) return;
+    const vv = window.visualViewport;
+    const settled = setTimeout(measure, 400);
+    vv?.addEventListener("resize", measure);
+    vv?.addEventListener("scroll", measure);
+    return () => {
+      clearTimeout(settled);
+      vv?.removeEventListener("resize", measure);
+      vv?.removeEventListener("scroll", measure);
+    };
+  }, [el, on]);
+  return room;
 }

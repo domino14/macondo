@@ -20,6 +20,7 @@ import {
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { GenMove, NetValue, PegUpdate, SimPlay, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { posKey, useApp } from "../store";
+import { useScrollTop } from "../scrollTop";
 import { guide } from "../guide/targets";
 import { EndgameSettingsModal, EndgameView } from "./Endgame";
 import { ExplainSettingsModal, useExplainGate } from "./Explain";
@@ -360,8 +361,9 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
   // A phone scrolls the table sideways, its move kept at the left.
   const table = useRef<HTMLTableElement>(null);
   useStickyMove(table, isPhone);
+  const viewport = useScrollTop<HTMLDivElement>(useApp(posKey));
   return (
-    <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
+    <ScrollArea viewportRef={viewport} style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
       {from && (
         <Text size="xs" c="dimmed" mb={4}>
           Plays from the {n === 1 ? "tile" : `${n} tiles`} known ({from}); set the whole rack for every play.
@@ -489,6 +491,8 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
   });
   // A phone scrolls the table sideways, its move kept at the left.
   useStickyMove(table, isPhone);
+  // Another position's sim starts at its top.
+  const viewport = useScrollTop<HTMLDivElement>(useApp(posKey));
   const row = (p: SimPlay, rank: number) => {
     const m = p.move;
     const on = selected?.move === m.move;
@@ -592,7 +596,7 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
       <ReadNote sim={sim} />
       <CompareNote sim={whole} />
       <RankNote sim={sim} />
-      <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
+      <ScrollArea viewportRef={viewport} style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
         <Table ref={table} className={isPhone ? "stick-move" : undefined} stickyHeader highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
           <Table.Thead>
             <Table.Tr>

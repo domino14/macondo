@@ -4,7 +4,7 @@ import { Browser } from "@wailsio/runtime";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import icon from "../../../build/appicon.svg";
 import { AllNotesModal } from "./WhatsNew";
-import { isWeb } from "../phone";
+import { isPhone, isWeb } from "../phone";
 
 // The app's About: its name, version, release notes and copyright. macOS
 // has its own (the app menu's About, from Info.plist); this one is the
@@ -16,7 +16,9 @@ export function AboutModal({ opened, onClose }: { opened: boolean; onClose: () =
     if (opened) GameService.EngineInfo().then((i) => setVersion(i.app));
   }, [opened]);
   return (
-    <Modal opened={opened} onClose={onClose} centered size={isWeb ? "sm" : "xs"} withCloseButton={false}>
+    // A phone's dialogs fill the screen, with nothing beside them to tap
+    // to close one: there it has a close button.
+    <Modal opened={opened} onClose={onClose} centered size={isWeb ? "sm" : "xs"} withCloseButton={isPhone}>
       <Stack align="center" gap={4} py="sm">
         <img src={icon} alt="" width={72} height={72} />
         <Title order={3}>Macondo</Title>

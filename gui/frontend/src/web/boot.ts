@@ -179,6 +179,8 @@ export async function boot(progress: BootProgress): Promise<void> {
       workerUrl: new URL("../../../../zigcore/web/engine-worker.js", import.meta.url),
       dataUrl,
       lexicaUrl,
+      // The data's list: a file not on it isn't asked for.
+      dataFiles: Object.keys(manifest.files),
       threads,
       memoryMB,
       onLine: (l: string) => window.macondoBridge?.engineLine(l),
