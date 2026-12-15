@@ -13,6 +13,12 @@
 
 ## The board and the app
 
+- **Back to Woogles.** The Analysis Board opened from Woogles' top bar or
+  footer, or from a link to it, had no way back to Woogles but the
+  browser's. It now has **Back to Woogles** where a game's board has
+  **Back to game**, returning to the page you came from on Woogles (its
+  home page, if you came from elsewhere).
+
 - **A sim's heat map on a phone.** On a phone the sim's details cover
   the board, and closing them took the heat map away. Their **Show on
   board** button now puts them away behind a bar at the bottom, so the
