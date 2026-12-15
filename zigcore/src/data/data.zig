@@ -100,9 +100,12 @@ pub const WordMapEvent = union(enum) {
     made: struct { name: []const u8, bytes: u64, saved: []const u8 },
     /// Larger than the cap: the lexicon is played on its word graph.
     skipped: struct { name: []const u8, bytes: u64, max: u64 },
-    /// No file, and none made (WordMapMode.read, or the distribution
-    /// can't have one).
+    /// No file, and none made (WordMapMode.read).
     none: struct { name: []const u8 },
+    /// The position's letter distribution, `dist`, can't have a word map
+    /// (a super game's four blanks): its games in the lexicon are played
+    /// on the word graph. Said once for each lexicon and distribution.
+    incompatible: struct { name: []const u8, dist: []const u8 },
     /// Given back to make room within the budget.
     dropped: struct { name: []const u8, bytes: u64, budget: u64 },
     /// No file, and making one would take more than `limit`, the share
@@ -205,6 +208,10 @@ pub const Store = struct {
     peg: std.StringHashMapUnmanaged([]f64) = .empty,
     /// Word maps by lexicon; null for a lexicon that can't have one.
     word_maps: std.StringHashMapUnmanaged(?*WordMap) = .empty,
+    /// The lexica and distributions ("<lexicon>/<distribution>") already
+    /// said to be unable to have a word map: kept apart from word_maps, so
+    /// that a lexicon's super games leave its other games their word map.
+    word_maps_incompatible: std.StringHashMapUnmanaged(void) = .empty,
     win_table: ?*WinTable = null,
     rack_tables: std.StringHashMapUnmanaged(*RackTable) = .empty,
     /// The folder under lexica/gaddag/ that holds the word graphs and
@@ -271,6 +278,9 @@ pub const Store = struct {
             }
         }
         self.word_maps.deinit(self.gpa);
+        var wi = self.word_maps_incompatible.keyIterator();
+        while (wi.next()) |k| self.gpa.free(k.*);
+        self.word_maps_incompatible.deinit(self.gpa);
         if (self.win_table) |t| self.gpa.destroy(t);
         var rt = self.rack_tables.iterator();
         while (rt.next()) |e| {
@@ -478,6 +488,19 @@ pub const Store = struct {
     /// searches, having let the last one go).
     pub fn wordMap(self: *Store, data_path: []const u8, name: []const u8, lex: *const Lexicon, ld: *const tiles.LetterDistribution) Error!?*const wmp_mod.Wmp {
         if (!validName(name)) return error.InvalidName;
+        // Whether `ld` can have one is the distribution's, not the
+        // lexicon's: checked before the lexicon's map is looked up or got.
+        wmp_mod.checkCompatible(ld, 15) catch {
+            var key_buf: [256]u8 = undefined;
+            const both = std.fmt.bufPrint(&key_buf, "{s}/{s}", .{ name, ld.name }) catch return null;
+            if (!self.word_maps_incompatible.contains(both)) {
+                const key = try self.gpa.dupe(u8, both);
+                errdefer self.gpa.free(key);
+                try self.word_maps_incompatible.put(self.gpa, key, {});
+                self.tell(.{ .incompatible = .{ .name = name, .dist = ld.name } });
+            }
+            return null;
+        };
         self.word_map_clock += 1;
         if (self.word_maps.get(name)) |wm| {
             const w = wm orelse return null;
@@ -989,6 +1012,55 @@ fn smallWordMap(words: []const []const u8) ![]align(4) u8 {
     return wmp_maker.make(testing.allocator, &list, &ld, 15);
 }
 
+fn testDistribution(name: []const u8) !tiles.LetterDistribution {
+    const testdata = @import("../testing/testdata.zig");
+    var rel_buf: [64]u8 = undefined;
+    const ld_bytes = try testdata.loadFile(try std.fmt.bufPrint(&rel_buf, "letterdistributions/{s}", .{name}));
+    defer testing.allocator.free(ld_bytes);
+    return tiles.LetterDistribution.parse(testing.allocator, name, ld_bytes);
+}
+
+test "word maps: a distribution that can't have one leaves the lexicon's to the others" {
+    const a = try smallWordMap(&.{ "CAT", "ACT", "CARE", "RACE" });
+    defer testing.allocator.free(a);
+    var mem: MemSource = .{ .sizes = true, .files = &.{.{ "lexica/AAA.wmp", a }} };
+    defer mem.asked.deinit(testing.allocator);
+    var store: Store = .init(testing.allocator, mem.source());
+    defer store.deinit();
+    store.word_map_mode = .read;
+    const Seen = struct {
+        said: std.ArrayList(u8) = .empty,
+        fn report(ctx: *anyopaque, e: WordMapEvent) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            const w = switch (e) {
+                .incompatible => |i| std.fmt.allocPrint(testing.allocator, "{s} not for {s}; ", .{ i.name, i.dist }),
+                .read => |r| std.fmt.allocPrint(testing.allocator, "{s} read; ", .{r.name}),
+                else => return,
+            } catch return;
+            defer testing.allocator.free(w);
+            self.said.appendSlice(testing.allocator, w) catch {};
+        }
+    };
+    var seen: Seen = .{};
+    defer seen.said.deinit(testing.allocator);
+    store.word_map_observer = .{ .ctx = &seen, .report = Seen.report };
+    const lex: *const Lexicon = undefined;
+    var english = try testDistribution("english");
+    defer english.deinit(testing.allocator);
+    var super = try testDistribution("english_super");
+    defer super.deinit(testing.allocator);
+
+    // A super game first (its four blanks): none, said once, and nothing
+    // read; then the lexicon's other games get its map, and the super
+    // game still has none.
+    try testing.expectEqual(null, try store.wordMap("d", "AAA", lex, &super));
+    try testing.expectEqual(null, try store.wordMap("d", "AAA", lex, &super));
+    try testing.expectEqualStrings("", mem.asked.items);
+    _ = (try store.wordMap("d", "AAA", lex, &english)).?;
+    try testing.expectEqual(null, try store.wordMap("d", "AAA", lex, &super));
+    try testing.expectEqualStrings("AAA not for english_super; AAA read; ", seen.said.items);
+}
+
 test "word maps: compressed or not, too big, made room for" {
     const a = try smallWordMap(&.{ "CAT", "ACT", "CARE", "RACE" });
     defer testing.allocator.free(a);
@@ -1004,9 +1076,12 @@ test "word maps: compressed or not, too big, made room for" {
     var store: Store = .init(testing.allocator, mem.source());
     defer store.deinit();
     store.word_map_mode = .read;
-    // Read only: no word graph or distribution is looked at.
+    // Read only: no word graph is looked at. The distribution is, for
+    // whether it can have a word map.
     const lex: *const Lexicon = undefined;
-    const ld: *const tiles.LetterDistribution = undefined;
+    var english = try testDistribution("english");
+    defer english.deinit(testing.allocator);
+    const ld = &english;
 
     // The compressed one, decompressed; the plain one; none.
     const wb = (try store.wordMap("d", "BBB", lex, ld)).?;
