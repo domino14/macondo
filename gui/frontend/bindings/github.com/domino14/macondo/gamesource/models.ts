@@ -51,6 +51,34 @@ export class Collection {
 }
 
 /**
+ * CrossTablesPlayer is a player on cross-tables.
+ */
+export class CrossTablesPlayer {
+    "id": number;
+    "name": string;
+
+    /** Creates a new CrossTablesPlayer instance. */
+    constructor($$source: Partial<CrossTablesPlayer> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = 0;
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CrossTablesPlayer instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CrossTablesPlayer {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CrossTablesPlayer($$parsedSource as Partial<CrossTablesPlayer>);
+    }
+}
+
+/**
  * Found is a game in a list: its source, its players, its lexicon, when it
  * was made (unix ms, 0 where the list doesn't say), who annotated it, and
  * a note: the bingos (cross-tables), the result (a played Woogles game), a
@@ -64,6 +92,12 @@ export class Found {
     "by": string;
     "note": string;
     "video": boolean;
+
+    /**
+     * Event is where it was played (a cross-tables game's tourney and
+     * round), "" where the list doesn't say.
+     */
+    "event": string;
 
     /** Creates a new Found instance. */
     constructor($$source: Partial<Found> = {}) {
@@ -87,6 +121,9 @@ export class Found {
         }
         if (!("video" in $$source)) {
             this["video"] = false;
+        }
+        if (!("event" in $$source)) {
+            this["event"] = "";
         }
 
         Object.assign(this, $$source);

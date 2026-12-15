@@ -1,3 +1,17 @@
+# Unreleased
+
+## Finding games
+
+- **Cross-tables' games found again, and found more ways.** Cross-tables'
+  new site broke Macondo's search of its annotated games (and its reading
+  of a game's lexicon and players' names). Macondo now asks cross-tables'
+  API, and finds games by two players (the games between them), each
+  picked as you type their name or by part of a name, and by words played
+  in them (any of the words you give, three letters or more). The list
+  shows each game's tournament, round and date. The lexicon menu shows
+  every lexicon rather than one. A game's new address on cross-tables
+  (`cross-tables.com/annotated/<id>`) loads it as the old one did.
+
 # v1.0.5 (December 14, 2026)
 
 ## Analysis

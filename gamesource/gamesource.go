@@ -9,14 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"io"
 	"net/http"
 	"os"
 	"os/user"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/domino14/macondo/config"
@@ -259,127 +257,20 @@ func wooglesCallCtx(ctx context.Context, method, gameID string) ([]byte, error) 
 }
 
 // CrossTablesID is the game ID in an annotated cross-tables game's URL
-// (https://www.cross-tables.com/annotated.php?u=<id>), "" if source isn't
-// one.
+// (https://www.cross-tables.com/annotated/<id>, or the old site's
+// annotated.php?u=<id>), "" if source isn't one.
 func CrossTablesID(source string) string {
-	m := crossTablesURLRe.FindStringSubmatch(strings.TrimSpace(source))
-	if m == nil {
-		return ""
-	}
-	return m[1]
-}
-
-var crossTablesURLRe = regexp.MustCompile(`^(?:https?://)?(?:www\.)?cross-tables\.com/annotated\.php\?(?:[^#]*&)?u=(\d+)`)
-
-// CrossTables fetches an annotated cross-tables game's record by its ID.
-// Its GCG often doesn't say the game's dictionary (cross-tables takes
-// GCGs without one, and goes by the dictionary chosen on its page), nor
-// the players' names but their nicknames: the game's page does. The page
-// is read first, and the GCG in its dictionary (its tiles that
-// dictionary's, whatever the default lexicon), which the record keeps
-// over the GCG's, and its names. If the page can't be read, the record
-// goes by the GCG, its lexicon the default if the GCG has none.
-func CrossTables(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
-	id, err := strconv.Atoi(gameID)
-	if err != nil {
-		return nil, errors.New("badly formatted game ID")
-	}
-	info, body, err := crossTablesGame(id)
-	if err != nil {
-		return nil, fmt.Errorf("cross-tables game %s: %w", gameID, err)
-	}
-	h, err := gcgio.ParseGCGAs(cfg, strings.NewReader(string(body)), info.Lexicon)
-	if err != nil {
-		return nil, err
-	}
-	if info.Lexicon != "" {
-		// cross-tables plays the game with its page's dictionary, whatever
-		// the GCG says (often nothing).
-		h.Lexicon = info.Lexicon
-	}
-	for i, name := range info.Players {
-		if name != "" && i < len(h.Players) {
-			h.Players[i].RealName = name
+	for _, re := range crossTablesURLRes {
+		if m := re.FindStringSubmatch(strings.TrimSpace(source)); m != nil {
+			return m[1]
 		}
 	}
-	return h, nil
+	return ""
 }
 
-// crossTablesGame reads an annotated game's page (what it says of the game,
-// empty if it can't be read) and its GCG: from cross-tables, or through
-// Woogles where it's the way to it (SetCrossTablesAPI).
-func crossTablesGame(id int) (CrossTablesInfo, []byte, error) {
-	var info CrossTablesInfo
-	if crossTablesAPI != "" {
-		var g struct {
-			GCG         string   `json:"gcg"`
-			Lexicon     string   `json:"lexicon"`
-			PlayerNames []string `json:"player_names"`
-		}
-		if err := apiPost(crossTablesAPI, "crosstables_service.CrossTablesService/GetAnnotatedGame", map[string]int{"id": id}, &g); err != nil {
-			return info, nil, err
-		}
-		info.Lexicon = g.Lexicon
-		copy(info.Players[:], g.PlayerNames)
-		return info, []byte(g.GCG), nil
-	}
-	gameID := strconv.Itoa(id)
-	if page, err := http.NewRequest("GET", crossTablesSite+"annotated.php?u="+gameID, nil); err == nil {
-		if html, err := fetch(page); err == nil {
-			info = ParseCrossTablesPage(string(html))
-		}
-	}
-	req, err := http.NewRequest("GET", crossTablesSite+"annotated/selfgcg/"+strconv.Itoa(id/100)+"/anno"+gameID+".gcg", nil)
-	if err != nil {
-		return info, nil, err
-	}
-	body, err := fetch(req)
-	return info, body, err
-}
-
-// crossTablesAPI, when set, is where cross-tables is read from instead of
-// the site: Woogles' API, whose CrossTablesService reads it for pages that
-// can't (cross-tables lets no other site's pages read it).
-var crossTablesAPI string
-
-// SetCrossTablesAPI says to read cross-tables through Woogles' API at url:
-// the analysis board's way to it.
-func SetCrossTablesAPI(url string) {
-	if url != "" && !strings.HasSuffix(url, "/") {
-		url += "/"
-	}
-	crossTablesAPI = url
-}
-
-// CrossTablesInfo is what an annotated game's page says of it besides its
-// GCG: its dictionary (the lexicon), and the players' names.
-type CrossTablesInfo struct {
-	Lexicon string
-	Players [2]string
-}
-
-var (
-	crossTablesDictRe     = regexp.MustCompile(`Dictionary:\s*<b>\s*([A-Za-z0-9_]+)\s*</b>`)
-	crossTablesSelectedRe = regexp.MustCompile(`(?s)<select name="dictionary"[^>]*>.*?<option value="([A-Za-z0-9_]+)"\s+SELECTED`)
-	crossTablesPlayerRe   = regexp.MustCompile(`([^<>]+?)\s*<a href='anno\.php\?p=\d+' class='showallanno'>`)
-)
-
-// ParseCrossTablesPage reads an annotated game's page (annotated.php?u=):
-// its "Dictionary:" (or the dictionary its form has selected), and the
-// players' names before their "(games)" links.
-func ParseCrossTablesPage(page string) CrossTablesInfo {
-	var info CrossTablesInfo
-	if m := crossTablesDictRe.FindStringSubmatch(page); m != nil {
-		info.Lexicon = strings.ToUpper(m[1])
-	} else if m := crossTablesSelectedRe.FindStringSubmatch(page); m != nil {
-		info.Lexicon = strings.ToUpper(m[1])
-	}
-	for i, m := range crossTablesPlayerRe.FindAllStringSubmatch(page, 2) {
-		name := strings.TrimSpace(html.UnescapeString(m[1]))
-		name = strings.TrimSpace(strings.TrimPrefix(name, "vs."))
-		info.Players[i] = name
-	}
-	return info
+var crossTablesURLRes = []*regexp.Regexp{
+	regexp.MustCompile(`^(?:https?://)?(?:www\.)?cross-tables\.com/annotated/(\d+)/?(?:[?#].*)?$`),
+	regexp.MustCompile(`^(?:https?://)?(?:www\.)?cross-tables\.com/annotated\.php\?(?:[^#]*&)?u=(\d+)`),
 }
 
 // Web fetches a GCG from a URL.
