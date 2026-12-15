@@ -12,7 +12,9 @@
 #   are, and whether it is Woogles.
 # - The lexica: data/ has none, since a site serves its own (Woogles: the
 #   files its analyzer uses, /wasm/<year>/). Each one the board may load goes
-#   into data/manifest.json's files as "lexica/gaddag/<name>": <size>.
+#   into data/manifest.json's files as "lexica/gaddag/<name>": <size>, and
+#   each word map the site serves beside them (<lexicon>.wmp.zst; never a
+#   plain .wmp) as "lexica/<lexicon>.wmp.zst": <size>.
 #
 # The board's files have no hashes in their names (gui.wasm, the engine and
 # the page must come from one build), so a site serves each version from a

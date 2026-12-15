@@ -69,12 +69,20 @@ func main() {
 	defaultTableMB = max(16, limits.Get("tableMB").Int())
 	defaultSimTableMB = max(16, limits.Get("simTableMB").Int())
 	browserTableMB = max(32, limits.Get("memoryMB").Int()/2)
-	// A word map (120 to 170 MB for English, made in a second or so) makes
-	// sims five times faster; the engine makes one only where it fits the
-	// memory it was given. The smallest devices (384 MB) go without, to
-	// keep that memory for the rest. No rack tables anywhere.
-	if limits.Get("memoryMB").Int() < 512 {
+	// A word map (120 to 170 MB for English) makes sims five times
+	// faster. The engine reads one where the site serves it
+	// (lexica/<name>.wmp.zst, a sixth of that, beside the lexica; the page
+	// lists those that fit, web/boot.ts), which takes little more than the
+	// map; else it makes one (a second or so) where that fits the memory
+	// it was given, which takes about six times the map at its peak. A
+	// phone only reads one (making NWL23's takes some 720 MB, about all
+	// it has); the smallest devices (384 MB) go without, to keep that
+	// memory for the rest. No rack tables anywhere.
+	switch {
+	case limits.Get("memoryMB").Int() < 512:
 		engineOptions = append(engineOptions, [2]string{"WordMaps", "false"})
+	case limits.Get("mobile").Truthy():
+		engineOptions = append(engineOptions, [2]string{"WordMaps", "read"})
 	}
 	engineOptions = append(engineOptions, [2]string{"RackTables", "false"})
 

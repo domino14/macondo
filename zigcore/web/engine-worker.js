@@ -81,10 +81,13 @@ function relOf(path) {
   return rel.replace(/^\/+/, "");
 }
 
-// A path under the data folder -> its URL.
+// A path under the data folder -> its URL: a word graph, a leave file or a
+// word map (lexica/<name>.wmp.zst) under lexicaUrl if there is one, as
+// Woogles serves them side by side; anything else under dataUrl.
 function urlOf(rel) {
-  if (lexicaUrl && rel.startsWith("lexica/gaddag/")) {
-    return lexicaUrl.replace(/\/$/, "") + "/" + rel.slice("lexica/gaddag/".length);
+  if (lexicaUrl) {
+    const name = rel.startsWith("lexica/gaddag/") ? rel.slice("lexica/gaddag/".length) : /^lexica\/[^/]+\.wmp\.zst$/.test(rel) ? rel.slice("lexica/".length) : null;
+    if (name) return lexicaUrl.replace(/\/$/, "") + "/" + name;
   }
   return dataUrl.replace(/\/$/, "") + "/" + rel;
 }

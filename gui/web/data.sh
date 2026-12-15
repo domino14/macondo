@@ -8,8 +8,11 @@
 # With LEXICA_ELSEWHERE=1 the lexica's files are listed (their sizes) but
 # not copied: the site serves them elsewhere (lexicaUrl; Woogles' /wasm/<year>/).
 #
-# No word maps (.wmp: the engine makes them in memory where it has room)
-# and no rack tables: both are hundreds of MB.
+# A lexicon's word map only compressed (lexica/<name>.wmp.zst, a sixth of
+# its .wmp), where the data folder has one: the engine reads it, or makes
+# one in memory where it has room, and the page lists only those that fit
+# a device (web/boot.ts). Never a plain .wmp (hundreds of MB), and no rack
+# tables.
 set -e
 src=$1; out=$2; shift 2
 mkdir -p "$out"
@@ -31,6 +34,14 @@ for lex in "$@"; do
       cp "$f" "$out/lexica/gaddag/"
     fi
   done
+  f="$src/lexica/$lex.wmp.zst"
+  if [ -f "$f" ]; then
+    if [ -n "$LEXICA_ELSEWHERE" ]; then
+      echo "lexica/$lex.wmp.zst $(wc -c < "$f")" >> "$out/.elsewhere"
+    else
+      cp "$f" "$out/lexica/"
+    fi
+  fi
   [ -d "$src/strategy/$lex" ] && [ -f "$src/strategy/$lex/preendgame.json" ] && mkdir -p "$out/strategy/$lex" && cp "$src/strategy/$lex/preendgame.json" "$out/strategy/$lex/"
 done
 cd "$out"
