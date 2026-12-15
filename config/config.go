@@ -252,6 +252,7 @@ func (c *Config) Load() error {
 			}
 		} else {
 			log.Info().Str("config-file", c.ConfigFileUsed()).Msg("loaded config file")
+			private(cfgdir, c.ConfigFileUsed())
 			file := viper.New()
 			file.SetConfigFile(c.ConfigFileUsed())
 			if err := file.ReadInConfig(); err == nil {
@@ -386,7 +387,22 @@ func (c *Config) Write() error {
 	for k, v := range c.saved {
 		file.Set(k, v)
 	}
-	return file.WriteConfigAs(path)
+	if err := file.WriteConfigAs(path); err != nil {
+		return err
+	}
+	private(c.configPath, path)
+	return nil
+}
+
+// private makes the config folder (0700) and file (0600) the user's alone:
+// the file holds API keys. One an older Macondo made may be readable by
+// all, and MkdirAll leaves a folder that's there as it is.
+func private(dir, file string) {
+	for path, mode := range map[string]os.FileMode{dir: 0o700, file: 0o600} {
+		if err := os.Chmod(path, mode); err != nil {
+			log.Debug().Err(err).Str("path", path).Msg("config-not-private")
+		}
+	}
 }
 
 func FindBasePath(path string) string {
