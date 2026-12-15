@@ -40,6 +40,11 @@
   rather than Lagoon. Choose another style and the board keeps it, as it
   keeps your other settings, in your browser.
 
+- **The move list and a sim's plays come quicker.** Listing a position's
+  moves, and choosing the plays a sim starts with, asked the engine for
+  every move, often thousands, to keep the 40 or so shown. They now ask
+  for those alone.
+
 ## Puzzles
 
 - **Puzzles are made faster.** Making puzzles reads back every move the

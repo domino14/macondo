@@ -920,7 +920,7 @@ func (s *GameService) moves(g *game.Game, n int) ([]GenMove, error) {
 	if err != nil {
 		return nil, err
 	}
-	moves, err := e.ListMoves(g, nil)
+	moves, err := e.ListTopMoves(g, nil, n)
 	if err != nil {
 		return nil, err
 	}

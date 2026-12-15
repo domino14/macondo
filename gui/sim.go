@@ -310,14 +310,14 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 			return nil, err
 		}
 	}
-	made := playedMove(sess.History().Events, g, turns)
-	all, err := e.ListMoves(g, made)
-	if err != nil {
-		return nil, err
-	}
 	n := st.Candidates
 	if n < 1 {
 		return nil, errors.New("a sim needs at least one play to sim")
+	}
+	made := playedMove(sess.History().Events, g, turns)
+	all, err := e.ListTopMoves(g, made, n)
+	if err != nil {
+		return nil, err
 	}
 	// The sim without the read, run first to compare: its position and
 	// its go line's parameters, with no read (the tiles known on the
