@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -59,6 +61,11 @@ func (e *Engine) tableMB() int {
 	if mb := e.cfg.GetInt(config.ConfigEndgameHash); mb > 0 {
 		hashMB, _ := e.cfg.EndgameHashMB()
 		return hashMB
+	}
+	// In a browser, the page's, from the engine's memory: a page can't
+	// see the machine's.
+	if browserTableMB > 0 {
+		return defaultTableMB
 	}
 	quarter, _ := e.cfg.EndgameHashMB()
 	return min(defaultTableMB, quarter)
@@ -193,12 +200,39 @@ type EngineInfo struct {
 	Busy string `json:"busy"`
 	// App is the app's own version.
 	App string `json:"app"`
+	// WordMaps are the word maps of the lexica the engine has had a
+	// position in, by lexicon: a word map makes finding moves, and so
+	// sims, several times faster.
+	WordMaps []WordMapInfo `json:"wordMaps"`
+	// WordMapsOff says the app told the engine to make none (a browser on
+	// a device with little memory).
+	WordMapsOff bool `json:"wordMapsOff"`
+}
+
+// WordMapInfo is a lexicon's word map: whether the engine has it, and what
+// it said of it (how it got it, or why it plays on the word graph).
+type WordMapInfo struct {
+	Lexicon string `json:"lexicon"`
+	On      bool   `json:"on"`
+	Detail  string `json:"detail"`
+}
+
+// wordMapInfos reads the engine's word map news (siuengine's WordMaps),
+// sorted by lexicon.
+func wordMapInfos(news map[string]string) []WordMapInfo {
+	out := make([]WordMapInfo, 0, len(news))
+	for lex, text := range news {
+		on := strings.HasPrefix(text, "read ") || strings.HasPrefix(text, "made ")
+		out = append(out, WordMapInfo{Lexicon: lex, On: on, Detail: strings.TrimSuffix(text, "; played on the word graph")})
+	}
+	slices.SortFunc(out, func(a, b WordMapInfo) int { return strings.Compare(a.Lexicon, b.Lexicon) })
+	return out
 }
 
 func (e *Engine) info() EngineInfo {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	out := EngineInfo{App: GitVersion}
+	out := EngineInfo{App: GitVersion, WordMapsOff: slices.Contains(engineOptions, [2]string{"WordMaps", "false"})}
 	if e.eng == nil {
 		return out
 	}
@@ -209,6 +243,7 @@ func (e *Engine) info() EngineInfo {
 	out.Threads = engineThreads()
 	out.TableMB = e.hashMB
 	out.Started = e.started.UnixMilli()
+	out.WordMaps = wordMapInfos(e.eng.WordMaps())
 	if e.held != nil {
 		out.Busy = e.held.Error()
 	}

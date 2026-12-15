@@ -18,6 +18,13 @@
   replies it has solved, the endgames and the time, then the endgame
   that decides it, as the pre-endgame itself does.
 
+## Sims, reads, endgames and pre-endgames
+
+- **Word maps after a super game.** A super game (21x21, four blanks)
+  can't have a word map, and once one was open, the engine played that
+  lexicon's other games without theirs too, finding moves several times
+  slower, until it restarted. Now only the super game goes without.
+
 ## The board and the app
 
 - **A turn shows the rack before its play, as game viewers do.** Going
@@ -89,6 +96,22 @@
   not "Game over"; and notices sit at the bottom, off the board. The
   move and sim tables keep every column (the leave, the rollouts, the
   margins) and scroll sideways, the move staying at the left.
+
+- **More threads, where the browser undercounts.** The board's engine
+  takes one thread fewer than the cores the browser reports, and some
+  browsers report fewer than the computer has (4, say, of 16). Settings
+  now has a **Threads** choice, from 1 to 16, that takes effect when the
+  page loads again.
+
+- **Bigger tables on a computer.** The endgame tables now default to a
+  quarter of the engine's memory: 512 MB of the default 2 GB, 1 GB of
+  4 GB. (The endgame's default was held at 256 MB.)
+
+- **The engine panel shows the word maps.** Its details now say, for
+  each lexicon, whether the engine has a word map, which makes finding
+  moves and simming several times faster, how it got it, or why it has
+  none (a phone with too little memory to make one, say). In a browser
+  they also show the engine's memory.
 
 # v1.0.4 (December 13, 2026)
 

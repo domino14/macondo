@@ -12,7 +12,7 @@
 //	                              written into the page's file system
 //	download(path)                hand a file written there to the user
 //	clipboard(text)
-//	limits: {threads, memoryMB, tableMB, simTableMB, mobile}
+//	limits: {threads, defaultThreads, memoryMB, tableMB, simTableMB, mobile}
 //
 // and it sets globalThis.macondoBridge:
 //

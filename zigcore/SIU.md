@@ -86,7 +86,11 @@ debug commands the cross-checks use.
   caps the engine); one that needs more isn't made (`info string wordmap
   <lexicon> not made: ...`) and the lexicon is played on its word graph.
   NWL23's, 122 MB, takes about 720 MB to make. `wordmap make` keeps to the
-  same limit.
+  same limit. A letter distribution that can't have a word map (more
+  than two blanks, as a super game's) plays on the word graph, said once
+  for each lexicon and distribution (`info string wordmap <lexicon> none
+  for <distribution>: ...`); the lexicon's games with another
+  distribution still get its map.
 - `WordMapMaxMB`: a lexicon whose word map is larger is played on its word
   graph alone (0: any size; a plain file's size is checked before it is
   read, a compressed one's from its header).
