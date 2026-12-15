@@ -232,6 +232,10 @@ func (s *GameService) MakeLexicon(name, path string) (*LexiconMade, error) {
 		return nil, errors.New("the word list's path can't have a line break")
 	}
 	const dist = "english"
+	// In a browser, the engine's worker reads it from the page.
+	if err := hostEngineFile(path); err != nil {
+		return nil, fmt.Errorf("there's no file %s", path)
+	}
 	eng, err := s.engine.get()
 	if err != nil {
 		return nil, err
@@ -264,6 +268,28 @@ func (s *GameService) MakeLexicon(name, path string) (*LexiconMade, error) {
 	// A game that found it missing finds it now.
 	lexicon.Forget(name)
 	return made, nil
+}
+
+// DeleteLexicon removes a lexicon made here from a word list (its word
+// graph, its note, its word map); the engine starts afresh, so as not to
+// play it from memory.
+func (s *GameService) DeleteLexicon(name string) error {
+	dir := s.lexiconDir()
+	if !lexiconNameRe.MatchString(name) || !lexicon.UserMade(dir, name) {
+		return fmt.Errorf("%s wasn't made here: only those can be deleted", name)
+	}
+	for _, p := range []string{
+		filepath.Join(dir, name+".kwg"),
+		filepath.Join(dir, name+lexicon.UserMarkerSuffix),
+		filepath.Join(s.cfg.GetString(config.ConfigDataPath), "lexica", name+".wmp"),
+	} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	lexicon.Forget(name)
+	s.engine.close()
+	return nil
 }
 
 // lexiconRefusal says why the engine didn't make a lexicon.

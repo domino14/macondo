@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"path"
 	"strings"
 	"syscall/js"
@@ -33,10 +34,16 @@ func hostEmit(name string, data ...any) {
 // gives their paths.
 func pick(title string, filters [][2]string, multiple bool) ([]string, error) {
 	var accept []string
+	anyFile := false
 	for _, f := range filters {
 		for _, p := range strings.Split(f[1], ";") {
+			// "*" is any file: no accept list at all.
+			anyFile = anyFile || p == "*"
 			accept = append(accept, strings.TrimPrefix(p, "*"))
 		}
+	}
+	if anyFile {
+		accept = nil
 	}
 	done := make(chan []string, 1)
 	var cb js.Func
@@ -81,6 +88,19 @@ func hostOpenFolder(title string) (string, error) {
 // a download when it is closed (the page's file system does it).
 func hostSaveFile(name, _ string, _ [2]string) (string, error) {
 	return "/downloads/" + path.Base(name), nil
+}
+
+// hostEngineFile gives the engine, in its worker, a file of the page's
+// (a word list picked, under /uploads) to read at path.
+func hostEngineFile(path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	bytes := js.Global().Get("Uint8Array").New(len(b))
+	js.CopyBytesToJS(bytes, b)
+	hostObj.Call("engineFile", path, bytes)
+	return nil
 }
 
 func hostClipboard(text string) bool {

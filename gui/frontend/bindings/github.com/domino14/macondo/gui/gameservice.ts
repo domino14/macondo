@@ -174,6 +174,15 @@ export function DeleteBatch(name: string, analyses: boolean): $CancellablePromis
 }
 
 /**
+ * DeleteLexicon removes a lexicon made here from a word list (its word
+ * graph, its note, its word map); the engine starts afresh, so as not to
+ * play it from memory.
+ */
+export function DeleteLexicon(name: string): $CancellablePromise<void> {
+    return $Call.ByID(3150841720, name);
+}
+
+/**
  * DeleteLine deletes a line of the game.
  */
 export function DeleteLine(id: number): $CancellablePromise<$models.GameView | null> {
@@ -703,20 +712,22 @@ export function RackCuts(turn: number, player: number, rack: string): $Cancellab
 }
 
 /**
+ * RestartApp starts the installed app and quits this one.
+ */
+export function RestartApp(): $CancellablePromise<void> {
+    return $Call.ByID(3739601541);
+}
+
+/**
  * Restore opens the game a Snapshot was made of, as it was: its lines, the
- * one being looked at, whether it had unsaved changes.
+ * one being looked at, whether it had unsaved changes. Reading it can take
+ * a while (a lexicon fetched on a first visit): a game opened meanwhile
+ * stays, and Restore gives nil.
  */
 export function Restore(snap: string): $CancellablePromise<$models.GameView | null> {
     return $Call.ByID(1432029103, snap).then(($result: any) => {
         return $$createType7($result);
     });
-}
-
-/**
- * RestartApp starts the installed app and quits this one.
- */
-export function RestartApp(): $CancellablePromise<void> {
-    return $Call.ByID(3739601541);
 }
 
 /**

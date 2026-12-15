@@ -25,7 +25,7 @@ import { setTransport, objectNames } from "@wailsio/runtime";
 import { startEngine, deviceLimits, canRunEngine } from "../../../../zigcore/web/engine.js";
 import { makeGoFs } from "./goFs";
 import { savedEngineMemory, savedEngineThreads } from "../engineMemory";
-import { libraryHost } from "./library";
+import { lexica, libraryHost } from "./library";
 
 declare global {
   interface Window {
@@ -147,13 +147,40 @@ export async function boot(progress: BootProgress): Promise<void> {
   if (!manifestResp.ok) throw new Error(`no data at ${dataUrl} (manifest.json: ${manifestResp.status})`);
   const manifest = (await manifestResp.json()) as { files: Record<string, number> };
 
-  const { fs, putUpload } = makeGoFs({
+  // The lexica made in this browser (their word graphs and notes), kept
+  // in IndexedDB: Go reads them in its data folder, the engine as its own
+  // (its word graphs, given when it starts and as they change).
+  const kept = await lexica.all().catch((e: unknown) => {
+    console.warn("the lexica made here can't be read", e);
+    return [];
+  });
+  const engineLocal = new Map<string, Uint8Array>();
+  // Files for the engine to read once (a word list a lexicon is made
+  // from), until it starts.
+  const staged: { path: string; bytes: Uint8Array | null }[] = [];
+  const toEngine = (files: { path: string; bytes: Uint8Array | null }[]) => {
+    if (engine) engine.putFiles(files);
+    else staged.push(...files);
+  };
+  const keep = (path: string, data: Uint8Array | null) => {
+    (data ? lexica.put(path, data) : lexica.delete(path)).catch((e: unknown) => console.warn("a lexicon's file can't be kept", path, e));
+    if (!path.endsWith(".kwg")) return;
+    if (data) engineLocal.set(path, data);
+    else engineLocal.delete(path);
+    toEngine([{ path, bytes: data }]);
+  };
+  const { fs, putUpload, putLocal } = makeGoFs({
     dataUrl,
     lexicaUrl,
     manifest: manifest.files,
     onDownload: download,
     onFetch: (p, n) => (webEngineInfo.files[p] = n),
+    onLocal: keep,
   });
+  for (const f of kept) {
+    putLocal(f.path, f.bytes);
+    if (f.path.endsWith(".kwg")) engineLocal.set(f.path, f.bytes);
+  }
   const g = globalThis as unknown as Record<string, unknown>;
   g.fs = fs;
   g.process = {
@@ -176,7 +203,13 @@ export async function boot(progress: BootProgress): Promise<void> {
   // The engine, started at the first line Go sends it (Go starts it at the
   // first search or move list): opening the board and browsing games
   // fetch and compile none of it. Its lines go to Go.
-  let engine: { send(l: string): void; terminate(): void; threads: number; memoryMB: number } | null = null;
+  let engine: {
+    send(l: string): void;
+    putFiles(files: { path: string; bytes: Uint8Array | null }[]): void;
+    terminate(): void;
+    threads: number;
+    memoryMB: number;
+  } | null = null;
   let starting: Promise<void> | null = null;
   // Which start is the current one: an engine that finishes starting after
   // the app has asked for another is stopped.
@@ -208,6 +241,16 @@ export async function boot(progress: BootProgress): Promise<void> {
       threads,
       memoryMB,
       onLine: (l: string) => window.macondoBridge?.engineLine(l),
+      // A lexicon's word graph the engine made: kept, before the engine's
+      // next line (its lexiconok) reaches Go.
+      onSaved: (path: string, bytes: Uint8Array) => {
+        putLocal(path, bytes);
+        engineLocal.set(path, bytes);
+        lexica.put(path, bytes).catch((e: unknown) => console.warn("the lexicon can't be kept in this browser", e));
+        // Asked now, a lexicon made on purpose: the browser keeps what the
+        // board stores when it runs short of room.
+        navigator.storage?.persist?.().catch(() => {});
+      },
       onTrap: crash,
     }).then((e: typeof engine) => {
       if (mine !== generation) {
@@ -220,6 +263,8 @@ export async function boot(progress: BootProgress): Promise<void> {
       webEngineInfo.mobile = limits.mobile;
       // The memory the browser gave, which can be less than asked for.
       (window.macondoHost as { limits: { memoryMB: number } }).limits.memoryMB = e!.memoryMB;
+      // Its files first: the lexica made here, then what was staged.
+      e!.putFiles([...[...engineLocal].map(([path, bytes]) => ({ path, bytes })), ...staged.splice(0)]);
       for (const l of queued.splice(0)) e!.send(l);
     });
     // An engine that can't start ends as one that crashed: the search
@@ -298,6 +343,10 @@ export async function boot(progress: BootProgress): Promise<void> {
       };
       input.oncancel = () => done([]);
       input.click();
+    },
+    // A file of the page's (a word list) for the engine to read next.
+    engineFile(path: string, bytes: Uint8Array) {
+      toEngine([{ path, bytes }]);
     },
     clipboard(text: string) {
       navigator.clipboard?.writeText(text).catch(() => {});

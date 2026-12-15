@@ -618,9 +618,21 @@ export const useApp = create<State>((set, get) => ({
         .catch(() => {});
     } catch (e) {
       const error = message(e);
+      // A lexicon that isn't here: one Woogles doesn't publish can be made
+      // from a word list (MakeLexiconModal), and the game opens; one it
+      // publishes couldn't be downloaded, an error.
+      const missing = /could not get lexicon (\S+?): \S+ is not in /.exec(error);
+      if (missing) {
+        const lexicon = missing[1];
+        GameService.LexiconList()
+          .then((l) => {
+            if ((l ?? []).some((x) => x.name === lexicon && x.published)) set({ error });
+            else set({ lexiconMissing: { source, lexicon, error } });
+          })
+          .catch(() => set({ error }));
+        return true;
+      }
       set({ error });
-      const missing = /could not get lexicon (\S+?):.*no such lexicon data file is published/.exec(error);
-      if (missing) set({ lexiconMissing: { source, lexicon: missing[1], error } });
       // A GCG that doesn't name its lexicon may be another's.
       if (!lexicon) {
         GameService.LexiconsFor(source)

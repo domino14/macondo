@@ -74,6 +74,9 @@ func hostSaveFile(name, dir string, filter [2]string) (string, error) {
 	return d.PromptForSingleSelection()
 }
 
+// hostEngineFile: the engine reads the user's files where they are.
+func hostEngineFile(string) error { return nil }
+
 // hostClipboard puts text on the clipboard.
 func hostClipboard(text string) bool {
 	return application.Get().Clipboard.SetText(text)

@@ -44,11 +44,20 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   edit; a page with no `game` or `gcgUrl` in its address reopens it);
   batches take files picked and addresses, not folders. The engine reads
   the same data folder itself, by synchronous requests from its workers.
+- **Lexica made here.** A lexicon Woogles doesn't publish can be made from
+  a word list the user picks (Settings, or a game in it): Go hands the list
+  to the engine's worker (`engineFile`), the engine makes the word graph
+  (`lexicon make`) and saves it (`data_save`, only
+  `lexica/gaddag/*.kwg`), and the page keeps it, with Go's note of what it
+  was made from (`<name>.user.json`), in IndexedDB's `lexica` store
+  (`boot.ts`, `goFs.ts`'s `onLocal`). At boot the kept files go back into
+  Go's data folder and, when the engine starts, into its worker's
+  (`putFiles`), read before the server's.
 - **Woogles games** load from the site serving the page (`/api/`, same
-  origin): `woog:<id>`, played or annotated. cross-tables' games come
-  through Woogles too (liwords' `CrossTablesService`; `SetCrossTablesAPI`),
-  as cross-tables lets no other site's pages read it. Other sites' GCGs load
-  only where the site allows it (`Access-Control-Allow-Origin`).
+  origin): `woog:<id>`, played or annotated. cross-tables' games come from
+  cross-tables' API and its `annotatedGcg` function, which any site's pages
+  may read. Other sites' GCGs load only where the site allows it
+  (`Access-Control-Allow-Origin`).
 - **The load box finds games** (`src/panels/LoadSearch.tsx`, both apps):
   yours, the loaded game's players', the games annotated lately, Woogles
   players by name, and cross-tables games by name when asked (an entry to
