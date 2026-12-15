@@ -22,7 +22,7 @@ import { followWooglesLook, wooglesDark } from "../board/look";
 import { setTransport, objectNames } from "@wailsio/runtime";
 import { startEngine, deviceLimits, canRunEngine } from "../../../../zigcore/web/engine.js";
 import { makeGoFs } from "./goFs";
-import { savedEngineMemory } from "../engineMemory";
+import { savedEngineMemory, savedEngineThreads } from "../engineMemory";
 
 declare global {
   interface Window {
@@ -115,7 +115,9 @@ export async function boot(progress: BootProgress): Promise<void> {
   const lexicaUrl = cfg.lexicaUrl ? new URL(cfg.lexicaUrl, location.href).href : undefined;
   const wasmUrl = new URL(cfg.wasmUrl || "./", location.href).href.replace(/\/?$/, "/");
   const limits = deviceLimits();
-  const threads = Number(cfg.threads) || limits.threads;
+  // The page's option, else the player's choice, else the device's
+  // default.
+  const threads = Number(cfg.threads) || savedEngineThreads() || limits.threads;
   // The page's option, else the player's choice (a computer's), else the
   // device's default.
   const memoryMB = Number(cfg.memory) || (limits.mobile ? 0 : savedEngineMemory()) || limits.memoryMB;
@@ -220,7 +222,14 @@ export async function boot(progress: BootProgress): Promise<void> {
   }
 
   window.macondoHost = {
-    limits: { threads, memoryMB: webEngineInfo.memoryMB, tableMB: limits.mobile ? 32 : 256, simTableMB: limits.mobile ? 64 : 256, mobile: limits.mobile },
+    limits: {
+      threads,
+      defaultThreads: limits.threads,
+      memoryMB: webEngineInfo.memoryMB,
+      tableMB: limits.mobile ? 32 : 256,
+      simTableMB: limits.mobile ? 64 : 256,
+      mobile: limits.mobile,
+    },
     lexicon: cfg.lexicon || "",
     // Woogles' API: the site serving the board, unless told otherwise.
     wooglesApi: cfg.wooglesApi || location.origin + "/api/",
