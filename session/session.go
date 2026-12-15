@@ -709,6 +709,8 @@ func (s *Session) SetTimePenalty(player, points int) error {
 // rest of the line (the tiles drawn and played later), is set there; one
 // that doesn't cuts the line there, as Quackle and Woogles' editor do:
 // the line's moves from that turn go, and it ends with the rack on turn.
+// What the move then leaves goes on to the player's later racks, in place
+// of what it left before, where those hold the old leave (carryLeave).
 func (s *Session) SetRack(turn, player int, rack string) error {
 	if turn < 0 || turn > s.Turns() {
 		return fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
@@ -747,6 +749,17 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 			}
 		}
 		e.Rack = rack
+		if r := turn + 1; r < len(h.Events) && h.Events[r].Type == pb.GameEvent_PHONY_TILES_RETURNED && int(h.Events[r].PlayerIndex) == player {
+			h.Events[r].Rack = rack // a phony taken back holds the rack it was made from
+		}
+		// What the move leaves now goes on to the player's later racks,
+		// where it fits the line.
+		alph := g.Alphabet()
+		if carried := clone(h); carryLeave(s.lines.cur.history, carried, turn, player, alph) {
+			if _, err := s.newGame(clone(carried), len(carried.Events)); err == nil {
+				h = carried
+			}
+		}
 		if _, err := s.newGame(clone(h), len(h.Events)); err != nil {
 			return s.cut(turn, player, rack) // the tiles drawn or played later aren't left
 		}
@@ -771,6 +784,14 @@ func (s *Session) SetRack(turn, player int, rack string) error {
 			}
 			lh := clone(l.history)
 			lh.Events[turn].Rack = rack
+			if r := turn + 1; r < len(lh.Events) && lh.Events[r].Type == pb.GameEvent_PHONY_TILES_RETURNED && int(lh.Events[r].PlayerIndex) == player {
+				lh.Events[r].Rack = rack
+			}
+			if carried := clone(lh); carryLeave(l.history, carried, turn, player, g.Alphabet()) {
+				if _, err := s.newGame(clone(carried), len(carried.Events)); err == nil {
+					lh = carried
+				}
+			}
 			if _, err := s.newGame(clone(lh), len(lh.Events)); err != nil {
 				return fmt.Errorf("%s doesn't fit variation %d: %w", rack, l.ID, err)
 			}
