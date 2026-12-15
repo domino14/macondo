@@ -13,6 +13,11 @@
 
 ## The board and the app
 
+- **A new icon.** The yellow butterfly now sits in the middle of a darker,
+  toffee-colored tile, with the M small in the corner where a tile's
+  score goes. The app on Windows, macOS and Linux and this website all
+  use it.
+
 - **Back to Woogles.** The Analysis Board opened from Woogles' top bar or
   footer, or from a link to it, had no way back to Woogles but the
   browser's. It now has **Back to Woogles** where a game's board has
