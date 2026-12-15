@@ -832,9 +832,8 @@ function PhoneWorkbench({
               <Menu.Item leftSection={<IconSettings size={16} />} onClick={onSettings}>
                 Settings
               </Menu.Item>
-              <Menu.Item leftSection={<IconBook2 size={16} />} onClick={() => openGuide()}>
-                Guide
-              </Menu.Item>
+              {/* No Guide: it isn't drawn in this layout (its steps point at the
+                  computer layout's panels). */}
               {installable && (
                 <Menu.Item leftSection={<IconDownload size={16} />} onClick={() => useApp.getState().askInstall()}>
                   {installLabel(installable)}
