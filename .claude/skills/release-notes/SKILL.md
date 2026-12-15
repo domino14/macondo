@@ -84,14 +84,16 @@ Replace `# Unreleased` (or add the section at the top, above the last
 release's) with:
 
 ```markdown
-# v1.0.3 (December 2026)
+# v1.0.3 (December 14, 2026)
 
 ## Analysis
 
 - **…**
 ```
 
-The heading is `# <version> (<Month> <Year>)`, the month of the release.
+The heading is `# <version> (<Month> <Day>, <Year>)`, the day the notes are
+written (today; the release is tagged once they merge), the month in full:
+`# v1.0.3 (December 14, 2026)`, not `(December 2026)`.
 Then check it:
 
 ```bash

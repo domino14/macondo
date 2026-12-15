@@ -3,7 +3,7 @@
 usage: python3 release/notes.py <tag> [changelog]
 
 The change log (docs/changelog.md) has a section for each release,
-"# v1.0.3 (December 2026)", written before the release is tagged (the
+"# v1.0.3 (December 14, 2026)", written before the release is tagged (the
 release-notes skill). The release workflow publishes the section as the
 release's description, and refuses a release tag without one, so that no
 release ships without notes; the app shows the same sections. A preview
