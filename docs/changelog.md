@@ -20,6 +20,15 @@
 
 ## The board and the app
 
+- **A turn shows the rack before its play, as game viewers do.** Going
+  through a game, each turn shows the board as it was before the move
+  and the whole rack it was made from; the next turn plays it, marked as
+  the last play, and shows the next player's rack. Before, a turn showed
+  its move on the board already, in the play's color, with what it kept
+  (the arrow down by the rack took it off). Woogles, cross-tables and
+  Quackle show a game this way, and the Analysis Board opened from
+  Woogles now shows the turn Woogles was showing.
+
 - **Bonus square labels can be hidden.** A switch in the visual
   settings (the palette) hides the labels on the bonus squares: the 3D
   boards show none, and the Woogles board shows a square's when you
