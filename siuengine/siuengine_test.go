@@ -230,3 +230,82 @@ func TestEngineBusy(t *testing.T) {
 	_, _, err = e.Search(opening, "gen", time.Second)
 	is.NoErr(err)
 }
+
+// A tile play's square: the row first across, the column letter first down,
+// either case; 21x21 boards reach row 21 and column U.
+func TestParseCoords(t *testing.T) {
+	for _, c := range []struct {
+		in       string
+		row, col int
+		vertical bool
+	}{
+		{"8G", 7, 6, false}, {"G8", 7, 6, true}, {"1A", 0, 0, false}, {"a1", 0, 0, true},
+		{"15O", 14, 14, false}, {"U21", 20, 20, true}, {"08h", 7, 7, false},
+	} {
+		row, col, vertical, err := parseCoords(c.in)
+		if err != nil || row != c.row || col != c.col || vertical != c.vertical {
+			t.Errorf("%q: got %d,%d,%v,%v", c.in, row, col, vertical, err)
+		}
+	}
+	for _, bad := range []string{"", "8", "G", "88", "GG", "0G", "G0", "8G8", "-1G", "8 G", "GG8"} {
+		if _, _, _, err := parseCoords(bad); err == nil {
+			t.Errorf("%q read", bad)
+		}
+	}
+}
+
+// ListTopMoves is the first n of ListMoves, and gives the move played its
+// equity wherever it ranks.
+func TestListTopMoves(t *testing.T) {
+	is := is.New(t)
+	dataPath := config.DefaultConfig().GetString(config.ConfigDataPath)
+	if dataPath == "" {
+		t.Skip("no data path; set MACONDO_DATA_PATH")
+	}
+	e, err := Start(enginePath(t), Options{DataPath: dataPath, Threads: 1})
+	is.NoErr(err)
+	defer e.Close()
+	g, err := cgp.ParseCGP(config.DefaultConfig(),
+		"15/15/15/15/15/15/15/6CAT6/15/15/15/15/15/15/15 AEIRST?/ 0/0 0 lex NWL20;")
+	is.NoErr(err)
+	g.RecalculateBoard()
+
+	start := time.Now()
+	all, err := e.ListMoves(g.Game, nil)
+	is.NoErr(err)
+	allTook := time.Since(start)
+	start = time.Now()
+	top, err := e.ListTopMoves(g.Game, nil, 40)
+	is.NoErr(err)
+	t.Logf("%d moves in %v; the top 40 in %v", len(all), allTook, time.Since(start))
+	is.Equal(len(top), 40)
+	is.True(len(all) > 100)
+	for i, m := range top {
+		is.Equal(m.ShortDescription(), all[i].ShortDescription())
+		is.Equal(m.Equity(), all[i].Equity())
+	}
+
+	// A move ranked below the n asked for: its equity, and it comes after them.
+	low := all[len(all)/2]
+	made, err := MoveFromSIU(g.Game, MoveToSIU(low, g.Board(), g.Alphabet()))
+	is.NoErr(err)
+	top, err = e.ListTopMoves(g.Game, made, 5)
+	is.NoErr(err)
+	is.Equal(len(top), 6)
+	is.Equal(top[5].ShortDescription(), low.ShortDescription())
+	is.Equal(made.Equity(), low.Equity())
+
+	// A phony the engine places all the same (it doesn't check words it is
+	// given): valued, and after the n best.
+	phony, err := MoveFromSIU(g.Game, "8F.S(CAT)TRE") // SCATTRE
+	is.NoErr(err)
+	top, err = e.ListTopMoves(g.Game, phony, 5)
+	is.NoErr(err)
+	is.Equal(len(top), 6)
+	is.Equal(top[5].ShortDescription(), phony.ShortDescription())
+	is.Equal(phony.Equity(), top[5].Equity())
+
+	top, err = e.ListTopMoves(g.Game, nil, 0)
+	is.NoErr(err)
+	is.Equal(len(top), 0)
+}

@@ -15,6 +15,8 @@
 //                of a GCG, woog:<id>
 //   gcgUrl       a GCG to fetch and open (same origin)
 //   lexicon      the lexicon for games that don't name one
+//   woogles      "true" on Woogles: the app follows the player's Woogles
+//                look, and Woogles' board is its default style
 //   back         a path on this site to go back to ("Back to game": the
 //                Woogles game room it was opened from; read by web/back.ts)
 
@@ -252,6 +254,8 @@ export async function boot(progress: BootProgress): Promise<void> {
       mobile: limits.mobile,
     },
     lexicon: cfg.lexicon || "",
+    // On Woogles: its board's style is the default look.
+    woogles: String(cfg.woogles) === "true",
     // Woogles' API: the site serving the board, unless told otherwise.
     wooglesApi: cfg.wooglesApi || location.origin + "/api/",
     initialGame,

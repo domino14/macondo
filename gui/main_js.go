@@ -104,6 +104,11 @@ func main() {
 	if api := hostObj.Get("wooglesApi"); api.Type() == js.TypeString && api.String() != "" {
 		gamesource.SetWooglesAPI(api.String())
 	}
+	// On Woogles the board looks as Woogles' does until another style is
+	// chosen (and saved, in the browser).
+	if w := hostObj.Get("woogles"); w.Type() == js.TypeBoolean && w.Bool() {
+		defaultStyle = "woogles"
+	}
 	if g := hostObj.Get("initialGame"); g.Type() == js.TypeString {
 		games.initial = g.String()
 	}

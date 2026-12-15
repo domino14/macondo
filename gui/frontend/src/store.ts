@@ -165,6 +165,9 @@ export type State = {
   // its record names): false if the user kept the game shown, which has
   // changes not saved (askReplace); true otherwise, loaded or not (error).
   load: (source: string) => Promise<boolean>;
+  // The turn to show the game the app opens with at first (the analysis
+  // board's turn=), null for its last.
+  initialTurn: number | null;
   loadAs: (source: string, lexicon: string) => Promise<boolean>;
   // newGame starts a game; it returns why it couldn't, null, or undefined
   // if the user kept the game shown.
@@ -553,6 +556,7 @@ export const useApp = create<State>((set, get) => ({
   editingRack: false,
 
   load: (source) => get().loadAs(source, ""),
+  initialTurn: null,
 
   replacing: null,
   cutting: null,
@@ -597,10 +601,11 @@ export const useApp = create<State>((set, get) => ({
       set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, scoresKept: false, noteDraft: null, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
       // Its file gone, the library's copy of it.
       if (game?.copy) set({ notice: game.copy });
-      // Its analysis, if one was saved.
+      // Its analysis, if one was saved (or Woogles has one of it: a
+      // request, which another game may be loaded before it's answered).
       GameService.SavedAnalysis()
         .then((a) => {
-          if (a && !get().analysis) set({ analysis: a });
+          if (a && !get().analysis && get().game?.source === game?.source) set({ analysis: a });
         })
         .catch(() => {});
     } catch (e) {
