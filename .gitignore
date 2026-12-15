@@ -60,3 +60,7 @@ gui/frontend/dist/
 gui/frontend/dist-web/
 gui/frontend/public-web/
 gui/web/data/
+
+# The desktop app as `wails3 build` / `go build` in gui/ leave it.
+/gui/gui
+/gui/gui.exe
