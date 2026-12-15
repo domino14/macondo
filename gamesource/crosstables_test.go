@@ -14,7 +14,8 @@ import (
 )
 
 // A fake cross-tables: its API (recentanno.php, players.php, annotated.php)
-// and its GCGs, the requests it was asked kept.
+// and its function that gives GCGs (annotatedGcg), the requests it was
+// asked kept.
 func fakeCrossTables(t *testing.T) *[]string {
 	t.Helper()
 	var asked []string
@@ -31,22 +32,30 @@ func fakeCrossTables(t *testing.T) *[]string {
 		case "/api/players.php":
 			io.WriteString(w, `{"players": [{"playerid": "1587", "name": "Roy Kamen", "w": "1647"}, {"playerid": "2627", "name": "Roy Peshkin"}], "overallcount": "7"}`)
 		case "/api/annotated.php":
-			if r.URL.Query().Get("annotatedid") != "12345" {
+			switch r.URL.Query().Get("annotatedid") {
+			case "12345":
+				io.WriteString(w, `{"source": "x", "classic": false, "lexicon": "nwl23", "player1name": "Ann Ash", "player2name": "Bo Day", "gamehistory": "CisaB0FC"}`)
+			case "8":
+				io.WriteString(w, `{"source": "x", "classic": true, "lexicon": "TWL06", "player1name": "Cy Ng", "player2name": "Di Ox"}`)
+			default:
 				io.WriteString(w, `{"error": "error: no annotated game with id=1"}`)
-				return
 			}
-			io.WriteString(w, `{"source": "x", "lexicon": "nwl23", "player1name": "Ann Ash", "player2name": "Bo Day", "gamehistory": "CisaB0FC"}`)
-		case "/annotated/selfgcg/123/anno12345.gcg", "/annotated/selfgcg/0/anno7.gcg":
-			io.WriteString(w, "#player1 ann Ann\n#player2 bo Bo\n>ann: QUIXOTE 8D QUIXOTE +130 130\n")
+		case "/fn/annotatedGcg":
+			switch r.URL.RawQuery {
+			case "id=12345", "id=7", "classic=1&id=8":
+				io.WriteString(w, "#player1 ann Ann\n#player2 bo Bo\n>ann: QUIXOTE 8D QUIXOTE +130 130\n")
+			default:
+				http.Error(w, "No .gcg file for this game", http.StatusNotFound)
+			}
 		default:
 			http.NotFound(w, r)
 		}
 	}))
-	oldSite, oldAPI := crossTablesSite, crossTablesAPISite
-	crossTablesSite, crossTablesAPISite = srv.URL+"/", srv.URL+"/api/"
+	oldAPI, oldFunctions := crossTablesAPISite, crossTablesFunctions
+	crossTablesAPISite, crossTablesFunctions = srv.URL+"/api/", srv.URL+"/fn/"
 	t.Cleanup(func() {
 		srv.Close()
-		crossTablesSite, crossTablesAPISite = oldSite, oldAPI
+		crossTablesAPISite, crossTablesFunctions = oldAPI, oldFunctions
 	})
 	return &asked
 }
@@ -91,10 +100,11 @@ func TestCrossTablesPlayers(t *testing.T) {
 // A game is read in the dictionary the API says it's played in, its GCG
 // naming none: whatever the default lexicon, here a German one, whose
 // tiles an English game's don't fit; its players by their names. A game
-// the API doesn't know goes by its GCG.
+// the API doesn't know goes by its GCG; a "classic" one's GCG is asked for
+// as one's; one with no GCG isn't read.
 func TestCrossTablesReadsAsAPISays(t *testing.T) {
 	is := is.New(t)
-	fakeCrossTables(t)
+	asked := fakeCrossTables(t)
 	cfg := config.DefaultConfig()
 	cfg.Set(config.ConfigDefaultLexicon, "RD29") // this run only
 	h, err := CrossTables(cfg, "12345")
@@ -107,41 +117,18 @@ func TestCrossTablesReadsAsAPISays(t *testing.T) {
 	is.Equal(h.Players[1].RealName, "Bo Day")
 	is.Equal(len(h.Events), 1)
 
+	is.Equal((*asked)[:2], []string{"/api/annotated.php?annotatedid=12345", "/fn/annotatedGcg?id=12345"})
+
 	cfg.Set(config.ConfigDefaultLexicon, "NWL23")
 	h, err = CrossTables(cfg, "7")
 	is.NoErr(err)
 	is.Equal(h.Players[0].RealName, "Ann")
-}
 
-// Through Woogles (the analysis board's way to cross-tables' GCGs): the
-// GCG from Woogles' CrossTablesService, not from the site; the lexicon and
-// names from cross-tables' API, or Woogles' where the API can't say.
-func TestCrossTablesThroughWoogles(t *testing.T) {
-	is := is.New(t)
-	fakeCrossTables(t)
-	var asked []string
-	woogles := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		asked = append(asked, r.URL.Path+" "+string(b))
-		io.WriteString(w, `{"gcg":"#player1 ann Ann\n#player2 bo Bo\n>ann: QUIXOTE 8D QUIXOTE +130 130\n","lexicon":"CSW24","player_names":["Woog Ann","Woog Bo"]}`)
-	}))
-	defer woogles.Close()
-	crossTablesSite = "http://cross-tables.invalid/" // never read
-	SetCrossTablesAPI(woogles.URL + "/api")
-	defer SetCrossTablesAPI("")
-
-	cfg := config.DefaultConfig()
-	h, err := CrossTables(cfg, "12345")
-	if err != nil && strings.Contains(err.Error(), "lexicon") {
-		t.Skipf("no lexicon data: %v", err)
-	}
+	h, err = CrossTables(cfg, "8")
 	is.NoErr(err)
-	is.Equal(asked[0], `/api/crosstables_service.CrossTablesService/GetAnnotatedGame {"id":12345}`)
-	is.Equal(h.Lexicon, "NWL23") // the API's
-	is.Equal(h.Players[0].RealName, "Ann Ash")
+	is.Equal(h.Lexicon, "TWL06")
+	is.Equal(h.Players[1].RealName, "Di Ox")
 
-	h, err = CrossTables(cfg, "7") // the API doesn't know it
-	is.NoErr(err)
-	is.Equal(h.Lexicon, "CSW24")
-	is.Equal(h.Players[0].RealName, "Woog Ann")
+	_, err = CrossTables(cfg, "9")
+	is.True(strings.Contains(err.Error(), "No .gcg file for this game"))
 }

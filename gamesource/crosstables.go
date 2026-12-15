@@ -21,14 +21,14 @@ import (
 // site's pages may read). The API's page says what recentanno.php and
 // players.php take; the filters of the list (an offset, a lexicon, words
 // played, players) and annotated.php are those cross-tables' own pages
-// use. A game's GCG is a file on the site, which other sites' pages can't
-// read: the analysis board reads it through Woogles (SetCrossTablesAPI).
+// use. A game's GCG comes from the function cross-tables' own pages give
+// it by (annotatedGcg), which any site's pages may read too.
 
-// crossTablesSite is cross-tables' address, where its games' GCGs are,
-// and crossTablesAPISite its API's (tests' servers, in tests).
+// crossTablesAPISite is cross-tables' API's address, and
+// crossTablesFunctions its functions' (tests' servers, in tests).
 var (
-	crossTablesSite    = "https://www.cross-tables.com/"
-	crossTablesAPISite = "https://api.cross-tables.com/"
+	crossTablesAPISite   = "https://api.cross-tables.com/"
+	crossTablesFunctions = "https://us-central1-xt-firebase.cloudfunctions.net/"
 )
 
 // CrossTablesPerPage is how many games a page of cross-tables' annotated
@@ -182,10 +182,12 @@ func CrossTables(cfg *config.Config, gameID string) (*pb.GameHistory, error) {
 }
 
 // CrossTablesInfo is what cross-tables says of an annotated game besides
-// its GCG: its dictionary (the lexicon), and the players' names.
+// its GCG: its dictionary (the lexicon), the players' names, and whether
+// it is one of its "classic" games (whose GCG is asked for as one).
 type CrossTablesInfo struct {
 	Lexicon string
 	Players [2]string
+	Classic bool
 }
 
 // crossTablesInfo is what the API says of a game (annotated.php).
@@ -195,6 +197,7 @@ func crossTablesInfo(id int) (CrossTablesInfo, error) {
 		Lexicon string `json:"lexicon"`
 		Player1 string `json:"player1name"`
 		Player2 string `json:"player2name"`
+		Classic bool   `json:"classic"`
 	}
 	if err := crossTablesAPIGet("annotated.php?annotatedid="+strconv.Itoa(id), &r); err != nil {
 		return CrossTablesInfo{}, err
@@ -203,54 +206,24 @@ func crossTablesInfo(id int) (CrossTablesInfo, error) {
 		return CrossTablesInfo{}, errors.New(r.Error)
 	}
 	return CrossTablesInfo{Lexicon: strings.ToUpper(strings.TrimSpace(r.Lexicon)),
-		Players: [2]string{strings.TrimSpace(r.Player1), strings.TrimSpace(r.Player2)}}, nil
+		Players: [2]string{strings.TrimSpace(r.Player1), strings.TrimSpace(r.Player2)}, Classic: r.Classic}, nil
 }
 
 // crossTablesGame reads what the API says of a game (empty if it can't
-// say) and the game's GCG: from cross-tables, or through Woogles where
-// it's the way to it (SetCrossTablesAPI), which says the lexicon and names
-// too where the API couldn't.
+// say) and the game's GCG (annotatedGcg, as the game's page gives it).
 func crossTablesGame(id int) (CrossTablesInfo, []byte, error) {
 	info, _ := crossTablesInfo(id)
-	if crossTablesAPI != "" {
-		var g struct {
-			GCG         string   `json:"gcg"`
-			Lexicon     string   `json:"lexicon"`
-			PlayerNames []string `json:"player_names"`
-		}
-		if err := apiPost(crossTablesAPI, "crosstables_service.CrossTablesService/GetAnnotatedGame", map[string]int{"id": id}, &g); err != nil {
-			return info, nil, err
-		}
-		if info.Lexicon == "" {
-			info.Lexicon = g.Lexicon
-		}
-		for i, name := range g.PlayerNames {
-			if i < len(info.Players) && info.Players[i] == "" {
-				info.Players[i] = name
-			}
-		}
-		return info, []byte(g.GCG), nil
+	v := url.Values{}
+	v.Set("id", strconv.Itoa(id))
+	if info.Classic {
+		v.Set("classic", "1")
 	}
-	req, err := http.NewRequest("GET", fmt.Sprintf("%sannotated/selfgcg/%d/anno%d.gcg", crossTablesSite, id/100, id), nil)
+	req, err := http.NewRequest("GET", crossTablesFunctions+"annotatedGcg?"+v.Encode(), nil)
 	if err != nil {
 		return info, nil, err
 	}
 	body, err := fetch(req)
 	return info, body, err
-}
-
-// crossTablesAPI, when set, is where cross-tables' GCGs are read from
-// instead of the site: Woogles' API, whose CrossTablesService reads them
-// for pages that can't (the site lets no other site's pages read them).
-var crossTablesAPI string
-
-// SetCrossTablesAPI says to read cross-tables' GCGs through Woogles' API
-// at url: the analysis board's way to them.
-func SetCrossTablesAPI(url string) {
-	if url != "" && !strings.HasSuffix(url, "/") {
-		url += "/"
-	}
-	crossTablesAPI = url
 }
 
 // crossTablesAPIGet reads one of the API's answers into out.

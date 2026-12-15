@@ -103,9 +103,6 @@ func main() {
 
 	if api := hostObj.Get("wooglesApi"); api.Type() == js.TypeString && api.String() != "" {
 		gamesource.SetWooglesAPI(api.String())
-		// cross-tables lets no other site's pages read it: Woogles reads it
-		// for the board.
-		gamesource.SetCrossTablesAPI(api.String())
 	}
 	if g := hostObj.Get("initialGame"); g.Type() == js.TypeString {
 		games.initial = g.String()
