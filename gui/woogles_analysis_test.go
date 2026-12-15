@@ -11,7 +11,6 @@ import (
 
 	"github.com/matryer/is"
 
-	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/gamesource"
 )
 
@@ -52,7 +51,7 @@ func TestWooglesAnalysis(t *testing.T) {
 	old := gamesource.WooglesAPI()
 	gamesource.SetWooglesAPI(srv.URL)
 	defer gamesource.SetWooglesAPI(old)
-	s := &GameService{cfg: config.DefaultConfig(), storeDir: t.TempDir()}
+	s := &GameService{cfg: testConfig(t, true), storeDir: t.TempDir()}
 
 	_, err = s.Load("woog:done")
 	is.NoErr(err)
