@@ -88,15 +88,16 @@ import { posKey, useApp } from "./store";
 import { useScrollTop } from "./scrollTop";
 import { useBesideWidth } from "./panels/beside";
 import { isMac, isPhone, isWeb, mod } from "./phone";
-import { backTo } from "./web/back";
-
-// The page the analysis board was opened from (Woogles' game room), to go
-// back to; null in the desktop app, or opened from nowhere in particular.
-const back = isWeb ? backTo() : null;
+import { backLink } from "./web/back";
 import { guide } from "./guide/targets";
 import { Guide, GuideButton, openGuide } from "./guide/Guide";
 import type { BoardStyle, ColorMode } from "./store";
 import { followsWoogles } from "./board/look";
+
+// The way back from the analysis board: to the game room it was opened
+// from, or on Woogles to Woogles; null in the desktop app, or opened from
+// elsewhere. (Read once boot has said whether it's on Woogles.)
+const back = isWeb ? backLink(followsWoogles()) : null;
 
 // A header item that keeps its size when the header is short of room.
 const noShrink = { flexShrink: 0 };
@@ -125,11 +126,13 @@ export default function App() {
   // The game named on the command line; volunteering, if it is under way
   // (the page reloaded).
   useEffect(() => {
-    GameService.Initial().then((s) => {
-      if (s) {
-        setSource(s);
-        useApp.getState().load(s);
-      }
+    GameService.Initial().then(async (s) => {
+      if (!s) return;
+      setSource(s);
+      if (!(await useApp.getState().load(s))) return;
+      // The page's turn= (the analysis board's), once the game is in.
+      const { initialTurn, game, setTurn } = useApp.getState();
+      if (initialTurn !== null && game) setTurn(Math.min(initialTurn, game.turns.length));
     });
     GameService.VolunteerState().then((u) => {
       if (u?.running) useApp.getState().onVolunteer(u);
@@ -420,8 +423,8 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               the buttons keep their size. */}
           <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
             {back && (
-              <Button component="a" href={back} size="xs" variant="subtle" style={noShrink} leftSection={<IconArrowLeft size={16} />}>
-                Back to game
+              <Button component="a" href={back.href} size="xs" variant="subtle" style={noShrink} leftSection={<IconArrowLeft size={16} />}>
+                {back.label}
               </Button>
             )}
             <Tooltip label="About Macondo">
@@ -806,8 +809,8 @@ function PhoneWorkbench({
             <Menu.Dropdown>
               {back && (
                 <>
-                  <Menu.Item component="a" href={back} leftSection={<IconArrowLeft size={16} />}>
-                    Back to game
+                  <Menu.Item component="a" href={back.href} leftSection={<IconArrowLeft size={16} />}>
+                    {back.label}
                   </Menu.Item>
                   <Menu.Divider />
                 </>

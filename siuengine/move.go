@@ -19,59 +19,135 @@ import (
 // unmarked. The play is scored on g's board, which must be up to date
 // (RecalculateBoard).
 func MoveFromSIU(g *game.Game, text string) (*move.Move, error) {
+	return newMoveReader(g).read(text)
+}
+
+// moveReader reads moves of the player on turn in one position. ListMoves
+// reads thousands of them in a position, so what is the same for all of them
+// is worked out once: the rack, the alphabet's longest tile, and which runs of
+// letters are a tile.
+type moveReader struct {
+	g       *game.Game
+	alph    *tilemapping.TileMapping
+	rack    tilemapping.MachineWord
+	longest int
+	// oneTile remembers whether a run of letters reads as a single tile, and
+	// which.
+	oneTile map[string]oneTileReading
+	ends    []int // scratch for tiles
+}
+
+type oneTileReading struct {
+	ml tilemapping.MachineLetter
+	ok bool
+}
+
+func newMoveReader(g *game.Game) *moveReader {
 	alph := g.Alphabet()
-	rack := g.RackFor(g.PlayerOnTurn())
+	longest := 1
+	for ml := tilemapping.MachineLetter(1); ml < tilemapping.MachineLetter(alph.NumLetters()); ml++ {
+		longest = max(longest, utf8.RuneCountInString(alph.Letter(ml)))
+	}
+	return &moveReader{
+		g:       g,
+		alph:    alph,
+		rack:    g.RackFor(g.PlayerOnTurn()).TilesOn(),
+		longest: longest,
+		oneTile: map[string]oneTileReading{},
+		ends:    make([]int, 0, longest),
+	}
+}
+
+func (r *moveReader) read(text string) (*move.Move, error) {
 	switch {
 	case text == "pass":
-		return move.NewPassMove(rack.TilesOn(), alph), nil
+		return move.NewPassMove(r.rack, r.alph), nil
 	case strings.HasPrefix(text, "ex."):
-		tiles, err := tilemapping.ToMachineLetters(strings.TrimPrefix(text, "ex."), alph)
+		tiles, err := tilemapping.ToMachineLetters(strings.TrimPrefix(text, "ex."), r.alph)
 		if err != nil {
 			return nil, fmt.Errorf("siuengine: exchange %q: %w", text, err)
 		}
 		// A blank is tile 0: not a tile played through here.
-		leave, err := tilemapping.Leave(rack.TilesOn(), tiles, false)
+		leave, err := tilemapping.Leave(r.rack, tiles, false)
 		if err != nil {
-			return nil, fmt.Errorf("siuengine: exchange %q from %s: %w", text, rack.String(), err)
+			return nil, fmt.Errorf("siuengine: exchange %q from %s: %w", text,
+				r.rack.UserVisible(r.alph), err)
 		}
-		return move.NewExchangeMove(tiles, leave, alph), nil
+		return move.NewExchangeMove(tiles, leave, r.alph), nil
 	}
 	coords, word, ok := strings.Cut(text, ".")
 	if !ok || word == "" {
 		return nil, fmt.Errorf("siuengine: bad move %q", text)
 	}
-	if err := checkSquares(g, coords, word); err != nil {
+	row, col, vertical, err := parseCoords(coords)
+	if err != nil {
 		return nil, fmt.Errorf("siuengine: move %q: %w", text, err)
 	}
-	tiles, _ := siuTiles(word, alph) // read by checkSquares
-	m, err := g.CreateAndScorePlacementMove(coords, throughAsDots(tiles), rack.String(), false)
+	tiles, err := r.tiles(word)
+	if err != nil {
+		return nil, fmt.Errorf("siuengine: move %q: %w", text, err)
+	}
+	if err := r.checkSquares(row, col, vertical, tiles); err != nil {
+		return nil, fmt.Errorf("siuengine: move %q: %w", text, err)
+	}
+	mw := make(tilemapping.MachineWord, len(tiles))
+	for i, t := range tiles {
+		if !t.through {
+			mw[i] = t.ml
+		}
+	}
+	m, err := r.g.ScorePlacementMove(row, col, vertical, mw, r.rack)
 	if err != nil {
 		return nil, fmt.Errorf("siuengine: move %q: %w", text, err)
 	}
 	return m, nil
 }
 
-// checkSquares checks a tile play's word against the board: each tile in
+// parseCoords reads a tile play's square and direction: a row number then a
+// column letter across (`8G`), the letter first down (`G8`), either case.
+func parseCoords(coords string) (row, col int, vertical bool, err error) {
+	if len(coords) < 2 {
+		return 0, 0, false, fmt.Errorf("bad coordinates %q", coords)
+	}
+	letter, digits := coords[len(coords)-1], coords[:len(coords)-1]
+	if isLetter(coords[0]) {
+		letter, digits, vertical = coords[0], coords[1:], true
+	}
+	if !isLetter(letter) {
+		return 0, 0, false, fmt.Errorf("bad coordinates %q", coords)
+	}
+	n := 0
+	for i := 0; i < len(digits); i++ {
+		if digits[i] < '0' || digits[i] > '9' {
+			return 0, 0, false, fmt.Errorf("bad coordinates %q", coords)
+		}
+		n = n*10 + int(digits[i]-'0')
+	}
+	if n < 1 {
+		return 0, 0, false, fmt.Errorf("bad coordinates %q", coords)
+	}
+	return n - 1, int(letter|0x20) - 'a', vertical, nil
+}
+
+func isLetter(c byte) bool {
+	return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+}
+
+// checkSquares checks a tile play's tiles against the board: each tile in
 // parentheses is the letter on its square, and each other tile lands on an
 // empty square.
-func checkSquares(g *game.Game, coords, word string) error {
-	row, col, vertical := move.FromBoardGameCoords(strings.ToUpper(coords), false)
-	b := g.Board()
+func (r *moveReader) checkSquares(row, col int, vertical bool, tiles []siuTile) error {
+	b := r.g.Board()
 	dim := b.Dim()
-	alph := g.Alphabet()
-	tiles, err := siuTiles(word, alph)
-	if err != nil {
-		return err
-	}
 	for i, t := range tiles {
-		r, c := row, col+i
+		rr, cc := row, col+i
 		if vertical {
-			r, c = row+i, col
+			rr, cc = row+i, col
 		}
-		if r < 0 || c < 0 || r >= dim || c >= dim {
+		if rr < 0 || cc < 0 || rr >= dim || cc >= dim {
 			return fmt.Errorf("off the board")
 		}
-		on := b.GetLetter(r, c)
+		on := b.GetLetter(rr, cc)
 		if !t.through {
 			if on != 0 {
 				return fmt.Errorf("a tile placed on a square holding one (through tiles go in parentheses)")
@@ -79,7 +155,7 @@ func checkSquares(g *game.Game, coords, word string) error {
 			continue
 		}
 		if on == 0 || on != t.ml {
-			return fmt.Errorf("square played through holds %q, not %q", on.UserVisible(alph, false), t.text)
+			return fmt.Errorf("square played through holds %q, not %q", on.UserVisible(r.alph, false), t.text)
 		}
 	}
 	return nil
@@ -93,17 +169,27 @@ type siuTile struct {
 	through bool
 }
 
-// siuTiles reads a tile play's word, a tile a square: a letter, a tile of
+// readOne reads text as a single tile of the alphabet, if it is one.
+func (r *moveReader) readOne(text string) (tilemapping.MachineLetter, bool) {
+	if got, seen := r.oneTile[text]; seen {
+		return got.ml, got.ok
+	}
+	mls, err := tilemapping.ToMachineLetters(text, r.alph)
+	got := oneTileReading{ok: err == nil && len(mls) == 1}
+	if got.ok {
+		got.ml = mls[0]
+	}
+	r.oneTile[text] = got
+	return got.ml, got.ok
+}
+
+// tiles reads a tile play's word, a tile a square: a letter, a tile of
 // several letters in brackets (`[CH]`), or one written bare where it can't
 // be read as other tiles (Catalan's `QU`, `L·L`, `NY`: the CGP spec's
 // rule), the longest tile of the alphabet first; those in parentheses are
 // played through.
-func siuTiles(word string, alph *tilemapping.TileMapping) ([]siuTile, error) {
-	longest := 1
-	for ml := tilemapping.MachineLetter(1); ml < tilemapping.MachineLetter(alph.NumLetters()); ml++ {
-		longest = max(longest, utf8.RuneCountInString(alph.Letter(ml)))
-	}
-	var tiles []siuTile
+func (r *moveReader) tiles(word string) ([]siuTile, error) {
+	tiles := make([]siuTile, 0, len(word))
 	through := false
 	for pos := 0; pos < len(word); {
 		switch c := word[pos]; c {
@@ -130,20 +216,20 @@ func siuTiles(word string, alph *tilemapping.TileMapping) ([]siuTile, error) {
 			}
 			tile := word[pos : pos+end+1]
 			// The alphabet's letter has its brackets (Spanish), or not.
-			mls, err := tilemapping.ToMachineLetters(tile, alph)
-			if err != nil || len(mls) != 1 {
-				mls, err = tilemapping.ToMachineLetters(strings.Trim(tile, "[]"), alph)
+			ml, ok := r.readOne(tile)
+			if !ok {
+				ml, ok = r.readOne(strings.Trim(tile, "[]"))
 			}
-			if err != nil || len(mls) != 1 {
+			if !ok {
 				return nil, fmt.Errorf("tile %q", tile)
 			}
-			tiles = append(tiles, siuTile{tile, mls[0], through})
+			tiles = append(tiles, siuTile{tile, ml, through})
 			pos += end + 1
 			continue
 		}
 		// The longest run of letters from here that is one tile.
-		ends := make([]int, 0, longest)
-		for e := pos; len(ends) < longest && e < len(word); {
+		ends := r.ends[:0]
+		for e := pos; len(ends) < r.longest && e < len(word); {
 			_, size := utf8.DecodeRuneInString(word[e:])
 			e += size
 			ends = append(ends, e)
@@ -151,8 +237,8 @@ func siuTiles(word string, alph *tilemapping.TileMapping) ([]siuTile, error) {
 		found := false
 		for k := len(ends) - 1; k >= 0; k-- {
 			tile := word[pos:ends[k]]
-			if mls, err := tilemapping.ToMachineLetters(tile, alph); err == nil && len(mls) == 1 && mls[0] != 0 {
-				tiles = append(tiles, siuTile{tile, mls[0], through})
+			if ml, ok := r.readOne(tile); ok && ml != 0 {
+				tiles = append(tiles, siuTile{tile, ml, through})
 				pos = ends[k]
 				found = true
 				break
@@ -167,20 +253,6 @@ func siuTiles(word string, alph *tilemapping.TileMapping) ([]siuTile, error) {
 		return nil, fmt.Errorf("unclosed parenthesis")
 	}
 	return tiles, nil
-}
-
-// throughAsDots writes each tile in parentheses as a dot, the others as
-// written: Macondo's notation, which the game reads.
-func throughAsDots(tiles []siuTile) string {
-	var b strings.Builder
-	for _, t := range tiles {
-		if t.through {
-			b.WriteByte('.')
-		} else {
-			b.WriteString(t.text)
-		}
-	}
-	return b.String()
 }
 
 // MoveToSIU writes m in SIU's notation: a tile play with the tiles it

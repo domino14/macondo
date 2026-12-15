@@ -734,8 +734,17 @@ func (g *Game) CreateAndScorePlacementMove(coords string, tiles string, rack str
 	if err != nil {
 		return nil, err
 	}
+	return g.ScorePlacementMove(row, col, vertical, mw, rackmw)
+}
 
-	err = modifyForPlaythrough(mw, g.board, vertical, row, col)
+// ScorePlacementMove is CreateAndScorePlacementMove for a play already read:
+// its tiles from (row, col), a square played through either 0 or the letter on
+// it, played from rack. It checks the play is legal on the board and scores
+// it. It may rewrite tiles, writing 0 for the squares played through.
+func (g *Game) ScorePlacementMove(row, col int, vertical bool,
+	mw, rackmw tilemapping.MachineWord) (*move.Move, error) {
+
+	err := modifyForPlaythrough(mw, g.board, vertical, row, col)
 	if err != nil {
 		return nil, err
 	}
@@ -772,7 +781,6 @@ func (g *Game) CreateAndScorePlacementMove(coords string, tiles string, rack str
 	m := move.NewScoringMove(score, mw, leavemw, vertical, tilesPlayed,
 		g.alph, row, col)
 	return m, nil
-
 }
 
 func (g *Game) calculateRackPts(onturn int) int {

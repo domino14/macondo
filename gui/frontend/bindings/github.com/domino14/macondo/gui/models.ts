@@ -1503,7 +1503,8 @@ export class FoundPage {
 /**
  * GameReport is a game's analysis: each player's summary, each turn
  * analyzed, the turns it failed on, and when and by which Macondo it was
- * made.
+ * made. Woogles says it is Woogles' analysis of the game, made by the
+ * volunteer By ("" if Woogles doesn't say).
  */
 export class GameReport {
     "players": PlayerReport[];
@@ -1511,6 +1512,8 @@ export class GameReport {
     "failed": string[];
     "analyzer": string;
     "when": number;
+    "woogles": boolean;
+    "by": string;
 
     /**
      * ReadBudget is the mini-sims each sim read the opponent's leave with
@@ -1534,6 +1537,12 @@ export class GameReport {
         }
         if (!("when" in $$source)) {
             this["when"] = 0;
+        }
+        if (!("woogles" in $$source)) {
+            this["woogles"] = false;
+        }
+        if (!("by" in $$source)) {
+            this["by"] = "";
         }
         if (!("readBudget" in $$source)) {
             this["readBudget"] = 0;

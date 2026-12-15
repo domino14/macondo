@@ -251,7 +251,7 @@ function Report({ game, report, saved, saveError, ms, onAgain }: { game: GameVie
       <Group justify="space-between" wrap="nowrap">
         <Text size="xs" c="dimmed" style={{ flex: 1 }}>
           {saved ? "Saved in the Library, with a copy of the game. " : saveError ? `Not saved in the Library: ${saveError}. ` : ""}
-          By Macondo {report.analyzer}
+          {report.woogles ? `Woogles' analysis, made ${report.by ? `by ${report.by}'s` : "by a volunteer's"} Macondo ${report.analyzer}` : `By Macondo ${report.analyzer}`}
           {report.when ? `, ${new Date(report.when).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : ""}
           {ms ? ` in ${duration(ms)}` : ""}.
           {report.readBudget > 0
