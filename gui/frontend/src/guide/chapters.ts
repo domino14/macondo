@@ -4,7 +4,7 @@ import { posKey, useApp } from "../store";
 import type { Target } from "./targets";
 import { openExample, useGuide } from "./state";
 import quExplanation from "./explanations/sim-qu.md?raw";
-import { isWeb } from "../phone";
+import { isWeb, savesInBrowser } from "../phone";
 
 // The guide's chapters. A step's text is markdown; it can point at a
 // control (target), be on one of the examples built into the app
@@ -292,8 +292,9 @@ With the rack set, you can only type what it holds (a letter it lacks uses the b
         title: "What the record keeps",
         example: "infer-safe",
         needs: [playedIF],
-        target: "save-gcg",
-        text: `Save the game as a GCG (<kbd>Ctrl</kbd>+<kbd>S</kbd>) and the move you just made reads
+        // In a browser Save keeps the game there; Download writes the GCG.
+        target: savesInBrowser ? "download-gcg" : "save-gcg",
+        text: `${savesInBrowser ? "Download the game as a GCG (the arrow beside Save)" : "Save the game as a GCG (<kbd>Ctrl</kbd>+<kbd>S</kbd>)"} and the move you just made reads
 
 \`>cesar: FGIIIOU 13C IF +39 207\`
 

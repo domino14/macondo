@@ -3,9 +3,10 @@ import { Badge, Combobox, Group, Loader, Text, TextInput, useCombobox } from "@m
 import { IconArrowLeft, IconListSearch, IconSearch, IconUser } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { FindQuery } from "../../bindings/github.com/domino14/macondo/gui/models";
-import type { Found } from "../../bindings/github.com/domino14/macondo/gamesource/models";
+import { Found } from "../../bindings/github.com/domino14/macondo/gamesource/models";
 import { useApp } from "../store";
-import { isPhone, isWeb } from "../phone";
+import { isPhone, isWeb, savesInBrowser } from "../phone";
+import { savedSource } from "./SavedGames";
 
 // The load box: paste a game's address or a CGP and press Enter, as ever,
 // or search. Empty, it offers games to open: yours (on Woogles' analysis
@@ -17,11 +18,11 @@ import { isPhone, isWeb } from "../phone";
 // the full finder.
 
 // Whether text is something to load as it is, not a name to search for:
-// woog:, xt:, a web address, a file's path, a CGP (its rows of the board).
+// woog:, xt:, saved:, a web address, a file's path, a CGP (its rows of the board).
 export function isSource(text: string): boolean {
   const t = text.trim();
   return (
-    /^(woog:|xt:|https?:\/\/|\/|~|[A-Za-z]:\\)/i.test(t) ||
+    /^(woog:|xt:|saved:|https?:\/\/|\/|~|[A-Za-z]:\\)/i.test(t) ||
     /(woogles\.io|cross-tables\.com)\//i.test(t) ||
     /\.gcg$/i.test(t) ||
     /^\S*\/\S*\/\S*\s/.test(t)
@@ -57,7 +58,7 @@ const noPlayers: string[] = [];
 const date = (ms: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "");
 
 function GameOption({ g }: { g: Found }) {
-  const site = g.source.startsWith("xt:") ? "cross-tables" : "Woogles";
+  const site = g.source.startsWith("xt:") ? "cross-tables" : g.source.startsWith("saved:") ? "saved here" : "Woogles";
   const facts = [g.lexicon, date(g.when), g.by && `annotated by ${g.by}`, g.note].filter(Boolean).join(" · ");
   return (
     <Combobox.Option value={"load:" + g.source}>
@@ -102,6 +103,14 @@ function useStarters(open: boolean): List[] {
         setLists(out.filter((x) => x.games === null || x.games.length > 0));
       });
     };
+    // The games saved in this browser (the board's Save), the last first.
+    if (savesInBrowser)
+      show(
+        { key: "saved", title: "Saved in this browser", games: null },
+        GameService.SavedGames().then((gs) =>
+          (gs ?? []).slice(0, 6).map((g) => new Found({ source: savedSource(g), players: [g.players[0], g.players[1]], lexicon: g.lexicon, when: g.when })),
+        ),
+      );
     whoAmI().then((u) => {
       if (!live) return;
       if (u) show({ key: "mine", title: "Your games", games: null }, find({ site: "woogles", kind: "played", user: u }, 6));

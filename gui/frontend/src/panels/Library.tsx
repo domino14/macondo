@@ -35,7 +35,8 @@ import {
   type PlayerHistory,
 } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
-import { isPhone, isWeb } from "../phone";
+import { isPhone, isWeb, savesInBrowser } from "../phone";
+import { SavedGames } from "./SavedGames";
 import { guide } from "../guide/targets";
 import { count, duration, useNow } from "./LiveAnalysis";
 import { AnalysisSettingsButton } from "./AnalysisSettingsModal";
@@ -95,7 +96,8 @@ export function LibraryModal() {
   const opened = useApp((s) => s.libraryOpen);
   const openLibrary = useApp((s) => s.openLibrary);
   const batch = useApp((s) => s.batch);
-  const [tab, setTab] = useState<string | null>("games");
+  // In a browser the games saved there come first.
+  const [tab, setTab] = useState<string | null>(savesInBrowser ? "saved" : "games");
   const [q, setQ] = useState(new LibraryQuery({ batch: "", player: "", text: "", page: 0, size: pageSize }));
   const [lib, setLib] = useState<LibraryPage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -132,7 +134,8 @@ export function LibraryModal() {
       )}
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
         <Tabs.List mb="md">
-          <Tabs.Tab value="games">Games{lib ? ` (${count(lib.all)})` : ""}</Tabs.Tab>
+          {savesInBrowser && <Tabs.Tab value="saved">Saved</Tabs.Tab>}
+          <Tabs.Tab value="games">{savesInBrowser ? "Analyzed" : "Games"}{lib ? ` (${count(lib.all)})` : ""}</Tabs.Tab>
           <Tabs.Tab value="batches" rightSection={batch?.running ? <Loader size={10} /> : undefined}>
             Batches{lib && lib.batches.length ? ` (${lib.batches.length})` : ""}
           </Tabs.Tab>
@@ -140,6 +143,11 @@ export function LibraryModal() {
           <Tabs.Tab value="players">Players</Tabs.Tab>
           <Tabs.Tab value="find">Find games</Tabs.Tab>
         </Tabs.List>
+        {savesInBrowser && (
+          <Tabs.Panel value="saved">
+            <SavedGames />
+          </Tabs.Panel>
+        )}
         <Tabs.Panel value="games">
           <Games lib={lib} q={q} setQ={setQ} onDeleted={() => setFresh((f) => f + 1)} onReport={() => setTab("report")} />
         </Tabs.Panel>

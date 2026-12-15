@@ -84,6 +84,7 @@ export {
     ReportPeg,
     ReportPlay,
     ReportTotal,
+    SavedGame,
     ScoreCount,
     Settings,
     SimBaseline,

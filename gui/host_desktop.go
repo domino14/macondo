@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -73,6 +74,16 @@ func hostSaveFile(name, dir string, filter [2]string) (string, error) {
 	}
 	return d.PromptForSingleSelection()
 }
+
+// keepsGames: the desktop app saves games as GCG files, and keeps none
+// itself (saved.go). Variables, for tests to keep games in memory.
+var (
+	keepsGames      = false
+	errKeepsNoGames = errors.New("the desktop app saves games as GCG files")
+	hostSavedGames  = func() ([]string, error) { return nil, errKeepsNoGames }
+	hostKeepGame    = func(id, record string) error { return errKeepsNoGames }
+	hostForgetGame  = func(id string) error { return errKeepsNoGames }
+)
 
 // hostEngineFile: the engine reads the user's files where they are.
 func hostEngineFile(string) error { return nil }

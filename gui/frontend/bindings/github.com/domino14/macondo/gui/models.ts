@@ -4965,6 +4965,57 @@ export class ReportTotal {
 }
 
 /**
+ * SavedGame is a game saved in the browser: its ID, its players, lexicon,
+ * events (of the line saved as the game's own) and lines, when it was
+ * saved (unix ms), and what it was loaded from ("" for a game started
+ * here).
+ */
+export class SavedGame {
+    "id": string;
+    "players": string[];
+    "lexicon": string;
+    "events": number;
+    "lines": number;
+    "when": number;
+    "source": string;
+
+    /** Creates a new SavedGame instance. */
+    constructor($$source: Partial<SavedGame> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("players" in $$source)) {
+            this["players"] = Array.from({ length: 2 }, () => "");
+        }
+        if (!("lexicon" in $$source)) {
+            this["lexicon"] = "";
+        }
+        if (!("events" in $$source)) {
+            this["events"] = 0;
+        }
+        if (!("lines" in $$source)) {
+            this["lines"] = 0;
+        }
+        if (!("when" in $$source)) {
+            this["when"] = 0;
+        }
+        if (!("source" in $$source)) {
+            this["source"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SavedGame instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SavedGame {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SavedGame($$parsedSource as Partial<SavedGame>);
+    }
+}
+
+/**
  * ScoreCount is how many of a ply's moves scored Score.
  */
 export class ScoreCount {

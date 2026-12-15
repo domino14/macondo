@@ -192,6 +192,14 @@ export function DeleteLine(id: number): $CancellablePromise<$models.GameView | n
 }
 
 /**
+ * DeleteSavedGame deletes a game saved in the browser. The open game, if
+ * it was that one, is no longer saved.
+ */
+export function DeleteSavedGame(id: string): $CancellablePromise<void> {
+    return $Call.ByID(1635778149, id);
+}
+
+/**
  * DownloadLexicon downloads a lexicon Woogles plays, or brings the copy on
  * disk up to date, saying how it goes with "lexicon" events. It returns at
  * once.
@@ -408,6 +416,14 @@ export function InstallHere(): $CancellablePromise<void> {
 }
 
 /**
+ * KeepGame saves the open game in the browser, over the saved game it
+ * was reopened from (or saved as before), else as a new one: its ID.
+ */
+export function KeepGame(): $CancellablePromise<string> {
+    return $Call.ByID(2450488988);
+}
+
+/**
  * KeepVolunteering takes back a stop asked for after the game under way.
  */
 export function KeepVolunteering(): $CancellablePromise<void> {
@@ -579,6 +595,16 @@ export function OpenGames(): $CancellablePromise<string[]> {
 export function OpenRouterModels(): $CancellablePromise<explainer$0.Model[]> {
     return $Call.ByID(1018585160).then(($result: any) => {
         return $$createType47($result);
+    });
+}
+
+/**
+ * OpenSavedGame opens a game saved in the browser, in place of the open
+ * one (the frontend asks first if that one has changes not saved).
+ */
+export function OpenSavedGame(id: string): $CancellablePromise<$models.GameView | null> {
+    return $Call.ByID(2232801740, id).then(($result: any) => {
+        return $$createType7($result);
     });
 }
 
@@ -759,6 +785,15 @@ export function SavedAnalysis(): $CancellablePromise<$models.AnalysisUpdate | nu
 }
 
 /**
+ * SavedGames are the games saved in the browser, the last saved first.
+ */
+export function SavedGames(): $CancellablePromise<$models.SavedGame[]> {
+    return $Call.ByID(962789849).then(($result: any) => {
+        return $$createType57($result);
+    });
+}
+
+/**
  * SetChallengeRule sets the game's challenge rule, where it was guessed
  * (session.SetChallengeRule): void, single, double,
  * triple, 5pt or 10pt.
@@ -859,7 +894,7 @@ export function SetWooglesKey(key: string): $CancellablePromise<void> {
  */
 export function Settings(): $CancellablePromise<$models.Settings | null> {
     return $Call.ByID(2161810874).then(($result: any) => {
-        return $$createType56($result);
+        return $$createType58($result);
     });
 }
 
@@ -869,7 +904,7 @@ export function Settings(): $CancellablePromise<$models.Settings | null> {
  */
 export function Sim(turns: number, st: $models.SimSettings, extra: $models.SimExtra[]): $CancellablePromise<$models.SimUpdate | null> {
     return $Call.ByID(3038606278, turns, st, extra).then(($result: any) => {
-        return $$createType58($result);
+        return $$createType60($result);
     });
 }
 
@@ -880,7 +915,7 @@ export function Sim(turns: number, st: $models.SimSettings, extra: $models.SimEx
  */
 export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$models.SimHeat | null> {
     return $Call.ByID(2533413654, siu, ply).then(($result: any) => {
-        return $$createType60($result);
+        return $$createType62($result);
     });
 }
 
@@ -890,7 +925,7 @@ export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$model
  */
 export function SimLanes(siu: string, ply: number): $CancellablePromise<simstats$0.LaneStats | null> {
     return $Call.ByID(4151057157, siu, ply).then(($result: any) => {
-        return $$createType62($result);
+        return $$createType64($result);
     });
 }
 
@@ -902,7 +937,7 @@ export function SimLanes(siu: string, ply: number): $CancellablePromise<simstats
  */
 export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlayStats | null> {
     return $Call.ByID(938338811, siu).then(($result: any) => {
-        return $$createType64($result);
+        return $$createType66($result);
     });
 }
 
@@ -913,7 +948,7 @@ export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlaySt
  */
 export function SimScores(siu: string, ply: number): $CancellablePromise<$models.ScoreCount[]> {
     return $Call.ByID(2339048421, siu, ply).then(($result: any) => {
-        return $$createType66($result);
+        return $$createType68($result);
     });
 }
 
@@ -922,7 +957,7 @@ export function SimScores(siu: string, ply: number): $CancellablePromise<$models
  */
 export function SimState(): $CancellablePromise<$models.SimUpdate | null> {
     return $Call.ByID(3391929019).then(($result: any) => {
-        return $$createType58($result);
+        return $$createType60($result);
     });
 }
 
@@ -944,7 +979,7 @@ export function SimTableSizes(): $CancellablePromise<$models.TableSizes> {
  */
 export function SimTiles(): $CancellablePromise<[$models.TileChance[], number]> {
     return $Call.ByID(1199550051).then(($result: any) => {
-        $result[0] = $$createType68($result[0]);
+        $result[0] = $$createType70($result[0]);
         return $result;
     });
 }
@@ -963,7 +998,7 @@ export function Snapshot(): $CancellablePromise<string> {
  */
 export function SpeedTest(threads: number): $CancellablePromise<$models.SpeedResult | null> {
     return $Call.ByID(3153332914, threads).then(($result: any) => {
-        return $$createType70($result);
+        return $$createType72($result);
     });
 }
 
@@ -983,7 +1018,7 @@ export function StartBatch(st: $models.BatchSettings): $CancellablePromise<$mode
  */
 export function StartVolunteer(threads: number): $CancellablePromise<$models.VolunteerUpdate | null> {
     return $Call.ByID(2687119097, threads).then(($result: any) => {
-        return $$createType72($result);
+        return $$createType74($result);
     });
 }
 
@@ -1093,7 +1128,7 @@ export function UpdateStatus(): $CancellablePromise<$models.UpdateStatus> {
  */
 export function VolunteerHistory(page: number, size: number): $CancellablePromise<$models.HistoryPage | null> {
     return $Call.ByID(3409585089, page, size).then(($result: any) => {
-        return $$createType74($result);
+        return $$createType76($result);
     });
 }
 
@@ -1102,7 +1137,7 @@ export function VolunteerHistory(page: number, size: number): $CancellablePromis
  */
 export function VolunteerSetup(): $CancellablePromise<$models.VolunteerSetup> {
     return $Call.ByID(2143627936).then(($result: any) => {
-        return $$createType75($result);
+        return $$createType77($result);
     });
 }
 
@@ -1112,7 +1147,7 @@ export function VolunteerSetup(): $CancellablePromise<$models.VolunteerSetup> {
  */
 export function VolunteerState(): $CancellablePromise<$models.VolunteerUpdate | null> {
     return $Call.ByID(3424317360).then(($result: any) => {
-        return $$createType72($result);
+        return $$createType74($result);
     });
 }
 
@@ -1191,23 +1226,25 @@ const $$createType52 = $models.PegExplanation.createFrom;
 const $$createType53 = $Create.Nullable($$createType52);
 const $$createType54 = $models.PlayerHistory.createFrom;
 const $$createType55 = $Create.Nullable($$createType54);
-const $$createType56 = $Create.Nullable($$createType13);
-const $$createType57 = $models.SimUpdate.createFrom;
-const $$createType58 = $Create.Nullable($$createType57);
-const $$createType59 = $models.SimHeat.createFrom;
+const $$createType56 = $models.SavedGame.createFrom;
+const $$createType57 = $Create.Array($$createType56);
+const $$createType58 = $Create.Nullable($$createType13);
+const $$createType59 = $models.SimUpdate.createFrom;
 const $$createType60 = $Create.Nullable($$createType59);
-const $$createType61 = simstats$0.LaneStats.createFrom;
+const $$createType61 = $models.SimHeat.createFrom;
 const $$createType62 = $Create.Nullable($$createType61);
-const $$createType63 = simstats$0.PlayStats.createFrom;
+const $$createType63 = simstats$0.LaneStats.createFrom;
 const $$createType64 = $Create.Nullable($$createType63);
-const $$createType65 = $models.ScoreCount.createFrom;
-const $$createType66 = $Create.Array($$createType65);
-const $$createType67 = $models.TileChance.createFrom;
+const $$createType65 = simstats$0.PlayStats.createFrom;
+const $$createType66 = $Create.Nullable($$createType65);
+const $$createType67 = $models.ScoreCount.createFrom;
 const $$createType68 = $Create.Array($$createType67);
-const $$createType69 = $models.SpeedResult.createFrom;
-const $$createType70 = $Create.Nullable($$createType69);
-const $$createType71 = $models.VolunteerUpdate.createFrom;
+const $$createType69 = $models.TileChance.createFrom;
+const $$createType70 = $Create.Array($$createType69);
+const $$createType71 = $models.SpeedResult.createFrom;
 const $$createType72 = $Create.Nullable($$createType71);
-const $$createType73 = $models.HistoryPage.createFrom;
+const $$createType73 = $models.VolunteerUpdate.createFrom;
 const $$createType74 = $Create.Nullable($$createType73);
-const $$createType75 = $models.VolunteerSetup.createFrom;
+const $$createType75 = $models.HistoryPage.createFrom;
+const $$createType76 = $Create.Nullable($$createType75);
+const $$createType77 = $models.VolunteerSetup.createFrom;
