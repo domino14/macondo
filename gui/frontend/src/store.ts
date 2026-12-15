@@ -317,11 +317,8 @@ export type State = {
   space: () => void;
   cancelPlay: () => void;
   // recallTiles takes back the tiles placed this turn (the arrow back
-  // where they started), or a move picked off the board; else, on a turn
-  // with a play recorded, takes it off the board, to see the whole rack it
-  // was made from (lifted, the position's key), or puts it back.
+  // where they started), or a move picked off the board.
   recallTiles: () => void;
-  lifted: string | null;
   // shuffleRack shuffles the rack shown at the position (rackOrder).
   shuffleRack: () => void;
   // The order the rack of a position (key, as posKey) was shuffled to, its
@@ -508,7 +505,6 @@ export const useApp = create<State>((set, get) => ({
   reply: null,
   pinned: {},
   rackOrder: null,
-  lifted: null,
   endgame: null,
   endgameSettings: new EndgameSettings(),
   peg: null,
@@ -1224,10 +1220,6 @@ export const useApp = create<State>((set, get) => ({
       const first = placed[0];
       set({ placed: [], blankFor: false, arrow: { row: first.row, col: first.col, down: arrow?.down ?? false } });
     } else if (get().selected) set({ selected: null });
-    else if (!arrow && get().game?.turns[get().turn]?.kind === "play") {
-      const k = posKey(get());
-      set({ lifted: get().lifted === k ? null : k });
-    }
   },
   shuffleRack: () => {
     const { game, turn } = get();

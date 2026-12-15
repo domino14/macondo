@@ -927,21 +927,11 @@ function BoardPane() {
   const scores = useMemo(() => new Map(game.alphabet.map((a) => [a.letter, a.score])), [game]);
   // The play being placed, and its score.
   const placing = usePlacing();
-  // The move the record makes from here: the tiles it places, which the
-  // position after it has as its last play's.
-  // Taken off the board (the rack's down arrow), to see the whole rack
-  // it was made from.
-  const lifted = useApp((s) => s.lifted !== null && s.lifted === posKey(s));
-  const recorded = useMemo(() => {
-    const next = game.positions[turn + 1];
-    if (!next || lifted) return [];
-    const squares = new Set((next.last ?? []).map(([r, c]) => r * game.dim + c));
-    return (next.tiles ?? []).filter((t) => squares.has(t.row * game.dim + t.col));
-  }, [game, turn, lifted]);
   // Shown in the play's color: the tiles being placed, else the play
   // pointed at in the analysis, else the play the sim's details are of,
-  // else the move picked in the list, else (with no arrow out) the
-  // recorded move.
+  // else the move picked in the list. The move the record makes from here
+  // isn't: as in a game viewer, the board is as it was before it, with
+  // the whole rack it was made from, and the next turn plays it.
   const preview = useMemo(
     () =>
       placed.length
@@ -954,15 +944,12 @@ function BoardPane() {
           ? (detailsPlay.move.tiles ?? [])
           : selected
             ? selected.tiles
-          : arrow
-            ? []
-            : recorded,
-    [placed, selected, peek, scores, arrow, recorded, detailsPlay, lineShown],
+            : [],
+    [placed, selected, peek, scores, detailsPlay, lineShown],
   );
   // The rack keeps what the move on the board leaves: the tiles being
   // placed, else a line's, else the play pointed at, the play the sim's
-  // details are of or the move picked, else (with no arrow out) the
-  // recorded move's.
+  // details are of or the move picked; else it's whole.
   const shownMove = placed.length || lineShown ? null : (peek ?? detailsPlay?.move ?? selected);
   const rack = useMemo(() => {
     if (!pos.rack) return "";
@@ -970,9 +957,8 @@ function BoardPane() {
     if (lineShown) return leave(pos.rack, lineShown.mine);
     // A move of the known tiles alone keeps those drawn at random too.
     if (shownMove) return movesFrom && moves.includes(shownMove) ? shownMove.leave + (pos.drawn ?? "") : shownMove.leave;
-    if (arrow) return pos.rack;
-    return leave(pos.rack, recorded);
-  }, [pos.rack, pos.drawn, placed, lineShown, shownMove, arrow, recorded, moves, movesFrom]);
+    return pos.rack;
+  }, [pos.rack, pos.drawn, placed, lineShown, shownMove, moves, movesFrom]);
   // The tiles the record knows first, then those drawn at random, faded;
   // each in the order the rack was shuffled to, if it was.
   const rackOrder = useApp((s) => (s.rackOrder && s.rackOrder.key === posKey(s) ? s.rackOrder.tiles : null));
@@ -991,14 +977,11 @@ function BoardPane() {
   const caption = useMemo(() => {
     const who = (i: number) => game.players[i] || `Player ${i + 1}`;
     const lines = [`${who(0)} ${pos.scores[0]} – ${who(1)} ${pos.scores[1]}`];
-    const rec = !arrow && !shownMove && !lineShown && !lifted ? game.turns[turn] : undefined;
     const move = placing?.play
       ? `${placing.play.coords} ${placing.play.word} for ${placing.score}`
       : shownMove
         ? `${shownMove.move.trim()} for ${shownMove.score}`
-        : rec
-          ? `${rec.move.trim()} for ${rec.score}`
-          : "";
+        : "";
     let line = turn < game.turns.length || pos.playing || pos.waiting ? `Move ${turn + 1}, ${who(pos.onTurn)}` : "Game over";
     if (pos.rack) {
       const known = without(pos.rack, pos.drawn ?? "");
@@ -1009,7 +992,7 @@ function BoardPane() {
     lines.push(line);
     if (detailsPlay && !peek && heat && heatLabel) lines.push(heatLabel);
     return lines;
-  }, [game, turn, pos, arrow, shownMove, lineShown, placing, rack, detailsPlay, peek, heat, heatLabel, lifted]);
+  }, [game, turn, pos, shownMove, placing, rack, detailsPlay, peek, heat, heatLabel]);
 
   return (
     <>
