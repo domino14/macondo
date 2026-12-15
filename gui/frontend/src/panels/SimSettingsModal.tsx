@@ -183,7 +183,7 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
               )}
               <Switch
                 label="Compare with no read"
-                description="When the sim reads (here, or Sim with this read): sim the same plays first with their racks at random, and show what the read changes. Twice the time."
+                description="When the sim reads (here, or Sim with this read): sim the same plays first with their racks at random, and show what the read changes. Twice the time; not where there's nothing to read (the opening, after a pass)."
                 checked={st.compare}
                 onChange={(e) => set({ compare: e.currentTarget.checked })}
               />

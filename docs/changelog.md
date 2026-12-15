@@ -37,6 +37,12 @@
   rack that doesn't fit the move played there (a typo) asks before it
   ends the game at that move, deleting the moves from there.
 
+- **No comparison where there's nothing to read.** With **Compare with
+  no read** on, a sim of the opening (or after a pass, a bingo, or with
+  the bag empty) simmed the plays twice, both without a read, and could
+  call the noise between the two a change. It now sims once and says
+  why there's no read.
+
 - **The Macondo icon on Windows.** The app's program now carries its
   icon, so the taskbar, a pinned button and Explorer show it rather than
   a blank one.
