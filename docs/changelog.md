@@ -28,6 +28,13 @@
   screen**. The Woogles board, seen from above only, no longer shows a
   disabled Top/3D switch.
 
+- **Fixing a rack clears what was found for the old one.** Set a rack
+  again, before its move or after it was made, and the sim, read,
+  endgame, pre-endgame or explanation of the old rack goes (stopped if
+  it was running), rather than staying with plays from tiles no longer
+  there. A rack corrected after its move also carries what the move now
+  leaves on to the player's next rack, in place of the old leave.
+
 - **The Macondo icon on Windows.** The app's program now carries its
   icon, so the taskbar, a pinned button and Explorer show it rather than
   a blank one.
