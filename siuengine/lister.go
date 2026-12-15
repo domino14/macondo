@@ -38,12 +38,13 @@ func (e *Engine) ListMoves(g *game.Game, made *move.Move) ([]*move.Move, error) 
 		return nil, err
 	}
 	var moves []*move.Move
+	r := newMoveReader(g)
 	for _, l := range lines {
 		f := strings.Fields(l)
 		if len(f) < 8 || f[0] != "info" || f[1] != "gen" || f[2] != "move" || f[6] != "eq" {
 			continue
 		}
-		m, err := MoveFromSIU(g, f[3])
+		m, err := r.read(f[3])
 		if err != nil {
 			return nil, err
 		}
