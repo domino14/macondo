@@ -84,8 +84,7 @@ import { inOrder, knownFirst, splitRack, tileFace, tileKeys, typedTile, without 
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { posKey, useApp } from "./store";
-import { isPhone } from "./phone";
-import { isWeb } from "./phone";
+import { isMac, isPhone, isWeb, mod } from "./phone";
 import { backTo } from "./web/back";
 
 // The page the analysis board was opened from (Woogles' game room), to go
@@ -156,8 +155,6 @@ export default function App() {
 
 // The Mac's apps have the menu bar (menu.go); Windows' and Linux's, a
 // menu in the toolbar (AppMenu).
-const isMac = /Mac/.test(navigator.userAgent);
-const mod = isMac ? "⌘" : "Ctrl+";
 
 // AppMenu is the toolbar's menu on Windows and Linux: what the Mac's menu
 // bar has, the toolbar's buttons' actions among them. run takes an
@@ -438,22 +435,22 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
             >
               Load
             </Button>
-            <Tooltip label="Open a GCG or CGP file (Ctrl+O)">
+            <Tooltip label={`Open file (${mod}O)`}>
               <ActionIcon variant="default" style={noShrink} onClick={openFile}>
                 <IconFolderOpen size={18} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label="Save the game (the line shown) as a GCG file (Ctrl+S)">
+            <Tooltip label={`Save as GCG (${mod}S)`}>
               <ActionIcon {...guide("save-gcg")} variant="default" style={noShrink} onClick={() => exportGCG()} disabled={!game} aria-label="Save as GCG">
                 <IconDeviceFloppy size={18} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label="Copy the position shown as a CGP">
+            <Tooltip label="Copy position as CGP">
               <ActionIcon variant="default" style={noShrink} onClick={copyCGP} disabled={!game} aria-label="Copy as CGP">
                 <IconClipboardCopy size={18} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label={isWeb ? "New game" : "New game (Ctrl+N)"}>
+            <Tooltip label={isWeb ? "New game" : `New game (${mod}N)`}>
               <ActionIcon {...guide("new-game")} variant="default" style={noShrink} onClick={() => setStarting(true)} aria-label="New game">
                 <IconPlus size={18} />
               </ActionIcon>
@@ -504,7 +501,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 <IconKeyboard size={18} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label="Settings: the engine and the value nets">
+            <Tooltip label={isWeb ? "Settings" : `Settings (${mod},)`}>
               <ActionIcon {...guide("settings")} variant="default" onClick={() => setSettingsOpen(true)} aria-label="Settings">
                 <IconSettings size={18} />
               </ActionIcon>
@@ -625,8 +622,8 @@ function LookMenu({ size, withView = false }: { size?: string; withView?: boolea
   return (
     <Popover position="bottom-end" withArrow shadow="md">
       <Popover.Target>
-        <Tooltip label="The look: light or dark, the board's style, tiles and board">
-          <ActionIcon size={size} variant="default" aria-label="The look">
+        <Tooltip label="Visual settings">
+          <ActionIcon size={size} variant="default" aria-label="Visual settings">
             <IconPalette size={18} />
           </ActionIcon>
         </Tooltip>
@@ -1209,7 +1206,7 @@ function BoardButtons({ caption }: { caption: string[] }) {
       .catch((e) => useApp.setState({ error: e instanceof Error ? e.message : String(e) }));
   return (
     <Group gap={4} style={{ position: "absolute", top: 12, left: 12 }}>
-      <Tooltip label={drawn3D(style) ? "Save a picture of the board, as it's shown (its heat map too)" : "Pictures are of the 3D styles' boards: Lagoon or Studio"}>
+      <Tooltip label={drawn3D(style) ? "Save a picture of the board" : "Pictures are of the 3D boards only"}>
         <ActionIcon variant="default" onClick={save} disabled={!drawn3D(style)} aria-label="Save a picture">
           <IconPhotoDown size={16} />
         </ActionIcon>
