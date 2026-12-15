@@ -56,6 +56,14 @@ pub const Source = struct {
     /// under the data path; emptied if it is there) to write as the
     /// engine goes. Without it, nothing is written that way.
     createFn: ?*const fn (ctx: *anyopaque, path: []const u8) SaveError!Stream = null,
+    /// Optional: reads the file at `path` as the user gave it (not under
+    /// the data path), allocated with `gpa`: a word list a lexicon is made
+    /// from. Without it, no such file is read.
+    readFn: ?*const fn (ctx: *anyopaque, gpa: Allocator, path: []const u8) LoadError![]align(4) u8 = null,
+    /// Optional: removes a file under the data path, if it is there (a
+    /// word map made from a lexicon's earlier word graph). Without it,
+    /// such a file stays.
+    removeFn: ?*const fn (ctx: *anyopaque, data_path: []const u8, rel_path: []const u8) SaveError!void = null,
     /// Optional: the memory the machine can still give, in bytes (null if
     /// it can't tell), so that a word map is made only where it fits.
     /// Without it, word maps are made whatever the memory.
@@ -432,7 +440,7 @@ pub const Store = struct {
         self.kwg_prefix_len = prefix.len + 1;
     }
 
-    fn kwgPrefix(self: *const Store) []const u8 {
+    pub fn kwgPrefix(self: *const Store) []const u8 {
         return self.kwg_prefix_buf[0..self.kwg_prefix_len];
     }
 
@@ -838,10 +846,14 @@ fn fmtName(buf: *[128]u8, comptime fmt: []const u8, args: anytype) error{Invalid
 /// uses. Port of dataloaders.defaultForLexicon.
 pub fn defaultForLexicon(name: []const u8) []const u8 {
     const table = [_]struct { []const u8, []const u8 }{
-        .{ "CSW", "CSW24" },  .{ "TWL", "NWL23" },   .{ "NWL", "NWL23" },
-        .{ "NSWL", "NWL23" }, .{ "ECWL", "ECWL" },   .{ "CEL", "ECWL" },
-        .{ "RD", "RD29" },    .{ "NSF", "NSF23" },   .{ "FRA", "FRA24" },
-        .{ "DISC", "DISC2" }, .{ "OSPS", "OSPS50" }, .{ "FILE", "FILE2017" },
+        // SOWPODS is Collins' old list; OSPD and OWL are North America's
+        // older lists, and WOW a list made from NWL.
+        .{ "CSW", "CSW24" },     .{ "SOWPODS", "CSW24" }, .{ "TWL", "NWL23" },
+        .{ "NWL", "NWL23" },     .{ "NSWL", "NWL23" },    .{ "OSPD", "NWL23" },
+        .{ "OWL", "NWL23" },     .{ "WOW", "NWL23" },     .{ "ECWL", "ECWL" },
+        .{ "CEL", "ECWL" },      .{ "RD", "RD29" },       .{ "NSF", "NSF23" },
+        .{ "FRA", "FRA24" },     .{ "DISC", "DISC2" },    .{ "OSPS", "OSPS50" },
+        .{ "FILE", "FILE2017" },
     };
     for (table) |e| {
         if (std.mem.startsWith(u8, name, e[0])) return e[1];
@@ -860,7 +872,7 @@ fn validFileName(file: []const u8) bool {
     return true;
 }
 
-fn validName(name: []const u8) bool {
+pub fn validName(name: []const u8) bool {
     if (name.len == 0 or name.len > 64) return false;
     for (name) |c| {
         if (!(std.ascii.isAlphanumeric(c) or c == '_' or c == '-')) return false;
@@ -935,6 +947,11 @@ test "lexicons borrow from" {
     try testing.expectEqualStrings("CSW24", defaultForLexicon("CSW19"));
     try testing.expectEqualStrings("NWL23", defaultForLexicon("TWL06"));
     try testing.expectEqualStrings("NWL23", defaultForLexicon("NSWL20"));
+    try testing.expectEqualStrings("NWL23", defaultForLexicon("WOW24"));
+    try testing.expectEqualStrings("CSW24", defaultForLexicon("SOWPODS"));
+    try testing.expectEqualStrings("NWL23", defaultForLexicon("OSPD4"));
+    try testing.expectEqualStrings("NWL23", defaultForLexicon("OWL2"));
+    try testing.expectEqualStrings("OSPS50", defaultForLexicon("OSPS49"));
     try testing.expectEqualStrings("ECWL", defaultForLexicon("CEL"));
     try testing.expectEqualStrings("FILE2017", defaultForLexicon("FILE2017"));
     try testing.expectEqualStrings("", defaultForLexicon("America"));

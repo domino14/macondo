@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +20,7 @@ import (
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/dataloaders"
 	"github.com/domino14/macondo/lexicon"
+	"github.com/domino14/macondo/siuengine"
 )
 
 // The lexica: those Woogles plays, which Macondo downloads from woogles.io
@@ -41,13 +46,25 @@ var lexiconAbout = map[string]string{
 // LexiconInfo is a lexicon: its name, what it is, whether Woogles
 // publishes it, whether it's on this computer (and its files' size), and
 // whether it's the default, which new games and positions without one use.
+// Made is set for one made here from a word list (MakeLexicon).
 type LexiconInfo struct {
-	Name      string `json:"name"`
-	About     string `json:"about"`
-	Published bool   `json:"published"`
-	OnDisk    bool   `json:"onDisk"`
-	Bytes     int64  `json:"bytes"`
-	Default   bool   `json:"default"`
+	Name      string        `json:"name"`
+	About     string        `json:"about"`
+	Published bool          `json:"published"`
+	OnDisk    bool          `json:"onDisk"`
+	Bytes     int64         `json:"bytes"`
+	Default   bool          `json:"default"`
+	Made      *LexiconMaker `json:"made"`
+}
+
+// LexiconMaker is what a lexicon made here was made from: the word list's
+// file name, its letter distribution, its words, and when (unix ms). It's
+// kept beside the word graph (lexicon.UserMarkerSuffix).
+type LexiconMaker struct {
+	From         string `json:"from"`
+	Distribution string `json:"distribution"`
+	Words        int    `json:"words"`
+	When         int64  `json:"when"`
 }
 
 // LexiconProgress is a lexicon's download: the bytes so far and in all
@@ -74,6 +91,12 @@ func (s *GameService) LexiconList() []LexiconInfo {
 	info := func(name string) LexiconInfo {
 		l := LexiconInfo{Name: name, About: lexiconAbout[name], Default: name == def}
 		_, l.Published = lexiconAbout[name]
+		if b, err := os.ReadFile(filepath.Join(dir, name+lexicon.UserMarkerSuffix)); err == nil {
+			var m LexiconMaker
+			if json.Unmarshal(b, &m) == nil {
+				l.Made = &m
+			}
+		}
 		for _, ext := range []string{".kwg", dataloaders.LeavesExtension} {
 			if fi, err := os.Stat(filepath.Join(dir, name+ext)); err == nil {
 				l.Bytes += fi.Size()
@@ -169,4 +192,131 @@ func (s *GameService) SetDefaultLexicon(name string) error {
 	s.cfg.Persist(config.ConfigDefaultLexicon, name)
 	s.cfg.Persist(config.ConfigDefaultLetterDistribution, ld)
 	return s.cfg.Write()
+}
+
+// LexiconMade is what making a lexicon from a word list did: its words,
+// the lines of the list that tried to be words, those that weren't, and
+// the first few of them ("line 12 unknown_letter: CO-OP").
+type LexiconMade struct {
+	Name     string   `json:"name"`
+	Words    int      `json:"words"`
+	Lines    int      `json:"lines"`
+	Skipped  int      `json:"skipped"`
+	Examples []string `json:"examples"`
+}
+
+// A made lexicon's name: a word graph's file name, as the engine takes them.
+var lexiconNameRe = regexp.MustCompile(`^[A-Z0-9_-]{1,32}$`)
+
+// The engine's count of a word list's words.
+var lexiconCountRe = regexp.MustCompile(`^info string lexicon \S+ (\d+) words from (\d+) lines, (\d+) skipped$`)
+
+// MakeLexicon makes the lexicon name (upper case) from the word list at
+// path, one word to a line (a definition after it, or marks around it,
+// are left out), in English letters: the engine writes its word graph
+// beside the others (lexicon make), and here a note of what it was made
+// from, which keeps a published lexicon of the name from replacing it. A
+// lexicon Woogles publishes is downloaded, not made.
+func (s *GameService) MakeLexicon(name, path string) (*LexiconMade, error) {
+	name = strings.ToUpper(strings.TrimSpace(name))
+	if !lexiconNameRe.MatchString(name) {
+		return nil, errors.New("a lexicon's name is letters, digits, - and _, at most 32 of them")
+	}
+	if _, ok := lexiconAbout[name]; ok {
+		return nil, fmt.Errorf("Woogles publishes %s: download it instead", name)
+	}
+	if path = strings.TrimSpace(path); path == "" {
+		return nil, errors.New("pick the word list")
+	}
+	if strings.ContainsAny(path, "\r\n") {
+		return nil, errors.New("the word list's path can't have a line break")
+	}
+	const dist = "english"
+	// In a browser, the engine's worker reads it from the page.
+	if err := hostEngineFile(path); err != nil {
+		return nil, fmt.Errorf("there's no file %s", path)
+	}
+	eng, err := s.engine.get()
+	if err != nil {
+		return nil, err
+	}
+	made := &LexiconMade{Name: name, Examples: []string{}}
+	err = eng.Stream(context.Background(), fmt.Sprintf("lexicon make %s dist %s from %s", name, dist, path), "lexiconok", func(l string) {
+		if m := lexiconCountRe.FindStringSubmatch(l); m != nil {
+			made.Words, _ = strconv.Atoi(m[1])
+			made.Lines, _ = strconv.Atoi(m[2])
+			made.Skipped, _ = strconv.Atoi(m[3])
+		} else if ex, ok := strings.CutPrefix(l, "info string lexicon skipped "); ok {
+			made.Examples = append(made.Examples, ex)
+		}
+	})
+	if err != nil {
+		var refused *siuengine.RefusedError
+		if errors.As(err, &refused) {
+			return made, lexiconRefusal(name, path, refused.Msg)
+		}
+		return nil, err
+	}
+	m := LexiconMaker{From: filepath.Base(path), Distribution: dist, Words: made.Words, When: time.Now().UnixMilli()}
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(s.lexiconDir(), name+lexicon.UserMarkerSuffix), b, 0o644); err != nil {
+		return nil, fmt.Errorf("%s was made, but its note couldn't be written: %w", name, err)
+	}
+	// A game that found it missing finds it now.
+	lexicon.Forget(name)
+	return made, nil
+}
+
+// DeleteLexicon removes a lexicon made here from a word list (its word
+// graph, its note, its word map); the engine starts afresh, so as not to
+// play it from memory.
+func (s *GameService) DeleteLexicon(name string) error {
+	dir := s.lexiconDir()
+	if !lexiconNameRe.MatchString(name) || !lexicon.UserMade(dir, name) {
+		return fmt.Errorf("%s wasn't made here: only those can be deleted", name)
+	}
+	for _, p := range []string{
+		filepath.Join(dir, name+".kwg"),
+		filepath.Join(dir, name+lexicon.UserMarkerSuffix),
+		filepath.Join(s.cfg.GetString(config.ConfigDataPath), "lexica", name+".wmp"),
+	} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	lexicon.Forget(name)
+	s.engine.close()
+	return nil
+}
+
+// lexiconRefusal says why the engine didn't make a lexicon.
+func lexiconRefusal(name, path, msg string) error {
+	code, _, _ := strings.Cut(msg, " ")
+	switch code {
+	case "data-not-found":
+		return fmt.Errorf("there's no file %s", path)
+	case "data-read-failed":
+		return fmt.Errorf("%s couldn't be read", path)
+	case "no-words":
+		return fmt.Errorf("%s has no words in English letters", filepath.Base(path))
+	case "lexicon-in-use":
+		return fmt.Errorf("%s is in use: restart Macondo to make it again", name)
+	case "lexicon-too-big":
+		return fmt.Errorf("%s has too many words for a word graph", filepath.Base(path))
+	case "save-failed", "cannot-save":
+		return fmt.Errorf("%s couldn't be written to the data folder", name)
+	}
+	return fmt.Errorf("%s wasn't made: %s", name, msg)
+}
+
+// OpenWordList asks for a word list (a text file) and returns its path,
+// "" if none was chosen.
+func (s *GameService) OpenWordList() (string, error) {
+	return hostOpenFile("Pick a word list", [][2]string{
+		{"Word lists (*.txt)", "*.txt"},
+		{"All files", "*"},
+	})
 }

@@ -1,5 +1,6 @@
 import { Alert, Button, Group, Select, Stack, Text } from "@mantine/core";
 import { isPhone } from "../phone";
+import { MakeLexiconModal } from "./MakeLexicon";
 import { useEffect, useState } from "react";
 import { useApp } from "../store";
 
@@ -9,6 +10,9 @@ import { useApp } from "../store";
 export function ErrorNotice() {
   const error = useApp((s) => s.error);
   const fit = useApp((s) => s.lexiconFit);
+  const missing = useApp((s) => s.lexiconMissing);
+  // Made, the game is loaded again once its report is read.
+  const [made, setMade] = useState(false);
   const busy = useApp((s) => s.busy);
   const { clearError, loadAs } = useApp.getState();
   const lexica = fit && fit.error === error ? fit.lexica : [];
@@ -16,7 +20,24 @@ export function ErrorNotice() {
   const pick = fit && fit.error === error ? fit.pick || fit.lexica[0] : null;
   const [lexicon, setLexicon] = useState<string | null>(null);
   useEffect(() => setLexicon(pick), [pick, lexica.join(",")]);
-  if (!error) return null;
+  if (!error) {
+    if (!missing) return null;
+    return (
+      <MakeLexiconModal
+        opened
+        forGame
+        name={missing.lexicon}
+        onMade={(name) => setMade(name === missing.lexicon)}
+        onClose={() => {
+          useApp.setState({ lexiconMissing: null });
+          if (made) {
+            setMade(false);
+            loadAs(missing.source, "");
+          }
+        }}
+      />
+    );
+  }
   return (
     <div style={{ position: "fixed", ...(isPhone ? { bottom: 8 } : { top: 64 }), left: "50%", transform: "translateX(-50%)", width: "min(560px, calc(100vw - 32px))", zIndex: 400 }}>
       <Alert color="red" variant="filled" withCloseButton onClose={clearError} title={lexica.length ? "The game couldn't be loaded" : "Error"} styles={{ root: { boxShadow: "var(--mantine-shadow-lg)" } }}>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Autocomplete, Button, Fieldset, Group, Modal, NumberInput, Progress, Radio, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, TextInput } from "@mantine/core";
-import { IconDownload } from "@tabler/icons-react";
+import { IconDownload, IconFilePlus, IconTrash } from "@tabler/icons-react";
 import { Events } from "@wailsio/runtime";
 import { Lexicon } from "../../bindings/events";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
@@ -8,6 +8,7 @@ import { EngineSettings, NetSettings } from "../../bindings/github.com/domino14/
 import type { LexiconInfo, LexiconProgress, NetChoices } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { TableSize } from "./TableSize";
+import { MakeLexiconModal } from "./MakeLexicon";
 import { isWeb } from "../phone";
 import { maxEngineThreads, runningEngine, saveEngineMemory, saveEngineThreads, savedEngineMemory, savedEngineThreads } from "../engineMemory";
 
@@ -30,6 +31,7 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
   const [lexica, setLexica] = useState<LexiconInfo[]>([]);
   const [defLex, setDefLex] = useState("");
   const [lexError, setLexError] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
   // The downloads under way, by lexicon.
   const [loading, setLoading] = useState<Record<string, LexiconProgress>>({});
   const listLexica = () =>
@@ -52,6 +54,12 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
       }),
     [],
   );
+  const remove = (name: string) => {
+    setLexError(null);
+    GameService.DeleteLexicon(name)
+      .then(listLexica)
+      .catch((e) => setLexError(String((e as { message?: string })?.message ?? e)));
+  };
   const download = (name: string) => {
     setLexError(null);
     setLoading((m) => ({ ...m, [name]: { name, done: 0, total: -1, stage: "download", error: "" } }));
@@ -189,7 +197,46 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
           </Fieldset>
         )}
       </SimpleGrid>
-      {/* The browser gets the lexica from Woogles as games need them. */}
+      {/* The browser gets the lexica from Woogles as games need them; those
+          made in it from word lists are kept in it. */}
+      {isWeb && (
+        <Fieldset legend="Lexica made in this browser" mt="md">
+          <Stack gap="xs">
+            <Text size="xs" c="dimmed">
+              The board gets the lexica Woogles plays as games need them. One Woogles doesn't publish, such as an older one or one you have a license
+              for, can be made here from its word list, and is kept in this browser.
+            </Text>
+            {lexError && (
+              <Text size="xs" c="red">
+                {lexError}
+              </Text>
+            )}
+            {lexica
+              .filter((l) => l.made)
+              .map((l) => (
+                <Group key={l.name} justify="space-between" wrap="nowrap">
+                  <Text size="sm">
+                    <Text span ff="monospace" fw={700}>
+                      {l.name}
+                    </Text>{" "}
+                    <Text span size="xs" c="dimmed">
+                      from {l.made!.from}, {l.made!.words.toLocaleString()} words
+                    </Text>
+                  </Text>
+                  <Button size="compact-xs" variant="subtle" color="red" leftSection={<IconTrash size={12} />} onClick={() => remove(l.name)}>
+                    Delete
+                  </Button>
+                </Group>
+              ))}
+            <Group>
+              <Button size="xs" variant="default" leftSection={<IconFilePlus size={14} />} onClick={() => setMaking(true)}>
+                Make a lexicon from a word list…
+              </Button>
+            </Group>
+            <MakeLexiconModal opened={making} onClose={() => setMaking(false)} onMade={() => listLexica()} />
+          </Stack>
+        </Fieldset>
+      )}
       {!isWeb && (
         <Fieldset legend="Lexica" mt="md">
           <Stack gap="xs">
@@ -235,10 +282,10 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
                           <Text span ff="monospace" fw={700} size="sm">
                             {l.name}
                           </Text>
-                          {l.about && (
+                          {(l.about || l.made) && (
                             <Text span size="xs" c="dimmed">
                               {" "}
-                              {l.about}
+                              {l.made ? `made here from ${l.made.from}, ${l.made.words.toLocaleString()} words` : l.about}
                             </Text>
                           )}
                         </Table.Td>
@@ -252,9 +299,16 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
                               </Text>
                             </Stack>
                           ) : l.onDisk ? (
-                            <Text size="xs" c="dimmed">
-                              Yes, {mb(l.bytes)}
-                            </Text>
+                            <Group gap="xs" wrap="nowrap">
+                              <Text size="xs" c="dimmed">
+                                Yes, {mb(l.bytes)}
+                              </Text>
+                              {l.made && (
+                                <Button size="compact-xs" variant="subtle" color="red" leftSection={<IconTrash size={12} />} onClick={() => remove(l.name)}>
+                                  Delete
+                                </Button>
+                              )}
+                            </Group>
                           ) : l.published ? (
                             <Button size="compact-xs" variant="default" leftSection={<IconDownload size={12} />} onClick={() => download(l.name)}>
                               Download
@@ -267,6 +321,12 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
                 </Table.Tbody>
               </Table>
             </Radio.Group>
+            <Group>
+              <Button size="xs" variant="default" leftSection={<IconFilePlus size={14} />} onClick={() => setMaking(true)}>
+                Make a lexicon from a word list…
+              </Button>
+            </Group>
+            <MakeLexiconModal opened={making} onClose={() => setMaking(false)} onMade={() => listLexica()} />
           </Stack>
         </Fieldset>
       )}

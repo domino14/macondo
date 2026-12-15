@@ -22,6 +22,10 @@ const macondo = @import("macondo");
 extern "env" fn siu_write(ptr: [*]const u8, len: usize) void;
 extern "env" fn data_size(path: [*]const u8, len: usize) i64;
 extern "env" fn data_read(path: [*]const u8, len: usize, dst: [*]u8, dst_len: usize) i32;
+/// Keeps a file the engine made (a lexicon's word graph); 0 if kept.
+extern "env" fn data_save(path: [*]const u8, len: usize, bytes: [*]const u8, bytes_len: usize) i32;
+/// Removes a file kept (a word map made from an earlier graph).
+extern "env" fn data_remove(path: [*]const u8, len: usize) i32;
 
 /// Longest accepted input line.
 const max_line = 64 * 1024;
@@ -82,6 +86,31 @@ const Source = struct {
         return bytes;
     }
 
+    /// A file the user gave (a word list), by its path: the host hands
+    /// it to the worker first.
+    fn readUser(_: *anyopaque, alloc: std.mem.Allocator, user_path: []const u8) macondo.data.LoadError![]align(4) u8 {
+        const n = data_size(user_path.ptr, user_path.len);
+        if (n < 0) return error.FileNotFound;
+        const bytes = alloc.alignedAlloc(u8, .@"4", @intCast(n)) catch return error.OutOfMemory;
+        if (data_read(user_path.ptr, user_path.len, bytes.ptr, bytes.len) != 0) {
+            alloc.free(bytes);
+            return error.ReadFailed;
+        }
+        return bytes;
+    }
+
+    fn save(_: *anyopaque, data_path: []const u8, rel_path: []const u8, bytes: []const u8) macondo.data.SaveError!void {
+        var buf: [1024]u8 = undefined;
+        const p = path(&buf, data_path, rel_path) orelse return error.WriteFailed;
+        if (data_save(p.ptr, p.len, bytes.ptr, bytes.len) != 0) return error.WriteFailed;
+    }
+
+    fn remove(_: *anyopaque, data_path: []const u8, rel_path: []const u8) macondo.data.SaveError!void {
+        var buf: [1024]u8 = undefined;
+        const p = path(&buf, data_path, rel_path) orelse return error.WriteFailed;
+        if (data_remove(p.ptr, p.len) != 0) return error.WriteFailed;
+    }
+
     fn size(_: *anyopaque, data_path: []const u8, rel_path: []const u8) macondo.data.LoadError!u64 {
         var buf: [1024]u8 = undefined;
         const p = path(&buf, data_path, rel_path) orelse return error.FileNotFound;
@@ -96,7 +125,7 @@ const Source = struct {
     }
 
     fn source() macondo.data.Source {
-        return .{ .ctx = undefined, .loadFn = load, .sizeFn = size, .memoryFn = memory };
+        return .{ .ctx = undefined, .loadFn = load, .sizeFn = size, .saveFn = save, .removeFn = remove, .readFn = readUser, .memoryFn = memory };
     }
 };
 

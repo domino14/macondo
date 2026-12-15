@@ -26,6 +26,7 @@ pub const pegfit = @import("game/pegfit.zig");
 pub const elite = @import("game/elite.zig");
 pub const ranked = @import("game/ranked.zig");
 pub const wmp_maker = @import("data/wmp_maker.zig");
+pub const kwg_build = @import("data/kwg_build.zig");
 pub const wmp_movegen = @import("movegen/wmp_movegen.zig");
 pub const wordmap_gen = @import("movegen/wordmap_gen.zig");
 pub const sim = @import("montecarlo/sim.zig");

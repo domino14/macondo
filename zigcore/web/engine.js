@@ -51,8 +51,11 @@ function makeMemory(memoryMB) {
  * Starts the engine. Options: wasmUrl, workerUrl (engine-worker.js), dataUrl,
  * lexicaUrl, dataFiles (the paths under dataUrl there are: no other is asked
  * for; all are, without it), threads, memoryMB, onLine(line),
- * onFile(path, bytes), onTrap(message).
- * Returns { send(line), memoryUsed(), terminate(), threads, memoryMB }.
+ * onFile(path, bytes), onSaved(path, bytes) (a word graph the engine made,
+ * to keep), onTrap(message).
+ * Returns { send(line), putFiles(files), memoryUsed(), terminate(), threads,
+ * memoryMB }: putFiles([{ path, bytes }]) gives the engine files to read
+ * before the server's (bytes null drops one), ahead of the lines sent after.
  */
 export async function startEngine(opts) {
   if (!canRunEngine()) throw new Error("This page isn't cross-origin isolated: the engine needs SharedArrayBuffer");
@@ -102,6 +105,9 @@ export async function startEngine(opts) {
       case "file":
         opts.onFile && opts.onFile(m.path, m.bytes);
         break;
+      case "saved":
+        opts.onSaved && opts.onSaved(m.path, m.bytes);
+        break;
       case "trap":
         console.error("[macondo-zig] trap in", m.where, m.message);
         opts.onTrap && opts.onTrap(m.message);
@@ -147,6 +153,9 @@ export async function startEngine(opts) {
     memoryMB: maxMB,
     send(line) {
       engineWorker.postMessage({ type: "line", line });
+    },
+    putFiles(files) {
+      engineWorker.postMessage({ type: "files", files });
     },
     memoryUsed() {
       return new Promise((resolve) => {

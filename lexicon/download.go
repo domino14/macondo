@@ -135,7 +135,9 @@ func EnsureLexiconFileProgress(lexname, ext string, cfg *wglconfig.Config, progr
 
 	_, statErr := os.Stat(fullpath)
 	onDisk := statErr == nil
-	if onDisk && !autoUpdate() {
+	// A lexicon made here from a word list is this computer's: never
+	// replaced by a published one of its name.
+	if onDisk && (!autoUpdate() || UserMade(dir, lexname)) {
 		state.done = true
 		return nil
 	}
@@ -301,4 +303,36 @@ func (c *counting) Read(p []byte) (int, error) {
 	c.done += int64(n)
 	c.progress(c.done, c.total)
 	return n, err
+}
+
+// UserMarkerSuffix names the file beside a lexicon's word graph that says
+// it was made on this computer from a word list (<name>.user.json): what
+// it was made from, and that the published files of its name aren't to
+// replace it.
+const UserMarkerSuffix = ".user.json"
+
+// UserMade is whether the lexicon lexname in dir was made here from a word
+// list.
+func UserMade(dir, lexname string) bool {
+	_, err := os.Stat(filepath.Join(dir, lexname+UserMarkerSuffix))
+	return err == nil
+}
+
+// Forget drops what this process remembers of lexname's files (what
+// EnsureLexiconFileOnce answered, the files found current), so that the
+// next call looks again: after a lexicon is made here, a game that found
+// it missing finds it.
+func Forget(lexname string) {
+	ensureTried.Range(func(k, _ any) bool {
+		if name, ok := k.(string); ok && strings.HasPrefix(name, lexname+".") {
+			ensureTried.Delete(k)
+		}
+		return true
+	})
+	ensured.Range(func(k, _ any) bool {
+		if path, ok := k.(string); ok && strings.HasPrefix(filepath.Base(path), lexname+".") {
+			ensured.Delete(k)
+		}
+		return true
+	})
 }

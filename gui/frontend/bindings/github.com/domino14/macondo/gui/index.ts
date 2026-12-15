@@ -44,6 +44,8 @@ export {
     Letter,
     LexiconFit,
     LexiconInfo,
+    LexiconMade,
+    LexiconMaker,
     LexiconProgress,
     LibraryBatch,
     LibraryGame,
