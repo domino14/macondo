@@ -28,9 +28,10 @@ export type ColorMode = "dark" | "light" | "system";
 
 // The app's look: the board's, and the color mode.
 // pool: the unseen tiles' order, alphabetical or the vowels first (as
-// Woogles' "Alphabetical" and "Vowels first").
+// Woogles' "Alphabetical" and "Vowels first"). hideLabels: no labels on
+// the bonus squares (the Woogles style shows a square's on hover).
 export type PoolOrder = "alpha" | "vowels";
-type Look = { style: BoardStyle; tileColor: string; boardColor: string; mode: ColorMode; pool: PoolOrder };
+type Look = { style: BoardStyle; tileColor: string; boardColor: string; mode: ColorMode; pool: PoolOrder; hideLabels: boolean };
 
 function colorMode(s: string | undefined): ColorMode {
   return s === "light" || s === "system" ? s : "dark";
@@ -492,7 +493,7 @@ export const useApp = create<State>((set, get) => ({
   view: "top",
   freeCamera: false,
   cameraReset: 0,
-  look: { style: "lagoon", tileColor: "", boardColor: "", mode: "dark", pool: "alpha" },
+  look: { style: "lagoon", tileColor: "", boardColor: "", mode: "dark", pool: "alpha", hideLabels: false },
   busy: null,
   error: null,
   lexiconFit: null,
@@ -1058,6 +1059,7 @@ export const useApp = create<State>((set, get) => ({
         boardColor: look?.boardColor ?? "",
         mode: colorMode(look?.mode),
         pool: look?.pool === "vowels" ? "vowels" : "alpha",
+        hideLabels: !!look?.hideLabels,
       },
       simSettings: new SimSettings({ ...(s.sim ?? d.sim), oppRack: "", cycle: true }),
       endgameSettings: new EndgameSettings(s.endgame ?? d.endgame ?? {}),

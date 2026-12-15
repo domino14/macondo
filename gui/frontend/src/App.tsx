@@ -17,6 +17,7 @@ import {
   Select,
   SegmentedControl,
   Stack,
+  Switch,
   Tabs,
   Text,
   TextInput,
@@ -615,9 +616,9 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
 // the board across the screen, and under it the panels in tabs: the moves
 // and their analysis, the turn (its rack, note, pass, exchange,
 // challenge), and the game (players, scorecard, unseen tiles).
-// The look's menu: light or dark, the board's style, and the Studio
-// style's tiles and board; on a phone, the view too (no room for it
-// beside).
+// The look's menu: light or dark, the board's style, the Studio style's
+// tiles and board, and the bonus squares' labels; on a phone, the view too
+// (no room for it beside).
 function LookMenu({ size, withView = false }: { size?: string; withView?: boolean }) {
   const look = useApp((s) => s.look);
   const { setLook } = useApp.getState();
@@ -679,6 +680,15 @@ function LookMenu({ size, withView = false }: { size?: string; withView?: boolea
                 comboboxProps={{ withinPortal: false }}
               />
             </>
+          )}
+          {/* On Woogles, its board's labels are as Woogles' settings say. */}
+          {!(followsWoogles() && look.style === "woogles") && (
+            <Switch
+              size="xs"
+              label="Bonus square labels"
+              checked={!look.hideLabels}
+              onChange={(e) => setLook({ hideLabels: !e.currentTarget.checked })}
+            />
           )}
           {withView && <ViewSwitch />}
         </Stack>

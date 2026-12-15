@@ -85,12 +85,15 @@ export function useScheme(): Scheme {
   return mode === "system" ? system : mode;
 }
 
-/** How the Flat board looks. */
+/** How the Flat board looks: on Woogles, as Woogles' settings say; else
+ * in the app's color mode, its labels as the look's menu says. */
 export function useBoardLook(): WooglesLook {
   const woogles = useWooglesLook();
   const scheme = useScheme();
+  const hideLabels = useApp((s) => s.look.hideLabels);
   if (followWoogles) return woogles;
-  return scheme === "dark" ? appDark : appLight;
+  const look = scheme === "dark" ? appDark : appLight;
+  return hideLabels ? { ...look, labels: false } : look;
 }
 
 /** The board root's classes, as liwords puts them on <html> and <body>. */
