@@ -13,6 +13,11 @@
   pre-endgame panel shows them. (Analyses made before this have the
   plays' orders, but no account of the search.)
 
+- **An order of the bag shows its progress.** Solving one order of a
+  pre-endgame, from its list or on its own, now shows how many of the
+  replies it has solved, the endgames and the time, then the endgame
+  that decides it, as the pre-endgame itself does.
+
 ## The board and the app
 
 - **Bonus square labels can be hidden.** A switch in the visual
