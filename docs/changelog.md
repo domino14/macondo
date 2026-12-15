@@ -1,4 +1,4 @@
-# v1.0.5 (December 2026)
+# v1.0.5 (December 14, 2026)
 
 ## Analysis
 
