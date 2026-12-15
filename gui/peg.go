@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
@@ -373,6 +374,34 @@ func (s *GameService) emitPeg(u PegUpdate) {
 		return
 	}
 	hostEmit("peg", u)
+}
+
+// PegOrderProgress is how an order of the bag being explained stands, at
+// the engine's progress reports (once a second): the order, the time so
+// far, the endgames solved, and how far through the depth (Searching of
+// Plies) and its work (Done of Total, in Unit, as PegUpdate's); then, once
+// the order has emptied the bag, the endgame that decides it (Endgame) and
+// the positions it has searched (Nodes).
+type PegOrderProgress struct {
+	Draw      string `json:"draw"`
+	Ms        int    `json:"ms"`
+	Endgames  int    `json:"endgames"`
+	Searching int    `json:"searching"`
+	Plies     int    `json:"plies"`
+	Stage     string `json:"stage"`
+	Done      int    `json:"done"`
+	Total     int    `json:"total"`
+	Unit      string `json:"unit"`
+	Endgame   bool   `json:"endgame"`
+	Nodes     int    `json:"nodes"`
+}
+
+func (s *GameService) emitPegOrder(p PegOrderProgress) {
+	if s.onPegOrder != nil {
+		s.onPegOrder(p)
+		return
+	}
+	hostEmit("peg-order", p)
 }
 
 // The models a pre-endgame is solved with (PegSettings.Model).
@@ -897,11 +926,25 @@ func (s *GameService) explainOrdering(g *game.Game, cgp string, st PegSettings, 
 	}
 	var lines []string
 	var failed string
+	start := time.Now()
+	pr := PegOrderProgress{Draw: draw, Plies: st.Plies}
 	err = e.Stream(ctx, fmt.Sprintf("go peg only %s eventuality %s%s", siu, draw, args), "bestmove", func(l string) {
 		if rest, ok := strings.CutPrefix(l, "info peg-eventuality step "); ok {
 			lines = append(lines, rest)
 		} else if rest, ok := strings.CutPrefix(l, "info string error "); ok {
 			failed = rest
+		} else if f := strings.Fields(l); len(f) > 2 && f[1] == "progress" {
+			atoi := func(k string) int {
+				n, _ := strconv.Atoi(field(f, k))
+				return n
+			}
+			pr.Ms = int(time.Since(start).Milliseconds())
+			pr.Endgames = max(pr.Endgames, atoi("endgames"))
+			if field(f, "total") != "" {
+				pr.Searching, pr.Stage, pr.Unit = atoi("searching"), field(f, "stage"), field(f, "unit")
+				pr.Done, pr.Total = atoi("done"), atoi("total")
+			}
+			s.emitPegOrder(pr)
 		}
 	})
 	if err != nil {
@@ -925,7 +968,12 @@ func (s *GameService) explainOrdering(g *game.Game, cgp string, st PegSettings, 
 	case end == nil:
 	case end.Playing() == pb.PlayState_PLAYING:
 		// The endgame that decides it.
-		if err := s.explainEndgame(ctx, e, x, end, us, st); err != nil {
+		pr.Endgame, pr.Ms = true, int(time.Since(start).Milliseconds())
+		s.emitPegOrder(pr)
+		if err := s.explainEndgame(ctx, e, x, end, us, st, func(nodes int) {
+			pr.Nodes, pr.Ms = max(pr.Nodes, nodes), int(time.Since(start).Milliseconds())
+			s.emitPegOrder(pr)
+		}); err != nil {
 			return nil, err
 		}
 	case end.Playing() == pb.PlayState_GAME_OVER:
@@ -937,8 +985,10 @@ func (s *GameService) explainOrdering(g *game.Game, cgp string, st PegSettings, 
 }
 
 // explainEndgame solves the endgame once the bag is empty, for an
-// eventuality's explanation: us the player whose pre-endgame it is.
-func (s *GameService) explainEndgame(ctx context.Context, e *siuengine.Engine, x *PegExplanation, after *game.Game, us int, st PegSettings) error {
+// eventuality's explanation: us the player whose pre-endgame it is;
+// progress takes the positions searched at each of the engine's progress
+// reports.
+func (s *GameService) explainEndgame(ctx context.Context, e *siuengine.Engine, x *PegExplanation, after *game.Game, us int, st PegSettings, progress func(nodes int)) error {
 	if _, err := e.SetPosition(after.ToCGP(false)); err != nil {
 		return err
 	}
@@ -954,6 +1004,9 @@ func (s *GameService) explainEndgame(ctx context.Context, e *siuengine.Engine, x
 	err := e.Stream(ctx, line, "bestmove", func(l string) {
 		if strings.HasPrefix(l, "info endgame ") {
 			lines = append(lines, l)
+		} else if f := strings.Fields(l); len(f) > 2 && f[1] == "progress" {
+			n, _ := strconv.Atoi(field(f, "nodes"))
+			progress(n)
 		}
 	})
 	if err != nil {
@@ -1252,7 +1305,7 @@ func (s *GameService) PegEndgame(turn, choice int) (*PegEnding, error) {
 			return nil, err
 		}
 		s.usedEngine()
-		if err := s.explainEndgame(context.Background(), e, x, end, last.us, last.st); err != nil {
+		if err := s.explainEndgame(context.Background(), e, x, end, last.us, last.st, func(int) {}); err != nil {
 			return nil, err
 		}
 	}

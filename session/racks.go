@@ -187,3 +187,83 @@ func Drawn(rack, known string, alph *tilemapping.TileMapping) string {
 	}
 	return tilemapping.MachineWord(d).UserVisible(alph)
 }
+
+// startsTurn is whether an event is a player's turn, made from the rack
+// they hold (not a challenge's bonus, a phony's tiles taken back, the
+// end's rack points or a time penalty).
+func startsTurn(t pb.GameEvent_Type) bool {
+	switch t {
+	case pb.GameEvent_TILE_PLACEMENT_MOVE, pb.GameEvent_EXCHANGE, pb.GameEvent_PASS, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS:
+		return true
+	}
+	return false
+}
+
+// carryLeave carries a corrected rack's leave forward: h is was with the
+// rack of the player's move at turn changed, and where the rack they next
+// hold (their next move's, or the one known at the line's end) holds what
+// the move left them before and not what it leaves now, it's carried
+// there: the new leave in place of the old, with the tiles drawn kept. So
+// on through their later moves, while each one's leave changes. A rack
+// typed there with the new leave in it stays as it is. Whether it changed
+// anything; the line may not fit what it changed (a later move made from
+// tiles the move no longer leaves), which the caller checks.
+func carryLeave(was, h *pb.GameHistory, turn, player int, alph *tilemapping.TileMapping) bool {
+	changed := false
+	for {
+		next := turn + 1
+		for next < len(h.Events) && (int(h.Events[next].PlayerIndex) != player || !startsTurn(h.Events[next].Type)) {
+			next++
+		}
+		before, _ := lastKnownOf(was.Events[:next], player, alph)
+		after, _ := lastKnownOf(h.Events[:next], player, alph)
+		var rack *string
+		switch {
+		case next < len(h.Events):
+			rack = &h.Events[next].Rack
+		case player < len(h.LastKnownRacks):
+			rack = &h.LastKnownRacks[player]
+		default:
+			return changed
+		}
+		carried, ok := swapLeave(*rack, before, after, alph)
+		if !ok {
+			return changed
+		}
+		*rack = carried
+		changed = true
+		if next >= len(h.Events) {
+			return true
+		}
+		// A phony taken back holds the rack it was made from.
+		if r := next + 1; r < len(h.Events) && h.Events[r].Type == pb.GameEvent_PHONY_TILES_RETURNED && int(h.Events[r].PlayerIndex) == player {
+			h.Events[r].Rack = carried
+		}
+		turn = next
+	}
+}
+
+// swapLeave is rack with leave now in place of leave was, where it holds
+// was and not now (and both are known and differ); the rack in the
+// record's order.
+func swapLeave(rack, was, now string, alph *tilemapping.TileMapping) (string, bool) {
+	if rack == "" || was == "" || now == "" {
+		return "", false
+	}
+	have, err1 := tilemapping.ToMachineLetters(rack, alph)
+	old, err2 := tilemapping.ToMachineLetters(was, alph)
+	leave, err3 := tilemapping.ToMachineLetters(now, alph)
+	if err1 != nil || err2 != nil || err3 != nil {
+		return "", false
+	}
+	if _, err := tilemapping.Leave(have, leave, false); err == nil {
+		return "", false // it holds the new leave (or the two are the same)
+	}
+	rest, err := tilemapping.Leave(have, old, false)
+	if err != nil {
+		return "", false
+	}
+	r := tilemapping.NewRack(alph)
+	r.Set(append(rest, leave...))
+	return r.String(), true
+}

@@ -40,6 +40,7 @@ import { count, duration, useNow } from "./LiveAnalysis";
 import { AnalysisSettingsButton } from "./AnalysisSettingsModal";
 import { FindGames } from "./FindGames";
 import { GamesReportView } from "./Report";
+import { mod } from "../phone";
 
 // The library: the games analyzed, kept in Macondo's analysis store (the
 // shell's too); batches of games analyzed one after another; and each
@@ -53,7 +54,7 @@ export function LibraryButton({ compact = false }: { compact?: boolean }) {
   const openLibrary = useApp((s) => s.openLibrary);
   const running = batch?.running;
   return (
-    <Tooltip label={running ? `Analyzing the batch ${batch!.name}` : "The games analyzed; batches of games to analyze"}>
+    <Tooltip label={running ? `Analyzing the batch ${batch!.name}` : `Library (${mod}L)`}>
       {compact ? (
         <ActionIcon {...guide("library")} variant={running ? "light" : "default"} style={{ flexShrink: 0 }} onClick={() => openLibrary(true)} aria-label="Library">
           {running ? <Loader size={14} /> : <IconBooks size={18} />}

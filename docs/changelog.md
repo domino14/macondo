@@ -13,6 +13,11 @@
   pre-endgame panel shows them. (Analyses made before this have the
   plays' orders, but no account of the search.)
 
+- **An order of the bag shows its progress.** Solving one order of a
+  pre-endgame, from its list or on its own, now shows how many of the
+  replies it has solved, the endgames and the time, then the endgame
+  that decides it, as the pre-endgame itself does.
+
 ## Sims, reads, endgames and pre-endgames
 
 - **Word maps after a super game.** A super game (21x21, four blanks)
@@ -20,12 +25,77 @@
   lexicon's other games without theirs too, finding moves several times
   slower, until it restarted. Now only the super game goes without.
 
+## The board and the app
+
+- **A turn shows the rack before its play, as game viewers do.** Going
+  through a game, each turn shows the board as it was before the move
+  and the whole rack it was made from; the next turn plays it, marked as
+  the last play, and shows the next player's rack. Before, a turn showed
+  its move on the board already, in the play's color, with what it kept
+  (the arrow down by the rack took it off). Woogles, cross-tables and
+  Quackle show a game this way, and the Analysis Board opened from
+  Woogles now shows the turn Woogles was showing.
+
+- **Bonus square labels can be hidden.** A switch in the visual
+  settings (the palette) hides the labels on the bonus squares: the 3D
+  boards show none, and the Woogles board shows a square's when you
+  point at it, as Woogles does.
+
+- **Clearer names.** The toolbar's tooltips are short names with their
+  keys (Visual settings, Engine details, Settings…). The menu on Windows
+  and Linux is in the Mac's menu bar's order, under its headings (File,
+  Game, View, Help); its **Macondo guide** shows its key, F1, and
+  **Analyze game** is named as its button is. "Full view" is now **Full
+  screen**. The Woogles board, seen from above only, no longer shows a
+  disabled Top/3D switch.
+
+- **Fixing a rack clears what was found for the old one.** Set a rack
+  again, before its move or after it was made, and the sim, read,
+  endgame, pre-endgame or explanation of the old rack goes (stopped if
+  it was running), rather than staying with plays from tiles no longer
+  there. A rack corrected after its move also carries what the move now
+  leaves on to the player's next rack, in place of the old leave. A
+  rack that doesn't fit the move played there (a typo) asks before it
+  ends the game at that move, deleting the moves from there.
+
+- **No comparison where there's nothing to read.** With **Compare with
+  no read** on, a sim of the opening (or after a pass, a bingo, or with
+  the bag empty) simmed the plays twice, both without a read, and could
+  call the noise between the two a change. It now sims once and says
+  why there's no read.
+
+- **Fewer changes from noise in comparisons.** A comparison tested each
+  play on its own at 99%, so in a table of twenty plays one would move
+  by chance in about one sim in six. The test now covers the whole
+  table: a change shown in green or red is beyond the noise at 99% for
+  all the plays together.
+
+- **The Macondo icon on Windows.** The app's program now carries its
+  icon, so the taskbar, a pinned button and Explorer show it rather than
+  a blank one.
+
+- **Side panels don't cover the board.** Game analysis, the sim's
+  details, the read, the pre-endgame and the explanation open beside
+  the board, which makes room for them, rather than over its right
+  edge.
+
+- **J and Q sit level with the other letters.** On the 3D boards their
+  tails lifted them above the others; now the tails hang below the
+  line.
+
 ## Macondo in a browser
 
 - **Back to game.** The Analysis Board opened from a Woogles game now
   opens in the same tab, with a **Back to game** link at the top left
   (in the menu on a phone) that returns to the game, at the turn you
   left it.
+
+- **Phones.** On a phone, a play made on the board or picked from the
+  moves has Submit, Pin and Cancel under the board; tiles to exchange
+  are tapped on the rack; the header says "To play" in a game going on,
+  not "Game over"; and notices sit at the bottom, off the board. The
+  move and sim tables keep every column (the leave, the rollouts, the
+  margins) and scroll sideways, the move staying at the left.
 
 - **More threads, where the browser undercounts.** The board's engine
   takes one thread fewer than the cores the browser reports, and some

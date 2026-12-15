@@ -22,8 +22,8 @@ export function EngineInfo() {
   return (
     <Popover position="bottom-end" withArrow shadow="md" width={360} onOpen={() => GameService.EngineInfo().then(setInfo)}>
       <Popover.Target>
-        <Tooltip label="The engine">
-          <ActionIcon variant="default" aria-label="The engine">
+        <Tooltip label="Engine details">
+          <ActionIcon variant="default" aria-label="Engine details">
             <IconCpu size={18} />
           </ActionIcon>
         </Tooltip>

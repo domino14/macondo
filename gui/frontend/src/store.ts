@@ -3,7 +3,7 @@ import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import type { Found } from "../bindings/github.com/domino14/macondo/gamesource/models";
 import { Window } from "@wailsio/runtime";
 import { AnalysisSettings, BatchSettings, EndgameSettings, EngineSettings, ExplainSettings, GenMove, InferSettings, NetSettings, NewGameOptions, PegPlay, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, InferUpdate, NetValue, PegExplanation, PegOutcome, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, InferUpdate, NetValue, PegExplanation, PegOrderProgress, PegOutcome, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
 import { saveSettings } from "./settings";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
 import { setTileLetters, splitRack, typedTile } from "./tiles";
@@ -28,9 +28,10 @@ export type ColorMode = "dark" | "light" | "system";
 
 // The app's look: the board's, and the color mode.
 // pool: the unseen tiles' order, alphabetical or the vowels first (as
-// Woogles' "Alphabetical" and "Vowels first").
+// Woogles' "Alphabetical" and "Vowels first"). hideLabels: no labels on
+// the bonus squares (the Woogles style shows a square's on hover).
 export type PoolOrder = "alpha" | "vowels";
-type Look = { style: BoardStyle; tileColor: string; boardColor: string; mode: ColorMode; pool: PoolOrder };
+type Look = { style: BoardStyle; tileColor: string; boardColor: string; mode: ColorMode; pool: PoolOrder; hideLabels: boolean };
 
 function colorMode(s: string | undefined): ColorMode {
   return s === "light" || s === "system" ? s : "dark";
@@ -91,7 +92,8 @@ export type State = {
   // panel beside the board: the explanation once it comes, or why not.
   // direct: explained without the pre-endgame solved (only this order
   // asked for), so the play has no other orders to go to.
-  eventuality: { play: PegPlay; draw: string; x: PegExplanation | null; error: string | null; direct?: boolean } | null;
+  // progress: how the order's solve stands while it runs.
+  eventuality: { play: PegPlay; draw: string; x: PegExplanation | null; error: string | null; direct?: boolean; progress?: PegOrderProgress } | null;
   // The pre-endgame's panel beside the board, open on the play it shows
   // (its move in SIU), where an order of the bag is explained.
   exploreOpen: boolean;
@@ -225,6 +227,7 @@ export type State = {
   startPeg: (opts?: { plays: string[]; all: boolean; eventuality?: string; skipPlayed?: boolean }) => Promise<void>;
   stopPeg: () => Promise<void>;
   onPeg: (u: PegUpdate) => void;
+  onPegOrder: (p: PegOrderProgress) => void;
   setPegSettings: (s: PegSettings) => void;
   showSearch: (k: "sim" | "peg") => void;
   explainOrder: (play: PegPlay, o: PegOutcome) => Promise<void>;
@@ -303,6 +306,10 @@ export type State = {
   // as if typed; a blank asks which letter it is (blankFor).
   clickRackTile: (letter: string) => void;
   blankFor: boolean;
+  // The tiles typed or tapped for an exchange (null: none being made); a
+  // rack tile tapped meanwhile adds to them, or takes them away.
+  swap: string | null;
+  setSwap: (tiles: string | null) => void;
   placeBlank: (letter: string | null) => void;
   editRack: (open: boolean) => void;
   type: (letter: string, blank: boolean) => void;
@@ -310,11 +317,8 @@ export type State = {
   space: () => void;
   cancelPlay: () => void;
   // recallTiles takes back the tiles placed this turn (the arrow back
-  // where they started), or a move picked off the board; else, on a turn
-  // with a play recorded, takes it off the board, to see the whole rack it
-  // was made from (lifted, the position's key), or puts it back.
+  // where they started), or a move picked off the board.
   recallTiles: () => void;
-  lifted: string | null;
   // shuffleRack shuffles the rack shown at the position (rackOrder).
   shuffleRack: () => void;
   // The order the rack of a position (key, as posKey) was shuffled to, its
@@ -373,6 +377,10 @@ export type State = {
   // to the game's end.
   setTimePenalty: (player: number, points: number) => Promise<void>;
   setRack: (player: number, rack: string) => Promise<void>;
+  // cutting: a rack set at a move it doesn't fit, which would delete the
+  // moves from there (RackCutModal): rack, the move played there, how many
+  // moves would go, and the answer (whether to set it).
+  cutting: { rack: string; move: string; moves: number; answer: (go: boolean) => void } | null;
   // The game's lines: switchLine shows one, at a turn.
   switchLine: (id: number, turn: number) => Promise<void>;
   deleteLine: (id: number) => Promise<void>;
@@ -397,6 +405,48 @@ const fresh = {
   exploreOpen: false,
 };
 
+// The searches whose positions an edit changed (stale): their updates,
+// a running one's last among them, are dropped (see staleSearches).
+const dropped = new Set<number>();
+
+// The searches held of one position each, and how each is stopped.
+const searches = {
+  sim: () => GameService.StopSim(),
+  infer: () => GameService.StopInfer(),
+  endgame: () => GameService.StopEndgame(),
+  peg: () => GameService.StopPeg(),
+  explain: () => GameService.StopExplain(),
+} as const;
+
+// staleSearches is, after an edit made the game after of before, the
+// searches held whose positions it changed, as nulls to set: a rack set
+// again, a move made again before them, a score written down. Each gone
+// is stopped if it's running. Of the line shown, a search's position
+// changed if it isn't as it was, or is gone; of another line, if it's at
+// or after the first position the edit changed and that line shares it
+// (a rack set at a turn the lines share is set in both).
+function staleSearches(s: State, before: GameView | null, after: GameView): Partial<State> {
+  if (!before || before.line !== after.line) return {};
+  const same = (t: number) => t < after.positions.length && t < before.positions.length && JSON.stringify(before.positions[t]) === JSON.stringify(after.positions[t]);
+  let first = 0;
+  while (first < before.positions.length && same(first)) first++;
+  if (first === before.positions.length && before.positions.length === after.positions.length) return {};
+  const stale: Partial<State> = {};
+  for (const k of Object.keys(searches) as (keyof typeof searches)[]) {
+    const r = s[k];
+    if (!r) continue;
+    const gone =
+      r.line === after.line
+        ? !same(r.turn)
+        : r.turn >= first && after.branches.some((b) => b.line === r.line && b.turn >= first);
+    if (!gone) continue;
+    dropped.add(r.id);
+    if (r.running) searches[k]().catch(() => {});
+    Object.assign(stale, { [k]: null });
+  }
+  return stale;
+}
+
 // fresher: whether a search's update u is to replace cur, the one held. A
 // search's updates come two ways: as events, and as the first update, the
 // start's answer. A search that ends at once (a read with nothing to read)
@@ -404,6 +454,7 @@ const fresh = {
 // arrives after it: it mustn't put the search back to running, with
 // nothing left to end it. A later search (a higher id) always replaces.
 function fresher(cur: { id: number; running: boolean } | null | undefined, u: { id: number; running: boolean }): boolean {
+  if (dropped.has(u.id)) return false;
   if (!cur || u.id > cur.id) return true;
   if (u.id < cur.id) return false;
   // The same search: an update of one that has ended is its last.
@@ -428,6 +479,7 @@ export const useApp = create<State>((set, get) => ({
   netValues: {},
   netBusy: false,
   blankFor: false,
+  swap: null,
   evalNet: async (sius) => {
     const { game, turn, netBusy } = get();
     if (!game || netBusy) return;
@@ -453,7 +505,6 @@ export const useApp = create<State>((set, get) => ({
   reply: null,
   pinned: {},
   rackOrder: null,
-  lifted: null,
   endgame: null,
   endgameSettings: new EndgameSettings(),
   peg: null,
@@ -487,7 +538,7 @@ export const useApp = create<State>((set, get) => ({
   view: "top",
   freeCamera: false,
   cameraReset: 0,
-  look: { style: "lagoon", tileColor: "", boardColor: "", mode: "dark", pool: "alpha" },
+  look: { style: "lagoon", tileColor: "", boardColor: "", mode: "dark", pool: "alpha", hideLabels: false },
   busy: null,
   error: null,
   lexiconFit: null,
@@ -500,6 +551,7 @@ export const useApp = create<State>((set, get) => ({
   load: (source) => get().loadAs(source, ""),
 
   replacing: null,
+  cutting: null,
   askReplace: async (what) => {
     if (!get().game) return true;
     let unsaved = false;
@@ -823,6 +875,11 @@ export const useApp = create<State>((set, get) => ({
     }
     set({ peg: u });
   },
+  // How the order being explained stands, until it's explained.
+  onPegOrder: (p) => {
+    const ev = get().eventuality;
+    if (ev && !ev.x && !ev.error && ev.draw === p.draw) set({ eventuality: { ...ev, progress: p } });
+  },
   setPegSettings: (s) => {
     set({ pegSettings: s });
     persist(set, get);
@@ -1053,6 +1110,7 @@ export const useApp = create<State>((set, get) => ({
         boardColor: look?.boardColor ?? "",
         mode: colorMode(look?.mode),
         pool: look?.pool === "vowels" ? "vowels" : "alpha",
+        hideLabels: !!look?.hideLabels,
       },
       simSettings: new SimSettings({ ...(s.sim ?? d.sim), oppRack: "", cycle: true }),
       endgameSettings: new EndgameSettings(s.endgame ?? d.endgame ?? {}),
@@ -1089,10 +1147,18 @@ export const useApp = create<State>((set, get) => ({
       set({ arrow: arrow.down ? null : { ...arrow, down: true } });
       return;
     }
-    set({ arrow: { row, col, down: false }, placed: [], selected: null, editingRack: false });
+    set({ arrow: { row, col, down: false }, placed: [], selected: null, editingRack: false, swap: null });
   },
 
+  setSwap: (swap) => set(swap === null ? { swap } : { swap, arrow: null, placed: [], blankFor: false }),
   clickRackTile: (letter) => {
+    const { swap, game, turn } = get();
+    if (swap !== null) {
+      const held = [...(game?.positions[turn]?.rack ?? "")].filter((l) => l === letter).length;
+      const taken = [...swap].filter((l) => l === letter).length;
+      set({ swap: taken < held ? swap + letter : [...swap].filter((l) => l !== letter).join("") });
+      return;
+    }
     if (!get().arrow) return;
     if (letter === "?") set({ blankFor: true });
     else get().type(letter, false);
@@ -1154,10 +1220,6 @@ export const useApp = create<State>((set, get) => ({
       const first = placed[0];
       set({ placed: [], blankFor: false, arrow: { row: first.row, col: first.col, down: arrow?.down ?? false } });
     } else if (get().selected) set({ selected: null });
-    else if (!arrow && get().game?.turns[get().turn]?.kind === "play") {
-      const k = posKey(get());
-      set({ lifted: get().lifted === k ? null : k });
-    }
   },
   shuffleRack: () => {
     const { game, turn } = get();
@@ -1270,9 +1332,36 @@ export const useApp = create<State>((set, get) => ({
   setScoredAs: (turn, points) => edit(set, get, () => GameService.SetScoredAs(turn, points), get().turn),
   setTimePenalty: (player, points) => edit(set, get, () => GameService.SetTimePenalty(player, points), Number.MAX_SAFE_INTEGER),
   // A rack that doesn't fit the move played (or the rest of the game)
-  // cuts the line there: said, as its moves from there are gone.
+  // cuts the line there: asked first (a typo would lose the rest of the
+  // game), and said, as its moves from there are gone.
   setRack: async (player, rack) => {
     const { game: before, turn } = get();
+    if (!before || get().busy) return;
+    if (turn < before.turns.length) {
+      let cuts = false;
+      try {
+        cuts = await GameService.RackCuts(turn, player, rack);
+      } catch {
+        // Not settable at all: SetRack says why.
+      }
+      if (cuts) {
+        get().cutting?.answer(false); // an earlier ask, overtaken
+        const go = await new Promise<boolean>((resolve) =>
+          set({
+            cutting: {
+              rack: rack.trim().toUpperCase(),
+              move: before.turns[turn].move.trim().replace(/\s+/g, " "),
+              moves: before.turns.length - turn,
+              answer: (go) => {
+                set({ cutting: null });
+                resolve(go);
+              },
+            },
+          }),
+        );
+        if (!go || get().game !== before || get().turn !== turn) return;
+      }
+    }
     await edit(set, get, () => GameService.SetRack(turn, player, rack), turn);
     const after = get().game;
     if (before && after && after.line === before.line && turn < before.turns.length && after.turns.length === turn)
@@ -1332,8 +1421,9 @@ async function edit(
   if (!get().game || get().busy) return;
   set({ busy: "Saving", error: null });
   try {
+    const before = get().game;
     const game = await f();
-    if (game) set({ game, turn: Math.min(turn, game.positions.length - 1), ...fresh, netValues: {} });
+    if (game) set({ game, turn: Math.min(turn, game.positions.length - 1), ...fresh, netValues: {}, ...staleSearches(get(), before, game) });
   } catch (e) {
     set({ error: message(e) });
   } finally {

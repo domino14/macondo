@@ -234,6 +234,49 @@ type sim struct {
 	readLines []string
 }
 
+// unreadable is whether a sim's read is sure to find nothing to read at g,
+// after evts (as the engine's rangefinder check finds): the opponent hasn't
+// moved, the bag is empty, their whole rack is known, they played all
+// seven tiles (which says nothing of what they kept), or their last move
+// was a pass or a phony taken back with no carry to hold an earlier read
+// over. A sim that compares with no read then sims once, and says why
+// there was no read.
+func unreadable(g *game.Game, evts []*pb.GameEvent, st SimSettings) bool {
+	if g.Bag().TilesRemaining() == 0 {
+		return true
+	}
+	if known, err := tilemapping.ToMachineLetters(strings.ToUpper(st.OppRack), g.Alphabet()); err == nil && len(known) >= game.RackTileLimit {
+		return true
+	}
+	opp := 1 - g.PlayerOnTurn()
+	for i := len(evts) - 1; i >= 0; i-- {
+		e := evts[i]
+		if int(e.PlayerIndex) != opp {
+			continue
+		}
+		switch e.Type {
+		case pb.GameEvent_PASS, pb.GameEvent_PHONY_TILES_RETURNED, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS:
+			return st.Carry <= 0
+		case pb.GameEvent_TILE_PLACEMENT_MOVE:
+			tiles, err := tilemapping.ToMachineLetters(e.PlayedTiles, g.Alphabet())
+			if err != nil {
+				return false
+			}
+			played := 0
+			for _, t := range tiles {
+				if t != 0 {
+					played++
+				}
+			}
+			return played >= game.RackTileLimit
+		case pb.GameEvent_EXCHANGE:
+			return false
+		}
+		// A challenge's bonus, a time penalty: the move is before it.
+	}
+	return true // they haven't moved
+}
+
 // Cores is the number of cores, which a sim uses all of by default.
 func (s *GameService) Cores() int { return engineThreads() }
 
@@ -279,7 +322,7 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	// The sim without the read, run first to compare: its position and
 	// its go line's parameters, with no read (the tiles known on the
 	// opponent's rack are known, not read).
-	compare := st.Compare && (st.Infer || st.LastRead)
+	compare := st.Compare && (st.LastRead || st.Infer && !unreadable(g, sess.History().Events[:turns], st))
 	var baseCGP, baseArgs string
 	if compare {
 		nr := st

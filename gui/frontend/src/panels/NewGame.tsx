@@ -3,6 +3,7 @@ import { ActionIcon, Alert, Button, Group, Modal, Select, Stack, TextInput, Tool
 import { IconArrowsLeftRight } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { NewGameOptions } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { isWeb } from "../phone";
 import { useApp } from "../store";
 
 // A new game's options, as the shell's `new` takes them from its settings:
@@ -66,6 +67,9 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
       return;
     }
     setNewGameOptions(new NewGameOptions({ players: [...o.players], lexicon: o.lexicon, variant: o.variant, challenge: o.challenge }));
+    // A lexicon other than the default becomes it (it is on disk now):
+    // positions and games without one, and the shell, use the last played.
+    if (lexica.length && o.lexicon !== lexica[0]) GameService.SetDefaultLexicon(o.lexicon).catch(() => {});
     setStarted(true);
     onClose();
   };
@@ -100,7 +104,7 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
               matches its text, which is the lexicon chosen. */}
           <Select
             label="Lexicon"
-            description="Downloaded if it isn't on this computer yet"
+            description={isWeb ? "Fetched the first time it is used" : "Downloaded if it isn't on this computer yet"}
             data={!o.lexicon || lexica.includes(o.lexicon) ? lexica : [o.lexicon, ...lexica]}
             value={o.lexicon || null}
             onChange={(v) => v && setO({ ...o, lexicon: v })}
@@ -108,6 +112,7 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
             allowDeselect={false}
             nothingFoundMessage="No such lexicon"
             maxDropdownHeight={240}
+            comboboxProps={{ floatingStrategy: "fixed" }}
           />
           <Select label="Challenge rule" data={rules} value={o.challenge} onChange={(v) => v && setO({ ...o, challenge: v })} allowDeselect={false} />
           <Select label="Variant" data={variants} value={o.variant} onChange={(v) => v && setO({ ...o, variant: v })} allowDeselect={false} />

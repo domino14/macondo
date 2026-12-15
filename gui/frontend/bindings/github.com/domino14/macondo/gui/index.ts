@@ -64,6 +64,7 @@ export {
     PegExplanation,
     PegLater,
     PegLaterOutcome,
+    PegOrderProgress,
     PegOutcome,
     PegPlay,
     PegSettings,

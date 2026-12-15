@@ -223,13 +223,15 @@ type GameService struct {
 	infer   *inferRead
 	onInfer func(InferUpdate)
 	// peg is the pre-endgame running or the last one (peg.go), pegExplain
-	// stops an eventuality being explained; onPeg, in tests, takes its
-	// updates instead of the app.
+	// stops an eventuality being explained; onPeg and onPegOrder, in
+	// tests, take its updates and an eventuality's progress instead of the
+	// app.
 	peg        *pegSearch
 	pegExplain func()
 	// pegLast is the last eventuality explained (PegEndgame).
-	pegLast *pegExplained
-	onPeg   func(PegUpdate)
+	pegLast    *pegExplained
+	onPeg      func(PegUpdate)
+	onPegOrder func(PegOrderProgress)
 	// explain is the explanation under way or the last one (explain.go),
 	// explainID the last one's, explainer the service that asks the model;
 	// onExplain, in tests, takes its updates instead of the app.
@@ -591,6 +593,17 @@ func (s *GameService) SetTimePenalty(player, points int) (*GameView, error) {
 // SetRack sets a player's rack at a turn.
 func (s *GameService) SetRack(turn, player int, rack string) (*GameView, error) {
 	return s.edit(func(g *session.Session) error { return g.SetRack(turn, player, rack) })
+}
+
+// RackCuts is whether setting a rack (SetRack) would cut the line at its
+// turn, deleting the moves from there: the app asks first.
+func (s *GameService) RackCuts(turn, player int, rack string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.game == nil {
+		return false, errors.New("no game loaded")
+	}
+	return s.game.RackCuts(turn, player, rack)
 }
 
 func (s *GameService) edit(f func(*session.Session) error) (*GameView, error) {

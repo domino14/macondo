@@ -1,4 +1,5 @@
 import { Alert, Button, Group, Select, Stack, Text } from "@mantine/core";
+import { isPhone } from "../phone";
 import { useEffect, useState } from "react";
 import { useApp } from "../store";
 
@@ -17,7 +18,7 @@ export function ErrorNotice() {
   useEffect(() => setLexicon(pick), [pick, lexica.join(",")]);
   if (!error) return null;
   return (
-    <div style={{ position: "fixed", top: 64, left: "50%", transform: "translateX(-50%)", width: "min(560px, calc(100vw - 32px))", zIndex: 400 }}>
+    <div style={{ position: "fixed", ...(isPhone ? { bottom: 8 } : { top: 64 }), left: "50%", transform: "translateX(-50%)", width: "min(560px, calc(100vw - 32px))", zIndex: 400 }}>
       <Alert color="red" variant="filled" withCloseButton onClose={clearError} title={lexica.length ? "The game couldn't be loaded" : "Error"} styles={{ root: { boxShadow: "var(--mantine-shadow-lg)" } }}>
         <Stack gap="xs">
           <Text size="sm" style={{ wordBreak: "break-word" }}>
@@ -59,7 +60,7 @@ export function LexiconNotice() {
   useEffect(() => setLexicon(first ?? null), [first, others.join(",")]);
   if (!note || error || !others.length) return null;
   return (
-    <div style={{ position: "fixed", top: 64, left: "50%", transform: "translateX(-50%)", width: "min(560px, calc(100vw - 32px))", zIndex: 400 }}>
+    <div style={{ position: "fixed", ...(isPhone ? { bottom: 8 } : { top: 64 }), left: "50%", transform: "translateX(-50%)", width: "min(560px, calc(100vw - 32px))", zIndex: 400 }}>
       {/* A light alert's tint is translucent, made to lie on the page:
           over the board it's laid on the page's color, to be read. */}
       <Alert

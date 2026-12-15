@@ -30,7 +30,7 @@ export function usePlacing() {
   }, [game, pos, arrow, placed, scores]);
 }
 
-export function PlayCard() {
+export function PlayCard({ style }: { style?: React.CSSProperties } = {}) {
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
   const arrow = useApp((s) => s.arrow);
@@ -77,7 +77,7 @@ export function PlayCard() {
   }
   const canPlay = picked ? true : !!placing?.play;
   return (
-    <Paper {...guide("play-bar")} withBorder px="sm" py={6} bg="var(--mantine-color-default-hover)">
+    <Paper {...guide("play-bar")} style={style} withBorder px="sm" py={6} bg="var(--mantine-color-default-hover)">
       <Group gap="xs" justify="space-between" wrap="wrap" style={{ rowGap: 6 }}>
         <div style={{ flex: "1 1 160px", minWidth: 0 }}>{what}</div>
         <Group gap={6} wrap="nowrap">

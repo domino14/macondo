@@ -3,6 +3,7 @@ import { Button, Group, Paper, Text, TextInput, Textarea } from "@mantine/core";
 import { useApp } from "../store";
 import { guide } from "../guide/targets";
 import { ChallengeDialog, TimePenalties } from "./Challenge";
+import { isPhone } from "../phone";
 import { tileKeysNote, without } from "../tiles";
 
 // The turn shown, to edit: the rack of the player on turn, and the moves
@@ -11,10 +12,10 @@ export function Turn() {
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
   const busy = useApp((s) => s.busy);
-  const { setRack, pass, exchange } = useApp.getState();
+  const { setRack, pass, exchange, setSwap } = useApp.getState();
   const pos = game?.positions[turn];
   const [rack, setRackText] = useState("");
-  const [swap, setSwap] = useState<string | null>(null);
+  const swap = useApp((s) => s.swap);
   const [challenging, setChallenging] = useState(false);
   useEffect(() => {
     setRackText(without(pos?.rack ?? "", pos?.drawn ?? ""));
@@ -52,8 +53,11 @@ export function Turn() {
   return (
     <Paper {...guide("turn-panel")} withBorder p="xs">
       <Text size="sm" mb={6}>
-        <b>{who}</b> to play. Click a square and type a word; Shift for a blank, Enter plays.
-        {keys && ` ${keys}.`}
+        <b>{who}</b> to play.{" "}
+        {isPhone
+          ? "Tap a square, then the tiles on your rack; tap the square again to turn the arrow. Submit plays."
+          : "Click a square and type a word; Shift for a blank, Enter plays."}
+        {!isPhone && keys && ` ${keys}.`}
       </Text>
       {here && (
         <Text size="sm" c="dimmed" mb={6}>
@@ -105,9 +109,10 @@ export function Turn() {
               <TextInput
                 size="xs"
                 w={110}
-                autoFocus
+                autoFocus={!isPhone}
+                inputMode={isPhone ? "none" : undefined}
                 aria-label="Tiles to exchange"
-                placeholder="Tiles"
+                placeholder={isPhone ? "Tap rack tiles" : "Tiles"}
                 value={swap}
                 onChange={(e) => setSwap(e.currentTarget.value.toUpperCase())}
                 onKeyDown={(e) => e.key === "Escape" && setSwap(null)}
@@ -115,6 +120,11 @@ export function Turn() {
               <Button size="xs" type="submit" disabled={!swap || !!busy}>
                 Exchange
               </Button>
+              {isPhone && (
+                <Button size="xs" variant="default" onClick={() => setSwap(null)}>
+                  Cancel
+                </Button>
+              )}
             </Group>
           </form>
         )}

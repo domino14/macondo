@@ -659,6 +659,14 @@ export function Quit(): $CancellablePromise<void> {
 }
 
 /**
+ * RackCuts is whether setting a rack (SetRack) would cut the line at its
+ * turn, deleting the moves from there: the app asks first.
+ */
+export function RackCuts(turn: number, player: number, rack: string): $CancellablePromise<boolean> {
+    return $Call.ByID(2789549049, turn, player, rack);
+}
+
+/**
  * RestartApp starts the installed app and quits this one.
  */
 export function RestartApp(): $CancellablePromise<void> {

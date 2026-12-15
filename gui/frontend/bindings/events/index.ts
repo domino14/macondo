@@ -59,6 +59,11 @@ export const OpenFile = "open-file";
 export const Peg = "peg";
 
 /**
+ * Name of the custom event "peg-order".
+ */
+export const PegOrder = "peg-order";
+
+/**
  * Name of the custom event "sim".
  */
 export const Sim = "sim";

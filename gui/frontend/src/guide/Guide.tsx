@@ -40,9 +40,9 @@ import "./guide.css";
 // The button at the top of the app that opens the guide.
 export function GuideButton({ compact }: { compact: boolean }) {
   return (
-    <Tooltip label="The guide: how to use Macondo, shown in the app itself (F1)">
+    <Tooltip label="Macondo guide (F1)">
       {compact ? (
-        <ActionIcon variant="default" style={{ flexShrink: 0 }} onClick={() => openGuide(useGuide.getState().chapter)} aria-label="The guide">
+        <ActionIcon variant="default" style={{ flexShrink: 0 }} onClick={() => openGuide(useGuide.getState().chapter)} aria-label="Macondo guide">
           <IconBook2 size={18} />
         </ActionIcon>
       ) : (
@@ -94,7 +94,7 @@ export function Guide({ leftWidth, rightWidth }: { leftWidth: number; rightWidth
             <Group gap={6} wrap="nowrap">
               <IconBook2 size={16} />
               <Text size="sm" fw={700} truncate>
-                {chapter ? chapter.title : "The guide"}
+                {chapter ? chapter.title : "Macondo guide"}
               </Text>
             </Group>
           </UnstyledButton>

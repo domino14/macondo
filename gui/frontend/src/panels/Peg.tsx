@@ -19,7 +19,7 @@ import {
 import { IconAlertTriangle, IconCircleCheckFilled, IconHelpCircle, IconPinFilled, IconPlayerStopFilled, IconScissors } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { PegSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
-import type { EndgameStep, PegEnding, PegExplanation, PegOutcome, PegPlay, PegStep, PegTile, PegUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
+import type { EndgameStep, PegEnding, PegExplanation, PegOrderProgress, PegOutcome, PegPlay, PegStep, PegTile, PegUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { VirtualRows } from "./VirtualRows";
 import { splitRack, tileFace } from "../tiles";
@@ -251,7 +251,7 @@ const units: Record<string, string> = {
 
 // How far through its depth a running search is: "412 of 720 orders of the
 // bag (57%)", or the tiebreak's; "" before the engine says.
-function pegShare(peg: PegUpdate) {
+function pegShare(peg: Pick<PegUpdate, "done" | "total" | "unit" | "stage">) {
   if (!peg.total) return "";
   const share = `${peg.done.toLocaleString()} of ${peg.total.toLocaleString()} ${units[peg.unit] ?? peg.unit} (${Math.floor((100 * peg.done) / peg.total)}%)`;
   return peg.stage === "tiebreak" ? `tiebreak: ${share}` : share;
@@ -628,6 +628,16 @@ export function ByTile({ play, model, picked, onPick }: { play: { tiles: PegTile
   );
 }
 
+// How an order's solve stands: how far through its replies, the endgames
+// solved and the time; then the endgame that decides it.
+function orderProgress(p?: PegOrderProgress): string {
+  if (!p) return "Solving this order…";
+  const secs = `${(p.ms / 1000).toFixed(0)} s`;
+  if (p.endgame) return ["Solving the endgame after it", p.nodes > 0 ? `${p.nodes.toLocaleString()} positions` : "", secs].filter(Boolean).join(" · ");
+  const share = pegShare(p);
+  return [share ? `Solving this order: ${share}` : "Solving this order…", p.endgames > 0 ? `${p.endgames.toLocaleString()} endgames` : "", secs].filter(Boolean).join(" · ");
+}
+
 // A move of an explanation, with whose it is, to show on the board.
 // before: the move it follows on (its place in the list), if that isn't the
 // one before it.
@@ -637,7 +647,19 @@ type Shown = { label: string; step: PegStep | EndgameStep; searched?: boolean; b
 // draws, the opponent's reply that decides it, our later turns, and (when
 // the play empties the bag) the endgame. Clicking a move shows the moves up
 // to it on the board.
-export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: string; x: PegExplanation | null; error: string | null }) {
+export function Explanation({
+  play,
+  draw,
+  x,
+  error,
+  progress,
+}: {
+  play: PegPlay;
+  draw: string;
+  x: PegExplanation | null;
+  error: string | null;
+  progress?: PegOrderProgress;
+}) {
   const game = useApp((s) => s.game)!;
   const turn = useApp((s) => s.turn);
   const showLine = useApp((s) => s.showLine);
@@ -661,7 +683,7 @@ export function Explanation({ play, draw, x, error }: { play: PegPlay; draw: str
       <Group gap={6}>
         <Loader size={12} />
         <Text size="sm" c="dimmed">
-          Solving this order…
+          {orderProgress(progress)}
         </Text>
         <Button size="compact-xs" variant="subtle" color="red" onClick={() => GameService.StopPeg()}>
           Stop

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { drawerSize } from "../phone";
+import { useBeside } from "./beside";
 import {
   Alert,
   Badge,
@@ -410,6 +411,7 @@ export function Explanation() {
   useEffect(() => setShowPrompt(false), [ex?.id]);
   const label = providers.find((p) => p.name === ex?.provider)?.label ?? ex?.provider ?? "";
 
+  useBeside("explain", open && !!game, 520);
   return (
     <Drawer
       opened={open && !!game}

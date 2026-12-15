@@ -30,9 +30,9 @@ import { BaseWinCell, CompareNote, DeltaCell, baselineView, changes } from "./Si
 import { SimSettingsModal } from "./SimSettingsModal";
 import { splitRack } from "../tiles";
 import { useGrowing } from "./VirtualRows";
-import { MoveCells, MoveHeader } from "./MoveCells";
+import { MoveCells, MoveHeader, useStickyMove } from "./MoveCells";
 import { exactDetail, rankNote, rankingTip, winText } from "../simText";
-import { isWeb } from "../phone";
+import { isPhone, isWeb } from "../phone";
 
 // The pre-endgame is offered with at most this many tiles in the bag (past
 // that it is very slow), and before a sim with at most pegFirst.
@@ -357,6 +357,9 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
   const { select, commitMove } = useApp.getState();
   const net = useNet();
   const n = splitRack(from).length;
+  // A phone scrolls the table sideways, its move kept at the left.
+  const table = useRef<HTMLTableElement>(null);
+  useStickyMove(table, isPhone);
   return (
     <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
       {from && (
@@ -364,10 +367,10 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
           Plays from the {n === 1 ? "tile" : `${n} tiles`} known ({from}); set the whole rack for every play.
         </Text>
       )}
-      <Table highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+      <Table ref={table} className={isPhone ? "stick-move" : undefined} highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
         <Table.Thead>
           <Table.Tr>
-            <MoveHeader />
+            <MoveHeader sticky={isPhone} />
             <Table.Th>Leave</Table.Th>
             <Table.Th ta="right">Score</Table.Th>
             <Table.Th ta="right">Equity</Table.Th>
@@ -382,10 +385,11 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
                 key={i}
                 onClick={() => select(on ? null : m)}
                 onDoubleClick={() => commitMove(m)}
+                className={on ? "on" : undefined}
                 bg={on ? "var(--mantine-color-teal-light)" : undefined}
                 style={{ cursor: "pointer" }}
               >
-                <MoveCells move={m.move} bold={m.bingo} />
+                <MoveCells move={m.move} bold={m.bingo} sticky={isPhone} />
                 <Table.Td ff="monospace">{m.leave}</Table.Td>
                 <Table.Td ta="right">{m.score}</Table.Td>
                 <Table.Td ta="right">{m.equity.toFixed(1)}</Table.Td>
@@ -483,6 +487,8 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
     const view = t.closest(".mantine-ScrollArea-viewport");
     t.style.setProperty("--pin-pad", view ? getComputedStyle(view).paddingBottom : "0px");
   });
+  // A phone scrolls the table sideways, its move kept at the left.
+  useStickyMove(table, isPhone);
   const row = (p: SimPlay, rank: number) => {
     const m = p.move;
     const on = selected?.move === m.move;
@@ -493,12 +499,12 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
         key={m.move}
         onClick={() => select(on ? null : m)}
         onDoubleClick={() => commitMove(m)}
-        className={top ? "sim-pin" + (on ? " on" : "") : undefined}
+        className={[top && "sim-pin", on && "on"].filter(Boolean).join(" ") || undefined}
         bg={on ? "var(--mantine-color-teal-light)" : undefined}
         style={top ? ({ cursor: "pointer", "--pin-above": j, "--pin-below": kept.length - 1 - j } as CSSProperties) : { cursor: "pointer" }}
       >
         {kept.length > 0 && (
-          <Table.Td pr={0}>
+          <Table.Td className={isPhone ? "stick stick-rank" : undefined} pr={0}>
             {top && (
               <span className="sim-rank" title={`Its rank: #${rank + 1} of ${sim.plays.length}`}>
                 #{rank + 1}
@@ -509,6 +515,7 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
         <MoveCells
           move={m.move}
           bold={m.bingo}
+          sticky={isPhone}
           word={(w) => (
             <Tooltip label="The move played here" disabled={!isPlayed(m)}>
               <span style={{ textDecoration: isPlayed(m) ? "underline dotted" : undefined }}>{w}</span>
@@ -586,11 +593,11 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
       <CompareNote sim={whole} />
       <RankNote sim={sim} />
       <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
-        <Table ref={table} stickyHeader highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+        <Table ref={table} className={isPhone ? "stick-move" : undefined} stickyHeader highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
           <Table.Thead>
             <Table.Tr>
-              {kept.length > 0 && <Table.Th pr={0} />}
-              <MoveHeader />
+              {kept.length > 0 && <Table.Th className={isPhone ? "stick stick-rank" : undefined} pr={0} />}
+              <MoveHeader sticky={isPhone} />
               <Table.Th>Leave</Table.Th>
               <Table.Th ta="right">Score</Table.Th>
               <Table.Th ta="right">
@@ -609,7 +616,7 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
                     <Tooltip
                       multiline
                       w={300}
-                      label={`What the read changed: win % with it less without it; ≈ within the sims' noise (99%); the arrow, places moved. Click to sort by it${byDelta ? " (again: by rank)" : ""}.`}
+                      label={`What the read changed: win % with it less without it; ≈ within the sims' noise (99%, over the whole table); the arrow, places moved. Click to sort by it${byDelta ? " (again: by rank)" : ""}.`}
                     >
                       <span style={{ textDecoration: "underline dotted" }}>Δ{byDelta ? " ↓" : ""}</span>
                     </Tooltip>

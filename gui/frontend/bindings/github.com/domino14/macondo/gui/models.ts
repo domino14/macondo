@@ -2827,8 +2827,10 @@ export class LivePlay {
  * Look is the app's look: the board's style (lagoon, studio or woogles;
  * older files say minimal, classic or flat, which the app reads), the
  * studio style's tile and board colors, the color mode (dark, light, or
- * system: the computer's), and the unseen tiles' order (alphabetical, or
- * vowels: the vowels, then the consonants; "" is alphabetical).
+ * system: the computer's), the unseen tiles' order (alphabetical, or
+ * vowels: the vowels, then the consonants; "" is alphabetical), and
+ * whether the bonus squares' labels are hidden (the Woogles style shows
+ * a square's on hover).
  */
 export class Look {
     "style": string;
@@ -2836,6 +2838,7 @@ export class Look {
     "boardColor": string;
     "mode": string;
     "pool": string;
+    "hideLabels": boolean;
 
     /** Creates a new Look instance. */
     constructor($$source: Partial<Look> = {}) {
@@ -2853,6 +2856,9 @@ export class Look {
         }
         if (!("pool" in $$source)) {
             this["pool"] = "";
+        }
+        if (!("hideLabels" in $$source)) {
+            this["hideLabels"] = false;
         }
 
         Object.assign(this, $$source);
@@ -3463,6 +3469,75 @@ export class PegLaterOutcome {
     static createFrom($$source: any = {}): PegLaterOutcome {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new PegLaterOutcome($$parsedSource as Partial<PegLaterOutcome>);
+    }
+}
+
+/**
+ * PegOrderProgress is how an order of the bag being explained stands, at
+ * the engine's progress reports (once a second): the order, the time so
+ * far, the endgames solved, and how far through the depth (Searching of
+ * Plies) and its work (Done of Total, in Unit, as PegUpdate's); then, once
+ * the order has emptied the bag, the endgame that decides it (Endgame) and
+ * the positions it has searched (Nodes).
+ */
+export class PegOrderProgress {
+    "draw": string;
+    "ms": number;
+    "endgames": number;
+    "searching": number;
+    "plies": number;
+    "stage": string;
+    "done": number;
+    "total": number;
+    "unit": string;
+    "endgame": boolean;
+    "nodes": number;
+
+    /** Creates a new PegOrderProgress instance. */
+    constructor($$source: Partial<PegOrderProgress> = {}) {
+        if (!("draw" in $$source)) {
+            this["draw"] = "";
+        }
+        if (!("ms" in $$source)) {
+            this["ms"] = 0;
+        }
+        if (!("endgames" in $$source)) {
+            this["endgames"] = 0;
+        }
+        if (!("searching" in $$source)) {
+            this["searching"] = 0;
+        }
+        if (!("plies" in $$source)) {
+            this["plies"] = 0;
+        }
+        if (!("stage" in $$source)) {
+            this["stage"] = "";
+        }
+        if (!("done" in $$source)) {
+            this["done"] = 0;
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("unit" in $$source)) {
+            this["unit"] = "";
+        }
+        if (!("endgame" in $$source)) {
+            this["endgame"] = false;
+        }
+        if (!("nodes" in $$source)) {
+            this["nodes"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PegOrderProgress instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PegOrderProgress {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PegOrderProgress($$parsedSource as Partial<PegOrderProgress>);
     }
 }
 

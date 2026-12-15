@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef } from "react";
+import { isPhone } from "../phone";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -49,9 +50,9 @@ function CameraRig({ view, dim, free, reset, span }: { view: View; dim: number; 
     const fov = Math.exp(Math.log(2) + (Math.log(38) - Math.log(2)) * t.current);
     const tilt = ((32 * Math.PI) / 180) * t.current;
     const halfH = (dim + 3.6) / 2;
-    const halfW = span ? (span.to - span.from) / 2 : (dim + 2.2) / 2;
+    const halfW = span ? (span.to - span.from) / 2 : (dim + (isPhone ? 1.2 : 2.2)) / 2;
     const cx = span ? (span.to + span.from) / 2 : 0;
-    const fit = Math.max(halfH, halfW / (size.width / size.height)) * 1.04;
+    const fit = Math.max(halfH, halfW / (size.width / size.height)) * (isPhone ? 1 : 1.04);
     const d = fit / Math.tan(((fov / 2) * Math.PI) / 180);
     const cy = -0.7;
     cam.fov = fov;

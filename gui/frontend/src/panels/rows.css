@@ -117,3 +117,74 @@ tr.sim-pin.on > td {
   min-width: 2.5em;
   font-family: var(--mantine-font-family);
 }
+
+/* A table too wide for a phone scrolls sideways, its move (and a kept
+   play's rank) staying at the left: useStickyMove sets where each cell
+   sticks. They're opaque, the row's color laid on the page's, and above
+   the cells scrolling under them; a kept row's above those of the rows
+   scrolling under it, and the header above all. */
+table.stick-move .stick {
+  position: sticky;
+  z-index: 1;
+}
+/* The rows' lines on their cells, not where the rows meet (collapsed),
+   where a cell stuck over them would hide half of one. */
+table.stick-move {
+  border-collapse: separate;
+}
+table.stick-move tr[data-with-row-border] > :is(td, th) {
+  border-bottom: calc(0.0625rem * var(--mantine-scale)) solid var(--table-border-color);
+}
+table.stick-move tbody > tr[data-with-row-border]:last-of-type > td {
+  border-bottom: none;
+}
+table.stick-move .stick-rank {
+  left: 0;
+}
+table.stick-move .stick-coords {
+  left: var(--stick-coords, 0px);
+}
+table.stick-move .stick-word {
+  left: var(--stick-word, 0px);
+}
+table.stick-move tr:not(.sim-pin) > .stick {
+  background: var(--mantine-color-body);
+}
+table.stick-move tr.on:not(.sim-pin) > .stick {
+  background:
+    linear-gradient(var(--mantine-color-teal-light), var(--mantine-color-teal-light)),
+    var(--mantine-color-body);
+}
+@media (hover: hover) {
+  table.stick-move tr[data-hover]:not(.on, .sim-pin):hover > .stick {
+    background:
+      linear-gradient(var(--tr-hover-bg), var(--tr-hover-bg)),
+      var(--mantine-color-body);
+  }
+}
+@media (hover: none) {
+  table.stick-move tr[data-hover]:not(.on, .sim-pin):active > .stick {
+    background:
+      linear-gradient(var(--tr-hover-bg), var(--tr-hover-bg)),
+      var(--mantine-color-body);
+  }
+}
+table.stick-move tr.sim-pin > .stick {
+  z-index: 3;
+}
+table.stick-move thead .stick {
+  z-index: 2;
+}
+/* The edge the columns scroll under. */
+table.stick-move tbody tr:not(.sim-pin) > .stick-word {
+  box-shadow: inset -1px 0 0 var(--mantine-color-default-border);
+}
+table.stick-move tr.sim-pin > .stick-word {
+  box-shadow:
+    inset -1px 0 0 var(--mantine-color-default-border),
+    inset 0 1px 0 var(--mantine-color-default-border),
+    inset 0 -1px 0 var(--mantine-color-default-border);
+}
+table.stick-move thead .stick-coords {
+  box-shadow: inset -1px 0 0 var(--mantine-color-default-border);
+}

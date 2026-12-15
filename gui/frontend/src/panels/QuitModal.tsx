@@ -119,6 +119,33 @@ export function ReplaceModal() {
   );
 }
 
+// RackCutModal asks before a rack set at a move it doesn't fit (the tiles
+// played there, or those drawn and played after) cuts the game there,
+// deleting that move and those after it: a typo would lose them.
+export function RackCutModal() {
+  const cutting = useApp((s) => s.cutting);
+  const after = cutting ? cutting.moves - 1 : 0;
+  return (
+    <Modal opened={!!cutting} onClose={() => cutting?.answer(false)} centered title="Delete the moves from here?" zIndex={400}>
+      {cutting && (
+        <Text size="sm">
+          <b>{cutting.rack}</b> doesn't fit <span style={{ fontFamily: "monospace" }}>{cutting.move}</span>, played here
+          {after > 0 ? ", or the moves after it" : ""}. Setting it ends the game here, deleting {cutting.move}
+          {after > 0 ? ` and the ${after} move${after > 1 ? "s" : ""} after it` : ""}.
+        </Text>
+      )}
+      <Group justify="flex-end" gap="xs" mt="md">
+        <Button variant="default" onClick={() => cutting?.answer(false)} data-autofocus>
+          Cancel
+        </Button>
+        <Button color="red" onClick={() => cutting?.answer(true)}>
+          Set it and delete {cutting?.moves === 1 ? "the move" : `${cutting?.moves} moves`}
+        </Button>
+      </Group>
+    </Modal>
+  );
+}
+
 // sourceLabel names a game's source for the user: a file by its name, the
 // guide's examples as such, anything else (a URL, woog:<id>) as it is.
 function sourceLabel(source: string): string {

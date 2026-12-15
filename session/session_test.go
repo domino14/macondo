@@ -100,6 +100,16 @@ func TestSetRackCuts(t *testing.T) {
 
 	is.NoErr(s.Play(0, "", "8G", "WIND")) // a variation
 	is.NoErr(s.Switch(0))
+	// Asked first, without setting it.
+	cuts, err := s.RackCuts(2, 0, "BCFHKMP")
+	is.NoErr(err)
+	is.True(cuts)
+	is.Equal(s.Turns(), n)
+	cuts, err = s.RackCuts(1, 1, "ADEEGIL")
+	is.NoErr(err)
+	is.True(!cuts)
+	_, err = s.RackCuts(1, 0, "ADEEGIL") // not the player on turn
+	is.True(err != nil)
 	is.NoErr(s.SetRack(2, 0, "BCFHKMP")) // doesn't hold JAVE..N
 	is.Equal(s.Turns(), 2)
 	h := s.History()
@@ -117,6 +127,44 @@ func TestSetRackCuts(t *testing.T) {
 	is.NoErr(s.Exchange(2, "", "BCF"))
 	is.Equal(s.Turns(), 3)
 	is.Equal(s.History().Events[2].Rack, "BCFHKMP")
+}
+
+// A rack corrected after its move was made carries what the move now
+// leaves to the player's later racks, where those hold what it left
+// before: the next move's rack, and the rack known at the end.
+func TestSetRackCarriesLeave(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	// A variation from the first turn: the record has no racks after it.
+	is.NoErr(s.Play(0, "", "8G", "WIND"))
+	is.NoErr(s.Play(1, "", "7G", "ZA"))
+	is.NoErr(s.SetRack(2, 0, "AEJNOSV"))
+	is.NoErr(s.Play(2, "", "I4", "JAVE.")) // leaves NOS
+	is.NoErr(s.Pass(3, ""))
+	is.Equal(sorted(s.History().LastKnownRacks[0]), "NOS")
+
+	// The rack had an R, not the O: JAVE.N leaves NRS, at the end.
+	is.NoErr(s.SetRack(2, 0, "AEJNRSV"))
+	is.Equal(s.Turns(), 4)
+	is.Equal(sorted(s.History().LastKnownRacks[0]), "NRS")
+
+	// Through a later move: its rack, and what it leaves.
+	is.NoErr(s.Exchange(4, "", "S")) // from NRS, the rack the record knows
+	is.Equal(sorted(s.History().Events[4].Rack), "NRS")
+	is.Equal(sorted(s.History().LastKnownRacks[0]), "NR")
+	is.NoErr(s.SetRack(2, 0, "AEJLNSV")) // leaves LNS
+	is.Equal(s.Turns(), 5)
+	is.Equal(sorted(s.History().Events[4].Rack), "LNS")
+	is.Equal(sorted(s.History().LastKnownRacks[0]), "LN")
+
+	// A rack typed later that holds the new leave stays as typed.
+	is.NoErr(s.Pass(5, ""))
+	is.NoErr(s.SetRack(6, 0, "DELNOTU"))
+	is.NoErr(s.SetRack(2, 0, "AEJLNSV")) // the same rack again
+	is.Equal(s.History().LastKnownRacks[0], "DELNOTU")
+	is.NoErr(s.SetRack(2, 0, "AEJNOSV")) // leaves NOS; DELNOTU holds it
+	is.Equal(s.History().LastKnownRacks[0], "DELNOTU")
+	is.Equal(sorted(s.History().Events[4].Rack), "NOS")
 }
 
 func TestExchangeAndPass(t *testing.T) {
