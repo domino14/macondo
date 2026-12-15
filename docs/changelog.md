@@ -20,6 +20,13 @@
   (in the menu on a phone) that returns to the game, at the turn you
   left it.
 
+- **Phones.** On a phone, a play made on the board or picked from the
+  moves has Submit, Pin and Cancel under the board; tiles to exchange
+  are tapped on the rack; the header says "To play" in a game going on,
+  not "Game over"; and notices sit at the bottom, off the board. The
+  move and sim tables keep every column (the leave, the rollouts, the
+  margins) and scroll sideways, the move staying at the left.
+
 # v1.0.4 (December 13, 2026)
 
 ## Analysis

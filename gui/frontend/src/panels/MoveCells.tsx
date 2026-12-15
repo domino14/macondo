@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode, type RefObject } from "react";
 import { Table } from "@mantine/core";
 
 // A move in a table, as two cells: its coordinates, then its word, so the
@@ -17,14 +17,16 @@ export function splitMove(text: string): [string, string] {
 }
 
 // The two cells; after (badges, icons) follows the word in its cell.
-export function MoveCells({ move, bold, after, word }: { move: string; bold?: boolean; after?: ReactNode; word?: (w: string) => ReactNode }) {
+// sticky: they stay at the left while the table scrolls sideways, in a
+// table of class stick-move (useStickyMove; rows.css).
+export function MoveCells({ move, bold, after, word, sticky }: { move: string; bold?: boolean; after?: ReactNode; word?: (w: string) => ReactNode; sticky?: boolean }) {
   const [coords, w] = splitMove(move);
   return (
     <>
-      <Table.Td ff="monospace" pr={0} style={{ whiteSpace: "nowrap" }}>
+      <Table.Td className={sticky ? "stick stick-coords" : undefined} ff="monospace" pr={0} style={{ whiteSpace: "nowrap" }}>
         {coords}
       </Table.Td>
-      <Table.Td ff="monospace" fw={bold ? 700 : undefined} style={{ whiteSpace: "nowrap" }}>
+      <Table.Td className={sticky ? "stick stick-word" : undefined} ff="monospace" fw={bold ? 700 : undefined} style={{ whiteSpace: "nowrap" }}>
         {word ? word(w) : w}
         {after}
       </Table.Td>
@@ -32,7 +34,29 @@ export function MoveCells({ move, bold, after, word }: { move: string; bold?: bo
   );
 }
 
-// The heading over a move's two cells.
-export function MoveHeader({ label = "Move" }: { label?: string }) {
-  return <Table.Th colSpan={2}>{label}</Table.Th>;
+// The heading over a move's two cells; sticky as MoveCells'.
+export function MoveHeader({ label = "Move", sticky }: { label?: string; sticky?: boolean }) {
+  return (
+    <Table.Th className={sticky ? "stick stick-coords" : undefined} colSpan={2}>
+      {label}
+    </Table.Th>
+  );
+}
+
+// useStickyMove keeps a table's move at its left while it scrolls
+// sideways (a phone's: the columns don't fit), when on: its table has the
+// class stick-move, its cells sticky (MoveCells, MoveHeader), and a cell
+// of class stick-rank before them, if any, too. Each sticks where it
+// starts, past those before it: their widths, measured on the first row
+// (the offsets would move with the scroll).
+export function useStickyMove(table: RefObject<HTMLTableElement | null>, on: boolean) {
+  useLayoutEffect(() => {
+    const t = table.current;
+    const row = t?.tBodies[0]?.rows[0];
+    if (!t || !row || !on) return;
+    const rank = row.querySelector<HTMLElement>(".stick-rank")?.offsetWidth ?? 0;
+    const coords = row.querySelector<HTMLElement>(".stick-coords")?.offsetWidth ?? 0;
+    t.style.setProperty("--stick-coords", `${rank}px`);
+    t.style.setProperty("--stick-word", `${rank + coords}px`);
+  });
 }
