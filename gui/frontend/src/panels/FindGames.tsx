@@ -25,7 +25,7 @@ import type { Collection, Found } from "../../bindings/github.com/domino14/macon
 import { useApp } from "../store";
 
 // Finding games on cross-tables and Woogles: annotated games on
-// cross-tables, by player and lexicon; on Woogles, the annotated games
+// cross-tables, by up to two players, words played and lexicon; on Woogles, the annotated games
 // made lately, those of an annotator, a player's games, a user's
 // collections. Games picked, page after page and list after list, are
 // analyzed as a batch; one can be opened.
@@ -63,7 +63,65 @@ function UserInput({ value, onChange, onEnter }: { value: string; onChange: (v: 
       value={value}
       onChange={onChange}
       onKeyDown={(e) => e.key === "Enter" && onEnter()}
-      comboboxProps={{ withinPortal: false }}
+    />
+  );
+}
+
+// A cross-tables player: a name completed from cross-tables' players as
+// it's typed. A name picked is that player (by their cross-tables ID, kept
+// in ids under the name shown); anything else typed is part of a name.
+function XtPlayerInput({
+  value,
+  onChange,
+  onEnter,
+  ids,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onEnter: () => void;
+  ids: Map<string, number>;
+  placeholder: string;
+}) {
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => {
+    const search = value.trim();
+    if (search.length < 2 || ids.has(value)) {
+      setNames([]);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => {
+      GameService.CrossTablesPlayers(search)
+        .then((ps) => {
+          if (!live) return;
+          // Two players of one name are told apart by their IDs.
+          const counts = new Map<string, number>();
+          for (const p of ps ?? []) counts.set(p.name, (counts.get(p.name) ?? 0) + 1);
+          const shown = (ps ?? []).map((p) => {
+            const label = (counts.get(p.name) ?? 0) > 1 ? `${p.name} (#${p.id})` : p.name;
+            ids.set(label, p.id);
+            return label;
+          });
+          setNames(shown);
+        })
+        .catch(() => live && setNames([]));
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [value, ids]);
+  return (
+    <Autocomplete
+      size="xs"
+      w={170}
+      placeholder={placeholder}
+      data={names}
+      value={value}
+      onChange={onChange}
+      onKeyDown={(e) => e.key === "Enter" && onEnter()}
+      filter={({ options }) => options}
     />
   );
 }
@@ -76,6 +134,10 @@ export function FindGames({ onAnalyze, batch = true }: { onAnalyze?: (sources: s
   const [site, setSite] = useState<Site>("woogles");
   const [kind, setKind] = useState<Kind>("recent");
   const [player, setPlayer] = useState("");
+  const [player2, setPlayer2] = useState("");
+  const [words, setWords] = useState("");
+  // The cross-tables players named so far, by the name shown: their IDs.
+  const [xtIDs] = useState(() => new Map<string, number>());
   const [lexicon, setLexicon] = useState<string | null>(null);
   const [user, setUser] = useState("");
   // The list shown, and the query it's of; a collection opened from a
@@ -103,7 +165,16 @@ export function FindGames({ onAnalyze, batch = true }: { onAnalyze?: (sources: s
     setCollection(null);
     run(
       site === "xt"
-        ? new FindQuery({ site, player, lexicon: lexicon ?? "", page: 1 })
+        ? new FindQuery({
+            site,
+            player: player.trim(),
+            player2: player2.trim(),
+            playerID: xtIDs.get(player) ?? 0,
+            playerID2: xtIDs.get(player2) ?? 0,
+            words,
+            lexicon: lexicon ?? "",
+            page: 1,
+          })
         : new FindQuery({ site, kind, user: kind === "recent" ? "" : user, page: 1 }),
     );
   };
@@ -134,6 +205,7 @@ export function FindGames({ onAnalyze, batch = true }: { onAnalyze?: (sources: s
   };
   const showNote = site === "xt" || games.some((g) => g.note);
   const showBy = games.some((g) => g.by);
+  const showDate = site === "woogles" || games.some((g) => g.when);
 
   return (
     <Stack gap="sm">
@@ -169,24 +241,17 @@ export function FindGames({ onAnalyze, batch = true }: { onAnalyze?: (sources: s
       <Group gap="xs">
         {site === "xt" ? (
           <>
+            <XtPlayerInput value={player} onChange={setPlayer} onEnter={search} ids={xtIDs} placeholder="A player" />
+            <XtPlayerInput value={player2} onChange={setPlayer2} onEnter={search} ids={xtIDs} placeholder="And their opponent" />
             <TextInput
               size="xs"
-              w={220}
-              placeholder="A player's name, or part of it"
-              value={player}
-              onChange={(e) => setPlayer(e.currentTarget.value)}
+              w={150}
+              placeholder="Words played"
+              value={words}
+              onChange={(e) => setWords(e.currentTarget.value)}
               onKeyDown={(e) => e.key === "Enter" && search()}
             />
-            <Select
-              size="xs"
-              w={140}
-              placeholder="Any lexicon"
-              data={crossTablesLexica}
-              value={lexicon}
-              onChange={setLexicon}
-              clearable
-              comboboxProps={{ withinPortal: false }}
-            />
+            <Select size="xs" w={110} placeholder="Any lexicon" data={crossTablesLexica} value={lexicon} onChange={setLexicon} clearable maxDropdownHeight={280} />
           </>
         ) : (
           kind !== "recent" && <UserInput value={user} onChange={setUser} onEnter={search} />
@@ -202,7 +267,7 @@ export function FindGames({ onAnalyze, batch = true }: { onAnalyze?: (sources: s
         </Button>
         <Text size="xs" c="dimmed">
           {site === "xt"
-            ? "Games annotated on cross-tables, newest first, 100 a page: either player's name matches."
+            ? "Games annotated on cross-tables, newest first, 100 a page: by a player, or two (the games between them), picked or part of a name; with any of the words played (three letters or more)."
             : kind === "annotator"
               ? "The games a Woogles user annotated, newest first."
               : kind === "played"
@@ -304,7 +369,7 @@ export function FindGames({ onAnalyze, batch = true }: { onAnalyze?: (sources: s
                     )}
                     <Table.Th>Players</Table.Th>
                     <Table.Th>Lexicon</Table.Th>
-                    {site === "woogles" && <Table.Th>Date</Table.Th>}
+                    {showDate && <Table.Th>Date</Table.Th>}
                     {showBy && <Table.Th>Annotator</Table.Th>}
                     {showNote && <Table.Th>{site === "xt" ? "Bingos" : collection ? "Chapter" : "Score"}</Table.Th>}
                     <Table.Th />
@@ -325,9 +390,14 @@ export function FindGames({ onAnalyze, batch = true }: { onAnalyze?: (sources: s
                             <IconBrandYoutube size={14} style={{ marginLeft: 4, verticalAlign: "middle" }} />
                           </Tooltip>
                         )}
+                        {g.event && (
+                          <Text size="xs" c="dimmed">
+                            {g.event}
+                          </Text>
+                        )}
                       </Table.Td>
                       <Table.Td>{g.lexicon}</Table.Td>
-                      {site === "woogles" && <Table.Td style={{ whiteSpace: "nowrap" }}>{date(g.when)}</Table.Td>}
+                      {showDate && <Table.Td style={{ whiteSpace: "nowrap" }}>{date(g.when)}</Table.Td>}
                       {showBy && <Table.Td>{g.by}</Table.Td>}
                       {showNote && (
                         <Table.Td maw={260}>

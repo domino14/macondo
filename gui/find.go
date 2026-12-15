@@ -11,15 +11,21 @@ import (
 // batch (gamesource's lists).
 
 // FindQuery is a list of games to find: on cross-tables ("xt"), annotated
-// games by a player (part of a name, either player's) and lexicon ("" any);
-// on Woogles ("woogles"), by kind: "recent" annotated games, those of an
-// "annotator", a player's "played" games, a user's "collections", or a
-// "collection"'s games. User is the Woogles username, Collection the
-// collection's ID; Page counts from 1.
+// games by up to two players (Player and Player2, each by their
+// cross-tables ID, PlayerID and PlayerID2, or else a part of their name;
+// with two, the games between them), with any of Words played, in a
+// lexicon ("" any); on Woogles ("woogles"), by kind: "recent" annotated
+// games, those of an "annotator", a player's "played" games, a user's
+// "collections", or a "collection"'s games. User is the Woogles username,
+// Collection the collection's ID; Page counts from 1.
 type FindQuery struct {
 	Site       string `json:"site"`
 	Kind       string `json:"kind"`
 	Player     string `json:"player"`
+	Player2    string `json:"player2"`
+	PlayerID   int    `json:"playerID"`
+	PlayerID2  int    `json:"playerID2"`
+	Words      string `json:"words"`
 	Lexicon    string `json:"lexicon"`
 	User       string `json:"user"`
 	Collection string `json:"collection"`
@@ -47,7 +53,9 @@ func (s *GameService) FindGames(q FindQuery) (*FoundPage, error) {
 	switch q.Site {
 	case "xt":
 		var l *gamesource.CrossTablesList
-		if l, err = gamesource.CrossTablesGames(q.Player, q.Lexicon, page); err == nil {
+		xq := gamesource.CrossTablesQuery{Players: [2]string{q.Player, q.Player2}, PlayerIDs: [2]int{q.PlayerID, q.PlayerID2},
+			Words: q.Words, Lexicon: q.Lexicon, Page: page}
+		if l, err = gamesource.CrossTablesGames(xq); err == nil {
 			out.Games, out.Pages = l.Games, l.Pages
 			out.More = page < l.Pages
 		}
@@ -114,4 +122,11 @@ func (s *GameService) WooglesUsers(prefix string) ([]string, error) {
 		users = []string{}
 	}
 	return users, err
+}
+
+// CrossTablesPlayers are up to ten cross-tables players whose names have
+// every part of search, by rating: a player's name completed as it's
+// typed.
+func (s *GameService) CrossTablesPlayers(search string) ([]gamesource.CrossTablesPlayer, error) {
+	return gamesource.CrossTablesPlayers(search, 10)
 }

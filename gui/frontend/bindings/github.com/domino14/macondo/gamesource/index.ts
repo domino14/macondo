@@ -3,5 +3,6 @@
 
 export {
     Collection,
+    CrossTablesPlayer,
     Found
 } from "./models.js";

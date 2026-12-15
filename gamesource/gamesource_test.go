@@ -69,33 +69,11 @@ func TestFailure(t *testing.T) {
 }
 
 // An annotated game's page: its dictionary, and the players' names.
-func TestParseCrossTablesPage(t *testing.T) {
-	is := is.New(t)
-	page := `<div class='infoblock'>
-					<div style='float: right; padding-right: 5px;'>
-				<a href="annoedit.php?u=32680">Edit Info</a> |
-			</div>
-				<!-- <div style='float: right; padding-right: 10px;'>Go to a <a href='annotated.php?random'>random tournament game</a></div> -->
-			Alec Sjoholm <a href='anno.php?p=20978' class='showallanno'>(games)</a> vs. Cesar Del Solar <a href='anno.php?p=13509' class='showallanno'>(games)</a>							 | <a href='tourney.php?t=10791'>30th National Championship</a> (07/20/19) | Round 25
-			<p>Dictionary: <b>NWL18</b></p>		</div>`
-	info := ParseCrossTablesPage(page)
-	is.Equal(info.Lexicon, "NWL18")
-	is.Equal(info.Players, [2]string{"Alec Sjoholm", "Cesar Del Solar"})
-
-	// No "Dictionary:" line: the one the page's form has selected.
-	form := `<select name="dictionary" id="dictionary">
-		<option value="">choose a dictionary</option>
-		<option value="NWL23"
-		       >NWL23</option>
-		<option value="TWL06"
-		    SELECTED       >TWL06</option>
-	</select>`
-	is.Equal(ParseCrossTablesPage(form).Lexicon, "TWL06")
-	is.Equal(ParseCrossTablesPage("<html>an old game</html>").Lexicon, "")
-}
-
 func TestCrossTablesID(t *testing.T) {
 	is := is.New(t)
+	is.Equal(CrossTablesID("https://www.cross-tables.com/annotated/29973"), "29973")
+	is.Equal(CrossTablesID("cross-tables.com/annotated/29973?classic=1"), "29973")
+	is.Equal(CrossTablesID("https://www.cross-tables.com/annotated-list?page=1"), "")
 	is.Equal(CrossTablesID("https://www.cross-tables.com/annotated.php?u=32680#0#"), "32680")
 	is.Equal(CrossTablesID("http://cross-tables.com/annotated.php?u=5"), "5")
 	is.Equal(CrossTablesID("cross-tables.com/annotated.php?x=1&u=77"), "77")
@@ -110,6 +88,7 @@ func TestName(t *testing.T) {
 	is.Equal(Name("https://woogles.io/game/abc?turn=3"), "woog:abc")
 	is.Equal(Name("xt:123"), "xt:123")
 	is.Equal(Name("https://www.cross-tables.com/annotated.php?u=123#0"), "xt:123")
+	is.Equal(Name("https://www.cross-tables.com/annotated/123"), "xt:123")
 	is.Equal(Name("https://example.com/g.gcg"), "https://example.com/g.gcg")
 	is.Equal(Name("/tmp/a.GCG"), "/tmp/a.GCG")
 	wd, _ := os.Getwd()

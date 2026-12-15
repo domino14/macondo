@@ -1372,16 +1372,22 @@ export class ExplainUpdate {
 
 /**
  * FindQuery is a list of games to find: on cross-tables ("xt"), annotated
- * games by a player (part of a name, either player's) and lexicon ("" any);
- * on Woogles ("woogles"), by kind: "recent" annotated games, those of an
- * "annotator", a player's "played" games, a user's "collections", or a
- * "collection"'s games. User is the Woogles username, Collection the
- * collection's ID; Page counts from 1.
+ * games by up to two players (Player and Player2, each by their
+ * cross-tables ID, PlayerID and PlayerID2, or else a part of their name;
+ * with two, the games between them), with any of Words played, in a
+ * lexicon ("" any); on Woogles ("woogles"), by kind: "recent" annotated
+ * games, those of an "annotator", a player's "played" games, a user's
+ * "collections", or a "collection"'s games. User is the Woogles username,
+ * Collection the collection's ID; Page counts from 1.
  */
 export class FindQuery {
     "site": string;
     "kind": string;
     "player": string;
+    "player2": string;
+    "playerID": number;
+    "playerID2": number;
+    "words": string;
     "lexicon": string;
     "user": string;
     "collection": string;
@@ -1397,6 +1403,18 @@ export class FindQuery {
         }
         if (!("player" in $$source)) {
             this["player"] = "";
+        }
+        if (!("player2" in $$source)) {
+            this["player2"] = "";
+        }
+        if (!("playerID" in $$source)) {
+            this["playerID"] = 0;
+        }
+        if (!("playerID2" in $$source)) {
+            this["playerID2"] = 0;
+        }
+        if (!("words" in $$source)) {
+            this["words"] = "";
         }
         if (!("lexicon" in $$source)) {
             this["lexicon"] = "";

@@ -5,17 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
 )
 
 // Finding games to load or analyze: lists of cross-tables' annotated games
-// (by player and lexicon) and of Woogles' games (annotated ones, recent or
+// (by players, words played and lexicon: crosstables.go) and of Woogles' games (annotated ones, recent or
 // by their annotator; a player's games; a user's collections), each game
 // given as a source to load (xt:<id>, woog:<id>).
 
@@ -31,124 +27,9 @@ type Found struct {
 	By      string    `json:"by"`
 	Note    string    `json:"note"`
 	Video   bool      `json:"video"`
-}
-
-// crossTablesSite is cross-tables' address (a test's server, in tests).
-var crossTablesSite = "https://www.cross-tables.com/"
-
-// CrossTablesPerPage is how many games a page of cross-tables' annotated
-// games lists.
-const CrossTablesPerPage = 100
-
-// CrossTablesList is a page of cross-tables' annotated games, newest
-// first: those of a player (part of a name, either player's), in a lexicon
-// ("" any), the page counted from 1. Pages: how many there are.
-type CrossTablesList struct {
-	Games []Found `json:"games"`
-	Page  int     `json:"page"`
-	Pages int     `json:"pages"`
-}
-
-// CrossTablesGames lists a page of cross-tables' annotated games.
-func CrossTablesGames(player, lexicon string, page int) (*CrossTablesList, error) {
-	page = max(page, 1)
-	if crossTablesAPI != "" {
-		return crossTablesGamesThroughAPI(player, lexicon, page)
-	}
-	q := url.Values{}
-	q.Set("annodictionary", "any")
-	if lexicon = strings.TrimSpace(lexicon); lexicon != "" {
-		q.Set("annodictionary", lexicon)
-	}
-	if player = strings.TrimSpace(player); player != "" {
-		q.Set("player", player)
-	}
-	q.Set("offset", strconv.Itoa((page-1)*CrossTablesPerPage+1))
-	req, err := http.NewRequest("GET", crossTablesSite+"annolistself.php?"+q.Encode(), nil)
-	if err != nil {
-		return nil, err
-	}
-	body, err := fetch(req)
-	if err != nil {
-		return nil, fmt.Errorf("cross-tables' annotated games: %w", err)
-	}
-	l := ParseCrossTablesList(string(body))
-	l.Page = page
-	l.Pages = max(l.Pages, page)
-	if len(l.Games) == 0 {
-		l.Pages = min(l.Pages, page)
-	}
-	return l, nil
-}
-
-// crossTablesGamesThroughAPI is CrossTablesGames through Woogles
-// (SetCrossTablesAPI).
-func crossTablesGamesThroughAPI(player, lexicon string, page int) (*CrossTablesList, error) {
-	var r struct {
-		Games []struct {
-			ID          int      `json:"id"`
-			Lexicon     string   `json:"lexicon"`
-			PlayerNames []string `json:"player_names"`
-			Bingos      string   `json:"bingos"`
-			Video       bool     `json:"video"`
-		} `json:"games"`
-		Page  int `json:"page"`
-		Pages int `json:"pages"`
-	}
-	q := map[string]any{"player": strings.TrimSpace(player), "lexicon": strings.TrimSpace(lexicon), "page": page}
-	if err := apiPost(crossTablesAPI, "crosstables_service.CrossTablesService/ListAnnotatedGames", q, &r); err != nil {
-		return nil, fmt.Errorf("cross-tables' annotated games: %w", err)
-	}
-	l := &CrossTablesList{Games: []Found{}, Page: max(r.Page, page), Pages: max(r.Pages, 1)}
-	for _, g := range r.Games {
-		f := Found{Source: "xt:" + strconv.Itoa(g.ID), Lexicon: g.Lexicon, Note: g.Bingos, Video: g.Video}
-		copy(f.Players[:], g.PlayerNames)
-		l.Games = append(l.Games, f)
-	}
-	return l, nil
-}
-
-var (
-	crossTablesRowRe    = regexp.MustCompile(`(?s)<tr class='row\d' id='row\d+'>(.*?)</tr>`)
-	crossTablesGameRe   = regexp.MustCompile(`annotated\.php\?u=(\d+)'>View</a>`)
-	crossTablesLexRe    = regexp.MustCompile(`View</a></td><td class='tdc nobr'>.*?</td><td class='tdc nobr'>\s*([A-Za-z0-9_]*)`)
-	crossTablesNameRe   = regexp.MustCompile(`results\.php\?p=\d+'>([^<]*)</a>`)
-	crossTablesBingosRe = regexp.MustCompile(`(?s)<div style="display: none;">(.*?)</div>`)
-	crossTablesOffsetRe = regexp.MustCompile(`annolistself\.php\?[^'"]*offset=(\d+)`)
-)
-
-// ParseCrossTablesList reads a page of cross-tables' annotated games
-// (annolistself.php): each row's game, lexicon, players, bingos and
-// whether it has a video; and, from the links to the other pages, how many
-// pages there are. A page starts at an offset counted from 1 (1, 101,
-// 201...), but the link to the last page may start a game sooner, so a
-// link's offset counts the page it falls in, rounded up.
-func ParseCrossTablesList(page string) *CrossTablesList {
-	l := &CrossTablesList{Games: []Found{}, Pages: 1}
-	for _, row := range crossTablesRowRe.FindAllStringSubmatch(page, -1) {
-		r := row[1]
-		m := crossTablesGameRe.FindStringSubmatch(r)
-		if m == nil {
-			continue
-		}
-		f := Found{Source: "xt:" + m[1], Video: strings.Contains(r, "youtube.png")}
-		if m := crossTablesLexRe.FindStringSubmatch(r); m != nil {
-			f.Lexicon = m[1]
-		}
-		for i, n := range crossTablesNameRe.FindAllStringSubmatch(r, 2) {
-			f.Players[i] = strings.TrimSpace(html.UnescapeString(n[1]))
-		}
-		if m := crossTablesBingosRe.FindStringSubmatch(r); m != nil {
-			f.Note = strings.Join(strings.Fields(html.UnescapeString(m[1])), " ")
-		}
-		l.Games = append(l.Games, f)
-	}
-	for _, m := range crossTablesOffsetRe.FindAllStringSubmatch(page, -1) {
-		if o, err := strconv.Atoi(m[1]); err == nil && o > 0 {
-			l.Pages = max(l.Pages, (o-1+CrossTablesPerPage-1)/CrossTablesPerPage+1)
-		}
-	}
-	return l
+	// Event is where it was played (a cross-tables game's tourney and
+	// round), "" where the list doesn't say.
+	Event string `json:"event"`
 }
 
 // WooglesPerPage is how many games a page of a Woogles list holds: the
