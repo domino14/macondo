@@ -36,12 +36,14 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   folder read over HTTP (listed by `manifest.json`, fetched when first
   opened), `/config` is kept in `localStorage`, a file closed under
   `/downloads` is handed to the user as a download (Save as GCG, PNGs,
-  pre-endgame exports), a file the user picks goes under `/uploads`. The library's analyses (each with a copy of
-  its game) are records of the page's IndexedDB (`web/library.ts`,
-  `gameanalysis/store_js.go`), so they last across reloads, and so does the game open on the board, with its variations and notes (`web/board.ts`: a snapshot of it, after each edit; a page with no `game` or `gcgUrl` in its address reopens it); batches take
-  files picked and addresses, not folders. The
-  engine reads the same data folder itself, by synchronous requests from
-  its workers.
+  pre-endgame exports), a file the user picks goes under `/uploads`. The
+  library's analyses (each with a copy of its game) are records of the
+  page's IndexedDB (`web/library.ts`, `gameanalysis/store_js.go`), so
+  they last across reloads, and so does the game open on the board, with
+  its variations and notes (`web/board.ts`: a snapshot of it, after each
+  edit; a page with no `game` or `gcgUrl` in its address reopens it);
+  batches take files picked and addresses, not folders. The engine reads
+  the same data folder itself, by synchronous requests from its workers.
 - **Woogles games** load from the site serving the page (`/api/`, same
   origin): `woog:<id>`, played or annotated. cross-tables' games come
   through Woogles too (liwords' `CrossTablesService`; `SetCrossTablesAPI`),

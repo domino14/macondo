@@ -648,6 +648,7 @@ export const useApp = create<State>((set, get) => ({
 
   restore: async (snapshot, turn) => {
     try {
+      // Go keeps a game opened meanwhile and gives null.
       const game = await GameService.Restore(snapshot);
       if (!game || get().game) return false;
       set({ game, turn: Math.max(0, Math.min(turn, game.positions.length - 1)), ...fresh, scoresKept: false, noteDraft: null, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });

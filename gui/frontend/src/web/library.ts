@@ -3,7 +3,8 @@
 // the game kept with it). Go keeps them in memory too, and writes through.
 // And the game open on the board (web/board.ts), one record of its own.
 
-const DB = "macondo";
+// Its own name: the page may run in another site's origin (Woogles').
+const DB = "macondo-analysis-board";
 const STORE = "analyses";
 const BOARD = "board";
 
@@ -12,7 +13,7 @@ let opened: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
   opened ??= new Promise((resolve, reject) => {
     if (typeof indexedDB === "undefined") return reject(new Error("this browser has no IndexedDB"));
-    const req = indexedDB.open(DB, 2);
+    const req = indexedDB.open(DB, 1);
     req.onupgradeneeded = () => {
       for (const name of [STORE, BOARD]) {
         if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name);
@@ -51,7 +52,6 @@ function reason(e: unknown): string {
 type Done = (error: string, result: string) => void;
 
 export function libraryHost() {
-  let asked = false;
   return {
     // Every record, as a JSON array.
     libraryLoad(done: Done) {
@@ -61,11 +61,6 @@ export function libraryHost() {
       );
     },
     libraryPut(name: string, json: string, done: Done) {
-      // Storage the browser may not clear when it is short of space.
-      if (!asked) {
-        asked = true;
-        navigator.storage?.persist?.().catch(() => {});
-      }
       run("readwrite", (s) => s.put(json, name)).then(
         () => done("", ""),
         (e) => done(reason(e), ""),
@@ -89,5 +84,4 @@ const BOARD_KEY = "current";
 export const board = {
   get: () => run("readonly", (s) => s.get(BOARD_KEY) as IDBRequest<BoardRecord | undefined>, BOARD),
   put: (r: BoardRecord) => run("readwrite", (s) => s.put(r, BOARD_KEY), BOARD).then(() => {}),
-  clear: () => run("readwrite", (s) => s.delete(BOARD_KEY), BOARD).then(() => {}),
 };

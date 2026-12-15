@@ -304,7 +304,7 @@ func (s *GameService) LoadAs(source, lexicon string) (*GameView, error) {
 		if err != nil {
 			if c, cerr := s.libraryCopy(source); cerr == nil && c != nil {
 				sess, err = c, nil
-				copied = fmt.Sprintf("%s is gone (moved or deleted): this is the copy the library kept with its analysis. Save it as a GCG to keep it elsewhere.", source)
+				copied = goneNote(source)
 			}
 		}
 	}

@@ -37,7 +37,9 @@ func (s *GameService) Snapshot() (string, error) {
 }
 
 // Restore opens the game a Snapshot was made of, as it was: its lines, the
-// one being looked at, whether it had unsaved changes.
+// one being looked at, whether it had unsaved changes. Reading it can take
+// a while (a lexicon fetched on a first visit): a game opened meanwhile
+// stays, and Restore gives nil.
 func (s *GameService) Restore(snap string) (*GameView, error) {
 	var sn snapshot
 	if err := json.Unmarshal([]byte(snap), &sn); err != nil {
@@ -50,13 +52,11 @@ func (s *GameService) Restore(snap string) (*GameView, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.StopSim()
-	s.StopEndgame()
-	s.StopPeg()
-	s.StopExplain()
-	s.StopAnalysis()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.game != nil {
+		return nil, nil
+	}
 	s.game, s.source, s.loaded, s.lexiconDefault = sess, sn.Source, sn.Loaded, sn.LexiconDefault
 	s.saved = savedKey(sess)
 	if sn.Unsaved {
