@@ -59,3 +59,37 @@ export function keepBoard(): void {
     if (timer) save();
   });
 }
+
+/** Asks before the page is left (closed, reloaded, sent elsewhere) with
+ * changes to the game not saved as a GCG, as the desktop app asks before
+ * it quits. The browser asks in its own words; the page can only say
+ * whether to ask, at once, so it keeps the answer: unsaved as soon as the
+ * game changes, then Go's (GameService.Unsaved) a moment later, and again
+ * after a save (its notice). */
+export function warnBeforeLeaving(): void {
+  let unsaved = false;
+  let asked = 0;
+  const refresh = () => {
+    const mine = ++asked;
+    GameService.Unsaved()
+      .then((u) => {
+        if (mine === asked) unsaved = u;
+      })
+      .catch(() => {});
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  useApp.subscribe((s, prev) => {
+    if (s.game === prev.game && s.notice === prev.notice) return;
+    if (s.game !== prev.game && s.game) unsaved = true;
+    if (!s.game) unsaved = false;
+    clearTimeout(timer);
+    timer = setTimeout(refresh, 300);
+  });
+  refresh();
+  window.addEventListener("beforeunload", (e) => {
+    if (!unsaved) return;
+    e.preventDefault();
+    // Older browsers ask only with a returnValue set.
+    e.returnValue = "";
+  });
+}
