@@ -94,7 +94,7 @@ export function Guide({ leftWidth, rightWidth }: { leftWidth: number; rightWidth
             <Group gap={6} wrap="nowrap">
               <IconBook2 size={16} />
               <Text size="sm" fw={700} truncate>
-                {chapter ? chapter.title : "The guide"}
+                {chapter ? chapter.title : "Macondo guide"}
               </Text>
             </Group>
           </UnstyledButton>

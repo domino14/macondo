@@ -157,8 +157,8 @@ export default function App() {
 // menu in the toolbar (AppMenu).
 
 // AppMenu is the toolbar's menu on Windows and Linux: what the Mac's menu
-// bar has, the toolbar's buttons' actions among them. run takes an
-// action, as menu.go names it.
+// bar has, under its menus' names, the toolbar's buttons' actions among
+// them. run takes an action, as menu.go names it.
 function AppMenu({ run }: { run: (action: string) => void }) {
   const game = useApp((s) => s.game);
   const item = (action: string, label: string, keys?: string, needsGame = false) => (
@@ -186,20 +186,24 @@ function AppMenu({ run }: { run: (action: string) => void }) {
         </Tooltip>
       </Menu.Target>
       <Menu.Dropdown>
+        <Menu.Label>File</Menu.Label>
         {item("new-game", "New game…", `${mod}N`)}
         {item("open", "Open…", `${mod}O`)}
         {item("library", "Library", `${mod}L`)}
         {item("find-games", "Find games…")}
-        <Menu.Divider />
         {item("save-gcg", "Save as GCG…", `${mod}S`, true)}
-        {item("copy-cgp", "Copy the position as CGP", undefined, true)}
+        {item("copy-cgp", "Copy position as CGP", undefined, true)}
+        {item("settings", "Settings…", `${mod},`)}
         <Menu.Divider />
-        {item("analysis", "Game analysis", undefined, true)}
+        <Menu.Label>Game</Menu.Label>
+        {item("analysis", "Analyze game", undefined, true)}
         {item("volunteer", "Volunteer…")}
+        <Menu.Divider />
+        <Menu.Label>View</Menu.Label>
         {item("full-view", "Full view", undefined, true)}
         <Menu.Divider />
-        {item("settings", "Settings…", `${mod},`)}
-        {item("guide", "The guide")}
+        <Menu.Label>Help</Menu.Label>
+        {item("guide", "Macondo guide", "F1")}
         {item("shortcuts", "Keyboard shortcuts", "?")}
         {item("release-notes", "Release notes")}
         {item("about", "About Macondo")}
