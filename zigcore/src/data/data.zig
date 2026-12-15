@@ -56,6 +56,14 @@ pub const Source = struct {
     /// under the data path; emptied if it is there) to write as the
     /// engine goes. Without it, nothing is written that way.
     createFn: ?*const fn (ctx: *anyopaque, path: []const u8) SaveError!Stream = null,
+    /// Optional: reads the file at `path` as the user gave it (not under
+    /// the data path), allocated with `gpa`: a word list a lexicon is made
+    /// from. Without it, no such file is read.
+    readFn: ?*const fn (ctx: *anyopaque, gpa: Allocator, path: []const u8) LoadError![]align(4) u8 = null,
+    /// Optional: removes a file under the data path, if it is there (a
+    /// word map made from a lexicon's earlier word graph). Without it,
+    /// such a file stays.
+    removeFn: ?*const fn (ctx: *anyopaque, data_path: []const u8, rel_path: []const u8) SaveError!void = null,
     /// Optional: the memory the machine can still give, in bytes (null if
     /// it can't tell), so that a word map is made only where it fits.
     /// Without it, word maps are made whatever the memory.
@@ -432,7 +440,7 @@ pub const Store = struct {
         self.kwg_prefix_len = prefix.len + 1;
     }
 
-    fn kwgPrefix(self: *const Store) []const u8 {
+    pub fn kwgPrefix(self: *const Store) []const u8 {
         return self.kwg_prefix_buf[0..self.kwg_prefix_len];
     }
 
@@ -860,7 +868,7 @@ fn validFileName(file: []const u8) bool {
     return true;
 }
 
-fn validName(name: []const u8) bool {
+pub fn validName(name: []const u8) bool {
     if (name.len == 0 or name.len > 64) return false;
     for (name) |c| {
         if (!(std.ascii.isAlphanumeric(c) or c == '_' or c == '-')) return false;

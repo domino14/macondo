@@ -177,6 +177,24 @@ debug commands the cross-checks use.
   alphabet can't have one (over 32 letters) said and skipped, then
   `wordmapok made <n>`. English takes about a second. An engine that can't
   write files answers `cannot-save`.
+- `lexicon make <name> [dist <name>] from <path>` makes a lexicon's word
+  graph (its DAWG and GADDAG, the bytes wolges' `buildlex <dist>-kwg`
+  writes for the same words) from the word list at `<path>`, the rest of
+  the line, as the user gave it (not under `DataPath`), and writes it to
+  `lexica/gaddag/<name>.kwg` under `DataPath`, in the distribution given
+  (the `Distribution` option's, else `english`). A line's word is its
+  first field (up to a space, tab, comma or semicolon: a definition after
+  it goes), less the marks lists put around words (`#`, `+`, digits...),
+  in either case; empty lines and lines starting with `#` or `//` are
+  skipped. It says `info string lexicon <name> <n> words from <m> lines,
+  <k> skipped`, up to five of the skipped as `info string lexicon skipped
+  line <i> <why>: <line>` (`why`: `unknown_letter`, `one_letter`,
+  `too_long`), `info string lexicon <name> made, <n> MB, in <ms> ms,
+  written to <path>`, then `lexiconok <name> words <n>`. A word map made
+  from an earlier graph of the name (`lexica/<name>.wmp`) is removed, to
+  be made again from this one. A lexicon the engine has loaded isn't made
+  again (`lexicon-in-use`): a new engine makes it. CSW24 takes under a
+  second (ReleaseFast), the engine using about 75 MB at its peak.
 - **WordSmog** (CGP `var wordsmog` or `wordsmog_super`): any arrangement of
   a word's tiles is a word. The engine plays it out of the lexicon's alpha
   DAWG, `lexica/gaddag/<lexicon>.kad`. Every arrangement being a separate
@@ -734,7 +752,8 @@ from Macondo's Zobrist.Dump, so that searches compare node for node.
 ## Error codes besides the spec's
 
 `unsupported-variant`, `unknown-option`, `bad-value`, `rack-too-big`, `bad-load`, `bad-name`,
-`bad-tiles`, `no-last-move`, `bad-result` (a result query's arguments), `bad-wordmap`, `bad-winpct`, `cannot-save`,
+`bad-tiles`, `no-last-move`, `bad-result` (a result query's arguments), `bad-wordmap`, `bad-lexicon`, `bad-winpct`, `cannot-save`,
+`cannot-read` (no way to read a file the user names), `no-words <path>`, `lexicon-in-use <name>`, `lexicon-too-big <name>`,
 `save-failed <path>`, `cannot-log`, `log-failed <path>`, `data-not-found <path>`,
 `data-read-failed <path>`, `data-invalid <path>`, `line-too-long`, and
 `sim-failed`, `endgame-failed`, `peg-failed`, `infer-failed` when a search

@@ -7,6 +7,7 @@ const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
 const data = @import("../data/data.zig");
 const tiles = @import("../data/tiles.zig");
+const kwg_build = @import("../data/kwg_build.zig");
 const ml_evaluator = @import("../ml/evaluator.zig");
 const cross_set = @import("../board/cross_set.zig");
 const move_mod = @import("../board/move.zig");
@@ -311,6 +312,8 @@ pub const Engine = struct {
             try self.load(tokens.rest(), out);
         } else if (std.mem.eql(u8, cmd, "wordmap")) {
             try self.makeWordMaps(tokens.rest(), out);
+        } else if (std.mem.eql(u8, cmd, "lexicon")) {
+            try self.makeLexicon(tokens.rest(), out);
         } else if (std.mem.eql(u8, cmd, "autoplay")) {
             try autoplay(self, tokens.rest(), out);
         } else if (std.mem.eql(u8, cmd, "autoplayer")) {
@@ -721,6 +724,71 @@ pub const Engine = struct {
         try out.print("wordmapok made {d}\n", .{made_count});
     }
 
+    /// `lexicon make <name> [dist <name>] from <path>`: makes a lexicon's
+    /// word graph (DAWG and GADDAG, as wolges builds them) from the word
+    /// list at `path` (the rest of the line, as the user gave it) and
+    /// writes it to `lexica/gaddag/<name>.kwg` under the data path. Says
+    /// what the list held, a few lines that weren't words and why, then
+    /// `lexiconok <name> words <n>`. A word map made from an earlier graph
+    /// of the name is removed. A lexicon the engine has loaded isn't made
+    /// again (`lexicon-in-use`).
+    fn makeLexicon(self: *Engine, args: []const u8, out: *Writer) Error!void {
+        var tokens = std.mem.tokenizeAny(u8, args, " \t\r");
+        const sub = tokens.next() orelse return fail(out, "bad-lexicon", "");
+        if (!std.mem.eql(u8, sub, "make")) return fail(out, "bad-lexicon", sub);
+        const name = tokens.next() orelse return fail(out, "bad-lexicon", "");
+        var dist_name: []const u8 = if (self.options.distribution.len > 0) self.options.distribution else "english";
+        var path: []const u8 = "";
+        while (tokens.next()) |t| {
+            if (std.mem.eql(u8, t, "dist")) {
+                dist_name = tokens.next() orelse return fail(out, "bad-lexicon", t);
+            } else if (std.mem.eql(u8, t, "from")) {
+                path = std.mem.trim(u8, tokens.rest(), " \t\r");
+                break;
+            } else return fail(out, "bad-lexicon", t);
+        }
+        if (path.len == 0) return fail(out, "bad-lexicon", "from");
+        if (!data.validName(name)) return fail(out, "bad-name", name);
+        if (self.store.lexica.contains(name)) return fail(out, "lexicon-in-use", name);
+        const read = self.store.source.readFn orelse return fail(out, "cannot-read", "");
+        const save = self.store.source.saveFn orelse return fail(out, "cannot-save", "");
+        const ld = self.store.distribution(self.options.data_path, dist_name) catch |err| return self.dataError(err, out);
+        const started = std.Io.Clock.Timestamp.now(self.io, .awake);
+        const text = read(self.store.source.ctx, self.gpa, path) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.FileNotFound => return fail(out, "data-not-found", path),
+            error.ReadFailed => return fail(out, "data-read-failed", path),
+        };
+        defer self.gpa.free(text);
+        var report: kwg_build.ReadReport = undefined;
+        var list = try kwg_build.readWords(self.gpa, text, ld, &report);
+        defer list.deinit(self.gpa);
+        try out.print("info string lexicon {s} {d} words from {d} lines, {d} skipped\n", .{ name, report.words, report.lines, report.skipped });
+        for (report.examples[0..report.num_examples]) |e| {
+            try out.print("info string lexicon skipped line {d} {t}: {s}\n", .{ e.line, e.why, e.text });
+        }
+        if (report.words == 0) return fail(out, "no-words", path);
+        const nodes = kwg_build.build(self.gpa, list.words(), .gaddawg) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.TooBig => return fail(out, "lexicon-too-big", name),
+        };
+        defer self.gpa.free(nodes);
+        var buf: [128]u8 = undefined;
+        const rel = std.fmt.bufPrint(&buf, "lexica/gaddag/{s}{s}.kwg", .{ self.store.kwgPrefix(), name }) catch return fail(out, "bad-name", name);
+        const bytes = std.mem.sliceAsBytes(nodes);
+        save(self.store.source.ctx, self.options.data_path, rel, bytes) catch return fail(out, "save-failed", rel);
+        // A word map made from an earlier graph of the name would be
+        // wrong: gone, it's made again from this one when it's wanted.
+        if (self.store.source.removeFn) |remove| {
+            var wmp_buf: [128]u8 = undefined;
+            const wmp = std.fmt.bufPrint(&wmp_buf, "lexica/{s}.wmp", .{name}) catch return fail(out, "bad-name", name);
+            remove(self.store.source.ctx, self.options.data_path, wmp) catch return fail(out, "save-failed", wmp);
+        }
+        const ms = started.durationTo(std.Io.Clock.Timestamp.now(self.io, .awake)).raw.toMilliseconds();
+        try out.print("info string lexicon {s} made, {d} MB, in {d} ms, written to {s}\n", .{ name, (bytes.len + (1 << 19)) >> 20, ms, rel });
+        try out.print("lexiconok {s} words {d}\n", .{ name, report.words });
+    }
+
     /// `go [<mode>] [<parameter> ...]`. A refused go writes an error and
     /// no bestmove; one that starts writes its provenance first.
     fn go(self: *Engine, args: []const u8, out: *Writer) Error!void {
@@ -917,6 +985,105 @@ test "setoption" {
     _ = try engine.handle("setoption name WordMaps value sometimes");
     _ = try engine.handle("setoption name WordMapMaxMB value -1");
     try testing.expectEqualStrings("info string error bad-value wordmaps\ninfo string error bad-value wordmapmaxmb\n", out.written());
+}
+
+test "lexicon make: a word list's lexicon written, a stale word map removed" {
+    const testdata = @import("../testing/testdata.zig");
+    const build_options = @import("build_options");
+    const gpa = testing.allocator;
+    // The real data files; the word list read from memory; what the
+    // engine writes and removes kept.
+    const Sink = struct {
+        rel: [64]u8 = undefined,
+        rel_len: usize = 0,
+        bytes: ?[]u8 = null,
+        removed: [64]u8 = undefined,
+        removed_len: usize = 0,
+        asked: [64]u8 = undefined,
+        asked_len: usize = 0,
+        fn save(ctx: *anyopaque, _: []const u8, rel: []const u8, bytes: []const u8) data.SaveError!void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            @memcpy(self.rel[0..rel.len], rel);
+            self.rel_len = rel.len;
+            if (self.bytes) |b| gpa.free(b);
+            self.bytes = gpa.dupe(u8, bytes) catch return error.WriteFailed;
+        }
+        fn remove(ctx: *anyopaque, _: []const u8, rel: []const u8) data.SaveError!void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            @memcpy(self.removed[0..rel.len], rel);
+            self.removed_len = rel.len;
+        }
+        fn read(ctx: *anyopaque, a: std.mem.Allocator, path: []const u8) data.LoadError![]align(4) u8 {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            @memcpy(self.asked[0..path.len], path);
+            self.asked_len = path.len;
+            if (!std.mem.eql(u8, path, "/home/me/my words.txt")) return error.FileNotFound;
+            const text = "AA a rough lava\nzax#\nCARE\nCO-OP\naah\n";
+            const b = try a.alignedAlloc(u8, .of(u32), text.len);
+            @memcpy(b, text);
+            return b;
+        }
+    };
+    var sink: Sink = .{};
+    defer if (sink.bytes) |b| gpa.free(b);
+    var source = testdata.file_source;
+    source.ctx = &sink;
+    source.saveFn = Sink.save;
+    source.removeFn = Sink.remove;
+    source.readFn = Sink.read;
+    var out: Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    var engine = try Engine.init(gpa, testing.io, "0.0.0", source, &out.writer);
+    defer engine.deinit();
+    var buf: [256]u8 = undefined;
+    _ = try engine.handle(try std.fmt.bufPrint(&buf, "setoption name DataPath value {s}", .{build_options.data_path}));
+    const dist_bytes = testdata.loadFile("letterdistributions/english") catch return error.SkipZigTest;
+    defer gpa.free(dist_bytes);
+
+    _ = try engine.handle("lexicon make MINE from /home/me/my words.txt");
+    try testing.expectEqualStrings("/home/me/my words.txt", sink.asked[0..sink.asked_len]);
+    const text = out.written();
+    try testing.expect(std.mem.startsWith(u8, text,
+        \\info string lexicon MINE 4 words from 5 lines, 1 skipped
+        \\info string lexicon skipped line 4 unknown_letter: CO-OP
+        \\info string lexicon MINE made, 0 MB, in
+    ));
+    try testing.expect(std.mem.endsWith(u8, text, " written to lexica/gaddag/MINE.kwg\nlexiconok MINE words 4\n"));
+    try testing.expectEqualStrings("lexica/gaddag/MINE.kwg", sink.rel[0..sink.rel_len]);
+    try testing.expectEqualStrings("lexica/MINE.wmp", sink.removed[0..sink.removed_len]);
+    // The graph of the words read.
+    var ld = try tiles.LetterDistribution.parse(gpa, "english", dist_bytes);
+    defer ld.deinit(gpa);
+    var report: kwg_build.ReadReport = undefined;
+    var list = try kwg_build.readWords(gpa, "AA\nAAH\nCARE\nZAX\n", &ld, &report);
+    defer list.deinit(gpa);
+    const nodes = try kwg_build.build(gpa, list.words(), .gaddawg);
+    defer gpa.free(nodes);
+    try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(nodes), sink.bytes.?);
+
+    // A missing list, a bad name, a bad request, and a lexicon in use.
+    out.clearRetainingCapacity();
+    _ = try engine.handle("lexicon make OTHER from /nowhere.txt");
+    _ = try engine.handle("lexicon make ../x from /home/me/my words.txt");
+    _ = try engine.handle("lexicon make MINE");
+    _ = try engine.handle("lexicon remake MINE from x");
+    try testing.expectEqualStrings("info string error data-not-found /nowhere.txt\n" ++
+        "info string error bad-name ../x\n" ++
+        "info string error bad-lexicon from\n" ++
+        "info string error bad-lexicon remake\n", out.written());
+    _ = try engine.handle("load lex NWL20");
+    if (std.mem.indexOf(u8, out.written(), "data-not-found") == null) {
+        out.clearRetainingCapacity();
+        _ = try engine.handle("lexicon make NWL20 from /home/me/my words.txt");
+        try testing.expectEqualStrings("info string error lexicon-in-use NWL20\n", out.written());
+    }
+
+    // Without a way to read the user's files, nothing is made.
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("lexicon make MINE from /home/me/my words.txt");
+    try testing.expectEqualStrings("info string error cannot-read\n", t.out.written());
 }
 
 test "wordmap make: a lexicon's word map written, Go's byte for byte" {

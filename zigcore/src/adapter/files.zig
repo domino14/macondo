@@ -35,7 +35,7 @@ pub const Files = struct {
     const max_maps = 64;
 
     pub fn source(self: *Files) macondo.data.Source {
-        return .{ .ctx = self, .loadFn = load, .mapFn = map, .unmapFn = unmap, .sizeFn = fileSize, .saveFn = save, .createFn = create, .memoryFn = memoryFree };
+        return .{ .ctx = self, .loadFn = load, .mapFn = map, .unmapFn = unmap, .sizeFn = fileSize, .saveFn = save, .createFn = create, .readFn = readUser, .removeFn = remove, .memoryFn = memoryFree };
     }
 
     /// A file written as the engine goes: each write at the end of the
@@ -140,6 +140,30 @@ pub const Files = struct {
         defer af.deinit(self.io);
         writeAllAt(self.io, af.file, bytes, 0) catch return error.WriteFailed;
         af.replace(self.io) catch return error.WriteFailed;
+    }
+
+    /// Removes a file under the data path; one that isn't there is fine.
+    fn remove(ctx: *anyopaque, data_path: []const u8, rel_path: []const u8) macondo.data.SaveError!void {
+        const self: *Files = @ptrCast(@alignCast(ctx));
+        var buf: [std.fs.max_path_bytes]u8 = undefined;
+        const path = std.fmt.bufPrint(&buf, "{s}/{s}", .{ data_path, rel_path }) catch return error.WriteFailed;
+        Io.Dir.cwd().deleteFile(self.io, path) catch |err| switch (err) {
+            error.FileNotFound => {},
+            else => return error.WriteFailed,
+        };
+    }
+
+    /// A file the user named (a word list), wherever it is.
+    fn readUser(ctx: *anyopaque, gpa: std.mem.Allocator, path: []const u8) macondo.data.LoadError![]align(4) u8 {
+        const self: *Files = @ptrCast(@alignCast(ctx));
+        return readAll(self.io, gpa, path) catch |err| switch (err) {
+            error.FileNotFound => error.FileNotFound,
+            error.OutOfMemory => error.OutOfMemory,
+            else => {
+                std.log.err("reading {s}: {t}", .{ path, err });
+                return error.ReadFailed;
+            },
+        };
     }
 
     fn load(ctx: *anyopaque, gpa: std.mem.Allocator, data_path: []const u8, rel_path: []const u8) macondo.data.LoadError![]align(4) u8 {
