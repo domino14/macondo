@@ -1,99 +1,60 @@
-# Unreleased
+# v1.0.6 (December 15, 2026)
 
-## Finding games
-
-- **More GCGs read.** GCGs written by other programs or by hand that
-  Macondo refused now load: a player's nickname in other capitals than
-  its #player line's, or cut short; #note with nothing on its line, or
-  written #note:; a pass or an exchange scored 0 without a +; a line of
-  notes starting with an unknown #. Of 399 random cross-tables games,
-  364 load now, up from 335.
-
-- **Cross-tables' games found again, and found more ways.** Cross-tables'
-  new site broke Macondo's search of its annotated games (and its reading
-  of a game's lexicon and players' names). Macondo now asks cross-tables'
-  API, and finds games by two players (the games between them), each
-  picked as you type their name or by part of a name, and by words played
-  in them (any of the words you give, three letters or more). The list
-  shows each game's tournament, round and date. The lexicon menu shows
-  every lexicon rather than one. A game's new address on cross-tables
-  (`cross-tables.com/annotated/<id>`) loads it as the old one did.
-  
 ## Analysis
 
-- **Woogles' analysis of a game comes with it.** A Woogles game opened
-  in Macondo, from Woogles' Macondo button or by its URL in the app,
-  shows the analysis Woogles' volunteers made of it, if it has one, as
-  the game analysis's report: no need to analyze it again. The report
-  says it is Woogles' and whose Macondo made it. Most games have none,
-  and then the game opens as before, ready to analyze. An annotated game
-  edited since its analysis was made gets none, as the analysis no
-  longer fits it.
+- **Woogles' analysis comes with the game.** A Woogles game opened in
+  Macondo shows the analysis Woogles' volunteers made of it, if it has
+  one, so there's no need to analyze it again.
+
+- **Cross-tables' games can be found again.** Cross-tables' new site
+  broke the search. It works again, and finds the games between two
+  players, or games by words played in them, listing each game's
+  tournament, round and date. Links to a game's new address on
+  cross-tables load it too.
+
+- **More GCGs load.** Many GCGs written by other programs or by hand
+  that Macondo refused now load: 364 of 399 random cross-tables games,
+  up from 335.
 
 ## The board and the app
 
-- **Save games on the Analysis Board.** The board's Save (or Ctrl+S)
-  now keeps the game in your browser, every line of it and its notes,
-  rather than downloading a GCG: the Library's new Saved tab lists them,
-  to open again or delete, and so does the load box. Download as GCG,
-  beside it, still gives you the file. A game opened again and saved
-  saves over itself.
-  
-- **The Analysis Board asks before you leave with changes not saved.**
-  Closing, reloading or leaving the board with changes to the game not
-  saved as a GCG now asks first, as the desktop app does before it
-  quits. And Save as GCG downloads one file, game.gcg, rather than a
-  game.gcg.tmp beside it.
+- **Make a lexicon from your own word list.** Settings → **Make a
+  lexicon from a word list…** turns a text file of words, one to a line,
+  into a lexicon in about a second. A game in a lexicon you don't have
+  asks for its word list rather than failing to load. English letters
+  only, for now.
 
-- **Make a lexicon from your own word list.** For a lexicon Woogles
-  doesn't publish, such as an older one or one you have a license for,
-  Settings now has **Make a lexicon from a word list…**: pick a text file
-  with one word to a line (a definition after the word, or marks like #
-  around it, are left out), name the lexicon, and Macondo makes it in
-  about a second, saying how many words it read and which lines it left
-  out. A game in a lexicon that isn't here no longer fails to load: it
-  asks for the word list, makes the lexicon, and opens. On the Analysis
-  Board the lexicon is kept in your browser; Settings lists those made
-  there, to delete. English letters only, for now. Plays are valued with
-  the leave values of the lexicon's family: CSW24's for a CSW or SOWPODS,
-  NWL23's for a TWL, NWL, OSPD, OWL or WOW.
+- **The Analysis Board keeps your work.** It now has the Library of
+  analyzed games, and Save (Ctrl+S) keeps a game in your browser, in the
+  Library's new Saved tab; **Download as GCG** still gives you the file.
+  The open game survives a reload, and leaving with unsaved changes asks
+  first.
 
-- **A new icon.** The yellow butterfly now sits in the middle of a deep
-  green tile, with the M small in the corner where a tile's score goes. The app on Windows, macOS and Linux and this website all
-  use it.
+- **On Woogles, the Analysis Board looks like Woogles and leads back.**
+  Opened from Woogles, it draws your Woogles board and tile styles, and
+  **Back to Woogles** returns to the page you came from.
 
-- **Back to Woogles.** The Analysis Board opened from Woogles' top bar or
-  footer, or from a link to it, had no way back to Woogles but the
-  browser's. It now has **Back to Woogles** where a game's board has
-  **Back to game**, returning to the page you came from on Woogles (its
-  home page, if you came from elsewhere).
+- **A sim's heat map on a phone.** **Show on board** tucks the sim's
+  details behind a bar so the heat map shows; tap the bar to bring them
+  back. Switching the heat map's ply no longer says the engine is busy.
 
-- **A sim's heat map on a phone.** On a phone the sim's details cover
-  the board, and closing them took the heat map away. Their **Show on
-  board** button now puts them away behind a bar at the bottom, so the
-  board shows the heat map (or the reply picked, over the play); tap the
-  bar to bring the details back.
+- **Quicker move lists.** The move list and a sim's starting plays ask
+  the engine for only the moves they show, not thousands.
 
-- **A sim's details don't say the engine is busy.** Switching a heat
-  map between their reply and your next move before the first had come
-  showed "the engine is busy with another command"; it now waits its
-  turn.
+- **A new icon**: the yellow butterfly on a green tile, in the app and
+  on the website.
 
-- **Woogles' board on Woogles.** The Analysis Board opened from Woogles
-  now draws Woogles' own board, in your Woogles board and tile styles,
-  rather than Lagoon. Choose another style and the board keeps it, as it
-  keeps your other settings, in your browser.
+## The shell
 
-- **The move list and a sim's plays come quicker.** Listing a position's
-  moves, and choosing the plays a sim starts with, asked the engine for
-  every move, often thousands, to keep the 40 or so shown. They now ask
-  for those alone.
+- **The shell's history is private and keeps no API keys.** It was in
+  `/tmp/readline.tmp`, which other users of the computer could read; it
+  is now in Macondo's config folder, readable by you alone, and lines
+  that set an API key aren't saved. The config file, which holds the
+  keys, is now yours alone too. If you used the shell before, delete
+  `/tmp/readline.tmp`.
 
-## Puzzles
-
-- **Puzzles are made faster.** Making puzzles reads back every move the
-  engine lists in each position, often thousands, and reading them now
-  takes about a third of the time it did.
+- **Puzzles are made faster.** `puzzlegen` reads the engine's moves in
+  about a third of the time it did.
 
 # v1.0.5 (December 14, 2026)
 
