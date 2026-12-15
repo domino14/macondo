@@ -321,13 +321,15 @@ func NewShellController(cfg *config.Config, execPath, gitVersion string) *ShellC
 	}
 	l, err := readline.NewEx(&readline.Config{
 		Prompt:          prompt + " ",
-		HistoryFile:     "/tmp/readline.tmp",
+		HistoryFile:     historyFile(cfg.Dir()),
 		EOFPrompt:       "exit",
 		InterruptPrompt: "^C",
 
 		HistorySearchFold:   true,
 		FuncFilterInputRune: filterInput,
-		AutoComplete:        completer,
+		// Lines go to the history one by one (keepInHistory).
+		DisableAutoSaveHistory: true,
+		AutoComplete:           completer,
 	})
 
 	if err != nil {
@@ -1442,6 +1444,9 @@ func (sc *ShellController) Loop(sig chan os.Signal) {
 			break
 		}
 		line = strings.TrimSpace(line)
+		if line != "" && sc.keepInHistory(line) {
+			sc.l.SaveHistory(line)
+		}
 
 		if sc.curMode == StandardMode {
 			resp, err := sc.standardModeSwitch(line, sig)
