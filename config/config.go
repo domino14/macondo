@@ -364,6 +364,11 @@ func (c *Config) SanitizedSettings() map[string]interface{} {
 	return sanitized
 }
 
+// Dir is Macondo's config folder ("" if there is none).
+func (c *Config) Dir() string {
+	return c.configPath
+}
+
 // Write saves the config file: the settings it held and those Persist set
 // (see saved), never defaults or the environment.
 func (c *Config) Write() error {
