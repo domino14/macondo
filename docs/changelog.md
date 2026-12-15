@@ -2,6 +2,13 @@
 
 ## Finding games
 
+- **More GCGs read.** GCGs written by other programs or by hand that
+  Macondo refused now load: a player's nickname in other capitals than
+  its #player line's, or cut short; #note with nothing on its line, or
+  written #note:; a pass or an exchange scored 0 without a +; a line of
+  notes starting with an unknown #. Of 399 random cross-tables games,
+  364 load now, up from 335.
+
 - **Cross-tables' games found again, and found more ways.** Cross-tables'
   new site broke Macondo's search of its annotated games (and its reading
   of a game's lexicon and players' names). Macondo now asks cross-tables'

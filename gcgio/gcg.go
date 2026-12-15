@@ -90,7 +90,7 @@ const (
 	Rack1Regex                = `^#rack1\s+(?P<rack>\S+)`
 	Rack2Regex                = `^#rack2\s+(?P<rack>\S+)`
 	MoveRegex                 = `>(?P<nick>\S+):(?:\s+(?P<rack>\S*))?\s+(?P<pos>\w+)\s+(?P<play>[^\s(-]\S*|\([^\s)]*\)\S+)\s+\+(?P<score>\d+)\s+(?P<cumul>\d+)`
-	NoteRegex                 = `^#note\s+(?P<note>.*)`
+	NoteRegex                 = `^#note:?(?:\s+(?P<note>.*))?$`
 	LexiconRegex              = `^#lexicon\s+(?P<lexicon>.+)`
 	CharacterEncodingRegex    = `^#character-encoding\s+(?P<encoding>[[:graph:]]+)`
 	GameTypeRegex             = `^#game-type\s+(?P<gameType>.*)`
@@ -100,9 +100,9 @@ const (
 	TileDistributionNameRegex = `^#tile-distribution\s+(?P<tileDistributionName>.*)`
 	ContinuationRegex         = `^#- (?P<continuation>.*)`
 	PhonyTilesReturnedRegex   = `>(?P<nick>\S+):(?:\s+(?P<rack>\S*))?\s+--\s+-(?P<lost_score>\d+)\s+(?P<cumul>\d+)`
-	PassRegex                 = `>(?P<nick>\S+):(?:\s+(?P<rack>\S*))?\s+-\s+\+0\s+(?P<cumul>\d+)`
+	PassRegex                 = `>(?P<nick>\S+):(?:\s+(?P<rack>\S*))?\s+-\s+\+?0\s+(?P<cumul>\d+)`
 	ChallengeBonusRegex       = `>(?P<nick>\S+):(?:\s+(?P<rack>\S*))?\s+\(challenge\)\s+\+(?P<bonus>\d+)\s+(?P<cumul>\d+)`
-	ExchangeRegex             = `>(?P<nick>\S+):(?:\s+(?P<rack>\S*))?\s+-(?P<exchanged>\S+)\s+\+0\s+(?P<cumul>\d+)`
+	ExchangeRegex             = `>(?P<nick>\S+):(?:\s+(?P<rack>\S*))?\s+-(?P<exchanged>\S+)\s+\+?0\s+(?P<cumul>\d+)`
 	EndRackPointsRegex        = `>(?P<nick>\S+):\s+\((?P<rack>\S+)\)\s+\+(?P<score>\d+)\s+(?P<cumul>-?\d+)`
 	TimePenaltyRegex          = `>(?P<nick>\S+):(?:\s+(?P<rack>\S*))?\s+\(time\)\s+\+?\-(?P<penalty>\d+)\s+(?P<cumul>-?\d+)`
 	PtsLostForLastRackRegex   = `>(?P<nick>\S+):(?:\s+(?P<rack>\S*))?\s+\((?P<rack>\S+)\)\s+\-(?P<penalty>\d+)\s+(?P<cumul>-?\d+)`
@@ -170,10 +170,32 @@ func matchToInt32(str string) (int32, error) {
 	return int32(x), nil
 }
 
+// nickToPIndex is the player a move's nickname names: the one of that
+// nickname; else, as some programs and hands write them, the only one of
+// that nickname but for its letters' case ("slade" for "#player1 Slade"),
+// or the only one whose nickname starts with it ("Rafi" for
+// "#player1 Rafi_Stern").
 func nickToPIndex(nick string, players []*pb.PlayerInfo) (uint32, error) {
 	for i, p := range players {
 		if nick == p.Nickname {
 			return uint32(i), nil
+		}
+	}
+	for _, same := range []func(n string) bool{
+		func(n string) bool { return strings.EqualFold(nick, n) },
+		func(n string) bool { return len(nick) < len(n) && strings.EqualFold(nick, n[:len(nick)]) },
+	} {
+		found := -1
+		for i, p := range players {
+			if same(p.Nickname) {
+				if found >= 0 {
+					return 0, errPlayerDoesNotExist
+				}
+				found = i
+			}
+		}
+		if found >= 0 {
+			return uint32(found), nil
 		}
 	}
 	return 0, errPlayerDoesNotExist
@@ -357,6 +379,9 @@ func (p *parser) addEventOrPragma(cfg *config.Config, token Token, match []strin
 			evt := p.history.Events[lastEvtIdx]
 			note := strings.TrimSpace(match[1])
 			switch {
+			case note == "":
+				// "#note" with nothing on its line: its text, if any, on
+				// the lines after it.
 			case note == unsuccessfulChallengeNote && evt.Type == pb.GameEvent_PASS:
 				// A challenge that cost the turn, as written: a pass and
 				// this note.
@@ -599,19 +624,41 @@ func (p *parser) parseLine(cfg *config.Config, line string) error {
 		}
 	}
 	if !foundMatch {
+		lastEventIdx := len(p.history.Events) - 1
 		// maybe it's a multi-line note.
-		if p.lastToken == NoteToken {
-			lastEventIdx := len(p.history.Events) - 1
-			p.history.Events[lastEventIdx].Note += ("\n" + line)
+		if p.lastToken == NoteToken && lastEventIdx >= 0 {
+			p.addNoteLine(lastEventIdx, line)
 			return nil
 		}
 		// ignore empty lines
 		if line == "" {
 			return nil
 		}
+		// A pragma this parser doesn't know: before the moves, ignored;
+		// among them, what an annotator wrote of the last move ("#played
+		// PE(C), ..."), kept as its note.
+		if strings.HasPrefix(line, "#") {
+			if lastEventIdx < 0 {
+				log.Info().Str("line", line).Msg("ignoring-unknown-pragma")
+				return nil
+			}
+			p.addNoteLine(lastEventIdx, strings.TrimSpace(strings.TrimPrefix(line, "#")))
+			p.lastToken = NoteToken
+			return nil
+		}
 		return fmt.Errorf("no match found for line '%v'", line)
 	}
 	return nil
+}
+
+// addNoteLine adds a line to the note of the event at idx.
+func (p *parser) addNoteLine(idx int, line string) {
+	evt := p.history.Events[idx]
+	if evt.Note == "" {
+		evt.Note = line
+	} else {
+		evt.Note += "\n" + line
+	}
 }
 
 func encodingOrFirstLine(reader io.Reader) (string, string, error) {
