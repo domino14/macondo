@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="/assets/macondo.svg" alt="Macondo's icon: a yellow butterfly on a wooden tile, with an M where the score goes" width="160" height="160">
+  <img src="/assets/macondo.svg" alt="Macondo's icon: a yellow butterfly on a green tile, with an M where the score goes" width="160" height="160">
 </p>
 
 # Macondo

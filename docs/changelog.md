@@ -58,9 +58,8 @@
   the leave values of the lexicon's family: CSW24's for a CSW or SOWPODS,
   NWL23's for a TWL, NWL, OSPD, OWL or WOW.
 
-- **A new icon.** The yellow butterfly now sits in the middle of a darker,
-  toffee-colored tile, with the M small in the corner where a tile's
-  score goes. The app on Windows, macOS and Linux and this website all
+- **A new icon.** The yellow butterfly now sits in the middle of a deep
+  green tile, with the M small in the corner where a tile's score goes. The app on Windows, macOS and Linux and this website all
   use it.
 
 - **Back to Woogles.** The Analysis Board opened from Woogles' top bar or
