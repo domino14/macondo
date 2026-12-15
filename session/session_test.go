@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/matryer/is"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/gamesource"
@@ -937,4 +938,29 @@ func TestDownloadedWooglesRule(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_DOUBLE) // NWL's usual
 	is.True(s.RuleGuessed())
+}
+
+// A snapshot keeps every line, the current one, and the notes and racks.
+func TestSnapshot(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	n := s.Turns()
+	is.NoErr(s.Play(0, "", "8g", "WIND"))
+	is.NoErr(s.SetNote(0, "a try"))
+	b, err := s.Snapshot()
+	is.NoErr(err)
+	r, err := Restore(config.DefaultConfig(), b)
+	is.NoErr(err)
+	is.Equal(len(r.Lines()), 2)
+	is.Equal(r.Line().ID, 1)
+	is.Equal(r.Turns(), 1)
+	is.Equal(len(r.Lines()[0].History().Events), n)
+	is.True(proto.Equal(r.History(), s.History()))
+	is.Equal(r.Rules().LetterDistribution().Name, s.Rules().LetterDistribution().Name)
+	// The next variation doesn't take a taken ID.
+	is.NoErr(r.Switch(0))
+	is.NoErr(r.Play(0, "", "8h", "WINDY"))
+	is.Equal(len(r.Lines()), 3)
+	_, err = Restore(config.DefaultConfig(), []byte(`{"version":9}`))
+	is.True(err != nil)
 }

@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"path"
 	"strings"
 	"syscall/js"
@@ -99,3 +100,13 @@ func hostWooglesMe() string {
 
 // hostQuit: the page stays; the frontend is told.
 func hostQuit() {}
+
+// goneNote is what a game reopened from the library's copy says. A file
+// the user picked lasts until the page reloads, so its copy is the
+// game from then on, as expected.
+func goneNote(source string) string {
+	if strings.HasPrefix(source, "/uploads/") {
+		return fmt.Sprintf("The library's copy of %s, kept with its analysis (a page keeps a file picked on this device only until it reloads). Save it as a GCG to keep it elsewhere.", path.Base(source))
+	}
+	return fmt.Sprintf("%s can't be read now: this is the copy the library kept with its analysis.", source)
+}

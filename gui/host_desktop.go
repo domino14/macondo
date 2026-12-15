@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -86,4 +87,10 @@ func hostQuit() {
 	if app := application.Get(); app != nil {
 		app.Quit()
 	}
+}
+
+// goneNote is what a game reopened from the library's copy says: its file
+// is gone.
+func goneNote(source string) string {
+	return fmt.Sprintf("%s is gone (moved or deleted): this is the copy the library kept with its analysis. Save it as a GCG to keep it elsewhere.", source)
 }

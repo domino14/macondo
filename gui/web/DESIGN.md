@@ -116,7 +116,6 @@ board doesn't annotate Woogles games in place. Instead:
 
 - A single-threaded build (no shared memory) for pages that can't be
   isolated and for browsers whose shared memory is broken.
-- Keep the board's lines in IndexedDB, so a reload keeps them.
 - Follow and publish (above).
 - `credentialless` where the browser has it, so the board can show
   avatars and other cross-origin images.

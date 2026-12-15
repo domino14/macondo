@@ -35,6 +35,7 @@ import {
   type PlayerHistory,
 } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
+import { isPhone, isWeb } from "../phone";
 import { guide } from "../guide/targets";
 import { count, duration, useNow } from "./LiveAnalysis";
 import { AnalysisSettingsButton } from "./AnalysisSettingsModal";
@@ -83,7 +84,8 @@ export function shortName(name: string): string {
   if (name.startsWith("xt:")) return `cross-tables ${name.slice(3)}`;
   if (/^https?:\/\//.test(name)) return name.replace(/^https?:\/\//, "");
   const parts = name.split(/[\\/]/).filter(Boolean);
-  return parts.slice(-2).join("/");
+  // A browser's files are the ones picked, all in /uploads.
+  return (isWeb ? parts.slice(-1) : parts.slice(-2)).join("/");
 }
 
 const when = (ms: number) => new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
@@ -177,8 +179,8 @@ function Games({ lib, q, setQ, onDeleted, onReport }: { lib: LibraryPage | null;
   }
   return (
     <Stack gap="sm">
-      <Group gap="xs" wrap="nowrap" align="flex-start">
-        <div style={{ flex: 1 }}>
+      <Group gap="xs" wrap={isPhone ? "wrap" : "nowrap"} align="flex-start">
+        <div style={{ flex: 1, minWidth: isPhone ? "100%" : undefined }}>
           <Filters lib={lib} q={q} setQ={setQ} />
         </div>
         {lib.total > 0 && (
@@ -194,6 +196,8 @@ function Games({ lib, q, setQ, onDeleted, onReport }: { lib: LibraryPage | null;
           No games found.
         </Text>
       ) : (
+        // A phone scrolls the table sideways, to its Open and Delete.
+        <Table.ScrollContainer minWidth={isPhone ? 640 : 0}>
         <Table fz="sm" verticalSpacing={4} highlightOnHover>
           <Table.Thead>
             <Table.Tr>
@@ -250,6 +254,7 @@ function Games({ lib, q, setQ, onDeleted, onReport }: { lib: LibraryPage | null;
             ))}
           </Table.Tbody>
         </Table>
+        </Table.ScrollContainer>
       )}
       {lib.pages > 1 && (
         <Group justify="space-between">
@@ -267,14 +272,14 @@ function Games({ lib, q, setQ, onDeleted, onReport }: { lib: LibraryPage | null;
 function Filters({ lib, q, setQ }: { lib: LibraryPage; q: LibraryQuery; setQ: (q: LibraryQuery) => void }) {
   const set = (patch: Partial<LibraryQuery>) => setQ(new LibraryQuery({ ...q, page: 0, ...patch }));
   return (
-    <Group gap="xs" wrap="nowrap">
+    <Group gap="xs" wrap={isPhone ? "wrap" : "nowrap"}>
       <TextInput
         size="xs"
-        placeholder="Search players, files, IDs"
+        placeholder={isWeb ? "Search players, games, IDs" : "Search players, files, IDs"}
         leftSection={<IconSearch size={14} />}
         value={q.text}
         onChange={(e) => set({ text: e.currentTarget.value })}
-        style={{ flex: 1 }}
+        style={{ flex: isPhone ? "1 1 100%" : 1 }}
       />
       <Select
         size="xs"
@@ -284,7 +289,7 @@ function Filters({ lib, q, setQ }: { lib: LibraryPage; q: LibraryQuery; setQ: (q
         onChange={(v) => set({ batch: v ?? "" })}
         clearable
         searchable
-        w={200}
+        w={isPhone ? "calc(50% - 4px)" : 200}
       />
       <Select
         size="xs"
@@ -294,7 +299,7 @@ function Filters({ lib, q, setQ }: { lib: LibraryPage; q: LibraryQuery; setQ: (q
         onChange={(v) => set({ player: v ?? "" })}
         clearable
         searchable
-        w={200}
+        w={isPhone ? "calc(50% - 4px)" : 200}
       />
     </Group>
   );
@@ -328,7 +333,7 @@ function Delete({ name, onDeleted }: { name: string; onDeleted: () => void }) {
       </Popover.Target>
       <Popover.Dropdown>
         <Stack gap="xs" maw={260}>
-          <Text size="sm">Delete this analysis? The game's file isn't touched.</Text>
+          <Text size="sm">{isWeb ? "Delete this analysis, and the copy of the game kept with it?" : "Delete this analysis? The game's file isn't touched."}</Text>
           {error && (
             <Text size="xs" c="red">
               {error}
@@ -456,7 +461,7 @@ function DeleteBatch({ b, running, onDeleted }: { b: LibraryBatch; running: bool
       <Popover.Dropdown>
         <Stack gap="xs" maw={300}>
           <Text size="sm">
-            Delete the batch {b.name}? Its {games}' analyses can go with it, or stay in the library in no batch. The games' files aren't touched.
+            Delete the batch {b.name}? Its {games}' analyses can go with it, or stay in the library in no batch.{isWeb ? "" : " The games' files aren't touched."}
           </Text>
           {error && (
             <Text size="xs" c="red">
@@ -731,8 +736,12 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
         <TextInput label="Name" value={name} onChange={(e) => setName(e.currentTarget.value)} w={320} />
         <Textarea
           label="Games"
-          description="One per line: a GCG file or a folder of them, woog:<id> or a Woogles game's or annotated game's address, xt:<id> for cross-tables, or a GCG's web address."
-          placeholder={"~/games/club\nwoog:XjCWPC5V\nxt:52127"}
+          description={
+            isWeb
+              ? "One per line: woog:<id> or a Woogles game's or annotated game's address, xt:<id> for cross-tables, or a GCG's web address; GCG files are added with Add files."
+              : "One per line: a GCG file or a folder of them, woog:<id> or a Woogles game's or annotated game's address, xt:<id> for cross-tables, or a GCG's web address."
+          }
+          placeholder={isWeb ? "woog:XjCWPC5V\nxt:52127" : "~/games/club\nwoog:XjCWPC5V\nxt:52127"}
           autosize
           minRows={4}
           maxRows={10}
@@ -744,16 +753,19 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
           <Button size="compact-xs" variant="default" leftSection={<IconFilePlus size={14} />} onClick={() => pick(GameService.OpenGames().then((f) => f?.length && add(f)))}>
             Add files
           </Button>
-          <Button
-            size="compact-xs"
-            variant="default"
-            leftSection={<IconFolderPlus size={14} />}
-            onClick={() => pick(GameService.OpenFolder("Add a folder of games").then((d) => d && add([d])))}
-          >
-            Add a folder
-          </Button>
+          {/* A browser picks files, not folders. */}
+          {!isWeb && (
+            <Button
+              size="compact-xs"
+              variant="default"
+              leftSection={<IconFolderPlus size={14} />}
+              onClick={() => pick(GameService.OpenFolder("Add a folder of games").then((d) => d && add([d])))}
+            >
+              Add a folder
+            </Button>
+          )}
           <Text size="xs" c="dimmed">
-            {sources.length ? `${sources.length} line${sources.length === 1 ? "" : "s"} (a folder counts its games when the batch starts)` : ""}
+            {sources.length ? `${sources.length} line${sources.length === 1 ? "" : "s"}${isWeb ? "" : " (a folder counts its games when the batch starts)"}` : ""}
           </Text>
         </Group>
         <Group align="flex-end" gap="md">
