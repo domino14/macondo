@@ -402,6 +402,48 @@ const fresh = {
   exploreOpen: false,
 };
 
+// The searches whose positions an edit changed (stale): their updates,
+// a running one's last among them, are dropped (see staleSearches).
+const dropped = new Set<number>();
+
+// The searches held of one position each, and how each is stopped.
+const searches = {
+  sim: () => GameService.StopSim(),
+  infer: () => GameService.StopInfer(),
+  endgame: () => GameService.StopEndgame(),
+  peg: () => GameService.StopPeg(),
+  explain: () => GameService.StopExplain(),
+} as const;
+
+// staleSearches is, after an edit made the game after of before, the
+// searches held whose positions it changed, as nulls to set: a rack set
+// again, a move made again before them, a score written down. Each gone
+// is stopped if it's running. Of the line shown, a search's position
+// changed if it isn't as it was, or is gone; of another line, if it's at
+// or after the first position the edit changed and that line shares it
+// (a rack set at a turn the lines share is set in both).
+function staleSearches(s: State, before: GameView | null, after: GameView): Partial<State> {
+  if (!before || before.line !== after.line) return {};
+  const same = (t: number) => t < after.positions.length && t < before.positions.length && JSON.stringify(before.positions[t]) === JSON.stringify(after.positions[t]);
+  let first = 0;
+  while (first < before.positions.length && same(first)) first++;
+  if (first === before.positions.length && before.positions.length === after.positions.length) return {};
+  const stale: Partial<State> = {};
+  for (const k of Object.keys(searches) as (keyof typeof searches)[]) {
+    const r = s[k];
+    if (!r) continue;
+    const gone =
+      r.line === after.line
+        ? !same(r.turn)
+        : r.turn >= first && after.branches.some((b) => b.line === r.line && b.turn >= first);
+    if (!gone) continue;
+    dropped.add(r.id);
+    if (r.running) searches[k]().catch(() => {});
+    Object.assign(stale, { [k]: null });
+  }
+  return stale;
+}
+
 // fresher: whether a search's update u is to replace cur, the one held. A
 // search's updates come two ways: as events, and as the first update, the
 // start's answer. A search that ends at once (a read with nothing to read)
@@ -409,6 +451,7 @@ const fresh = {
 // arrives after it: it mustn't put the search back to running, with
 // nothing left to end it. A later search (a higher id) always replaces.
 function fresher(cur: { id: number; running: boolean } | null | undefined, u: { id: number; running: boolean }): boolean {
+  if (dropped.has(u.id)) return false;
   if (!cur || u.id > cur.id) return true;
   if (u.id < cur.id) return false;
   // The same search: an update of one that has ended is its last.
@@ -1347,8 +1390,9 @@ async function edit(
   if (!get().game || get().busy) return;
   set({ busy: "Saving", error: null });
   try {
+    const before = get().game;
     const game = await f();
-    if (game) set({ game, turn: Math.min(turn, game.positions.length - 1), ...fresh, netValues: {} });
+    if (game) set({ game, turn: Math.min(turn, game.positions.length - 1), ...fresh, netValues: {}, ...staleSearches(get(), before, game) });
   } catch (e) {
     set({ error: message(e) });
   } finally {
