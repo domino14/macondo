@@ -27,6 +27,15 @@
 
 ## The board and the app
 
+- **The guide doesn't get stuck on a step you've done.** Some steps
+  asked again for what they needed once you'd done them: playing IF
+  moved the board on from the example's position, Infer opened its panel
+  over the moves, comparing with no read closed it, and the step waited
+  for its needs to be set up again before you could go on. A step's
+  needs are now what it takes to start it, and it's done when what it
+  asks is done. Nor does a step you've done go on pointing at a button
+  your doing replaced or covered (Simulate, once it's Stop).
+
 - **Installing, in any window and from the menu.** A copy of the app
   that isn't installed offers to install itself, and to update, in a
   narrow window too (under 768 pixels wide, as a tiling desktop's often
