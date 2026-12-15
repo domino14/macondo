@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { drawerSize } from "../phone";
+import { drawerSize, isPhone } from "../phone";
 import { useBeside } from "./beside";
-import { Alert, Badge, Button, Drawer, Group, Loader, ScrollArea, SegmentedControl, Select, Stack, Table, Tabs, Text, Tooltip } from "@mantine/core";
-import { IconArrowDown, IconArrowUp, IconEye } from "@tabler/icons-react";
+import { ActionIcon, Alert, Badge, Button, Drawer, Group, Loader, Paper, ScrollArea, SegmentedControl, Select, Stack, Table, Tabs, Text, Tooltip, UnstyledButton } from "@mantine/core";
+import { IconArrowDown, IconArrowUp, IconChevronUp, IconEye, IconX } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { ScoreCount, SimPlay, SimUpdate, TileChance } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { FollowupFamily, LaneStats, PlayStats } from "../../bindings/github.com/domino14/macondo/simstats/models";
@@ -32,133 +32,185 @@ export function SimDetails() {
   const play = shown?.plays.find((p) => p.move.siu === details?.play) ?? shown?.plays[0];
   const opened = !!details && !!shown;
   const pinned = useApp((s) => s.pinned[posKey(s)]) ?? [];
+  // On a phone the drawer covers the board: "Show on board" hides it
+  // (still mounted, so what it draws on the board, a heat map or a reply,
+  // stays) behind a bar at the bottom, which brings it back.
+  const [onBoard, setOnBoard] = useState(false);
+  useEffect(() => {
+    if (!opened) setOnBoard(false);
+  }, [opened]);
 
-  useBeside("details", opened, 520);
+  useBeside("details", opened && !onBoard, 520);
   return (
-    <Drawer
-      opened={opened}
-      onClose={() => openDetails(null)}
-      position="right"
-      size={drawerSize(520)}
-      withOverlay={false}
-      lockScroll={false}
-      title={<Text fw={700}>Sim details</Text>}
-      // Below the app's header, which stays in reach.
-      styles={{
-        inner: { top: 56, height: "calc(100% - 56px)" },
-        content: { height: "100%" },
-        body: { height: "calc(100% - 60px)", display: "flex", flexDirection: "column" },
-      }}
-    >
-      {shown && play && (
-        <Stack gap="sm" style={{ flex: 1, minHeight: 0 }}>
-          <Select
-            aria-label="Play"
-            data={playOptions(shown, pinned)}
-            value={play.move.siu}
-            onChange={(v) => v && openDetails(v)}
-            allowDeselect={false}
-            searchable
-            maxDropdownHeight={300}
-          />
-          <Group gap="xs">
-            {play.exact ? (
-              <Tooltip multiline w={320} label={exactDetail(play)}>
-                <Badge variant="light" color="teal">
-                  {winText(play.win)}% to win · exact
-                </Badge>
-              </Tooltip>
-            ) : (
-              <Badge variant="light">
-                {winText(play.win)}% to win ±{(z99 * play.winSE).toFixed(1)}
-              </Badge>
-            )}
-            <Badge variant="light" color="gray">
-              equity {play.equity.toFixed(1)}
-              {play.exact ? "" : ` ±${(z99 * play.equitySE).toFixed(1)}`}
-            </Badge>
-            <Badge variant="light" color="gray">
-              {play.iters.toLocaleString()} rollouts
-            </Badge>
-            <Badge variant="light" color="gray">
-              leave {play.move.leave || "–"}
-            </Badge>
-            {play.endgames > 0 && (
-              <Tooltip
-                multiline
-                w={280}
-                label={
-                  play.exact
-                    ? `Every one of the play's ${play.endgames.toLocaleString()} rollouts met one of its solved endgames and followed its line; the play's win % is its endgames' own.`
-                    : `${play.endgames.toLocaleString()} of the play's rollouts reached an empty bag and were scored by solving the endgame rather than played on; this player won ${play.endgameWin.toFixed(1)}% of them.`
-                }
-              >
-                <Badge variant="light" color="grape">
-                  {play.endgames.toLocaleString()} endgames solved · {play.endgameWin.toFixed(1)}% won
-                </Badge>
-              </Tooltip>
-            )}
-            {play.rolloutMs > 0 && (
-              <Tooltip label="The time the play's rollouts took, added up over the threads">
-                <Badge variant="light" color="gray">
-                  {seconds(play.rolloutMs)} of rollouts
-                </Badge>
-              </Tooltip>
+    <>
+      {opened && onBoard && play && <BoardBar play={play} onBack={() => setOnBoard(false)} onClose={() => openDetails(null)} />}
+      <Drawer
+        opened={opened && !onBoard}
+        keepMounted={opened}
+        onClose={() => openDetails(null)}
+        position="right"
+        size={drawerSize(520)}
+        withOverlay={false}
+        lockScroll={false}
+        title={
+          <Group gap="sm" wrap="nowrap">
+            <Text fw={700}>Sim details</Text>
+            {isPhone && (
+              <Button size="compact-xs" variant="light" leftSection={<IconEye size={14} />} onClick={() => setOnBoard(true)}>
+                Show on board
+              </Button>
             )}
           </Group>
-          {shown.running && (
-            <Alert p="xs" color="blue">
-              <Group justify="space-between" wrap="nowrap">
-                <Text size="xs">The sim is running: the plies update as it goes; the replies and heat maps come once it stops.</Text>
-                <Button size="compact-xs" color="red" onClick={stopSim}>
-                  Stop
-                </Button>
-              </Group>
-            </Alert>
-          )}
-          <Tabs
-            value={tab}
-            onChange={setTab}
-            keepMounted={false}
-            style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}
-            styles={{ tab: { paddingInline: 9 } }}
-          >
-            <Tabs.List>
-              <Tabs.Tab value="plies">By ply</Tabs.Tab>
-              <Tabs.Tab value="compare">All plays</Tabs.Tab>
-              <Tabs.Tab value="replies">Replies</Tabs.Tab>
-              <Tabs.Tab value="heat">Heat map</Tabs.Tab>
-              <Tabs.Tab value="scores">Scores</Tabs.Tab>
-              <Tabs.Tab value="lanes">Lanes</Tabs.Tab>
-              <Tabs.Tab value="tiles">Tiles</Tabs.Tab>
-            </Tabs.List>
-            <div style={{ flex: 1, minHeight: 0, paddingTop: 8 }}>
-              <Tabs.Panel value="plies" h="100%">
-                <ByPly play={play} />
-              </Tabs.Panel>
-              <Tabs.Panel value="compare" h="100%">
-                <Compare sim={shown} current={play.move.siu} />
-              </Tabs.Panel>
-              <Tabs.Panel value="replies" h="100%">
-                <Replies sim={shown} play={play} />
-              </Tabs.Panel>
-              <Tabs.Panel value="heat" h="100%">
-                <HeatMap sim={shown} play={play} />
-              </Tabs.Panel>
-              <Tabs.Panel value="scores" h="100%">
-                <Scores sim={shown} play={play} />
-              </Tabs.Panel>
-              <Tabs.Panel value="lanes" h="100%">
-                <Lanes sim={shown} play={play} />
-              </Tabs.Panel>
-              <Tabs.Panel value="tiles" h="100%">
-                <Tiles sim={shown} />
-              </Tabs.Panel>
-            </div>
-          </Tabs>
-        </Stack>
-      )}
-    </Drawer>
+        }
+        // Below the app's header, which stays in reach.
+        styles={{
+          inner: { top: 56, height: "calc(100% - 56px)" },
+          content: { height: "100%" },
+          body: { height: "calc(100% - 60px)", display: "flex", flexDirection: "column" },
+        }}
+      >
+        {shown && play && (
+          <Stack gap="sm" style={{ flex: 1, minHeight: 0 }}>
+            <Select
+              aria-label="Play"
+              data={playOptions(shown, pinned)}
+              value={play.move.siu}
+              onChange={(v) => v && openDetails(v)}
+              allowDeselect={false}
+              searchable
+              maxDropdownHeight={300}
+            />
+            <Group gap="xs">
+              {play.exact ? (
+                <Tooltip multiline w={320} label={exactDetail(play)}>
+                  <Badge variant="light" color="teal">
+                    {winText(play.win)}% to win · exact
+                  </Badge>
+                </Tooltip>
+              ) : (
+                <Badge variant="light">
+                  {winText(play.win)}% to win ±{(z99 * play.winSE).toFixed(1)}
+                </Badge>
+              )}
+              <Badge variant="light" color="gray">
+                equity {play.equity.toFixed(1)}
+                {play.exact ? "" : ` ±${(z99 * play.equitySE).toFixed(1)}`}
+              </Badge>
+              <Badge variant="light" color="gray">
+                {play.iters.toLocaleString()} rollouts
+              </Badge>
+              <Badge variant="light" color="gray">
+                leave {play.move.leave || "–"}
+              </Badge>
+              {play.endgames > 0 && (
+                <Tooltip
+                  multiline
+                  w={280}
+                  label={
+                    play.exact
+                      ? `Every one of the play's ${play.endgames.toLocaleString()} rollouts met one of its solved endgames and followed its line; the play's win % is its endgames' own.`
+                      : `${play.endgames.toLocaleString()} of the play's rollouts reached an empty bag and were scored by solving the endgame rather than played on; this player won ${play.endgameWin.toFixed(1)}% of them.`
+                  }
+                >
+                  <Badge variant="light" color="grape">
+                    {play.endgames.toLocaleString()} endgames solved · {play.endgameWin.toFixed(1)}% won
+                  </Badge>
+                </Tooltip>
+              )}
+              {play.rolloutMs > 0 && (
+                <Tooltip label="The time the play's rollouts took, added up over the threads">
+                  <Badge variant="light" color="gray">
+                    {seconds(play.rolloutMs)} of rollouts
+                  </Badge>
+                </Tooltip>
+              )}
+            </Group>
+            {shown.running && (
+              <Alert p="xs" color="blue">
+                <Group justify="space-between" wrap="nowrap">
+                  <Text size="xs">The sim is running: the plies update as it goes; the replies and heat maps come once it stops.</Text>
+                  <Button size="compact-xs" color="red" onClick={stopSim}>
+                    Stop
+                  </Button>
+                </Group>
+              </Alert>
+            )}
+            <Tabs
+              value={tab}
+              onChange={setTab}
+              keepMounted={false}
+              style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}
+              styles={{ tab: { paddingInline: 9 } }}
+            >
+              <Tabs.List>
+                <Tabs.Tab value="plies">By ply</Tabs.Tab>
+                <Tabs.Tab value="compare">All plays</Tabs.Tab>
+                <Tabs.Tab value="replies">Replies</Tabs.Tab>
+                <Tabs.Tab value="heat">Heat map</Tabs.Tab>
+                <Tabs.Tab value="scores">Scores</Tabs.Tab>
+                <Tabs.Tab value="lanes">Lanes</Tabs.Tab>
+                <Tabs.Tab value="tiles">Tiles</Tabs.Tab>
+              </Tabs.List>
+              <div style={{ flex: 1, minHeight: 0, paddingTop: 8 }}>
+                <Tabs.Panel value="plies" h="100%">
+                  <ByPly play={play} />
+                </Tabs.Panel>
+                <Tabs.Panel value="compare" h="100%">
+                  <Compare sim={shown} current={play.move.siu} />
+                </Tabs.Panel>
+                <Tabs.Panel value="replies" h="100%">
+                  <Replies sim={shown} play={play} />
+                </Tabs.Panel>
+                <Tabs.Panel value="heat" h="100%">
+                  <HeatMap sim={shown} play={play} />
+                </Tabs.Panel>
+                <Tabs.Panel value="scores" h="100%">
+                  <Scores sim={shown} play={play} />
+                </Tabs.Panel>
+                <Tabs.Panel value="lanes" h="100%">
+                  <Lanes sim={shown} play={play} />
+                </Tabs.Panel>
+                <Tabs.Panel value="tiles" h="100%">
+                  <Tiles sim={shown} />
+                </Tabs.Panel>
+              </div>
+            </Tabs>
+          </Stack>
+        )}
+      </Drawer>
+    </>
+  );
+}
+
+// The bar a phone shows in the drawer's place while the board is shown:
+// what the board shows (the heat map's subject, the reply over the play,
+// or the play), back to the details, and close them.
+function BoardBar({ play, onBack, onClose }: { play: SimPlay; onBack: () => void; onClose: () => void }) {
+  const heat = useApp((s) => s.heat);
+  const heatLabel = useApp((s) => s.heatLabel);
+  const reply = useApp((s) => s.reply);
+  const what = heat && heatLabel ? heatLabel : reply ? `${reply.play.trim()} after ${play.move.move.trim()}` : play.move.move.trim();
+  return (
+    <Paper
+      shadow="md"
+      withBorder
+      radius={0}
+      style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 300, paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
+      <Group gap={0} wrap="nowrap">
+        <UnstyledButton onClick={onBack} p="sm" style={{ flex: 1, minWidth: 0 }} aria-label="Back to the sim details">
+          <Group gap="xs" wrap="nowrap">
+            <IconChevronUp size={18} style={{ flexShrink: 0 }} />
+            <Text size="sm" truncate>
+              {what}
+            </Text>
+          </Group>
+        </UnstyledButton>
+        <ActionIcon variant="subtle" color="gray" size="lg" mr="xs" onClick={onClose} aria-label="Close the sim details">
+          <IconX size={18} />
+        </ActionIcon>
+      </Group>
+    </Paper>
   );
 }
 
@@ -346,12 +398,23 @@ function useSimResult<T>(sim: SimUpdate, key: string, f: () => Promise<T | null>
       return;
     }
     let live = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     setState({ data: null, error: null, loading: true });
-    f()
-      .then((data) => live && setState({ data, error: null, loading: false }))
-      .catch((e) => live && setState({ data: null, error: e instanceof Error ? e.message : String(e), loading: false }));
+    // The engine answers one query at a time: one asked while another is
+    // answered (the other ply's, asked just before) is asked again.
+    const ask = (tries: number) =>
+      f()
+        .then((data) => live && setState({ data, error: null, loading: false }))
+        .catch((e) => {
+          if (!live) return;
+          const error = e instanceof Error ? e.message : String(e);
+          if (tries > 0 && error.includes("engine is busy")) retry = setTimeout(() => ask(tries - 1), 250);
+          else setState({ data: null, error, loading: false });
+        });
+    ask(20);
     return () => {
       live = false;
+      clearTimeout(retry);
     };
   }, [sim.id, sim.running, key]);
   return state;
