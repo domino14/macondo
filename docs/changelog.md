@@ -25,6 +25,12 @@
 
 ## The board and the app
 
+- **The Analysis Board asks before you leave with changes not saved.**
+  Closing, reloading or leaving the board with changes to the game not
+  saved as a GCG now asks first, as the desktop app does before it
+  quits. And Save as GCG downloads one file, game.gcg, rather than a
+  game.gcg.tmp beside it.
+
 - **Make a lexicon from your own word list.** For a lexicon Woogles
   doesn't publish, such as an older one or one you have a license for,
   Settings now has **Make a lexicon from a word list…**: pick a text file

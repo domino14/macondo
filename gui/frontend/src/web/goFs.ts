@@ -250,7 +250,9 @@ export function makeGoFs(opts: GoFsOptions) {
       const f = fds.get(fd);
       if (!f) return cb(fsError("EBADF"));
       fds.delete(fd);
-      if (f.dirty && f.path.startsWith("/downloads/") && f.node.data) {
+      // A temporary file (written, then renamed: Save as GCG) is handed
+      // over as it's renamed, under its own name.
+      if (f.dirty && f.path.startsWith("/downloads/") && !f.path.endsWith(".tmp") && f.node.data) {
         opts.onDownload(base(f.path), f.node.data.slice(0, f.node.size));
       }
       if (f.dirty && f.path.startsWith(localDir) && f.node.data) {

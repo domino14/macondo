@@ -8,12 +8,13 @@ boot((what) => (step.textContent = what + "…"))
     // The game left open at the last visit comes back, unless the address
     // names one, before the app shows (its lexicon may take a while); what
     // is open from now on is kept.
-    const { restoreBoard, keepBoard } = await import("./board");
+    const { restoreBoard, keepBoard, warnBeforeLeaving } = await import("./board");
     if (!hasInitialGame()) {
       step.textContent = "Reopening the last game…";
       await restoreBoard();
     }
     keepBoard();
+    warnBeforeLeaving();
     document.getElementById("boot")!.remove();
     // turn=: the app shows that turn of the game it opens with, once it
     // is in (App).
