@@ -1,10 +1,19 @@
 // The analysis board's entry (web.html): boot the engine and the app's Go
 // side, then the app's own entry.
-import { boot, initialTurn } from "./boot";
+import { boot, hasInitialGame, initialTurn } from "./boot";
 
 const step = document.getElementById("boot-step")!;
 boot((what) => (step.textContent = what + "…"))
   .then(async () => {
+    // The game left open at the last visit comes back, unless the address
+    // names one, before the app shows (its lexicon may take a while); what
+    // is open from now on is kept.
+    const { restoreBoard, keepBoard } = await import("./board");
+    if (!hasInitialGame()) {
+      step.textContent = "Reopening the last game…";
+      await restoreBoard();
+    }
+    keepBoard();
     document.getElementById("boot")!.remove();
     // turn=: the app shows that turn of the game it opens with, once it
     // is in (App).

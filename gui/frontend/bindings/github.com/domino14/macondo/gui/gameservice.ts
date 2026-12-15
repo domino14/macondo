@@ -681,6 +681,16 @@ export function RackCuts(turn: number, player: number, rack: string): $Cancellab
 }
 
 /**
+ * Restore opens the game a Snapshot was made of, as it was: its lines, the
+ * one being looked at, whether it had unsaved changes.
+ */
+export function Restore(snap: string): $CancellablePromise<$models.GameView | null> {
+    return $Call.ByID(1432029103, snap).then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
+/**
  * RestartApp starts the installed app and quits this one.
  */
 export function RestartApp(): $CancellablePromise<void> {
@@ -904,6 +914,14 @@ export function SimTiles(): $CancellablePromise<[$models.TileChance[], number]> 
         $result[0] = $$createType66($result[0]);
         return $result;
     });
+}
+
+/**
+ * Snapshot is the open game, every line of it, as text to give Restore;
+ * "" if there is none.
+ */
+export function Snapshot(): $CancellablePromise<string> {
+    return $Call.ByID(3718789311);
 }
 
 /**

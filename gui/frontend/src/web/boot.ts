@@ -25,6 +25,7 @@ import { setTransport, objectNames } from "@wailsio/runtime";
 import { startEngine, deviceLimits, canRunEngine } from "../../../../zigcore/web/engine.js";
 import { makeGoFs } from "./goFs";
 import { savedEngineMemory, savedEngineThreads } from "../engineMemory";
+import { libraryHost } from "./library";
 
 declare global {
   interface Window {
@@ -96,6 +97,12 @@ export const webEngineInfo: { threads: number; memoryMB: number; mobile: boolean
 export function initialTurn(): number | null {
   const t = config().turn;
   return t !== undefined && t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
+}
+
+/** Whether the page names a game to open (game=, gcgUrl=): then none is reopened from the last visit. */
+export function hasInitialGame(): boolean {
+  const c = config();
+  return !!(c.game || c.gcgUrl);
 }
 
 export async function boot(progress: BootProgress): Promise<void> {
@@ -295,6 +302,7 @@ export async function boot(progress: BootProgress): Promise<void> {
     clipboard(text: string) {
       navigator.clipboard?.writeText(text).catch(() => {});
     },
+    ...libraryHost(),
   };
 
   progress("Starting the app");
