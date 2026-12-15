@@ -36,6 +36,14 @@ import "./guide.css";
 // what's missing when asked. A step that asks you to do something can be
 // shown (Show me), and you go on once it's done, by you or by Show me (or
 // skip it). One button at a time is the one to press.
+//
+// What a step needs is what it takes to start it. Once the step has had
+// it, it's under way, and doing it may change what it needed: a play moves
+// the board on from the example's position, Infer opens its panel over
+// the moves, a comparison closes it. Its needs aren't asked for again
+// then; whether it's done says when to go on. (A step visited again starts
+// over.) And a step done no longer points at what it asked you to press,
+// which doing it may have replaced (Simulate, by Stop) or covered.
 
 // The button at the top of the app that opens the guide.
 export function GuideButton({ compact }: { compact: boolean }) {
@@ -87,7 +95,7 @@ export function Guide({ leftWidth, rightWidth }: { leftWidth: number; rightWidth
   const side = g.dock === "right" ? { right: rightWidth + 16 } : { left: inColumn ? 8 : 16 };
   return (
     <>
-      {step?.target && !g.folded && ready && <Spotlight target={step.target} />}
+      {step?.target && !g.folded && ready && !step.done?.(app) && <Spotlight target={step.target} />}
       <Paper className="guide-panel" withBorder shadow="xl" style={{ position: "fixed", bottom, width, zIndex: 400, ...side }}>
         <Group justify="space-between" wrap="nowrap" px="sm" py={6} className="guide-title">
           <UnstyledButton onClick={() => useGuide.setState({ chapter: null, step: 0, folded: false })}>
@@ -112,7 +120,7 @@ export function Guide({ leftWidth, rightWidth }: { leftWidth: number; rightWidth
             <CloseButton size="sm" onClick={() => useGuide.setState({ open: false })} aria-label="Close the guide (F1)" />
           </Group>
         </Group>
-        {!g.folded && (chapter && step ? <StepView chapter={chapter} step={step} room={room} /> : <Contents room={room} />)}
+        {!g.folded && (chapter && step ? <StepView key={`${g.chapter}.${g.step}`} chapter={chapter} step={step} room={room} /> : <Contents room={room} />)}
       </Paper>
     </>
   );
@@ -186,11 +194,18 @@ function StepView({ chapter, step, room }: { chapter: Chapter; step: Step; room:
   const needs = needsOf(step);
   const unmet = needs.filter((x) => !x.ok(app));
   const ready = unmet.length === 0;
-  const waiting = !ready && !!unmet[0].waiting?.(app);
-  const done = ready && !!step.done?.(app);
+  // Under way: it has had what it needs since it was opened (its own
+  // doing may have changed that since).
+  const [begun, setBegun] = useState(ready);
+  useEffect(() => {
+    if (ready) setBegun(true);
+  }, [ready]);
+  const underWay = ready || begun;
+  const waiting = !underWay && !!unmet[0].waiting?.(app);
+  const done = underWay && !!step.done?.(app);
   // Going on waits for what the step needs, and for a step to do, its
   // being done.
-  const held = !ready || (!!step.done && !done);
+  const held = !underWay || (!!step.done && !done);
   const found = useTargetShown(step.target);
   const go = (d: number) => useGuide.setState({ step: Math.max(0, Math.min(n - 1, g.step + d)) });
   const last = g.step === n - 1;
@@ -210,7 +225,7 @@ function StepView({ chapter, step, room }: { chapter: Chapter; step: Step; room:
             </Group>
           </Group>
           <Text fw={700}>{step.title}</Text>
-          {needs.length > 0 && !ready && (
+          {needs.length > 0 && !underWay && (
             <Paper withBorder p={8} className="guide-needs">
               <Text size="xs" fw={700} mb={4}>
                 {waiting ? "Waiting for the app:" : "This step needs:"}
@@ -251,7 +266,7 @@ function StepView({ chapter, step, room }: { chapter: Chapter; step: Step; room:
               </Group>
             </Paper>
           )}
-          {ready && step.target && !found && (
+          {ready && step.target && !found && !done && (
             <Group gap={6} wrap="nowrap" align="flex-start">
               <IconMapPin size={14} style={{ marginTop: 2, flexShrink: 0 }} />
               <Text size="xs" c="dimmed">
@@ -259,7 +274,7 @@ function StepView({ chapter, step, room }: { chapter: Chapter; step: Step; room:
               </Text>
             </Group>
           )}
-          {step.tryIt && ready && (
+          {step.tryIt && underWay && (
             <Paper withBorder p={8} className={done ? "guide-try guide-try-done" : "guide-try"}>
               <Group gap={8} wrap="nowrap" align="flex-start">
                 <Badge size="sm" variant={done ? "filled" : "light"} color={done ? "teal" : "blue"} leftSection={done ? <IconCheck size={10} /> : undefined}>
@@ -277,7 +292,7 @@ function StepView({ chapter, step, room }: { chapter: Chapter; step: Step; room:
         <Button size="compact-sm" variant="subtle" leftSection={<IconArrowLeft size={14} />} onClick={() => go(-1)} disabled={g.step === 0}>
           Back
         </Button>
-        {!ready ? (
+        {!underWay ? (
           <Button size="compact-sm" onClick={() => busy(() => setUp(step))} loading={g.busy || waiting}>
             Set this up
           </Button>
@@ -297,7 +312,7 @@ function StepView({ chapter, step, room }: { chapter: Chapter; step: Step; room:
           <span />
         )}
         {held ? (
-          <Tooltip label={ready ? "Go on without doing it" : "Go on without setting it up"}>
+          <Tooltip label={underWay ? "Go on without doing it" : "Go on without setting it up"}>
             <Button size="compact-sm" variant="subtle" color="gray" onClick={() => (last ? useGuide.setState({ chapter: null, step: 0 }) : go(1))}>
               Skip
             </Button>

@@ -15,9 +15,11 @@ import { isWeb } from "../phone";
 // once it's done, or skip it.
 //
 // A step goes by the app as it is, never by the buttons pressed: what it
-// needs it checks. What a step says the app does is what the app does:
-// change it with the app. gui/guide_test.go checks the targets and the
-// examples are there.
+// needs it checks. Needs are what it takes to start a step: once it has
+// had them, doing it may change them (a play moves the board on, Infer
+// opens its panel) and its done says when it's done (Guide.tsx). What a
+// step says the app does is what the app does: change it with the app.
+// gui/guide_test.go checks the targets and the examples are there.
 
 // What a step needs: its label, whether the app has it, whether the app
 // is on its way to it (a search running), and how to get it.
