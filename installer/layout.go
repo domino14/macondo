@@ -30,8 +30,19 @@ type Layout struct {
 	// Data is the data directory (the default data-path).
 	Data string
 	// Link is a link to the shell on the user's PATH ("" where there is
-	// none: macOS, Windows).
+	// none: macOS, Windows). The app, where installed, is linked beside it
+	// (GUILink).
 	Link string
+}
+
+// GUILink is the link to the app beside the shell's on the user's PATH
+// (macondo-gui), "" where there is none: macOS and Windows, whose apps
+// start from Applications and the Start menu.
+func (l Layout) GUILink() string {
+	if l.Link == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(l.Link), Exe("macondo-gui"))
 }
 
 // The program's files in a release, besides the data.

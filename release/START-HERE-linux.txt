@@ -14,15 +14,18 @@ The app
 
 2. It offers to install Macondo for your user: click "Install". Macondo
    installs itself in ~/.local/share/macondo (no root needed), adds itself
-   to your desktop's applications, and starts from there.
+   to your desktop's applications, and starts from there. If you closed
+   the offer, it's in the menu: "Install Macondo…".
 
-Next time, start Macondo from your applications. It tells you when a new
+Next time, start Macondo from your applications, or type macondo-gui in
+a terminal (~/.local/bin must be on your PATH). It tells you when a new
 release is out, and updates itself (the app, the engine and the shell).
 
 The shell
 ---------
 
 In a terminal, in this folder, run ./macondo. It asks whether to install
-Macondo for your user, as above, and links ~/.local/bin/macondo. Type
+Macondo for your user, as above, and links ~/.local/bin/macondo (and
+~/.local/bin/macondo-gui, the app). Type
 "help" for its commands, and "exit" to quit. Next time, type "macondo" in
 a terminal (~/.local/bin must be on your PATH); "update" updates it.

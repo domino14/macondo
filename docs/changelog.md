@@ -27,6 +27,15 @@
 
 ## The board and the app
 
+- **Installing, in any window and from the menu.** A copy of the app
+  that isn't installed offers to install itself, and to update, in a
+  narrow window too (under 768 pixels wide, as a tiling desktop's often
+  is), which didn't show the offer. The menu has **Install Macondo…**
+  whenever the copy running isn't installed, to install after closing
+  the offer. On Linux, installing links the app as `macondo-gui` in
+  `~/.local/bin`, beside the shell's `macondo`, whether the app or the
+  shell installs it.
+
 - **A turn shows the rack before its play, as game viewers do.** Going
   through a game, each turn shows the board as it was before the move
   and the whole rack it was made from; the next turn plays it, marked as

@@ -141,6 +141,10 @@ func TestInstall(t *testing.T) {
 		if target, err := os.Readlink(l.Link); err != nil || target != filepath.Join(l.App, "macondo") {
 			t.Errorf("link %q %v", target, err)
 		}
+		// No app in this release: no link to one.
+		if _, err := os.Lstat(l.GUILink()); err == nil {
+			t.Errorf("%s linked, with no app installed", l.GUILink())
+		}
 	}
 
 	// Again: refused without replace; with it, the new version's files.
@@ -383,6 +387,15 @@ func TestInstallGUI(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Installed the app in") {
 		t.Errorf("not said: %s", out.String())
+	}
+	// On Linux the app is on the PATH beside the shell: macondo-gui.
+	if l.Link != "" {
+		if target, err := os.Readlink(l.GUILink()); err != nil || target != l.GUI() {
+			t.Errorf("the app's link %q %v, want %s", target, err, l.GUI())
+		}
+		if filepath.Base(l.GUILink()) != "macondo-gui" || filepath.Dir(l.GUILink()) != filepath.Dir(l.Link) {
+			t.Errorf("the app's link is %s", l.GUILink())
+		}
 	}
 	v2 := t.TempDir()
 	writeFiles(t, v2, gui("2"))

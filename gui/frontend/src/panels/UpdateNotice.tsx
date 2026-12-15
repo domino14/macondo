@@ -5,6 +5,25 @@ import { Events } from "@wailsio/runtime";
 import { Update } from "../../bindings/events";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { UpdateProgress, UpdateStatus } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { useApp } from "../store";
+
+// The app's status, asked once: whether this copy can install itself.
+let statusOnce: Promise<UpdateStatus> | null = null;
+
+// useInstallable is the app's status where this copy can install itself (a
+// release run from where it was unpacked), else null: for the menus'
+// Install Macondo, which brings the notice back at any time. The notice
+// shows once, in a corner, and is easily missed or closed.
+export function useInstallable(): UpdateStatus | null {
+  const [status, setStatus] = useState<UpdateStatus | null>(null);
+  useEffect(() => {
+    (statusOnce ??= GameService.UpdateStatus()).then(setStatus).catch(() => {});
+  }, []);
+  return status?.canInstall ? status : null;
+}
+
+// The menus' label for installing: on macOS, adding the app to Applications.
+export const installLabel = (status: UpdateStatus) => (status.from ? "Add Macondo to Applications…" : "Install Macondo…");
 
 // Macondo installing and updating itself, in a corner: a release that isn't
 // installed offers to install itself for the user (on macOS, only one on
@@ -20,6 +39,11 @@ export function UpdateNotice() {
   const [closed, setClosed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The menu's Install Macondo: the notice again, closed or not.
+  const asked = useApp((s) => s.installAsked);
+  useEffect(() => {
+    if (asked) setClosed(false);
+  }, [asked]);
   useEffect(() => {
     GameService.UpdateStatus().then((st) => {
       setStatus(st);
@@ -52,7 +76,7 @@ export function UpdateNotice() {
       title={title}
       onClose={() => setClosed(true)}
       withCloseButton={!busy}
-      style={{ position: "fixed", left: 16, bottom: 16, width: 380, zIndex: 300 }}
+      style={{ position: "fixed", left: 16, bottom: 16, width: "min(380px, calc(100vw - 32px))", zIndex: 300 }}
       withBorder
     >
       <Stack gap={6}>

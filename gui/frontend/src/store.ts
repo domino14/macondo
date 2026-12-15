@@ -178,6 +178,10 @@ export type State = {
   // next (the Turn panel focuses its rack's input, then clears it).
   focusRack: boolean;
   rackFocused: () => void;
+  // installAsked counts the menu's Install Macondo: each brings back the
+  // install notice (UpdateNotice), closed or not shown.
+  installAsked: number;
+  askInstall: () => void;
   openFile: () => Promise<void>;
   setTurn: (turn: number) => void;
   step: (delta: number) => void;
@@ -618,6 +622,8 @@ export const useApp = create<State>((set, get) => ({
 
   focusRack: false,
   rackFocused: () => set({ focusRack: false }),
+  installAsked: 0,
+  askInstall: () => set((s) => ({ installAsked: s.installAsked + 1 })),
   newGame: async (o) => {
     if (!(await get().askReplace(""))) return undefined;
     set({ busy: "Starting a game", error: null });

@@ -109,8 +109,10 @@ Macondo installs itself for your user, no administrator rights needed, and
 adds itself to the Start menu.
 
 **Linux.** Unzip it and double-click `macondo-gui` (or run `./macondo-gui`).
-Click "Install": Macondo installs itself in `~/.local/share/macondo` and
-adds itself to your desktop's applications. The app needs GTK 4 and
+Click "Install" (or, if you closed the offer, "Install Macondo…" in the
+menu): Macondo installs itself in `~/.local/share/macondo`, adds itself to
+your desktop's applications, and links `macondo-gui` and the shell,
+`macondo`, in `~/.local/bin`. The app needs GTK 4 and
 WebKitGTK 6.0, which most current desktops have (Debian and Ubuntu:
 `libgtk-4-1` and `libwebkitgtk-6.0-4`; Fedora: `gtk4` and `webkitgtk6.0`).
 
