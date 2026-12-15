@@ -412,7 +412,7 @@ function OrderView() {
           )}
         </Group>
         <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-          <Explanation key={ev.draw} play={ev.play} draw={ev.draw} x={ev.x} error={ev.error} />
+          <Explanation key={ev.draw} play={ev.play} draw={ev.draw} x={ev.x} error={ev.error} progress={ev.progress} />
         </ScrollArea>
       </>
     );
@@ -454,7 +454,7 @@ function OrderView() {
         </Group>
       </Group>
       <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-        <Explanation key={ev.play.move.siu + ev.draw} play={ev.play} draw={ev.draw} x={ev.x} error={ev.error} />
+        <Explanation key={ev.play.move.siu + ev.draw} play={ev.play} draw={ev.draw} x={ev.x} error={ev.error} progress={ev.progress} />
       </ScrollArea>
     </>
   );

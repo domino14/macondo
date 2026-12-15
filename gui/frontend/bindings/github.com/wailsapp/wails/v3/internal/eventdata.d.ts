@@ -22,6 +22,7 @@ declare module "@wailsio/runtime" {
             "menu": string;
             "open-file": string;
             "peg": main$0.PegUpdate;
+            "peg-order": main$0.PegOrderProgress;
             "sim": main$0.SimUpdate;
             "update": main$0.UpdateProgress;
             "volunteer": main$0.VolunteerUpdate;

@@ -6,9 +6,11 @@ import type { SimPlay, SimUpdate, TileChance } from "../../bindings/github.com/d
 // simmed the same plays first with their racks at random, the baseline:
 // what the read changed, play by play, and why.
 
-// The 99% confidence interval's half-width in standard errors, as the
-// sim table's intervals.
-const z99 = 2.576;
+// The chance, for the table as a whole, of telling a change that is only
+// noise: each play is tested, so the tests are corrected for their number
+// (Holm's), or one play in a table of twenty would move by chance in about
+// one sim in six.
+const alpha = 0.01;
 // Fewer rollouts than this, either way, and a play's change isn't told.
 const fewRollouts = 100;
 
@@ -16,12 +18,45 @@ export type Change = {
   base: SimPlay;
   // The read's win % less the baseline's.
   d: number;
-  // up or down: beyond both sims' noise; same: within it; few: too few
-  // rollouts one way or the other to tell.
+  // up or down: beyond both sims' noise, for the table as a whole; same:
+  // within it; few: too few rollouts one way or the other to tell.
   kind: "up" | "down" | "same" | "few";
   // Places moved up (positive) or down in the ranking with the read.
   moved: number;
 };
+
+// erfc to within 1.2e-7 (Numerical Recipes' erfcc).
+function erfc(x: number): number {
+  const z = Math.abs(x);
+  const t = 1 / (1 + 0.5 * z);
+  const r =
+    t *
+    Math.exp(
+      -z * z -
+        1.26551223 +
+        t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))),
+    );
+  return x >= 0 ? r : 2 - r;
+}
+
+// The two-sided p-value of a difference d with standard error se.
+function pValue(d: number, se: number): number {
+  if (se === 0) return d === 0 ? 1 : 0;
+  return erfc(Math.abs(d) / se / Math.SQRT2);
+}
+
+// holm says which of the p-values are told apart from noise at alpha for
+// all of them together: the smallest against alpha/m, the next against
+// alpha/(m-1), and so on until one isn't.
+export function holm(ps: number[], a = alpha): boolean[] {
+  const order = ps.map((p, i) => ({ p, i })).sort((x, y) => x.p - y.p);
+  const out = ps.map(() => false);
+  for (let k = 0; k < order.length; k++) {
+    if (order[k].p > a / (order.length - k)) break;
+    out[order[k].i] = true;
+  }
+  return out;
+}
 
 // changes are each play's change with the read, by its engine notation;
 // empty without a baseline.
@@ -31,19 +66,23 @@ export function changes(sim: SimUpdate): Map<string, Change> {
   if (!b || sim.phase === "baseline") return out;
   const baseRank = new Map(b.plays.map((p, i) => [p.move.siu, i]));
   const byMove = new Map(b.plays.map((p) => [p.move.siu, p]));
+  const tested: { siu: string; p: number }[] = [];
   sim.plays.forEach((p, i) => {
     const base = byMove.get(p.move.siu);
     if (!base) return;
     const d = p.win - base.win;
     const few = (!p.exact && p.iters < fewRollouts) || (!base.exact && base.iters < fewRollouts);
-    const noise = z99 * Math.hypot(p.exact ? 0 : p.winSE, base.exact ? 0 : base.winSE);
-    const kind = few ? "few" : Math.abs(d) <= noise ? "same" : d > 0 ? "up" : "down";
+    if (!few) tested.push({ siu: p.move.siu, p: pValue(d, Math.hypot(p.exact ? 0 : p.winSE, base.exact ? 0 : base.winSE)) });
     out.set(p.move.siu, {
       base,
       d,
-      kind,
+      kind: few ? "few" : "same",
       moved: (baseRank.get(p.move.siu) ?? i) - i,
     });
+  });
+  holm(tested.map((t) => t.p)).forEach((told, k) => {
+    const c = out.get(tested[k].siu)!;
+    if (told) c.kind = c.d > 0 ? "up" : "down";
   });
   return out;
 }
@@ -90,7 +129,7 @@ export function DeltaCell({ c }: { c?: Change }) {
     );
   else if (c.kind === "same")
     cell = (
-      <Tooltip label={`${num}: within the sims' noise (99%)`} openDelay={300}>
+      <Tooltip label={`${num}: within the sims' noise (99%, over the whole table)`} openDelay={300}>
         <Text span c="dimmed" style={{ cursor: "help" }}>
           ≈
         </Text>

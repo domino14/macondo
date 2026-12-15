@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { Analysis, Batch, Endgame, Explain, Infer, Menu as MenuEvent, OpenFile, Peg, Sim, Volunteer } from "../bindings/events";
+import { Analysis, Batch, Endgame, Explain, Infer, Menu as MenuEvent, OpenFile, Peg, PegOrder, Sim, Volunteer } from "../bindings/events";
 import type { GameView } from "../bindings/github.com/domino14/macondo/gui/models";
 import { Events } from "@wailsio/runtime";
 import {
@@ -17,6 +17,7 @@ import {
   Select,
   SegmentedControl,
   Stack,
+  Switch,
   Tabs,
   Text,
   TextInput,
@@ -71,7 +72,7 @@ import { AboutModal } from "./panels/About";
 import { AllNotesModal } from "./panels/WhatsNew";
 import { ShortcutsModal } from "./panels/Shortcuts";
 import { ErrorNotice, LexiconNotice } from "./panels/ErrorNotice";
-import { QuitModal, ReplaceModal } from "./panels/QuitModal";
+import { QuitModal, RackCutModal, ReplaceModal } from "./panels/QuitModal";
 import { SaveLineModal } from "./panels/SaveLine";
 import { UpdateNotice } from "./panels/UpdateNotice";
 import { WhatsNewButton } from "./panels/WhatsNew";
@@ -83,8 +84,7 @@ import { inOrder, knownFirst, splitRack, tileFace, tileKeys, typedTile, without 
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { posKey, useApp } from "./store";
-import { isPhone } from "./phone";
-import { isWeb } from "./phone";
+import { isMac, isPhone, isWeb, mod } from "./phone";
 import { backTo } from "./web/back";
 
 // The page the analysis board was opened from (Woogles' game room), to go
@@ -140,6 +140,7 @@ export default function App() {
   useEffect(() => Events.On(Endgame, (e) => useApp.getState().onEndgame(e.data)), []);
   useEffect(() => Events.On(Infer, (e) => useApp.getState().onInfer(e.data)), []);
   useEffect(() => Events.On(Peg, (e) => useApp.getState().onPeg(e.data)), []);
+  useEffect(() => Events.On(PegOrder, (e) => useApp.getState().onPegOrder(e.data)), []);
   useEffect(() => Events.On(Explain, (e) => useApp.getState().onExplain(e.data)), []);
   useEffect(() => Events.On(Volunteer, (e) => useApp.getState().onVolunteer(e.data)), []);
   useEffect(() => Events.On(Analysis, (e) => useApp.getState().onAnalysis(e.data)), []);
@@ -155,12 +156,10 @@ export default function App() {
 
 // The Mac's apps have the menu bar (menu.go); Windows' and Linux's, a
 // menu in the toolbar (AppMenu).
-const isMac = /Mac/.test(navigator.userAgent);
-const mod = isMac ? "⌘" : "Ctrl+";
 
 // AppMenu is the toolbar's menu on Windows and Linux: what the Mac's menu
-// bar has, the toolbar's buttons' actions among them. run takes an
-// action, as menu.go names it.
+// bar has, under its menus' names, the toolbar's buttons' actions among
+// them. run takes an action, as menu.go names it.
 function AppMenu({ run }: { run: (action: string) => void }) {
   const game = useApp((s) => s.game);
   const item = (action: string, label: string, keys?: string, needsGame = false) => (
@@ -188,20 +187,24 @@ function AppMenu({ run }: { run: (action: string) => void }) {
         </Tooltip>
       </Menu.Target>
       <Menu.Dropdown>
+        <Menu.Label>File</Menu.Label>
         {item("new-game", "New game…", `${mod}N`)}
         {item("open", "Open…", `${mod}O`)}
         {item("library", "Library", `${mod}L`)}
         {item("find-games", "Find games…")}
-        <Menu.Divider />
         {item("save-gcg", "Save as GCG…", `${mod}S`, true)}
-        {item("copy-cgp", "Copy the position as CGP", undefined, true)}
-        <Menu.Divider />
-        {item("analysis", "Game analysis", undefined, true)}
-        {item("volunteer", "Volunteer…")}
-        {item("full-view", "Full view", undefined, true)}
-        <Menu.Divider />
+        {item("copy-cgp", "Copy position as CGP", undefined, true)}
         {item("settings", "Settings…", `${mod},`)}
-        {item("guide", "The guide")}
+        <Menu.Divider />
+        <Menu.Label>Game</Menu.Label>
+        {item("analysis", "Analyze game", undefined, true)}
+        {item("volunteer", "Volunteer…")}
+        <Menu.Divider />
+        <Menu.Label>View</Menu.Label>
+        {item("full-view", "Full screen", undefined, true)}
+        <Menu.Divider />
+        <Menu.Label>Help</Menu.Label>
+        {item("guide", "Macondo guide", "F1")}
         {item("shortcuts", "Keyboard shortcuts", "?")}
         {item("release-notes", "Release notes")}
         {item("about", "About Macondo")}
@@ -388,6 +391,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
         <Explanation />
         <GameAnalysis />
         <LibraryModal />
+        <RackCutModal />
         <ErrorNotice />
         <LexiconNotice />
       </>
@@ -437,22 +441,22 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
             >
               Load
             </Button>
-            <Tooltip label="Open a GCG or CGP file (Ctrl+O)">
+            <Tooltip label={`Open file (${mod}O)`}>
               <ActionIcon variant="default" style={noShrink} onClick={openFile}>
                 <IconFolderOpen size={18} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label="Save the game (the line shown) as a GCG file (Ctrl+S)">
+            <Tooltip label={`Save as GCG (${mod}S)`}>
               <ActionIcon {...guide("save-gcg")} variant="default" style={noShrink} onClick={() => exportGCG()} disabled={!game} aria-label="Save as GCG">
                 <IconDeviceFloppy size={18} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label="Copy the position shown as a CGP">
+            <Tooltip label="Copy position as CGP">
               <ActionIcon variant="default" style={noShrink} onClick={copyCGP} disabled={!game} aria-label="Copy as CGP">
                 <IconClipboardCopy size={18} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label={isWeb ? "New game" : "New game (Ctrl+N)"}>
+            <Tooltip label={isWeb ? "New game" : `New game (${mod}N)`}>
               <ActionIcon {...guide("new-game")} variant="default" style={noShrink} onClick={() => setStarting(true)} aria-label="New game">
                 <IconPlus size={18} />
               </ActionIcon>
@@ -503,7 +507,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 <IconKeyboard size={18} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label="Settings: the engine and the value nets">
+            <Tooltip label={isWeb ? "Settings" : `Settings (${mod},)`}>
               <ActionIcon {...guide("settings")} variant="default" onClick={() => setSettingsOpen(true)} aria-label="Settings">
                 <IconSettings size={18} />
               </ActionIcon>
@@ -603,6 +607,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <UpdateNotice />
       <QuitModal />
       <ReplaceModal />
+      <RackCutModal />
       <SaveLineModal />
       <ErrorNotice />
       <LexiconNotice />
@@ -615,17 +620,17 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
 // the board across the screen, and under it the panels in tabs: the moves
 // and their analysis, the turn (its rack, note, pass, exchange,
 // challenge), and the game (players, scorecard, unseen tiles).
-// The look's menu: light or dark, the board's style, and the Studio
-// style's tiles and board; on a phone, the view too (no room for it
-// beside).
+// The look's menu: light or dark, the board's style, the Studio style's
+// tiles and board, and the bonus squares' labels; on a phone, the view too
+// (no room for it beside).
 function LookMenu({ size, withView = false }: { size?: string; withView?: boolean }) {
   const look = useApp((s) => s.look);
   const { setLook } = useApp.getState();
   return (
     <Popover position="bottom-end" withArrow shadow="md">
       <Popover.Target>
-        <Tooltip label="The look: light or dark, the board's style, tiles and board">
-          <ActionIcon size={size} variant="default" aria-label="The look">
+        <Tooltip label="Visual settings">
+          <ActionIcon size={size} variant="default" aria-label="Visual settings">
             <IconPalette size={18} />
           </ActionIcon>
         </Tooltip>
@@ -680,6 +685,15 @@ function LookMenu({ size, withView = false }: { size?: string; withView?: boolea
               />
             </>
           )}
+          {/* On Woogles, its board's labels are as Woogles' settings say. */}
+          {!(followsWoogles() && look.style === "woogles") && (
+            <Switch
+              size="xs"
+              label="Bonus square labels"
+              checked={!look.hideLabels}
+              onChange={(e) => setLook({ hideLabels: !e.currentTarget.checked })}
+            />
+          )}
           {withView && <ViewSwitch />}
         </Stack>
       </Popover.Dropdown>
@@ -687,19 +701,18 @@ function LookMenu({ size, withView = false }: { size?: string; withView?: boolea
   );
 }
 
-// The view: from above, or tilted (the 3D styles alone: Woogles' board is
-// drawn in the page, from above).
+// The view: from above, or tilted; none for the Woogles style, whose
+// board is drawn in the page, from above.
 function ViewSwitch() {
   const view = useApp((s) => s.view);
   const style = useApp((s) => s.look.style);
   const { toggleView } = useApp.getState();
-  const flat = !drawn3D(style);
+  if (!drawn3D(style)) return null;
   return (
-    <Tooltip label={flat ? "The Woogles board is seen from above only" : "Seen from above, or tilted (V)"}>
+    <Tooltip label="Top or 3D view (V)">
       <SegmentedControl
         size="xs"
-        value={flat ? "top" : view}
-        disabled={flat}
+        value={view}
         onChange={() => toggleView()}
         data={[
           { label: "Top", value: "top" },
@@ -1200,13 +1213,13 @@ function BoardButtons({ caption }: { caption: string[] }) {
       .catch((e) => useApp.setState({ error: e instanceof Error ? e.message : String(e) }));
   return (
     <Group gap={4} style={{ position: "absolute", top: 12, left: 12 }}>
-      <Tooltip label={drawn3D(style) ? "Save a picture of the board, as it's shown (its heat map too)" : "Pictures are of the 3D styles' boards: Lagoon or Studio"}>
+      <Tooltip label={drawn3D(style) ? "Save a picture of the board" : "Pictures are of the 3D boards only"}>
         <ActionIcon variant="default" onClick={save} disabled={!drawn3D(style)} aria-label="Save a picture">
           <IconPhotoDown size={16} />
         </ActionIcon>
       </Tooltip>
-      <Tooltip label={fullView ? "Back to the app (Esc)" : "The full view: the board alone, with the unseen tiles beside it"}>
-        <ActionIcon variant={fullView ? "filled" : "default"} onClick={() => setFullView(!fullView)} aria-label={fullView ? "Leave the full view" : "The full view"}>
+      <Tooltip label={fullView ? "Exit full screen (Esc)" : "Full screen: the board and the unseen tiles"}>
+        <ActionIcon variant={fullView ? "filled" : "default"} onClick={() => setFullView(!fullView)} aria-label={fullView ? "Exit full screen" : "Full screen"}>
           {fullView ? <IconMinimize size={16} /> : <IconMaximize size={16} />}
         </ActionIcon>
       </Tooltip>

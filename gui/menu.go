@@ -79,11 +79,13 @@ func appMenu(app *application.App, mac bool) *application.Menu {
 	m.AddRole(application.EditMenu)
 
 	game := m.AddSubmenu("Game")
-	game.Add("Game Analysis").OnClick(send("analysis"))
+	game.Add("Analyze Game").OnClick(send("analysis"))
 	game.Add("Volunteer…").OnClick(send("volunteer"))
 
 	view := m.AddSubmenu("View")
-	view.Add("Full View").OnClick(send("full-view"))
+	// The board alone, full screen; macOS's own Enter Full Screen is the
+	// whole app's.
+	view.Add("Full-Screen Board").OnClick(send("full-view"))
 	view.AddSeparator()
 	view.AddRole(application.ToggleFullscreen)
 
@@ -92,7 +94,7 @@ func appMenu(app *application.App, mac bool) *application.Menu {
 	}
 
 	help := m.AddSubmenu("Help")
-	help.Add("The Guide").OnClick(send("guide"))
+	help.Add("Macondo Guide").OnClick(send("guide"))
 	help.Add("Keyboard Shortcuts").OnClick(send("shortcuts"))
 	help.Add("Release Notes").OnClick(send("release-notes"))
 	if !mac {

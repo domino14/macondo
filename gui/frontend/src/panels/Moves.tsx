@@ -616,7 +616,7 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
                     <Tooltip
                       multiline
                       w={300}
-                      label={`What the read changed: win % with it less without it; ≈ within the sims' noise (99%); the arrow, places moved. Click to sort by it${byDelta ? " (again: by rank)" : ""}.`}
+                      label={`What the read changed: win % with it less without it; ≈ within the sims' noise (99%, over the whole table); the arrow, places moved. Click to sort by it${byDelta ? " (again: by rank)" : ""}.`}
                     >
                       <span style={{ textDecoration: "underline dotted" }}>Δ{byDelta ? " ↓" : ""}</span>
                     </Tooltip>

@@ -9,6 +9,7 @@ import { splitRack, tileFace } from "../tiles";
 import { RackButtons } from "./RackButtons";
 import { unseenAt } from "./unseen";
 import { normalMaps } from "./textures";
+import { useApp } from "../store";
 
 // The Lagoon style (it was "minimal"): flat squares, short rounded tiles,
 // flat letters.
@@ -73,6 +74,7 @@ export const Squares = memo(function Squares({ bonuses }: { bonuses: string[][] 
   const dim = bonuses.length;
   const tint = useTint();
   const colors = useColors();
+  const labels = !useApp((s) => s.look.hideLabels);
   return (
     <group>
       <mesh position={[0, 0, -0.16]}>
@@ -88,7 +90,7 @@ export const Squares = memo(function Squares({ bonuses }: { bonuses: string[][] 
                 <planeGeometry args={[0.96, 0.96]} />
                 <meshStandardMaterial color={tint(colors.bonus[b] ?? colors.square)} roughness={0.9} />
               </mesh>
-              {b && (
+              {b && labels && (
                 <mesh geometry={glyph(bonusLabel[b] ?? b, 0.24)} position={[0, 0, 0.005]}>
                   <meshBasicMaterial color={colors.bonusLabelOn[b] ?? colors.bonusLabel} />
                 </mesh>

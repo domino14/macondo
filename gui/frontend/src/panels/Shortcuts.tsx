@@ -65,7 +65,7 @@ const sections: { title: string; rows: Row[] }[] = [
       { keys: [["mod", "O"]], what: "Open a GCG or CGP file" },
       { keys: [["mod", "S"]], what: "Save the game as a GCG file" },
       { keys: [["V"]], what: "The board from above, or in 3D" },
-      { keys: [["Esc"]], what: "Leave the full view" },
+      { keys: [["Esc"]], what: "Exit full screen" },
       { keys: [["?"]], what: "This list" },
     ],
   },

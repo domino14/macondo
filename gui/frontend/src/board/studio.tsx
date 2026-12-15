@@ -12,6 +12,7 @@ import { Clickable } from "./Clickable";
 import { unseenAt } from "./unseen";
 import { useTint } from "./mono";
 import { normalMaps } from "./textures";
+import { useApp } from "../store";
 
 // The Studio style (it was "classic"): liwords' 3D board
 // (board3d/scene.ts), itself a port of macondo render's template, lit by a
@@ -230,6 +231,7 @@ const StudioBoard = memo(function StudioBoard({ bonuses, boardColor }: { bonuses
   const tint = useTint();
   const board = tint(boardColors[boardColor] ?? boardColors.jade);
   const label = labelColor(board);
+  const labels = !useApp((s) => s.look.hideLabels);
   const maps = normalMaps();
   const wall = { thickness: S * 0.05, height: S * 0.11 };
   const lines = Array.from({ length: dim + 1 }, (_, k) => -offset - S / 2 + k * S);
@@ -258,7 +260,7 @@ const StudioBoard = memo(function StudioBoard({ bonuses, boardColor }: { bonuses
                 <boxGeometry args={[S, S, GRID_HEIGHT]} />
                 <meshStandardMaterial color={tint(bonusColors[b] ?? 0xffffff)} roughness={0.8} envMapIntensity={0.5} />
               </mesh>
-              {bonusLabels[b] && (
+              {labels && bonusLabels[b] && (
                 <mesh geometry={glyph(bonusLabels[b], S * 0.28, 0.02, "regular")} position={[0, 0, SURFACE + 0.02]}>
                   <meshBasicMaterial color={label} />
                 </mesh>

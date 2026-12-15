@@ -13,6 +13,51 @@
   pre-endgame panel shows them. (Analyses made before this have the
   plays' orders, but no account of the search.)
 
+- **An order of the bag shows its progress.** Solving one order of a
+  pre-endgame, from its list or on its own, now shows how many of the
+  replies it has solved, the endgames and the time, then the endgame
+  that decides it, as the pre-endgame itself does.
+
+## The board and the app
+
+- **Bonus square labels can be hidden.** A switch in the visual
+  settings (the palette) hides the labels on the bonus squares: the 3D
+  boards show none, and the Woogles board shows a square's when you
+  point at it, as Woogles does.
+
+- **Clearer names.** The toolbar's tooltips are short names with their
+  keys (Visual settings, Engine details, Settings…). The menu on Windows
+  and Linux is in the Mac's menu bar's order, under its headings (File,
+  Game, View, Help); its **Macondo guide** shows its key, F1, and
+  **Analyze game** is named as its button is. "Full view" is now **Full
+  screen**. The Woogles board, seen from above only, no longer shows a
+  disabled Top/3D switch.
+
+- **Fixing a rack clears what was found for the old one.** Set a rack
+  again, before its move or after it was made, and the sim, read,
+  endgame, pre-endgame or explanation of the old rack goes (stopped if
+  it was running), rather than staying with plays from tiles no longer
+  there. A rack corrected after its move also carries what the move now
+  leaves on to the player's next rack, in place of the old leave. A
+  rack that doesn't fit the move played there (a typo) asks before it
+  ends the game at that move, deleting the moves from there.
+
+- **No comparison where there's nothing to read.** With **Compare with
+  no read** on, a sim of the opening (or after a pass, a bingo, or with
+  the bag empty) simmed the plays twice, both without a read, and could
+  call the noise between the two a change. It now sims once and says
+  why there's no read.
+
+- **Fewer changes from noise in comparisons.** A comparison tested each
+  play on its own at 99%, so in a table of twenty plays one would move
+  by chance in about one sim in six. The test now covers the whole
+  table: a change shown in green or red is beyond the noise at 99% for
+  all the plays together.
+
+- **The Macondo icon on Windows.** The app's program now carries its
+  icon, so the taskbar, a pinned button and Explorer show it rather than
+  a blank one.
+
 ## Macondo in a browser
 
 - **Back to game.** The Analysis Board opened from a Woogles game now
