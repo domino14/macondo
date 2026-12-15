@@ -1,21 +1,25 @@
 // The library's analyses in IndexedDB, for gameanalysis/store_js.go: one
 // record per game, keyed by its name, each a JSON string (the analysis and
 // the game kept with it). Go keeps them in memory too, and writes through.
-// And the game open on the board (web/board.ts), one record of its own.
+// And the game open on the board (web/board.ts), one record of its own;
+// and the lexica made in this browser from word lists (lexica): each file
+// under the data folder, by its path ("lexica/gaddag/WOW24.kwg").
 
 // Its own name: the page may run in another site's origin (Woogles').
 const DB = "macondo-analysis-board";
 const STORE = "analyses";
 const BOARD = "board";
+const LEXICA = "lexica";
 
 let opened: Promise<IDBDatabase> | null = null;
 
 function open(): Promise<IDBDatabase> {
   opened ??= new Promise((resolve, reject) => {
     if (typeof indexedDB === "undefined") return reject(new Error("this browser has no IndexedDB"));
-    const req = indexedDB.open(DB, 1);
+    // 2: the lexica.
+    const req = indexedDB.open(DB, 2);
     req.onupgradeneeded = () => {
-      for (const name of [STORE, BOARD]) {
+      for (const name of [STORE, BOARD, LEXICA]) {
         if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name);
       }
     };
@@ -84,4 +88,34 @@ const BOARD_KEY = "current";
 export const board = {
   get: () => run("readonly", (s) => s.get(BOARD_KEY) as IDBRequest<BoardRecord | undefined>, BOARD),
   put: (r: BoardRecord) => run("readwrite", (s) => s.put(r, BOARD_KEY), BOARD).then(() => {}),
+};
+
+// A lexicon's file, under the data folder.
+export type LexiconFile = { path: string; bytes: Uint8Array };
+
+export const lexica = {
+  /** Every file kept. */
+  all: (): Promise<LexiconFile[]> =>
+    open().then(
+      (db) =>
+        new Promise<LexiconFile[]>((resolve, reject) => {
+          const tx = db.transaction(LEXICA, "readonly");
+          const out: LexiconFile[] = [];
+          const req = tx.objectStore(LEXICA).openCursor();
+          req.onsuccess = () => {
+            const c = req.result;
+            if (!c) return;
+            out.push({ path: String(c.key), bytes: c.value as Uint8Array });
+            c.continue();
+          };
+          tx.oncomplete = () => resolve(out);
+          tx.onerror = tx.onabort = () => reject(tx.error ?? req.error);
+        }),
+    ),
+  put: (path: string, bytes: Uint8Array) =>
+    run("readwrite", (s) => s.put(bytes, path), LEXICA).then(
+      () => {},
+      (e) => Promise.reject(new Error(reason(e))),
+    ),
+  delete: (path: string) => run("readwrite", (s) => s.delete(path), LEXICA).then(() => {}),
 };

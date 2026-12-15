@@ -5,6 +5,8 @@
 //   files and sizes (directories and stats without fetching); a file is
 //   fetched when it is first opened and kept.
 // - /config: settings, kept in localStorage.
+// - /data/lexica/gaddag: also the lexica made in this browser, kept by the
+//   page (onLocal: IndexedDB), and given back at boot (putLocal).
 // - /downloads: a file closed here is handed to the user as a download.
 // - anything else (files the user picks, under /uploads): memory only.
 
@@ -70,7 +72,12 @@ export type GoFsOptions = {
   manifest: Record<string, number>;
   onDownload: (name: string, data: Uint8Array) => void;
   onFetch?: (path: string, bytes: number) => void;
+  // A file written (data) or removed (null) under /data/lexica/gaddag/, by
+  // its path under the data folder, to keep.
+  onLocal?: (path: string, data: Uint8Array | null) => void;
 };
+
+const localDir = "/data/lexica/gaddag/";
 
 export function makeGoFs(opts: GoFsOptions) {
   const nodes = new Map<string, Node>();
@@ -246,6 +253,9 @@ export function makeGoFs(opts: GoFsOptions) {
       if (f.dirty && f.path.startsWith("/downloads/") && f.node.data) {
         opts.onDownload(base(f.path), f.node.data.slice(0, f.node.size));
       }
+      if (f.dirty && f.path.startsWith(localDir) && f.node.data) {
+        opts.onLocal?.(f.path.slice("/data/".length), f.node.data.slice(0, f.node.size));
+      }
       flush(f);
       cb(null);
     },
@@ -291,6 +301,7 @@ export function makeGoFs(opts: GoFsOptions) {
       nodes.delete(path);
       nodes.get(parent(path))?.children?.delete(base(path));
       if (path.startsWith("/config/")) persistConfig();
+      if (path.startsWith(localDir)) opts.onLocal?.(path.slice("/data/".length), null);
       cb(null);
     },
     rename(from: string, to: string, cb: Cb) {
@@ -340,5 +351,16 @@ export function makeGoFs(opts: GoFsOptions) {
     return p;
   };
 
-  return { fs, putUpload };
+  /** Puts a file under the data folder (a kept lexicon's), by its path
+   * there; null removes it. Not given back to onLocal. */
+  const putLocal = (rel: string, data: Uint8Array | null) => {
+    const p = norm("/data/" + rel);
+    if (data) addFile(p, { dir: false, data, size: data.length, mtime: Date.now() });
+    else if (nodes.get(p)) {
+      nodes.delete(p);
+      nodes.get(parent(p))?.children?.delete(base(p));
+    }
+  };
+
+  return { fs, putUpload, putLocal };
 }
