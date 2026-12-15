@@ -13,12 +13,35 @@
   pre-endgame panel shows them. (Analyses made before this have the
   plays' orders, but no account of the search.)
 
+## Sims, reads, endgames and pre-endgames
+
+- **Word maps after a super game.** A super game (21x21, four blanks)
+  can't have a word map, and once one was open, the engine played that
+  lexicon's other games without theirs too, finding moves several times
+  slower, until it restarted. Now only the super game goes without.
+
 ## Macondo in a browser
 
 - **Back to game.** The Analysis Board opened from a Woogles game now
   opens in the same tab, with a **Back to game** link at the top left
   (in the menu on a phone) that returns to the game, at the turn you
   left it.
+
+- **More threads, where the browser undercounts.** The board's engine
+  takes one thread fewer than the cores the browser reports, and some
+  browsers report fewer than the computer has (4, say, of 16). Settings
+  now has a **Threads** choice, from 1 to 16, that takes effect when the
+  page loads again.
+
+- **Bigger tables on a computer.** The endgame tables now default to a
+  quarter of the engine's memory: 512 MB of the default 2 GB, 1 GB of
+  4 GB. (The endgame's default was held at 256 MB.)
+
+- **The engine panel shows the word maps.** Its details now say, for
+  each lexicon, whether the engine has a word map, which makes finding
+  moves and simming several times faster, how it got it, or why it has
+  none (a phone with too little memory to make one, say). In a browser
+  they also show the engine's memory.
 
 # v1.0.4 (December 13, 2026)
 
