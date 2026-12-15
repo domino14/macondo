@@ -1,5 +1,40 @@
 # Unreleased
 
+## Analysis
+
+- **Woogles' analysis of a game comes with it.** A Woogles game opened
+  in Macondo, from Woogles' Macondo button or by its URL in the app,
+  shows the analysis Woogles' volunteers made of it, if it has one, as
+  the game analysis's report: no need to analyze it again. The report
+  says it is Woogles' and whose Macondo made it. Most games have none,
+  and then the game opens as before, ready to analyze. An annotated game
+  edited since its analysis was made gets none, as the analysis no
+  longer fits it.
+
+## The board and the app
+
+- **Back to Woogles.** The Analysis Board opened from Woogles' top bar or
+  footer, or from a link to it, had no way back to Woogles but the
+  browser's. It now has **Back to Woogles** where a game's board has
+  **Back to game**, returning to the page you came from on Woogles (its
+  home page, if you came from elsewhere).
+
+- **A sim's heat map on a phone.** On a phone the sim's details cover
+  the board, and closing them took the heat map away. Their **Show on
+  board** button now puts them away behind a bar at the bottom, so the
+  board shows the heat map (or the reply picked, over the play); tap the
+  bar to bring the details back.
+
+- **A sim's details don't say the engine is busy.** Switching a heat
+  map between their reply and your next move before the first had come
+  showed "the engine is busy with another command"; it now waits its
+  turn.
+
+- **Woogles' board on Woogles.** The Analysis Board opened from Woogles
+  now draws Woogles' own board, in your Woogles board and tile styles,
+  rather than Lagoon. Choose another style and the board keeps it, as it
+  keeps your other settings, in your browser.
+
 ## Puzzles
 
 - **Puzzles are made faster.** Making puzzles reads back every move the

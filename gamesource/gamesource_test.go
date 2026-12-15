@@ -1,6 +1,7 @@
 package gamesource
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -199,4 +200,61 @@ func TestLexiconsFor(t *testing.T) {
 
 	// Nor for a game from Woogles.
 	is.Equal(len(LexiconsFor(cfg, "woog:abc", lexica)), 0)
+}
+
+// Woogles' analysis of a game: found, or none (never analyzed, edited
+// since, an empty game) without an error; an error only when Woogles
+// can't be read.
+func TestFetchWooglesAnalysis(t *testing.T) {
+	is := is.New(t)
+	answers := map[string]string{
+		"done": `{"found": true, "result": {"analyzerVersion": "v1.0.5", "turns": [{"turnNumber": 1, "playedMove": "8D WINDY", "someNewField": 1}]},
+			"run_info": {"analyzed_by_username": "vol", "completed_at_ms": "1765000000000"}}`,
+		"camel":   `{"found": true, "result": {"turns": [{"turnNumber": 1}]}, "runInfo": {"analyzedByUsername": "vol2", "completedAtMs": 5}}`,
+		"none":    `{"found": false, "result_proto": "", "game_changed": false}`,
+		"edited":  `{"found": true, "game_changed": true, "result": {"turns": [{"turnNumber": 1}]}}`,
+		"edited2": `{"found": true, "gameChanged": true, "result": {"turns": [{"turnNumber": 1}]}}`,
+		"empty":   `{"found": true, "result": {}}`,
+		"garbled": `{"found": true, "result": {"turns": 7}}`,
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		is.True(strings.HasSuffix(r.URL.Path, "/analysis_service.AnalysisService/GetAnalysisResult"))
+		var req struct {
+			GameID string `json:"gameId"`
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		a, ok := answers[req.GameID]
+		if !ok {
+			http.Error(w, `{"code": "unavailable", "message": "down"}`, http.StatusServiceUnavailable)
+			return
+		}
+		io.WriteString(w, a)
+	}))
+	defer srv.Close()
+	old := wooglesAPI
+	wooglesAPI = srv.URL + "/"
+	defer func() { wooglesAPI = old }()
+	ctx := context.Background()
+
+	a, err := FetchWooglesAnalysis(ctx, "done")
+	is.NoErr(err)
+	is.Equal(a.By, "vol")
+	is.Equal(a.When.UnixMilli(), int64(1765000000000))
+	is.Equal(a.Result.AnalyzerVersion, "v1.0.5")
+	is.Equal(a.Result.Turns[0].PlayedMove, "8D WINDY")
+
+	a, err = FetchWooglesAnalysis(ctx, "camel")
+	is.NoErr(err)
+	is.Equal(a.By, "vol2")
+	is.Equal(a.When.UnixMilli(), int64(5))
+
+	for _, id := range []string{"none", "edited", "edited2", "empty"} {
+		a, err := FetchWooglesAnalysis(ctx, id)
+		is.NoErr(err)
+		is.True(a == nil)
+	}
+	_, err = FetchWooglesAnalysis(ctx, "garbled")
+	is.True(err != nil)
+	_, err = FetchWooglesAnalysis(ctx, "down")
+	is.True(strings.Contains(err.Error(), "down"))
 }

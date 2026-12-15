@@ -157,13 +157,16 @@ type AnalysisUpdate struct {
 
 // GameReport is a game's analysis: each player's summary, each turn
 // analyzed, the turns it failed on, and when and by which Macondo it was
-// made.
+// made. Woogles says it is Woogles' analysis of the game, made by the
+// volunteer By ("" if Woogles doesn't say).
 type GameReport struct {
 	Players  []PlayerReport `json:"players"`
 	Turns    []TurnReport   `json:"turns"`
 	Failed   []string       `json:"failed"`
 	Analyzer string         `json:"analyzer"`
 	When     int64          `json:"when"`
+	Woogles  bool           `json:"woogles"`
+	By       string         `json:"by"`
 	// ReadBudget is the mini-sims each sim read the opponent's leave with
 	// (0: no reads, their racks at random).
 	ReadBudget int `json:"readBudget"`
@@ -475,7 +478,8 @@ func (s *GameService) AnalysisState() *AnalysisUpdate {
 
 // SavedAnalysis is the analysis kept in the store of the game loaded, nil
 // if there's none (or the game was edited since it was loaded, or a
-// variation is shown).
+// variation is shown). A Woogles game with none in the store has the one
+// Woogles keeps, if it has one (wooglesAnalysis).
 func (s *GameService) SavedAnalysis() (*AnalysisUpdate, error) {
 	s.mu.Lock()
 	sess, source, loaded := s.game, s.source, s.loaded
@@ -494,7 +498,7 @@ func (s *GameService) SavedAnalysis() (*AnalysisUpdate, error) {
 	defer store.Close()
 	sa, err := store.Get(name)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+		return s.wooglesAnalysis(name, sess), nil
 	}
 	if err != nil {
 		return nil, err
@@ -508,6 +512,45 @@ func (s *GameService) SavedAnalysis() (*AnalysisUpdate, error) {
 		return nil, err
 	}
 	return &AnalysisUpdate{Report: report(p, shown, nil, sa.UpdatedAt), Saved: name}, nil
+}
+
+// wooglesAnalysis is Woogles' analysis of the Woogles game named name
+// (woog:<id>), loaded as sess, as a report: nil if it isn't a Woogles
+// game, or Woogles has none, as most games have none, or can't be asked.
+// It isn't kept in the store: the Library has the analyses made here.
+func (s *GameService) wooglesAnalysis(name string, sess *session.Session) (u *AnalysisUpdate) {
+	id, ok := strings.CutPrefix(name, "woog:")
+	if !ok || id == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	a, err := gamesource.FetchWooglesAnalysis(ctx, id)
+	if err != nil {
+		log.Info().Err(err).Str("game", id).Msg("no woogles analysis")
+		return nil
+	}
+	if a == nil {
+		return nil
+	}
+	shown, err := session.FromHistory(s.cfg, proto.Clone(sess.History()).(*pb.GameHistory))
+	if err != nil {
+		return nil
+	}
+	// Made from another record of the game than the one loaded, it might
+	// not fit it: no report then, rather than a broken one.
+	defer func() {
+		if r := recover(); r != nil {
+			log.Warn().Interface("panic", r).Str("game", id).Msg("woogles analysis doesn't fit the game")
+			u = nil
+		}
+	}()
+	r := report(a.Result, shown, nil, a.When)
+	if a.When.IsZero() {
+		r.When = 0
+	}
+	r.Woogles, r.By = true, a.By
+	return &AnalysisUpdate{Report: r}
 }
 
 // analysisStore opens the analysis store: analysis.db in the data folder

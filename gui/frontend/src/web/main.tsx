@@ -6,17 +6,11 @@ const step = document.getElementById("boot-step")!;
 boot((what) => (step.textContent = what + "…"))
   .then(async () => {
     document.getElementById("boot")!.remove();
+    // turn=: the app shows that turn of the game it opens with, once it
+    // is in (App).
+    const { useApp } = await import("../store");
+    useApp.setState({ initialTurn: initialTurn() });
     await import("../main");
-    // turn=: once the game is in, show that turn.
-    const turn = initialTurn();
-    if (turn !== null) {
-      const { useApp } = await import("../store");
-      const unsub = useApp.subscribe((s) => {
-        if (!s.game) return;
-        unsub();
-        s.setTurn(Math.min(turn, s.game.turns.length));
-      });
-    }
   })
   .catch((e) => {
     console.error(e);
