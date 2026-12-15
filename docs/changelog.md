@@ -67,6 +67,15 @@
   icon, so the taskbar, a pinned button and Explorer show it rather than
   a blank one.
 
+- **Side panels don't cover the board.** Game analysis, the sim's
+  details, the read, the pre-endgame and the explanation open beside
+  the board, which makes room for them, rather than over its right
+  edge.
+
+- **J and Q sit level with the other letters.** On the 3D boards their
+  tails lifted them above the others; now the tails hang below the
+  line.
+
 ## Macondo in a browser
 
 - **Back to game.** The Analysis Board opened from a Woogles game now
