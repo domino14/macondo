@@ -1,6 +1,8 @@
 # Icons and desktop files
 
-- `appicon.svg`: the app's icon, a yellow butterfly landing on an M tile.
+- `appicon.svg`: the app's icon, a yellow butterfly on a wooden tile,
+  with an M where the score goes. It is also the docs site's picture and
+  icon (`docs/assets/macondo.svg`).
   It is the source of the others.
 - `appicon.png`: the icon at 1024 px. The app embeds it (the About box,
   and the window icon where the system takes one from the app).
