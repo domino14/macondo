@@ -120,3 +120,25 @@ func TestPegPrelim(t *testing.T) {
 		t.Errorf("before a depth ends: depth %d, plays %v", d, plays)
 	}
 }
+
+func TestWordMaps(t *testing.T) {
+	// The last line about each lexicon's word map is kept; other lines
+	// aren't.
+	e := &Engine{}
+	for _, l := range []string{
+		"info string wordmap NWL23 not made: it needs more than the 628 MB of free memory it may use; played on the word graph",
+		"info string wordmap CSW24 made from the word graph, 170 MB, in 1500 ms",
+		"info string wordmap NWL23 made from the word graph, 122 MB, in 1147 ms",
+		"info string provenance engine=MacondoZig/v1.0.4 lexicon=NWL23",
+		"info string wordmap",
+	} {
+		e.noteWordMap(l)
+	}
+	want := map[string]string{
+		"NWL23": "made from the word graph, 122 MB, in 1147 ms",
+		"CSW24": "made from the word graph, 170 MB, in 1500 ms",
+	}
+	if got := e.WordMaps(); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

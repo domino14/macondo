@@ -101,5 +101,6 @@ export {
     VolunteerJob,
     VolunteerSettings,
     VolunteerSetup,
-    VolunteerUpdate
+    VolunteerUpdate,
+    WordMapInfo
 } from "./models.js";
