@@ -5,6 +5,7 @@ import { ConfirmQuit } from "../../bindings/events";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { useApp } from "../store";
 import { LineToSave } from "./SaveLine";
+import { savesInBrowser } from "../phone";
 
 // Quitting with changes not saved: the app asks before it closes, to save
 // the game as a GCG first, quit without saving it, or stay. A game with
@@ -65,8 +66,9 @@ export function QuitModal() {
 }
 
 // Replacing a game with changes not saved (loading another, a file opened
-// with the app, a new game): the app asks first (askReplace), to save it
-// as a GCG, drop the changes, or keep it.
+// with the app, a new game, a saved game reopened): the app asks first
+// (askReplace), to save it (saveGame: a line as a GCG, or in a browser all
+// of it), drop the changes, or keep it.
 export function ReplaceModal() {
   const game = useApp((s) => s.game);
   const replacing = useApp((s) => s.replacing);
@@ -83,7 +85,7 @@ export function ReplaceModal() {
     setError(null);
     try {
       // "" when the save dialog was cancelled: ask again.
-      if (await useApp.getState().exportGCG(line)) replacing?.answer(true);
+      if (await useApp.getState().saveGame(line)) replacing?.answer(true);
       else setError(useApp.getState().error);
     } finally {
       setBusy(false);
@@ -92,9 +94,11 @@ export function ReplaceModal() {
   return (
     <Modal opened={!!replacing} onClose={() => replacing?.answer(false)} centered title={replacing?.what ? "Open another game?" : "Start a new game?"} zIndex={400}>
       <Text size="sm">
-        The game has changes that aren't saved. Save it as a GCG before {replacing?.what ? <>opening {sourceLabel(replacing.what)}</> : "starting a new one"}?
+        The game has changes that aren't saved. Save it{savesInBrowser ? "" : " as a GCG"} before{" "}
+        {replacing?.what ? <>opening {sourceLabel(replacing.what)}</> : "starting a new one"}?
       </Text>
-      {game && (game.lines ?? []).length > 1 && (
+      {/* A GCG has a line of the game; the browser keeps them all. */}
+      {!savesInBrowser && game && (game.lines ?? []).length > 1 && (
         <div style={{ marginTop: 12 }}>
           <LineToSave game={game} value={line} onChange={setLine} />
         </div>
@@ -112,7 +116,7 @@ export function ReplaceModal() {
           Don't save
         </Button>
         <Button onClick={save} loading={busy} data-autofocus>
-          Save…
+          {savesInBrowser ? "Save" : "Save…"}
         </Button>
       </Group>
     </Modal>

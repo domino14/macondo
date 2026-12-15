@@ -6,6 +6,7 @@ export const targets = {
   load: "The box at the top, beside the app's name",
   "new-game": "The + button at the top",
   "save-gcg": "The floppy disk at the top, once a game is loaded",
+  "download-gcg": "The arrow beside the floppy disk at the top, once a game is loaded",
   library: "The Library button at the top",
   volunteer: "The Volunteer button at the top",
   settings: "The gear at the top right",

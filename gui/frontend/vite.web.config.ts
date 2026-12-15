@@ -16,6 +16,9 @@ const isolation = {
 export default defineConfig({
   base: "./",
   publicDir: "public-web",
+  // The browser's build (src/phone.ts's isWeb), known when the app's
+  // modules are, whatever loads them first.
+  define: { __MACONDO_WEB__: "true" },
   server: {
     host: "127.0.0.1",
     port: 9246,

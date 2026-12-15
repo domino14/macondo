@@ -16,8 +16,11 @@ type snapshot struct {
 	Source         string          `json:"source"`
 	Loaded         string          `json:"loaded"`
 	LexiconDefault bool            `json:"lexiconDefault"`
-	// Unsaved is whether it had changes not saved as a GCG.
-	Unsaved bool `json:"unsaved"`
+	// Unsaved is whether it had changes not saved as a GCG (or, in a
+	// browser, kept there: saved.go); KeptAs the saved game it is, in a
+	// browser, if any.
+	Unsaved bool   `json:"unsaved"`
+	KeptAs  string `json:"keptAs"`
 }
 
 // Snapshot is the open game, every line of it, as text to give Restore;
@@ -28,11 +31,17 @@ func (s *GameService) Snapshot() (string, error) {
 	if s.game == nil {
 		return "", nil
 	}
+	return s.snapshotLocked(savedKey(s.game) != s.saved, s.keptAs)
+}
+
+// snapshotLocked is the open game's snapshot, saying it's unsaved or not
+// and kept as keptAs. s.mu is held, and there is a game.
+func (s *GameService) snapshotLocked(unsaved bool, keptAs string) (string, error) {
 	b, err := s.game.Snapshot()
 	if err != nil {
 		return "", err
 	}
-	out, err := json.Marshal(snapshot{b, s.source, s.loaded, s.lexiconDefault, savedKey(s.game) != s.saved})
+	out, err := json.Marshal(snapshot{b, s.source, s.loaded, s.lexiconDefault, unsaved, keptAs})
 	return string(out), err
 }
 
@@ -41,6 +50,12 @@ func (s *GameService) Snapshot() (string, error) {
 // a while (a lexicon fetched on a first visit): a game opened meanwhile
 // stays, and Restore gives nil.
 func (s *GameService) Restore(snap string) (*GameView, error) {
+	return s.restore(snap, false)
+}
+
+// restore is Restore; with replace, the snapshot's game replaces any open
+// (a saved game reopened, saved.go).
+func (s *GameService) restore(snap string, replace bool) (*GameView, error) {
 	var sn snapshot
 	if err := json.Unmarshal([]byte(snap), &sn); err != nil {
 		return nil, fmt.Errorf("the saved game: %w", err)
@@ -54,10 +69,11 @@ func (s *GameService) Restore(snap string) (*GameView, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.game != nil {
+	if s.game != nil && !replace {
 		return nil, nil
 	}
 	s.game, s.source, s.loaded, s.lexiconDefault = sess, sn.Source, sn.Loaded, sn.LexiconDefault
+	s.keptAs = sn.KeptAs
 	s.saved = savedKey(sess)
 	if sn.Unsaved {
 		s.saved = ""

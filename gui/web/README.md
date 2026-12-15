@@ -44,6 +44,15 @@ built this way, and what Woogles does with it: `DESIGN.md`.
   edit; a page with no `game` or `gcgUrl` in its address reopens it);
   batches take files picked and addresses, not folders. The engine reads
   the same data folder itself, by synchronous requests from its workers.
+- **Games saved here.** The board's Save keeps the game, every line and
+  its notes, in IndexedDB's `games` records (`gui/saved.go`, through
+  `webhost` and `web/library.ts`'s `recordsHost`); the Library's Saved tab
+  and the load box list them, and `saved:<id>` loads one. Download as GCG
+  is the GCG file the desktop's Save writes. The one switch is
+  `keepsGames` (`host_js.go`, `host_desktop.go`) and, in the frontend,
+  `savesInBrowser` (`src/phone.ts`), read by the store's `saveGame`.
+  `isWeb` itself comes from the build (`__MACONDO_WEB__`,
+  `vite.web.config.ts`).
 - **Lexica made here.** A lexicon Woogles doesn't publish can be made from
   a word list the user picks (Settings, or a game in it): Go hands the list
   to the engine's worker (`engineFile`), the engine makes the word graph

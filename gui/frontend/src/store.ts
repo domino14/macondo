@@ -5,6 +5,7 @@ import { Window } from "@wailsio/runtime";
 import { AnalysisSettings, BatchSettings, EndgameSettings, EngineSettings, ExplainSettings, GenMove, InferSettings, NetSettings, NewGameOptions, PegPlay, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
 import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, InferUpdate, NetValue, PegExplanation, PegOrderProgress, PegOutcome, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
 import { saveSettings } from "./settings";
+import { savesInBrowser } from "./phone";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
 import { setTileLetters, splitRack, typedTile } from "./tiles";
 
@@ -378,6 +379,10 @@ export type State = {
   // shown, or line, which is then shown. Asked of a game with variations
   // with no line, it asks which line first (saveLineAsk).
   exportGCG: (line?: number) => Promise<string>;
+  // saveGame saves the game the app's way (savesInBrowser): kept in the
+  // browser, every line, or as a GCG of a line (exportGCG). What it saved
+  // (the saved game's ID, the file's path), "" if not.
+  saveGame: (line?: number) => Promise<string>;
   saveLineAsk: boolean;
   // toLine shows a line (at the turn where it parts from the one shown):
   // whether it's shown.
@@ -402,6 +407,29 @@ export type State = {
 };
 
 // Nothing being placed, no moves listed: as after going to another turn.
+// The state of a game just opened (loaded, restored, reopened from the
+// browser's saved games), at a turn: nothing of the last one's searches,
+// panels or picks.
+const opened = (game: GameView | null, turn: number) => ({
+  game,
+  turn,
+  ...fresh,
+  scoresKept: false,
+  noteDraft: null,
+  sim: null,
+  endgame: null,
+  peg: null,
+  infer: null,
+  inferOpen: false,
+  inferError: null,
+  explain: null,
+  explainOpen: false,
+  analysis: null,
+  analysisOpen: false,
+  pinned: {},
+  netValues: {},
+});
+
 const fresh = {
   moves: [],
   movesTurn: null,
@@ -606,7 +634,7 @@ export const useApp = create<State>((set, get) => ({
           })
           .catch(() => {});
       }
-      set({ game, turn: game ? game.positions.length - 1 : 0, ...fresh, scoresKept: false, noteDraft: null, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
+      set(opened(game, game ? game.positions.length - 1 : 0));
       // Its file gone, the library's copy of it.
       if (game?.copy) set({ notice: game.copy });
       // Its analysis, if one was saved (or Woogles has one of it: a
@@ -670,7 +698,7 @@ export const useApp = create<State>((set, get) => ({
       // Go keeps a game opened meanwhile and gives null.
       const game = await GameService.Restore(snapshot);
       if (!game || get().game) return false;
-      set({ game, turn: Math.max(0, Math.min(turn, game.positions.length - 1)), ...fresh, scoresKept: false, noteDraft: null, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
+      set(opened(game, Math.max(0, Math.min(turn, game.positions.length - 1))));
       return true;
     } catch (e) {
       console.warn("the saved game can't be reopened", e);
@@ -1335,6 +1363,19 @@ export const useApp = create<State>((set, get) => ({
   },
   setPlayers: (names) => edit(set, get, () => GameService.SetPlayers(names), get().turn),
   saveLineAsk: false,
+  saveGame: async (line) => {
+    if (!savesInBrowser) return get().exportGCG(line);
+    if (!get().game) return "";
+    set({ error: null, notice: null });
+    try {
+      const id = await GameService.KeepGame();
+      set({ notice: "Saved in this browser: it's in the Library" });
+      return id;
+    } catch (e) {
+      set({ error: message(e) });
+      return "";
+    }
+  },
   exportGCG: async (line) => {
     const game = get().game;
     if (!game) return "";

@@ -5,11 +5,9 @@ package gameanalysis
 import (
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"sync"
-	"syscall/js"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -17,11 +15,12 @@ import (
 	"github.com/domino14/macondo/gcgio"
 
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+	"github.com/domino14/macondo/webhost"
 )
 
 // AnalysisStore in the browser (no SQLite there): the analyses are kept
-// in the page's IndexedDB (web/library.ts, macondoHost's library*
-// functions), one record per game, and in memory, read from there when
+// in the page's IndexedDB (its "analyses" records: webhost,
+// web/library.ts), one record per game, and in memory, read from there when
 // the first store opens and shared by every OpenStore; a change is
 // written to IndexedDB before it is made here. Where the browser has no
 // IndexedDB they stay in memory for the page's life. Another tab open on
@@ -68,24 +67,8 @@ var memStore = struct {
 	persist bool // IndexedDB is there to write to
 }{}
 
-// hostCall calls one of the page's library functions, which end by calling
-// back done(error, result), and waits for it.
-func hostCall(fn string, args ...any) (string, error) {
-	type reply struct{ err, result string }
-	done := make(chan reply, 1)
-	var cb js.Func
-	cb = js.FuncOf(func(_ js.Value, a []js.Value) any {
-		defer cb.Release()
-		done <- reply{a[0].String(), a[1].String()}
-		return nil
-	})
-	js.Global().Get("macondoHost").Call(fn, append(args, cb)...)
-	r := <-done
-	if r.err != "" {
-		return "", errors.New(r.err)
-	}
-	return r.result, nil
-}
+// records is the store of the page's records the analyses are kept in.
+const records = "analyses"
 
 // load reads the records, once. Locked.
 func load() {
@@ -93,13 +76,18 @@ func load() {
 		return
 	}
 	memStore.loaded = true
-	if !js.Global().Get("macondoHost").Get("libraryLoad").Truthy() {
+	if !webhost.Has("recordsLoad") {
 		return
 	}
-	out, err := hostCall("libraryLoad")
+	raws, err := webhost.Records(records)
 	if err == nil {
-		var recs []record
-		if err = json.Unmarshal([]byte(out), &recs); err == nil {
+		recs := make([]record, len(raws))
+		for i, raw := range raws {
+			if err = json.Unmarshal([]byte(raw), &recs[i]); err != nil {
+				break
+			}
+		}
+		if err == nil {
 			for _, c := range recs {
 				memStore.rows = append(memStore.rows, c.row())
 				memStore.nextID = max(memStore.nextID, c.ID)
@@ -121,8 +109,7 @@ func put(r row) error {
 	if err != nil {
 		return err
 	}
-	_, err = hostCall("libraryPut", r.Name, string(b))
-	return err
+	return webhost.Put(records, r.Name, string(b))
 }
 
 // OpenStore opens the store; dataPath is unused.
@@ -264,7 +251,7 @@ func (s *AnalysisStore) Delete(name string) error {
 		return nil
 	}
 	if memStore.persist {
-		if _, err := hostCall("libraryDelete", name); err != nil {
+		if err := webhost.Delete(records, name); err != nil {
 			return err
 		}
 	}

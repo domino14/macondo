@@ -206,7 +206,10 @@ type GameService struct {
 	// saved is the game's key (savedKey) as loaded, started or last saved:
 	// the game has changes not saved where it's another. quitting is set
 	// once the app may quit with them (quit.go).
-	saved    string
+	saved string
+	// keptAs is the saved game the open game is, in a browser (saved.go):
+	// saving it again saves over it.
+	keptAs   string
 	quitting atomic.Bool
 	onQuit   func()
 	// sim is the sim running or the last one (sim.go), simID the last
@@ -282,7 +285,8 @@ type GameService struct {
 // Load loads a game: a GCG file's path, a Woogles game's or annotated
 // game's URL or woog:<id>, xt:<id> for cross-tables, or any URL of a GCG;
 // or a position to go on from: a CGP, or a .cgp file's path; or one of
-// the guide's examples, example:<name> (examples.go).
+// the guide's examples, example:<name> (examples.go); or, in a browser, a
+// game saved there, saved:<id> (saved.go).
 func (s *GameService) Load(source string) (*GameView, error) {
 	return s.LoadAs(source, "")
 }
@@ -293,6 +297,9 @@ func (s *GameService) LoadAs(source, lexicon string) (*GameView, error) {
 	source = strings.TrimSpace(source)
 	if source == "" {
 		return nil, errors.New("nothing to load")
+	}
+	if id, ok := strings.CutPrefix(source, savedPrefix); ok {
+		return s.OpenSavedGame(id)
 	}
 	var sess *session.Session
 	var err error
@@ -319,7 +326,7 @@ func (s *GameService) LoadAs(source, lexicon string) (*GameView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.game, s.source, s.loaded = sess, source, eventsKey(sess.History())
-	s.saved = savedKey(sess)
+	s.saved, s.keptAs = savedKey(sess), ""
 	// Read as the default lexicon, not one chosen, its record naming none.
 	_, example := exampleName(source)
 	s.lexiconDefault = lexicon == "" && !example && !gamesource.NamesLexicon(source) && copied == ""
@@ -389,7 +396,7 @@ func (s *GameService) New(o NewGameOptions) (*GameView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.game, s.source, s.loaded, s.lexiconDefault = sess, "", "", false
-	s.saved = savedKey(sess)
+	s.saved, s.keptAs = savedKey(sess), ""
 	return s.view()
 }
 

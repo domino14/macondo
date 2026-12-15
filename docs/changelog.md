@@ -32,6 +32,13 @@
 
 ## The board and the app
 
+- **Save games on the Analysis Board.** The board's Save (or Ctrl+S)
+  now keeps the game in your browser, every line of it and its notes,
+  rather than downloading a GCG: the Library's new Saved tab lists them,
+  to open again or delete, and so does the load box. Download as GCG,
+  beside it, still gives you the file. A game opened again and saved
+  saves over itself.
+  
 - **The Analysis Board asks before you leave with changes not saved.**
   Closing, reloading or leaving the board with changes to the game not
   saved as a GCG now asks first, as the desktop app does before it

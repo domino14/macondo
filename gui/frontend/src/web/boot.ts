@@ -25,7 +25,7 @@ import { setTransport, objectNames } from "@wailsio/runtime";
 import { startEngine, deviceLimits, canRunEngine } from "../../../../zigcore/web/engine.js";
 import { makeGoFs } from "./goFs";
 import { savedEngineMemory, savedEngineThreads } from "../engineMemory";
-import { lexica, libraryHost } from "./library";
+import { lexica, recordsHost } from "./library";
 
 declare global {
   interface Window {
@@ -351,7 +351,7 @@ export async function boot(progress: BootProgress): Promise<void> {
     clipboard(text: string) {
       navigator.clipboard?.writeText(text).catch(() => {});
     },
-    ...libraryHost(),
+    ...recordsHost(),
   };
 
   progress("Starting the app");

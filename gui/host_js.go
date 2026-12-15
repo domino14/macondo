@@ -11,6 +11,7 @@ import (
 	"syscall/js"
 
 	"github.com/domino14/macondo/gamesource"
+	"github.com/domino14/macondo/webhost"
 )
 
 // The page's side of the app's dealings with its window (host_desktop.go
@@ -89,6 +90,17 @@ func hostOpenFolder(title string) (string, error) {
 func hostSaveFile(name, _ string, _ [2]string) (string, error) {
 	return "/downloads/" + path.Base(name), nil
 }
+
+// keepsGames: the board saves games in the page's IndexedDB, its "games"
+// records (saved.go). Variables, as the desktop's are.
+const gamesRecords = "games"
+
+var (
+	keepsGames     = true
+	hostSavedGames = func() ([]string, error) { return webhost.Records(gamesRecords) }
+	hostKeepGame   = func(id, record string) error { return webhost.Put(gamesRecords, id, record) }
+	hostForgetGame = func(id string) error { return webhost.Delete(gamesRecords, id) }
+)
 
 // hostEngineFile gives the engine, in its worker, a file of the page's
 // (a word list picked, under /uploads) to read at path.
