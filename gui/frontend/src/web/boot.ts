@@ -221,13 +221,19 @@ export async function boot(progress: BootProgress): Promise<void> {
     initialGame = putUpload(name, new Uint8Array(await r.arrayBuffer()));
   }
 
+  // A computer's tables: a quarter of the engine's memory (512 MB of the
+  // default 2 GB, 1 GB of 4), as the desktop's are of a machine's. That
+  // leaves room to make a word map (NWL23's takes about 720 MB at its
+  // peak). A phone's stay small.
+  let computerTableMB = 256;
+  while (computerTableMB * 2 <= Math.min(memoryMB / 4, 1024)) computerTableMB *= 2;
   window.macondoHost = {
     limits: {
       threads,
       defaultThreads: limits.threads,
       memoryMB: webEngineInfo.memoryMB,
-      tableMB: limits.mobile ? 32 : 256,
-      simTableMB: limits.mobile ? 64 : 256,
+      tableMB: limits.mobile ? 32 : computerTableMB,
+      simTableMB: limits.mobile ? 64 : computerTableMB,
       mobile: limits.mobile,
     },
     lexicon: cfg.lexicon || "",

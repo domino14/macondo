@@ -62,6 +62,11 @@ func (e *Engine) tableMB() int {
 		hashMB, _ := e.cfg.EndgameHashMB()
 		return hashMB
 	}
+	// In a browser, the page's, from the engine's memory: a page can't
+	// see the machine's.
+	if browserTableMB > 0 {
+		return defaultTableMB
+	}
 	quarter, _ := e.cfg.EndgameHashMB()
 	return min(defaultTableMB, quarter)
 }
