@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { drawerSize } from "../phone";
+import { useBeside } from "./beside";
 import { ActionIcon, Badge, Button, Divider, Drawer, Group, ScrollArea, SegmentedControl, Stack, Switch, Text, Tooltip } from "@mantine/core";
 import { IconArrowLeft, IconChevronLeft, IconChevronRight, IconPinFilled, IconScissors } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
@@ -56,6 +57,7 @@ export function PegExplorer() {
   // The way the later turns are played: the search's, or, for one order
   // explained without it, its explanation's (the settings' while it runs).
   const model = ev?.direct ? (ev.x ? (ev.x.practical ? "practical" : "pessimistic") : pegSettings.model) : (peg?.model ?? pegSettings.model);
+  useBeside("peg", shown, 520);
   return (
     <Drawer
       opened={shown}

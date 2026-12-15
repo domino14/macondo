@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { drawerSize } from "../phone";
+import { useBeside } from "./beside";
 import { Alert, Badge, Button, Drawer, Group, Loader, ScrollArea, SegmentedControl, Select, Stack, Table, Tabs, Text, Tooltip } from "@mantine/core";
 import { IconArrowDown, IconArrowUp, IconEye } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
@@ -32,6 +33,7 @@ export function SimDetails() {
   const opened = !!details && !!shown;
   const pinned = useApp((s) => s.pinned[posKey(s)]) ?? [];
 
+  useBeside("details", opened, 520);
   return (
     <Drawer
       opened={opened}

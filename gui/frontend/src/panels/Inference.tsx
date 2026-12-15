@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { drawerSize } from "../phone";
+import { useBeside } from "./beside";
 import {
   ActionIcon,
   Alert,
@@ -63,6 +64,7 @@ export function Inference() {
   const analyzing = useApp((s) => !!s.analysis?.running);
   const canRead = !!pos && pos.playing && turn > 0 && !analyzing;
 
+  useBeside("infer", open && !!game, 520);
   return (
     <Drawer
       opened={open && !!game}
