@@ -13,6 +13,25 @@
   pre-endgame panel shows them. (Analyses made before this have the
   plays' orders, but no account of the search.)
 
+## The board and the app
+
+- **Bonus square labels can be hidden.** A switch in the visual
+  settings (the palette) hides the labels on the bonus squares: the 3D
+  boards show none, and the Woogles board shows a square's when you
+  point at it, as Woogles does.
+
+- **Clearer names.** The toolbar's tooltips are short names with their
+  keys (Visual settings, Engine details, Settings…). The menu on Windows
+  and Linux is in the Mac's menu bar's order, under its headings (File,
+  Game, View, Help); its **Macondo guide** shows its key, F1, and
+  **Analyze game** is named as its button is. "Full view" is now **Full
+  screen**. The Woogles board, seen from above only, no longer shows a
+  disabled Top/3D switch.
+
+- **The Macondo icon on Windows.** The app's program now carries its
+  icon, so the taskbar, a pinned button and Explorer show it rather than
+  a blank one.
+
 ## Macondo in a browser
 
 - **Back to game.** The Analysis Board opened from a Woogles game now
