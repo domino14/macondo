@@ -18,11 +18,17 @@ func StrategyParamsPath(cfg *wglconfig.Config) string {
 func defaultForLexicon(lexiconName string) string {
 	// If there doesn't exist a specific folder with the name of the
 	// lexicon, we'll call this function.
-	if strings.HasPrefix(lexiconName, "CSW") {
+	// SOWPODS is Collins' old list; OSPD and OWL are North America's older
+	// lists, and WOW a list made from NWL.
+	if strings.HasPrefix(lexiconName, "CSW") ||
+		strings.HasPrefix(lexiconName, "SOWPODS") {
 		return "CSW24"
 	} else if strings.HasPrefix(lexiconName, "TWL") ||
 		strings.HasPrefix(lexiconName, "NWL") ||
-		strings.HasPrefix(lexiconName, "NSWL") {
+		strings.HasPrefix(lexiconName, "NSWL") ||
+		strings.HasPrefix(lexiconName, "OSPD") ||
+		strings.HasPrefix(lexiconName, "OWL") ||
+		strings.HasPrefix(lexiconName, "WOW") {
 
 		return "NWL23"
 	} else if strings.HasPrefix(lexiconName, "ECWL") || // obsolete name for CEL

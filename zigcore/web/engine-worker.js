@@ -43,6 +43,10 @@ let lexicaUrl;
 let dataFiles = null;
 let poolSize;
 const pendingFiles = new Map(); // path -> Uint8Array (between size and read)
+// Files the page gave (lexica made in this browser, a word list to make
+// one from) and the word graphs the engine made, by their paths under the
+// data folder (relOf): read before anything is asked of the server.
+const localFiles = new Map();
 const decoder = new TextDecoder();
 
 function u8() {
@@ -94,6 +98,8 @@ function urlOf(rel) {
 
 function fetchSync(path) {
   const rel = relOf(path);
+  const local = localFiles.get(rel);
+  if (local) return local;
   if (dataFiles && !dataFiles.has(rel)) return null;
   const url = urlOf(rel);
   const xhr = new XMLHttpRequest();
@@ -130,6 +136,25 @@ function dataRead(ptr, len, dst, dstLen) {
   if (!bytes) bytes = fetchSync(path);
   if (!bytes || bytes.length !== dstLen) return -1;
   u8().set(bytes, dst);
+  return 0;
+}
+
+// A file the engine made: only a lexicon's word graph is kept (the page
+// stores it), as the engine reads it next; others are refused.
+function dataSave(pathPtr, pathLen, ptr, len) {
+  const rel = relOf(str(pathPtr, pathLen));
+  if (!/^lexica\/gaddag\/[^/]+\.kwg$/.test(rel)) return -1;
+  // A copy: shared memory can't be posted, and the engine reuses it.
+  const bytes = u8().slice(ptr, ptr + len);
+  localFiles.set(rel, bytes);
+  post({ type: "saved", path: rel, bytes });
+  return 0;
+}
+
+// A file the engine removes (a word map of an earlier graph): this
+// browser keeps no word maps, so there's only the local copy, if any.
+function dataRemove(pathPtr, pathLen) {
+  localFiles.delete(relOf(str(pathPtr, pathLen)));
   return 0;
 }
 
@@ -256,6 +281,8 @@ async function instantiate(module) {
       siu_write: siuWrite,
       data_size: dataSize,
       data_read: dataRead,
+      data_save: dataSave,
+      data_remove: dataRemove,
     },
     wasi: { "thread-spawn": threadSpawn },
     wasi_snapshot_preview1: wasiImports(),
@@ -325,6 +352,13 @@ self.onmessage = async (ev) => {
   } else if (msg.type === "line") {
     if (!instance) engineQueue.push(msg.line);
     else command(msg.line);
+  } else if (msg.type === "files") {
+    // Files to read as the data folder's (or a word list's): bytes null
+    // drops one.
+    for (const f of msg.files) {
+      if (f.bytes) localFiles.set(relOf(f.path), f.bytes);
+      else localFiles.delete(relOf(f.path));
+    }
   } else if (msg.type === "memory") {
     post({ type: "memory", bytes: Number(instance.exports.siu_memory()) });
   }

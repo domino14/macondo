@@ -846,10 +846,14 @@ fn fmtName(buf: *[128]u8, comptime fmt: []const u8, args: anytype) error{Invalid
 /// uses. Port of dataloaders.defaultForLexicon.
 pub fn defaultForLexicon(name: []const u8) []const u8 {
     const table = [_]struct { []const u8, []const u8 }{
-        .{ "CSW", "CSW24" },  .{ "TWL", "NWL23" },   .{ "NWL", "NWL23" },
-        .{ "NSWL", "NWL23" }, .{ "ECWL", "ECWL" },   .{ "CEL", "ECWL" },
-        .{ "RD", "RD29" },    .{ "NSF", "NSF23" },   .{ "FRA", "FRA24" },
-        .{ "DISC", "DISC2" }, .{ "OSPS", "OSPS50" }, .{ "FILE", "FILE2017" },
+        // SOWPODS is Collins' old list; OSPD and OWL are North America's
+        // older lists, and WOW a list made from NWL.
+        .{ "CSW", "CSW24" },     .{ "SOWPODS", "CSW24" }, .{ "TWL", "NWL23" },
+        .{ "NWL", "NWL23" },     .{ "NSWL", "NWL23" },    .{ "OSPD", "NWL23" },
+        .{ "OWL", "NWL23" },     .{ "WOW", "NWL23" },     .{ "ECWL", "ECWL" },
+        .{ "CEL", "ECWL" },      .{ "RD", "RD29" },       .{ "NSF", "NSF23" },
+        .{ "FRA", "FRA24" },     .{ "DISC", "DISC2" },    .{ "OSPS", "OSPS50" },
+        .{ "FILE", "FILE2017" },
     };
     for (table) |e| {
         if (std.mem.startsWith(u8, name, e[0])) return e[1];
@@ -943,6 +947,11 @@ test "lexicons borrow from" {
     try testing.expectEqualStrings("CSW24", defaultForLexicon("CSW19"));
     try testing.expectEqualStrings("NWL23", defaultForLexicon("TWL06"));
     try testing.expectEqualStrings("NWL23", defaultForLexicon("NSWL20"));
+    try testing.expectEqualStrings("NWL23", defaultForLexicon("WOW24"));
+    try testing.expectEqualStrings("CSW24", defaultForLexicon("SOWPODS"));
+    try testing.expectEqualStrings("NWL23", defaultForLexicon("OSPD4"));
+    try testing.expectEqualStrings("NWL23", defaultForLexicon("OWL2"));
+    try testing.expectEqualStrings("OSPS50", defaultForLexicon("OSPS49"));
     try testing.expectEqualStrings("ECWL", defaultForLexicon("CEL"));
     try testing.expectEqualStrings("FILE2017", defaultForLexicon("FILE2017"));
     try testing.expectEqualStrings("", defaultForLexicon("America"));
