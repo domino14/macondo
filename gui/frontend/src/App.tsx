@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
-import { Analysis, Batch, Endgame, Explain, Infer, Menu as MenuEvent, OpenFile, Peg, Sim, Volunteer } from "../bindings/events";
+import { Analysis, Batch, Endgame, Explain, Infer, Menu as MenuEvent, OpenFile, Peg, PegOrder, Sim, Volunteer } from "../bindings/events";
 import type { GameView } from "../bindings/github.com/domino14/macondo/gui/models";
 import { Events } from "@wailsio/runtime";
 import {
@@ -140,6 +140,7 @@ export default function App() {
   useEffect(() => Events.On(Endgame, (e) => useApp.getState().onEndgame(e.data)), []);
   useEffect(() => Events.On(Infer, (e) => useApp.getState().onInfer(e.data)), []);
   useEffect(() => Events.On(Peg, (e) => useApp.getState().onPeg(e.data)), []);
+  useEffect(() => Events.On(PegOrder, (e) => useApp.getState().onPegOrder(e.data)), []);
   useEffect(() => Events.On(Explain, (e) => useApp.getState().onExplain(e.data)), []);
   useEffect(() => Events.On(Volunteer, (e) => useApp.getState().onVolunteer(e.data)), []);
   useEffect(() => Events.On(Analysis, (e) => useApp.getState().onAnalysis(e.data)), []);

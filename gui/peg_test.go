@@ -249,7 +249,7 @@ func TestPegExplainOne(t *testing.T) {
 // An order whose line has a later turn of ours (the manual's P(AH), the bag
 // GRL): our play draws the G, the reply that beats us the R, and our best
 // play then, ANONYm, the L. The explanation goes on to the endgame after
-// it, and the final score.
+// it, and the final score, its progress told as it goes.
 func TestPegExplainLater(t *testing.T) {
 	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
 		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
@@ -258,7 +258,8 @@ func TestPegExplainLater(t *testing.T) {
 	cfg := config.DefaultConfig()
 	engine := &Engine{cfg: cfg}
 	defer engine.close()
-	s := &GameService{cfg: cfg, engine: engine, onPeg: func(PegUpdate) {}}
+	var progress []PegOrderProgress
+	s := &GameService{cfg: cfg, engine: engine, onPeg: func(PegUpdate) {}, onPegOrder: func(p PegOrderProgress) { progress = append(progress, p) }}
 	_, err := s.Load("BEDEL10/R1R9U2/O1IT1Q5OM2/W1BIDI4YUM2/N2XI5AT3/E3G4T1R3/S1VOILE2OKA3/T3T1DISPACED1/9AWE1O1/9Z1s1FA/14R/13GO/13AH/3JUVIE4UTA/INRO3FLENCHES ?ANNOPY/AEGILNS 344/368 0 lex CSW21;")
 	if err != nil {
 		t.Skipf("no CSW21 data: %v", err)
@@ -284,6 +285,15 @@ func TestPegExplainLater(t *testing.T) {
 	is.Equal(len(x.Final), 2)
 	is.Equal(x.Final[0]-x.Final[1], x.EndSpread)
 	t.Logf("P(AH) with GRL: ANONYm, then the endgame %s ... final %d-%d", x.Endgame.Steps[0].Move.Move, x.Final[0], x.Final[1])
+	// Each report is of this order; the endgame's start is told whatever
+	// came before it, and once begun it's the endgame to the end.
+	is.True(len(progress) > 0)
+	for i, p := range progress {
+		is.Equal(p.Draw, "GRL")
+		is.Equal(p.Plies, 4)
+		is.True(i == 0 || !progress[i-1].Endgame || p.Endgame)
+	}
+	is.True(progress[len(progress)-1].Endgame)
 }
 
 // The practical way: an order that hangs on which of the opponent's three

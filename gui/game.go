@@ -223,13 +223,15 @@ type GameService struct {
 	infer   *inferRead
 	onInfer func(InferUpdate)
 	// peg is the pre-endgame running or the last one (peg.go), pegExplain
-	// stops an eventuality being explained; onPeg, in tests, takes its
-	// updates instead of the app.
+	// stops an eventuality being explained; onPeg and onPegOrder, in
+	// tests, take its updates and an eventuality's progress instead of the
+	// app.
 	peg        *pegSearch
 	pegExplain func()
 	// pegLast is the last eventuality explained (PegEndgame).
-	pegLast *pegExplained
-	onPeg   func(PegUpdate)
+	pegLast    *pegExplained
+	onPeg      func(PegUpdate)
+	onPegOrder func(PegOrderProgress)
 	// explain is the explanation under way or the last one (explain.go),
 	// explainID the last one's, explainer the service that asks the model;
 	// onExplain, in tests, takes its updates instead of the app.

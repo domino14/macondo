@@ -20,6 +20,7 @@ func init() {
 	application.RegisterEvent[ExplainUpdate]("explain")
 	application.RegisterEvent[InferUpdate]("infer")
 	application.RegisterEvent[PegUpdate]("peg")
+	application.RegisterEvent[PegOrderProgress]("peg-order")
 	application.RegisterEvent[SimUpdate]("sim")
 	application.RegisterEvent[BatchUpdate]("batch")
 	application.RegisterEvent[UpdateProgress]("update")

@@ -3,7 +3,7 @@ import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import type { Found } from "../bindings/github.com/domino14/macondo/gamesource/models";
 import { Window } from "@wailsio/runtime";
 import { AnalysisSettings, BatchSettings, EndgameSettings, EngineSettings, ExplainSettings, GenMove, InferSettings, NetSettings, NewGameOptions, PegPlay, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, InferUpdate, NetValue, PegExplanation, PegOutcome, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, InferUpdate, NetValue, PegExplanation, PegOrderProgress, PegOutcome, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
 import { saveSettings } from "./settings";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
 import { setTileLetters, splitRack, typedTile } from "./tiles";
@@ -92,7 +92,8 @@ export type State = {
   // panel beside the board: the explanation once it comes, or why not.
   // direct: explained without the pre-endgame solved (only this order
   // asked for), so the play has no other orders to go to.
-  eventuality: { play: PegPlay; draw: string; x: PegExplanation | null; error: string | null; direct?: boolean } | null;
+  // progress: how the order's solve stands while it runs.
+  eventuality: { play: PegPlay; draw: string; x: PegExplanation | null; error: string | null; direct?: boolean; progress?: PegOrderProgress } | null;
   // The pre-endgame's panel beside the board, open on the play it shows
   // (its move in SIU), where an order of the bag is explained.
   exploreOpen: boolean;
@@ -226,6 +227,7 @@ export type State = {
   startPeg: (opts?: { plays: string[]; all: boolean; eventuality?: string; skipPlayed?: boolean }) => Promise<void>;
   stopPeg: () => Promise<void>;
   onPeg: (u: PegUpdate) => void;
+  onPegOrder: (p: PegOrderProgress) => void;
   setPegSettings: (s: PegSettings) => void;
   showSearch: (k: "sim" | "peg") => void;
   explainOrder: (play: PegPlay, o: PegOutcome) => Promise<void>;
@@ -876,6 +878,11 @@ export const useApp = create<State>((set, get) => ({
       return;
     }
     set({ peg: u });
+  },
+  // How the order being explained stands, until it's explained.
+  onPegOrder: (p) => {
+    const ev = get().eventuality;
+    if (ev && !ev.x && !ev.error && ev.draw === p.draw) set({ eventuality: { ...ev, progress: p } });
   },
   setPegSettings: (s) => {
     set({ pegSettings: s });
