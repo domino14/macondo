@@ -692,7 +692,8 @@ export function SaveSettings(st: $models.Settings): $CancellablePromise<void> {
 /**
  * SavedAnalysis is the analysis kept in the store of the game loaded, nil
  * if there's none (or the game was edited since it was loaded, or a
- * variation is shown).
+ * variation is shown). A Woogles game with none in the store has the one
+ * Woogles keeps, if it has one (wooglesAnalysis).
  */
 export function SavedAnalysis(): $CancellablePromise<$models.AnalysisUpdate | null> {
     return $Call.ByID(3139088640).then(($result: any) => {

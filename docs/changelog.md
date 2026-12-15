@@ -1,5 +1,16 @@
 # Unreleased
 
+## Analysis
+
+- **Woogles' analysis of a game comes with it.** A Woogles game opened
+  in Macondo, from Woogles' Macondo button or by its URL in the app,
+  shows the analysis Woogles' volunteers made of it, if it has one, as
+  the game analysis's report: no need to analyze it again. The report
+  says it is Woogles' and whose Macondo made it. Most games have none,
+  and then the game opens as before, ready to analyze. An annotated game
+  edited since its analysis was made gets none, as the analysis no
+  longer fits it.
+
 ## The board and the app
 
 - **A sim's heat map on a phone.** On a phone the sim's details cover
