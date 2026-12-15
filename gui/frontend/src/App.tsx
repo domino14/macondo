@@ -83,6 +83,7 @@ import { inOrder, knownFirst, splitRack, tileFace, tileKeys, typedTile, without 
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { posKey, useApp } from "./store";
+import { isPhone } from "./phone";
 import { isWeb } from "./phone";
 import { backTo } from "./web/back";
 
@@ -746,7 +747,7 @@ function PhoneWorkbench({
               <IconChevronLeft size={20} />
             </ActionIcon>
             <Text size="xs" w={86} ta="center">
-              {turn < game.turns.length ? `Move ${turn + 1}/${game.turns.length}` : "Game over"}
+              {turn < game.turns.length ? `Move ${turn + 1}/${game.turns.length}` : game.positions[turn].playing ? "To play" : game.positions[turn].waiting ? "Final pass" : "Game over"}
             </Text>
             <ActionIcon size="lg" variant="subtle" onClick={() => step(1)} aria-label="Next move">
               <IconChevronRight size={20} />
@@ -806,7 +807,7 @@ function PhoneWorkbench({
         </Group>
       </Group>
       {/* The board: a square and its rack, as wide as the screen. */}
-      <div {...guide("board")} style={{ position: "relative", width: "100%", aspectRatio: `${dim + 1} / ${dim + 2.6}`, maxHeight: "58dvh", flexShrink: 0 }}>
+      <div {...guide("board")} style={{ position: "relative", width: "100%", aspectRatio: `${dim + 1} / ${dim + 2.6}`, maxHeight: "62dvh", flexShrink: 0 }}>
         {game && game.positions[turn] ? (
           <BoardPane />
         ) : (
@@ -824,6 +825,9 @@ function PhoneWorkbench({
           </Text>
         </Alert>
       )}
+      {/* Submit, Pin and Cancel for tiles placed or a move picked: there's
+          no Enter on a phone. Nothing when there's neither. */}
+      {game && <PlayCard style={{ margin: "0 6px 6px", flexShrink: 0 }} />}
       {game && (
         <Tabs value={tab} onChange={setTab} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
           <Tabs.List grow>
@@ -894,6 +898,7 @@ function BoardPane() {
   const clickSquare = useApp((s) => s.clickSquare);
   const editingRack = useApp((s) => s.editingRack);
   const blankFor = useApp((s) => s.blankFor);
+  const swap = useApp((s) => s.swap);
   const { editRack, clickRackTile } = useApp.getState();
   const sim = useApp((s) => s.sim);
   // The play the sim's details are of, shown with its heat map.
@@ -1019,8 +1024,10 @@ function BoardPane() {
               }
             : undefined
         }
-        onRack={pos.playing && !arrow ? () => editRack(true) : undefined}
-        onRackTile={pos.playing && arrow ? clickRackTile : undefined}
+        // On a phone the rack's box is the Turn tab's: a tap on the rack
+        // would raise the keyboard by mistake.
+        onRack={pos.playing && !arrow && !isPhone ? () => editRack(true) : undefined}
+        onRackTile={pos.playing && (arrow || swap !== null) ? clickRackTile : undefined}
         rackButtons={pos.playing && !!pos.rack}
         heat={detailsPlay && !peek ? heat : null}
         reply={lineShown && !placed.length ? lineShown.theirs : detailsPlay && !peek && reply ? reply.tiles : []}
@@ -1130,7 +1137,7 @@ function BlankPicker() {
   return (
     <Paper withBorder shadow="md" p="xs" style={{ position: "absolute", bottom: 64, left: "50%", transform: "translateX(-50%)", zIndex: 3 }}>
       <Text size="xs" c="dimmed" mb={6}>
-        The blank is which letter? (Esc: none)
+        The blank is which letter?{isPhone ? "" : " (Esc: none)"}
       </Text>
       <Group gap={4} maw={420}>
         {game.alphabet
@@ -1141,6 +1148,11 @@ function BlankPicker() {
             </Button>
           ))}
       </Group>
+      {isPhone && (
+        <Button size="compact-sm" variant="default" mt={6} onClick={() => placeBlank(null)}>
+          No letter
+        </Button>
+      )}
     </Paper>
   );
 }
@@ -1180,6 +1192,8 @@ function BoardButtons({ caption }: { caption: string[] }) {
   const turn = useApp((s) => s.turn);
   const fullView = useApp((s) => s.fullView);
   const setFullView = useApp((s) => s.setFullView);
+  // No room for them over a phone's board: they covered its first column.
+  if (isPhone) return null;
   const save = () =>
     savePicture(caption, turn)
       .then((path) => path && useApp.setState({ notice: `Saved the picture as ${path}` }))
