@@ -2,6 +2,13 @@
 
 ## Finding games
 
+- **More GCGs read.** GCGs written by other programs or by hand that
+  Macondo refused now load: a player's nickname in other capitals than
+  its #player line's, or cut short; #note with nothing on its line, or
+  written #note:; a pass or an exchange scored 0 without a +; a line of
+  notes starting with an unknown #. Of 399 random cross-tables games,
+  364 load now, up from 335.
+
 - **Cross-tables' games found again, and found more ways.** Cross-tables'
   new site broke Macondo's search of its annotated games (and its reading
   of a game's lexicon and players' names). Macondo now asks cross-tables'
@@ -31,6 +38,12 @@
   to open again or delete, and so does the load box. Download as GCG,
   beside it, still gives you the file. A game opened again and saved
   saves over itself.
+  
+- **The Analysis Board asks before you leave with changes not saved.**
+  Closing, reloading or leaving the board with changes to the game not
+  saved as a GCG now asks first, as the desktop app does before it
+  quits. And Save as GCG downloads one file, game.gcg, rather than a
+  game.gcg.tmp beside it.
 
 - **Make a lexicon from your own word list.** For a lexicon Woogles
   doesn't publish, such as an older one or one you have a license for,
