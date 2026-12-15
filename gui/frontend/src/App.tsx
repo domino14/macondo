@@ -85,6 +85,7 @@ import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { posKey, useApp } from "./store";
 import { useScrollTop } from "./scrollTop";
+import { useBesideWidth } from "./panels/beside";
 import { isMac, isPhone, isWeb, mod } from "./phone";
 import { backTo } from "./web/back";
 
@@ -379,6 +380,8 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
 
   // A phone: the board across the screen, the panels in tabs under it.
   const phone = useMediaQuery("(max-width: 767px)", false);
+  // The panels open over the right: the board makes room for them.
+  const beside = useBesideWidth();
   if (phone)
     return (
       <>
@@ -521,7 +524,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       </AppShell.Header>
 
       <AppShell.Main style={{ height: "100vh" }}>
-        <div {...guide("board")} style={fullView ? { position: "fixed", inset: 0, zIndex: 250, background: "var(--app-board-bg)" } : { position: "absolute", inset: `56px ${rightWidth}px 0 ${left}px` }}>
+        <div {...guide("board")} style={fullView ? { position: "fixed", inset: 0, zIndex: 250, background: "var(--app-board-bg)" } : { position: "absolute", inset: `56px ${Math.max(rightWidth, beside)}px 0 ${left}px` }}>
           {game && game.positions[turn] ? (
             <BoardPane />
           ) : (

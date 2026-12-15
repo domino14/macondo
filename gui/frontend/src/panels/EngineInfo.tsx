@@ -4,6 +4,7 @@ import { IconCpu } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { EngineInfo as Info } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { isWeb } from "../phone";
+import { runningEngine } from "../engineMemory";
 
 // How long ago a time in Unix milliseconds was, roughly.
 function ago(ms: number): string {
@@ -52,6 +53,39 @@ export function EngineInfo() {
                   <Table.Td c="dimmed" style={{ whiteSpace: "nowrap" }}>Endgame table</Table.Td>
                   <Table.Td>{size(info.tableMB)}</Table.Td>
                 </Table.Tr>
+                {/* In the browser, the memory set aside for it when the page
+                    loaded: its tables and word maps come out of it. */}
+                {isWeb && runningEngine() && (
+                  <Table.Tr>
+                    <Table.Td c="dimmed" style={{ whiteSpace: "nowrap" }}>Memory</Table.Td>
+                    <Table.Td>{size(runningEngine()!.memoryMB)}</Table.Td>
+                  </Table.Tr>
+                )}
+                {(info.wordMapsOff || (info.wordMaps?.length ?? 0) > 0) && (
+                  <Table.Tr>
+                    <Table.Td c="dimmed" style={{ verticalAlign: "top", whiteSpace: "nowrap" }}>
+                      <Tooltip label="A word map makes finding moves, and so sims, several times faster" multiline w={220}>
+                        <span>Word map</span>
+                      </Tooltip>
+                    </Table.Td>
+                    <Table.Td>
+                      {info.wordMapsOff ? (
+                        "Off: this device has too little memory"
+                      ) : (
+                        <Stack gap={2}>
+                          {info.wordMaps.map((w) => (
+                            <Text key={w.lexicon} size="xs">
+                              {w.lexicon}: {w.on ? "on" : "off"}{" "}
+                              <Text span size="xs" c="dimmed">
+                                ({w.detail})
+                              </Text>
+                            </Text>
+                          ))}
+                        </Stack>
+                      )}
+                    </Table.Td>
+                  </Table.Tr>
+                )}
                 <Table.Tr>
                   <Table.Td c="dimmed" style={{ whiteSpace: "nowrap" }}>Started</Table.Td>
                   <Table.Td>

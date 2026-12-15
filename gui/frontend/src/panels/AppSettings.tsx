@@ -9,7 +9,7 @@ import type { LexiconInfo, LexiconProgress, NetChoices } from "../../bindings/gi
 import { useApp } from "../store";
 import { TableSize } from "./TableSize";
 import { isWeb } from "../phone";
-import { runningEngine, saveEngineMemory, savedEngineMemory } from "../engineMemory";
+import { maxEngineThreads, runningEngine, saveEngineMemory, saveEngineThreads, savedEngineMemory, savedEngineThreads } from "../engineMemory";
 
 // The app's settings that every search shares: how the engine runs them
 // (its threads, the tables endgame searches keep), the value nets (where
@@ -96,15 +96,20 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
               Every search runs this way: sims, reads, endgames, pre-endgames, a game's analysis and the library's batches.
               Volunteering has its own threads.
             </Text>
-            <NumberInput
-              label="Threads"
-              description="How many of this computer's cores the searches use"
-              placeholder={cores ? `All ${cores}` : "All"}
-              min={0}
-              max={cores || undefined}
-              value={eng.threads > 0 ? eng.threads : ""}
-              onChange={(v) => setE({ threads: typeof v === "number" ? Math.max(v, 0) : 0 })}
-            />
+            {isWeb ? (
+              // The searches use all the engine's threads.
+              <EngineThreads onChange={() => setE({ threads: 0 })} />
+            ) : (
+              <NumberInput
+                label="Threads"
+                description="How many of this computer's cores the searches use"
+                placeholder={cores ? `All ${cores}` : "All"}
+                min={0}
+                max={cores || undefined}
+                value={eng.threads > 0 ? eng.threads : ""}
+                onChange={(v) => setE({ threads: typeof v === "number" ? Math.max(v, 0) : 0 })}
+              />
+            )}
             <EngineMemory />
             <TableSize
               label="A sim's endgames"
@@ -304,6 +309,54 @@ function mb(bytes: number): string {
 
 // The engine's memory, in a browser on a computer (a phone's stays its
 // device's): kept in this browser, and taken when the page loads again.
+// In a browser, the engine's threads: a Web Worker each, started when the
+// page loads. The default leaves a core to the page, of the cores the
+// browser reports; some browsers report fewer than the computer has, to
+// make it harder to tell apart.
+function EngineThreads({ onChange }: { onChange: () => void }) {
+  const [n, setN] = useState(savedEngineThreads);
+  const [changed, setChanged] = useState(false);
+  const running = runningEngine();
+  if (!running) return null;
+  const reported = navigator.hardwareConcurrency || 0;
+  const plural = (k: number) => (k === 1 ? "" : "s");
+  return (
+    <>
+      <Select
+        label="Threads"
+        description={
+          reported
+            ? `How many threads the searches use, set when the page loads. The browser says this ${running.mobile ? "device" : "computer"} has ${reported} core${plural(reported)}; some browsers say fewer than it has.`
+            : "How many threads the searches use, set when the page loads."
+        }
+        data={[
+          { value: "0", label: `Default (${running.defaultThreads})` },
+          ...Array.from({ length: maxEngineThreads }, (_, i) => ({ value: String(i + 1), label: String(i + 1) })),
+        ]}
+        value={String(n)}
+        onChange={(v) => {
+          if (v === null) return;
+          setN(Number(v));
+          saveEngineThreads(Number(v));
+          setChanged(true);
+          onChange();
+        }}
+        allowDeselect={false}
+      />
+      {changed && (
+        <Group gap="xs">
+          <Text size="xs" c="dimmed">
+            The engine has {running.threads} thread{plural(running.threads)} until the page loads again.
+          </Text>
+          <Button size="compact-xs" variant="light" onClick={() => location.reload()}>
+            Reload now
+          </Button>
+        </Group>
+      )}
+    </>
+  );
+}
+
 function EngineMemory() {
   const [mb, setMB] = useState(savedEngineMemory);
   const [changed, setChanged] = useState(false);

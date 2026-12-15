@@ -73,6 +73,41 @@ type Engine struct {
 	// calls is held by the call reading the engine's answers: one at a
 	// time, or the answers would go to the wrong caller.
 	calls sync.Mutex
+	// wordMaps is the engine's last word on each lexicon's word map, from
+	// its `info string wordmap <lexicon> <text>` lines.
+	wordMapsMu sync.Mutex
+	wordMaps   map[string]string
+}
+
+// WordMaps is what the engine last said of each lexicon's word map (the
+// text after `info string wordmap <lexicon> `): read or made, or why it
+// plays on the word graph. Lexica it has set no position in are missing.
+func (e *Engine) WordMaps() map[string]string {
+	e.wordMapsMu.Lock()
+	defer e.wordMapsMu.Unlock()
+	out := make(map[string]string, len(e.wordMaps))
+	for k, v := range e.wordMaps {
+		out[k] = v
+	}
+	return out
+}
+
+// noteWordMap keeps a word map line's news, if l is one.
+func (e *Engine) noteWordMap(l string) {
+	rest, ok := strings.CutPrefix(l, "info string wordmap ")
+	if !ok {
+		return
+	}
+	lex, text, ok := strings.Cut(rest, " ")
+	if !ok {
+		return
+	}
+	e.wordMapsMu.Lock()
+	defer e.wordMapsMu.Unlock()
+	if e.wordMaps == nil {
+		e.wordMaps = map[string]string{}
+	}
+	e.wordMaps[lex] = text
 }
 
 // begin takes the session for a call, or is ErrBusy.
@@ -117,6 +152,7 @@ func startSession(e *Engine, stdout io.Reader, opts Options) (*Engine, error) {
 		sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
 		for sc.Scan() {
 			e.trace("<", sc.Text())
+			e.noteWordMap(sc.Text())
 			e.lines <- sc.Text()
 		}
 		e.gone.Store(true)

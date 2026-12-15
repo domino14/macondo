@@ -103,7 +103,8 @@ Then `http://127.0.0.1:9246/web.html?game=woog:<id>` (the dev server sends
 it from here into `public-web`) for the board in a phone-sized frame.
 Page options (query, `window.MACONDO_WEB` or `site.json` beside the page):
 `game`, `gcgUrl`, `turn`, `lexicon`, `dataUrl`, `lexicaUrl`, `wooglesApi`,
-`threads`, `memory` (MB); and in `site.json`, `woogles` (the app's color
+`threads`, `memory` (MB; without them, the player's choices in
+Settings, kept in the browser, else the device's defaults); and in `site.json`, `woogles` (the app's color
 mode and the board follow the Woogles settings kept by the same site).
 In the query only, `back`: a path on the same site that the header's
 **Back to game** goes to (Woogles passes the game room the board was

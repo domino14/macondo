@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from "react";
 import { drawerSize } from "../phone";
+import { useBeside } from "./beside";
 import {
   ActionIcon,
   Alert,
@@ -65,6 +66,7 @@ export function GameAnalysis() {
   const [again, setAgain] = useState(false);
   const shown = a && game && a.line === game.line ? a : null;
   const starting = !shown || (again && !shown.running);
+  useBeside("analysis", open && !!game, 600);
   return (
     <Drawer
       opened={open && !!game}

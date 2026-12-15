@@ -585,6 +585,7 @@ pub const Engine = struct {
                 out.print("info string wordmap {s} made from the word graph, {d} MB, in {d} ms\n", .{ e.name, mb(e.bytes), self.wordMapMs() }) catch {},
             .skipped => |e| out.print("info string wordmap {s} skipped: {d} MB, over the {d} MB limit; played on the word graph\n", .{ e.name, mb(e.bytes), mb(e.max) }) catch {},
             .none => |e| out.print("info string wordmap {s} none: played on the word graph\n", .{e.name}) catch {},
+            .incompatible => |e| out.print("info string wordmap {s} none for {s}: its tiles can't have one; played on the word graph\n", .{ e.name, e.dist }) catch {},
             .dropped => |e| out.print("info string wordmap {s} dropped ({d} MB, least recently used) to stay within {d} MB\n", .{ e.name, mb(e.bytes), mb(e.budget) }) catch {},
             .no_room => |e| out.print("info string wordmap {s} not made: it needs more than the {d} MB of free memory it may use; played on the word graph\n", .{ e.name, mb(e.limit) }) catch {},
         }
@@ -1019,6 +1020,53 @@ test "word maps: one made for a position is saved for the next session" {
             try testing.expect(sink.saved > 0);
         }
     }
+}
+
+test "word maps: a super game leaves its lexicon's other games their word map" {
+    const testdata = @import("../testing/testdata.zig");
+    const build_options = @import("build_options");
+    const gpa = testing.allocator;
+    // Nothing written into the data folder.
+    const NoSave = struct {
+        fn save(_: *anyopaque, _: []const u8, _: []const u8, _: []const u8) data.SaveError!void {
+            return error.WriteFailed;
+        }
+    };
+    var source = testdata.file_source;
+    source.saveFn = NoSave.save;
+    var out: Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    var engine = try Engine.init(gpa, testing.io, "0.0.0", source, &out.writer);
+    defer engine.deinit();
+    var buf: [256]u8 = undefined;
+    _ = try engine.handle(try std.fmt.bufPrint(&buf, "setoption name DataPath value {s}", .{build_options.data_path}));
+    _ = try engine.handle("setoption name WordMaps value true");
+    const super = "position cgp 21/21/21/21/21/21/21/21/21/21/21/21/21/21/21/21/21/21/21/21/21 / 0/0 0 lex NWL20; ld english_super; var classic_super; bdn SuperCrosswordGame;";
+
+    // The super game's four blanks can't have one: said once.
+    out.clearRetainingCapacity();
+    _ = try engine.handle(super);
+    if (std.mem.indexOf(u8, out.written(), "data-not-found") != null) return error.SkipZigTest;
+    try testing.expect(std.mem.indexOf(u8, out.written(), "info string wordmap NWL20 none for english_super: its tiles can't have one; played on the word graph\n") != null);
+    out.clearRetainingCapacity();
+    _ = try engine.handle(super);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "info string wordmap ") == null);
+
+    // A game on the standard board still gets the lexicon's.
+    out.clearRetainingCapacity();
+    _ = try engine.handle("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex NWL20;");
+    const text = out.written();
+    const got = std.mem.indexOf(u8, text, "info string wordmap NWL20 made from the word graph, ") != null or
+        std.mem.indexOf(u8, text, "info string wordmap NWL20 read lexica/NWL20.wmp") != null;
+    try testing.expect(got);
+    try testing.expect(engine.position != null and engine.position.?.word_map != null);
+
+    // And the super game, after it, plays on the word graph, saying
+    // nothing more.
+    out.clearRetainingCapacity();
+    _ = try engine.handle(super);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "info string wordmap ") == null);
+    try testing.expect(engine.position != null and engine.position.?.word_map == null);
 }
 
 test "word maps: none made where the memory is short" {
