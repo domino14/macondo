@@ -2,11 +2,11 @@
   <!-- Macondo: a yellow butterfly on a tile, the M as its score. -->
   <!-- The tile: shadow, side, face, highlight. -->
   <rect x="14" y="20.24" width="104" height="104" rx="14" fill="#000" opacity="0.28"/>
-  <rect x="12" y="16.24" width="104" height="104" rx="14" fill="#86592f"/>
-  <rect x="12" y="10" width="104" height="104" rx="14" fill="#b98350"/>
-  <path d="M26,12.2 H102" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity="0.3"/>
+  <rect x="12" y="16.24" width="104" height="104" rx="14" fill="#1e3d33"/>
+  <rect x="12" y="10" width="104" height="104" rx="14" fill="#2f5e4e"/>
+  <path d="M26,12.2 H102" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity="0.22"/>
   <!-- The M, small in the bottom right corner, where a tile has its score. -->
-  <path d="M28,96 V42 H41 L54,65 L67,42 H80 V96 H68 V62 L57,81 H51 L40,62 V96 Z" fill="#fbf0d6" transform="translate(80,75.2) scale(0.3)"/>
+  <path d="M28,96 V42 H41 L54,65 L67,42 H80 V96 H68 V62 L57,81 H51 L40,62 V96 Z" fill="#f3e2bb" transform="translate(80,75.2) scale(0.3)"/>
   <!-- The butterfly, in the middle of the tile. -->
   <g transform="translate(61,57) rotate(-6) scale(0.84)">
     <g transform="scale(-1,1)">
