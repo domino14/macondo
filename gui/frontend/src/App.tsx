@@ -697,19 +697,18 @@ function LookMenu({ size, withView = false }: { size?: string; withView?: boolea
   );
 }
 
-// The view: from above, or tilted (the 3D styles alone: Woogles' board is
-// drawn in the page, from above).
+// The view: from above, or tilted; none for the Woogles style, whose
+// board is drawn in the page, from above.
 function ViewSwitch() {
   const view = useApp((s) => s.view);
   const style = useApp((s) => s.look.style);
   const { toggleView } = useApp.getState();
-  const flat = !drawn3D(style);
+  if (!drawn3D(style)) return null;
   return (
-    <Tooltip label={flat ? "The Woogles board is seen from above only" : "Seen from above, or tilted (V)"}>
+    <Tooltip label="Top or 3D view (V)">
       <SegmentedControl
         size="xs"
-        value={flat ? "top" : view}
-        disabled={flat}
+        value={view}
         onChange={() => toggleView()}
         data={[
           { label: "Top", value: "top" },
