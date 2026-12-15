@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -65,7 +66,12 @@ func nextTime(src string, l installer.Layout) string {
 	here := filepath.Join(src, installer.Exe("macondo"))
 	switch runtime.GOOS {
 	case "linux":
-		return fmt.Sprintf("Next time, type macondo in a terminal (it is linked from %s), or open %s.", l.Link, shell)
+		msg := fmt.Sprintf("Next time, type macondo in a terminal (it is linked from %s), or open %s.", l.Link, shell)
+		// The app, installed with it, is linked beside it.
+		if _, err := os.Stat(l.GUI()); err == nil && l.GUILink() != "" {
+			msg += " The app is macondo-gui."
+		}
+		return msg
 	default:
 		return fmt.Sprintf("Next time, open %s, or this download's %s again: it starts the installed copy.", shell, here)
 	}

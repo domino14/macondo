@@ -37,6 +37,7 @@ import {
   IconArrowLeft,
   IconClipboardCopy,
   IconDeviceFloppy,
+  IconDownload,
   IconFolderOpen,
   IconHeartHandshake,
   IconKeyboard,
@@ -74,7 +75,7 @@ import { ShortcutsModal } from "./panels/Shortcuts";
 import { ErrorNotice, LexiconNotice } from "./panels/ErrorNotice";
 import { QuitModal, RackCutModal, ReplaceModal } from "./panels/QuitModal";
 import { SaveLineModal } from "./panels/SaveLine";
-import { UpdateNotice } from "./panels/UpdateNotice";
+import { UpdateNotice, installLabel, useInstallable } from "./panels/UpdateNotice";
 import { WhatsNewButton } from "./panels/WhatsNew";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
@@ -164,6 +165,7 @@ export default function App() {
 // them. run takes an action, as menu.go names it.
 function AppMenu({ run }: { run: (action: string) => void }) {
   const game = useApp((s) => s.game);
+  const installable = useInstallable();
   const item = (action: string, label: string, keys?: string, needsGame = false) => (
     <Menu.Item
       onClick={() => run(action)}
@@ -197,6 +199,11 @@ function AppMenu({ run }: { run: (action: string) => void }) {
         {item("save-gcg", "Save as GCG…", `${mod}S`, true)}
         {item("copy-cgp", "Copy position as CGP", undefined, true)}
         {item("settings", "Settings…", `${mod},`)}
+        {installable && (
+          <Menu.Item leftSection={<IconDownload size={16} />} onClick={() => useApp.getState().askInstall()}>
+            {installLabel(installable)}
+          </Menu.Item>
+        )}
         <Menu.Divider />
         <Menu.Label>Game</Menu.Label>
         {item("analysis", "Analyze game", undefined, true)}
@@ -389,6 +396,10 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
         <NewGame opened={starting} onClose={() => setStarting(false)} />
         <AppSettingsModal opened={settingsOpen} onClose={() => setSettingsOpen(false)} />
         <AboutModal opened={aboutOpen} onClose={() => setAboutOpen(false)} />
+        {/* The desktop app in a narrow window (a tiling desktop's, say)
+            has this layout too: it offers to install and to update here
+            as it does in the other. */}
+        <UpdateNotice />
         <SimDetails />
         <Inference />
         <PegExplorer />
@@ -748,6 +759,8 @@ function PhoneWorkbench({
   const [loading, setLoading] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [tab, setTab] = useState<string | null>("moves");
+  // This copy can install itself: the menu offers it.
+  const installable = useInstallable();
   // The moves tab scrolls as well as its list (the list keeps room for its
   // rows): another position starts at its top.
   const movesPanel = useScrollTop<HTMLDivElement>(useApp(posKey));
@@ -822,6 +835,11 @@ function PhoneWorkbench({
               <Menu.Item leftSection={<IconBook2 size={16} />} onClick={() => openGuide()}>
                 Guide
               </Menu.Item>
+              {installable && (
+                <Menu.Item leftSection={<IconDownload size={16} />} onClick={() => useApp.getState().askInstall()}>
+                  {installLabel(installable)}
+                </Menu.Item>
+              )}
             </Menu.Dropdown>
           </Menu>
         </Group>

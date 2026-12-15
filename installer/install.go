@@ -19,7 +19,8 @@ var ErrInstalled = errors.New("macondo is already installed")
 // has one, scripts/ and data/; on macOS the app bundle Macondo.app, which
 // holds them all), into the layout: the program into l.App, the shipped
 // data files into l.Data (the downloads and the user's own files there are
-// left alone), and on Linux a link to the shell in ~/.local/bin. Without
+// left alone), and on Linux links to the shell and the app in
+// ~/.local/bin (macondo, macondo-gui). Without
 // replace an existing installation is an error (ErrInstalled). Binaries
 // are replaced by renaming, never written over, so a running copy keeps
 // working; on Windows the running one is moved aside (.old, removed by
@@ -43,10 +44,21 @@ func Install(src string, l Layout, replace bool, out io.Writer) error {
 	markData(l.Data)
 	fmt.Fprintf(out, "Installed the shipped data in %s\n", l.Data)
 	if l.Link != "" {
-		if err := linkShell(l); err != nil {
+		if err := link(l.Link, l.Shell()); err != nil {
 			fmt.Fprintf(out, "Could not link %s: %v\n", l.Link, err)
 		} else {
 			fmt.Fprintf(out, "Linked %s (make sure %s is on your PATH)\n", l.Link, filepath.Dir(l.Link))
+		}
+	}
+	// The app beside it, where it's installed: a terminal or a launcher
+	// that reads the PATH (dmenu, say) starts it as macondo-gui.
+	if gl := l.GUILink(); gl != "" {
+		if _, err := os.Stat(l.GUI()); err == nil {
+			if err := link(gl, l.GUI()); err != nil {
+				fmt.Fprintf(out, "Could not link %s: %v\n", gl, err)
+			} else {
+				fmt.Fprintf(out, "Linked %s\n", gl)
+			}
 		}
 	}
 	return nil
@@ -268,22 +280,21 @@ func syncDir(src, dst string) error {
 	})
 }
 
-// linkShell points l.Link at the installed shell, replacing an older link
+// link points the link at path at target, replacing an older link
 // but never a file that isn't one.
-func linkShell(l Layout) error {
-	if err := os.MkdirAll(filepath.Dir(l.Link), 0o755); err != nil {
+func link(path, target string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	target := l.Shell()
-	if fi, err := os.Lstat(l.Link); err == nil {
+	if fi, err := os.Lstat(path); err == nil {
 		if fi.Mode()&fs.ModeSymlink == 0 {
-			return fmt.Errorf("%s exists and isn't a link", l.Link)
+			return fmt.Errorf("%s exists and isn't a link", path)
 		}
-		if err := os.Remove(l.Link); err != nil {
+		if err := os.Remove(path); err != nil {
 			return err
 		}
 	}
-	return os.Symlink(target, l.Link)
+	return os.Symlink(target, path)
 }
 
 // CleanOld removes binaries a Windows update moved aside (.old), once

@@ -27,8 +27,9 @@ https://domino14.github.io/macondo
 Download the zip for your system from the
 [releases](https://github.com/domino14/macondo/releases) (each release
 lists the downloads' SHA-256 in `SHA256SUMS`), unpack it, and double-click
-`macondo` (or run `./macondo` in a terminal): it offers to install itself
-and starts. On macOS, open the disk image (`.dmg`) and drag Macondo to
+`macondo-gui`, the app (or run `./macondo-gui` in a terminal): it offers
+to install itself and starts. The shell, `./macondo` in a terminal, offers
+the same. On macOS, open the disk image (`.dmg`) and drag Macondo to
 Applications. `START-HERE.txt` in the download has the steps for each
 system, including getting past macOS's and Windows's warnings about
 programs that aren't signed. `macondo install` installs without starting.
@@ -36,7 +37,7 @@ Macondo is installed for your user only, no admin rights needed:
 
 | | Program | Data (lexica, nets, your files) |
 | --- | --- | --- |
-| Linux | `~/.local/share/macondo/app` (linked from `~/.local/bin/macondo`) | `~/.local/share/macondo/data` |
+| Linux | `~/.local/share/macondo/app` (linked from `~/.local/bin/macondo` and `~/.local/bin/macondo-gui`) | `~/.local/share/macondo/data` |
 | macOS | `Macondo.app` in Applications (the shell and the engine are in it, in `Contents/MacOS`) | `~/Library/Application Support/Macondo/data` |
 | Windows | `%LOCALAPPDATA%\Programs\Macondo` | `%LOCALAPPDATA%\Macondo\data` |
 
