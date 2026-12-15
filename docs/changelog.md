@@ -43,6 +43,12 @@
   call the noise between the two a change. It now sims once and says
   why there's no read.
 
+- **Fewer changes from noise in comparisons.** A comparison tested each
+  play on its own at 99%, so in a table of twenty plays one would move
+  by chance in about one sim in six. The test now covers the whole
+  table: a change shown in green or red is beyond the noise at 99% for
+  all the plays together.
+
 - **The Macondo icon on Windows.** The app's program now carries its
   icon, so the taskbar, a pinned button and Explorer show it rather than
   a blank one.
