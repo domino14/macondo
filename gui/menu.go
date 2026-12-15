@@ -83,7 +83,9 @@ func appMenu(app *application.App, mac bool) *application.Menu {
 	game.Add("Volunteer…").OnClick(send("volunteer"))
 
 	view := m.AddSubmenu("View")
-	view.Add("Full View").OnClick(send("full-view"))
+	// The board alone, full screen; macOS's own Enter Full Screen is the
+	// whole app's.
+	view.Add("Full-Screen Board").OnClick(send("full-view"))
 	view.AddSeparator()
 	view.AddRole(application.ToggleFullscreen)
 

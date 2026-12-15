@@ -200,7 +200,7 @@ function AppMenu({ run }: { run: (action: string) => void }) {
         {item("volunteer", "Volunteer…")}
         <Menu.Divider />
         <Menu.Label>View</Menu.Label>
-        {item("full-view", "Full view", undefined, true)}
+        {item("full-view", "Full screen", undefined, true)}
         <Menu.Divider />
         <Menu.Label>Help</Menu.Label>
         {item("guide", "Macondo guide", "F1")}
@@ -1215,8 +1215,8 @@ function BoardButtons({ caption }: { caption: string[] }) {
           <IconPhotoDown size={16} />
         </ActionIcon>
       </Tooltip>
-      <Tooltip label={fullView ? "Back to the app (Esc)" : "The full view: the board alone, with the unseen tiles beside it"}>
-        <ActionIcon variant={fullView ? "filled" : "default"} onClick={() => setFullView(!fullView)} aria-label={fullView ? "Leave the full view" : "The full view"}>
+      <Tooltip label={fullView ? "Exit full screen (Esc)" : "Full screen: the board and the unseen tiles"}>
+        <ActionIcon variant={fullView ? "filled" : "default"} onClick={() => setFullView(!fullView)} aria-label={fullView ? "Exit full screen" : "Full screen"}>
           {fullView ? <IconMinimize size={16} /> : <IconMaximize size={16} />}
         </ActionIcon>
       </Tooltip>
