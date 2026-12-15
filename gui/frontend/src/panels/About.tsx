@@ -30,7 +30,7 @@ export function AboutModal({ opened, onClose }: { opened: boolean; onClose: () =
         {isWeb && (
           <Text size="xs" ta="center" my="xs">
             Macondo analyzes crossword games: it sims plays, solves endgames and pre-endgames, and reads the opponent's rack. This is Macondo in
-            your browser. The desktop app is faster and does more (a library of analyzed games, explanations, value nets):{" "}
+            your browser. The desktop app is faster and does more (explanations, value nets):{" "}
             <Anchor href="https://macondo.xword.club" target="_blank" rel="noopener">
               download it at macondo.xword.club
             </Anchor>
