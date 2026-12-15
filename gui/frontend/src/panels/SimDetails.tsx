@@ -398,12 +398,23 @@ function useSimResult<T>(sim: SimUpdate, key: string, f: () => Promise<T | null>
       return;
     }
     let live = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     setState({ data: null, error: null, loading: true });
-    f()
-      .then((data) => live && setState({ data, error: null, loading: false }))
-      .catch((e) => live && setState({ data: null, error: e instanceof Error ? e.message : String(e), loading: false }));
+    // The engine answers one query at a time: one asked while another is
+    // answered (the other ply's, asked just before) is asked again.
+    const ask = (tries: number) =>
+      f()
+        .then((data) => live && setState({ data, error: null, loading: false }))
+        .catch((e) => {
+          if (!live) return;
+          const error = e instanceof Error ? e.message : String(e);
+          if (tries > 0 && error.includes("engine is busy")) retry = setTimeout(() => ask(tries - 1), 250);
+          else setState({ data: null, error, loading: false });
+        });
+    ask(20);
     return () => {
       live = false;
+      clearTimeout(retry);
     };
   }, [sim.id, sim.running, key]);
   return state;

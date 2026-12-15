@@ -125,11 +125,13 @@ export default function App() {
   // The game named on the command line; volunteering, if it is under way
   // (the page reloaded).
   useEffect(() => {
-    GameService.Initial().then((s) => {
-      if (s) {
-        setSource(s);
-        useApp.getState().load(s);
-      }
+    GameService.Initial().then(async (s) => {
+      if (!s) return;
+      setSource(s);
+      if (!(await useApp.getState().load(s))) return;
+      // The page's turn= (the analysis board's), once the game is in.
+      const { initialTurn, game, setTurn } = useApp.getState();
+      if (initialTurn !== null && game) setTurn(Math.min(initialTurn, game.turns.length));
     });
     GameService.VolunteerState().then((u) => {
       if (u?.running) useApp.getState().onVolunteer(u);

@@ -8,6 +8,11 @@
   board shows the heat map (or the reply picked, over the play); tap the
   bar to bring the details back.
 
+- **A sim's details don't say the engine is busy.** Switching a heat
+  map between their reply and your next move before the first had come
+  showed "the engine is busy with another command"; it now waits its
+  turn.
+
 - **Woogles' board on Woogles.** The Analysis Board opened from Woogles
   now draws Woogles' own board, in your Woogles board and tile styles,
   rather than Lagoon. Choose another style and the board keeps it, as it
