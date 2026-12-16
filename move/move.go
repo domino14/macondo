@@ -283,6 +283,10 @@ func (m *Move) FullRack() string {
 			}
 			// Otherwise, don't add this to the rack representation. It
 			// is a played-through marker.
+		case m.alph != nil:
+			// A letter only played on the board comes from another
+			// tile (an OMGNums ± played as +).
+			rack = append(rack, m.alph.RackLetter(ml))
 		default:
 			rack = append(rack, ml)
 		}
@@ -334,7 +338,7 @@ func NewScoringMoveSimple(score int, coords string, word string, leave string,
 		log.Error().Err(err).Msg("")
 		return nil
 	}
-	leaveMW, err := tilemapping.ToMachineWord(leave, alph)
+	leaveMW, err := tilemapping.ToRackLetters(leave, alph)
 	if err != nil {
 		log.Error().Err(err).Msg("")
 		return nil

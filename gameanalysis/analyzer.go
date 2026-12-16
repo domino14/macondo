@@ -683,7 +683,7 @@ func WholeRacks(history *pb.GameHistory, rules *game.GameRules) []bool {
 		if err != nil {
 			continue
 		}
-		if r := g.RackFor(int(evt.PlayerIndex)); r.NumTiles() < game.RackTileLimit && g.Bag().TilesRemaining() > 0 {
+		if r := g.RackFor(int(evt.PlayerIndex)); int(r.NumTiles()) < g.RackSize() && g.Bag().TilesRemaining() > 0 {
 			whole[i] = false
 		}
 	}

@@ -21,6 +21,7 @@ import (
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+	"github.com/domino14/macondo/omgnums"
 	"github.com/domino14/macondo/turnplayer"
 )
 
@@ -327,6 +328,16 @@ func failure(body []byte) string {
 // lexicon if it names none) fetched if it isn't on disk, its board, letter
 // distribution and variant.
 func Game(cfg *config.Config, history *pb.GameHistory) (*game.Game, error) {
+	if game.Variant(history.Variant) == game.VarOMGNums {
+		// Equations, not a word list: there is no word graph to fetch.
+		history.Lexicon = omgnums.LexiconName
+		boardLayout, ldName, variant := game.HistoryToVariant(history)
+		rules, err := game.NewBasicGameRules(cfg, history.Lexicon, boardLayout, ldName, variant)
+		if err != nil {
+			return nil, err
+		}
+		return game.NewFromHistory(history, rules, 0)
+	}
 	lexicon := history.Lexicon
 	if lexicon == "" {
 		lexicon = cfg.GetString(config.ConfigDefaultLexicon)

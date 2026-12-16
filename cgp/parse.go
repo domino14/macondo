@@ -127,6 +127,19 @@ func ParseCGP(cfg *config.Config, cgpstr string) (*ParsedCGP, error) {
 
 	}
 
+	if variant == game.VarOMGNums {
+		// OMGNums has its own board, tiles and "lexicon" (its equations):
+		// the Crossword Game's defaults don't apply.
+		if _, ok := opcodes["bdn"]; !ok {
+			boardLayoutName = ""
+		}
+		if _, ok := opcodes["ld"]; !ok {
+			letterDistributionName = ""
+		}
+		if _, ok := opcodes["lex"]; !ok {
+			lexiconName = ""
+		}
+	}
 	rules, err := game.NewBasicGameRules(cfg, lexiconName, boardLayoutName, letterDistributionName,
 		variant)
 	if err != nil {
@@ -169,10 +182,27 @@ func rowToLetters(row string, tm *tilemapping.TileMapping) ([]tilemapping.Machin
 	var lettersTemp string
 	var multiTile string
 	beganMulti := false
+	blankFirst := false
 	lastN := ""
 	for _, rn := range row {
 
 		if rn == '[' {
+			if lastN != "" {
+				n, err := strconv.Atoi(lastN)
+				if err != nil {
+					return nil, err
+				}
+				for idx := 0; idx < n; idx++ {
+					mls = append(mls, 0)
+				}
+				lastN = ""
+			}
+			// A designated blank on a bracketed tile is written ?[13]:
+			// the ? goes with the tile.
+			blankFirst = strings.HasSuffix(lettersTemp, "?")
+			if blankFirst {
+				lettersTemp = strings.TrimSuffix(lettersTemp, "?")
+			}
 			if lettersTemp != "" {
 				mout, err := tilemapping.ToMachineLetters(lettersTemp, tm)
 				if err != nil {
@@ -184,23 +214,25 @@ func rowToLetters(row string, tm *tilemapping.TileMapping) ([]tilemapping.Machin
 			beganMulti = true
 			multiTile = ""
 		} else if rn == ']' {
-			mout, err := tilemapping.ToMachineLetters(multiTile, tm)
-			if err != nil {
-				return nil, err
+			prefix := ""
+			if blankFirst {
+				prefix = "?"
 			}
-			if len(mout) > 1 {
+			mout, err := tilemapping.ToMachineLetters(prefix+multiTile, tm)
+			if err != nil || len(mout) > 1 {
 				// If the multitile mapped to more than 1 "machine letter" this
 				// is unexpected. As a last resort, try to parse the tile
 				// _including_ the [].
-				mout, err = tilemapping.ToMachineLetters("["+multiTile+"]", tm)
+				mout, err = tilemapping.ToMachineLetters(prefix+"["+multiTile+"]", tm)
 				if err != nil {
 					return nil, err
 				}
 			}
+			blankFirst = false
 			mls = append(mls, mout...)
 			multiTile = ""
 			beganMulti = false
-		} else if rn >= '0' && rn <= '9' {
+		} else if rn >= '0' && rn <= '9' && !beganMulti {
 			if lettersTemp != "" {
 				mout, err := tilemapping.ToMachineLetters(lettersTemp, tm)
 				if err != nil {

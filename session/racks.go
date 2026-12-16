@@ -64,15 +64,21 @@ func lastKnownOf(evts []*pb.GameEvent, player int, alph *tilemapping.TileMapping
 		if e.Rack == "" {
 			return "", true
 		}
-		rack, err := tilemapping.ToMachineLetters(e.Rack, alph)
+		rack, err := tilemapping.ToRackLetters(e.Rack, alph)
 		if err != nil {
 			return "", true
 		}
-		tiles, err := tilemapping.ToMachineLetters(removed, alph)
+		// A play's tiles as played (a blank designated), an exchange's
+		// as rack tiles.
+		read := tilemapping.ToRackLetters
+		if play {
+			read = tilemapping.ToMachineLetters
+		}
+		tiles, err := read(removed, alph)
 		if err != nil {
 			return "", true
 		}
-		leave, err := tilemapping.Leave(rack, tiles, play)
+		leave, err := alph.Leave(rack, tiles, play)
 		if err != nil {
 			return "", true
 		}
@@ -85,8 +91,7 @@ func lastKnownOf(evts []*pb.GameEvent, player int, alph *tilemapping.TileMapping
 // tiles not being on the board: a full rack each while the bag can give
 // them; once it's empty, the player who emptied it held the tiles the
 // other's full rack left, and each has played some since.
-func rackSizes(evts []*pb.GameEvent, offBoard int, alph *tilemapping.TileMapping) [2]int {
-	full := game.RackTileLimit
+func rackSizes(evts []*pb.GameEvent, offBoard int, alph *tilemapping.TileMapping, full int) [2]int {
 	sizes := [2]int{full, full}
 	if offBoard >= 2*full {
 		return sizes
@@ -133,7 +138,7 @@ func (s *Session) fill(g *game.Game, turn int) {
 	var knownText [2]string
 	for p := range 2 {
 		knownText[p] = s.Known(turn, p)
-		mls, err := tilemapping.ToMachineLetters(knownText[p], alph)
+		mls, err := tilemapping.ToRackLetters(knownText[p], alph)
 		if err != nil {
 			return
 		}
@@ -143,7 +148,7 @@ func (s *Session) fill(g *game.Game, turn int) {
 	g.ThrowRacksIn()
 	pool := g.Bag().Peek()
 	evts := s.lines.cur.history.Events
-	sizes := rackSizes(evts[:min(turn, len(evts))], len(pool), s.rules.LetterDistribution().TileMapping())
+	sizes := rackSizes(evts[:min(turn, len(evts))], len(pool), s.rules.LetterDistribution().TileMapping(), s.rules.RackSize())
 	rest, err := tilemapping.Leave(pool, append(slices.Clone(known[0]), known[1]...), false)
 	if err != nil {
 		_ = g.SetRacksForBoth(was)
@@ -173,11 +178,11 @@ func (s *Session) fill(g *game.Game, turn int) {
 // Drawn is the tiles of a rack the record doesn't know: those fill drew
 // at random, rack less the known tiles.
 func Drawn(rack, known string, alph *tilemapping.TileMapping) string {
-	r, err := tilemapping.ToMachineLetters(rack, alph)
+	r, err := tilemapping.ToRackLetters(rack, alph)
 	if err != nil {
 		return ""
 	}
-	k, err := tilemapping.ToMachineLetters(known, alph)
+	k, err := tilemapping.ToRackLetters(known, alph)
 	if err != nil {
 		return ""
 	}
@@ -250,9 +255,9 @@ func swapLeave(rack, was, now string, alph *tilemapping.TileMapping) (string, bo
 	if rack == "" || was == "" || now == "" {
 		return "", false
 	}
-	have, err1 := tilemapping.ToMachineLetters(rack, alph)
-	old, err2 := tilemapping.ToMachineLetters(was, alph)
-	leave, err3 := tilemapping.ToMachineLetters(now, alph)
+	have, err1 := tilemapping.ToRackLetters(rack, alph)
+	old, err2 := tilemapping.ToRackLetters(was, alph)
+	leave, err3 := tilemapping.ToRackLetters(now, alph)
 	if err1 != nil || err2 != nil || err3 != nil {
 		return "", false
 	}

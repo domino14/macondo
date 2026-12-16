@@ -213,7 +213,7 @@ func placedTiles(b *board.GameBoard, evt *pb.GameEvent, tiles []tilemapping.Mach
 			return "", errors.New("play out of bounds of board")
 		}
 		if t != 0 && !b.HasLetter(row, col) {
-			placed = append(placed, t.IntrinsicTileIdx())
+			placed = append(placed, tm.RackLetter(t))
 		}
 		if evt.Direction == pb.GameEvent_VERTICAL {
 			row++
@@ -356,7 +356,7 @@ func (p *parser) addEventOrPragma(cfg *config.Config, token Token, match []strin
 			}
 		}
 
-		evt.IsBingo = tp == game.RackTileLimit
+		evt.IsBingo = tp == p.game.Board().BingoTiles()
 		if evt.Rack == "" {
 			// The rack was left out. Take it to be the tiles the play puts on
 			// the board, which the player must have held.
@@ -573,7 +573,9 @@ func (p *parser) addEventOrPragma(cfg *config.Config, token Token, match []strin
 		evt.Rack = match[2]
 
 		nexch, err := matchToInt32(match[3])
-		if err != nil {
+		if err != nil || digitTiles(p.history) {
+			// The tiles exchanged; in OMGNums, whose tiles are digits, a
+			// number is its tiles too.
 			evt.Exchanged = match[3]
 			if evt.Rack == "" {
 				// The rack was left out. Take it to be the tiles exchanged,
@@ -837,7 +839,7 @@ func writeGCGHeader(s *strings.Builder, h *pb.GameHistory, addlInfo bool) {
 			}
 			for idx := uint8(0); idx < tm.TileMapping().NumLetters(); idx++ {
 				letter := tm.TileMapping().Letter(tilemapping.MachineLetter(idx))
-				if len([]rune(letter)) > 1 {
+				if len([]rune(letter)) > 1 && strings.ToLower(letter) != letter {
 					s.WriteString("#tile " + letter + " " + strings.ToLower(letter) + "\n")
 				}
 			}
@@ -957,4 +959,10 @@ func GameHistoryToGCG(h *pb.GameHistory, addlHeaderInfo bool) (string, error) {
 	}
 
 	return str.String(), nil
+}
+
+// digitTiles reports whether a record's tiles include digits (OMGNums'),
+// so that an exchange's number is its tiles, not how many.
+func digitTiles(h *pb.GameHistory) bool {
+	return game.Variant(h.Variant) == game.VarOMGNums || h.LetterDistribution == game.OMGNumsDistribution
 }

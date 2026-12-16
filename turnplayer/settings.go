@@ -109,6 +109,8 @@ func (opts *GameOptions) SetVariant(name string) error {
 		opts.Variant = game.VarWordSmog
 	case string(game.VarWordSmogSuper):
 		opts.Variant = game.VarWordSmogSuper
+	case string(game.VarOMGNums):
+		opts.Variant = game.VarOMGNums
 	default:
 		return fmt.Errorf("%v is not a supported variant name", name)
 	}

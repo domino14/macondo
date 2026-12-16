@@ -14,6 +14,10 @@ func HistoryToVariant(h *pb.GameHistory) (boardLayoutName, letterDistributionNam
 	log.Trace().Interface("h", h).Msg("HistoryToVariant")
 	boardLayoutName = h.BoardLayout
 	letterDistributionName = h.LetterDistribution
+	if Variant(h.Variant) == VarOMGNums {
+		// Its own board and tiles, whatever the record leaves out.
+		return board.OMGNumsLayout, OMGNumsDistribution, VarOMGNums
+	}
 	var err error
 	if h.LetterDistribution == "" {
 		// If the letter distribution is not explicitly specified, we

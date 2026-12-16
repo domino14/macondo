@@ -1,3 +1,13 @@
+# Unreleased
+
+## Variants
+
+- **OMGNums, the crossword game of equations.** `set variant omgnums`
+  in the shell starts a game of it: numbers and operators for tiles,
+  equations for words, 8-tile racks and a 40-point bingo. The engine
+  finds its moves and plays it, and its games save as GCG. Not in the
+  app yet.
+
 # v1.0.6 (December 15, 2026)
 
 ## Analysis

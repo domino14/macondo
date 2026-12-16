@@ -28,7 +28,7 @@ func (g *Game) eventTiles(evt *pb.GameEvent) []tilemapping.MachineLetter {
 			// Played through.
 			continue
 		}
-		out = append(out, t.IntrinsicTileIdx())
+		out = append(out, g.alph.RackLetter(t))
 	}
 	return out
 }
@@ -187,7 +187,7 @@ func (g *Game) lastMoveCGP() string {
 	case pb.GameEvent_EXCHANGE:
 		n := int(evt.NumTilesFromRack)
 		if n == 0 {
-			mls, err := tilemapping.ToMachineLetters(evt.Exchanged, g.alph)
+			mls, err := tilemapping.ToRackLetters(evt.Exchanged, g.alph)
 			if err != nil {
 				return ""
 			}

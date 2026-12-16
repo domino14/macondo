@@ -167,7 +167,7 @@ func rotateFrontToBack(tiles []tilemapping.MachineLetter, n int) {
 	}
 	// A draw is never bigger than a rack, so the scratch space stays on the
 	// stack for every call the game itself makes.
-	var scratch [RackTileLimit]tilemapping.MachineLetter
+	var scratch [MaxRackTiles]tilemapping.MachineLetter
 	front := scratch[:]
 	if n > len(front) {
 		front = make([]tilemapping.MachineLetter, n)

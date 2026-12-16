@@ -1018,7 +1018,7 @@ func (sc *ShellController) applyTileOrder(tileorder string, playerid int) error 
 	pool = append(pool, sc.game.RackFor(opp).TilesOn()...)
 
 	// Validate length: bag must hold exactly len(mls) after opp gets a full rack.
-	expectedBagSize := len(pool) - min(game.RackTileLimit, len(pool))
+	expectedBagSize := len(pool) - min(sc.game.RackSize(), len(pool))
 	if len(mls) != expectedBagSize {
 		return fmt.Errorf("length %d doesn't match expected bag size %d (unseen pool is %d tiles, opp needs %d)",
 			len(mls), expectedBagSize, len(pool), len(pool)-expectedBagSize)

@@ -26,6 +26,7 @@ import (
 	"github.com/domino14/macondo/gamesource"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/omgnums"
 	"github.com/domino14/macondo/turnplayer"
 )
 
@@ -257,7 +258,10 @@ func New(cfg *config.Config, ng NewGame) (*Session, error) {
 	if lexicon == "" {
 		lexicon = strings.ToUpper(cfg.GetString(config.ConfigDefaultLexicon))
 	}
-	if _, err := tilemapping.ProbableLetterDistributionName(lexicon); err != nil {
+	if ng.Variant == game.VarOMGNums {
+		// Equations, not a lexicon's words.
+		lexicon = omgnums.LexiconName
+	} else if _, err := tilemapping.ProbableLetterDistributionName(lexicon); err != nil {
 		return nil, fmt.Errorf("Macondo can't tell which tiles %s plays with", lexicon)
 	}
 	variant, layout := ng.Variant, board.CrosswordGameLayout
@@ -267,6 +271,8 @@ func New(cfg *config.Config, ng NewGame) (*Session, error) {
 	case game.VarClassic, game.VarWordSmog:
 	case game.VarClassicSuper, game.VarWordSmogSuper:
 		layout = board.SuperCrosswordGameLayout
+	case game.VarOMGNums:
+		layout = board.OMGNumsLayout
 	default:
 		return nil, fmt.Errorf("there's no variant %q", variant)
 	}
@@ -413,7 +419,7 @@ func (s *Session) Play(turn int, rack, coords, word string) error {
 // Exchange exchanges tiles at a turn; rack as for Play.
 func (s *Session) Exchange(turn int, rack, tiles string) error {
 	return s.edit(turn, func(g *game.Game) (string, error) {
-		mw, err := tilemapping.ToMachineWord(strings.ToUpper(tiles), g.Alphabet())
+		mw, err := tilemapping.ToRackLetters(strings.ToUpper(tiles), g.Alphabet())
 		if err != nil {
 			return "", err
 		}
@@ -743,12 +749,12 @@ func (s *Session) setRack(turn, player int, rack string, dry bool) (cuts bool, e
 		return false, err
 	}
 	rack = strings.ToUpper(strings.TrimSpace(rack))
-	mls, err := tilemapping.ToMachineLetters(rack, g.Alphabet())
+	mls, err := tilemapping.ToRackLetters(rack, g.Alphabet())
 	if err != nil {
 		return false, err
 	}
-	if len(mls) > game.RackTileLimit {
-		return false, fmt.Errorf("a rack holds at most %d tiles", game.RackTileLimit)
+	if len(mls) > g.RackSize() {
+		return false, fmt.Errorf("a rack holds at most %d tiles", g.RackSize())
 	}
 	r := tilemapping.NewRack(g.Alphabet())
 	r.Set(mls)
@@ -958,7 +964,7 @@ func (s *Session) holdRack(g *game.Game, turn int, rack string, need func() ([]t
 	}
 	switch {
 	case rack != "":
-		r, err := tilemapping.ToMachineLetters(strings.ToUpper(rack), g.Alphabet())
+		r, err := tilemapping.ToRackLetters(strings.ToUpper(rack), g.Alphabet())
 		if err != nil {
 			return err
 		}
@@ -969,7 +975,7 @@ func (s *Session) holdRack(g *game.Game, turn int, rack string, need func() ([]t
 		// The record's rack, or, where it knows only some of the tiles
 		// (a leave) and the move needs others, those and the others,
 		// drawn from the unseen tiles.
-		known, err := tilemapping.ToMachineLetters(s.RecordedRack(turn, p), g.Alphabet())
+		known, err := tilemapping.ToRackLetters(s.RecordedRack(turn, p), g.Alphabet())
 		if err != nil {
 			return err
 		}
@@ -977,7 +983,7 @@ func (s *Session) holdRack(g *game.Game, turn int, rack string, need func() ([]t
 		if err != nil {
 			return err
 		}
-		if _, err := tilemapping.Leave(known, tiles, false); err == nil || len(known) >= game.RackTileLimit {
+		if _, err := tilemapping.Leave(known, tiles, false); err == nil || len(known) >= g.RackSize() {
 			return nil
 		}
 		have := map[tilemapping.MachineLetter]int{}
@@ -1044,8 +1050,8 @@ func shownRacks(shown *game.Game, p int, need func() ([]tilemapping.MachineLette
 }
 
 func setRack(g *game.Game, player int, tiles []tilemapping.MachineLetter) error {
-	if len(tiles) > game.RackTileLimit {
-		return fmt.Errorf("a rack holds at most %d tiles", game.RackTileLimit)
+	if len(tiles) > g.RackSize() {
+		return fmt.Errorf("a rack holds at most %d tiles", g.RackSize())
 	}
 	r := tilemapping.NewRack(g.Alphabet())
 	r.Set(tiles)
@@ -1080,7 +1086,7 @@ func placed(g *game.Game, coords, word string) ([]tilemapping.MachineLetter, err
 		if ml == 0 || b.GetLetter(r, c) != 0 {
 			continue // through a tile on the board
 		}
-		tiles = append(tiles, ml.IntrinsicTileIdx())
+		tiles = append(tiles, g.Alphabet().RackLetter(ml))
 	}
 	if len(tiles) == 0 {
 		return nil, errors.New("the play places no tiles")

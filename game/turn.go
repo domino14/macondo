@@ -36,7 +36,7 @@ func (g *Game) EventFromMove(m *move.Move) *pb.GameEvent {
 		evt.PlayedTiles = m.Tiles().UserVisiblePlayedTiles(m.Alphabet())
 		evt.Score = int32(m.Score())
 		evt.Type = pb.GameEvent_TILE_PLACEMENT_MOVE
-		evt.IsBingo = m.TilesPlayed() == RackTileLimit
+		evt.IsBingo = m.TilesPlayed() == g.board.BingoTiles()
 		evt.NumTilesFromRack = uint32(m.TilesPlayed())
 		CalculateCoordsFromStringPosition(evt)
 
@@ -79,16 +79,20 @@ func (g *Game) endRackEvt(pidx int, bonusPts int) *pb.GameEvent {
 }
 
 func (g *Game) endRackPenaltyEvt(penalty int) *pb.GameEvent {
-	curPlayer := g.curPlayer()
+	return g.endRackPenaltyEvtFor(g.onturn, penalty)
+}
 
-	evt := &pb.GameEvent{
-		PlayerIndex: uint32(g.onturn),
-		Cumulative:  int32(curPlayer.points),
-		Rack:        curPlayer.rack.String(),
+// endRackPenaltyEvtFor is the event of a player losing the value of the
+// tiles left on their rack.
+func (g *Game) endRackPenaltyEvtFor(pidx int, penalty int) *pb.GameEvent {
+	p := g.players[pidx]
+	return &pb.GameEvent{
+		PlayerIndex: uint32(pidx),
+		Cumulative:  int32(p.points),
+		Rack:        p.rack.String(),
 		LostScore:   int32(penalty),
 		Type:        pb.GameEvent_END_RACK_PENALTY,
 	}
-	return evt
 }
 
 func modifyForPlaythrough(tiles tilemapping.MachineWord, board *board.GameBoard,
@@ -137,7 +141,7 @@ func modifyForPlaythrough(tiles tilemapping.MachineWord, board *board.GameBoard,
 func MoveFromEvent(evt *pb.GameEvent, alph *tilemapping.TileMapping, board *board.GameBoard) (*move.Move, error) {
 	var m *move.Move
 
-	rack, err := tilemapping.ToMachineWord(evt.Rack, alph)
+	rack, err := tilemapping.ToRackLetters(evt.Rack, alph)
 	if err != nil {
 		log.Error().Err(err).Msg("")
 		return nil, err
@@ -160,7 +164,7 @@ func MoveFromEvent(evt *pb.GameEvent, alph *tilemapping.TileMapping, board *boar
 			return nil, err
 		}
 
-		leaveMW, err := tilemapping.Leave(rack, tiles, true)
+		leaveMW, err := alph.Leave(rack, tiles, true)
 		if err != nil {
 			log.Error().Err(err).Msg("")
 			return nil, err
@@ -173,7 +177,7 @@ func MoveFromEvent(evt *pb.GameEvent, alph *tilemapping.TileMapping, board *boar
 			len(rack)-len(leaveMW), alph, int(evt.Row), int(evt.Column))
 
 	case pb.GameEvent_EXCHANGE:
-		ct, err := strconv.Atoi(evt.Exchanged)
+		ct, err := ExchangedCount(evt.Exchanged, alph)
 		var tiles tilemapping.MachineWord
 		if err == nil {
 			// The event contains a number of exchanged tiles, instead
@@ -185,7 +189,7 @@ func MoveFromEvent(evt *pb.GameEvent, alph *tilemapping.TileMapping, board *boar
 			}
 			tiles = rack[:ct]
 		} else {
-			tiles, err = tilemapping.ToMachineWord(evt.Exchanged, alph)
+			tiles, err = tilemapping.ToRackLetters(evt.Exchanged, alph)
 			if err != nil {
 				log.Error().Err(err).Msg("")
 				return nil, err
@@ -287,4 +291,14 @@ func summary(players []*pb.PlayerInfo, evt *pb.GameEvent) string {
 	}
 
 	return summary
+}
+
+// ExchangedCount reads an exchange recorded as a number of tiles, not
+// shown ("-7" in a GCG). An alphabet with digit tiles (OMGNums') records
+// its exchanges' tiles, which a number would be.
+func ExchangedCount(exchanged string, alph *tilemapping.TileMapping) (int, error) {
+	if _, err := alph.Val("1"); err == nil {
+		return 0, errors.New("the alphabet's digits are tiles")
+	}
+	return strconv.Atoi(exchanged)
 }
