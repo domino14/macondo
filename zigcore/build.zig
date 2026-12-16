@@ -95,6 +95,25 @@ pub fn build(b: *std.Build) void {
     const bench_step = b.step("bench", "Time the best-move search on a file of positions");
     bench_step.dependOn(&run_bench.step);
 
+    // OMGNums self-play: many games and what they add up to, or one game's
+    // record (src/adapter/omgnums.zig).
+    const omgnums = b.addExecutable(.{
+        .name = "macondo-zig-omgnums",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/adapter/omgnums.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "macondo", .module = core },
+            },
+        }),
+    });
+    b.installArtifact(omgnums);
+    const run_omgnums = b.addRunArtifact(omgnums);
+    run_omgnums.addPassthruArgs();
+    const omgnums_step = b.step("omgnums", "Play OMGNums games between two copies of the bot");
+    omgnums_step.dependOn(&run_omgnums.step);
+
     // The browser engine (`zig build wasm`): wasm32-wasi with threads on a
     // shared, imported memory, run by web/engine.js. Its own target, so a
     // plain `zig build` doesn't make it.

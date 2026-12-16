@@ -21,13 +21,15 @@ imports it but `root.zig`, for the tests).
 | `parse.zig` | Reading a line a tile at a time with its arithmetic, for the fast generator; and a blank left unknown and solved for |
 | `movegen.zig` | The fast move generator, and `bestMoves`: the best `k` plays by equity, by score bounds on each start square |
 | `leave.zig` | The heuristic leave (DESIGN.md's table), and the endgame leave (kept tiles count twice against you) |
-| `autoplay.zig` | Self-play between two copies of the bot; a game record with the board |
+| `autoplay.zig` | Self-play between two copies of the bot; a game record with the board; `Summary`, what many games add up to |
 | `omgnums.zig` | The module |
+| `../adapter/omgnums.zig` | The self-play program, `zig build omgnums`: many games on every core, or one game's record |
 
 Also:
 
-- `omgnums/games/selfplay-2026.txt` and `.svg`: one self-play game (seed
-  2026, P1 542, P2 264), its record and its board drawn.
+- `omgnums/games/selfplay-2026.txt`: one self-play game's record (seed
+  2026, P1 542, P2 264). The repository ignores SVGs, so draw its board
+  with the tool below.
 - `omgnums/tools/board_svg.py`: draws a record's board as SVG.
 
 ### The rules implemented
@@ -90,22 +92,21 @@ zig fmt --check . && zig build lint
 The debug build cuts the comparisons with the reference to the quick
 ones (`thorough` in `movegen.zig`); an optimised build runs them all.
 
-There's no command for a game yet. To see one, a test like this, run
-with `zig test -O ReleaseFast src/omgnums/autoplay.zig --test-filter
-show`:
+Self-play, from `zigcore/` (the program is
+`src/adapter/omgnums.zig`, built as `macondo-zig-omgnums`):
 
-```zig
-test "show" {
-    var g: Game = try .play(testing.allocator, 2026);
-    defer g.deinit();
-    var aw: std.Io.Writer.Allocating = .init(testing.allocator);
-    defer aw.deinit();
-    try g.write(&aw.writer);
-    std.debug.print("{s}", .{aw.written()});
-}
+```
+zig build omgnums -Doptimize=ReleaseFast -- games 10000            # what they add up to
+zig build omgnums -Doptimize=ReleaseFast -- games 10000 -games g.tsv   # and a row per game
+zig build omgnums -Doptimize=ReleaseFast -- show 2026 > game.txt   # one game's record
 ```
 
-Save its output (from the first turn on) to a file, then
+`games` plays seeds 1 to n (`-seed` moves the first) on every core
+(`-threads` to change it), and prints P1's win rate and spread with
+95% intervals, how games end, and what the turns were: plays, points,
+bingos, exchanges (how big, how often with a play available), passes.
+A seed always deals the same game, so two bots can be compared on the
+same seeds. Draw a record's board with
 `python3 omgnums/tools/board_svg.py game.txt board.svg "title"`.
 
 Text form: digits as themselves, `[13]` for a 10–20 tile, `* /` for
@@ -126,8 +127,9 @@ In about this order:
 2. **The endgame.** Games tend to end on six passes, both players stuck
    with numbers and no symbols. Better leaves help; an endgame search
    would more.
-3. **A command to play games**, many at once, with statistics (win
-   rate, scores, bingos, exchanges), for tuning.
+3. **Two bots in the command**: `games` plays the bot against itself;
+   to tune, it needs a second bot (another leave or exchange rule) and
+   a paired comparison on the same seeds.
 4. **Speed without blanks**: about 650 search steps per move found,
    nearly all partial lines that never balance. Prune a side that can't
    reach the first side's value; bound the score within a start's

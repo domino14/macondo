@@ -202,12 +202,30 @@ it holds) when the best tiles to keep are worth more than that, or pass, but nev
 can play; the game ends by going out or after six scoreless turns, as
 the rules say.
 
+`zig build omgnums -- games <n>` plays seeds 1 to `n` on every core and
+adds them up (`autoplay.Summary`). Ten thousand games, ReleaseFast, 16
+threads, 83 s:
+
+| | |
+|---|---|
+| P1 (first to play) wins | 51.78% ± 0.98 |
+| Scores | P1 463.0, P2 454.9 |
+| Ended on six scoreless turns | 59.0% (5.2 tiles left on the racks) |
+| Turns a game | 21.5: 15.9 plays, 1.9 exchanges, 3.7 passes |
+| Points a play | 57.6 |
+| Bingos | 5.50 a game, 34.5% of plays |
+| Exchanges | 5.5 tiles; 41.1% the whole rack; 42.2% with a play available |
+
+Most games end with both players stuck, and four exchanges in ten
+throw back a playable rack: the heuristic leave's weak spots, and what
+tuning it should move.
+
 ## Order of work
 
 1. The reference generator (rules, line checker, scoring). Done.
 2. Rack size, bingo bonus and exchange limit as variant settings.
 3. The fast generator, tested against the reference. Done (speed-ups to come).
 4. The heuristic leave. Done.
-5. Autoplay. Done (heuristic bot, one game at a time).
+5. Autoplay. Done (heuristic bot; many games with statistics).
 6. Leave training (census).
 7. Sims, then the other searches.
