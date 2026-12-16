@@ -4,6 +4,7 @@
 const std = @import("std");
 const sim = @import("montecarlo/sim.zig");
 const autoplay = @import("siu/autoplay.zig");
+const census = @import("census/census.zig");
 
 const doc = @embedFile("DECISIONS.md");
 
@@ -30,4 +31,5 @@ test "DECISIONS.md states the sims' and bots' constants as they are" {
     try expectRow("enum_first_round", sim.enum_first_round);
     try expectRow("enum_min_ranked", sim.enum_min_ranked);
     try expectRow("default_auto_ms", autoplay.default_auto_ms);
+    try expectRow("superset_sum_pool_min", census.superset_sum_pool_min);
 }
