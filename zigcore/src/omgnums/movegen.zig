@@ -187,8 +187,11 @@ pub const Generator = struct {
         const prem = self.lay[idx];
         const pm: i32 = prem.pieceMultiplier();
         const em: i32 = prem.equationMultiplier();
-        for (0..tiles.num_kinds) |k| {
-            if (self.rack[k] == 0) continue;
+        // The kinds on the rack.
+        var kinds: u32 = 0;
+        for (self.rack, 0..) |n, k| kinds |= @as(u32, @intFromBool(n != 0)) << @intCast(k);
+        while (kinds != 0) : (kinds &= kinds - 1) {
+            const k: usize = @ctz(kinds);
             const kind: tiles.Kind = @intCast(k);
             self.rack[k] -= 1;
             defer self.rack[k] += 1;
@@ -365,11 +368,14 @@ pub const Generator = struct {
         var mult: i32 = 1;
         var connected = false;
         var bound: ?i32 = null;
+        // The tiles of a bingo: the rack's and the board's on its line.
+        var all: Tally = .ofRack(&self.rack);
         for (s..dim) |e| {
             const idx = at(self.dir, self.line, e);
             if (self.board[idx] != tiles.empty) {
                 board_sum += tiles.squareValue(self.board[idx]);
                 connected = true;
+                all.addFace(tiles.face(self.board[idx]));
             } else {
                 const c = &self.cross[@backingInt(self.dir)][idx];
                 if (c.allowed == 0 or h == self.in_rack) break;
@@ -390,11 +396,78 @@ pub const Generator = struct {
             std.mem.sort(i32, weights[0..h], {}, std.sort.desc(i32));
             var points = board_sum * mult + cross_sums;
             for (weights[0..h], values[0..h]) |w, v| points += w * v;
-            if (h == tiles.rack_size) points += tiles.bingo_bonus;
+            if (h == tiles.rack_size) {
+                // No equation, whatever the order, can use them all.
+                if (!all.canBalance()) continue;
+                points += tiles.bingo_bonus;
+            }
             const b = points * leave_mod.scale + best_leave[self.in_rack - h];
             if (bound == null or b > bound.?) bound = b;
         }
         return bound;
+    }
+};
+
+/// Tiles by what they can be in an equation: a digit, a number of two
+/// digits (a 10–20 tile), an operator, which a minus can be, or `=`.
+const Tally = struct {
+    digits: u8 = 0,
+    bigs: u8 = 0,
+    ops: u8 = 0,
+    /// Of `ops`, those that can be `-`.
+    minuses: u8 = 0,
+    eqs: u8 = 0,
+    blanks: u8 = 0,
+
+    fn ofRack(r: *const tiles.Rack) Tally {
+        var t: Tally = .{ .blanks = r[tiles.blank_kind] };
+        for (1..tiles.num_faces + 1) |f| for (0..r[f]) |_| t.addFace(@intCast(f));
+        t.ops += r[tiles.plus_minus] + r[tiles.times_divide];
+        t.minuses += r[tiles.plus_minus];
+        return t;
+    }
+
+    fn addFace(t: *Tally, f: Face) void {
+        if (tiles.isDigit(f)) {
+            t.digits += 1;
+        } else if (tiles.isNumber(f)) {
+            t.bigs += 1;
+        } else if (f == tiles.equals) {
+            t.eqs += 1;
+        } else {
+            t.ops += 1;
+            if (f == tiles.minus) t.minuses += 1;
+        }
+    }
+
+    /// Whether some equation could be made of exactly these tiles, by
+    /// counting: an equation of `T` numbers and `E` `=`s has `E + 1`
+    /// sides, `T - E - 1` operators between numbers, and `M` more, the
+    /// minus signs that start sides; a number is a 10–20 tile or one to
+    /// three digits. A blank can be any of them.
+    fn canBalance(t: Tally) bool {
+        var bd: u8 = 0;
+        while (bd <= t.blanks) : (bd += 1) {
+            var bb: u8 = 0;
+            while (bd + bb <= t.blanks) : (bb += 1) {
+                var be: u8 = 0;
+                while (bd + bb + be <= t.blanks) : (be += 1) {
+                    const bo = t.blanks - bd - bb - be;
+                    const d: i32 = t.digits + bd;
+                    const g: i32 = t.bigs + bb;
+                    const e: i32 = t.eqs + be;
+                    const o: i32 = t.ops + bo;
+                    if (e == 0) continue;
+                    const max_m = @min(e + 1, t.minuses + bo);
+                    var m: i32 = 0;
+                    while (m <= max_m) : (m += 1) {
+                        const n = o + e + 1 - m;
+                        if (n >= @max(g + @divFloor(d + 2, 3), e + 1) and n <= g + d) return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 };
 
@@ -747,4 +820,11 @@ test "the best moves are the best of all the moves" {
     var prng: std.Random.DefaultPrng = .init(5);
     const games: usize = if (thorough) 10 else 2;
     for (0..games) |_| _ = try playGame(prng.random(), 40, {}, checkBest);
+}
+
+test "tiles that can and can't balance" {
+    const ok = [_][]const u8{ "1+2=3", "12=12", "-1=-1", "1=1=1", "123=123", "??=", "5*[13]=65" };
+    const bad = [_][]const u8{ "1+2+3", "12", "[10][11][12]=", "1++=2", "++==" };
+    for (ok) |r| try testing.expect(Tally.ofRack(&try tiles.parseRack(r)).canBalance());
+    for (bad) |r| try testing.expect(!Tally.ofRack(&try tiles.parseRack(r)).canBalance());
 }

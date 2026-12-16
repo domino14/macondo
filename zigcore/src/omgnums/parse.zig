@@ -15,34 +15,46 @@ const Face = tiles.Face;
 
 /// An exact fraction in lowest terms with a positive denominator. Whole
 /// numbers, nearly all of them, skip the gcd.
+///
+/// A line is at most 15 tiles, and a number is below 1000 (at most 20 a
+/// tile), so the product of a side's numbers is below 10^11 (999·999·999·99)
+/// and of a line's below 10^12. A side's value in lowest terms has a
+/// denominator below that product and a numerator below its terms times
+/// it, so values, and the difference of two sides, fit in `i64`; the
+/// cross products of fractions are taken in `i128` before they are
+/// reduced.
 pub const Rational = struct {
-    n: i128,
-    d: i128 = 1,
+    n: i64,
+    d: i64 = 1,
 
-    pub fn int(n: i128) Rational {
+    pub fn int(n: i64) Rational {
         return .{ .n = n };
     }
 
     fn norm(n: i128, d: i128) Rational {
         const g: i128 = @intCast(std.math.gcd(@abs(n), @abs(d)));
         const s: i128 = if (d < 0) -1 else 1;
-        return .{ .n = @divExact(n, g) * s, .d = @divExact(d, g) * s };
+        return .{ .n = @intCast(@divExact(n, g) * s), .d = @intCast(@divExact(d, g) * s) };
+    }
+
+    inline fn wide(x: i64) i128 {
+        return x;
     }
 
     pub fn add(a: Rational, b: Rational) Rational {
         if (a.d == 1 and b.d == 1) return .{ .n = a.n + b.n };
-        return norm(a.n * b.d + b.n * a.d, a.d * b.d);
+        return norm(wide(a.n) * b.d + wide(b.n) * a.d, wide(a.d) * b.d);
     }
 
     pub fn mul(a: Rational, b: Rational) Rational {
         if (a.d == 1 and b.d == 1) return .{ .n = a.n * b.n };
-        return norm(a.n * b.n, a.d * b.d);
+        return norm(wide(a.n) * b.n, wide(a.d) * b.d);
     }
 
     pub fn div(a: Rational, b: Rational) ?Rational {
         if (b.n == 0) return null;
         if (b.d == 1 and a.d == 1 and @rem(a.n, b.n) == 0) return .{ .n = @divExact(a.n, b.n) };
-        return norm(a.n * b.d, a.d * b.n);
+        return norm(wide(a.n) * b.d, wide(a.d) * b.n);
     }
 
     pub fn eql(a: Rational, b: Rational) bool {
@@ -174,16 +186,23 @@ pub const State = struct {
                 }
             }
         } else {
-            const n: ?Rational = if (t.inverse) (if (diff.n == 0) null else t.coef.div(diff)) else diff.div(t.coef);
-            if (n) |x| if (x.d == 1 and x.n >= 0 and x.n <= 999) {
-                const big_n: i32 = @intCast(x.n);
+            // `N` = diff/coef, or coef/diff: a quotient that needn't be
+            // a line's value, so taken in `i128` and not reduced.
+            const num: i128, const den: i128 = if (t.inverse)
+                .{ Rational.wide(t.coef.n) * diff.d, Rational.wide(t.coef.d) * diff.n }
+            else
+                .{ Rational.wide(diff.n) * t.coef.d, Rational.wide(diff.d) * t.coef.n };
+            const whole = den != 0 and @rem(num, den) == 0;
+            const q: i128 = if (whole) @divExact(num, den) else -1;
+            if (q >= 0 and q <= 999) {
+                const big_n: i32 = @intCast(q);
                 const rest = big_n - t.na;
                 if (@rem(rest, t.nb) == 0) {
                     const d = @divExact(rest, t.nb);
                     if (d >= 0 and d <= t.dmax and !(t.d_nonzero and d == 0) and !(t.n_nonzero and big_n == 0))
                         mask = @as(u32, 1) << @intCast(d);
                 }
-            };
+            }
         }
         t.unk = .solved;
         t.solved = mask;

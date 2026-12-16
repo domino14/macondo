@@ -47,6 +47,16 @@
 //!
 //! writes a leaves file's leaves as KLV2, the engine's leave format
 //! (`omgnums.klv`): every leave of 1 to 7 tiles the bag can deal.
+//!
+//!     zig build omgnums -Doptimize=ReleaseFast -- check <games> [-leaves <file>] [-seed <first>] [-threads <t>] [-blanks <b>]
+//!
+//! checks the best-first search on the positions of self-play games (the
+//! bot plays by `-leaves`, a leaves file, or the heuristic): at each turn
+//! the best play's equity must be the best of every play's, by the same
+//! leave. With `-blanks`, each position is also checked with the rack's
+//! first tiles made blanks, up to `b` of them (at most 4). It prints the
+//! positions checked and mismatches by blanks on the rack, and the time
+//! each search took.
 
 const std = @import("std");
 const Io = std.Io;
@@ -61,6 +71,7 @@ const usage =
     \\       macondo-zig-omgnums leave <file>|- <tiles>...
     \\       macondo-zig-omgnums fit <file> -o <out> [-ridge <r>] [-hold <n>]
     \\       macondo-zig-omgnums klv <file> -o <out.klv2>
+    \\       macondo-zig-omgnums check <games> [-leaves <file>] [-seed <first>] [-threads <t>] [-blanks <b>]
     \\  a bot spec's leaves=<file> plays by a leaves file
     \\  <bot>: name=value,... of margin and leave.Weights' fields, e.g. margin=10,blank=10
     \\
@@ -80,6 +91,7 @@ pub fn main(init: std.process.Init) !void {
     if (std.mem.eql(u8, args[1], "leave")) return lookUp(io, gpa, args, w);
     if (std.mem.eql(u8, args[1], "fit")) return fitLeaves(io, gpa, args, w);
     if (std.mem.eql(u8, args[1], "klv")) return writeKlv(io, gpa, args, w);
+    if (std.mem.eql(u8, args[1], "check")) return checkBest(io, gpa, args, w);
     const show = std.mem.eql(u8, args[1], "show");
     if (!show and !std.mem.eql(u8, args[1], "games")) return fail(io, usage);
     var run: Run = .{
@@ -107,19 +119,21 @@ pub fn main(init: std.process.Init) !void {
             b_spec = val;
         } else return fail(io, usage);
     }
-    if (show) {
-        var g: autoplay.Game = try .playBots(gpa, run.games, run.bots);
-        defer g.deinit();
-        try w.print("Seed {d}\n\n", .{run.games});
-        return g.write(w);
+    if (!show) {
+        if (b_spec == null) run.bots[1] = run.bots[0] else run.match = true;
     }
-    if (b_spec == null) run.bots[1] = run.bots[0] else run.match = true;
     var tables: [2]?macondo.omgnums.leave.Table = .{ null, null };
     defer for (&tables) |*t| if (t.*) |*tab| tab.deinit(gpa);
     for (&run.bots, &tables) |*bot, *t| {
         if (bot.leaves_file.len == 0) continue;
         t.* = try readLeaves(io, gpa, bot.leaves_file, bot.weights);
         bot.table = &t.*.?;
+    }
+    if (show) {
+        var g: autoplay.Game = try .playBots(gpa, run.games, run.bots);
+        defer g.deinit();
+        try w.print("Seed {d}\n\n", .{run.games});
+        return g.write(w);
     }
     run.rows = try gpa.alloc(Row, if (run.match) 2 * run.games else run.games);
     defer gpa.free(run.rows);
@@ -587,4 +601,167 @@ fn writeRows(io: Io, path: []const u8, rows: []const Row) !void {
         r.seed, r.first, r.scores[0], r.scores[1], r.ended, r.turns, r.plays, r.exchanges, r.passes, r.bingos, @as(f64, @floatFromInt(r.ns)) / 1e6,
     });
     try w.flush();
+}
+
+/// The best-first search against every play, on self-play positions.
+const Check = struct {
+    io: Io,
+    gpa: std.mem.Allocator,
+    first: u64 = 1,
+    games: u64,
+    threads: usize,
+    bot: autoplay.Bot = .{},
+    blanks: u8 = 0,
+    next: std.atomic.Value(u64) = .init(0),
+    mutex: Io.Mutex = .init,
+    err: ?anyerror = null,
+    tally: Tally = .{},
+
+    const tiles = macondo.omgnums.tiles;
+    const movegen = macondo.omgnums.movegen;
+    const mv = macondo.omgnums.move;
+    const leave_mod = macondo.omgnums.leave;
+
+    const Tally = struct {
+        /// By blanks on the rack.
+        positions: [5]u64 = @splat(0),
+        wrong: [5]u64 = @splat(0),
+        best_ns: [5]u64 = @splat(0),
+        all_ns: [5]u64 = @splat(0),
+        plays: [5]u64 = @splat(0),
+
+        fn merge(t: *Tally, o: *const Tally) void {
+            inline for (@typeInfo(Tally).@"struct".field_names) |name| {
+                for (&@field(t, name), @field(o, name)) |*a, b| a.* += b;
+            }
+        }
+    };
+
+    fn worker(c: *Check) void {
+        c.work() catch |err| {
+            c.mutex.lockUncancelable(c.io);
+            defer c.mutex.unlock(c.io);
+            if (c.err == null) c.err = err;
+            c.next.store(c.games, .monotonic);
+        };
+    }
+
+    fn work(c: *Check) !void {
+        var mine: Tally = .{};
+        defer {
+            c.mutex.lockUncancelable(c.io);
+            defer c.mutex.unlock(c.io);
+            c.tally.merge(&mine);
+        }
+        var all: std.ArrayList(mv.Move) = .empty;
+        defer all.deinit(c.gpa);
+        while (true) {
+            const i = c.next.fetchAdd(1, .monotonic);
+            if (i >= c.games) return;
+            var g: autoplay.Game = try .playBots(c.gpa, c.first + i, .{ c.bot, c.bot });
+            defer g.deinit();
+            var board = mv.empty_board;
+            for (g.turns.items) |t| {
+                const lv = c.bot.leaveFor(t.in_bag);
+                var rack = t.rack;
+                try c.position(&board, rack, &lv, &all, &mine);
+                // The rack's first tiles as blanks.
+                var k: usize = 1;
+                while (rack[tiles.blank_kind] < c.blanks) {
+                    while (k < tiles.num_kinds and rack[k] == 0) k += 1;
+                    if (k == tiles.num_kinds) break;
+                    rack[k] -= 1;
+                    rack[tiles.blank_kind] += 1;
+                    try c.position(&board, rack, &lv, &all, &mine);
+                }
+                if (t.action == .play) {
+                    var rk = t.rack;
+                    mv.apply(&t.move, &board, &rk);
+                }
+            }
+        }
+    }
+
+    fn position(c: *Check, board: *const mv.Board, rack: tiles.Rack, lv: *const leave_mod.Leave, all: *std.ArrayList(mv.Move), t: *Tally) !void {
+        const nb = rack[tiles.blank_kind];
+        const t0 = Io.Timestamp.now(c.io, .awake);
+        var best: movegen.Best = .init(1, lv.*);
+        try movegen.bestMoves(c.gpa, &macondo.omgnums.layout.standard, board, rack, &best);
+        const t1 = Io.Timestamp.now(c.io, .awake);
+        all.clearRetainingCapacity();
+        try movegen.generate(c.gpa, &macondo.omgnums.layout.standard, board, rack, all);
+        var top: ?i32 = null;
+        for (all.items) |*m| {
+            var left = rack;
+            for (m.line()) |q| if (q != tiles.empty) {
+                left[tiles.kindOf(q)] -= 1;
+            };
+            const e = m.score * leave_mod.scale + lv.value(&left);
+            if (top == null or e > top.?) top = e;
+        }
+        const t2 = Io.Timestamp.now(c.io, .awake);
+        t.positions[nb] += 1;
+        t.plays[nb] += all.items.len;
+        t.best_ns[nb] += @intCast(t0.durationTo(t1).nanoseconds);
+        t.all_ns[nb] += @intCast(t1.durationTo(t2).nanoseconds);
+        const got: ?i32 = if (best.n > 0) best.items[0].equity else null;
+        if (!std.meta.eql(got, top)) {
+            t.wrong[nb] += 1;
+            c.mutex.lockUncancelable(c.io);
+            defer c.mutex.unlock(c.io);
+            var buf: [256]u8 = undefined;
+            var ew: Io.File.Writer = .init(.stderr(), c.io, &buf);
+            const e = &ew.interface;
+            e.print("mismatch: best {?d}, all {?d}, rack ", .{ got, top }) catch {};
+            autoplay.writeRack(e, &rack, 0) catch {};
+            e.writeAll("\n") catch {};
+            autoplay.writeBoard(e, board) catch {};
+            e.flush() catch {};
+        }
+    }
+};
+
+fn checkBest(io: Io, gpa: std.mem.Allocator, args: []const [:0]const u8, w: *Io.Writer) !void {
+    var c: Check = .{
+        .io = io,
+        .gpa = gpa,
+        .games = std.fmt.parseInt(u64, args[2], 10) catch return fail(io, usage),
+        .threads = std.Thread.getCpuCount() catch 1,
+    };
+    var leaves_path: ?[]const u8 = null;
+    var i: usize = 3;
+    while (i < args.len) : (i += 2) {
+        if (i + 1 == args.len) return fail(io, usage);
+        const opt, const val = .{ args[i], args[i + 1] };
+        if (std.mem.eql(u8, opt, "-seed")) {
+            c.first = std.fmt.parseInt(u64, val, 10) catch return fail(io, usage);
+        } else if (std.mem.eql(u8, opt, "-threads")) {
+            c.threads = @max(1, std.fmt.parseInt(usize, val, 10) catch return fail(io, usage));
+        } else if (std.mem.eql(u8, opt, "-leaves")) {
+            leaves_path = val;
+        } else if (std.mem.eql(u8, opt, "-blanks")) {
+            c.blanks = @min(4, std.fmt.parseInt(u8, val, 10) catch return fail(io, usage));
+        } else return fail(io, usage);
+    }
+    var table: ?macondo.omgnums.leave.Table = null;
+    defer if (table) |*t| t.deinit(gpa);
+    if (leaves_path) |p| {
+        table = try readLeaves(io, gpa, p, .{});
+        c.bot.table = &table.?;
+    }
+    var group: Io.Group = .init;
+    for (1..@min(c.threads, c.games)) |_| group.concurrent(io, Check.worker, .{&c}) catch break;
+    Check.worker(&c);
+    group.await(io) catch {};
+    if (c.err) |err| return err;
+    try w.writeAll("blanks\tpositions\twrong\tplays\tbest us\tall us\n");
+    for (0..5) |b| {
+        const n = c.tally.positions[b];
+        if (n == 0) continue;
+        const f: f64 = @floatFromInt(n);
+        try w.print("{d}\t{d}\t{d}\t{d:.0}\t{d:.0}\t{d:.0}\n", .{
+            b,                                                     n,                                                    c.tally.wrong[b], @as(f64, @floatFromInt(c.tally.plays[b])) / f,
+            @as(f64, @floatFromInt(c.tally.best_ns[b])) / f / 1e3, @as(f64, @floatFromInt(c.tally.all_ns[b])) / f / 1e3,
+        });
+    }
 }

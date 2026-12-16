@@ -178,21 +178,60 @@ the rack's tile values matched to the new squares' weights, highest to
 highest (a square's weight is its piece multiplier times the line's
 equation multiplier, plus the same for its cross line if it has one),
 plus the bingo, plus the best leave of the tiles not played; equations
-are ignored, so it is never too low. The start squares are searched
-from the highest bound down, and the search stops when the next bound
-can't beat the `k`-th best equity found.
+are ignored, so it is never too low. The bingo counts only if the tiles
+it would make a line of, the rack's and the board's on it, could
+balance by counting (`Tally.canBalance`: an equation's operators
+between numbers are one fewer than its numbers, side by side, and a
+number is one to three digits or a 10–20 tile). The start squares are
+searched from the highest bound down, and the search stops when the
+next bound can't beat the `k`-th best equity found.
 
-It finds what the full list's best `k` are (tests, `k` = 1 and 5).
-Speed for the best play, random-game positions, ReleaseFast:
+It finds the full list's best `k` (tests, `k` = 1 and 5), and the
+adapter's `check` compares its best play with the best of every play
+by the census leaves: no differences in 4,873 positions of self-play
+games, 2,822 of them also with the rack's first tiles made blanks, up
+to four (549 positions with four). Speed, self-play positions with the
+census leaves, one thread, ReleaseFast:
 
 | Blanks on the rack | Every move | Best move |
 |---|---|---|
-| 0 | 6.5 ms | 2.8 ms |
-| 1 | 55 ms | 6.4 ms |
-| 2 | 213 ms | 10 ms |
+| 0 | 6.4 ms | 2.3 ms |
+| 1 | 38 ms | 4.9 ms |
+| 2 | 107 ms | 7.6 ms |
 
-The bound is loose where nothing balances, which is most lines; a bound
-on the moves within one start's search, as it goes, is the next step.
+A line's fractions are kept in `i64` (`parse.Rational`), and each step
+tries only the kinds on the rack.
+
+### Where the search goes
+
+Without blanks, a best move takes about 80,000 search steps to find
+about 230 plays. Of the 85 start squares a position has, the search
+takes 44, and finds its best at the 14th; the rest of the time goes to
+proving nothing beats it. About two thirds of the steps are in starts
+whose bound comes from a bingo and that find nothing better, and three
+quarters come after the line's first `=`: the second side, read again
+for each first side.
+
+What doesn't help, measured:
+
+- A bound within a start's search, as tiles go down (the rack's tiles
+  left matched to the squares left): 12% fewer steps, and slower, as
+  each step costs more. The score isn't what fails; the arithmetic is.
+- Searching each line's rest after its first `=` once, for every first
+  side that ends on that square with those tiles, and joining by
+  value: the rest from a square repeats 12 times, but read without the
+  first side's value it can't be cut short where a side differs from
+  it, and half its steps end a side to keep; slower. With the value in
+  the key it repeats 1.7 times.
+- Searching a start's bingos apart from its other plays, so that the
+  others' bound leaves out the bingo: the bingos alone take nearly the
+  whole search, as proving there is none means trying every order of
+  the tiles. With the rest joined, and a bingo's score bounded as its
+  tiles go down, still more steps than one search.
+
+So what would help is a way to rule out a bingo, or a second side,
+from the tiles left and the value it must reach, without trying the
+orders.
 
 ## Autoplay
 

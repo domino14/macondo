@@ -59,10 +59,12 @@ pass. It doesn't make a sixth scoreless turn when it can play.
 
 ### How fast
 
-A self-play game takes 40–125 ms (11 games, 224 turns: 4.3 ms a turn),
-ReleaseFast. Every move of a position: 6 ms without blanks, 50 ms with
-one, 244 ms with two, seconds with four (millions of moves); the best
-move: 2.8 ms, 6.4 ms, 10 ms. The tables are in DESIGN.md.
+A self-play game with the census leaves takes about 60 ms on one
+thread, ReleaseFast. Every move of a position: 6.4 ms without blanks,
+38 ms with one, 107 ms with two, seconds with four (millions of moves);
+the best move: 2.3 ms, 4.9 ms, 7.6 ms. A 2-ply sim's rollout takes
+8.0 ms. The tables, and where the search spends its steps, are in
+DESIGN.md.
 
 ### How it's checked
 
@@ -72,7 +74,10 @@ move: 2.8 ms, 6.4 ms, 10 ms. The tables are in DESIGN.md.
 - The fast generator against the reference: every position of random
   games (blanks taken off), positions with one blank, short racks with
   two and four blanks.
-- `bestMoves` against the full list's best 1 and 5, on random games.
+- `bestMoves` against the full list's best 1 and 5, on random games;
+  and the adapter's `check`, its best play against the best of every
+  play by any leaves file, on self-play positions, with up to four
+  blanks.
 - Hand-worked cases: scores of the rules' example, hooks, bingos,
   through-plays, choice tiles, the star.
 - A game keeps its 100 tiles and its scores add up.
@@ -109,6 +114,7 @@ zig build omgnums -Doptimize=ReleaseFast -- fit c3x256_2048 -o c3x256_2048_fit  
 zig build omgnums -Doptimize=ReleaseFast -- klv c3x256_2048_fit -o omgnums.klv2  # as KLV2, every dealable leave
 zig build omgnums -Doptimize=ReleaseFast -- leave c3x256_2048 '?' '12='  # look leaves up (- for the heuristic; or a .klv2)
 zig build omgnums -Doptimize=ReleaseFast -- games 2000 -a leaves=c3x256_2048_fit -b ''
+zig build omgnums -Doptimize=ReleaseFast -- check 100 -leaves c3x256_2048_fit -blanks 4  # best play against every play
 ```
 
 `leaves` writes each generation as `<file>_gen_<n>` and the last as
@@ -158,10 +164,12 @@ In about this order:
 2. **The endgame.** Games tend to end on six passes, both players stuck
    with numbers and no symbols. Better leaves help; an endgame search
    would more.
-3. **Speed without blanks**: about 650 search steps per move found,
-   nearly all partial lines that never balance. Prune a side that can't
-   reach the first side's value; bound the score within a start's
-   search, not only per start.
+3. **Speed**: about 350 search steps per play found, nearly all
+   partial lines that never balance, two thirds of them proving there
+   is no bingo. Score bounds within a search, searching each second
+   side once, and searching bingos apart don't help (DESIGN.md, "Where
+   the search goes"); ruling out a bingo or a second side from the
+   tiles left and the value it must reach would.
 4. **Into the engine**: rack size, bingo bonus and the exchange limit
    as variant settings (they're constants in `movegen/movegen.zig`,
    `board/move.zig`, `board/position.zig`, and Go's `RackTileLimit`;
