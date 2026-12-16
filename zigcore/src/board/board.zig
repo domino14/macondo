@@ -41,6 +41,13 @@ pub const Layout = struct {
     rows: []const []const u8,
 };
 
+/// A variant's rack and bingo: seven tiles and 50 points but in OMGNums,
+/// eight and 40.
+pub const Rules = struct {
+    rack_size: u8 = 7,
+    bingo_bonus: i32 = 50,
+};
+
 pub const crossword_game: Layout = .{ .name = "CrosswordGame", .rows = &.{
     "=  '   =   '  =",
     " -   \"   \"   - ",
@@ -83,10 +90,32 @@ pub const super_crossword_game: Layout = .{ .name = "SuperCrosswordGame", .rows 
     "~  '   =  '  =   '  ~",
 } };
 
+/// OMGNums' board (omgnums/RULES.md): the standard board but for four
+/// triple-piece squares in the double-equation diagonals and a
+/// double-piece star.
+pub const omgnums: Layout = .{ .name = "OMGNums", .rows = &.{
+    "=  '   =   '  =",
+    " -   \"   \"   - ",
+    "  -   ' '   -  ",
+    "'  -   '   -  '",
+    "    \"     \"    ",
+    " \"   \"   \"   \" ",
+    "  '   ' '   '  ",
+    "=  '   '   '  =",
+    "  '   ' '   '  ",
+    " \"   \"   \"   \" ",
+    "    \"     \"    ",
+    "'  -   '   -  '",
+    "  -   ' '   -  ",
+    " -   \"   \"   - ",
+    "=  '   =   '  =",
+} };
+
 /// The layout with this name; "" is the standard board.
 pub fn layoutByName(name: []const u8) ?*const Layout {
     if (name.len == 0 or std.mem.eql(u8, name, crossword_game.name)) return &crossword_game;
     if (std.mem.eql(u8, name, super_crossword_game.name)) return &super_crossword_game;
+    if (std.mem.eql(u8, name, omgnums.name)) return &omgnums;
     return null;
 }
 
@@ -199,6 +228,7 @@ pub const Board = struct {
     row_mul: usize,
     col_mul: usize,
     tiles_played: u32,
+    rules: Rules = .{},
     /// The letters, row by row.
     squares: [max_squares]MachineLetter,
     bonuses: [max_squares]u8,

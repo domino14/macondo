@@ -15,6 +15,8 @@ pub const LetterSet = u64;
 /// Fits a letter set in a u64.
 pub const max_alphabet_size = 62;
 pub const blank_mask: MachineLetter = 0x80;
+/// The most tiles any variant's rack holds (OMGNums' eight).
+pub const max_rack_size = 8;
 pub const unblank_mask: MachineLetter = 0x7f;
 pub const blank_token = "?";
 pub const played_through_token = ".";

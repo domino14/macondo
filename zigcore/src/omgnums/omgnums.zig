@@ -13,6 +13,7 @@ pub const autoplay = @import("autoplay.zig");
 pub const census = @import("census.zig");
 pub const fit = @import("fit.zig");
 pub const klv = @import("klv.zig");
+pub const engine = @import("engine.zig");
 
 test {
     @import("std").testing.refAllDecls(@This());

@@ -34,6 +34,7 @@ pub const Cgp = struct {
     /// defaults above, or a reader's own).
     lexicon_given: bool = false,
     distribution_given: bool = false,
+    board_layout_given: bool = false,
     /// The oru opcode: the opponent's rack, if written, is to be ignored.
     opp_rack_unknown: bool = false,
     board_layout: []const u8 = "CrosswordGame",
@@ -87,6 +88,7 @@ pub const Cgp = struct {
             const arg = op.arg;
             if (std.mem.eql(u8, name, "bdn")) {
                 c.board_layout = try required(arg);
+                c.board_layout_given = true;
             } else if (std.mem.eql(u8, name, "gid")) {
                 c.gid = try required(arg);
             } else if (std.mem.eql(u8, name, "ld")) {
@@ -144,8 +146,10 @@ pub fn writeFields(b: *const board.Board, ld: *const tiles.LetterDistribution, r
             empties = 0;
             const text = ld.letter(ml, true);
             // Spanish spells its digraphs with brackets ([RR]), Catalan
-            // without (L·L).
-            const multi = (std.unicode.utf8CountCodepoints(text) catch 1) > 1 and text[0] != '[';
+            // without (L·L); a digit (OMGNums' 5) would read as empty
+            // squares.
+            const multi = (((std.unicode.utf8CountCodepoints(text) catch 1) > 1 and text[0] != '[') or std.ascii.isDigit(text[0])) and
+                std.mem.indexOfScalar(u8, text, '[') == null;
             if (multi) try w.writeByte('[');
             try w.writeAll(text);
             if (multi) try w.writeByte(']');
@@ -237,7 +241,12 @@ pub fn decodeRow(row: []const u8, ld: *const tiles.LetterDistribution, out: []Ma
             i = j;
         } else if (ch == '[') {
             const close = std.mem.indexOfScalarPos(u8, row, i + 1, ']') orelse return error.BadRow;
-            n += try decodeBracketed(row[i + 1 .. close], row[i .. close + 1], ld, out[n..]);
+            if (i > 0 and row[i - 1] == '?' and n > 0 and out[n - 1] == 0) {
+                // ?[13]: a blank played as the tile (OMGNums).
+                var one: [1]MachineLetter = undefined;
+                _ = try decodeBracketed(row[i + 1 .. close], row[i .. close + 1], ld, &one);
+                out[n - 1] = tiles.blank(tiles.unblank(one[0]));
+            } else n += try decodeBracketed(row[i + 1 .. close], row[i .. close + 1], ld, out[n..]);
             i = close + 1;
         } else {
             // A run of letters, up to the next digit or bracket.

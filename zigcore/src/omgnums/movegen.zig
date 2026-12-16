@@ -29,7 +29,7 @@ const dim = layout.dim;
 const num_squares = layout.num_squares;
 
 /// A bit per face.
-const FaceSet = u32;
+pub const FaceSet = u32;
 const all_faces: FaceSet = ((1 << (tiles.num_faces + 1)) - 1) & ~@as(FaceSet, 1);
 const number_faces: FaceSet = ((1 << 22) - 1) & ~@as(FaceSet, 1);
 
@@ -38,7 +38,7 @@ inline fn bit(f: Face) FaceSet {
 }
 
 /// What a square offers a main line in one direction.
-const Cross = struct {
+pub const Cross = struct {
     /// The faces the cross line accepts; `all_faces` with no cross line.
     allowed: FaceSet = all_faces,
     /// A cross line forms (the square has a tile beside it the other way).
@@ -467,7 +467,7 @@ pub fn bestMoves(gpa: Allocator, lay: *const layout.Layout, board: *const Board,
 }
 
 /// The cross-set of `idx` for a main line in direction `d`.
-fn crossAt(board: *const Board, d: Dir, idx: usize) Cross {
+pub fn crossAt(board: *const Board, d: Dir, idx: usize) Cross {
     if (board[idx] != tiles.empty) return .{ .allowed = 0 };
     const cd = mv.other(d);
     const ln, const pos = switch (cd) {

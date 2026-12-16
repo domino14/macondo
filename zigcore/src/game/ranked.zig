@@ -23,6 +23,7 @@ pub const Ranked = struct { m: Move, eq: f64 };
 /// pool of the best: `want` (the most the caller will use; 0 for all)
 /// between 20 and 100. The caller owns the slice.
 pub fn rankedMoves(gpa: Allocator, p: *const Position, want: usize) Allocator.Error![]Ranked {
+    if (p.omgnums) return @import("../omgnums/engine.zig").rankedMoves(gpa, p, want);
     var gen = movegen.Generator.init(gpa, @constCast(&p.board), p.lexicon.kwg, p.dist);
     defer gen.deinit();
     const ex = movegen.exchangeRules(p.unseenBy(0), p.lexiconName());

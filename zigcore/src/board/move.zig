@@ -93,7 +93,7 @@ pub const Move = struct {
             const cs = b.crossScore(r, c, dir);
             if (b.crossSet(r, c, dir) != board.trivial_cross_set) cross += (cs + ts) * wm;
         }
-        const bingo: i32 = if (m.tiles_played == rack_size) bingo_bonus else 0;
+        const bingo: i32 = if (m.tiles_played == b.rules.rack_size) b.rules.bingo_bonus else 0;
         return main * word_mul + cross + bingo;
     }
 
@@ -124,7 +124,11 @@ pub fn formatLastMove(m: *const Move, b: *const board.Board, ld: *const tiles.Le
         .exchange => {
             try w.writeAll("ex.");
             if (hide_exchange) return w.print("{d}", .{m.len});
-            for (m.tileSlice()) |ml| try w.writeAll(ld.letter(ml, false));
+            for (m.tileSlice()) |ml| {
+                // A digit (OMGNums' 5) in brackets: ex.5 is five tiles.
+                const text = ld.letter(ml, false);
+                if (std.ascii.isDigit(text[0])) try w.print("[{s}]", .{text}) else try w.writeAll(text);
+            }
         },
         .play => {
             const col_letter: u8 = 'A' + m.col;
@@ -151,9 +155,6 @@ pub fn formatLastMove(m: *const Move, b: *const board.Board, ld: *const tiles.Le
         },
     }
 }
-
-const rack_size = 7;
-const bingo_bonus = 50;
 
 pub const ParseError = error{ BadMove, UnknownLetter, NoSpaceLeft };
 
@@ -203,7 +204,7 @@ pub fn parse(text_in: []const u8, ld: *const tiles.LetterDistribution, dim: usiz
         text = text["ex.".len..];
         res.move = .{ .kind = .exchange };
         if (std.fmt.parseInt(u8, text, 10)) |n| {
-            if (n == 0 or n > rack_size) return error.BadMove;
+            if (n == 0 or n > tiles.max_rack_size) return error.BadMove;
             res.move.len = n;
             res.move.tiles_played = n;
             @memset(res.move.tiles[0..n], 0);
@@ -212,7 +213,7 @@ pub fn parse(text_in: []const u8, ld: *const tiles.LetterDistribution, dim: usiz
         } else |_| {}
         var buf: [board.max_dim]MachineLetter = undefined;
         const n = try lettersOf(text, ld, &buf);
-        if (n == 0 or n > rack_size) return error.BadMove;
+        if (n == 0 or n > tiles.max_rack_size) return error.BadMove;
         // The blank thrown in is `?` (as formatLastMove writes it); a
         // designated blank can't be.
         for (buf[0..n]) |ml| {
@@ -294,9 +295,15 @@ fn lettersOf(text: []const u8, ld: *const tiles.LetterDistribution, out: []Machi
             var one: [8]MachineLetter = undefined;
             var k: usize = ld.toMachineLetters(text[i + 1 .. close], &one) catch 0;
             if (k != 1) k = ld.toMachineLetters(text[i .. close + 1], &one) catch return error.UnknownLetter;
-            if (k != 1 or n == out.len) return error.BadMove;
-            out[n] = one[0];
-            n += 1;
+            if (k != 1) return error.BadMove;
+            // ?[13]: a blank played as the tile (OMGNums).
+            if (i > 0 and text[i - 1] == '?' and n > 0 and out[n - 1] == 0) {
+                out[n - 1] = tiles.blank(tiles.unblank(one[0]));
+            } else {
+                if (n == out.len) return error.BadMove;
+                out[n] = one[0];
+                n += 1;
+            }
             i = close + 1;
             continue;
         }

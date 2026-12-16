@@ -463,6 +463,27 @@ pub const Store = struct {
         return lex;
     }
 
+    /// A lexicon of no words, for a game with none (OMGNums, whose plays
+    /// are equations): its word graph accepts nothing.
+    pub fn emptyLexicon(self: *Store) Error!*Lexicon {
+        const name = "<no words>";
+        if (self.lexica.get(name)) |l| return l;
+        const kwg_build = @import("kwg_build.zig");
+        const nodes = kwg_build.build(self.gpa, .{ .letters = &.{}, .ends = &.{} }, .gaddawg) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.TooBig => unreachable,
+        };
+        const bytes: []align(4) u8 = std.mem.sliceAsBytes(nodes);
+        errdefer self.gpa.free(bytes);
+        const lex = try self.gpa.create(Lexicon);
+        errdefer self.gpa.destroy(lex);
+        lex.* = .{ .bytes = bytes, .kwg = kwg_mod.Kwg.init(bytes) catch return error.InvalidData };
+        const key = try self.gpa.dupe(u8, name);
+        errdefer self.gpa.free(key);
+        try self.lexica.put(self.gpa, key, lex);
+        return lex;
+    }
+
     /// A lexicon's alpha DAWG for WordSmog, lexica/gaddag/<prefix><name>.kad
     /// (data/alpha.zig): its word graph flagged alpha, kept with the
     /// lexica as "<name>.kad".

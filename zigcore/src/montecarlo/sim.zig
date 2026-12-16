@@ -1934,7 +1934,7 @@ pub const Worker = struct {
             const known = if (self.sim.posterior) |*p| p.draw(&g.rng) else self.sim.knownOpp();
             @memcpy(self.log_known[0..known.len], known);
             self.log_known_len = known.len;
-            var extra: [game_mod.rack_tile_limit]MachineLetter = undefined;
+            var extra: [tiles.max_rack_size]MachineLetter = undefined;
             _ = g.setRandomRack(opp, known, &extra) catch unreachable;
             self.rng = g.rng;
             return;

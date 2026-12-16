@@ -129,7 +129,7 @@ pub const Game = struct {
             .bag = .init(pos.dist),
             .rng = .init(seed),
             .paired = paired,
-            .exchange_limit = movegen.exchangeLimit(pos.lexiconName()),
+            .exchange_limit = pos.exchangeLimit(),
         };
         g.pos.board.clear();
         g.pos.board.countTiles();
@@ -137,9 +137,10 @@ pub const Game = struct {
         g.bag.shuffle(&g.rng);
         g.bag.fixed_order = paired;
         for (0..2) |p| {
-            var drawn: [rack_tile_limit]MachineLetter = undefined;
-            g.drawFor(@intCast(p), &drawn);
-            g.pos.racks[p] = .fromLetters(&drawn);
+            var drawn: [tiles.max_rack_size]MachineLetter = undefined;
+            const n = g.pos.board.rules.rack_size;
+            g.drawFor(@intCast(p), drawn[0..n]);
+            g.pos.racks[p] = .fromLetters(drawn[0..n]);
         }
         g.refreshBoard();
         return g;
@@ -156,7 +157,7 @@ pub const Game = struct {
             .rng = .init(seed),
             .scoreless_turns = pos.scoreless_turns,
             .max_scoreless_turns = pos.max_scoreless_turns,
-            .exchange_limit = movegen.exchangeLimit(pos.lexiconName()),
+            .exchange_limit = pos.exchangeLimit(),
         };
         g.playing = !(g.bag.len == 0 and (pos.racks[0].num_tiles == 0 or pos.racks[1].num_tiles == 0));
         return g;
@@ -167,8 +168,8 @@ pub const Game = struct {
     /// so that the bag holds what a game's would.
     pub fn fillRack(self: *Game, p: u1) void {
         const rack = &self.pos.racks[p];
-        const n = @min(rack_tile_limit - rack.num_tiles, self.bag.len);
-        var drawn: [rack_tile_limit]MachineLetter = undefined;
+        const n = @min(self.rackSize() - rack.num_tiles, self.bag.len);
+        var drawn: [tiles.max_rack_size]MachineLetter = undefined;
         self.drawFor(p, drawn[0..n]);
         for (drawn[0..n]) |ml| rack.add(ml);
     }
@@ -233,13 +234,13 @@ pub const Game = struct {
     /// seven, and with `known` those come out of the bag (which is rebuilt
     /// and shuffled) and the rest of the rack is drawn. Returns how many
     /// were drawn besides `known`, which are written to `extra`.
-    pub fn setRandomRack(self: *Game, p: u1, known: []const MachineLetter, extra: *[rack_tile_limit]MachineLetter) error{NotInBag}!usize {
-        var old: [rack_tile_limit * 4]MachineLetter = undefined;
+    pub fn setRandomRack(self: *Game, p: u1, known: []const MachineLetter, extra: *[tiles.max_rack_size]MachineLetter) error{NotInBag}!usize {
+        var old: [tiles.max_rack_size * 4]MachineLetter = undefined;
         const n = self.pos.racks[p].tiles(&old);
         if (known.len == 0) {
             self.putBack(old[0..n]);
-            var drawn: [rack_tile_limit]MachineLetter = undefined;
-            const k = self.drawAtMost(&drawn);
+            var drawn: [tiles.max_rack_size]MachineLetter = undefined;
+            const k = self.drawAtMost(drawn[0..self.rackSize()]);
             self.pos.racks[p] = .fromLetters(drawn[0..k]);
             return 0;
         }
@@ -248,10 +249,10 @@ pub const Game = struct {
             self.removeTiles(old[0..n]) catch unreachable;
             return err;
         };
-        const want = @max(n, rack_tile_limit) - known.len;
-        var rack: [rack_tile_limit * 4]MachineLetter = undefined;
+        const want = @max(n, self.rackSize()) - known.len;
+        var rack: [tiles.max_rack_size * 4]MachineLetter = undefined;
         @memcpy(rack[0..known.len], known);
-        const k = self.drawAtMost(rack[known.len..][0..@min(want, rack_tile_limit)]);
+        const k = self.drawAtMost(rack[known.len..][0..@min(want, self.rackSize())]);
         @memcpy(extra[0..k], rack[known.len..][0..k]);
         self.pos.racks[p] = .fromLetters(rack[0 .. known.len + k]);
         return k;
@@ -311,10 +312,16 @@ pub const Game = struct {
     /// GenBestStaticTurn's rule (the opponent's rack is known).
     pub fn exchangeRules(self: *const Game) struct { allowed: bool, max: u8 } {
         const unseen = @as(i32, self.pos.racks[1 - self.on_turn].num_tiles) + self.tilesInBag();
+        const in_bag = unseen - self.rackSize();
         return .{
-            .allowed = unseen - rack_tile_limit >= self.exchange_limit,
-            .max = movegen.maxCanExchange(unseen - rack_tile_limit, self.exchange_limit),
+            .allowed = in_bag >= self.exchange_limit,
+            .max = if (in_bag < self.exchange_limit) 0 else @intCast(@min(in_bag, self.rackSize())),
         };
+    }
+
+    /// The variant's rack size.
+    pub inline fn rackSize(self: *const Game) u8 {
+        return self.pos.board.rules.rack_size;
     }
 
     /// Plays `m` for the player on turn: places it and scores it, draws,
@@ -343,7 +350,7 @@ pub const Game = struct {
                     if (ml != 0) rack.take(self.pos.dist.rackLetter(ml));
                 }
                 const n = @min(m.tiles_played, self.bag.len);
-                var drawn: [rack_tile_limit]MachineLetter = undefined;
+                var drawn: [tiles.max_rack_size]MachineLetter = undefined;
                 self.drawFor(p, drawn[0..n]);
                 for (drawn[0..n]) |ml| rack.add(ml);
                 if (rack.num_tiles == 0) {
@@ -355,7 +362,7 @@ pub const Game = struct {
                 self.scoreless_turns += 1;
             },
             .exchange => {
-                var drawn: [rack_tile_limit]MachineLetter = undefined;
+                var drawn: [tiles.max_rack_size]MachineLetter = undefined;
                 const n = m.len;
                 self.drawFor(p, drawn[0..n]);
                 self.putBackFor(p, m.tileSlice());
@@ -386,12 +393,12 @@ pub const Game = struct {
             b.setLetter(r, c, ml);
         }
         b.tiles_played += m.tiles_played;
-        if (update_board) cross_set.updateForPlay(b, m, self.pos.lexicon.kwg, self.pos.dist, was_empty, self.cross_cache);
+        // OMGNums' move generator reads its own crosses off the board.
+        if (update_board and !self.pos.omgnums) self.pos.updateCrosses(m, was_empty, self.cross_cache);
     }
 
     fn refreshBoard(self: *Game) void {
-        cross_set.generateAll(&self.pos.board, self.pos.lexicon.kwg, self.pos.dist);
-        self.pos.board.updateAllAnchors();
+        self.pos.refreshCrosses();
     }
 };
 

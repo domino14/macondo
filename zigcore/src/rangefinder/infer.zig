@@ -852,12 +852,12 @@ const Finder = struct {
                 self.n_played += 1;
             }
             std.mem.sort(MachineLetter, self.played[0..self.n_played], {}, std.sort.asc(MachineLetter));
-            var extra: [rack_size]MachineLetter = undefined;
+            var extra: [tiles.max_rack_size]MachineLetter = undefined;
             _ = g.setRandomRack(0, self.played[0..self.n_played], &extra) catch return error.NoInformation;
             for (self.played[0..self.n_played]) |ml| self.bag_map[ml] -= 1;
         } else {
             self.n_played = target.len;
-            var extra: [rack_size]MachineLetter = undefined;
+            var extra: [tiles.max_rack_size]MachineLetter = undefined;
             _ = g.setRandomRack(0, &.{}, &extra) catch unreachable;
         }
         self.k = rack_size - self.n_played;
@@ -981,7 +981,7 @@ const Finder = struct {
         var dealt: [rack_size]MachineLetter = undefined;
         @memcpy(dealt[0..self.n_played], self.played[0..self.n_played]);
         @memcpy(dealt[self.n_played..][0..self.n_known], self.known[0..self.n_known]);
-        var extra: [rack_size]MachineLetter = undefined;
+        var extra: [tiles.max_rack_size]MachineLetter = undefined;
         const n = self.dealer.setRandomRack(0, dealt[0 .. self.n_played + self.n_known], &extra) catch unreachable;
         j.* = .{ .game = self.dealer, .leave = self.withKnown(extra[0..n]) };
     }
@@ -1086,7 +1086,7 @@ const Finder = struct {
         var full: [rack_size]MachineLetter = undefined;
         @memcpy(full[0..self.n_played], self.played[0..self.n_played]);
         @memcpy(full[self.n_played..][0..leave.len], leave);
-        var extra: [rack_size]MachineLetter = undefined;
+        var extra: [tiles.max_rack_size]MachineLetter = undefined;
         _ = self.dealer.setRandomRack(0, full[0 .. self.n_played + leave.len], &extra) catch unreachable;
         job.game = self.dealer;
     }

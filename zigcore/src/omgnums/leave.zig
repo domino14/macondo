@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const tiles = @import("tiles.zig");
+const Klv = @import("../data/kwg.zig").Klv;
 const Rack = tiles.Rack;
 
 /// Leave values, and the equity they add to (score plus leave), are in
@@ -32,20 +33,36 @@ pub const Weights = struct {
     dup_op: i32 = -2,
 };
 
-/// A leave for the move generator: weights, a table, or the endgame's.
+/// A leave for the move generator: weights, a table, KLV2 leaves (the
+/// engine's, by machine letter: omgnums/klv.zig), or the endgame's.
 pub const Leave = union(enum) {
     heuristic: Weights,
     table: *const Table,
+    klv: *const Klv,
     endgame,
 
     pub fn value(self: *const Leave, r: *const Rack) i32 {
         return switch (self.*) {
             .heuristic => |*w| weighted(w, r),
             .table => |t| t.value(r),
+            .klv => |k| klvValue(k, r),
             .endgame => endgame(r),
         };
     }
 };
+
+/// A leave's KLV2 value in thousandths; 0 for a full rack, which no
+/// play leaves.
+pub fn klvValue(k: *const Klv, r: *const Rack) i32 {
+    var word: [max_leave]u8 = undefined;
+    var n: usize = 0;
+    for (r.*, 0..) |c, kind| for (0..c) |_| {
+        if (n == max_leave) return 0;
+        word[n] = @intCast(kind);
+        n += 1;
+    };
+    return @intFromFloat(@round(k.leaveValue(word[0..n]) * @as(f64, @floatFromInt(scale))));
+}
 
 /// The most tiles a leave keeps: a play places at least one.
 pub const max_leave = tiles.rack_size - 1;
