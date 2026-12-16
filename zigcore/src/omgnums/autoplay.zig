@@ -8,7 +8,8 @@ const tiles = @import("tiles.zig");
 const layout = @import("layout.zig");
 const mv = @import("move.zig");
 const movegen = @import("movegen.zig");
-const leave = @import("leave.zig");
+const leave_mod = @import("leave.zig");
+const leave = leave_mod;
 const Rack = tiles.Rack;
 const Move = mv.Move;
 
@@ -33,6 +34,19 @@ pub const Bot = struct {
     /// The kept tiles' leave must beat the best play's equity by more
     /// than this to exchange.
     margin: i32 = 0,
+    /// Leaves from a table (a census's), in place of the weights; its
+    /// unvalued leaves take the weights'.
+    table: ?*const leave.Table = null,
+    /// `leaves=<file>` in a spec: the table's file, for the caller to
+    /// load into `table`.
+    leaves_file: []const u8 = "",
+
+    /// The leave it plays by with the bag holding `in_bag`.
+    pub fn leaveFor(b: *const Bot, in_bag: usize) leave_mod.Leave {
+        if (in_bag == 0) return .endgame;
+        if (b.table) |t| return .{ .table = t };
+        return .{ .heuristic = b.weights };
+    }
 
     pub const ParseError = error{BadBot};
 
@@ -44,6 +58,10 @@ pub const Bot = struct {
         next: while (it.next()) |kv| {
             const eq = std.mem.indexOfScalar(u8, kv, '=') orelse return error.BadBot;
             const name, const text = .{ kv[0..eq], kv[eq + 1 ..] };
+            if (std.mem.eql(u8, name, "leaves")) {
+                b.leaves_file = text;
+                continue;
+            }
             const v = std.fmt.parseInt(i32, text, 10) catch return error.BadBot;
             if (std.mem.eql(u8, name, "margin")) {
                 b.margin = v;
@@ -105,10 +123,10 @@ pub const Game = struct {
             const in_bag = g.bag.items.len;
             var turn: Turn = .{ .player = p, .rack = rk.*, .action = .pass, .total = 0, .in_bag = @intCast(in_bag) };
             const bot = &bots[p];
-            var best: movegen.Best = .init(1, if (in_bag == 0) .endgame else .{ .heuristic = bot.weights });
+            var best: movegen.Best = .init(1, bot.leaveFor(in_bag));
             try movegen.bestMoves(gpa, &layout.standard, &g.board, rk.*, &best);
             turn.could_play = best.n > 0;
-            const exch = if (in_bag >= 5) bestKeep(&bot.weights, rk, @min(in_bag, tiles.rack_size)) else null;
+            const exch = if (in_bag >= 5) bestKeep(&bot.leaveFor(in_bag), rk, @min(in_bag, tiles.rack_size)) else null;
             // A sixth scoreless turn ends the game: with a play, play.
             const last_chance = scoreless == 5;
             if (best.n > 0 and (exch == null or last_chance or best.items[0].equity + bot.margin >= exch.?.equity)) {
@@ -404,11 +422,11 @@ fn rackValue(r: *const Rack) i32 {
     return v;
 }
 
-const Keep = struct { keep: Rack, equity: i32 };
+pub const Keep = struct { keep: Rack, equity: i32 };
 
 /// The best tiles to keep in an exchange of 1 to `max_thrown` tiles: no
 /// more than the bag holds, since the new tiles are drawn first.
-fn bestKeep(w: *const leave.Weights, rack: *const Rack, max_thrown: usize) Keep {
+pub fn bestKeep(w: *const leave_mod.Leave, rack: *const Rack, max_thrown: usize) Keep {
     std.debug.assert(max_thrown >= 1);
     const n = count(rack);
     var best: Keep = .{ .keep = @splat(0), .equity = std.math.minInt(i32) };
@@ -417,11 +435,11 @@ fn bestKeep(w: *const leave.Weights, rack: *const Rack, max_thrown: usize) Keep 
     return best;
 }
 
-fn keepFrom(w: *const leave.Weights, rack: *const Rack, keep: *Rack, k: usize, size: usize, min_kept: usize, max_kept: usize, best: *Keep) void {
+fn keepFrom(w: *const leave_mod.Leave, rack: *const Rack, keep: *Rack, k: usize, size: usize, min_kept: usize, max_kept: usize, best: *Keep) void {
     if (size > max_kept) return;
     if (k == tiles.num_kinds) {
         if (size < min_kept) return;
-        const v = leave.weighted(w, keep);
+        const v = w.value(keep);
         if (v > best.equity) best.* = .{ .keep = keep.*, .equity = v };
         return;
     }
@@ -490,12 +508,12 @@ test "an exchange throws back no more than the bag holds" {
     // A rack whose best keep is nothing at all.
     const rack = try tiles.parseRack("[13][17][19][11][14][15][16][18]");
     for (1..tiles.rack_size + 1) |max| {
-        const x = bestKeep(&.{}, &rack, max);
+        const x = bestKeep(&.{ .heuristic = .{} }, &rack, max);
         const kept = count(&x.keep);
         try testing.expect(kept >= tiles.rack_size - max);
         try testing.expect(kept < tiles.rack_size);
     }
-    try testing.expectEqual(0, count(&bestKeep(&.{}, &rack, tiles.rack_size).keep));
+    try testing.expectEqual(0, count(&bestKeep(&.{ .heuristic = .{} }, &rack, tiles.rack_size).keep));
 }
 
 test "an exchange leaves a full rack" {

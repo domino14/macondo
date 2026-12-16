@@ -272,12 +272,60 @@ square takes 26. The search spends about 30 µs a play on dead ends, so
 pruning sides that can't balance would help, but the plays alone grow
 about 17 times a tile, to some 250 million a board.
 
-What would work instead: sample the racks. `bestMoves` with the
-previous generation's leaves finds a rack's value (its best play's
-equity, or its best exchange) in about 3 ms without blanks, so 20,000
-racks a board is a minute, and 1,024 boards an hour on 16 threads; each
-rack values every leave it holds (256 of them). The small leaves, the
-keeps that matter most, get many samples; the large ones few.
+So the census samples racks instead (`census.generation`, `zig build
+omgnums -- leaves`). Each generation:
+
+- **Boards.** Board `i` is a self-play game, the previous generation's
+  leaves on both sides, stopped once it holds a number of tiles drawn
+  from 0 to 60; boards with fewer than 21 tiles unseen (a rack, the
+  opponent's, and an exchange's worth in the bag) are skipped. A board
+  depends only on the seed and `i`, so a generation is the same on any
+  number of threads.
+- **Racks.** 2,000 a board, 8 tiles dealt at random from the board's
+  unseen tiles, which deals each rack as often as the pool can (the
+  weights MAGPIE gives it). A rack's value is its best play's equity
+  by `bestMoves` with the previous leaves, or its best exchange, the
+  best leave of any proper subset (the empty one worth 0), whichever
+  is more: an exchange is taken to be always allowed, as MAGPIE does.
+- **Leaves.** A rack's value counts toward every leave it holds, the
+  empty one included; a leave's value is the mean over the racks
+  holding it less the empty leave's mean (the baseline). A leave dealt
+  fewer than 20 times keeps its previous value, which for a leave never
+  valued is the heuristic's. MAGPIE takes each board's mean and then
+  averages the boards; here racks from every board are pooled, so a
+  board where a leave is more likely counts more. That is the expected
+  value of holding the leave over the positions it occurs in, and needs
+  half the memory.
+
+The table is dense, by rank: every set of 0 to 7 tiles over the 29 kinds
+(8,347,680, `leave.rank`), in points, written as `OMGLEAV1`, the count,
+then each value as a little-endian i32 (33 MB). A bot plays by one with
+`leaves=<file>` (`leave.Table`, `Leave.table`).
+
+`leaves 4x256` (four generations of 256 boards, 2,000 racks each, seed
+1), 16 threads, about five minutes a generation: each valued about
+340,000 leaves, 402,033 by the end, with a baseline of about 62 points.
+Against the heuristic, 2,000 pairs:
+
+| Leaves | A wins (95%, from the pairs) | Spread a game |
+|---|---|---|
+| Generation 4 | 56.20% ± 1.46 | +28.7 |
+| Generation 1 | 56.07% ± 1.44 | +28.1 |
+
+and generation 4 against generation 1, 4,000 other pairs: 51.40% ±
+0.95, +3.0. The census bot exchanges about as often but keeps more
+(3.2 tiles thrown back, a whole rack 4% of the time against the
+heuristic's 38%), and scores 65 points a play against 56. Some of its
+leaves, in points, the heuristic's beside them:
+
+| Leave | `?` | `=` | `==` | `===` | `+` | `-` | `×` | `~+` | `1` | `[13]` | `[20]` | `12+=` | `?=` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Census | 26 | 4 | −16 | −37 | 8 | 10 | 1 | 9 | 0 | −3 | −5 | 19 | 27 |
+| Heuristic | 4 | −1 | −5 | −11 | −10 | −10 | −10 | −8 | −5 | −9 | −7 | 3 | 11 |
+
+Still to try: more boards or racks, MAGPIE's per-board mean, and the
+exchange margin again with these leaves. Games still end on six
+scoreless turns 58% of the time: that's the endgame's to fix.
 
 ## Order of work
 
@@ -286,5 +334,5 @@ keeps that matter most, get many samples; the large ones few.
 3. The fast generator, tested against the reference. Done (speed-ups to come).
 4. The heuristic leave. Done.
 5. Autoplay. Done (heuristic bot; many games with statistics).
-6. Leave training (census, sampling racks: see above).
+6. Leave training: census, sampling racks. Done (see above).
 7. Sims, then the other searches.

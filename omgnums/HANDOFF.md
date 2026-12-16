@@ -20,8 +20,8 @@ imports it but `root.zig`, for the tests).
 | `move.zig` | Boards, moves, `apply` |
 | `parse.zig` | Reading a line a tile at a time with its arithmetic, for the fast generator; and a blank left unknown and solved for |
 | `movegen.zig` | The fast move generator, and `bestMoves`: the best `k` plays by equity, by score bounds on each start square |
-| `leave.zig` | The heuristic leave (DESIGN.md's table), and the endgame leave (kept tiles count twice against you) |
-| `census.zig` | A board's play scores for a census, from a pool of the bag's tiles; a self-play game's board partway |
+| `leave.zig` | The heuristic leave (DESIGN.md's table, `Weights`), a census's table of leaves (`Table`, by `rank`), and the endgame leave (kept tiles count twice against you) |
+| `census.zig` | Leaves by census, sampling racks (`generation`); the exact census's play scores, for measuring (`PlayScores`) |
 | `autoplay.zig` | Self-play between two copies of the bot; a game record with the board; `Summary`, what many games add up to |
 | `omgnums.zig` | The module |
 | `../adapter/omgnums.zig` | The self-play program, `zig build omgnums`: many games on every core, or one game's record |
@@ -101,7 +101,15 @@ zig build omgnums -Doptimize=ReleaseFast -- games 10000            # what they a
 zig build omgnums -Doptimize=ReleaseFast -- games 10000 -games g.tsv   # and a row per game
 zig build omgnums -Doptimize=ReleaseFast -- show 2026 > game.txt   # one game's record
 zig build omgnums -Doptimize=ReleaseFast -- census 5 -tiles 5      # time a census's play scores
+zig build omgnums -Doptimize=ReleaseFast -- leaves 4x256 -o c4x256  # leaves by census, sampling racks
+zig build omgnums -Doptimize=ReleaseFast -- leave c4x256 '?' '12='  # look leaves up (- for the heuristic)
+zig build omgnums -Doptimize=ReleaseFast -- games 2000 -a leaves=c4x256 -b ''
 ```
+
+`leaves` writes each generation as `<file>_gen_<n>` and the last as
+`<file>`; `-racks` sets the racks a board (2,000), `-from` the leaves to
+start from (the heuristic), `-min` the times a leave must be dealt to be
+valued (20). Leaves files are 33 MB: keep them out of the repository.
 
 `games` plays seeds 1 to n (`-seed` moves the first) on every core
 (`-threads` to change it), and prints P1's win rate and spread with
@@ -133,14 +141,13 @@ record, `*` is × except on the empty centre square, where it's the star.
 
 In about this order:
 
-1. **Leaves by census** (MAGPIE's, from wolges): values every leave
-   on each of a few thousand self-play boards. Done as MAGPIE does it,
-   listing every play a board has for any rack (`census.zig`), it takes
-   about two hours a board: DESIGN.md has the measurements. Sampling
-   racks per board with `bestMoves` instead would take about a minute
-   a board. Hand-tuning the heuristic table is the fallback; DESIGN.md
-   also has the exchange margin sweep, which says exchanges are
-   undervalued.
+1. **Leaves by census**: done by sampling racks (`leaves`), as listing
+   every play a board has, MAGPIE's way, takes about two hours a board
+   here. Four generations of 256 boards (20 minutes on 16 threads) beat
+   the heuristic 56.20% ± 1.46; DESIGN.md has the numbers and what's
+   still to try (more boards or racks, MAGPIE's per-board mean, the
+   exchange margin with these leaves). The leaves aren't the bot's
+   default yet: they're a file, not in the repository.
 2. **The endgame.** Games tend to end on six passes, both players stuck
    with numbers and no symbols. Better leaves help; an endgame search
    would more.

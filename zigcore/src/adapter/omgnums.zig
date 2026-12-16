@@ -21,6 +21,19 @@
 //! `seed` once it has `fill` tiles (default 20), from a pool of the bag's
 //! tiles with at most `b` blanks (default 0): every play, line by line,
 //! until `s` seconds have passed (default 60) after the line in progress.
+//!
+//!     zig build omgnums -Doptimize=ReleaseFast -- leaves <recipe> -o <file> [options]
+//!
+//! makes leaves by census, sampling racks (omgnums/DESIGN.md): the recipe
+//! gives each generation's boards, `KxN` for K generations of N (`4x256`,
+//! `2x256,1024`). Each generation goes to `<file>_gen_<n>`, the last to
+//! `<file>` too. Options: `-racks <n>` a board (default 2000), `-seed`,
+//! `-threads`, `-from <file>` (leaves to start from; default the
+//! heuristic), `-fill <tiles>` (boards stop at 0 to this many tiles on
+//! them, default 60), `-min <n>` (a leave dealt fewer times keeps its
+//! previous value, default 20). A bot plays by a file's leaves with
+//! `leaves=<file>`; `leave <file> <tiles>...` looks leaves up (`-` for
+//! the heuristic's).
 
 const std = @import("std");
 const Io = std.Io;
@@ -31,6 +44,9 @@ const usage =
     \\usage: macondo-zig-omgnums games <n> [-seed <first>] [-threads <t>] [-games <file>] [-a <bot>] [-b <bot>]
     \\       macondo-zig-omgnums show <seed> [-a <bot>] [-b <bot>]
     \\       macondo-zig-omgnums census <seed> [-fill <tiles>] [-blanks <b>] [-tiles <t>] [-seconds <s>]
+    \\       macondo-zig-omgnums leaves <recipe> -o <file> [-racks <n>] [-seed <s>] [-threads <t>] [-from <file>] [-fill <tiles>] [-min <n>]
+    \\       macondo-zig-omgnums leave <file>|- <tiles>...
+    \\  a bot spec's leaves=<file> plays by a leaves file
     \\  <bot>: name=value,... of margin and leave.Weights' fields, e.g. margin=10,blank=10
     \\
 ;
@@ -45,6 +61,8 @@ pub fn main(init: std.process.Init) !void {
     defer w.flush() catch {};
     if (args.len < 3) return fail(io, usage);
     if (std.mem.eql(u8, args[1], "census")) return census(io, gpa, args, w);
+    if (std.mem.eql(u8, args[1], "leaves")) return leaves(io, gpa, args, w);
+    if (std.mem.eql(u8, args[1], "leave")) return lookUp(io, gpa, args, w);
     const show = std.mem.eql(u8, args[1], "show");
     if (!show and !std.mem.eql(u8, args[1], "games")) return fail(io, usage);
     var run: Run = .{
@@ -79,6 +97,13 @@ pub fn main(init: std.process.Init) !void {
         return g.write(w);
     }
     if (b_spec == null) run.bots[1] = run.bots[0] else run.match = true;
+    var tables: [2]?macondo.omgnums.leave.Table = .{ null, null };
+    defer for (&tables) |*t| if (t.*) |*tab| tab.deinit(gpa);
+    for (&run.bots, &tables) |*bot, *t| {
+        if (bot.leaves_file.len == 0) continue;
+        t.* = try readLeaves(io, gpa, bot.leaves_file, bot.weights);
+        bot.table = &t.*.?;
+    }
     run.rows = try gpa.alloc(Row, if (run.match) 2 * run.games else run.games);
     defer gpa.free(run.rows);
 
@@ -152,6 +177,131 @@ fn census(io: Io, gpa: std.mem.Allocator, args: []const [:0]const u8, w: *Io.Wri
     try w.print("{d} of 30 lines in {d:.1} s: {d} plays, {d} tile sets\n", .{ lines, elapsed, s.plays, s.best.count() });
 }
 
+/// A leaves file: "OMGLEAV1", the number of values (u32), then each
+/// leave's value by rank (i32), little-endian.
+const leaves_magic = "OMGLEAV1";
+
+fn writeLeaves(io: Io, path: []const u8, t: *const macondo.omgnums.leave.Table) !void {
+    const file = try Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
+    var buf: [1 << 16]u8 = undefined;
+    var fw = file.writer(io, &buf);
+    const fwi = &fw.interface;
+    try fwi.writeAll(leaves_magic);
+    try fwi.writeInt(u32, @intCast(t.values.len), .little);
+    for (t.values) |v| try fwi.writeInt(i32, v, .little);
+    try fwi.flush();
+}
+
+fn readLeaves(io: Io, gpa: std.mem.Allocator, path: []const u8, fallback: macondo.omgnums.leave.Weights) !macondo.omgnums.leave.Table {
+    const lv = macondo.omgnums.leave;
+    const bytes = try Io.Dir.cwd().readFileAlloc(io, path, gpa, .unlimited);
+    defer gpa.free(bytes);
+    const head = leaves_magic.len + 4;
+    if (bytes.len < head or !std.mem.eql(u8, bytes[0..leaves_magic.len], leaves_magic)) return error.NotALeavesFile;
+    const n = std.mem.readInt(u32, bytes[leaves_magic.len..][0..4], .little);
+    if (n != lv.lattice_size or bytes.len != head + 4 * @as(usize, n)) return error.NotALeavesFile;
+    var t: lv.Table = try .init(gpa);
+    t.fallback = fallback;
+    for (t.values, 0..) |*v, i| v.* = std.mem.readInt(i32, bytes[head + 4 * i ..][0..4], .little);
+    return t;
+}
+
+const LeavesProgress = struct {
+    io: Io,
+    gen: usize,
+    step: u64,
+
+    fn f(ctx: *anyopaque, done: u64, total: u64) void {
+        const p: *LeavesProgress = @ptrCast(@alignCast(ctx));
+        if (done % p.step != 0 and done != total) return;
+        var buf: [128]u8 = undefined;
+        var ew: Io.File.Writer = .init(.stderr(), p.io, &buf);
+        ew.interface.print("generation {d}: {d} of {d} boards\n", .{ p.gen, done, total }) catch return;
+        ew.interface.flush() catch {};
+    }
+};
+
+fn lookUp(io: Io, gpa: std.mem.Allocator, args: []const [:0]const u8, w: *Io.Writer) !void {
+    const lv = macondo.omgnums.leave;
+    var t: lv.Table = if (std.mem.eql(u8, args[2], "-")) try .init(gpa) else try readLeaves(io, gpa, args[2], .{});
+    defer t.deinit(gpa);
+    for (args[3..]) |text| {
+        const r = macondo.omgnums.tiles.parseRack(text) catch return fail(io, usage);
+        const valued = if (lv.rank(&r)) |i| t.values[i] != lv.Table.unvalued else false;
+        try w.print("{s}\t{d}{s}\n", .{ text, t.value(&r), if (valued) "" else "\t(heuristic)" });
+    }
+}
+
+fn leaves(io: Io, gpa: std.mem.Allocator, args: []const [:0]const u8, w: *Io.Writer) !void {
+    const lv = macondo.omgnums.leave;
+    const cen = macondo.omgnums.census;
+    var recipe: std.ArrayList(u64) = .empty;
+    defer recipe.deinit(gpa);
+    var parts = std.mem.tokenizeScalar(u8, args[2], ',');
+    while (parts.next()) |part| {
+        var gens: u64 = 1;
+        var boards_text = part;
+        if (std.mem.indexOfScalar(u8, part, 'x')) |x| {
+            gens = std.fmt.parseInt(u64, part[0..x], 10) catch return fail(io, usage);
+            boards_text = part[x + 1 ..];
+        }
+        const boards = std.fmt.parseInt(u64, boards_text, 10) catch return fail(io, usage);
+        if (gens == 0 or boards == 0) return fail(io, usage);
+        for (0..gens) |_| try recipe.append(gpa, boards);
+    }
+    if (recipe.items.len == 0) return fail(io, usage);
+    var opts: cen.Options = .{ .boards = 0, .threads = std.Thread.getCpuCount() catch 1 };
+    var out: ?[]const u8 = null;
+    var from: ?[]const u8 = null;
+    var i: usize = 3;
+    while (i + 1 < args.len) : (i += 2) {
+        const opt, const val = .{ args[i], args[i + 1] };
+        if (std.mem.eql(u8, opt, "-o")) {
+            out = val;
+        } else if (std.mem.eql(u8, opt, "-from")) {
+            from = val;
+        } else if (std.mem.eql(u8, opt, "-racks")) {
+            opts.racks = std.fmt.parseInt(u32, val, 10) catch return fail(io, usage);
+        } else if (std.mem.eql(u8, opt, "-seed")) {
+            opts.seed = std.fmt.parseInt(u64, val, 10) catch return fail(io, usage);
+        } else if (std.mem.eql(u8, opt, "-threads")) {
+            opts.threads = @max(1, std.fmt.parseInt(usize, val, 10) catch return fail(io, usage));
+        } else if (std.mem.eql(u8, opt, "-fill")) {
+            opts.max_fill = std.fmt.parseInt(u32, val, 10) catch return fail(io, usage);
+        } else if (std.mem.eql(u8, opt, "-min")) {
+            opts.min_samples = std.fmt.parseInt(u32, val, 10) catch return fail(io, usage);
+        } else return fail(io, usage);
+    }
+    if (i != args.len) return fail(io, usage);
+    const path = out orelse return fail(io, usage);
+    var prev: lv.Table = if (from) |f| try readLeaves(io, gpa, f, .{}) else try .init(gpa);
+    defer prev.deinit(gpa);
+    const seed = opts.seed;
+    for (recipe.items, 1..) |boards, gen| {
+        opts.boards = boards;
+        // Each generation its own boards.
+        opts.seed = seed +% gen *% 0x9e3779b97f4a7c15;
+        var prog: LeavesProgress = .{ .io = io, .gen = gen, .step = @max(1, boards / 8) };
+        var st: cen.Stats = .{};
+        const t0 = Io.Timestamp.now(io, .awake);
+        var next = try cen.generation(gpa, io, opts, &prev, .{ .ctx = &prog, .f = LeavesProgress.f }, null, &st);
+        errdefer next.deinit(gpa);
+        const secs = @as(f64, @floatFromInt(t0.durationTo(Io.Timestamp.now(io, .awake)).nanoseconds)) / 1e9;
+        var name_buf: [std.fs.max_path_bytes]u8 = undefined;
+        const name = try std.fmt.bufPrint(&name_buf, "{s}_gen_{d}", .{ path, gen });
+        try writeLeaves(io, name, &next);
+        try w.print("generation {d}: {d} boards, {d} racks, baseline {d:.2}, {d} leaves valued ({d} in all), {d:.1} s: {s}\n", .{
+            gen, boards, st.racks, st.baseline, st.valued, next.valued(), secs, name,
+        });
+        try w.flush();
+        prev.deinit(gpa);
+        prev = next;
+    }
+    try writeLeaves(io, path, &prev);
+    try w.print("wrote {s}\n", .{path});
+}
+
 fn fail(io: Io, msg: []const u8) !void {
     var buf: [256]u8 = undefined;
     var ew: Io.File.Writer = .init(.stderr(), io, &buf);
@@ -165,6 +315,10 @@ fn writeBot(w: *Io.Writer, name: []const u8, b: *const autoplay.Bot) !void {
     try w.print("{s}:", .{name});
     const d: autoplay.Bot = .{};
     var any = false;
+    if (b.leaves_file.len > 0) {
+        try w.print(" leaves={s}", .{b.leaves_file});
+        any = true;
+    }
     if (b.margin != d.margin) {
         try w.print(" margin={d}", .{b.margin});
         any = true;

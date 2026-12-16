@@ -27,16 +27,84 @@ pub const Weights = struct {
     dup_op: i32 = -2,
 };
 
-/// A leave for the move generator: weights, or the endgame's.
+/// A leave for the move generator: weights, a table, or the endgame's.
 pub const Leave = union(enum) {
     heuristic: Weights,
+    table: *const Table,
     endgame,
 
     pub fn value(self: *const Leave, r: *const Rack) i32 {
         return switch (self.*) {
             .heuristic => |*w| weighted(w, r),
+            .table => |t| t.value(r),
             .endgame => endgame(r),
         };
+    }
+};
+
+/// The most tiles a leave keeps: a play places at least one.
+pub const max_leave = tiles.rack_size - 1;
+
+/// C(n, k) for n up to the lattice's largest and k up to `max_leave`.
+const binom: [tiles.num_kinds + max_leave + 1][max_leave + 1]u32 = blk: {
+    @setEvalBranchQuota(10000);
+    var c: [tiles.num_kinds + max_leave + 1][max_leave + 1]u32 = undefined;
+    for (0..c.len) |n| for (0..max_leave + 1) |k| {
+        c[n][k] = if (k == 0) 1 else if (n == 0) 0 else c[n - 1][k - 1] + c[n - 1][k];
+    };
+    break :blk c;
+};
+
+/// Every set of 0 to `max_leave` tiles over the 29 kinds, blanks
+/// included, has a rank below this: C(29 + 7, 7).
+pub const lattice_size: u32 = binom[tiles.num_kinds + max_leave][max_leave];
+
+/// A leave's rank: by size, then within a size the combinatorial number
+/// system on its kinds in order (the i-th kind plus i, counting from 0,
+/// makes them strictly increasing). Sets of more than `max_leave` tiles
+/// have none.
+pub fn rank(r: *const Rack) ?u32 {
+    var n: u32 = 0;
+    var within: u32 = 0;
+    for (r.*, 0..) |c, kind| for (0..c) |_| {
+        if (n == max_leave) return null;
+        n += 1;
+        within += binom[kind + n - 1][n];
+    };
+    // The sets of fewer tiles: sum over j < n of C(29 + j - 1, j).
+    const before = if (n == 0) 0 else binom[tiles.num_kinds + n - 1][n - 1];
+    return before + within;
+}
+
+/// Leave values by rank, in points; a leave never valued takes the
+/// heuristic's value.
+pub const Table = struct {
+    values: []i32,
+    fallback: Weights = .{},
+
+    pub const unvalued = std.math.minInt(i32);
+
+    /// Every leave unvalued.
+    pub fn init(gpa: std.mem.Allocator) std.mem.Allocator.Error!Table {
+        const v = try gpa.alloc(i32, lattice_size);
+        @memset(v, unvalued);
+        return .{ .values = v };
+    }
+
+    pub fn deinit(t: *Table, gpa: std.mem.Allocator) void {
+        gpa.free(t.values);
+    }
+
+    pub fn value(t: *const Table, r: *const Rack) i32 {
+        const i = rank(r) orelse return weighted(&t.fallback, r);
+        const v = t.values[i];
+        return if (v == unvalued) weighted(&t.fallback, r) else v;
+    }
+
+    pub fn valued(t: *const Table) usize {
+        var n: usize = 0;
+        for (t.values) |v| n += @intFromBool(v != unvalued);
+        return n;
     }
 };
 
@@ -87,6 +155,52 @@ pub fn endgame(r: *const Rack) i32 {
     var v: i32 = 0;
     for (r.*, 0..) |c, k| v += @as(i32, c) * tiles.values[k];
     return -2 * v;
+}
+
+test "leaves of up to 3 tiles rank densely, by size" {
+    const t = std.testing;
+    try t.expectEqual(8_347_680, lattice_size);
+    try t.expectEqual(0, rank(&@as(Rack, @splat(0))));
+    const seen = try t.allocator.alloc(bool, binom[tiles.num_kinds + 3][3]);
+    defer t.allocator.free(seen);
+    @memset(seen, false);
+    var r: Rack = @splat(0);
+    var last_size: usize = 0;
+    var last_rank: u32 = 0;
+    for (0..tiles.num_kinds + 1) |a| for (a..tiles.num_kinds + 1) |b| for (b..tiles.num_kinds + 1) |c| {
+        // Kind num_kinds is "no tile": sets of 0 to 3.
+        r = @splat(0);
+        for ([_]usize{ a, b, c }) |k| if (k < tiles.num_kinds) {
+            r[k] += 1;
+        };
+        const i = rank(&r).?;
+        try t.expect(i < seen.len);
+        var size: usize = 0;
+        for (r) |n| size += n;
+        if (size > last_size) {
+            try t.expect(i > last_rank);
+            last_size = size;
+        }
+        last_rank = @max(last_rank, i);
+        seen[i] = true;
+    };
+    for (seen) |x| try t.expect(x);
+    const full = try tiles.parseRack("1234567=");
+    try t.expectEqual(null, rank(&full));
+    const seven = try tiles.parseRack("???????");
+    try t.expect(rank(&seven).? < lattice_size);
+}
+
+test "a table gives its values and the heuristic's for the rest" {
+    const t = std.testing;
+    var tab: Table = try .init(t.allocator);
+    defer tab.deinit(t.allocator);
+    const a = try tiles.parseRack("12=");
+    tab.values[rank(&a).?] = 7;
+    try t.expectEqual(7, tab.value(&a));
+    const b = try tiles.parseRack("12+");
+    try t.expectEqual(heuristic(&b), tab.value(&b));
+    try t.expectEqual(1, tab.valued());
 }
 
 test "a blank and an = are worth keeping, 13 17 19 aren't" {
