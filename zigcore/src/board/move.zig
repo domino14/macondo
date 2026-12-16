@@ -171,12 +171,14 @@ pub const Parsed = struct {
     /// A move challenged off (`phony.8D.WORD`): read as a pass.
     phony: bool = false,
 
-    /// Reads the tile play against the board it is made on. Fails if a
-    /// square played through is empty or holds another letter, or a tile
-    /// the text places lands on a square holding one (a tile played
-    /// through is written in parentheses).
+    /// Reads the move against the board it is made on. Fails if an
+    /// exchange throws in more tiles than the game's rack holds, or for a
+    /// tile play, if a square played through is empty or holds another
+    /// letter, or a tile the text places lands on a square holding one (a
+    /// tile played through is written in parentheses).
     pub fn resolveOn(self: *Parsed, b: *const board.Board) error{BadMove}!void {
         const m = &self.move;
+        if (m.kind == .exchange and m.len > b.rules.rack_size) return error.BadMove;
         if (m.kind != .play or self.phony) return;
         for (m.tiles[0..m.len], 0..) |*ml, i| {
             const on = b.getLetter(m.row + if (m.vertical) i else 0, m.col + if (m.vertical) 0 else i);
@@ -372,7 +374,7 @@ test "parse moves in CGP and SIU notation" {
     try std.testing.expectEqual(Kind.pass, (try parse("pass", ld, 15)).move.kind);
     try std.testing.expect((try parse("phony.8D.QUIZ", ld, 15)).phony);
     // Not SIU's: dots for through squares, Macondo's exch.
-    for ([_][]const u8{ "8P.A", "16A.A", "8G.(CAT)", "8G.S(CAT", "8G.", "X.A", "ex.8", "ex.eE", "8G.S)A(", "8G.S...TER", "8G.S(.)ATTER", "exch.QV" }) |bad| {
+    for ([_][]const u8{ "8P.A", "16A.A", "8G.(CAT)", "8G.S(CAT", "8G.", "X.A", "ex.9", "ex.eE", "8G.S)A(", "8G.S...TER", "8G.S(.)ATTER", "exch.QV" }) |bad| {
         if (parse(bad, ld, 15)) |_| {
             std.debug.print("parsed {s}\n", .{bad});
             return error.TestUnexpectedResult;
@@ -403,6 +405,13 @@ test "a move read and written against its board" {
         var bad = try parse(text, ld, 15);
         try std.testing.expectError(error.BadMove, bad.resolveOn(&b));
     }
+    // An exchange of more tiles than the game's rack holds.
+    var seven = try parse("ex.7", ld, 15);
+    try seven.resolveOn(&b);
+    var eight = try parse("ex.8", ld, 15);
+    try std.testing.expectError(error.BadMove, eight.resolveOn(&b));
+    b.rules.rack_size = 8;
+    try eight.resolveOn(&b);
     // Written back with the through tiles in parentheses.
     var buf: [32]u8 = undefined;
     var w: std.Io.Writer = .fixed(&buf);

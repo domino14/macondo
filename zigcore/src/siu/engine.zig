@@ -618,8 +618,8 @@ pub const Engine = struct {
             return;
         }
         var parsed = move_mod.parse(text, p.dist, p.board.dim) catch return error.BadMove;
+        try parsed.resolveOn(&p.board);
         if (parsed.move.kind == .play and !parsed.phony) {
-            try parsed.resolveOn(&p.board);
             if (self.cross_cache == null) self.cross_cache = try .init(self.gpa, cross_set.Cache.default_index_bits);
             _ = p.playMove(&parsed, &self.cross_cache.?) orelse return error.BadMove;
             return;

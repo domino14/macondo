@@ -293,6 +293,7 @@ pub const Position = struct {
             else => return error.BadLastMove,
         };
         var lm: LastMove = .{ .move = parsed.move, .score = 0, .phony = parsed.phony };
+        if (lm.move.kind == .exchange and lm.move.len > self.board.rules.rack_size) return error.BadLastMove;
         if (lm.move.kind == .play) {
             const m = &lm.move;
             const b = &self.board;
