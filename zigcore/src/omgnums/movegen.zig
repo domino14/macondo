@@ -71,6 +71,10 @@ pub const Generator = struct {
     eq_ahead: [dim + 1]bool = undefined,
     /// With `best`, moves go to it instead of `out`.
     best: ?*Best = null,
+    /// With `recorder`, plays go to it instead (`generatePool`).
+    recorder: ?Recorder = null,
+    /// The most tiles a play places.
+    max_placed: u8 = tiles.rack_size,
 
     const Layout = layout.Layout;
 
@@ -85,23 +89,45 @@ pub const Generator = struct {
 
     /// Appends every legal tile play for `rack` to `out`.
     pub fn generate(self: *Generator, rack: tiles.Rack) Allocator.Error!void {
-        self.rack = rack;
-        self.in_rack = 0;
-        for (rack) |c| self.in_rack += c;
-        self.b = self.board.*;
         for ([_]Dir{ .across, .down }) |d| {
-            self.dir = d;
-            for (0..dim) |ln| {
-                self.line = ln;
-                self.computeNeed();
-                for (0..dim) |s| {
-                    if (s > 0 and self.board[at(d, ln, s - 1)] != tiles.empty) continue;
-                    if (self.need[s] > self.in_rack) continue;
-                    self.start = s;
-                    try self.extend(s, .{}, .{});
-                }
-            }
+            for (0..dim) |ln| try self.generateLine(rack, d, ln);
         }
+    }
+
+    /// The plays whose main line is line `ln` in direction `d`.
+    pub fn generateLine(self: *Generator, rack: tiles.Rack, d: Dir, ln: usize) Allocator.Error!void {
+        self.rack = rack;
+        var n: usize = 0;
+        for (rack) |c| n += c;
+        self.in_rack = @intCast(@min(n, self.max_placed));
+        self.b = self.board.*;
+        self.dir = d;
+        self.line = ln;
+        self.computeNeed();
+        for (0..dim) |s| {
+            if (s > 0 and self.board[at(d, ln, s - 1)] != tiles.empty) continue;
+            if (self.need[s] > self.in_rack) continue;
+            self.start = s;
+            try self.extend(s, .{}, .{});
+        }
+    }
+
+    /// Every play from `pool` (of any size: at most a rack's worth of it
+    /// placed), each given to `recorder` with what it leaves of the pool
+    /// and its score, not listed. For the census: a play whose unknown
+    /// blank could be several numbers is recorded once, as its tiles and
+    /// score are the same whatever the blank means.
+    pub fn generatePool(self: *Generator, pool: tiles.Rack, recorder: Recorder) Allocator.Error!void {
+        for ([_]Dir{ .across, .down }) |d| {
+            for (0..dim) |ln| try self.generatePoolLine(pool, recorder, d, ln);
+        }
+    }
+
+    /// `generatePool`'s plays on one line.
+    pub fn generatePoolLine(self: *Generator, pool: tiles.Rack, recorder: Recorder, d: Dir, ln: usize) Allocator.Error!void {
+        self.recorder = recorder;
+        defer self.recorder = null;
+        try self.generateLine(pool, d, ln);
     }
 
     fn computeNeed(self: *Generator) void {
@@ -216,6 +242,7 @@ pub const Generator = struct {
             } else {
                 const idx = path.unknown_at;
                 var m = st.acceptsWith();
+                if (self.recorder != null and m != 0) m &= ~(m - 1);
                 while (m != 0) : (m &= m - 1) {
                     self.b[idx] = tiles.number(@intCast(@ctz(m))) | tiles.from_blank;
                     try self.emit(pos, path);
@@ -254,6 +281,7 @@ pub const Generator = struct {
             .score = path.sum * path.mult + path.cross,
         };
         if (path.holes == tiles.rack_size) m.score += tiles.bingo_bonus;
+        if (self.recorder) |r| return r.record(r.ctx, &self.rack, m.score);
         var equity: i32 = 0;
         if (self.best) |best| {
             // `rack` holds what the move leaves.
@@ -370,6 +398,13 @@ pub const Generator = struct {
 };
 
 pub const Scored = struct { move: Move, equity: i32 };
+
+/// Where `generatePool` sends each play: what it leaves of the pool, and
+/// its score.
+pub const Recorder = struct {
+    ctx: *anyopaque,
+    record: *const fn (ctx: *anyopaque, left: *const tiles.Rack, score: i32) void,
+};
 
 /// The best `k` moves found so far, best first.
 pub const Best = struct {

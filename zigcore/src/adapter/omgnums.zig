@@ -14,6 +14,13 @@
 //! then B first, and A's win rate comes with an interval from the pairs.
 //! `show` prints a game's turns and board, which omgnums/tools/board_svg.py
 //! draws; `-a` and `-b` there name P1 and P2.
+//!
+//!     zig build omgnums -Doptimize=ReleaseFast -- census <seed> [-fill <tiles>] [-blanks <b>] [-tiles <t>] [-seconds <s>]
+//!
+//! times a census's play scores (omgnums/HANDOFF.md) on the board of game
+//! `seed` once it has `fill` tiles (default 20), from a pool of the bag's
+//! tiles with at most `b` blanks (default 0): every play, line by line,
+//! until `s` seconds have passed (default 60) after the line in progress.
 
 const std = @import("std");
 const Io = std.Io;
@@ -23,6 +30,7 @@ const autoplay = macondo.omgnums.autoplay;
 const usage =
     \\usage: macondo-zig-omgnums games <n> [-seed <first>] [-threads <t>] [-games <file>] [-a <bot>] [-b <bot>]
     \\       macondo-zig-omgnums show <seed> [-a <bot>] [-b <bot>]
+    \\       macondo-zig-omgnums census <seed> [-fill <tiles>] [-blanks <b>] [-tiles <t>] [-seconds <s>]
     \\  <bot>: name=value,... of margin and leave.Weights' fields, e.g. margin=10,blank=10
     \\
 ;
@@ -36,6 +44,7 @@ pub fn main(init: std.process.Init) !void {
     const w = &out.interface;
     defer w.flush() catch {};
     if (args.len < 3) return fail(io, usage);
+    if (std.mem.eql(u8, args[1], "census")) return census(io, gpa, args, w);
     const show = std.mem.eql(u8, args[1], "show");
     if (!show and !std.mem.eql(u8, args[1], "games")) return fail(io, usage);
     var run: Run = .{
@@ -91,6 +100,56 @@ pub fn main(init: std.process.Init) !void {
         try run.result.write(w);
     } else try run.summary.write(w);
     if (rows_path) |path| try writeRows(io, path, run.rows);
+}
+
+fn census(io: Io, gpa: std.mem.Allocator, args: []const [:0]const u8, w: *Io.Writer) !void {
+    const cen = macondo.omgnums.census;
+    const seed = std.fmt.parseInt(u64, args[2], 10) catch return fail(io, usage);
+    var fill: usize = 20;
+    var blanks: u8 = 0;
+    var seconds: f64 = 60;
+    var max_placed: u8 = macondo.omgnums.tiles.rack_size;
+    var i: usize = 3;
+    while (i + 1 < args.len) : (i += 2) {
+        const opt, const val = .{ args[i], args[i + 1] };
+        if (std.mem.eql(u8, opt, "-fill")) {
+            fill = std.fmt.parseInt(usize, val, 10) catch return fail(io, usage);
+        } else if (std.mem.eql(u8, opt, "-blanks")) {
+            blanks = std.fmt.parseInt(u8, val, 10) catch return fail(io, usage);
+        } else if (std.mem.eql(u8, opt, "-tiles")) {
+            max_placed = std.fmt.parseInt(u8, val, 10) catch return fail(io, usage);
+        } else if (std.mem.eql(u8, opt, "-seconds")) {
+            seconds = std.fmt.parseFloat(f64, val) catch return fail(io, usage);
+        } else return fail(io, usage);
+    }
+    if (i != args.len) return fail(io, usage);
+    var g: autoplay.Game = try .play(gpa, seed);
+    defer g.deinit();
+    const board = cen.boardAt(&g, fill);
+    var s: cen.PlayScores = .{ .gpa = gpa, .pool = cen.pool(blanks), .max_placed = max_placed };
+    defer s.deinit();
+    try w.print("Seed {d}, {d} tiles on the board, at most {d} blanks, plays of at most {d} tiles\n", .{ seed, cen.tilesOn(&board), blanks, max_placed });
+    try w.writeAll("line\tplays\ttile sets\tseconds\n");
+    try w.flush();
+    const start = Io.Timestamp.now(io, .awake);
+    var lines: usize = 0;
+    var elapsed: f64 = 0;
+    done: for ([_]macondo.omgnums.move.Dir{ .across, .down }) |d| {
+        for (0..macondo.omgnums.layout.dim) |ln| {
+            const t0 = Io.Timestamp.now(io, .awake);
+            try s.addLine(&board, d, ln);
+            const now = Io.Timestamp.now(io, .awake);
+            lines += 1;
+            elapsed = @as(f64, @floatFromInt(start.durationTo(now).nanoseconds)) / 1e9;
+            try w.print("{s}{d}\t{d}\t{d}\t{d:.2}\n", .{
+                if (d == .across) "row " else "col ",                          ln + 1, s.plays, s.best.count(),
+                @as(f64, @floatFromInt(t0.durationTo(now).nanoseconds)) / 1e9,
+            });
+            try w.flush();
+            if (elapsed > seconds) break :done;
+        }
+    }
+    try w.print("{d} of 30 lines in {d:.1} s: {d} plays, {d} tile sets\n", .{ lines, elapsed, s.plays, s.best.count() });
 }
 
 fn fail(io: Io, msg: []const u8) !void {

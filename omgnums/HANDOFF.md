@@ -21,6 +21,7 @@ imports it but `root.zig`, for the tests).
 | `parse.zig` | Reading a line a tile at a time with its arithmetic, for the fast generator; and a blank left unknown and solved for |
 | `movegen.zig` | The fast move generator, and `bestMoves`: the best `k` plays by equity, by score bounds on each start square |
 | `leave.zig` | The heuristic leave (DESIGN.md's table), and the endgame leave (kept tiles count twice against you) |
+| `census.zig` | A board's play scores for a census, from a pool of the bag's tiles; a self-play game's board partway |
 | `autoplay.zig` | Self-play between two copies of the bot; a game record with the board; `Summary`, what many games add up to |
 | `omgnums.zig` | The module |
 | `../adapter/omgnums.zig` | The self-play program, `zig build omgnums`: many games on every core, or one game's record |
@@ -99,6 +100,7 @@ Self-play, from `zigcore/` (the program is
 zig build omgnums -Doptimize=ReleaseFast -- games 10000            # what they add up to
 zig build omgnums -Doptimize=ReleaseFast -- games 10000 -games g.tsv   # and a row per game
 zig build omgnums -Doptimize=ReleaseFast -- show 2026 > game.txt   # one game's record
+zig build omgnums -Doptimize=ReleaseFast -- census 5 -tiles 5      # time a census's play scores
 ```
 
 `games` plays seeds 1 to n (`-seed` moves the first) on every core
@@ -132,15 +134,13 @@ record, `*` is × except on the empty centre square, where it's the star.
 In about this order:
 
 1. **Leaves by census** (MAGPIE's, from wolges): values every leave
-   exactly on each of a few thousand self-play boards. It lists every
-   play a board has for any rack, keeping the best score for each set
-   of tiles played; whether that's tractable for equations is the open
-   question. Limits: only tile sets the bag can deal (24.9 million of
-   0–8 tiles, against 38.6 million unlimited), and a blank only needs
-   some meaning that works, not every one (it scores 0 whatever it
-   means). Count and time those placements on a few boards first.
-   Hand-tuning the heuristic table is the fallback; DESIGN.md has the
-   exchange margin sweep, which says exchanges are undervalued.
+   on each of a few thousand self-play boards. Done as MAGPIE does it,
+   listing every play a board has for any rack (`census.zig`), it takes
+   about two hours a board: DESIGN.md has the measurements. Sampling
+   racks per board with `bestMoves` instead would take about a minute
+   a board. Hand-tuning the heuristic table is the fallback; DESIGN.md
+   also has the exchange margin sweep, which says exchanges are
+   undervalued.
 2. **The endgame.** Games tend to end on six passes, both players stuck
    with numbers and no symbols. Better leaves help; an endgame search
    would more.

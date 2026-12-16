@@ -239,6 +239,46 @@ leave undervalues a good keep against a poor play. The default margin
 stays 0 until the leaves are measured (census), as the best margin
 depends on the leave.
 
+## Leaves by census
+
+MAGPIE's census (from wolges) values every leave exactly on each of a
+few thousand boards (MAGPIE's best recipe is 2,816 boards, `4x256`'s
+1,024 almost as good). On each it needs the best play for every rack,
+19 million full racks here (within the bag's counts), so rather than
+generate each rack's moves it lists every play the board has for any
+rack once, keeping the best score of each set of tiles played
+(`census.PlayScores`, `Generator.generatePool`). Two things keep that
+list small: the pool is the bag's tiles, each kind capped at 8, and a
+play's unknown blank is recorded once, as it scores 0 whatever it
+means.
+
+It's still too big. `zig build omgnums -- census <seed>` times it line
+by line; seed 5's board at 24 tiles, ReleaseFast, one thread, by the
+most tiles a play places:
+
+| Most tiles placed | Plays | Tile sets | Time |
+|---|---|---|---|
+| 3 | 246 | 146 | 0.0 s |
+| 4 | 5,447 | 1,436 | 0.1 s |
+| 5 | 48,712 | 9,124 | 1.6 s |
+| 5, a blank in the pool | 193,022 | 21,333 | 3.4 s |
+| 6 | 846,579 | 69,437 | 25.6 s |
+
+The time grows about 16 times a tile, so a rack's 8 is about two hours
+a board without blanks, more with them: 1,024 boards would take five
+days on 16 threads. A word list bounds Scrabble's list; here any
+balanced line is a play, and with every face in the pool nearly every
+square takes 26. The search spends about 30 µs a play on dead ends, so
+pruning sides that can't balance would help, but the plays alone grow
+about 17 times a tile, to some 250 million a board.
+
+What would work instead: sample the racks. `bestMoves` with the
+previous generation's leaves finds a rack's value (its best play's
+equity, or its best exchange) in about 3 ms without blanks, so 20,000
+racks a board is a minute, and 1,024 boards an hour on 16 threads; each
+rack values every leave it holds (256 of them). The small leaves, the
+keeps that matter most, get many samples; the large ones few.
+
 ## Order of work
 
 1. The reference generator (rules, line checker, scoring). Done.
@@ -246,5 +286,5 @@ depends on the leave.
 3. The fast generator, tested against the reference. Done (speed-ups to come).
 4. The heuristic leave. Done.
 5. Autoplay. Done (heuristic bot; many games with statistics).
-6. Leave training (census).
+6. Leave training (census, sampling racks: see above).
 7. Sims, then the other searches.
