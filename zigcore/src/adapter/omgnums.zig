@@ -34,6 +34,14 @@
 //! previous value, default 20). A bot plays by a file's leaves with
 //! `leaves=<file>`; `leave <file> <tiles>...` looks leaves up (`-` for
 //! the heuristic's).
+//!
+//!     zig build omgnums -Doptimize=ReleaseFast -- fit <file> -o <out> [-ridge <r>] [-hold <n>]
+//!
+//! fits a model to a leaves file's valued leaves (`omgnums.fit`), checks
+//! it on every n-th leave held out (default 10, 0 for none), then fits
+//! it to all of them and writes the file with every unvalued leave given
+//! the model's value to `<out>`, and the model's weights to
+//! `<out>.model` (tab-separated, in points).
 
 const std = @import("std");
 const Io = std.Io;
@@ -46,6 +54,7 @@ const usage =
     \\       macondo-zig-omgnums census <seed> [-fill <tiles>] [-blanks <b>] [-tiles <t>] [-seconds <s>]
     \\       macondo-zig-omgnums leaves <recipe> -o <file> [-racks <n>] [-seed <s>] [-threads <t>] [-from <file>] [-fill <tiles>] [-min <n>]
     \\       macondo-zig-omgnums leave <file>|- <tiles>...
+    \\       macondo-zig-omgnums fit <file> -o <out> [-ridge <r>] [-hold <n>]
     \\  a bot spec's leaves=<file> plays by a leaves file
     \\  <bot>: name=value,... of margin and leave.Weights' fields, e.g. margin=10,blank=10
     \\
@@ -63,6 +72,7 @@ pub fn main(init: std.process.Init) !void {
     if (std.mem.eql(u8, args[1], "census")) return census(io, gpa, args, w);
     if (std.mem.eql(u8, args[1], "leaves")) return leaves(io, gpa, args, w);
     if (std.mem.eql(u8, args[1], "leave")) return lookUp(io, gpa, args, w);
+    if (std.mem.eql(u8, args[1], "fit")) return fitLeaves(io, gpa, args, w);
     const show = std.mem.eql(u8, args[1], "show");
     if (!show and !std.mem.eql(u8, args[1], "games")) return fail(io, usage);
     var run: Run = .{
@@ -177,9 +187,11 @@ fn census(io: Io, gpa: std.mem.Allocator, args: []const [:0]const u8, w: *Io.Wri
     try w.print("{d} of 30 lines in {d:.1} s: {d} plays, {d} tile sets\n", .{ lines, elapsed, s.plays, s.best.count() });
 }
 
-/// A leaves file: "OMGLEAV1", the number of values (u32), then each
-/// leave's value by rank (i32), little-endian.
-const leaves_magic = "OMGLEAV1";
+/// A leaves file: "OMGLEAV2", the number of values (u32), then each
+/// leave's value by rank (i32, thousandths of a point), little-endian.
+/// "OMGLEAV1" files hold whole points.
+const leaves_magic = "OMGLEAV2";
+const leaves_magic_points = "OMGLEAV1";
 
 fn writeLeaves(io: Io, path: []const u8, t: *const macondo.omgnums.leave.Table) !void {
     const file = try Io.Dir.cwd().createFile(io, path, .{});
@@ -198,12 +210,18 @@ fn readLeaves(io: Io, gpa: std.mem.Allocator, path: []const u8, fallback: macond
     const bytes = try Io.Dir.cwd().readFileAlloc(io, path, gpa, .unlimited);
     defer gpa.free(bytes);
     const head = leaves_magic.len + 4;
-    if (bytes.len < head or !std.mem.eql(u8, bytes[0..leaves_magic.len], leaves_magic)) return error.NotALeavesFile;
+    if (bytes.len < head) return error.NotALeavesFile;
+    const magic = bytes[0..leaves_magic.len];
+    const in_points = std.mem.eql(u8, magic, leaves_magic_points);
+    if (!in_points and !std.mem.eql(u8, magic, leaves_magic)) return error.NotALeavesFile;
     const n = std.mem.readInt(u32, bytes[leaves_magic.len..][0..4], .little);
     if (n != lv.lattice_size or bytes.len != head + 4 * @as(usize, n)) return error.NotALeavesFile;
     var t: lv.Table = try .init(gpa);
     t.fallback = fallback;
-    for (t.values, 0..) |*v, i| v.* = std.mem.readInt(i32, bytes[head + 4 * i ..][0..4], .little);
+    for (t.values, 0..) |*v, i| {
+        v.* = std.mem.readInt(i32, bytes[head + 4 * i ..][0..4], .little);
+        if (in_points and v.* != lv.Table.unvalued) v.* *= lv.scale;
+    }
     return t;
 }
 
@@ -222,6 +240,11 @@ const LeavesProgress = struct {
     }
 };
 
+/// Thousandths of a point as points.
+fn points(v: i32) f64 {
+    return @as(f64, @floatFromInt(v)) / @as(f64, @floatFromInt(macondo.omgnums.leave.scale));
+}
+
 fn lookUp(io: Io, gpa: std.mem.Allocator, args: []const [:0]const u8, w: *Io.Writer) !void {
     const lv = macondo.omgnums.leave;
     var t: lv.Table = if (std.mem.eql(u8, args[2], "-")) try .init(gpa) else try readLeaves(io, gpa, args[2], .{});
@@ -229,7 +252,75 @@ fn lookUp(io: Io, gpa: std.mem.Allocator, args: []const [:0]const u8, w: *Io.Wri
     for (args[3..]) |text| {
         const r = macondo.omgnums.tiles.parseRack(text) catch return fail(io, usage);
         const valued = if (lv.rank(&r)) |i| t.values[i] != lv.Table.unvalued else false;
-        try w.print("{s}\t{d}{s}\n", .{ text, t.value(&r), if (valued) "" else "\t(heuristic)" });
+        try w.print("{s}\t{d:.3}{s}\n", .{ text, points(t.value(&r)), if (valued) "" else "\t(heuristic)" });
+    }
+}
+
+fn fitLeaves(io: Io, gpa: std.mem.Allocator, args: []const [:0]const u8, w: *Io.Writer) !void {
+    const lv = macondo.omgnums.leave;
+    const fit = macondo.omgnums.fit;
+    const tiles = macondo.omgnums.tiles;
+    var opts: fit.Options = .{ .hold_out = 10 };
+    var out: ?[]const u8 = null;
+    var i: usize = 3;
+    while (i + 1 < args.len) : (i += 2) {
+        const opt, const val = .{ args[i], args[i + 1] };
+        if (std.mem.eql(u8, opt, "-o")) {
+            out = val;
+        } else if (std.mem.eql(u8, opt, "-ridge")) {
+            opts.ridge = std.fmt.parseFloat(f64, val) catch return fail(io, usage);
+        } else if (std.mem.eql(u8, opt, "-hold")) {
+            opts.hold_out = std.fmt.parseInt(u32, val, 10) catch return fail(io, usage);
+        } else return fail(io, usage);
+    }
+    if (i != args.len) return fail(io, usage);
+    const path = out orelse return fail(io, usage);
+    var t = try readLeaves(io, gpa, args[2], .{});
+    defer t.deinit(gpa);
+    try w.print("{d} leaves valued of {d}\n", .{ t.valued(), t.values.len });
+    if (opts.hold_out > 0) {
+        var c: fit.Check = .{};
+        _ = try fit.fit(gpa, &t, opts, &c);
+        try w.print("held out (every {d}th), root-mean-square error in points:\nsize\tleaves\tmodel\theuristic\n", .{opts.hold_out});
+        for (1..lv.max_leave + 1) |s| try w.print("{d}\t{d}\t{d:.2}\t{d:.2}\n", .{ s, c.n[s], c.model[s], c.heuristic[s] });
+        try w.flush();
+    }
+    const m = try fit.fit(gpa, &t, .{ .ridge = opts.ridge }, null);
+    const filled = fit.fill(&t, &m);
+    try writeLeaves(io, path, &t);
+    var name_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const model_path = try std.fmt.bufPrint(&name_buf, "{s}.model", .{path});
+    const file = try Io.Dir.cwd().createFile(io, model_path, .{});
+    defer file.close(io);
+    var buf: [1 << 16]u8 = undefined;
+    var fw = file.writer(io, &buf);
+    const mw = &fw.interface;
+    for (1..lv.max_leave + 1) |s| try mw.print("size\t{d}\t{d:.3}\n", .{ s, m.size(s) });
+    for (0..tiles.num_kinds) |k| for (1..lv.max_leave + 1) |c| {
+        if (c > tiles.distribution[k]) break;
+        try mw.writeAll("copies\t");
+        try writeKind(mw, k);
+        try mw.print("\t{d}\t{d:.3}\n", .{ c, m.copies(k, c) });
+    };
+    for (0..tiles.num_kinds) |a| for (a + 1..tiles.num_kinds) |b| {
+        try mw.writeAll("pair\t");
+        try writeKind(mw, a);
+        try mw.writeAll("\t");
+        try writeKind(mw, b);
+        try mw.print("\t{d:.3}\n", .{m.pair(a, b)});
+    };
+    try mw.flush();
+    try w.print("filled {d} leaves: {s}, {s}\n", .{ filled, path, model_path });
+}
+
+/// A rack tile as `leave` reads it.
+fn writeKind(w: *Io.Writer, k: usize) !void {
+    const tiles = macondo.omgnums.tiles;
+    switch (k) {
+        tiles.blank_kind => try w.writeAll("?"),
+        tiles.plus_minus => try w.writeAll("~+"),
+        tiles.times_divide => try w.writeAll("~x"),
+        else => try tiles.writeFace(w, @intCast(k)),
     }
 }
 
@@ -292,7 +383,7 @@ fn leaves(io: Io, gpa: std.mem.Allocator, args: []const [:0]const u8, w: *Io.Wri
         const name = try std.fmt.bufPrint(&name_buf, "{s}_gen_{d}", .{ path, gen });
         try writeLeaves(io, name, &next);
         try w.print("generation {d}: {d} boards, {d} racks, baseline {d:.2}, {d} leaves valued ({d} in all), {d:.1} s: {s}\n", .{
-            gen, boards, st.racks, st.baseline, st.valued, next.valued(), secs, name,
+            gen, boards, st.racks, st.baseline / 1000, st.valued, next.valued(), secs, name,
         });
         try w.flush();
         prev.deinit(gpa);

@@ -298,9 +298,13 @@ omgnums -- leaves`). Each generation:
   half the memory.
 
 The table is dense, by rank: every set of 0 to 7 tiles over the 29 kinds
-(8,347,680, `leave.rank`), in points, written as `OMGLEAV1`, the count,
-then each value as a little-endian i32 (33 MB). A bot plays by one with
-`leaves=<file>` (`leave.Table`, `Leave.table`).
+(8,347,680, `leave.rank`), in thousandths of a point, written as
+`OMGLEAV2`, the count, then each value as a little-endian i32 (33 MB);
+an `OMGLEAV1` file holds whole points and still reads. A bot plays by one
+with `leaves=<file>` (`leave.Table`, `Leave.table`). Leaves and equity
+are in thousandths throughout (`leave.scale`), so that leaves less than
+a point apart still rank plays; scores, the heuristic's weights and the
+exchange margin are in points.
 
 `leaves 4x256` (four generations of 256 boards, 2,000 racks each, seed
 1), 16 threads, about five minutes a generation: each valued about
@@ -323,9 +327,50 @@ leaves, in points, the heuristic's beside them:
 | Census | 26 | 4 | −16 | −37 | 8 | 10 | 1 | 9 | 0 | −3 | −5 | 19 | 27 |
 | Heuristic | 4 | −1 | −5 | −11 | −10 | −10 | −10 | −8 | −5 | −9 | −7 | 3 | 11 |
 
-Still to try: more boards or racks, MAGPIE's per-board mean, and the
-exchange margin again with these leaves. Games still end on six
-scoreless turns 58% of the time: that's the endgame's to fix.
+`leaves 3x256,2048` (MAGPIE's best recipe: three generations of 256
+boards, then one of 2,048), in thousandths: about five minutes for each
+small generation and 37 for the last, which values 1,207,156 leaves
+(baseline 60.7). Against `4x256`'s, 20,000 pairs: 51.29% ± 0.43, +5.8 a
+game. More generations of the same boards add little (generation 4
+against 1 above); more boards in the last one do.
+
+### The fitted fallback
+
+A leave the census never dealt 20 times would take the heuristic's
+value, on another scale (the heuristic counts operators against a leave
+the census finds them good for). `fit` (`omgnums/fit.zig`) fits a
+linear model to the valued leaves by least squares, with a ridge of 1:
+a weight for each size (1 to 7), for each kind held 1 to 7 times, and
+for each pair of kinds held, 616 in all; it gives every unvalued leave
+the model's value, so the heuristic isn't used. Root-mean-square error
+on every tenth valued leave held out, in points:
+
+| Size | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| Fitted model | 0.5 | 2.6 | 2.5 | 3.7 | 5.2 | 7.0 | 8.4 |
+| Heuristic | 3.3 | 11.8 | 13.2 | 15.1 | 16.1 | 18.3 | 20.5 |
+
+Part of the error at 5 to 7 tiles is the census's own noise: such a
+leave is valued from as few as 20 racks. The fit weighs each valued
+leave alike; a census that kept its counts could weigh them by those.
+With `3x256,2048`'s leaves, 20,000 pairs each:
+
+| A | B | A wins (95%) | Spread a game |
+|---|---|---|---|
+| Census, filled by the fit | Census, heuristic for the rest | 50.16% ± 0.09 | +0.6 |
+| Census, filled by the fit | Heuristic | 58.73% ± 0.46 | +38.7 |
+
+The two census bots almost always make the same play: the fallback
+decides few moves, but the fit's choice is the better one. The model's
+weights say what a leave is made of: a blank +31, a second +21, a third
++10; one `=` +9, a second −17; two operators of a family together about
+−9 (`+` with `+/-`, `×` with `×/÷`).
+
+Still to try: weighing the fit by the census's counts, MAGPIE's
+per-board mean, the fitted model as the leave a bot with no table
+plays by, and the exchange margin again with these leaves. Games still
+end on six scoreless turns 58% of the time: that's the endgame's to
+fix.
 
 ## Order of work
 

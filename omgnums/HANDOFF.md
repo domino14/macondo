@@ -20,7 +20,8 @@ imports it but `root.zig`, for the tests).
 | `move.zig` | Boards, moves, `apply` |
 | `parse.zig` | Reading a line a tile at a time with its arithmetic, for the fast generator; and a blank left unknown and solved for |
 | `movegen.zig` | The fast move generator, and `bestMoves`: the best `k` plays by equity, by score bounds on each start square |
-| `leave.zig` | The heuristic leave (DESIGN.md's table, `Weights`), a census's table of leaves (`Table`, by `rank`), and the endgame leave (kept tiles count twice against you) |
+| `leave.zig` | The heuristic leave (DESIGN.md's table, `Weights`), a census's table of leaves (`Table`, by `rank`), and the endgame leave (kept tiles count twice against you); leaves and equity in thousandths of a point (`scale`) |
+| `fit.zig` | A linear model fitted to a census's leaves, for the leaves it didn't value (`fit`, `fill`) |
 | `census.zig` | Leaves by census, sampling racks (`generation`); the exact census's play scores, for measuring (`PlayScores`) |
 | `autoplay.zig` | Self-play between two copies of the bot; a game record with the board; `Summary`, what many games add up to |
 | `omgnums.zig` | The module |
@@ -102,8 +103,10 @@ zig build omgnums -Doptimize=ReleaseFast -- games 10000 -games g.tsv   # and a r
 zig build omgnums -Doptimize=ReleaseFast -- show 2026 > game.txt   # one game's record
 zig build omgnums -Doptimize=ReleaseFast -- census 5 -tiles 5      # time a census's play scores
 zig build omgnums -Doptimize=ReleaseFast -- leaves 4x256 -o c4x256  # leaves by census, sampling racks
-zig build omgnums -Doptimize=ReleaseFast -- leave c4x256 '?' '12='  # look leaves up (- for the heuristic)
-zig build omgnums -Doptimize=ReleaseFast -- games 2000 -a leaves=c4x256 -b ''
+zig build omgnums -Doptimize=ReleaseFast -- leaves 3x256,2048 -o c3x256_2048  # more boards in the last generation
+zig build omgnums -Doptimize=ReleaseFast -- fit c3x256_2048 -o c3x256_2048_fit  # fill the rest by a fitted model
+zig build omgnums -Doptimize=ReleaseFast -- leave c3x256_2048 '?' '12='  # look leaves up (- for the heuristic)
+zig build omgnums -Doptimize=ReleaseFast -- games 2000 -a leaves=c3x256_2048_fit -b ''
 ```
 
 `leaves` writes each generation as `<file>_gen_<n>` and the last as
@@ -143,11 +146,13 @@ In about this order:
 
 1. **Leaves by census**: done by sampling racks (`leaves`), as listing
    every play a board has, MAGPIE's way, takes about two hours a board
-   here. Four generations of 256 boards (20 minutes on 16 threads) beat
-   the heuristic 56.20% ± 1.46; DESIGN.md has the numbers and what's
-   still to try (more boards or racks, MAGPIE's per-board mean, the
-   exchange margin with these leaves). The leaves aren't the bot's
-   default yet: they're a file, not in the repository.
+   here. `3x256,2048` (about an hour on 16 threads), the leaves it
+   didn't value filled by a fitted model (`fit`), beats the heuristic
+   58.73% ± 0.46; DESIGN.md has the numbers and what's still to try
+   (weighing the fit by the census's counts, MAGPIE's per-board mean,
+   the fitted model as the default leave, the exchange margin with
+   these leaves). The leaves aren't the bot's default yet: they're a
+   file, not in the repository.
 2. **The endgame.** Games tend to end on six passes, both players stuck
    with numbers and no symbols. Better leaves help; an endgame search
    would more.

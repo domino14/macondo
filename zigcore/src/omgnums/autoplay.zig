@@ -32,7 +32,7 @@ pub const Turn = struct {
 pub const Bot = struct {
     weights: leave.Weights = .{},
     /// The kept tiles' leave must beat the best play's equity by more
-    /// than this to exchange.
+    /// than this many points to exchange.
     margin: i32 = 0,
     /// Leaves from a table (a census's), in place of the weights; its
     /// unvalued leaves take the weights'.
@@ -129,7 +129,7 @@ pub const Game = struct {
             const exch = if (in_bag >= 5) bestKeep(&bot.leaveFor(in_bag), rk, @min(in_bag, tiles.rack_size)) else null;
             // A sixth scoreless turn ends the game: with a play, play.
             const last_chance = scoreless == 5;
-            if (best.n > 0 and (exch == null or last_chance or best.items[0].equity + bot.margin >= exch.?.equity)) {
+            if (best.n > 0 and (exch == null or last_chance or best.items[0].equity + bot.margin * leave_mod.scale >= exch.?.equity)) {
                 const m = best.items[0].move;
                 turn.action = .play;
                 turn.move = m;
@@ -422,6 +422,7 @@ fn rackValue(r: *const Rack) i32 {
     return v;
 }
 
+/// The tiles an exchange keeps, and their leave in thousandths of a point.
 pub const Keep = struct { keep: Rack, equity: i32 };
 
 /// The best tiles to keep in an exchange of 1 to `max_thrown` tiles: no

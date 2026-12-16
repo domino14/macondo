@@ -285,7 +285,7 @@ pub const Generator = struct {
         var equity: i32 = 0;
         if (self.best) |best| {
             // `rack` holds what the move leaves.
-            equity = m.score + best.leave.value(&self.rack);
+            equity = m.score * leave_mod.scale + best.leave.value(&self.rack);
             if (!best.wants(equity)) return;
         }
         for (self.start..end + 1) |p| {
@@ -388,15 +388,17 @@ pub const Generator = struct {
             // multiplier) and in its cross line.
             for (0..h) |i| weights[i] = pms[i] * mult + (if (crossed[i]) pms[i] * ems[i] else 0);
             std.mem.sort(i32, weights[0..h], {}, std.sort.desc(i32));
-            var b = board_sum * mult + cross_sums + best_leave[self.in_rack - h];
-            for (weights[0..h], values[0..h]) |w, v| b += w * v;
-            if (h == tiles.rack_size) b += tiles.bingo_bonus;
+            var points = board_sum * mult + cross_sums;
+            for (weights[0..h], values[0..h]) |w, v| points += w * v;
+            if (h == tiles.rack_size) points += tiles.bingo_bonus;
+            const b = points * leave_mod.scale + best_leave[self.in_rack - h];
             if (bound == null or b > bound.?) bound = b;
         }
         return bound;
     }
 };
 
+/// A move and its equity, in thousandths of a point.
 pub const Scored = struct { move: Move, equity: i32 };
 
 /// Where `generatePool` sends each play: what it leaves of the pool, and
@@ -729,7 +731,7 @@ fn checkBest(_: void, board: *const Board, rack: tiles.Rack) anyerror!void {
         for (m.line()) |q| if (q != tiles.empty) {
             left[tiles.kindOf(q)] -= 1;
         };
-        e.* = m.score + leave_mod.heuristic(&left);
+        e.* = m.score * leave_mod.scale + leave_mod.heuristic(&left);
     }
     std.mem.sort(i32, eq, {}, std.sort.desc(i32));
     for ([_]usize{ 1, 5 }) |k| {

@@ -5,7 +5,12 @@ const std = @import("std");
 const tiles = @import("tiles.zig");
 const Rack = tiles.Rack;
 
-/// The heuristic leave's weights: DESIGN.md's table, the defaults.
+/// Leave values, and the equity they add to (score plus leave), are in
+/// thousandths of a point.
+pub const scale: i32 = 1000;
+
+/// The heuristic leave's weights, in points: DESIGN.md's table, the
+/// defaults.
 pub const Weights = struct {
     /// Each blank.
     blank: i32 = 12,
@@ -76,8 +81,8 @@ pub fn rank(r: *const Rack) ?u32 {
     return before + within;
 }
 
-/// Leave values by rank, in points; a leave never valued takes the
-/// heuristic's value.
+/// Leave values by rank, in thousandths of a point; a leave never valued
+/// takes the heuristic's value.
 pub const Table = struct {
     values: []i32,
     fallback: Weights = .{},
@@ -146,7 +151,7 @@ pub fn weighted(w: *const Weights, r: *const Rack) i32 {
         if (c > 1) v += w.dup_op * (c - 1);
     }
     v += w.balance * @as(i32, @intCast(@abs(numbers - (operators + eqs + 1))));
-    return v;
+    return v * scale;
 }
 
 /// With the bag empty: the tiles kept count against you, twice (the
@@ -154,7 +159,7 @@ pub fn weighted(w: *const Weights, r: *const Rack) i32 {
 pub fn endgame(r: *const Rack) i32 {
     var v: i32 = 0;
     for (r.*, 0..) |c, k| v += @as(i32, c) * tiles.values[k];
-    return -2 * v;
+    return -2 * v * scale;
 }
 
 test "leaves of up to 3 tiles rank densely, by size" {
@@ -196,8 +201,8 @@ test "a table gives its values and the heuristic's for the rest" {
     var tab: Table = try .init(t.allocator);
     defer tab.deinit(t.allocator);
     const a = try tiles.parseRack("12=");
-    tab.values[rank(&a).?] = 7;
-    try t.expectEqual(7, tab.value(&a));
+    tab.values[rank(&a).?] = 7250;
+    try t.expectEqual(7250, tab.value(&a));
     const b = try tiles.parseRack("12+");
     try t.expectEqual(heuristic(&b), tab.value(&b));
     try t.expectEqual(1, tab.valued());
@@ -208,6 +213,6 @@ test "a blank and an = are worth keeping, 13 17 19 aren't" {
     try t.expect(heuristic(&(try tiles.parseRack("?="))) > heuristic(&(try tiles.parseRack("[13][17]"))));
     try t.expectEqual(0, heuristic(&(try tiles.parseRack(""))));
     // 1 + 1 (two small numbers), +3 (one =), +2 (choice tile), and -2
-    // for 2 numbers against 2 symbols.
-    try t.expectEqual(5, heuristic(&(try tiles.parseRack("12=~+"))));
+    // for 2 numbers against 2 symbols: 5 points.
+    try t.expectEqual(5000, heuristic(&(try tiles.parseRack("12=~+"))));
 }

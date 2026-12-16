@@ -156,7 +156,8 @@ pub const Progress = struct {
 };
 
 pub const Stats = struct {
-    /// The mean value of a rack, which every leave is measured from.
+    /// The mean value of a rack, which every leave is measured from, in
+    /// thousandths of a point.
     baseline: f64 = 0,
     /// Leaves valued this generation.
     valued: usize = 0,
