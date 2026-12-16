@@ -6,7 +6,7 @@ name: GUI
 on:
   push:
     branches:
-      - "*"
+      - "**"
     paths:
       - "gui/**"
       - "**.go"
