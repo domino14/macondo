@@ -171,7 +171,9 @@ and `×` on `Y`:
 ### Exchanging and passing
 
 - Exchange any number of tiles (1 to 8) instead of placing tiles, only
-  while the bag holds 5 or more.
+  while the bag holds 5 or more, and no more tiles than the bag holds:
+  the new tiles are drawn before the old go back. With 5 in the bag, at
+  most 5.
 - A player may pass.
 
 ### Challenges

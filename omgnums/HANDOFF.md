@@ -41,7 +41,8 @@ plays fall out: a 2-tile line is never an equation); the star doubles
 its tile; premiums only when first covered; bingo 40 for all 8 tiles.
 
 Exchanges, as the rules say: any number of tiles (1 to 8), only with 5
-or more in the bag; the new tiles are drawn before the old go back; an
+or more in the bag and never more than it holds; the new tiles are
+drawn before the old go back; an
 exchange is a scoreless turn. The game ends when a player goes out with
 the bag empty (they gain twice the other's rack) or after six scoreless
 turns in a row, passes and exchanges both (each loses their own rack's

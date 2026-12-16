@@ -59,7 +59,7 @@ pub const Game = struct {
             const in_bag = g.bag.items.len;
             var best: movegen.Best = .init(1, if (in_bag == 0) leave.endgame else leave.heuristic);
             try movegen.bestMoves(gpa, &layout.standard, &g.board, rk.*, &best);
-            const exch = if (in_bag >= 5) bestKeep(rk) else null;
+            const exch = if (in_bag >= 5) bestKeep(rk, @min(in_bag, tiles.rack_size)) else null;
             // A sixth scoreless turn ends the game: with a play, play.
             const last_chance = scoreless == 5;
             if (best.n > 0 and (exch == null or last_chance or best.items[0].equity >= exch.?.equity)) {
@@ -148,24 +148,28 @@ fn rackValue(r: *const Rack) i32 {
 
 const Keep = struct { keep: Rack, equity: i32 };
 
-/// The best tiles to keep in an exchange (at least one thrown back).
-fn bestKeep(rack: *const Rack) Keep {
-    var best: Keep = .{ .keep = @splat(0), .equity = leave.heuristic(&@as(Rack, @splat(0))) };
+/// The best tiles to keep in an exchange of 1 to `max_thrown` tiles: no
+/// more than the bag holds, since the new tiles are drawn first.
+fn bestKeep(rack: *const Rack, max_thrown: usize) Keep {
+    std.debug.assert(max_thrown >= 1);
+    const n = count(rack);
+    var best: Keep = .{ .keep = @splat(0), .equity = std.math.minInt(i32) };
     var keep: Rack = @splat(0);
-    keepFrom(rack, &keep, 0, 0, &best);
+    keepFrom(rack, &keep, 0, 0, n -| max_thrown, n - 1, &best);
     return best;
 }
 
-fn keepFrom(rack: *const Rack, keep: *Rack, k: usize, size: usize, best: *Keep) void {
+fn keepFrom(rack: *const Rack, keep: *Rack, k: usize, size: usize, min_kept: usize, max_kept: usize, best: *Keep) void {
+    if (size > max_kept) return;
     if (k == tiles.num_kinds) {
-        if (size == count(rack)) return;
+        if (size < min_kept) return;
         const v = leave.heuristic(keep);
         if (v > best.equity) best.* = .{ .keep = keep.*, .equity = v };
         return;
     }
     for (0..rack[k] + 1) |c| {
         keep[k] = @intCast(c);
-        keepFrom(rack, keep, k + 1, size + c, best);
+        keepFrom(rack, keep, k + 1, size + c, min_kept, max_kept, best);
     }
     keep[k] = 0;
 }
@@ -222,6 +226,32 @@ test "a game keeps its tiles and adds up" {
     for (g.turns.items) |t| sums[t.player] += t.score;
     try testing.expectEqual(g.scores, sums);
     try testing.expect(g.turns.items.len > 5);
+}
+
+test "an exchange throws back no more than the bag holds" {
+    // A rack whose best keep is nothing at all.
+    const rack = try tiles.parseRack("[13][17][19][11][14][15][16][18]");
+    for (1..tiles.rack_size + 1) |max| {
+        const x = bestKeep(&rack, max);
+        const kept = count(&x.keep);
+        try testing.expect(kept >= tiles.rack_size - max);
+        try testing.expect(kept < tiles.rack_size);
+    }
+    try testing.expectEqual(0, count(&bestKeep(&rack, tiles.rack_size).keep));
+}
+
+test "an exchange leaves a full rack" {
+    // Seeds 75 and 97 once threw back 8 tiles with fewer in the bag, and
+    // drew too few.
+    for ([_]u64{ 75, 97 }) |seed| {
+        var g: Game = try .play(testing.allocator, seed);
+        defer g.deinit();
+        const ts = g.turns.items;
+        for (ts, 0..) |t, i| {
+            if (t.action != .exchange or i + 2 >= ts.len) continue;
+            try testing.expectEqual(tiles.rack_size, count(&ts[i + 2].rack));
+        }
+    }
 }
 
 test "a bot that can play doesn't end the game by exchanging" {

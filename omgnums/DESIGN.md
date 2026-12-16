@@ -197,8 +197,8 @@ on the moves within one start's search, as it goes, is the next step.
 ## Autoplay
 
 `zigcore/src/omgnums/autoplay.zig`: both players make the best play by
-equity, or exchange (with 5 or more in the bag) when the best tiles to
-keep are worth more than that, or pass, but never a sixth scoreless turn when it
+equity, or exchange (with 5 or more in the bag, and no more tiles than
+it holds) when the best tiles to keep are worth more than that, or pass, but never a sixth scoreless turn when it
 can play; the game ends by going out or after six scoreless turns, as
 the rules say.
 
