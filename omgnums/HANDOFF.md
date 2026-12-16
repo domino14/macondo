@@ -22,6 +22,7 @@ imports it but `root.zig`, for the tests).
 | `movegen.zig` | The fast move generator, and `bestMoves`: the best `k` plays by equity, by score bounds on each start square |
 | `leave.zig` | The heuristic leave (DESIGN.md's table, `Weights`), a census's table of leaves (`Table`, by `rank`), and the endgame leave (kept tiles count twice against you); leaves and equity in thousandths of a point (`scale`) |
 | `fit.zig` | A linear model fitted to a census's leaves, for the leaves it didn't value (`fit`, `fill`) |
+| `klv.zig` | Leaves as KLV2, the engine's leave format, a tile kind's machine letter its place in `data/letterdistributions/omgnums` |
 | `census.zig` | Leaves by census, sampling racks (`generation`); the exact census's play scores, for measuring (`PlayScores`) |
 | `autoplay.zig` | Self-play between two copies of the bot; a game record with the board; `Summary`, what many games add up to |
 | `omgnums.zig` | The module |
@@ -105,7 +106,8 @@ zig build omgnums -Doptimize=ReleaseFast -- census 5 -tiles 5      # time a cens
 zig build omgnums -Doptimize=ReleaseFast -- leaves 4x256 -o c4x256  # leaves by census, sampling racks
 zig build omgnums -Doptimize=ReleaseFast -- leaves 3x256,2048 -o c3x256_2048  # more boards in the last generation
 zig build omgnums -Doptimize=ReleaseFast -- fit c3x256_2048 -o c3x256_2048_fit  # fill the rest by a fitted model
-zig build omgnums -Doptimize=ReleaseFast -- leave c3x256_2048 '?' '12='  # look leaves up (- for the heuristic)
+zig build omgnums -Doptimize=ReleaseFast -- klv c3x256_2048_fit -o omgnums.klv2  # as KLV2, every dealable leave
+zig build omgnums -Doptimize=ReleaseFast -- leave c3x256_2048 '?' '12='  # look leaves up (- for the heuristic; or a .klv2)
 zig build omgnums -Doptimize=ReleaseFast -- games 2000 -a leaves=c3x256_2048_fit -b ''
 ```
 

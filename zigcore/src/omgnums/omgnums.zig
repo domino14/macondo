@@ -12,6 +12,7 @@ pub const leave = @import("leave.zig");
 pub const autoplay = @import("autoplay.zig");
 pub const census = @import("census.zig");
 pub const fit = @import("fit.zig");
+pub const klv = @import("klv.zig");
 
 test {
     @import("std").testing.refAllDecls(@This());

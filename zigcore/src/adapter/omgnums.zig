@@ -42,6 +42,11 @@
 //! it to all of them and writes the file with every unvalued leave given
 //! the model's value to `<out>`, and the model's weights to
 //! `<out>.model` (tab-separated, in points).
+//!
+//!     zig build omgnums -Doptimize=ReleaseFast -- klv <file> -o <out.klv2>
+//!
+//! writes a leaves file's leaves as KLV2, the engine's leave format
+//! (`omgnums.klv`): every leave of 1 to 7 tiles the bag can deal.
 
 const std = @import("std");
 const Io = std.Io;
@@ -55,6 +60,7 @@ const usage =
     \\       macondo-zig-omgnums leaves <recipe> -o <file> [-racks <n>] [-seed <s>] [-threads <t>] [-from <file>] [-fill <tiles>] [-min <n>]
     \\       macondo-zig-omgnums leave <file>|- <tiles>...
     \\       macondo-zig-omgnums fit <file> -o <out> [-ridge <r>] [-hold <n>]
+    \\       macondo-zig-omgnums klv <file> -o <out.klv2>
     \\  a bot spec's leaves=<file> plays by a leaves file
     \\  <bot>: name=value,... of margin and leave.Weights' fields, e.g. margin=10,blank=10
     \\
@@ -73,6 +79,7 @@ pub fn main(init: std.process.Init) !void {
     if (std.mem.eql(u8, args[1], "leaves")) return leaves(io, gpa, args, w);
     if (std.mem.eql(u8, args[1], "leave")) return lookUp(io, gpa, args, w);
     if (std.mem.eql(u8, args[1], "fit")) return fitLeaves(io, gpa, args, w);
+    if (std.mem.eql(u8, args[1], "klv")) return writeKlv(io, gpa, args, w);
     const show = std.mem.eql(u8, args[1], "show");
     if (!show and !std.mem.eql(u8, args[1], "games")) return fail(io, usage);
     var run: Run = .{
@@ -247,6 +254,7 @@ fn points(v: i32) f64 {
 
 fn lookUp(io: Io, gpa: std.mem.Allocator, args: []const [:0]const u8, w: *Io.Writer) !void {
     const lv = macondo.omgnums.leave;
+    if (std.mem.endsWith(u8, args[2], ".klv2")) return lookUpKlv(io, gpa, args, w);
     var t: lv.Table = if (std.mem.eql(u8, args[2], "-")) try .init(gpa) else try readLeaves(io, gpa, args[2], .{});
     defer t.deinit(gpa);
     for (args[3..]) |text| {
@@ -313,6 +321,24 @@ fn fitLeaves(io: Io, gpa: std.mem.Allocator, args: []const [:0]const u8, w: *Io.
     try w.print("filled {d} leaves: {s}, {s}\n", .{ filled, path, model_path });
 }
 
+fn writeKlv(io: Io, gpa: std.mem.Allocator, args: []const [:0]const u8, w: *Io.Writer) !void {
+    const lv = macondo.omgnums.leave;
+    if (args.len != 5 or !std.mem.eql(u8, args[3], "-o")) return fail(io, usage);
+    var t = try readLeaves(io, gpa, args[2], .{});
+    defer t.deinit(gpa);
+    const bytes = try macondo.omgnums.klv.klvBytes(gpa, &t, lv.max_leave);
+    defer gpa.free(bytes);
+    const file = try Io.Dir.cwd().createFile(io, args[4], .{});
+    defer file.close(io);
+    var buf: [1 << 16]u8 = undefined;
+    var fw = file.writer(io, &buf);
+    try fw.interface.writeAll(bytes);
+    try fw.interface.flush();
+    const nodes = std.mem.readInt(u32, bytes[0..4], .little);
+    const leaves_n = std.mem.readInt(u32, bytes[4 + 4 * @as(usize, nodes) ..][0..4], .little);
+    try w.print("{d} leaves, {d} nodes, {d} bytes: {s}\n", .{ leaves_n, nodes, bytes.len, args[4] });
+}
+
 /// A rack tile as `leave` reads it.
 fn writeKind(w: *Io.Writer, k: usize) !void {
     const tiles = macondo.omgnums.tiles;
@@ -321,6 +347,25 @@ fn writeKind(w: *Io.Writer, k: usize) !void {
         tiles.plus_minus => try w.writeAll("~+"),
         tiles.times_divide => try w.writeAll("~x"),
         else => try tiles.writeFace(w, @intCast(k)),
+    }
+}
+
+fn lookUpKlv(io: Io, gpa: std.mem.Allocator, args: []const [:0]const u8, w: *Io.Writer) !void {
+    const tiles = macondo.omgnums.tiles;
+    const bytes = try Io.Dir.cwd().readFileAllocOptions(io, args[2], gpa, .unlimited, .@"4", null);
+    defer gpa.free(bytes);
+    var klv: macondo.kwg.Klv = try .init(gpa, bytes);
+    defer klv.deinit(gpa);
+    for (args[3..]) |text| {
+        const r = tiles.parseRack(text) catch return fail(io, usage);
+        var word: [tiles.rack_size]macondo.tiles.MachineLetter = undefined;
+        var n: usize = 0;
+        for (r, 0..) |c, k| for (0..c) |_| {
+            if (n == word.len) return fail(io, usage);
+            word[n] = @intCast(k);
+            n += 1;
+        };
+        try w.print("{s}\t{d:.3}\n", .{ text, klv.leaveValue(word[0..n]) });
     }
 }
 
