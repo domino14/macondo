@@ -118,6 +118,9 @@ const ranked_mod = @import("../game/ranked.zig");
 const equity = @import("../equity/equity.zig");
 const leave_mod = @import("leave.zig");
 const Allocator = std.mem.Allocator;
+const Game = @import("../game/game.zig").Game;
+const emovegen = @import("../movegen/movegen.zig");
+const autoplay = @import("autoplay.zig");
 
 /// The leave the player on turn plays by: the position's KLV2 leaves (the
 /// heuristic without), or with the bag empty the endgame's, each kept
@@ -171,6 +174,39 @@ pub fn rankedMoves(gpa: Allocator, p: *const Position, want: usize) Allocator.Er
         }
     }.before);
     return list.toOwnedSlice(gpa);
+}
+
+/// A sim's static move for the player on turn in `g`: the best tile play
+/// by the OMGNums move generator or the best exchange the bag allows,
+/// whichever has more equity (a play on a tie), else a pass. Equity is in
+/// points.
+pub fn bestTurn(gpa: Allocator, g: *const Game) Allocator.Error!emovegen.Generator.Best {
+    const board = toBoard(&g.pos.board);
+    const rack = toRack(&g.pos.racks[g.on_turn]);
+    const in_bag = g.tilesInBag();
+    const lv: leave_mod.Leave = if (in_bag <= 0) .endgame else if (g.pos.leaves) |k| .{ .klv = k } else .{ .heuristic = .{} };
+    var best: movegen.Best = .init(1, lv);
+    try movegen.bestMoves(gpa, &layout.standard, &board, rack, &best);
+    var out: emovegen.Generator.Best = .{ .move = .pass(), .equity = equity.static_pass_penalty };
+    var found = false;
+    if (best.n > 0) {
+        out = .{ .move = toMove(&best.items[0].move), .equity = points(best.items[0].equity) };
+        found = true;
+    }
+    if (in_bag >= exchange_limit) {
+        const keep = autoplay.bestKeep(&lv, &rack, @intCast(@min(in_bag, rack_size)));
+        const eq = points(keep.equity);
+        if (!found or eq > out.equity) {
+            var m: move_mod.Move = .{ .kind = .exchange };
+            for (rack, keep.keep, 0..) |have, kept, kind| for (0..have - kept) |_| {
+                m.tiles[m.len] = @intCast(kind);
+                m.len += 1;
+            };
+            m.tiles_played = m.len;
+            out = .{ .move = m, .equity = eq };
+        }
+    }
+    return out;
 }
 
 /// Every exchange of 1 to `max` tiles, each set of tiles once, valued by
@@ -299,4 +335,28 @@ test "an OMGNums position: its best plays, played, and the CGP written back" {
     try rw.writeAll(" -var omgnums");
     const again = try testdata.position(&store, rw.buffered());
     try testing.expectEqualSlices(MachineLetter, &p.board.squares, &again.board.squares);
+}
+
+test "a sim's static move: the best play, or an exchange when it's better" {
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const seed: [32]u8 = @splat(7);
+    // An empty board: the best play is the bingo rankedMoves finds.
+    const p = try testdata.position(&store, "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 123+=?×5/4567−=÷0 0/0 0 -var omgnums");
+    var g = try Game.fromPosition(&p, seed);
+    const turn = try bestTurn(testing.allocator, &g);
+    try testing.expectEqual(.play, turn.move.kind);
+    try testing.expectEqual(82, turn.move.score);
+    // Big numbers and no symbol but two =: a play such as 5=5 keeps the
+    // big numbers, and throwing them back is better.
+    const q = try testdata.position(&store, "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 55[10][11][14][16]==/ 0/0 0 -var omgnums");
+    g = try Game.fromPosition(&q, seed);
+    const ex = try bestTurn(testing.allocator, &g);
+    try testing.expectEqual(.exchange, ex.move.kind);
+    // An eight-tile game deals eight.
+    const started: Game = .start(&q, seed, false);
+    try testing.expectEqual(8, started.pos.racks[0].num_tiles);
+    try testing.expectEqual(8, started.pos.racks[1].num_tiles);
+    try testing.expectEqual(84, started.tilesInBag());
 }

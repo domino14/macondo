@@ -153,7 +153,17 @@ pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
             log_path = params.it.next() orelse return fail(out, "bad-go", key);
         } else if (!try params.ignore(key, out)) return fail(out, "bad-go", key);
     }
-    if (p.racks[0].num_tiles > movegen.rack_tile_limit) return fail(out, "rack-too-big", "");
+    if (p.racks[0].num_tiles > p.board.rules.rack_size) return fail(out, "rack-too-big", "");
+    if (p.omgnums) {
+        // OMGNums has no endgame search or inference yet: rollouts play
+        // their endgames out, and the opponent's racks are dealt at random.
+        leaves = false;
+        leaf_enum = 0;
+        infer_budget = 0;
+        infer_ms = 0;
+        use_read = false;
+        if (last_read) return fail(out, "unsupported-variant", "omgnums");
+    }
     const win_table = self.store.winTable(self.options.data_path) catch |err| return self.dataError(err, out);
     if (log_path != null and self.store.source.createFn == null) return fail(out, "cannot-log", "");
     // `lastread`: the last `go infer`'s read, of this position, dealt
@@ -183,7 +193,7 @@ pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
             } else try cands.append(self.gpa, m);
         }
     }
-    if (p.racks[1].num_tiles > movegen.rack_tile_limit) return fail(out, "bad-position", "opponent-rack");
+    if (p.racks[1].num_tiles > p.board.rules.rack_size) return fail(out, "bad-position", "opponent-rack");
     try self.provenance(p, out);
 
     const moves = try cands.toOwnedSlice(self.gpa);
@@ -221,7 +231,7 @@ pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
     errdefer if (log) |l| l.destroy(self.gpa);
     // The tiles known to be on the opponent's rack are dealt to them
     // every rollout (an inference's read takes their place).
-    var known: [movegen.rack_tile_limit]tiles.MachineLetter = undefined;
+    var known: [tiles.max_rack_size]tiles.MachineLetter = undefined;
     sim.setKnownOpp(known[0..p.racks[1].tiles(&known)]);
     if (leaf_bag) |n| {
         sim.leaf_bag = n;

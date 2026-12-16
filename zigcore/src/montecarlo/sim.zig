@@ -602,7 +602,7 @@ pub const Sim = struct {
     /// Tiles known to be on the opponent's rack (Go's SetKnownOppRack):
     /// without a posterior, their rack is dealt as these and tiles from
     /// the bag.
-    known_opp: [game_mod.rack_tile_limit]MachineLetter = undefined,
+    known_opp: [tiles.max_rack_size]MachineLetter = undefined,
     known_opp_len: usize = 0,
     /// Keeps a progress report and a plain run's last merge apart, and
     /// guards bai_runner and plain_running.
@@ -837,7 +837,7 @@ pub const Sim = struct {
     /// Deals the opponent `known` (at most a rack) and tiles from the bag
     /// each rollout, rather than a whole new rack. Call before running.
     pub fn setKnownOpp(self: *Sim, known: []const MachineLetter) void {
-        std.debug.assert(known.len <= game_mod.rack_tile_limit);
+        std.debug.assert(known.len <= tiles.max_rack_size);
         @memcpy(self.known_opp[0..known.len], known);
         self.known_opp_len = known.len;
     }
@@ -1401,7 +1401,8 @@ pub const Sim = struct {
         if (opts.bag_cycle and self.posterior == null and self.known_opp_len == 0) {
             const g = &self.workers[0].start;
             const unseen = g.bag.len + g.pos.racks[1 - self.initial_player].num_tiles;
-            if (unseen > game_mod.rack_tile_limit) self.rotations = @intCast((unseen + game_mod.rack_tile_limit - 1) / game_mod.rack_tile_limit);
+            const rs = g.rackSize();
+            if (unseen > rs) self.rotations = @intCast((unseen + rs - 1) / rs);
             std.debug.assert(self.rotations <= max_cycle);
         }
         // Minimums, budgets and round sizes count rollouts; a sample is
@@ -1791,7 +1792,7 @@ pub const Worker = struct {
     index: usize = 0,
     log_record: std.ArrayList(u8) = .empty,
     log_plays: std.ArrayList(u8) = .empty,
-    log_known: [game_mod.rack_tile_limit]MachineLetter = undefined,
+    log_known: [tiles.max_rack_size]MachineLetter = undefined,
     log_known_len: usize = 0,
     log_first: rollout_log.Ply = undefined,
     log_plies: [max_plies]rollout_log.Ply = undefined,
@@ -1944,8 +1945,8 @@ pub const Worker = struct {
         const n = g.pos.racks[opp].tiles(&old);
         g.rng = self.rng;
         g.putBack(old[0..n]);
-        var drawn: [game_mod.rack_tile_limit]MachineLetter = undefined;
-        const k = g.drawAtMost(&drawn);
+        var drawn: [tiles.max_rack_size]MachineLetter = undefined;
+        const k = g.drawAtMost(drawn[0..g.rackSize()]);
         g.pos.racks[opp] = .fromLetters(drawn[0..k]);
         self.rng = g.rng;
     }
@@ -1968,7 +1969,7 @@ pub const Worker = struct {
         g.bag.shuffle(&g.rng);
         if (rotation > 0) {
             const t = g.bag.tiles[0..g.bag.len];
-            const k = rotation * game_mod.rack_tile_limit % @max(t.len, 1);
+            const k = rotation * g.rackSize() % @max(t.len, 1);
             if (k > 0) {
                 std.mem.reverse(MachineLetter, t);
                 std.mem.reverse(MachineLetter, t[0..k]);
@@ -1979,16 +1980,16 @@ pub const Worker = struct {
             // The known tiles out (the bag rebuilt and shuffled again), then
             // the rest of the rack from the end as it lies.
             g.removeTiles(known) catch unreachable;
-            var rack: [game_mod.rack_tile_limit]MachineLetter = undefined;
+            var rack: [tiles.max_rack_size]MachineLetter = undefined;
             @memcpy(rack[0..known.len], known);
-            const want = @max(n, game_mod.rack_tile_limit) - known.len;
-            const k = g.drawAtMost(rack[known.len..][0..@min(want, game_mod.rack_tile_limit - known.len)]);
+            const want = @max(n, g.rackSize()) - known.len;
+            const k = g.drawAtMost(rack[known.len..][0..@min(want, g.rackSize() - known.len)]);
             g.pos.racks[opp] = .fromLetters(rack[0 .. known.len + k]);
             self.rng = g.rng;
             return;
         }
-        var drawn: [game_mod.rack_tile_limit]MachineLetter = undefined;
-        const k = g.drawAtMost(&drawn);
+        var drawn: [tiles.max_rack_size]MachineLetter = undefined;
+        const k = g.drawAtMost(drawn[0..g.rackSize()]);
         g.pos.racks[opp] = .fromLetters(drawn[0..k]);
         self.rng = g.rng;
     }
@@ -2044,7 +2045,7 @@ pub const Worker = struct {
                 if (logging) self.log_plies[ply].leftover = v;
             }
             r.scores[ply] = best.move.score;
-            if (best.move.kind == .play and best.move.tiles_played == game_mod.rack_tile_limit) r.bingos |= @as(u32, 1) << @intCast(ply);
+            if (best.move.kind == .play and best.move.tiles_played == g.rackSize()) r.bingos |= @as(u32, 1) << @intCast(ply);
             r.plies += 1;
         };
         if (leaf == null and sim.leaf_last and sim.leaves != null and g.playing and g.tilesInBag() == 0) {
@@ -2279,6 +2280,7 @@ pub const Worker = struct {
 
     /// The best static move for the player on turn (GenBestStaticTurn).
     fn bestStaticTurn(self: *Worker, g: *Game) Allocator.Error!movegen.Generator.Best {
+        if (g.pos.omgnums) return @import("../omgnums/engine.zig").bestTurn(self.sim.gpa, g);
         const ex = g.exchangeRules();
         self.gen.max_can_exchange = ex.max;
         const ctx = g.equityContext();
