@@ -2007,7 +2007,7 @@ pub const Worker = struct {
         if (logging) {
             const m = &sim.plays[index].move;
             const rack = g.pos.racks[g.on_turn];
-            self.log_first = .{ .played = .of(m, &g.pos.board), .score = m.score, .rack = rack, .leave = m.leave(&rack), .bingo = isBingo(m) };
+            self.log_first = .{ .played = .of(m, &g.pos.board), .score = m.score, .rack = rack, .leave = m.leave(&rack, g.pos.dist), .bingo = isBingo(m) };
         }
         g.play(&sim.plays[index].move);
         _ = self.nodes.fetchAdd(1, .monotonic);
@@ -2032,12 +2032,12 @@ pub const Worker = struct {
                 r.played[ply] = .of(&best.move, &g.pos.board);
                 if (ply == 0) r.opp_rack = rack;
             }
-            if (logging) self.log_plies[ply] = .{ .played = .of(&best.move, &g.pos.board), .score = best.move.score, .rack = rack, .leave = best.move.leave(&rack), .bingo = isBingo(&best.move) };
+            if (logging) self.log_plies[ply] = .{ .played = .of(&best.move, &g.pos.board), .score = best.move.score, .rack = rack, .leave = best.move.leave(&rack, g.pos.dist), .bingo = isBingo(&best.move) };
             if (ply + 1 == sim.plies) g.playLast(&best.move) else g.play(&best.move);
             _ = self.nodes.fetchAdd(1, .monotonic);
             if (ply + 2 >= sim.plies) {
                 // Our last turn or the opponent's: count what they keep.
-                const leave = best.move.leave(&rack);
+                const leave = best.move.leave(&rack, g.pos.dist);
                 var buf: [tiles.max_alphabet_size]MachineLetter = undefined;
                 const v = if (g.pos.leaves) |klv| klv.leaveValue(buf[0..leave.tiles(&buf)]) else 0;
                 if (on_turn == sim.initial_player) r.leftover += v else r.leftover -= v;
@@ -2481,7 +2481,7 @@ const MidgameFixture = struct {
         const all = try testing.allocator.alloc(Scored, gen.plays.items.len);
         defer testing.allocator.free(all);
         for (gen.plays.items, all) |m, *x| {
-            const lv = m.leave(&rack);
+            const lv = m.leave(&rack, self.pos.dist);
             x.* = .{ .m = m, .eq = ctx.equity(&m, &lv) };
         }
         std.mem.sort(Scored, all, {}, struct {

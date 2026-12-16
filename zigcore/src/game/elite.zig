@@ -232,7 +232,7 @@ fn staticBest(gpa: Allocator, p: *const Position) Allocator.Error!Move {
 pub fn staticEquity(p: *const Position, m: *const Move) f64 {
     if (m.kind == .pass) return equity.static_pass_penalty;
     const ctx = p.equityContext();
-    const lv = m.leave(&p.racks[0]);
+    const lv = m.leave(&p.racks[0], p.dist);
     return ctx.equity(m, &lv);
 }
 

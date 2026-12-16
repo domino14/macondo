@@ -38,7 +38,7 @@ pub fn rankedMoves(gpa: Allocator, p: *const Position, want: usize) Allocator.Er
 
     const ranked = try gpa.alloc(Ranked, gen.plays.items.len);
     for (gen.plays.items, ranked) |*m, *r| {
-        const lv = m.leave(&rack);
+        const lv = m.leave(&rack, p.dist);
         r.* = .{ .m = m.*, .eq = if (m.kind == .pass) equity.static_pass_penalty else ctx.equity(m, &lv) };
     }
     std.mem.sort(Ranked, ranked, {}, struct {

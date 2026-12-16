@@ -30,13 +30,14 @@ pub const Move = struct {
     }
 
     /// What `rack` keeps after this move: the rack less the tiles played
-    /// (a designated blank comes off as a blank) or thrown in.
-    pub fn leave(self: *const Move, rack: *const tiles.Rack) tiles.Rack {
+    /// (each comes off as the rack tile it was played from, a designated
+    /// blank as a blank) or thrown in.
+    pub fn leave(self: *const Move, rack: *const tiles.Rack, ld: *const tiles.LetterDistribution) tiles.Rack {
         var r = rack.*;
         if (self.kind == .pass) return r;
         for (self.tileSlice()) |ml| {
             if (self.kind == .play and ml == 0) continue;
-            r.take(if (tiles.isBlanked(ml)) 0 else ml);
+            r.take(ld.rackLetter(ml));
         }
         return r;
     }

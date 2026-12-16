@@ -204,7 +204,7 @@ pub fn printMlVector(self: *Engine, args: []const u8, out: *Writer) Error!void {
     parsed.resolveOn(&p.board) catch return fail(out, "bad-mlvec", text);
     var m = parsed.move;
     if (m.kind == .play) m.score = m.scoreOn(&p.board, p.dist);
-    const leave = m.leave(&p.racks[0]);
+    const leave = m.leave(&p.racks[0], p.dist);
     var mls: [tiles.max_alphabet_size]tiles.MachineLetter = undefined;
     const n = leave.tiles(&mls);
     const leave_value: f64 = if (p.leaves) |klv| klv.leaveValue(mls[0..n]) else 0;
@@ -310,7 +310,7 @@ pub fn printMlEval(self: *Engine, args: []const u8, out: *Writer) Error!void {
     var batch = ml_features.Batch.init(self.gpa, &lay, ev.board_bytes, n) catch return error.OutOfMemory;
     defer batch.deinit(self.gpa);
     for (moves.items, 0..) |*m, i| {
-        const leave = m.leave(&p.racks[0]);
+        const leave = m.leave(&p.racks[0], p.dist);
         var mls: [tiles.max_alphabet_size]tiles.MachineLetter = undefined;
         const k = leave.tiles(&mls);
         const leave_value: f64 = if (p.leaves) |klv| klv.leaveValue(mls[0..k]) else 0;

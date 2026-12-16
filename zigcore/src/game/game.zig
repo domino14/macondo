@@ -82,7 +82,7 @@ pub const Bag = struct {
         for (0..b.dim) |r| {
             for (0..b.dim) |c| {
                 const ml = b.getLetter(r, c);
-                if (ml != 0) counts[if (tiles.isBlanked(ml)) 0 else ml] -= 1;
+                if (ml != 0) counts[ld.rackLetter(ml)] -= 1;
             }
         }
         for (racks) |rack| {
@@ -214,7 +214,7 @@ pub const Game = struct {
         var counts: [tiles.max_alphabet_size]u32 = @splat(0);
         for (self.bag.tiles[0..self.bag.len]) |ml| counts[ml] += 1;
         for (letters) |ml| {
-            const t = if (tiles.isBlanked(ml)) 0 else ml;
+            const t = self.pos.dist.rackLetter(ml);
             if (counts[t] == 0) return error.NotInBag;
             counts[t] -= 1;
         }
@@ -340,7 +340,7 @@ pub const Game = struct {
                 self.scoreless_turns = 0;
                 self.pos.scores[p] += m.score;
                 for (m.tileSlice()) |ml| {
-                    if (ml != 0) rack.take(if (tiles.isBlanked(ml)) 0 else ml);
+                    if (ml != 0) rack.take(self.pos.dist.rackLetter(ml));
                 }
                 const n = @min(m.tiles_played, self.bag.len);
                 var drawn: [rack_tile_limit]MachineLetter = undefined;

@@ -114,7 +114,7 @@ pub fn goGen(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
         for (ranked) |*r| {
             if (peg.sameMove(&r.m, m)) break;
         } else {
-            const lv = m.leave(&p.racks[0]);
+            const lv = m.leave(&p.racks[0], p.dist);
             try writeGenLine(p, m, if (m.kind == .pass) equity.static_pass_penalty else ctx.equity(m, &lv), out);
         }
     }
@@ -168,7 +168,7 @@ fn writeGenLine(p: *const Position, m: *const Move, eq: f64, out: *Writer) Write
     try out.writeAll("info gen move ");
     try m.formatOn(&p.board, p.dist, out);
     try out.print(" score {d} eq {d} leave ", .{ m.score, eq });
-    try writeRack(m.leave(&p.racks[0]), p.dist, out);
+    try writeRack(m.leave(&p.racks[0], p.dist), p.dist, out);
     try out.writeAll("\n");
 }
 

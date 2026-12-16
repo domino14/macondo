@@ -89,7 +89,7 @@ pub const Position = struct {
             for (0..self.board.dim) |row| {
                 for (0..self.board.dim) |col| {
                     const on = self.board.getLetter(row, col);
-                    if (on != 0 and tiles.intrinsicIndex(on) == i) n -= 1;
+                    if (on != 0 and self.dist.rackLetter(on) == i) n -= 1;
                 }
             }
             var k: i32 = 0;
@@ -215,12 +215,12 @@ pub const Position = struct {
             if (n != p.board.dim) return error.BadRowLength;
             _ = p.board.setRow(r, row[0..n]);
             for (row[0..n]) |ml| {
-                if (ml != 0) used[tiles.intrinsicIndex(ml)] += 1;
+                if (ml != 0) used[dist.rackLetter(ml)] += 1;
             }
         }
         for (c.racks, 0..) |rack_text, i| {
             var mls: [32]MachineLetter = undefined;
-            const n = dist.toMachineLetters(rack_text, &mls) catch |err| switch (err) {
+            const n = dist.toRackLetters(rack_text, &mls) catch |err| switch (err) {
                 error.UnknownLetter => return error.UnknownLetter,
                 error.NoSpaceLeft => return error.TooManyTiles,
             };
@@ -343,7 +343,7 @@ pub const Position = struct {
         for (m.tileSlice(), 0..) |ml, i| {
             if (ml == 0) continue;
             b.setLetter(m.row + dr * i, m.col + dc * i, ml);
-            const t: MachineLetter = if (tiles.isBlanked(ml)) 0 else ml;
+            const t: MachineLetter = self.dist.rackLetter(ml);
             if (mover.has(t)) mover.take(t);
         }
         b.tiles_played += m.tiles_played;

@@ -188,7 +188,7 @@ fn rankAll(f: *const testdata.Fixture, fen: ?[]const u8, rack_text: []const u8, 
     try gen.genAll(&rack, false);
     const out = try testing.allocator.alloc(Ranked, gen.plays.items.len);
     for (gen.plays.items, out) |*m, *r| {
-        const lv = m.leave(&rack);
+        const lv = m.leave(&rack, &f.ld);
         r.* = .{ .m = m.*, .eq = ctx.equity(m, &lv), .text = undefined, .text_len = 0 };
         var w: std.Io.Writer = .fixed(&r.text);
         try m.formatOn(&b, &f.ld, &w);

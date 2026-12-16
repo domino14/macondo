@@ -327,7 +327,7 @@ pub fn writeSimLine(sn: *const sim_mod.Sim.Snapshot, rack: *const tiles.Rack, b:
     try out.writeAll("info sim move ");
     try sn.move.formatOn(b, ld, out);
     try out.print(" score {d} leave ", .{sn.move.score});
-    try writeRack(sn.move.leave(rack), ld, out);
+    try writeRack(sn.move.leave(rack, ld), ld, out);
     try out.print(" wp {d} wpse {d} eq {d} eqse {d} iters {d}", .{ sn.win.mean() * 100, stdErr(&sn.win) * 100, sn.equity.mean(), stdErr(&sn.equity), sn.win.n });
     if (sn.endgame.n > 0) try out.print(" endgames {d} endgamewp {d}", .{ sn.endgame.n, sn.endgame.mean() * 100 });
     if (sn.ns > 0) try out.print(" rollouttime {d}", .{@as(f64, @floatFromInt(sn.ns)) / 1e6});

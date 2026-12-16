@@ -201,7 +201,7 @@ pub fn placedPlay(p: *const Position, m_in: Move) ?Move {
             continue;
         }
         if (b.hasLetter(r, c)) return null;
-        const from_rack = tiles.intrinsicIndex(ml);
+        const from_rack = p.dist.rackLetter(ml);
         if (rack.counts[from_rack] == 0) return null;
         rack.take(from_rack);
         if ((r > 0 and b.hasLetter(r - 1, c)) or (r + 1 < b.dim and b.hasLetter(r + 1, c)) or

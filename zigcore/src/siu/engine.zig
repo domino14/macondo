@@ -631,7 +631,7 @@ pub const Engine = struct {
             try shown.resolveOn(&p.board);
             var counts: [tiles.max_alphabet_size]u8 = @splat(0);
             for (shown.move.tileSlice()) |ml| {
-                if (ml != 0) counts[if (tiles.isBlanked(ml)) 0 else ml] += 1;
+                if (ml != 0) counts[p.dist.rackLetter(ml)] += 1;
             }
             var rack = p.racks[0];
             for (0..p.dist.size) |i| {
@@ -1440,7 +1440,7 @@ test "position ... moves: the game's position, and what is known of each rack" {
             if (phony) {
                 var shown: tiles.Rack = .{};
                 for (m.tileSlice()) |ml| {
-                    if (ml != 0) shown.add(if (tiles.isBlanked(ml)) 0 else ml);
+                    if (ml != 0) shown.add(ld.rackLetter(ml));
                 }
                 for (0..ld.size) |i| {
                     while (k.counts[i] < shown.counts[i]) k.add(@intCast(i));
@@ -1449,7 +1449,7 @@ test "position ... moves: the game's position, and what is known of each rack" {
             } else switch (m.kind) {
                 .play => for (m.tileSlice()) |ml| {
                     if (ml == 0) continue;
-                    const tile: tiles.MachineLetter = if (tiles.isBlanked(ml)) 0 else ml;
+                    const tile: tiles.MachineLetter = ld.rackLetter(ml);
                     if (tile == 0) blanks += 1;
                     if (k.has(tile)) k.take(tile);
                 },
