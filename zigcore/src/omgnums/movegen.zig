@@ -18,6 +18,7 @@ const tiles = @import("tiles.zig");
 const layout = @import("layout.zig");
 const mv = @import("move.zig");
 const parse = @import("parse.zig");
+const Leave = @import("leave.zig").Leave;
 const Square = tiles.Square;
 const Face = tiles.Face;
 const Board = mv.Board;
@@ -256,7 +257,7 @@ pub const Generator = struct {
         var equity: i32 = 0;
         if (self.best) |best| {
             // `rack` holds what the move leaves.
-            equity = m.score + best.leave(&self.rack);
+            equity = m.score + best.leave.value(&self.rack);
             if (!best.wants(equity)) return;
         }
         for (self.start..end + 1) |p| {
@@ -282,7 +283,7 @@ pub const Generator = struct {
         self.b = self.board.*;
         self.best = best;
         defer self.best = null;
-        const best_leave = bestLeaves(rack, best.leave);
+        const best_leave = bestLeaves(rack, &best.leave);
         var values: [tiles.rack_size]i32 = undefined;
         var nv: usize = 0;
         for (rack, 0..) |c, k| for (0..c) |_| {
@@ -368,20 +369,18 @@ pub const Generator = struct {
     }
 };
 
-pub const LeaveFn = *const fn (*const tiles.Rack) i32;
-
 pub const Scored = struct { move: Move, equity: i32 };
 
 /// The best `k` moves found so far, best first.
 pub const Best = struct {
     k: usize,
-    leave: LeaveFn,
+    leave: Leave,
     items: [max_k]Scored = undefined,
     n: usize = 0,
 
     pub const max_k = 32;
 
-    pub fn init(k: usize, leave: LeaveFn) Best {
+    pub fn init(k: usize, leave: Leave) Best {
         std.debug.assert(k >= 1 and k <= max_k);
         return .{ .k = k, .leave = leave };
     }
@@ -404,16 +403,16 @@ pub const Best = struct {
 };
 
 /// The best leave of each size from `rack`.
-fn bestLeaves(rack: tiles.Rack, leave: LeaveFn) [tiles.rack_size + 1]i32 {
+fn bestLeaves(rack: tiles.Rack, leave: *const Leave) [tiles.rack_size + 1]i32 {
     var best: [tiles.rack_size + 1]i32 = @splat(std.math.minInt(i32));
     var keep: tiles.Rack = @splat(0);
     subLeaves(&rack, &keep, 0, 0, leave, &best);
     return best;
 }
 
-fn subLeaves(rack: *const tiles.Rack, keep: *tiles.Rack, k: usize, size: usize, leave: LeaveFn, best: *[tiles.rack_size + 1]i32) void {
+fn subLeaves(rack: *const tiles.Rack, keep: *tiles.Rack, k: usize, size: usize, leave: *const Leave, best: *[tiles.rack_size + 1]i32) void {
     if (k == tiles.num_kinds) {
-        best[size] = @max(best[size], leave(keep));
+        best[size] = @max(best[size], leave.value(keep));
         return;
     }
     for (0..rack[k] + 1) |c| {
@@ -699,7 +698,7 @@ fn checkBest(_: void, board: *const Board, rack: tiles.Rack) anyerror!void {
     }
     std.mem.sort(i32, eq, {}, std.sort.desc(i32));
     for ([_]usize{ 1, 5 }) |k| {
-        var best: Best = .init(k, leave_mod.heuristic);
+        var best: Best = .init(k, .{ .heuristic = .{} });
         try bestMoves(gpa, &layout.standard, board, rack, &best);
         const want = eq[0..@min(k, eq.len)];
         try testing.expectEqual(want.len, best.n);

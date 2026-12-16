@@ -7,9 +7,13 @@
 //! `games` plays the games of seeds `first` to `first + n - 1`, so a run is
 //! repeatable and two runs with the same seeds deal the same first racks.
 //! Options: `-seed <first>` (default 1), `-threads <t>` (default: every
-//! core), `-games <file>` (a row per game, tab-separated, in seed order).
+//! core), `-games <file>` (a row per game, tab-separated, in seed order),
+//! and the bots, `-a <bot>` and `-b <bot>`: `name=value,...` of the
+//! exchange `margin` and the leave's weights (`autoplay.Bot.parse`). With
+//! `-a` alone A plays itself; with `-b` each seed is played twice, A first
+//! then B first, and A's win rate comes with an interval from the pairs.
 //! `show` prints a game's turns and board, which omgnums/tools/board_svg.py
-//! draws.
+//! draws; `-a` and `-b` there name P1 and P2.
 
 const std = @import("std");
 const Io = std.Io;
@@ -17,8 +21,9 @@ const macondo = @import("macondo");
 const autoplay = macondo.omgnums.autoplay;
 
 const usage =
-    \\usage: macondo-zig-omgnums games <n> [-seed <first>] [-threads <t>] [-games <file>]
-    \\       macondo-zig-omgnums show <seed>
+    \\usage: macondo-zig-omgnums games <n> [-seed <first>] [-threads <t>] [-games <file>] [-a <bot>] [-b <bot>]
+    \\       macondo-zig-omgnums show <seed> [-a <bot>] [-b <bot>]
+    \\  <bot>: name=value,... of margin and leave.Weights' fields, e.g. margin=10,blank=10
     \\
 ;
 
@@ -31,14 +36,8 @@ pub fn main(init: std.process.Init) !void {
     const w = &out.interface;
     defer w.flush() catch {};
     if (args.len < 3) return fail(io, usage);
-    if (std.mem.eql(u8, args[1], "show")) {
-        const seed = std.fmt.parseInt(u64, args[2], 10) catch return fail(io, usage);
-        var g: autoplay.Game = try .play(gpa, seed);
-        defer g.deinit();
-        try w.print("Seed {d}\n\n", .{seed});
-        return g.write(w);
-    }
-    if (!std.mem.eql(u8, args[1], "games")) return fail(io, usage);
+    const show = std.mem.eql(u8, args[1], "show");
+    if (!show and !std.mem.eql(u8, args[1], "games")) return fail(io, usage);
     var run: Run = .{
         .io = io,
         .gpa = gpa,
@@ -46,6 +45,7 @@ pub fn main(init: std.process.Init) !void {
         .threads = std.Thread.getCpuCount() catch 1,
     };
     var rows_path: ?[]const u8 = null;
+    var b_spec: ?[]const u8 = null;
     var i: usize = 3;
     while (i < args.len) : (i += 2) {
         if (i + 1 == args.len) return fail(io, usage);
@@ -56,9 +56,21 @@ pub fn main(init: std.process.Init) !void {
             run.threads = @max(1, std.fmt.parseInt(usize, val, 10) catch return fail(io, usage));
         } else if (std.mem.eql(u8, opt, "-games")) {
             rows_path = val;
+        } else if (std.mem.eql(u8, opt, "-a")) {
+            run.bots[0] = autoplay.Bot.parse(val) catch return fail(io, usage);
+        } else if (std.mem.eql(u8, opt, "-b")) {
+            run.bots[1] = autoplay.Bot.parse(val) catch return fail(io, usage);
+            b_spec = val;
         } else return fail(io, usage);
     }
-    run.rows = try gpa.alloc(Row, run.games);
+    if (show) {
+        var g: autoplay.Game = try .playBots(gpa, run.games, run.bots);
+        defer g.deinit();
+        try w.print("Seed {d}\n\n", .{run.games});
+        return g.write(w);
+    }
+    if (b_spec == null) run.bots[1] = run.bots[0] else run.match = true;
+    run.rows = try gpa.alloc(Row, if (run.match) 2 * run.games else run.games);
     defer gpa.free(run.rows);
 
     const start = Io.Timestamp.now(io, .awake);
@@ -72,7 +84,12 @@ pub fn main(init: std.process.Init) !void {
     try w.print("Seeds {d} to {d}, {d} threads, {d:.1} s\n", .{
         run.first, run.first + run.games -| 1, run.threads, @as(f64, @floatFromInt(wall_ns)) / 1e9,
     });
-    try run.summary.write(w);
+    try writeBot(w, "A", &run.bots[0]);
+    if (run.match) {
+        try writeBot(w, "B", &run.bots[1]);
+        try w.writeAll("\n");
+        try run.result.write(w);
+    } else try run.summary.write(w);
     if (rows_path) |path| try writeRows(io, path, run.rows);
 }
 
@@ -84,9 +101,29 @@ fn fail(io: Io, msg: []const u8) !void {
     std.process.exit(2);
 }
 
+/// A bot's settings that differ from the default's.
+fn writeBot(w: *Io.Writer, name: []const u8, b: *const autoplay.Bot) !void {
+    try w.print("{s}:", .{name});
+    const d: autoplay.Bot = .{};
+    var any = false;
+    if (b.margin != d.margin) {
+        try w.print(" margin={d}", .{b.margin});
+        any = true;
+    }
+    inline for (@typeInfo(@TypeOf(b.weights)).@"struct".field_names) |f| {
+        if (@field(b.weights, f) != @field(d.weights, f)) {
+            try w.print(" {s}={d}", .{ f, @field(b.weights, f) });
+            any = true;
+        }
+    }
+    try w.writeAll(if (any) "\n" else " the default\n");
+}
+
 /// One game, for the `-games` file.
 const Row = struct {
     seed: u64,
+    /// Which bot played first, in a match.
+    first: u8 = 'A',
     scores: [2]i32,
     ended: @FieldType(autoplay.Game, "ended"),
     turns: u64,
@@ -94,7 +131,7 @@ const Row = struct {
     exchanges: u64,
     passes: u64,
     bingos: u64,
-    ms: f64,
+    ns: u64,
 };
 
 const Run = struct {
@@ -104,6 +141,10 @@ const Run = struct {
     games: u64,
     threads: usize,
     rows: []Row = &.{},
+    bots: [2]autoplay.Bot = .{ .{}, .{} },
+    /// A against B, each seed both ways.
+    match: bool = false,
+    result: autoplay.Match = .{},
     next: std.atomic.Value(u64) = .init(0),
     played: std.atomic.Value(u64) = .init(0),
     mutex: Io.Mutex = .init,
@@ -121,35 +162,57 @@ const Run = struct {
 
     fn work(r: *Run) !void {
         var mine: autoplay.Summary = .{};
+        var match: autoplay.Match = .{};
         defer {
             r.mutex.lockUncancelable(r.io);
             defer r.mutex.unlock(r.io);
             r.summary.merge(&mine);
+            r.result.merge(&match);
         }
         while (true) {
             const i = r.next.fetchAdd(1, .monotonic);
             if (i >= r.games) return;
             const seed = r.first + i;
-            const t0 = Io.Timestamp.now(r.io, .awake);
-            var g: autoplay.Game = try .play(r.gpa, seed);
-            defer g.deinit();
-            const ns: u64 = @intCast(t0.durationTo(Io.Timestamp.now(r.io, .awake)).nanoseconds);
-            var one: autoplay.Summary = .{ .ns = ns };
-            one.add(&g);
-            mine.merge(&one);
-            r.rows[i] = .{
-                .seed = seed,
-                .scores = g.scores,
-                .ended = g.ended,
-                .turns = one.turns,
-                .plays = one.plays,
-                .exchanges = one.exchanges,
-                .passes = one.passes,
-                .bingos = one.bingos,
-                .ms = @as(f64, @floatFromInt(ns)) / 1e6,
-            };
+            if (!r.match) {
+                var g = try r.game(seed, r.bots, &r.rows[i]);
+                defer g.deinit();
+                mine.add(&g);
+                mine.ns += r.rows[i].ns;
+            } else {
+                var first = try r.game(seed, r.bots, &r.rows[2 * i]);
+                defer first.deinit();
+                var second = try r.game(seed, .{ r.bots[1], r.bots[0] }, &r.rows[2 * i + 1]);
+                defer second.deinit();
+                r.rows[2 * i + 1].first = 'B';
+                match.addPair(&first, &second);
+                // Each bot's time is the time of the games it was in.
+                const ns = r.rows[2 * i].ns + r.rows[2 * i + 1].ns;
+                match.a.ns += ns;
+                match.b.ns += ns;
+            }
             r.progress(r.played.fetchAdd(1, .monotonic) + 1);
         }
+    }
+
+    /// Plays a game and fills in its row.
+    fn game(r: *Run, seed: u64, bots: [2]autoplay.Bot, row: *Row) !autoplay.Game {
+        const t0 = Io.Timestamp.now(r.io, .awake);
+        const g: autoplay.Game = try .playBots(r.gpa, seed, bots);
+        const ns: u64 = @intCast(t0.durationTo(Io.Timestamp.now(r.io, .awake)).nanoseconds);
+        var one: autoplay.Summary = .{};
+        one.add(&g);
+        row.* = .{
+            .seed = seed,
+            .scores = g.scores,
+            .ended = g.ended,
+            .turns = one.turns,
+            .plays = one.plays,
+            .exchanges = one.exchanges,
+            .passes = one.passes,
+            .bingos = one.bingos,
+            .ns = ns,
+        };
+        return g;
     }
 
     /// A line on stderr at each tenth of the games, for long runs.
@@ -170,9 +233,9 @@ fn writeRows(io: Io, path: []const u8, rows: []const Row) !void {
     var buf: [4096]u8 = undefined;
     var fw = file.writer(io, &buf);
     const w = &fw.interface;
-    try w.writeAll("seed\tp1\tp2\tended\tturns\tplays\texchanges\tpasses\tbingos\tms\n");
-    for (rows) |r| try w.print("{d}\t{d}\t{d}\t{t}\t{d}\t{d}\t{d}\t{d}\t{d}\t{d:.2}\n", .{
-        r.seed, r.scores[0], r.scores[1], r.ended, r.turns, r.plays, r.exchanges, r.passes, r.bingos, r.ms,
+    try w.writeAll("seed\tfirst\tp1\tp2\tended\tturns\tplays\texchanges\tpasses\tbingos\tms\n");
+    for (rows) |r| try w.print("{d}\t{c}\t{d}\t{d}\t{t}\t{d}\t{d}\t{d}\t{d}\t{d}\t{d:.2}\n", .{
+        r.seed, r.first, r.scores[0], r.scores[1], r.ended, r.turns, r.plays, r.exchanges, r.passes, r.bingos, @as(f64, @floatFromInt(r.ns)) / 1e6,
     });
     try w.flush();
 }

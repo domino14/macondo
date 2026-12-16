@@ -163,7 +163,7 @@ census leave algorithm, ported), a heuristic leave:
 | Numbers against symbols | −2 × \|numbers − (operators + `=` + 1)\| |
 | Each copy of an operator beyond the first | −2 |
 
-Guesses: each is a parameter, to be tuned by self-play and then
+Guesses: each is a parameter (`leave.Weights`), to be tuned by self-play and then
 replaced by trained leaves.
 
 `zigcore/src/omgnums/leave.zig` has it, and with the bag empty a leave of
@@ -217,8 +217,27 @@ threads, 83 s:
 | Exchanges | 5.5 tiles; 41.1% the whole rack; 42.2% with a play available |
 
 Most games end with both players stuck, and four exchanges in ten
-throw back a playable rack: the heuristic leave's weak spots, and what
-tuning it should move.
+throw back a playable rack.
+
+`-a` and `-b` play two bots (`autoplay.Bot`: the leave's weights, and a
+margin the kept tiles' leave must beat the best play's equity by to
+exchange), each seed both ways (`autoplay.Match`). Throwing back a
+playable rack is right more often than not. Against the default
+(margin 0), 2,000 pairs each:
+
+| A's margin | A wins (95%, from the pairs) | A's spread a game |
+|---|---|---|
+| −10 | 51.76% ± 1.22 | +7.3 |
+| −5 | 50.79% ± 0.93 | +3.4 |
+| +5 | 49.23% ± 0.78 | −4.5 |
+| +10 | 48.30% ± 0.93 | −7.7 |
+| +20 | 47.80% ± 0.98 | −9.5 |
+| never (1000; 300 pairs) | 46.75% ± 2.60 | −13.0 |
+
+The more readily the bot exchanges, the better it does: the heuristic
+leave undervalues a good keep against a poor play. The default margin
+stays 0 until the leaves are measured (census), as the best margin
+depends on the leave.
 
 ## Order of work
 

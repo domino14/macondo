@@ -26,6 +26,41 @@ pub const Turn = struct {
     could_play: bool = false,
 };
 
+/// A bot: its leave's weights, and how much better than the best play an
+/// exchange must be.
+pub const Bot = struct {
+    weights: leave.Weights = .{},
+    /// The kept tiles' leave must beat the best play's equity by more
+    /// than this to exchange.
+    margin: i32 = 0,
+
+    pub const ParseError = error{BadBot};
+
+    /// `name=value,...`: `margin` and the leave's weights by their names
+    /// in `leave.Weights` (`blank=10,balance=-3`). Empty is the default.
+    pub fn parse(spec: []const u8) ParseError!Bot {
+        var b: Bot = .{};
+        var it = std.mem.tokenizeScalar(u8, spec, ',');
+        next: while (it.next()) |kv| {
+            const eq = std.mem.indexOfScalar(u8, kv, '=') orelse return error.BadBot;
+            const name, const text = .{ kv[0..eq], kv[eq + 1 ..] };
+            const v = std.fmt.parseInt(i32, text, 10) catch return error.BadBot;
+            if (std.mem.eql(u8, name, "margin")) {
+                b.margin = v;
+                continue;
+            }
+            inline for (@typeInfo(leave.Weights).@"struct".field_names) |f| {
+                if (std.mem.eql(u8, name, f)) {
+                    @field(b.weights, f) = v;
+                    continue :next;
+                }
+            }
+            return error.BadBot;
+        }
+        return b;
+    }
+};
+
 pub const Game = struct {
     gpa: Allocator,
     board: mv.Board = mv.empty_board,
@@ -46,8 +81,16 @@ pub const Game = struct {
         while (count(r) < tiles.rack_size) r[g.bag.pop() orelse return] += 1;
     }
 
-    /// Plays a game from a shuffle of the bag by `seed`.
+    /// Plays a game from a shuffle of the bag by `seed`, the default bot
+    /// against itself.
     pub fn play(gpa: Allocator, seed: u64) Allocator.Error!Game {
+        return playBots(gpa, seed, .{ .{}, .{} });
+    }
+
+    /// Plays a game from a shuffle of the bag by `seed`, `bots[0]` first.
+    /// The same seed deals the same racks whoever plays them, until the
+    /// first exchange shuffles the bag.
+    pub fn playBots(gpa: Allocator, seed: u64, bots: [2]Bot) Allocator.Error!Game {
         var g: Game = .{ .gpa = gpa };
         errdefer g.deinit();
         var prng: std.Random.DefaultPrng = .init(seed);
@@ -61,13 +104,14 @@ pub const Game = struct {
             const rk = &g.racks[p];
             const in_bag = g.bag.items.len;
             var turn: Turn = .{ .player = p, .rack = rk.*, .action = .pass, .total = 0, .in_bag = @intCast(in_bag) };
-            var best: movegen.Best = .init(1, if (in_bag == 0) leave.endgame else leave.heuristic);
+            const bot = &bots[p];
+            var best: movegen.Best = .init(1, if (in_bag == 0) .endgame else .{ .heuristic = bot.weights });
             try movegen.bestMoves(gpa, &layout.standard, &g.board, rk.*, &best);
             turn.could_play = best.n > 0;
-            const exch = if (in_bag >= 5) bestKeep(rk, @min(in_bag, tiles.rack_size)) else null;
+            const exch = if (in_bag >= 5) bestKeep(&bot.weights, rk, @min(in_bag, tiles.rack_size)) else null;
             // A sixth scoreless turn ends the game: with a play, play.
             const last_chance = scoreless == 5;
-            if (best.n > 0 and (exch == null or last_chance or best.items[0].equity >= exch.?.equity)) {
+            if (best.n > 0 and (exch == null or last_chance or best.items[0].equity + bot.margin >= exch.?.equity)) {
                 const m = best.items[0].move;
                 turn.action = .play;
                 turn.move = m;
@@ -172,10 +216,24 @@ pub const Summary = struct {
     /// Time spent playing, nanoseconds, summed over the games.
     ns: u64 = 0,
 
+    /// A game, from P1's side, with both players' turns.
     pub fn add(s: *Summary, g: *const Game) void {
+        s.addView(g, 0, true);
+    }
+
+    /// A game from `seat`'s side (its wins and spread first), with its
+    /// own turns only: for one bot's games against another.
+    pub fn addSeat(s: *Summary, g: *const Game, seat: u1) void {
+        s.addView(g, seat, false);
+    }
+
+    fn addView(s: *Summary, g: *const Game, seat: u1, all_turns: bool) void {
         s.games += 1;
-        for (0..2) |i| s.points[i] += g.scores[i];
-        const d: i64 = g.scores[0] - g.scores[1];
+        const me: usize = seat;
+        const them: usize = 1 - me;
+        s.points[0] += g.scores[me];
+        s.points[1] += g.scores[them];
+        const d: i64 = g.scores[me] - g.scores[them];
         s.spread += d;
         s.spread_sq += d * d;
         if (d > 0) s.wins[0] += 1 else if (d < 0) s.wins[1] += 1 else s.ties += 1;
@@ -188,6 +246,7 @@ pub const Summary = struct {
             },
         }
         for (g.turns.items) |*t| {
+            if (!all_turns and t.player != seat) continue;
             s.turns += 1;
             switch (t.action) {
                 .play => {
@@ -222,18 +281,24 @@ pub const Summary = struct {
         }
     }
 
+    /// With `who` naming the side the wins and spread are of, and its
+    /// opponent: "P1 (first to play)" and "P2" for self-play.
     pub fn write(s: *const Summary, w: *std.Io.Writer) std.Io.Writer.Error!void {
+        return s.writeAs(w, "P1 (first to play)", "P2");
+    }
+
+    pub fn writeAs(s: *const Summary, w: *std.Io.Writer, who: []const u8, other: []const u8) std.Io.Writer.Error!void {
         if (s.games == 0) return w.writeAll("No games.\n");
         const n: f64 = @floatFromInt(s.games);
         const p1 = (@as(f64, @floatFromInt(s.wins[0])) + 0.5 * @as(f64, @floatFromInt(s.ties))) / n;
         const mean = @as(f64, @floatFromInt(s.spread)) / n;
         const variance = @max(0, @as(f64, @floatFromInt(s.spread_sq)) / n - mean * mean);
         try w.print("Games: {d} ({d:.1} ms a game)\n", .{ s.games, @as(f64, @floatFromInt(s.ns)) / n / 1e6 });
-        try w.print("P1 (first to play) wins {d:.2}% ± {d:.2} (95%): {d} wins, {d} losses, {d} ties\n", .{
-            100 * p1, 196 * @sqrt(p1 * (1 - p1) / n), s.wins[0], s.wins[1], s.ties,
+        try w.print("{s} wins {d:.2}% ± {d:.2} (95%): {d} wins, {d} losses, {d} ties\n", .{
+            who, 100 * p1, 196 * @sqrt(p1 * (1 - p1) / n), s.wins[0], s.wins[1], s.ties,
         });
-        try w.print("Scores: P1 {d:.1}, P2 {d:.1}; P1's spread {d:.1} ± {d:.1} (95%)\n", .{
-            @as(f64, @floatFromInt(s.points[0])) / n, @as(f64, @floatFromInt(s.points[1])) / n, mean, 1.96 * @sqrt(variance / n),
+        try w.print("Scores: {s} {d:.1}, {s} {d:.1}; spread {d:.1} ± {d:.1} (95%)\n", .{
+            who, @as(f64, @floatFromInt(s.points[0])) / n, other, @as(f64, @floatFromInt(s.points[1])) / n, mean, 1.96 * @sqrt(variance / n),
         });
         try w.print("Ended: going out {d} ({d:.1}%), six scoreless turns {d} ({d:.1}%, {d} with tiles in the bag, {d:.1} tiles left on the racks)\n", .{
             s.going_out,                      pct(s.going_out, s.games), s.scoreless, pct(s.scoreless, s.games), s.scoreless_bag_left,
@@ -262,6 +327,71 @@ pub const Summary = struct {
     }
 };
 
+/// Bot A against bot B, each seed played twice with the seats swapped:
+/// A's results with the pairs' spread for their intervals, and each bot's
+/// own turns.
+pub const Match = struct {
+    pairs: u64 = 0,
+    /// A's points of a pair (a win 1, a tie half) over 2, summed, and
+    /// squared; A's spread over the pair, summed, and squared.
+    score: f64 = 0,
+    score_sq: f64 = 0,
+    spread: i64 = 0,
+    spread_sq: i64 = 0,
+    a: Summary = .{},
+    b: Summary = .{},
+
+    /// `first` has A first, `second` B first.
+    pub fn addPair(m: *Match, first: *const Game, second: *const Game) void {
+        m.pairs += 1;
+        const sa = result(first, 0) + result(second, 1);
+        m.score += sa / 2;
+        m.score_sq += (sa / 2) * (sa / 2);
+        const d: i64 = (first.scores[0] - first.scores[1]) + (second.scores[1] - second.scores[0]);
+        m.spread += d;
+        m.spread_sq += d * d;
+        m.a.addSeat(first, 0);
+        m.a.addSeat(second, 1);
+        m.b.addSeat(first, 1);
+        m.b.addSeat(second, 0);
+    }
+
+    fn result(g: *const Game, seat: u1) f64 {
+        const me = g.scores[seat];
+        const them = g.scores[1 - @as(usize, seat)];
+        return if (me > them) 1 else if (me == them) 0.5 else 0;
+    }
+
+    pub fn merge(m: *Match, o: *const Match) void {
+        m.pairs += o.pairs;
+        m.score += o.score;
+        m.score_sq += o.score_sq;
+        m.spread += o.spread;
+        m.spread_sq += o.spread_sq;
+        m.a.merge(&o.a);
+        m.b.merge(&o.b);
+    }
+
+    /// A's win rate and spread a game, with 95% intervals from the pairs.
+    pub fn winRate(m: *const Match) struct { pct: f64, ci: f64, spread: f64, spread_ci: f64 } {
+        const n: f64 = @floatFromInt(@max(1, m.pairs));
+        const mean = m.score / n;
+        const v = @max(0, m.score_sq / n - mean * mean);
+        const ds = @as(f64, @floatFromInt(m.spread)) / n;
+        const dv = @max(0, @as(f64, @floatFromInt(m.spread_sq)) / n - ds * ds);
+        return .{ .pct = 100 * mean, .ci = 196 * @sqrt(v / n), .spread = ds / 2, .spread_ci = 1.96 * @sqrt(dv / n) / 2 };
+    }
+
+    pub fn write(m: *const Match, w: *std.Io.Writer) std.Io.Writer.Error!void {
+        const r = m.winRate();
+        try w.print("A wins {d:.2}% ± {d:.2} (95%, {d} pairs); spread {d:.1} ± {d:.1} a game\n\n", .{ r.pct, r.ci, m.pairs, r.spread, r.spread_ci });
+        try w.writeAll("A's games (its own turns):\n");
+        try m.a.writeAs(w, "A", "B");
+        try w.writeAll("\nB's games (its own turns):\n");
+        try m.b.writeAs(w, "B", "A");
+    }
+};
+
 fn count(r: *const Rack) usize {
     var n: usize = 0;
     for (r.*) |c| n += c;
@@ -278,26 +408,26 @@ const Keep = struct { keep: Rack, equity: i32 };
 
 /// The best tiles to keep in an exchange of 1 to `max_thrown` tiles: no
 /// more than the bag holds, since the new tiles are drawn first.
-fn bestKeep(rack: *const Rack, max_thrown: usize) Keep {
+fn bestKeep(w: *const leave.Weights, rack: *const Rack, max_thrown: usize) Keep {
     std.debug.assert(max_thrown >= 1);
     const n = count(rack);
     var best: Keep = .{ .keep = @splat(0), .equity = std.math.minInt(i32) };
     var keep: Rack = @splat(0);
-    keepFrom(rack, &keep, 0, 0, n -| max_thrown, n - 1, &best);
+    keepFrom(w, rack, &keep, 0, 0, n -| max_thrown, n - 1, &best);
     return best;
 }
 
-fn keepFrom(rack: *const Rack, keep: *Rack, k: usize, size: usize, min_kept: usize, max_kept: usize, best: *Keep) void {
+fn keepFrom(w: *const leave.Weights, rack: *const Rack, keep: *Rack, k: usize, size: usize, min_kept: usize, max_kept: usize, best: *Keep) void {
     if (size > max_kept) return;
     if (k == tiles.num_kinds) {
         if (size < min_kept) return;
-        const v = leave.heuristic(keep);
+        const v = leave.weighted(w, keep);
         if (v > best.equity) best.* = .{ .keep = keep.*, .equity = v };
         return;
     }
     for (0..rack[k] + 1) |c| {
         keep[k] = @intCast(c);
-        keepFrom(rack, keep, k + 1, size + c, min_kept, max_kept, best);
+        keepFrom(w, rack, keep, k + 1, size + c, min_kept, max_kept, best);
     }
     keep[k] = 0;
 }
@@ -360,12 +490,12 @@ test "an exchange throws back no more than the bag holds" {
     // A rack whose best keep is nothing at all.
     const rack = try tiles.parseRack("[13][17][19][11][14][15][16][18]");
     for (1..tiles.rack_size + 1) |max| {
-        const x = bestKeep(&rack, max);
+        const x = bestKeep(&.{}, &rack, max);
         const kept = count(&x.keep);
         try testing.expect(kept >= tiles.rack_size - max);
         try testing.expect(kept < tiles.rack_size);
     }
-    try testing.expectEqual(0, count(&bestKeep(&rack, tiles.rack_size).keep));
+    try testing.expectEqual(0, count(&bestKeep(&.{}, &rack, tiles.rack_size).keep));
 }
 
 test "an exchange leaves a full rack" {
@@ -403,6 +533,42 @@ test "a summary adds up its games" {
     defer aw.deinit();
     try s.write(&aw.writer);
     try testing.expect(std.mem.startsWith(u8, aw.written(), "Games: 2 "));
+}
+
+test "a bot reads its weights and margin" {
+    const b = try Bot.parse("margin=7,blank=10,balance=-3");
+    try testing.expectEqual(7, b.margin);
+    try testing.expectEqual(10, b.weights.blank);
+    try testing.expectEqual(-3, b.weights.balance);
+    try testing.expectEqual(@as(leave.Weights, .{}).eq_one, b.weights.eq_one);
+    try testing.expectEqual(Bot{}, try Bot.parse(""));
+    try testing.expectError(error.BadBot, Bot.parse("blanks=10"));
+    try testing.expectError(error.BadBot, Bot.parse("margin"));
+}
+
+test "a bot against itself is even, pair by pair" {
+    var m: Match = .{};
+    var turns: usize = 0;
+    for ([_]u64{ 3, 4 }) |seed| {
+        var first: Game = try .playBots(testing.allocator, seed, .{ .{}, .{} });
+        defer first.deinit();
+        var second: Game = try .playBots(testing.allocator, seed, .{ .{}, .{} });
+        defer second.deinit();
+        m.addPair(&first, &second);
+        turns += first.turns.items.len + second.turns.items.len;
+    }
+    // The same bots both ways: the same game twice, A winning one of each.
+    try testing.expectEqual(1.0, m.score);
+    try testing.expectEqual(0, m.spread);
+    try testing.expectEqual(turns, m.a.turns + m.b.turns);
+    try testing.expectEqual(4, m.a.games);
+    try testing.expectEqual(m.a.points[0], m.b.points[1]);
+}
+
+test "a margin keeps a bot from exchanging" {
+    var g: Game = try .playBots(testing.allocator, 2026, .{ .{ .margin = 1000 }, .{ .margin = 1000 } });
+    defer g.deinit();
+    for (g.turns.items) |t| if (t.action == .exchange) try testing.expect(!t.could_play);
 }
 
 test "a bot that can play doesn't end the game by exchanging" {

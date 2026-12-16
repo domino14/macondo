@@ -106,7 +106,19 @@ zig build omgnums -Doptimize=ReleaseFast -- show 2026 > game.txt   # one game's 
 95% intervals, how games end, and what the turns were: plays, points,
 bingos, exchanges (how big, how often with a play available), passes.
 A seed always deals the same game, so two bots can be compared on the
-same seeds. Draw a record's board with
+same seeds. `-a <bot>` sets the bot, and with `-b <bot>` too each seed
+is played twice, A first and then B first, and A's win rate and spread
+come with 95% intervals from the pairs, then each bot's own turns. A
+bot is `name=value,...` of the exchange `margin` (the kept tiles must
+beat the best play's equity by more than this) and the leave's weights,
+by their names in `leave.Weights`:
+
+```
+zig build omgnums -Doptimize=ReleaseFast -- games 2000 -a margin=-10 -b margin=0
+zig build omgnums -Doptimize=ReleaseFast -- games 2000 -a balance=-3,blank=10
+```
+
+Draw a record's board with
 `python3 omgnums/tools/board_svg.py game.txt board.svg "title"`.
 
 Text form: digits as themselves, `[13]` for a 10–20 tile, `* /` for
@@ -119,30 +131,30 @@ record, `*` is × except on the empty centre square, where it's the star.
 
 In about this order:
 
-1. **The bot's exchanges.** The heuristic leave makes exchanging look
-   too good: in seed 8 both players exchanged six times running, with
-   plays available (now the sixth is refused), and seed 2026 throws
-   back whole racks. Tune the leave table, or value an exchange below
-   its leave, then check over many games.
+1. **Leaves by census** (MAGPIE's, from wolges): values every leave
+   exactly on each of a few thousand self-play boards. It lists every
+   play a board has for any rack, keeping the best score for each set
+   of tiles played; whether that's tractable for equations is the open
+   question. Limits: only tile sets the bag can deal (24.9 million of
+   0–8 tiles, against 38.6 million unlimited), and a blank only needs
+   some meaning that works, not every one (it scores 0 whatever it
+   means). Count and time those placements on a few boards first.
+   Hand-tuning the heuristic table is the fallback; DESIGN.md has the
+   exchange margin sweep, which says exchanges are undervalued.
 2. **The endgame.** Games tend to end on six passes, both players stuck
    with numbers and no symbols. Better leaves help; an endgame search
    would more.
-3. **Two bots in the command**: `games` plays the bot against itself;
-   to tune, it needs a second bot (another leave or exchange rule) and
-   a paired comparison on the same seeds.
-4. **Speed without blanks**: about 650 search steps per move found,
+3. **Speed without blanks**: about 650 search steps per move found,
    nearly all partial lines that never balance. Prune a side that can't
    reach the first side's value; bound the score within a start's
    search, not only per start.
-5. **Leave training**: port MAGPIE's census leave algorithm, train on
-   self-play.
-6. **Into the engine**: rack size, bingo bonus and the exchange limit
+4. **Into the engine**: rack size, bingo bonus and the exchange limit
    as variant settings (they're constants in `movegen/movegen.zig`,
    `board/move.zig`, `board/position.zig`, and Go's `RackTileLimit`;
    the exchange limit is already a setting, chosen by lexicon), the
    move generator behind the engine's interface, then sims, inference
    and endgames.
-7. **Move notation** for SIU and game records (the text form above is
+5. **Move notation** for SIU and game records (the text form above is
    only for tests), and the Go side: game records, the shell.
-8. Add OMGNums to `zigcore/PLAN.md` if it should be tracked with the
+6. Add OMGNums to `zigcore/PLAN.md` if it should be tracked with the
    rest of the port.
