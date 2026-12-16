@@ -131,7 +131,10 @@ against MAGPIE with `zigcore/bench/magpie_bench.sh <file>`; sims with
 `zigcore/bench/magpie_sim.sh`. Move generation against MAGPIE's:
 `zigcore/bench/magpie_movegen.py <positions> <lexicon>`. The SIU
 conformance harness (needs an open-protocols checkout beside this
-repository): `zigcore/bench/siu_conformance.sh`.
+repository): `zigcore/bench/siu_conformance.sh`. Leave values by census
+(MAGPIE's): `zig build census -Doptimize=ReleaseFast -- <lexicon> <recipe>
+[<output>] [null|leaves]` (4x256 is quick, 3x256,2048 the best measured),
+and `zig build census -- blend <a.klv2> <b.klv2> <weight> <out.klv2>`.
 
 ## Releases
 

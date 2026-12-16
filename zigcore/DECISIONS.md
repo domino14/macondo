@@ -445,6 +445,60 @@ same file, a fresh engine for each. Node's V8 gives the same numbers.
   handler, as Flatpak's Chrome runs) is slower again: 5,585 and 44,000
   iterations, 7.0 s for the endgame.
 
+## Leaves by census
+
+`zig build census` (`src/census/`) is MAGPIE's census, itself a port of
+Andy Kurnia's in wolges: each leave valued exactly on each of a few
+hundred or thousand self-play boards, against the leaves of the
+generation before, averaged over the boards.
+
+- **MAGPIE's numbers, board by board.** On MAGPIE's five CSW21 test
+  positions, with the same word graph and leaves, the play scores and
+  every leave's value on the board, from leaves of zero and from CSW21's,
+  are MAGPIE's exactly (`bench/magpie_census.sh`, checked by a test).
+  Values are thousandths of a point, rounded where MAGPIE rounds, and the
+  switch between pushing racks into their subracks and the superset sum
+  is MAGPIE's: the two give the same sums but for the order of their
+  additions.
+- **The boards are this engine's games.** A run's boards come from its
+  seed and their numbers alone, so a run is the same on any number of
+  threads, but they aren't MAGPIE's boards for the same seed: its games
+  draw with its own random numbers. Board sampling moves the first
+  generation's baseline by about half a point either way (NWL23, 256
+  boards: 39.68 and 40.52 for MAGPIE's seeds 1 and 2, 40.71 and 40.12
+  for this engine's).
+- **The play scores come from the move generator** (its census mode),
+  not a second word-graph search, so they can't disagree with the moves
+  the engine plays; a test checks them against its full move lists.
+- **No scatter.** MAGPIE fills each rack's best by scattering each
+  played group's score onto the racks that hold it; this engine searches
+  each rack's splits, which gives the same values more slowly. On NWL23,
+  4x256 from leaves of zero, 8 threads, timed with other work on the
+  machine (a rough ratio, not a benchmark): 160 s against MAGPIE's 97 s,
+  the first generation alike (17.7 s and 16.3 s), each later one 46 s
+  against about 25 s. Porting the scatter is the way to close it.
+- **Left out:** MAGPIE's rack value table (`.rvt`) and its table-only
+  mode (the engine reads no such table), and its opening census, which
+  only its inference uses.
+
+Strength, HastyBot with each leave file against HastyBot with NWL23's
+own leaves, 100,000 game pairs (seats swapped, a paired bag), NWL23:
+
+| Leaves | Wins (95%) | Spread a game |
+| --- | --- | --- |
+| This engine's census, 4x256 from leaves of zero | 49.88% ± 0.14 | −0.41 ± 0.23 |
+| MAGPIE's census, the same recipe | 49.89% ± 0.14 | −0.28 ± 0.23 |
+| This engine's census blended half and half with NWL23's (`census blend`) | 50.04% ± 0.11 | −0.09 ± 0.18 |
+
+The two censuses are as strong as each other, and a little weaker than
+the self-play leaves NWL23 ships with; the blend is even with them.
+
+### Numbers
+
+| Constant | Value | Source |
+| --- | --- | --- |
+| `superset_sum_pool_min` | 36 | Chosen: wolges's crossover on English, as MAGPIE has it |
+
 ## Measuring speed
 
 - **A fresh engine for each configuration.** The engine keeps its
