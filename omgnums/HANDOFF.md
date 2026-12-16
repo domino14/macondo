@@ -1,0 +1,145 @@
+# OMGNums: where it stands
+
+A solver for OMGNums, the crossword game of equations, built in this
+repository's Zig engine. This page says what's done, how to run it and
+what's next. The rules are in [RULES.md](RULES.md); how the engine plays
+them, with measurements, is in [DESIGN.md](DESIGN.md).
+
+## What's done
+
+All of it lives in `zigcore/src/omgnums/`, apart from the engine
+(nothing in it imports the rest of `zigcore` yet, and nothing outside
+imports it but `root.zig`, for the tests).
+
+| File | What |
+|---|---|
+| `tiles.zig` | The 26 faces (0–20, `+ - × ÷ =`), the 29 rack tiles (with the blank and the `+/-` and `×/÷` choice tiles), the 100-tile distribution and values, rack size 8, bingo 40, and the text form used in tests |
+| `layout.zig` | The board's premium squares |
+| `equation.zig` | Whether a line is a valid equation: a plain reading of RULES.md, exact fractions |
+| `refgen.zig` | The reference move generator: every placement, every arrangement, every meaning of every blank and choice tile. Slow on purpose; the oracle |
+| `move.zig` | Boards, moves, `apply` |
+| `parse.zig` | Reading a line a tile at a time with its arithmetic, for the fast generator; and a blank left unknown and solved for |
+| `movegen.zig` | The fast move generator, and `bestMoves`: the best `k` plays by equity, by score bounds on each start square |
+| `leave.zig` | The heuristic leave (DESIGN.md's table), and the endgame leave (kept tiles count twice against you) |
+| `autoplay.zig` | Self-play between two copies of the bot; a game record with the board |
+| `omgnums.zig` | The module |
+
+Also:
+
+- `omgnums/games/selfplay-2026.txt` and `.svg`: one self-play game (seed
+  2026, P1 542, P2 264), its record and its board drawn.
+- `omgnums/tools/board_svg.py`: draws a record's board as SVG.
+
+### The rules implemented
+
+Everything in RULES.md, with what we settled: equation grammar (signs
+only at the start of a side, no two operators together, no leading
+zeros, no `-0`, at most 3 digits, a 10–20 tile touches no other number),
+exact fractions, `×÷` before `+-`, division by zero invalid, chained
+`=`; cross lines and hooks checked and scored as in Scrabble (parallel
+plays fall out: a 2-tile line is never an equation); the star doubles
+its tile; premiums only when first covered; bingo 40 for all 8 tiles.
+
+Exchanges, as the rules say: any number of tiles (1 to 8), only with 5
+or more in the bag; the new tiles are drawn before the old go back; an
+exchange is a scoreless turn. The game ends when a player goes out with
+the bag empty (they gain twice the other's rack) or after six scoreless
+turns in a row, passes and exchanges both (each loses their own rack's
+value). Challenges aren't in: the bot only makes valid plays.
+
+The bot: the best play by equity (score plus leave), or the exchange
+keeping the tiles with the best leave when that's worth more, or a
+pass. It doesn't make a sixth scoreless turn when it can play.
+
+### How fast
+
+A self-play game takes 40–125 ms (11 games, 224 turns: 4.3 ms a turn),
+ReleaseFast. Every move of a position: 6 ms without blanks, 50 ms with
+one, 244 ms with two, seconds with four (millions of moves); the best
+move: 2.8 ms, 6.4 ms, 10 ms. The tables are in DESIGN.md.
+
+### How it's checked
+
+- The line reader against `equation.check`: every line of up to 4
+  tiles, and random longer ones; the blank-solving against trying each
+  value.
+- The fast generator against the reference: every position of random
+  games (blanks taken off), positions with one blank, short racks with
+  two and four blanks.
+- `bestMoves` against the full list's best 1 and 5, on random games.
+- Hand-worked cases: scores of the rules' example, hooks, bingos,
+  through-plays, choice tiles, the star.
+- A game keeps its 100 tiles and its scores add up.
+
+## Running it
+
+You need the pinned Zig, 0.17.1 (`zigcore/build.zig.zon`). In the cloud
+session it came from PyPI's `ziglang` wheel, as ziglang.org wasn't
+reachable; on your computer install it however you like.
+
+From `zigcore/`:
+
+```
+zig test src/omgnums/omgnums.zig                 # all OMGNums tests, debug: ~25 s
+zig test -O ReleaseSafe src/omgnums/omgnums.zig  # with the long comparisons: ~3 min
+zig build test -Dtest-filter=omgnums             # through the engine's build
+zig fmt --check . && zig build lint
+```
+
+The debug build cuts the comparisons with the reference to the quick
+ones (`thorough` in `movegen.zig`); an optimised build runs them all.
+
+There's no command for a game yet. To see one, a test like this, run
+with `zig test -O ReleaseFast src/omgnums/autoplay.zig --test-filter
+show`:
+
+```zig
+test "show" {
+    var g: Game = try .play(testing.allocator, 2026);
+    defer g.deinit();
+    var aw: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer aw.deinit();
+    try g.write(&aw.writer);
+    std.debug.print("{s}", .{aw.written()});
+}
+```
+
+Save its output (from the first turn on) to a file, then
+`python3 omgnums/tools/board_svg.py game.txt board.svg "title"`.
+
+Text form: digits as themselves, `[13]` for a 10–20 tile, `* /` for
+`× ÷`, `?` before a face for a blank (`?3`), `~` before an operator for
+a choice tile (`~-`); on a rack `?` is a blank, `~+` a `+/-`, `~*` a
+`×/÷`; in a move `.` is a board tile played through. In the board of a
+record, `*` is × except on the empty centre square, where it's the star.
+
+## What's next
+
+In about this order:
+
+1. **The bot's exchanges.** The heuristic leave makes exchanging look
+   too good: in seed 8 both players exchanged six times running, with
+   plays available (now the sixth is refused), and seed 2026 throws
+   back whole racks. Tune the leave table, or value an exchange below
+   its leave, then check over many games.
+2. **The endgame.** Games tend to end on six passes, both players stuck
+   with numbers and no symbols. Better leaves help; an endgame search
+   would more.
+3. **A command to play games**, many at once, with statistics (win
+   rate, scores, bingos, exchanges), for tuning.
+4. **Speed without blanks**: about 650 search steps per move found,
+   nearly all partial lines that never balance. Prune a side that can't
+   reach the first side's value; bound the score within a start's
+   search, not only per start.
+5. **Leave training**: port MAGPIE's census leave algorithm, train on
+   self-play.
+6. **Into the engine**: rack size, bingo bonus and the exchange limit
+   as variant settings (they're constants in `movegen/movegen.zig`,
+   `board/move.zig`, `board/position.zig`, and Go's `RackTileLimit`;
+   the exchange limit is already a setting, chosen by lexicon), the
+   move generator behind the engine's interface, then sims, inference
+   and endgames.
+7. **Move notation** for SIU and game records (the text form above is
+   only for tests), and the Go side: game records, the shell.
+8. Add OMGNums to `zigcore/PLAN.md` if it should be tracked with the
+   rest of the port.

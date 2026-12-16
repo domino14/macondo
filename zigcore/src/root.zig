@@ -51,6 +51,7 @@ pub const pathlists = @import("endgame/pathlists.zig");
 pub const bestsmall = @import("movegen/bestsmall.zig");
 pub const preendgame = @import("preendgame/peg.zig");
 pub const practical = @import("preendgame/practical.zig");
+pub const omgnums = @import("omgnums/omgnums.zig");
 
 test {
     @import("std").testing.refAllDecls(@This());
