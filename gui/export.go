@@ -20,7 +20,7 @@ import (
 // SetNote sets the note on the move at a turn ("" for none). A game as
 // loaded stays so.
 func (s *GameService) SetNote(turn int, text string) (*GameView, error) {
-	return s.annotate(gameEdit{editNote, turn, -1}, func(g *session.Session) error { return g.SetNote(turn, text) })
+	return s.annotate(gameEdit{kind: editNote, turn: turn, player: -1}, func(g *session.Session) error { return g.SetNote(turn, text) })
 }
 
 // SetPlayers names the players, the one who went first first. A game as
@@ -29,7 +29,7 @@ func (s *GameService) SetPlayers(names []string) (*GameView, error) {
 	if len(names) != 2 {
 		return nil, errors.New("name both players")
 	}
-	return s.annotate(gameEdit{editNote, -1, -1}, func(g *session.Session) error { return g.SetPlayers([2]string{names[0], names[1]}) })
+	return s.annotate(gameEdit{kind: editNote, turn: -1, player: -1}, func(g *session.Session) error { return g.SetPlayers([2]string{names[0], names[1]}) })
 }
 
 // GCG is the line shown written as a GCG: the lexicon, the players, the

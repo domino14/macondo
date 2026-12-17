@@ -244,6 +244,8 @@ type GameService struct {
 	// viewer is the player the game is shown to (viewer.go), nil for the
 	// player on turn; replaceGame clears it.
 	viewer *int
+	// nextOwner is the owner of the next game started (expectOwner).
+	nextOwner gameOwner
 	// lexiconDefault: the game's lexicon is the default, its record naming
 	// none (GameView.LexiconDefault).
 	lexiconDefault bool
@@ -462,9 +464,12 @@ func (s *GameService) New(o NewGameOptions) (*GameView, error) {
 	s.StopAnalysis()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.replaceGame(sess)
+	err = s.startGame(sess)
 	s.source, s.loaded, s.lexiconDefault = "", "", false
 	s.saved, s.keptAs, s.gcgFile = savedKey(sess), "", ""
+	if err != nil {
+		return nil, err
+	}
 	return s.view()
 }
 
@@ -564,17 +569,17 @@ func (s *GameService) Lexica() []string {
 // tile on the board). rack is the player's rack, "" for the record's or,
 // where it has none, exactly the tiles played. Later turns are cut.
 func (s *GameService) Play(turn int, rack, coords, word string) (*GameView, error) {
-	return s.edit(gameEdit{editMove, turn, -1}, func(g *session.Session) error { return g.Play(turn, rack, coords, word) })
+	return s.edit(gameEdit{kind: editMove, turn: turn, player: -1, rack: rack}, func(g *session.Session) error { return g.Play(turn, rack, coords, word) })
 }
 
 // Exchange exchanges tiles at a turn; rack as for Play.
 func (s *GameService) Exchange(turn int, rack, tiles string) (*GameView, error) {
-	return s.edit(gameEdit{editMove, turn, -1}, func(g *session.Session) error { return g.Exchange(turn, rack, tiles) })
+	return s.edit(gameEdit{kind: editMove, turn: turn, player: -1, rack: rack}, func(g *session.Session) error { return g.Exchange(turn, rack, tiles) })
 }
 
 // Pass passes at a turn; rack as for Play.
 func (s *GameService) Pass(turn int, rack string) (*GameView, error) {
-	return s.edit(gameEdit{editMove, turn, -1}, func(g *session.Session) error { return g.Pass(turn, rack) })
+	return s.edit(gameEdit{kind: editMove, turn: turn, player: -1, rack: rack}, func(g *session.Session) error { return g.Pass(turn, rack) })
 }
 
 // ChallengeWord is a word a play formed, and whether the lexicon has it.
@@ -606,7 +611,7 @@ func (s *GameService) ChallengeWords(turn int) ([]ChallengeWord, error) {
 // challenged (none: all it formed); perWord gives a 5- or 10-point bonus
 // for each word challenged, not once for the play.
 func (s *GameService) Challenge(turn int, words []string, perWord bool) (*GameView, error) {
-	return s.edit(gameEdit{editChallenge, turn, -1}, func(g *session.Session) error { return g.Challenge(turn, words, perWord) })
+	return s.edit(gameEdit{kind: editChallenge, turn: turn, player: -1}, func(g *session.Session) error { return g.Challenge(turn, words, perWord) })
 }
 
 // SetChallengeRule sets the game's challenge rule, where it was guessed
@@ -617,14 +622,14 @@ func (s *GameService) SetChallengeRule(rule string) (*GameView, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.edit(gameEdit{editRule, -1, -1}, func(g *session.Session) error { return g.SetChallengeRule(r) })
+	return s.edit(gameEdit{kind: editRule, turn: -1, player: -1}, func(g *session.Session) error { return g.SetChallengeRule(r) })
 }
 
 // FixScores gives the plays the record scores wrong the score they're
 // worth, noting the score they had as what they were scored as. A game as
 // loaded stays so: its analysis is kept and shown as before.
 func (s *GameService) FixScores() (*GameView, error) {
-	return s.annotate(gameEdit{editScores, -1, -1}, func(g *session.Session) error { return g.FixScores() })
+	return s.annotate(gameEdit{kind: editScores, turn: -1, player: -1}, func(g *session.Session) error { return g.FixScores() })
 }
 
 // ChallengeBonuses takes the challenge's bonus folded into the scores of
@@ -632,13 +637,13 @@ func (s *GameService) FixScores() (*GameView, error) {
 // after it. It adds moves, so it's an edit: the game's analysis isn't
 // kept.
 func (s *GameService) ChallengeBonuses(turns []int) (*GameView, error) {
-	return s.edit(gameEdit{editScores, -1, -1}, func(g *session.Session) error { return g.ChallengeBonuses(turns) })
+	return s.edit(gameEdit{kind: editScores, turn: -1, player: -1}, func(g *session.Session) error { return g.ChallengeBonuses(turns) })
 }
 
 // SetScoredAs notes that the play at a turn was written down as scoring
 // points (its worth: no note). A game as loaded stays so.
 func (s *GameService) SetScoredAs(turn, points int) (*GameView, error) {
-	return s.annotate(gameEdit{editScores, turn, -1}, func(g *session.Session) error { return g.SetScoredAs(turn, points) })
+	return s.annotate(gameEdit{kind: editScores, turn: turn, player: -1}, func(g *session.Session) error { return g.SetScoredAs(turn, points) })
 }
 
 // annotate is an edit that leaves the game's moves as they were: a game as
@@ -656,6 +661,7 @@ func (s *GameService) annotate(e gameEdit, f func(*session.Session) error) (*Gam
 	if err := f(s.game); err != nil {
 		return nil, err
 	}
+	s.changed()
 	if unedited {
 		s.loaded = eventsKey(s.game.History())
 	}
@@ -665,12 +671,12 @@ func (s *GameService) annotate(e gameEdit, f func(*session.Session) error) (*Gam
 // SetTimePenalty sets the points a player lost on time at the game's end
 // (0: none).
 func (s *GameService) SetTimePenalty(player, points int) (*GameView, error) {
-	return s.edit(gameEdit{editScores, -1, player}, func(g *session.Session) error { return g.SetTimePenalty(player, points) })
+	return s.edit(gameEdit{kind: editScores, turn: -1, player: player}, func(g *session.Session) error { return g.SetTimePenalty(player, points) })
 }
 
 // SetRack sets a player's rack at a turn.
 func (s *GameService) SetRack(turn, player int, rack string) (*GameView, error) {
-	return s.edit(gameEdit{editRack, turn, player}, func(g *session.Session) error { return g.SetRack(turn, player, rack) })
+	return s.edit(gameEdit{kind: editRack, turn: turn, player: player, rack: rack}, func(g *session.Session) error { return g.SetRack(turn, player, rack) })
 }
 
 // RackCuts is whether setting a rack (SetRack) would cut the line at its
@@ -698,6 +704,7 @@ func (s *GameService) edit(e gameEdit, f func(*session.Session) error) (*GameVie
 	if err := f(s.game); err != nil {
 		return nil, err
 	}
+	s.changed()
 	return s.view()
 }
 
@@ -1126,17 +1133,17 @@ func genMove(m *move.Move, b *board.GameBoard, ld *tilemapping.LetterDistributio
 
 // SwitchLine shows another line of the game.
 func (s *GameService) SwitchLine(id int) (*GameView, error) {
-	return s.edit(gameEdit{editLine, -1, -1}, func(g *session.Session) error { return g.Switch(id) })
+	return s.edit(gameEdit{kind: editLine, turn: -1, player: -1}, func(g *session.Session) error { return g.Switch(id) })
 }
 
 // DeleteLine deletes a line of the game.
 func (s *GameService) DeleteLine(id int) (*GameView, error) {
-	return s.edit(gameEdit{editLine, -1, -1}, func(g *session.Session) error { return g.Delete(id) })
+	return s.edit(gameEdit{kind: editLine, turn: -1, player: -1}, func(g *session.Session) error { return g.Delete(id) })
 }
 
 // PromoteLine makes a variation the main line.
 func (s *GameService) PromoteLine(id int) (*GameView, error) {
-	return s.edit(gameEdit{editLine, -1, -1}, func(g *session.Session) error { return g.Promote(id) })
+	return s.edit(gameEdit{kind: editLine, turn: -1, player: -1}, func(g *session.Session) error { return g.Promote(id) })
 }
 
 // Initial is the game the app was started with (its command line's
