@@ -105,3 +105,20 @@ func overtimePenalty(left time.Duration) int {
 func outOfTime(left time.Duration) bool {
 	return left < -overtimeLimit
 }
+
+// ClockView is a game's clock as the frontend shows it: each player's
+// time left, in milliseconds (less than nothing over time), and whose
+// time runs (-1: no one's), as of when the view was made: the frontend
+// counts down from there.
+type ClockView struct {
+	Left    []int `json:"left"`
+	Running int   `json:"running"`
+}
+
+// view is the clock now.
+func (c *gameClock) view() *ClockView {
+	return &ClockView{
+		Left:    []int{int(c.timeLeft(0).Milliseconds()), int(c.timeLeft(1).Milliseconds())},
+		Running: c.running,
+	}
+}

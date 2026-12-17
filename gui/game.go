@@ -180,6 +180,11 @@ type GameView struct {
 	// Limits are what its owner doesn't let the user do, for the app to
 	// offer only the rest; nil for none.
 	Limits *Limits `json:"limits"`
+	// Clock is the game's clock as its owner keeps it, nil for none.
+	// LostOnTime is the player who lost the game on time, if one did
+	// (Session.EndedOnTime).
+	Clock      *ClockView `json:"clock"`
+	LostOnTime *int       `json:"lostOnTime"`
 }
 
 // LineView is a line of the game: the main line (ID 0) or a variation, how
@@ -748,6 +753,9 @@ func (s *GameService) view() (*GameView, error) {
 		v.LexiconDefault = s.lexiconDefault
 		if v.SavedAs = s.savedAsLocked(); v.SavedAs != "" {
 			v.SavedLine = s.gcgLine.ID
+		}
+		if p, ok := s.game.EndedOnTime(); ok {
+			v.LostOnTime = &p
 		}
 		if s.viewer != nil {
 			if err := seenBy(s.game, v, *s.viewer); err != nil {

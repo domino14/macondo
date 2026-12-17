@@ -125,13 +125,19 @@ default, in a release or in a build from source.
   past 10 minutes over (when it comes: `untilExpiry`); and
   `Session.SetTimeLeft`, a move's `millis_remaining`. Tests on a fake
   `now`. Nothing uses them yet: 2b does.
-- [ ] **2b. The clock in the game.** The new game option (no clock, the
-  default; or minutes each); the clocks shown, ticking from the
-  backend's snapshots; each move's time left in its event; at the end,
-  each player's penalty (`SetTimePenalty`). A loss on time ends the game,
-  which the session can't yet do: a game over with the other player the
-  winner whatever the scores (`GameHistory.winner`), recorded so that a
-  GCG says so too.
+- [x] **2b. The clock in the game.** `Session.EndOnTime` (its own commit,
+  in `session/`): a game lost on time ends with its time penalties, the
+  other player the winner whatever the scores; the record says so by
+  itself (a game whose last move is a time penalty is over, and one not
+  otherwise over was lost on time: `EndedOnTime`), so its GCG loads the
+  same. Then `botclock.go`: the new game option (no clock, the default;
+  or minutes each); the time of the player on turn at the end runs, the
+  computer's while it thinks; each move's time left in its event; at the
+  end, each player's penalty; past 10 minutes over, a timer ends the game
+  there and then, and the app hears of it (the `bot-game` event). The
+  clocks count down in the play panel between views
+  (`GameView.clock`), and the game-over card says who lost on time
+  (`GameView.lostOnTime`).
 - [ ] **2c. A shared time budget** (no gate). The Lambda's rule for a
   turn's share of the clock moved out of `cmd/lambda` where the app can
   use it, its behaviour unchanged.

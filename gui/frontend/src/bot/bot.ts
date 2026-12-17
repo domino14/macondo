@@ -5,6 +5,8 @@
 // on; once it's over it's an ordinary game. A lab (labs.ts): nothing here
 // shows unless play is on.
 import { create } from "zustand";
+import { Events } from "@wailsio/runtime";
+import { BotGame } from "../../bindings/events";
 import { BotService, GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { BotPlayer, GameView, NewGameOptions } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { isWeb } from "../phone";
@@ -22,13 +24,15 @@ type Bot = {
   seconds: number;
   // hints: the player can generate moves and sim on their turns.
   hints: boolean;
+  // minutes: each player's time on the game's clock, 0 for none.
+  minutes: number;
   thinking: boolean;
   error: string | null;
   // dialog: the Play the computer dialog is open.
   dialog: boolean;
 };
 
-export const useBot = create<Bot>(() => ({ active: false, finished: null, seat: 1, level: "best", seconds: 10, hints: false, thinking: false, error: null, dialog: false }));
+export const useBot = create<Bot>(() => ({ active: false, finished: null, seat: 1, level: "best", seconds: 10, hints: false, minutes: 0, thinking: false, error: null, dialog: false }));
 
 // usePlaying: a game against the computer is on (not over), shown for
 // playing it (PlayPanel) rather than analyzing.
@@ -110,7 +114,7 @@ export function play() {
 async function refresh() {
   try {
     const st = await BotService.State();
-    useBot.setState({ active: st.active, seat: st.seat, level: st.level, seconds: st.seconds || useBot.getState().seconds, hints: st.hints, thinking: st.thinking });
+    useBot.setState({ active: st.active, seat: st.seat, level: st.level, seconds: st.seconds || useBot.getState().seconds, hints: st.hints, minutes: st.minutes, thinking: st.thinking });
   } catch {
     useBot.setState({ active: false });
   }
@@ -166,6 +170,8 @@ async function maybeMove(again = false) {
 // Each game shown: the computer's move, if it's on turn. Later, so that
 // the edit that showed the game is done with (it clears busy).
 if (!isWeb) {
+  // A game lost on time, ended by its clock (botclock.go).
+  Events.On(BotGame, (e) => useApp.getState().adopt(e.data));
   useApp.subscribe((s, prev) => {
     if (s.game !== prev.game) {
       setTimeout(() => void maybeMove(), 0);
