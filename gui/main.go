@@ -12,7 +12,9 @@ package main
 import (
 	"embed"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -107,6 +109,21 @@ func main() {
 			e.Cancel()
 		}
 	})
+	// A Ctrl+C in the terminal that started the app, or a kill: it quits
+	// now, a game with changes not saved kept to reopen (quit.go). The
+	// page can't ask: a Ctrl+C reaches WebKit's processes too. If quitting
+	// hangs, the app exits.
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	go func() {
+		sig := <-signals
+		log.Info().Str("signal", sig.String()).Msg("quitting")
+		games.quitKeeping()
+		time.Sleep(10 * time.Second)
+		log.Warn().Msg("the app didn't quit: exiting")
+		engine.close()
+		os.Exit(1)
+	}()
 	if err := app.Run(); err != nil {
 		log.Fatal().Err(err).Msg("app")
 	}

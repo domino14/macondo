@@ -733,11 +733,30 @@ export function Quit(): $CancellablePromise<void> {
 }
 
 /**
+ * QuitAsked is the page saying it's asking whether to quit (it had the
+ * "confirm-quit" event): it's there to.
+ */
+export function QuitAsked(): $CancellablePromise<void> {
+    return $Call.ByID(4283229320);
+}
+
+/**
  * RackCuts is whether setting a rack (SetRack) would cut the line at its
  * turn, deleting the moves from there: the app asks first.
  */
 export function RackCuts(turn: number, player: number, rack: string): $CancellablePromise<boolean> {
     return $Call.ByID(2789549049, turn, player, rack);
+}
+
+/**
+ * Reopen opens the game kept when the app last quit without asking, as
+ * it was, its changes still not saved, and its file goes; nil if there is
+ * none, or a game is open (it's kept for the next start then).
+ */
+export function Reopen(): $CancellablePromise<$models.GameView | null> {
+    return $Call.ByID(873186430).then(($result: any) => {
+        return $$createType7($result);
+    });
 }
 
 /**

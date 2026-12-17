@@ -23,6 +23,9 @@ export function QuitModal() {
   useEffect(
     () =>
       Events.On(ConfirmQuit, () => {
+        // The app quits without asking, keeping the game, if the page
+        // doesn't say it's asking (quit.go).
+        GameService.QuitAsked();
         setError(null);
         setLine(useApp.getState().game?.line ?? 0);
         setOpened(true);

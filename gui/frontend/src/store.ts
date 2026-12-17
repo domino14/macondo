@@ -194,6 +194,9 @@ export type State = {
   // restore reopens a game a snapshot was made of (the browser's reload),
   // at a turn; false if it couldn't, or a game was opened meanwhile.
   restore: (snapshot: string, turn: number) => Promise<boolean>;
+  // The game kept when the app last quit without asking (a Ctrl+C in its
+  // terminal, its page gone), reopened at its last turn, with a notice.
+  reopen: () => Promise<void>;
   openFile: () => Promise<void>;
   setTurn: (turn: number) => void;
   step: (delta: number) => void;
@@ -704,6 +707,16 @@ export const useApp = create<State>((set, get) => ({
       return message(e);
     } finally {
       set({ busy: null });
+    }
+  },
+
+  reopen: async () => {
+    try {
+      const game = await GameService.Reopen();
+      if (!game || get().game) return;
+      set({ ...opened(game, game.positions.length - 1), notice: game.copy });
+    } catch (e) {
+      set({ error: message(e) });
     }
   },
 

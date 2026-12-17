@@ -13,6 +13,12 @@
 
 ## The board and the app
 
+- **The app no longer hangs gray when stopped from a terminal.** Ctrl+C
+  in the terminal that started the app, or a kill, quits it at once,
+  and a game with changes not saved is reopened as it was at the next
+  start. So does a window whose page stopped answering, which before
+  stayed gray and couldn't be closed.
+
 - **Save saves to the same file again.** Once a game is saved as a GCG,
   Save (Ctrl+S, ⌘S on a Mac) writes it to that file again without
   asking where, the line you saved there even when another is shown.

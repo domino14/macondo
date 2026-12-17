@@ -140,7 +140,12 @@ export default function App() {
   // (the page reloaded).
   useEffect(() => {
     GameService.Initial().then(async (s) => {
-      if (!s) return;
+      // None named: the game kept when the app last quit without asking,
+      // if there is one (not in a browser, which keeps its own).
+      if (!s) {
+        if (!isWeb) await useApp.getState().reopen();
+        return;
+      }
       setSource(s);
       if (!(await useApp.getState().load(s))) return;
       // The page's turn= (the analysis board's), once the game is in.
