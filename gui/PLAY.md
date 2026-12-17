@@ -141,8 +141,11 @@ default, in a release or in a build from source.
 - [x] **2c. A shared time budget** (no gate). The Lambda's rule for a
   turn's share of the clock moved out of `cmd/lambda` where the app can
   use it, its behaviour unchanged: `ai/bot.TurnsLeft`, `TurnShare`.
-- [ ] **2d. The computer's thinking time from its clock** (2c), where
-  the game has one; the fixed time a move where it hasn't.
+- [x] **2d. The computer's thinking time from its clock** (2c), where
+  the game has one: its turn's share of its time left
+  (`ai/bot.TurnShare`), 1 s to 180 s (`botClockMinTurn`,
+  `botClockMaxTurn`); the fixed time a move where it hasn't. The best
+  level only: the others answer at once.
 
 ### 3. Done
 

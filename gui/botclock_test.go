@@ -3,11 +3,14 @@
 package main
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/matryer/is"
 
+	aibot "github.com/domino14/macondo/ai/bot"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
@@ -124,4 +127,37 @@ func TestBotClockPenalty(t *testing.T) {
 	_, lost := s.game.EndedOnTime()
 	is.True(!lost)
 	is.True(v.LostOnTime == nil)
+}
+
+// With a clock, the computer thinks for its share of its time (the
+// Lambda's rule), at least a second; without one, for its seconds.
+func TestBotClockThinking(t *testing.T) {
+	is := is.New(t)
+	s, b, ft, _, _ := clockGame(t, 25)
+	_, err := humanMove(t, s, 0)
+	is.NoErr(err)
+	ft.pass(time.Minute)
+	clockTime := func() (time.Duration, int) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		g, err := s.game.At(1)
+		is.NoErr(err)
+		return b.cur.clockTime(g), g.Bag().TilesRemaining()
+	}
+	got, bag := clockTime()
+	is.Equal(got, aibot.TurnShare(24*time.Minute, aibot.TurnsLeft(7, bag+7), botClockMaxTurn))
+	is.True(got > time.Minute && got < botClockMaxTurn) // about 12 turns left
+
+	best := BotPlayer{Level: levelBest, Seconds: 10}
+	args, limit, err := botGoArgs(best, "CSW24", got)
+	is.NoErr(err)
+	is.Equal(limit, got)
+	is.True(strings.HasSuffix(args, fmt.Sprint(got.Milliseconds())))
+	_, limit, err = botGoArgs(best, "CSW24", 0)
+	is.NoErr(err)
+	is.Equal(limit, 10*time.Second)
+
+	ft.pass(24 * time.Minute) // out of time: a second
+	got, _ = clockTime()
+	is.Equal(got, botClockMinTurn)
 }

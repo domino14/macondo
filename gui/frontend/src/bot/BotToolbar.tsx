@@ -198,6 +198,15 @@ function PlayComputer({ opened, onClose }: { opened: boolean; onClose: () => voi
           />
           <Select label="Challenge rule" data={rules} value={challenge} onChange={(v) => v && setChallenge(v)} allowDeselect={false} />
           <Select
+            label="Clock"
+            description="Each player's time for the game. Over it, 10 points a minute or part of one; more than 10 minutes over loses the game."
+            data={clocks}
+            value={String(minutes)}
+            onChange={(v) => v && setMinutes(Number(v))}
+            allowDeselect={false}
+            comboboxProps={{ floatingStrategy: "fixed" }}
+          />
+          <Select
             label="Level"
             description="Woogles' bots: the levels play weaker plays more often, and find fewer bingos; common words only, from a list of everyday words"
             data={levelData}
@@ -207,7 +216,12 @@ function PlayComputer({ opened, onClose }: { opened: boolean; onClose: () => voi
             maxDropdownHeight={300}
             comboboxProps={{ floatingStrategy: "fixed" }}
           />
-          {level === "best" && (
+          {level === "best" && minutes > 0 && (
+            <Text size="xs" c="dimmed">
+              With a clock, the computer takes its share of its own time each move, as Woogles' bots do: about two minutes a move early in a 25-minute game, at most three.
+            </Text>
+          )}
+          {level === "best" && minutes === 0 && (
             <NumberInput
               label="Thinking time"
               description="Seconds the computer takes for each move, at most"
@@ -217,15 +231,6 @@ function PlayComputer({ opened, onClose }: { opened: boolean; onClose: () => voi
               onChange={(v) => typeof v === "number" && setSeconds(v)}
             />
           )}
-          <Select
-            label="Clock"
-            description="Each player's time for the game. Over it, 10 points a minute or part of one; more than 10 minutes over loses the game."
-            data={clocks}
-            value={String(minutes)}
-            onChange={(v) => v && setMinutes(Number(v))}
-            allowDeselect={false}
-            comboboxProps={{ floatingStrategy: "fixed" }}
-          />
           <Checkbox
             label="Hints"
             description="Generate moves and sim on your turns, from your rack. A move made after a hint is marked so in the game's notes."
