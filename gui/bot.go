@@ -56,11 +56,14 @@ const (
 
 // BotPlayer is who the computer is in a game: its seat (0: it goes
 // first), its level (Levels), and for the best bot the seconds it thinks
-// for each move (0 for the default; the others answer at once).
+// for each move (0 for the default; the others answer at once). Hints
+// lets its opponent generate moves and sim on their turns, at the game's
+// end, from their rack; a move made after one is marked (hintMark).
 type BotPlayer struct {
 	Seat    int    `json:"seat"`
 	Level   string `json:"level"`
 	Seconds int    `json:"seconds"`
+	Hints   bool   `json:"hints"`
 }
 
 // check checks a player, its defaults filled in.
@@ -96,9 +99,19 @@ type BotService struct {
 }
 
 // botGame is a game against the computer, as its owner (owner.go).
+// hintAt is the turn its opponent last had a hint at (-1: none yet), and
+// hinted the turns of the moves they made after one there.
 type botGame struct {
 	b      *BotService
 	player BotPlayer
+
+	mu     sync.Mutex
+	hintAt int
+	hinted map[int]bool
+}
+
+func newBotGame(b *BotService, p BotPlayer) *botGame {
+	return &botGame{b: b, player: p, hintAt: -1, hinted: map[int]bool{}}
 }
 
 // BotState is whether the open game is against the computer, and if so
@@ -122,7 +135,12 @@ var (
 	errPlayOnly    = errors.New("while you play the computer, the game can only go on: your move, at its end (stop playing the computer to change it)")
 	errOwnRack     = errors.New("while you play the computer, you play the rack you were dealt")
 	errNoLooks     = errors.New("no searches while you play the computer: they come back when the game is over")
+	errHintsHere   = errors.New("hints are of your rack, on your turn, at the game's end")
 )
+
+// hintMark is the note on a move made after a hint, in a game against
+// the computer.
+const hintMark = "Played with a hint (the moves or a sim)."
 
 // lab refuses while playing the computer is off (labs.go).
 func (b *BotService) lab() error {
@@ -147,7 +165,7 @@ func (b *BotService) Join(p BotPlayer) (*GameView, error) {
 	gs := b.games
 	gs.mu.Lock()
 	defer gs.mu.Unlock()
-	if err := gs.own(&botGame{b: b, player: p}); err != nil {
+	if err := gs.own(newBotGame(b, p)); err != nil {
 		return nil, err
 	}
 	return gs.view()
@@ -164,7 +182,7 @@ func (b *BotService) Expect(p BotPlayer) error {
 	if err := p.check(); err != nil {
 		return err
 	}
-	bg := &botGame{b: b, player: p}
+	bg := newBotGame(b, p)
 	b.mu.Lock()
 	b.pending = bg
 	b.mu.Unlock()
@@ -359,9 +377,32 @@ func (bg *botGame) claimed(sess *session.Session) error {
 	return nil
 }
 
-// over: the game is over, and is the computer's no longer.
+// over: the game is over, and is the computer's no longer. Until then,
+// each move made after a hint keeps its mark (a note written over it
+// gets it back).
 func (bg *botGame) over(sess *session.Session) bool {
+	bg.mark(sess)
 	return sess.History().PlayState == pb.PlayState_GAME_OVER
+}
+
+// mark marks the moves made after a hint (hintMark).
+func (bg *botGame) mark(sess *session.Session) {
+	bg.mu.Lock()
+	defer bg.mu.Unlock()
+	evts := sess.History().Events
+	for t := range bg.hinted {
+		if t >= len(evts) {
+			continue
+		}
+		note := session.NoteText(evts[t].Note)
+		if strings.Contains(note, hintMark) {
+			continue
+		}
+		if note != "" {
+			note += "\n"
+		}
+		_ = sess.SetNote(t, note+hintMark)
+	}
 }
 
 // released: the game is the computer's no longer; it stops thinking.
@@ -393,7 +434,7 @@ var botLimits = Limits{
 }
 
 // show shows the game, while it's on, to the computer's opponent, for
-// playing.
+// playing; with hints, the moves and sims of their turn at its end.
 func (bg *botGame) show(sess *session.Session, v *GameView) {
 	v.Mode = "play"
 	seat := bg.player.Seat
@@ -411,12 +452,30 @@ func (bg *botGame) show(sess *session.Session, v *GameView) {
 		}
 	}
 	l := botLimits
+	if bg.player.Hints {
+		// None at all where it isn't their turn (no position is -1).
+		end, at := sess.Turns(), -1
+		if g, err := sess.At(end); err == nil && g.PlayerOnTurn() != seat && g.Playing() == pb.PlayState_PLAYING {
+			at = end
+		}
+		l.Searches, l.At, l.Why = []string{lookMoves.String(), lookSim.String()}, &at, errHintsHere.Error()
+	}
 	v.Limits = &l
 }
 
-// look refuses every look at the game while it's on.
+// look refuses every look at the game while it's on; with hints but
+// the moves and sims of its opponent's turn at its end.
 func (bg *botGame) look(sess *session.Session, r gameLook, g *game.Game) error {
-	return errNoLooks
+	if !bg.player.Hints || (r.kind != lookMoves && r.kind != lookSim) {
+		return errNoLooks
+	}
+	if g == nil || r.turns != sess.Turns() || g.PlayerOnTurn() == bg.player.Seat || g.Playing() != pb.PlayState_PLAYING {
+		return errHintsHere
+	}
+	bg.mu.Lock()
+	bg.hintAt = r.turns
+	bg.mu.Unlock()
+	return nil
 }
 
 // edit lets the computer's opponent make only their moves, at the game's
@@ -441,6 +500,11 @@ func (bg *botGame) edit(sess *session.Session, e gameEdit) error {
 		if e.rack != "" {
 			return errOwnRack
 		}
+		bg.mu.Lock()
+		if bg.hintAt == e.turn {
+			bg.hinted[e.turn] = true // marked once it's made (over)
+		}
+		bg.mu.Unlock()
 		return nil
 	case editRack:
 		return errOwnRack
