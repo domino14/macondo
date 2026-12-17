@@ -120,13 +120,18 @@ default, in a release or in a build from source.
 
 ### 2. The clock (behind `play`)
 
-- [ ] **2a. The clock's rules** (`clock.go`): each player's time, whose
+- [x] **2a. The clock's rules** (`clock.go`): each player's time, whose
   is running, over time and its penalty (10 a minute or part), the loss
-  at 10 minutes over; `millis_remaining` in each move's event. Tests on a
-  fake `now`.
+  past 10 minutes over (when it comes: `untilExpiry`); and
+  `Session.SetTimeLeft`, a move's `millis_remaining`. Tests on a fake
+  `now`. Nothing uses them yet: 2b does.
 - [ ] **2b. The clock in the game.** The new game option (no clock, the
   default; or minutes each); the clocks shown, ticking from the
-  backend's snapshots; a loss on time ends the game.
+  backend's snapshots; each move's time left in its event; at the end,
+  each player's penalty (`SetTimePenalty`). A loss on time ends the game,
+  which the session can't yet do: a game over with the other player the
+  winner whatever the scores (`GameHistory.winner`), recorded so that a
+  GCG says so too.
 - [ ] **2c. A shared time budget** (no gate). The Lambda's rule for a
   turn's share of the clock moved out of `cmd/lambda` where the app can
   use it, its behaviour unchanged.

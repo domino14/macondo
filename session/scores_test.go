@@ -201,3 +201,16 @@ func TestNoChallengeBonus(t *testing.T) {
 	is.Equal(bad[0].Bonus, 0)
 	is.True(s.ChallengeBonuses([]int{bad[0].Turn}) != nil)
 }
+
+// A move's time left, as a clock gives it: in each line sharing the move.
+func TestSetTimeLeft(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	is.NoErr(s.SetTimeLeft(0, 1_500_000))
+	is.Equal(s.History().Events[0].MillisRemaining, int32(1_500_000))
+	is.NoErr(s.Pass(2, "")) // a variation sharing move 1
+	is.NoErr(s.SetTimeLeft(0, -61_000))
+	is.Equal(s.History().Events[0].MillisRemaining, int32(-61_000))
+	is.Equal(s.Lines()[0].History().Events[0].MillisRemaining, int32(-61_000))
+	is.True(s.SetTimeLeft(99, 0) != nil)
+}
