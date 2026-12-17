@@ -46,17 +46,18 @@ pub const Plan = struct { phase: Phase, plies: u32 };
 /// The search a turn takes and its depth (elite.go's eliteBestPlay,
 /// simPliesFor, endgamePliesFor and preendgameBest's depth by spread).
 /// Player 0 is on turn; `unseen` counts the bag and the opponent's rack.
-/// WordSmog has no endgame or pre-endgame search yet: it sims.
+/// WordSmog and OMGNums have no endgame or pre-endgame search yet: they
+/// sim.
 pub fn plan(p: *const Position, s: Searches) Plan {
     const unseen: u32 = @intCast(@max(p.unseenBy(0), 0));
-    const wordsmog = p.lexicon.kwg.alpha;
-    if (!wordsmog and unseen <= rack_tile_limit) {
+    const sims_only = p.lexicon.kwg.alpha or p.omgnums;
+    if (!sims_only and unseen <= rack_tile_limit) {
         if (!s.endgame) return .{ .phase = .static, .plies = 0 };
         // Deep enough to play every tile out.
         const on_rack: u32 = p.racks[0].num_tiles;
         return .{ .phase = .endgame, .plies = @min(@max(2, unseen + on_rack -| 1), endgame.max_variant) };
     }
-    if (!wordsmog and unseen == rack_tile_limit + 1 and (s.peg or s.fixed_plies == 0)) {
+    if (!sims_only and unseen == rack_tile_limit + 1 and (s.peg or s.fixed_plies == 0)) {
         if (!s.peg) return .{ .phase = .static, .plies = 0 };
         // Shallower endgames the further apart the scores, as a game that
         // far apart is decided by a bingo or not.

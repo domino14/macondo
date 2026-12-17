@@ -367,3 +367,23 @@ test "WordSmog: best plays, a given play checked, sims only" {
     try testing.expectEqualStrings("info string mode sim", TestEngine.nextLine(&lines));
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "\nbestmove ") != null);
 }
+
+test "OMGNums: no endgame, pre-endgame or inference search; go auto sims" {
+    var t: TestEngine = undefined;
+    try t.init();
+    defer t.deinit();
+    try t.send("position cgp 15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 123+=?×5/4567−=÷0 0/0 0 -var omgnums");
+    if (std.mem.indexOf(u8, t.out.written(), "data-not-found") != null) return error.SkipZigTest;
+    try testing.expectEqualStrings("", t.out.written());
+    for ([_][]const u8{ "go endgame", "go peg", "go infer" }) |go| {
+        try t.clear();
+        try t.send(go);
+        try testing.expectEqualStrings("info string error unsupported-variant omgnums\n", t.out.written());
+    }
+    try t.clear();
+    try t.send("go auto movetime 500");
+    t.engine.waitSearch();
+    var lines = t.lines();
+    try testing.expectEqualStrings("info string mode sim", TestEngine.nextLine(&lines));
+    try testing.expect(std.mem.indexOf(u8, t.out.written(), "\nbestmove ") != null);
+}
