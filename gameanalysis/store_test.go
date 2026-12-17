@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/matryer/is"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -122,4 +123,47 @@ INSERT INTO analyses (name, result_json) VALUES ('old.gcg', '{}');`)
 	gcg, err = s.GCG("new.gcg")
 	is.NoErr(err)
 	is.Equal(gcg, "#player1 a a\n")
+}
+
+// Two handles on one store, as the app's batch and its library have
+// (#738): a write isn't refused while the other reads, nor while it
+// writes, but waits for it.
+func TestStoreSharedHandles(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	a, err := OpenStore(dir)
+	is.NoErr(err)
+	defer a.Close()
+	b, err := OpenStore(dir)
+	is.NoErr(err)
+	defer b.Close()
+	is.NoErr(a.Save("one.gcg", "", "a vs b", "NWL23", 3, "v1", []byte(`{}`)))
+
+	// a reads, the read still open: b writes.
+	tx, err := a.db.Begin()
+	is.NoErr(err)
+	rows, err := tx.Query(`SELECT name FROM analyses`)
+	is.NoErr(err)
+	is.True(rows.Next())
+	is.NoErr(b.Save("two.gcg", "batch", "a vs b", "NWL23", 3, "v1", []byte(`{}`)))
+	rows.Close()
+	is.NoErr(tx.Rollback())
+
+	// a writes, its write not yet committed: b's write waits for it.
+	tx, err = a.db.Begin()
+	is.NoErr(err)
+	_, err = tx.Exec(`UPDATE analyses SET batch_name = 'held' WHERE name = 'one.gcg'`)
+	is.NoErr(err)
+	done := make(chan error, 1)
+	go func() { done <- b.SetBatch("two.gcg", "other") }()
+	time.Sleep(200 * time.Millisecond)
+	is.NoErr(tx.Commit())
+	is.NoErr(<-done)
+
+	sa, err := b.Get("one.gcg")
+	is.NoErr(err)
+	is.Equal(sa.BatchName, "held")
+	sa, err = a.Get("two.gcg")
+	is.NoErr(err)
+	is.Equal(sa.BatchName, "other")
 }
