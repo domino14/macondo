@@ -643,6 +643,115 @@ export class BatchUpdate {
 }
 
 /**
+ * BotLevel is a level the computer plays at: its name (BotPlayer.Level),
+ * what it's called, and its group (best, the static bots, those playing
+ * common words only).
+ */
+export class BotLevel {
+    "value": string;
+    "label": string;
+    "group": string;
+
+    /** Creates a new BotLevel instance. */
+    constructor($$source: Partial<BotLevel> = {}) {
+        if (!("value" in $$source)) {
+            this["value"] = "";
+        }
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+        if (!("group" in $$source)) {
+            this["group"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new BotLevel instance from a string or object.
+     */
+    static createFrom($$source: any = {}): BotLevel {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new BotLevel($$parsedSource as Partial<BotLevel>);
+    }
+}
+
+/**
+ * BotPlayer is who the computer is in a game: its seat (0: it goes
+ * first), its level (Levels), and for the best bot the seconds it thinks
+ * for each move (0 for the default; the others answer at once).
+ */
+export class BotPlayer {
+    "seat": number;
+    "level": string;
+    "seconds": number;
+
+    /** Creates a new BotPlayer instance. */
+    constructor($$source: Partial<BotPlayer> = {}) {
+        if (!("seat" in $$source)) {
+            this["seat"] = 0;
+        }
+        if (!("level" in $$source)) {
+            this["level"] = "";
+        }
+        if (!("seconds" in $$source)) {
+            this["seconds"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new BotPlayer instance from a string or object.
+     */
+    static createFrom($$source: any = {}): BotPlayer {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new BotPlayer($$parsedSource as Partial<BotPlayer>);
+    }
+}
+
+/**
+ * BotState is whether the open game is against the computer, and if so
+ * who the computer is, and whether it's thinking.
+ */
+export class BotState {
+    "seat": number;
+    "level": string;
+    "seconds": number;
+    "active": boolean;
+    "thinking": boolean;
+
+    /** Creates a new BotState instance. */
+    constructor($$source: Partial<BotState> = {}) {
+        if (!("seat" in $$source)) {
+            this["seat"] = 0;
+        }
+        if (!("level" in $$source)) {
+            this["level"] = "";
+        }
+        if (!("seconds" in $$source)) {
+            this["seconds"] = 0;
+        }
+        if (!("active" in $$source)) {
+            this["active"] = false;
+        }
+        if (!("thinking" in $$source)) {
+            this["thinking"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new BotState instance from a string or object.
+     */
+    static createFrom($$source: any = {}): BotState {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new BotState($$parsedSource as Partial<BotState>);
+    }
+}
+
+/**
  * BranchView is where another line parts from the one shown: at a turn of
  * it, the other line's move.
  */

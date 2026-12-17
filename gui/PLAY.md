@@ -86,12 +86,17 @@ default, in a release or in a build from source.
 
 ### 1. Playing the computer (behind `play`)
 
-- [ ] **1a. `BotService`.** Join, Expect, Move, Stop, Leave; the
+- [x] **1a. `BotService`.** Join, Expect, Move, Stop, Leave; the
   computer's levels; both racks dealt into the record after each move;
   challenging phonies off. Its game's owner (0b) lets only the human's
-  moves on, at the end, on their turn, shows the game to the human's
-  seat (0c), and refuses every search. Starts nothing while `play` is
-  off. Its bindings.
+  moves on, at the end, on their turn, from the rack dealt them (and
+  notes); shows the game to the human's seat (0c), in mode `play`, with
+  limits (0e) of no searches; refuses every look; and lets the game go
+  when it's over, which is then an analysis game. Starts nothing while
+  `play` is off. Its bindings. The owner gained what this needed:
+  `claimed`, `over`, `expectOwner`, the viewer as an edit, an edit's rack.
+  Still to do: a game saved or restored mid-game (Snapshot, the app
+  restarted) comes back as an analysis game, the computer's racks shown.
 - [ ] **1b. The play layout.** The dialog (who goes first, lexicon,
   challenge rule, level, thinking time), the toolbar's entry, the play
   panel (whose turn, the computer's last move, Pass, Exchange, Challenge,

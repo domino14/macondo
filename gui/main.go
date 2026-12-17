@@ -75,6 +75,7 @@ func main() {
 		Icon:        icon,
 		Services: []application.Service{
 			application.NewService(games),
+			application.NewService(newBotService(games)),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
