@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/domino14/macondo/gcgio"
@@ -40,7 +41,12 @@ func (s *GameService) GCG() (string, error) {
 	if s.game == nil {
 		return "", errors.New("no game loaded")
 	}
-	h, err := s.game.Record()
+	return gcgOf(s.game)
+}
+
+// gcgOf is a game's line shown, written as a GCG (GCG).
+func gcgOf(sess *session.Session) (string, error) {
+	h, err := sess.Record()
 	if err != nil {
 		return "", err
 	}
@@ -48,6 +54,17 @@ func (s *GameService) GCG() (string, error) {
 		return "", errors.New("a game that starts from a position (a CGP) can't be written as a GCG, which starts from the empty board")
 	}
 	return gcgio.GameHistoryToGCG(h, true)
+}
+
+// lineGCG is a game's line id written as a GCG; the line shown stays the
+// one shown.
+func lineGCG(sess *session.Session, id int) (string, error) {
+	shown := sess.Line().ID
+	if err := sess.Switch(id); err != nil {
+		return "", err
+	}
+	defer func() { _ = sess.Switch(shown) }()
+	return gcgOf(sess)
 }
 
 // CGP is the position after turns written as a CGP, as the engine is
@@ -93,15 +110,21 @@ func gcgName(source string, players []string) (dir, name string) {
 }
 
 // ExportGCG writes the line shown as a GCG, to a file the user picks; the
-// file's path, "" if they cancelled.
+// file's path, "" if they cancelled. On the desktop the game then saves
+// there again (SaveGCG): the game's Save as GCG, where SaveGCG is its
+// Save.
 func (s *GameService) ExportGCG() (string, error) {
-	gcg, err := s.GCG()
-	if err != nil {
-		return "", err
-	}
 	s.mu.Lock()
-	source := s.source
-	v, err := s.view()
+	if s.game == nil {
+		s.mu.Unlock()
+		return "", errors.New("no game loaded")
+	}
+	sess, source, line := s.game, s.source, s.game.Line()
+	gcg, err := gcgOf(sess)
+	var v *GameView
+	if err == nil {
+		v, err = s.view()
+	}
 	s.mu.Unlock()
 	if err != nil {
 		return "", err
@@ -114,19 +137,62 @@ func (s *GameService) ExportGCG() (string, error) {
 	if filepath.Ext(path) == "" {
 		path += ".gcg"
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(gcg), 0o644); err != nil {
-		return "", err
-	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := writeGCG(path, gcg); err != nil {
 		return "", err
 	}
 	s.mu.Lock()
-	if s.game != nil {
-		s.saved = savedKey(s.game)
+	if s.game == sess {
+		s.saved = savedKey(sess)
+		// A browser's GCG is a download, not a file to save to again.
+		if !keepsGames {
+			s.gcgFile, s.gcgLine = path, line
+		}
 	}
 	s.mu.Unlock()
 	return path, nil
+}
+
+// SaveGCG saves the game again as the GCG file it was last saved as
+// (ExportGCG), the line saved there: the file's path. "" if it hasn't
+// been saved as one, or that line is gone: then ExportGCG asks where.
+func (s *GameService) SaveGCG() (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	path := s.savedAsLocked()
+	if path == "" {
+		return "", nil
+	}
+	gcg, err := lineGCG(s.game, s.gcgLine.ID)
+	if err != nil {
+		return "", err
+	}
+	if err := writeGCG(path, gcg); err != nil {
+		return "", err
+	}
+	s.saved = savedKey(s.game)
+	return path, nil
+}
+
+// savedAsLocked is the GCG file the open game saves to again (SaveGCG),
+// "" if none: the game hasn't been saved as one, or the line saved there
+// is gone. s.mu is held.
+func (s *GameService) savedAsLocked() string {
+	if s.game == nil || s.gcgFile == "" {
+		return ""
+	}
+	if !slices.Contains(s.game.Lines(), s.gcgLine) {
+		return ""
+	}
+	return s.gcgFile
+}
+
+// writeGCG writes a GCG to path, whole or not at all.
+func writeGCG(path, gcg string) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(gcg), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // SaveImage writes a picture of the board (a PNG as a data URL, as a

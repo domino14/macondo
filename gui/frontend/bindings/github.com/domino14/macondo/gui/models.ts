@@ -1584,6 +1584,13 @@ export class GameView {
      * the game (kept with its analysis): its file is gone.
      */
     "copy": string;
+
+    /**
+     * SavedAs is the GCG file the game was last saved as (SaveGCG saves
+     * it there again), "" if none; SavedLine the line saved there.
+     */
+    "savedAs": string;
+    "savedLine": number;
     "lexicon": string;
 
     /**
@@ -1649,6 +1656,12 @@ export class GameView {
         if (!("copy" in $$source)) {
             this["copy"] = "";
         }
+        if (!("savedAs" in $$source)) {
+            this["savedAs"] = "";
+        }
+        if (!("savedLine" in $$source)) {
+            this["savedLine"] = 0;
+        }
         if (!("lexicon" in $$source)) {
             this["lexicon"] = "";
         }
@@ -1708,42 +1721,42 @@ export class GameView {
      * Creates a new GameView instance from a string or object.
      */
     static createFrom($$source: any = {}): GameView {
-        const $$createField7_0 = $$createType8;
-        const $$createField8_0 = $$createType7;
-        const $$createField10_0 = $$createType30;
-        const $$createField11_0 = $$createType32;
-        const $$createField12_0 = $$createType34;
-        const $$createField13_0 = $$createType36;
-        const $$createField14_0 = $$createType7;
-        const $$createField16_0 = $$createType38;
-        const $$createField17_0 = $$createType40;
+        const $$createField9_0 = $$createType8;
+        const $$createField10_0 = $$createType7;
+        const $$createField12_0 = $$createType30;
+        const $$createField13_0 = $$createType32;
+        const $$createField14_0 = $$createType34;
+        const $$createField15_0 = $$createType36;
+        const $$createField16_0 = $$createType7;
+        const $$createField18_0 = $$createType38;
+        const $$createField19_0 = $$createType40;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("ruleLocks" in $$parsedSource) {
-            $$parsedSource["ruleLocks"] = $$createField7_0($$parsedSource["ruleLocks"]);
+            $$parsedSource["ruleLocks"] = $$createField9_0($$parsedSource["ruleLocks"]);
         }
         if ("players" in $$parsedSource) {
-            $$parsedSource["players"] = $$createField8_0($$parsedSource["players"]);
+            $$parsedSource["players"] = $$createField10_0($$parsedSource["players"]);
         }
         if ("bonuses" in $$parsedSource) {
-            $$parsedSource["bonuses"] = $$createField10_0($$parsedSource["bonuses"]);
+            $$parsedSource["bonuses"] = $$createField12_0($$parsedSource["bonuses"]);
         }
         if ("alphabet" in $$parsedSource) {
-            $$parsedSource["alphabet"] = $$createField11_0($$parsedSource["alphabet"]);
+            $$parsedSource["alphabet"] = $$createField13_0($$parsedSource["alphabet"]);
         }
         if ("turns" in $$parsedSource) {
-            $$parsedSource["turns"] = $$createField12_0($$parsedSource["turns"]);
+            $$parsedSource["turns"] = $$createField14_0($$parsedSource["turns"]);
         }
         if ("positions" in $$parsedSource) {
-            $$parsedSource["positions"] = $$createField13_0($$parsedSource["positions"]);
+            $$parsedSource["positions"] = $$createField15_0($$parsedSource["positions"]);
         }
         if ("usernames" in $$parsedSource) {
-            $$parsedSource["usernames"] = $$createField14_0($$parsedSource["usernames"]);
+            $$parsedSource["usernames"] = $$createField16_0($$parsedSource["usernames"]);
         }
         if ("lines" in $$parsedSource) {
-            $$parsedSource["lines"] = $$createField16_0($$parsedSource["lines"]);
+            $$parsedSource["lines"] = $$createField18_0($$parsedSource["lines"]);
         }
         if ("branches" in $$parsedSource) {
-            $$parsedSource["branches"] = $$createField17_0($$parsedSource["branches"]);
+            $$parsedSource["branches"] = $$createField19_0($$parsedSource["branches"]);
         }
         return new GameView($$parsedSource as Partial<GameView>);
     }

@@ -19,7 +19,7 @@ import (
 // them.
 var menuActions = []string{
 	"about", "settings",
-	"open", "library", "find-games", "new-game", "save-gcg", "copy-cgp",
+	"open", "library", "find-games", "new-game", "save-gcg", "save-gcg-as", "copy-cgp",
 	"analysis", "volunteer", "full-view",
 	"guide", "shortcuts", "release-notes",
 }
@@ -65,7 +65,9 @@ func appMenu(app *application.App, mac bool) *application.Menu {
 	file.Add("Library").SetAccelerator("CmdOrCtrl+L").OnClick(send("library"))
 	file.Add("Find Games…").OnClick(send("find-games"))
 	file.AddSeparator()
-	file.Add("Save as GCG…").SetAccelerator("CmdOrCtrl+S").OnClick(send("save-gcg"))
+	// Save asks where the first time, then saves there again (SaveGCG).
+	file.Add("Save").SetAccelerator("CmdOrCtrl+S").OnClick(send("save-gcg"))
+	file.Add("Save as GCG…").SetAccelerator("CmdOrCtrl+Shift+S").OnClick(send("save-gcg-as"))
 	file.Add("Copy Position as CGP").SetAccelerator("CmdOrCtrl+Shift+C").OnClick(send("copy-cgp"))
 	file.AddSeparator()
 	if mac {

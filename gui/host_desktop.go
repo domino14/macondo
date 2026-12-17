@@ -64,7 +64,7 @@ func hostOpenFolder(title string) (string, error) {
 }
 
 // hostSaveFile asks where to save a file named name (in dir, if not "").
-func hostSaveFile(name, dir string, filter [2]string) (string, error) {
+var hostSaveFile = func(name, dir string, filter [2]string) (string, error) {
 	d := application.Get().Dialog.SaveFile().
 		SetFilename(name).
 		AddFilter(filter[0], filter[1]).

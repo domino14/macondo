@@ -106,8 +106,12 @@ type GameView struct {
 	Source string `json:"source"`
 	// Copy, in a game just loaded, says why it's the library's copy of
 	// the game (kept with its analysis): its file is gone.
-	Copy    string `json:"copy"`
-	Lexicon string `json:"lexicon"`
+	Copy string `json:"copy"`
+	// SavedAs is the GCG file the game was last saved as (SaveGCG saves
+	// it there again), "" if none; SavedLine the line saved there.
+	SavedAs   string `json:"savedAs"`
+	SavedLine int    `json:"savedLine"`
+	Lexicon   string `json:"lexicon"`
 	// LexiconDefault: the lexicon is the app's default, the record (a GCG)
 	// not naming one; it may be another's whose tiles are the same (a CSW
 	// game read as NWL23), and LoadAs reads it as another.
@@ -209,7 +213,13 @@ type GameService struct {
 	saved string
 	// keptAs is the saved game the open game is, in a browser (saved.go):
 	// saving it again saves over it.
-	keptAs   string
+	keptAs string
+	// gcgFile is the GCG file the open game was last saved as, on the
+	// desktop, and gcgLine the line saved in it (the line, not its ID,
+	// which a variation promoted takes): Save (SaveGCG) writes that line
+	// there again, without asking where (export.go).
+	gcgFile  string
+	gcgLine  *session.Line
 	quitting atomic.Bool
 	onQuit   func()
 	// sim is the sim running or the last one (sim.go), simID the last
@@ -326,7 +336,7 @@ func (s *GameService) LoadAs(source, lexicon string) (*GameView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.game, s.source, s.loaded = sess, source, eventsKey(sess.History())
-	s.saved, s.keptAs = savedKey(sess), ""
+	s.saved, s.keptAs, s.gcgFile = savedKey(sess), "", ""
 	// Read as the default lexicon, not one chosen, its record naming none.
 	_, example := exampleName(source)
 	s.lexiconDefault = lexicon == "" && !example && !gamesource.NamesLexicon(source) && copied == ""
@@ -396,7 +406,7 @@ func (s *GameService) New(o NewGameOptions) (*GameView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.game, s.source, s.loaded, s.lexiconDefault = sess, "", "", false
-	s.saved, s.keptAs = savedKey(sess), ""
+	s.saved, s.keptAs, s.gcgFile = savedKey(sess), "", ""
 	return s.view()
 }
 
@@ -658,6 +668,9 @@ func (s *GameService) view() (*GameView, error) {
 	v, err := viewOf(s.game, s.source)
 	if v != nil {
 		v.LexiconDefault = s.lexiconDefault
+		if v.SavedAs = s.savedAsLocked(); v.SavedAs != "" {
+			v.SavedLine = s.gcgLine.ID
+		}
 	}
 	return v, err
 }
