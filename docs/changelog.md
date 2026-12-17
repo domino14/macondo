@@ -6,10 +6,11 @@
   variant, or `set variant omgnums` in the shell, starts a game of it:
   numbers and operators for tiles, equations for words, 8-tile racks and
   a 40-point bingo. Type an equation on the board as a word: `-`, `*`
-  and `/` type −, × and ÷, a ± plays as + or −, and `[` and two digits
-  type a tile of 10 to 20. The engine lists its moves and sims them, a
-  game's analysis sims every turn, and its games save as GCG. There's no
-  endgame, pre-endgame or inference search for it yet.
+  and `/` type −, × and ÷, a ± plays as + or − (and keeps a small ± in
+  its corner on the board, so it isn't taken for the 2-point tile), and
+  `[` and two digits type a tile of 10 to 20. The engine lists its moves
+  and sims them, a game's analysis sims every turn, and its games save as
+  GCG. There's no endgame, pre-endgame or inference search for it yet.
 
 ## The board and the app
 

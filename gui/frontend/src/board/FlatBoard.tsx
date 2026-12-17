@@ -17,7 +17,7 @@ import type { Heat } from "./Board";
 import { lookClasses, useBoardLook } from "./look";
 import { RecallButton, ShuffleButton } from "./RackButtons";
 import { UNSEEN_COLS, UNSEEN_PITCH, unseenTiles } from "./unseen";
-import { playedTile, splitRack, tileFace } from "../tiles";
+import { choiceMark, playedTile, splitRack, tileFace } from "../tiles";
 import { bonusWords } from "./colors";
 
 // Macondo's bonus names -> liwords' classes (board_space.tsx); their
@@ -74,11 +74,17 @@ const FlatTile = memo(function FlatTile({ letter, blank, score, kind }: { letter
   // Drawn as its face: [CH] as CH, OMGNums' ?5 (a blank played as 5) as
   // 5 and ⊕ as +.
   const face = letter ? tileFace(letter).toUpperCase() : "";
+  // A choice tile played (OMGNums' ± as +) has the choice tile's face in
+  // its top corner, so it isn't taken for the tile it's played as.
+  const mark = choiceMark(letter);
   return (
     <div className={cls} data-length={face.length || 1}>
       <p className="rune">
         <span>{face || "\u00a0"}</span>
       </p>
+      {mark && <p className="point-value choice-mark" data-length={mark.length}>
+          {mark}
+        </p>}
       {!blank && !!score && <p className="point-value">{score}</p>}
     </div>
   );

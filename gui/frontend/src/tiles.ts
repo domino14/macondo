@@ -27,6 +27,14 @@ export function rackTile(letter: string): string {
   return rackOf.get(letter) ?? letter;
 }
 
+// The face of the choice tile a tile on the board was played from, which
+// marks it in a corner: "±" for ⊕ (so it isn't taken for a +), "×÷" for
+// ⊗; undefined for any other tile.
+export function choiceMark(letter: string): string | undefined {
+  const r = rackOf.get(letter);
+  return r ? tileFace(r) : undefined;
+}
+
 // The tiles played from another, by the tile they're played from: ± has
 // ⊕ and ⊖. A tile with some is a choice tile, played as one of them.
 export function choicesOf(tile: string): string[] {

@@ -7,7 +7,7 @@ import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models
 import { glyph } from "./glyphs";
 import { bonusLabel } from "./colors";
 import { RoundedBox } from "@react-three/drei";
-import { splitRack, tileFace } from "../tiles";
+import { choiceMark, splitRack, tileFace } from "../tiles";
 import { RackButtons } from "./RackButtons";
 import { Clickable } from "./Clickable";
 import { unseenAt } from "./unseen";
@@ -179,6 +179,9 @@ const StudioTile = memo(function StudioTile({
   const config = tileColors[tileColor] ?? tileColors.orange;
   const maps = normalMaps();
   const shown = tileFace(letter).toUpperCase();
+  // A choice tile played (OMGNums' ± as +) has the choice tile's face in
+  // its top corner, opposite the score.
+  const mark = choiceMark(letter);
   const size = shown.length === 1 ? Math.min(2.6, width * 0.6) : shown.length === 2 ? Math.min(2.0, width * 0.45) : Math.min(1.6, width * 0.35);
   const tint = useTint();
   const lit = highlight === "preview" ? previewTile : highlight === "reply" ? replyTile : null;
@@ -213,6 +216,11 @@ const StudioTile = memo(function StudioTile({
       <mesh geometry={glyph(shown, size, 0.1, "regular")} position={[width * 0.42, height * 0.47, face]} castShadow>
         <meshBasicMaterial key={fadeKey} color={text} {...fade} />
       </mesh>
+      {mark && (
+        <mesh geometry={glyph(mark, S * (mark.length > 1 ? 0.23 : 0.36), 0.1, "regular")} position={[width * 0.17, height * 0.8, face]}>
+          <meshBasicMaterial key={fadeKey} color={text} {...fade} />
+        </mesh>
+      )}
       {!blank && score > 0 && (
         <mesh geometry={glyph(String(score), S * 0.2, 0.1, "regular")} position={[width * (score >= 10 ? 0.78 : 0.83), height * 0.16, face]}>
           <meshBasicMaterial key={fadeKey} color={text} {...fade} />
