@@ -24,6 +24,14 @@
   Save (Ctrl+S, ⌘S on a Mac) writes it to that file again without
   asking where, the line you saved there even when another is shown.
   **Save as GCG…** (Ctrl+Shift+S, ⇧⌘S) still asks for a new file.
+
+- **Entering a game no longer loses track of the tiles.** A move made
+  from a rack you hadn't typed could use tiles the other player was known
+  to hold (from a rack you typed for them earlier), so the game had more
+  of a tile than the set has. Moves after that then failed with "cannot
+  remove the tiles … from the bag", and the game couldn't be saved. Such
+  a move is now refused, and the message says which tiles the other
+  player holds.
   
 ## Analysis
 
