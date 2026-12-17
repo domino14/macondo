@@ -13,6 +13,7 @@ import (
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/lexicon"
+	"github.com/domino14/macondo/omgnums"
 )
 
 type Variant string
@@ -24,6 +25,30 @@ const (
 	// layouts as different variants.
 	VarClassicSuper  Variant = "classic_super"
 	VarWordSmogSuper Variant = "wordsmog_super"
+	// OMGNums, the crossword game of equations (omgnums/RULES.md): its
+	// own board and tiles, 8-tile racks, and equations for words.
+	VarOMGNums Variant = "omgnums"
+)
+
+// OMGNums' rules that differ from the Crossword Game's.
+const (
+	OMGNumsRackSize      = 8
+	OMGNumsBingoBonus    = 40
+	OMGNumsExchangeLimit = 5
+	OMGNumsDistribution  = "omgnums"
+)
+
+// GoingOut is how the tiles left on the other rack score when a player
+// goes out.
+type GoingOut int
+
+const (
+	// GoingOutDoubled: the player going out scores twice the other
+	// rack's tiles.
+	GoingOutDoubled GoingOut = iota
+	// GoingOutTransferred: the player going out scores the other rack's
+	// tiles, and the other player loses them. The spread is the same.
+	GoingOutTransferred
 )
 
 // IsWordSmog reports whether v is one of the WordSmog variants, where any
@@ -46,6 +71,8 @@ type GameRules struct {
 	boardname     string
 	distname      string
 	exchangeLimit int
+	rackSize      int
+	goingOut      GoingOut
 }
 
 // AlphaDawg returns the alpha dawg backing a WordSmog game, or nil for classic
@@ -90,6 +117,22 @@ func (g GameRules) ExchangeLimit() int {
 	return g.exchangeLimit
 }
 
+// RackSize is how many tiles a rack holds.
+func (g GameRules) RackSize() int {
+	return g.rackSize
+}
+
+// GoingOut is how the other rack's tiles score when a player goes out.
+func (g GameRules) GoingOut() GoingOut {
+	return g.goingOut
+}
+
+// SetGoingOut sets how the other rack's tiles score when a player goes
+// out: a house rule for any variant, and OMGNums' own rule.
+func (g *GameRules) SetGoingOut(o GoingOut) {
+	g.goingOut = o
+}
+
 // loadKWG loads a lexicon's word graph, after making sure, once per process,
 // that the file is on disk and is the published one. Every game gets its
 // rules here, so this covers the programs that never go through the shell's
@@ -106,6 +149,9 @@ func NewBasicGameRules(cfg *config.Config,
 	lexiconName, boardLayoutName, letterDistributionName string,
 	variant Variant) (*GameRules, error) {
 
+	if variant == VarOMGNums {
+		return newOMGNumsRules(cfg)
+	}
 	dist, err := tilemapping.GetDistribution(cfg.WGLConfig(), letterDistributionName)
 	if err != nil {
 		return nil, err
@@ -169,13 +215,47 @@ func NewBasicGameRules(cfg *config.Config,
 		variant:       variant,
 		alphaDawg:     kad,
 		exchangeLimit: exchLimit,
+		rackSize:      RackTileLimit,
 	}
 	return rules, nil
 }
 
+// newOMGNumsRules is OMGNums' rules: its own board, tiles and equations,
+// whatever lexicon, layout or distribution the caller had (a shell's
+// defaults, say).
+func newOMGNumsRules(cfg *config.Config) (*GameRules, error) {
+	dist, err := tilemapping.GetDistribution(cfg.WGLConfig(), OMGNumsDistribution)
+	if err != nil {
+		return nil, err
+	}
+	bd := board.MakeBoard(board.OMGNumsBoard)
+	bd.SetBingo(OMGNumsRackSize, OMGNumsBingoBonus)
+	return &GameRules{
+		cfg:           cfg,
+		dist:          dist,
+		distname:      OMGNumsDistribution,
+		board:         bd,
+		boardname:     board.OMGNumsLayout,
+		lexicon:       &omgnums.Lexicon{Alph: dist.TileMapping()},
+		variant:       VarOMGNums,
+		exchangeLimit: OMGNumsExchangeLimit,
+		rackSize:      OMGNumsRackSize,
+		goingOut:      GoingOutTransferred,
+	}, nil
+}
+
+// MaxCanExchange is the most tiles a player can exchange with inbag tiles
+// in the bag, under the Crossword Game's rack size.
 func MaxCanExchange(inbag, exchLimit int) int {
+	return MaxCanExchangeRack(inbag, exchLimit, RackTileLimit)
+}
+
+// MaxCanExchangeRack is MaxCanExchange for racks of rackSize tiles: no
+// exchange with fewer than exchLimit tiles in the bag, and no more tiles
+// than the bag holds.
+func MaxCanExchangeRack(inbag, exchLimit, rackSize int) int {
 	if inbag < exchLimit {
 		return 0
 	}
-	return min(inbag, RackTileLimit)
+	return min(inbag, rackSize)
 }

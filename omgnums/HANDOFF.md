@@ -170,13 +170,20 @@ In about this order:
    side once, and searching bingos apart don't help (DESIGN.md, "Where
    the search goes"); ruling out a bingo or a second side from the
    tiles left and the value it must reach would.
-4. **Into the engine**: rack size, bingo bonus and the exchange limit
-   as variant settings (they're constants in `movegen/movegen.zig`,
-   `board/move.zig`, `board/position.zig`, and Go's `RackTileLimit`;
-   the exchange limit is already a setting, chosen by lexicon), the
-   move generator behind the engine's interface, then sims, inference
-   and endgames.
-5. **Move notation** for SIU and game records (the text form above is
-   only for tests), and the Go side: game records, the shell.
+4. **The engine** plays it: `position cgp ... var omgnums;`, `go gen`
+   (plays, exchanges, a pass) and `go sim` (zigcore/SIU.md). Left: an
+   endgame search (sims play endgames out), inference, and a speedier
+   move generator for sims (a 2-ply rollout is about 8 ms).
+5. **Macondo** keeps its games: the variant `omgnums` (`game.VarOMGNums`:
+   its board, tiles, 8-tile racks, a bingo of 40, exchanges with 5 in
+   the bag and no more than it holds), equations checked in place of a
+   lexicon (`omgnums/equation.go`, the engine's reference checker in
+   Go), the going-out rule (the other player's tiles move to the player
+   going out: `game.GoingOutTransferred`, a house rule for any variant),
+   CGP, GCG and SIU notation (word-golib reads `?5` and the
+   distribution's fifth column), sessions, and the shell (`set variant
+   omgnums`, `new`, `hastyplay`). Left: the app (an 8-tile rack, digit
+   and operator tiles and input, the New Game panel's variant), the
+   default bot's sims at OMGNums' speed, and shipping the leaves.
 6. Add OMGNums to `zigcore/PLAN.md` if it should be tracked with the
    rest of the port.

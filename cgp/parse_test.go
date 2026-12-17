@@ -58,6 +58,37 @@ func TestRowToLettersMultichar(t *testing.T) {
 	}
 }
 
+// OMGNums' digit tiles are bracketed, so as not to read as empty squares,
+// and its blanks are marked with a ? (the engine's CGP, SIU.md).
+func TestRowToLettersOMGNums(t *testing.T) {
+	is := is.New(t)
+	ld, err := tilemapping.NamedLetterDistribution(DefaultConfig.WGLConfig(), "omgnums")
+	is.NoErr(err)
+	tm := ld.TileMapping()
+	val := func(s string) tilemapping.MachineLetter {
+		ml, err := tm.Val(s)
+		is.NoErr(err)
+		return ml
+	}
+	parsed, err := rowToLetters("[5]?[13][?5]2+[1]=8", tm)
+	is.NoErr(err)
+	is.Equal(parsed, []tilemapping.MachineLetter{
+		val("5"), val("[13]").Blank(), val("5").Blank(), 0, 0, val("+"), val("1"), val("="),
+		0, 0, 0, 0, 0, 0, 0, 0,
+	})
+
+	// The board writes them so, and reads back.
+	b := board.MakeBoard(board.OMGNumsBoard)
+	for i, ml := range parsed[:8] {
+		b.SetLetter(7, i, ml)
+	}
+	fen := b.ToFEN(tm)
+	is.Equal(strings.Split(fen, "/")[7], "[5]?[13][?5]2+[1]=7")
+	row, err := rowToLetters(strings.Split(fen, "/")[7], tm)
+	is.NoErr(err)
+	is.Equal(row, parsed[:15])
+}
+
 // A game's position as the engine is given it (its last move included)
 // loads back as the same position: the move that led there comes from the
 // CGP's lm opcode, and the record can't say when the opponent last

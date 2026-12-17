@@ -7,11 +7,16 @@ var (
 	// SuperCrosswordGameBoard is a board for a bigger Crossword game, featuring
 	// even more wingos and blonks.
 	SuperCrosswordGameBoard []string
+	// OMGNumsBoard is OMGNums' board, the crossword game of equations:
+	// the Crossword Game's, with triple letter squares in place of four
+	// double words and a double letter square at the center.
+	OMGNumsBoard []string
 )
 
 const (
 	CrosswordGameLayout      = "CrosswordGame"
 	SuperCrosswordGameLayout = "SuperCrosswordGame"
+	OMGNumsLayout            = "OMGNums"
 )
 
 func init() {
@@ -27,6 +32,23 @@ func init() {
 		`  '   ' '   '  `,
 		` "   "   "   " `,
 		`    -     -    `,
+		`'  -   '   -  '`,
+		`  -   ' '   -  `,
+		` -   "   "   - `,
+		`=  '   =   '  =`,
+	}
+	OMGNumsBoard = []string{
+		`=  '   =   '  =`,
+		` -   "   "   - `,
+		`  -   ' '   -  `,
+		`'  -   '   -  '`,
+		`    "     "    `,
+		` "   "   "   " `,
+		`  '   ' '   '  `,
+		`=  '   '   '  =`,
+		`  '   ' '   '  `,
+		` "   "   "   " `,
+		`    "     "    `,
 		`'  -   '   -  '`,
 		`  -   ' '   -  `,
 		` -   "   "   - `,

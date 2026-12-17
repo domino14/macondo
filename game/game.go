@@ -27,7 +27,11 @@ const (
 
 	MacondoCreation = "Created with Macondo"
 
+	// RackTileLimit is the Crossword Game's rack size; a game's own is
+	// Game.RackSize.
 	RackTileLimit = 7
+	// MaxRackTiles is the most tiles any variant's rack holds (OMGNums').
+	MaxRackTiles = 8
 
 	DefaultMaxScorelessTurns  = 6
 	CurrentGameHistoryVersion = 2
@@ -347,12 +351,12 @@ func (g *Game) StartGame() {
 	// Deal out tiles
 	for i := 0; i < g.NumPlayers(); i++ {
 
-		err := g.drawFor(i, 7, g.players[i].placeholderRack)
+		err := g.drawFor(i, g.RackSize(), g.players[i].placeholderRack)
 		if err != nil {
 			panic(err)
 		}
 		g.players[i].rack = tilemapping.NewRack(g.alph)
-		g.players[i].setRackTiles(g.players[i].placeholderRack[:7], g.alph)
+		g.players[i].setRackTiles(g.players[i].placeholderRack[:g.RackSize()], g.alph)
 		g.players[i].resetScore()
 	}
 	g.history.LastKnownRacks = []string{
@@ -424,10 +428,14 @@ func (g *Game) ValidateMove(m *move.Move) ([]tilemapping.MachineWord, error) {
 			return nil, fmt.Errorf("not allowed to exchange with fewer than %d tiles in the bag",
 				g.exchangeLimit)
 		}
+		if len(m.Tiles()) > g.bag.TilesRemaining() {
+			return nil, fmt.Errorf("not allowed to exchange more tiles than the bag holds (%d)",
+				g.bag.TilesRemaining())
+		}
 		// Make sure we have the tiles we are trying to exchange.
 		for _, t := range m.Tiles() {
 			// Leave implicitly checks the tiles here.
-			_, err := tilemapping.Leave(g.players[g.onturn].rack.TilesOn(), m.Tiles(), false)
+			_, err := g.alph.Leave(g.players[g.onturn].rack.TilesOn(), m.Tiles(), false)
 			if err != nil {
 				return nil, err
 			}
@@ -458,11 +466,11 @@ func (g *Game) ValidateMove(m *move.Move) ([]tilemapping.MachineWord, error) {
 }
 
 func (g *Game) validateTilePlayMove(m *move.Move) ([]tilemapping.MachineWord, error) {
-	if m.TilesPlayed() > RackTileLimit {
+	if m.TilesPlayed() > g.RackSize() {
 		return nil, errors.New("your play contained too many tiles")
 	}
 	// Check that our move actually uses the tiles on our rack.
-	_, err := tilemapping.Leave(g.players[g.onturn].rack.TilesOn(), m.Tiles(), true)
+	_, err := g.alph.Leave(g.players[g.onturn].rack.TilesOn(), m.Tiles(), true)
 	if err != nil {
 		return nil, err
 	}
@@ -491,6 +499,21 @@ func (g *Game) validateTilePlayMove(m *move.Move) ([]tilemapping.MachineWord, er
 }
 
 func (g *Game) endOfGameCalcs(onturn int, addToHistory bool) {
+	if g.rules != nil && g.rules.GoingOut() == GoingOutTransferred {
+		// The other player's tiles go to the player going out.
+		pts := g.calculateRackPts(otherPlayer(onturn))
+		g.players[onturn].points += pts
+		if addToHistory {
+			g.turnnum++
+			g.addEventToHistory(g.endRackEvt(onturn, pts))
+		}
+		g.players[otherPlayer(onturn)].points -= pts
+		if addToHistory {
+			g.turnnum++
+			g.addEventToHistory(g.endRackPenaltyEvtFor(otherPlayer(onturn), pts))
+		}
+		return
+	}
 	unplayedPts := g.calculateRackPts(otherPlayer(onturn)) * 2
 
 	g.players[onturn].points += unplayedPts
@@ -561,7 +584,7 @@ func (g *Game) PlayMove(m *move.Move, addToHistory bool, millis int) error {
 		g.scorelessTurns = 0
 		g.players[g.onturn].points += score
 		g.players[g.onturn].turns += 1
-		if m.TilesPlayed() == RackTileLimit {
+		if m.TilesPlayed() == g.board.BingoTiles() {
 			g.players[g.onturn].bingos++
 		}
 		drew := g.drawAtMostFor(g.onturn, m.TilesPlayed(), g.players[g.onturn].placeholderRack)
@@ -730,7 +753,7 @@ func (g *Game) CreateAndScorePlacementMove(coords string, tiles string, rack str
 	if err != nil {
 		return nil, err
 	}
-	rackmw, err := tilemapping.ToMachineWord(rack, g.alph)
+	rackmw, err := tilemapping.ToRackLetters(rack, g.alph)
 	if err != nil {
 		return nil, err
 	}
@@ -749,7 +772,7 @@ func (g *Game) ScorePlacementMove(row, col int, vertical bool,
 		return nil, err
 	}
 
-	leavemw, err := tilemapping.Leave(rackmw, mw, true)
+	leavemw, err := g.alph.Leave(rackmw, mw, true)
 	if err != nil {
 		return nil, err
 	}
@@ -1009,7 +1032,7 @@ func (g *Game) PlayTurn(t int) error {
 		g.board.PlayMove(m)
 		g.board.UpdateCrossScoresForMove(m, g.letterDistribution)
 		g.players[g.onturn].points += m.Score()
-		if m.TilesPlayed() == RackTileLimit {
+		if m.TilesPlayed() == g.board.BingoTiles() {
 			g.players[g.onturn].bingos++
 		}
 		evt.WordsFormed = convertToVisible(g.lastWordsFormed, g.alph)
@@ -1186,7 +1209,7 @@ func (g *Game) SetRandomRack(playerIdx int, knownRack []tilemapping.MachineLette
 			return nil, err
 		}
 		// In case we didn't have a full rack.
-		nTilesToDraw := lo.Max([]int{n, RackTileLimit}) - len(knownRack)
+		nTilesToDraw := lo.Max([]int{n, g.RackSize()}) - len(knownRack)
 
 		copy(g.players[1-playerIdx].placeholderRack, knownRack)
 		ndrawn := g.bag.DrawAtMost(nTilesToDraw, g.players[1-playerIdx].placeholderRack[len(knownRack):])
@@ -1223,10 +1246,11 @@ func (g *Game) SetRandomRackCycled(playerIdx int, rng *frand.RNG, rotation int) 
 // the player's rack) it takes for each to start on the player's rack.
 func (g *Game) BagCycleRotations(playerIdx int) int {
 	unseen := g.bag.TilesRemaining() + int(g.RackFor(playerIdx).NumTiles())
-	if unseen <= RackTileLimit {
+	rs := g.RackSize()
+	if unseen <= rs {
 		return 1
 	}
-	return (unseen + RackTileLimit - 1) / RackTileLimit
+	return (unseen + rs - 1) / rs
 }
 
 func (g *Game) setRandomRackSeeded(playerIdx int, knownRack []tilemapping.MachineLetter, rng *frand.RNG, rotation int) error {
@@ -1242,14 +1266,14 @@ func (g *Game) setRandomRackSeeded(playerIdx int, knownRack []tilemapping.Machin
 		// Move the order round to the right, so that the tiles drawn first
 		// are the ones rotation racks before the end.
 		tiles := g.bag.Tiles()
-		if k := rotation * RackTileLimit % max(len(tiles), 1); k > 0 {
+		if k := rotation * g.RackSize() % max(len(tiles), 1); k > 0 {
 			slices.Reverse(tiles)
 			slices.Reverse(tiles[:k])
 			slices.Reverse(tiles[k:])
 		}
 	}
 	if len(knownRack) == 0 {
-		ndrawn := g.bag.DrawAtMost(RackTileLimit, g.players[playerIdx].placeholderRack)
+		ndrawn := g.bag.DrawAtMost(g.RackSize(), g.players[playerIdx].placeholderRack)
 		g.players[playerIdx].setRackTiles(g.players[playerIdx].placeholderRack[:ndrawn], g.alph)
 		return nil
 	}
@@ -1262,11 +1286,19 @@ func (g *Game) setRandomRackSeeded(playerIdx int, knownRack []tilemapping.Machin
 	}
 	// RemoveTiles rebuilds the bag's tiles and shuffles them with rng, which
 	// is as good an order as the sorted one: it depends only on rng.
-	nTilesToDraw := max(n, RackTileLimit) - len(knownRack)
+	nTilesToDraw := max(n, g.RackSize()) - len(knownRack)
 	copy(other, knownRack)
 	ndrawn := g.bag.DrawAtMost(nTilesToDraw, other[len(knownRack):])
 	g.players[playerIdx].setRackTiles(other[:len(knownRack)+ndrawn], g.alph)
 	return nil
+}
+
+// RackSize is how many tiles a rack holds in this game.
+func (g *Game) RackSize() int {
+	if g.rules == nil || g.rules.rackSize == 0 {
+		return RackTileLimit
+	}
+	return g.rules.rackSize
 }
 
 // RackFor returns the rack for the player with the passed-in index

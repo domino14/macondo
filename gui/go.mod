@@ -4,7 +4,7 @@ go 1.26.1
 
 require (
 	github.com/domino14/macondo v0.0.0
-	github.com/domino14/word-golib v0.3.0
+	github.com/domino14/word-golib v0.4.0
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/matryer/is v1.4.1
 	github.com/rs/zerolog v1.35.1

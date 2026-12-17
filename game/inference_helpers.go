@@ -2,7 +2,6 @@ package game
 
 import (
 	"errors"
-	"strconv"
 	"strings"
 
 	"github.com/domino14/word-golib/tilemapping"
@@ -37,7 +36,7 @@ func ExtractLastOppLeave(g *Game) ([]tilemapping.MachineLetter, error) {
 			continue
 		}
 		if evt.Type == pb.GameEvent_TILE_PLACEMENT_MOVE {
-			rack, err := tilemapping.ToMachineWord(evt.Rack, g.Alphabet())
+			rack, err := tilemapping.ToRackLetters(evt.Rack, g.Alphabet())
 			if err != nil {
 				return nil, err
 			}
@@ -48,23 +47,23 @@ func ExtractLastOppLeave(g *Game) ([]tilemapping.MachineLetter, error) {
 			if err != nil {
 				return nil, err
 			}
-			leave, err := tilemapping.Leave(rack, played, true)
+			leave, err := g.Alphabet().Leave(rack, played, true)
 			if err != nil {
 				return nil, err
 			}
 			return []tilemapping.MachineLetter(leave), nil
 		}
 		if evt.Type == pb.GameEvent_EXCHANGE {
-			rack, err := tilemapping.ToMachineWord(evt.Rack, g.Alphabet())
+			rack, err := tilemapping.ToRackLetters(evt.Rack, g.Alphabet())
 			if err != nil {
 				return nil, err
 			}
 			// If only a count was stored we can't determine which tiles were
 			// exchanged, so we can't compute the leave.
-			if _, err := strconv.Atoi(evt.Exchanged); err == nil {
+			if _, err := ExchangedCount(evt.Exchanged, g.Alphabet()); err == nil {
 				return nil, errors.New("exchange event only stores tile count, not tiles")
 			}
-			exchanged, err := tilemapping.ToMachineWord(evt.Exchanged, g.Alphabet())
+			exchanged, err := tilemapping.ToRackLetters(evt.Exchanged, g.Alphabet())
 			if err != nil {
 				return nil, err
 			}

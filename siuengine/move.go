@@ -63,12 +63,12 @@ func (r *moveReader) read(text string) (*move.Move, error) {
 	case text == "pass":
 		return move.NewPassMove(r.rack, r.alph), nil
 	case strings.HasPrefix(text, "ex."):
-		tiles, err := tilemapping.ToMachineLetters(strings.TrimPrefix(text, "ex."), r.alph)
+		tiles, err := exchangeTiles(strings.TrimPrefix(text, "ex."), r.alph)
 		if err != nil {
 			return nil, fmt.Errorf("siuengine: exchange %q: %w", text, err)
 		}
 		// A blank is tile 0: not a tile played through here.
-		leave, err := tilemapping.Leave(r.rack, tiles, false)
+		leave, err := r.alph.Leave(r.rack, tiles, false)
 		if err != nil {
 			return nil, fmt.Errorf("siuengine: exchange %q from %s: %w", text,
 				r.rack.UserVisible(r.alph), err)
@@ -209,6 +209,23 @@ func (r *moveReader) tiles(word string) ([]siuTile, error) {
 			continue
 		case '.':
 			return nil, fmt.Errorf("a square played through is its letter in parentheses, not a dot")
+		case '?':
+			// A designated blank on a bracketed tile: ?[17] (one on a
+			// tile without brackets, ?5, reads below as one tile).
+			if pos+1 < len(word) && word[pos+1] == '[' {
+				end := strings.IndexByte(word[pos:], ']')
+				if end < 0 {
+					return nil, fmt.Errorf("unclosed bracket")
+				}
+				tile := word[pos : pos+end+1]
+				ml, ok := r.readOne(tile)
+				if !ok || !ml.IsBlanked() {
+					return nil, fmt.Errorf("tile %q", tile)
+				}
+				tiles = append(tiles, siuTile{tile, ml, through})
+				pos += end + 1
+				continue
+			}
 		case '[':
 			end := strings.IndexByte(word[pos:], ']')
 			if end < 0 {
@@ -263,7 +280,18 @@ func MoveToSIU(m *move.Move, b *board.GameBoard, alph *tilemapping.TileMapping) 
 	switch m.Action() {
 	case move.MoveTypePlay:
 	case move.MoveTypeExchange:
-		return "ex." + m.Tiles().UserVisible(alph)
+		var sb strings.Builder
+		sb.WriteString("ex.")
+		for _, ml := range m.Tiles() {
+			l := alph.Letter(ml)
+			if isDigits(l) {
+				// A digit tile (OMGNums'), bracketed: ex.5 is five
+				// tiles not shown.
+				l = "[" + l + "]"
+			}
+			sb.WriteString(l)
+		}
+		return sb.String()
 	default:
 		return "pass"
 	}
@@ -294,4 +322,44 @@ func MoveToSIU(m *move.Move, b *board.GameBoard, alph *tilemapping.TileMapping) 
 		sb.WriteByte(')')
 	}
 	return sb.String()
+}
+
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// exchangeTiles reads an exchange's tiles, as rack tiles (a blank is ?): a
+// digit tile in brackets ([5]) where a bare digit would read as a count of
+// tiles not shown.
+func exchangeTiles(text string, alph *tilemapping.TileMapping) ([]tilemapping.MachineLetter, error) {
+	var sb strings.Builder
+	for len(text) > 0 {
+		if text[0] == '[' {
+			end := strings.IndexByte(text, ']')
+			if end < 0 {
+				return nil, fmt.Errorf("unclosed bracket")
+			}
+			if inner := text[1:end]; isDigits(inner) {
+				if _, err := alph.Val(inner); err == nil {
+					sb.WriteString(inner)
+					text = text[end+1:]
+					continue
+				}
+			}
+			sb.WriteString(text[:end+1])
+			text = text[end+1:]
+			continue
+		}
+		sb.WriteByte(text[0])
+		text = text[1:]
+	}
+	return tilemapping.ToRackLetters(sb.String(), alph)
 }

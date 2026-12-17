@@ -122,6 +122,27 @@ type GameBoard struct {
 	hCrossScores []int
 	rowMul       int
 	colMul       int
+
+	// A bingo: a play of bingoTiles tiles scores bingoBonus more.
+	bingoTiles int
+	bingoBonus int
+}
+
+// The Crossword Game's bingo.
+const (
+	DefaultBingoTiles = 7
+	DefaultBingoBonus = 50
+)
+
+// SetBingo sets how many tiles a bingo plays and what it adds to the score.
+func (g *GameBoard) SetBingo(tiles, bonus int) {
+	g.bingoTiles = tiles
+	g.bingoBonus = bonus
+}
+
+// BingoTiles is how many tiles a bingo plays.
+func (g *GameBoard) BingoTiles() int {
+	return g.bingoTiles
 }
 
 // MakeBoard creates a board from a description string.
@@ -159,6 +180,8 @@ func MakeBoard(desc []string) *GameBoard {
 		hCrossScores: hc,
 		rowMul:       len(desc),
 		colMul:       1,
+		bingoTiles:   DefaultBingoTiles,
+		bingoBonus:   DefaultBingoBonus,
 	}
 	// Call Clear to set all crosses.
 	g.Clear()
@@ -580,8 +603,8 @@ func (g *GameBoard) ScoreWord(word tilemapping.MachineWord, row, col, tilesPlaye
 	mainWordScore := 0
 	crossScores := 0
 	bingoBonus := 0
-	if tilesPlayed == 7 {
-		bingoBonus = 50
+	if tilesPlayed == g.bingoTiles {
+		bingoBonus = g.bingoBonus
 	}
 	wordMultiplier := 1
 
@@ -654,6 +677,8 @@ func (g *GameBoard) Copy() *GameBoard {
 	newg.dim = g.dim
 	newg.rowMul = g.rowMul
 	newg.colMul = g.colMul
+	newg.bingoTiles = g.bingoTiles
+	newg.bingoBonus = g.bingoBonus
 	return newg
 }
 
@@ -666,6 +691,8 @@ func (g *GameBoard) CopyFrom(b *GameBoard) {
 	g.tilesPlayed = b.tilesPlayed
 	g.rowMul = b.rowMul
 	g.colMul = b.colMul
+	g.bingoTiles = b.bingoTiles
+	g.bingoBonus = b.bingoBonus
 }
 
 func (g *GameBoard) GetSquares() []tilemapping.MachineLetter {
@@ -699,6 +726,11 @@ func (g *GameBoard) ToFEN(alph *tilemapping.TileMapping) string {
 				zeroCt = 0
 			}
 			uvl := l.UserVisible(alph, false)
+			if strings.ContainsAny(uvl, "0123456789") && !strings.Contains(uvl, "[") {
+				// A digit tile (OMGNums'), bracketed so as not to read as
+				// empty squares: [5], and a designated blank [?5].
+				uvl = "[" + uvl + "]"
+			}
 			r.WriteString(uvl)
 		}
 		if zeroCt > 0 {

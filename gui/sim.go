@@ -245,7 +245,7 @@ func unreadable(g *game.Game, evts []*pb.GameEvent, st SimSettings) bool {
 	if g.Bag().TilesRemaining() == 0 {
 		return true
 	}
-	if known, err := tilemapping.ToMachineLetters(strings.ToUpper(st.OppRack), g.Alphabet()); err == nil && len(known) >= game.RackTileLimit {
+	if known, err := tilemapping.ToRackLetters(strings.ToUpper(st.OppRack), g.Alphabet()); err == nil && len(known) >= g.RackSize() {
 		return true
 	}
 	opp := 1 - g.PlayerOnTurn()
@@ -268,7 +268,7 @@ func unreadable(g *game.Game, evts []*pb.GameEvent, st SimSettings) bool {
 					played++
 				}
 			}
-			return played >= game.RackTileLimit
+			return played >= g.RackSize()
 		case pb.GameEvent_EXCHANGE:
 			return false
 		}

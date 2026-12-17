@@ -28,7 +28,7 @@ func newPlayerState(nickname, userid, realname string) *playerState {
 			UserId:   userid,
 			RealName: realname,
 		},
-		placeholderRack: make([]tilemapping.MachineLetter, RackTileLimit),
+		placeholderRack: make([]tilemapping.MachineLetter, MaxRackTiles),
 	}
 }
 

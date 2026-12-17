@@ -165,7 +165,7 @@ func (s *staticEngine) evaluate(g *game.Game, evtIdx int) (*pb.SingleEvaluation,
 	// The best two, then the move played if it isn't one of them.
 	top := moves[0]
 	ev := &pb.SingleEvaluation{
-		TopIsBingo: top.m.Action() == move.MoveTypePlay && top.m.TilesPlayed() == game.RackTileLimit,
+		TopIsBingo: top.m.Action() == move.MoveTypePlay && top.m.TilesPlayed() == g.Board().BingoTiles(),
 	}
 	if top.m.Action() == move.MoveTypePlay {
 		if words, err := g.Board().FormedWords(top.m); err == nil && len(words) > 0 {
@@ -180,7 +180,7 @@ func (s *staticEngine) evaluate(g *game.Game, evtIdx int) (*pb.SingleEvaluation,
 		if e.Type == played.Type && e.Position == played.Position && e.PlayedTiles == played.PlayedTiles &&
 			e.Exchanged == played.Exchanged {
 			found = r.eq
-			playedBingo = r.m.Action() == move.MoveTypePlay && r.m.TilesPlayed() == game.RackTileLimit
+			playedBingo = r.m.Action() == move.MoveTypePlay && r.m.TilesPlayed() == g.Board().BingoTiles()
 			ev.MissedStarPlay = i > 0 && ev.PossibleStarPlay
 			break
 		}
