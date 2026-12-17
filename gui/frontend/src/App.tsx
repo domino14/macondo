@@ -86,10 +86,10 @@ import { leave } from "./editor/placement";
 import { blankAs, choicesOf, inOrder, typedTiles, knownFirst, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
-import { posKey, useApp } from "./store";
+import { posKey, savedAs, useApp } from "./store";
 import { useScrollTop } from "./scrollTop";
 import { useBesideWidth } from "./panels/beside";
-import { isMac, isPhone, isWeb, mod, saveLabel, savesInBrowser } from "./phone";
+import { fileName, isMac, isPhone, isWeb, mod, saveLabel, savesInBrowser, shiftMod } from "./phone";
 import { backLink } from "./web/back";
 import { guide } from "./guide/targets";
 import { Guide, GuideButton, openGuide } from "./guide/Guide";
@@ -212,7 +212,8 @@ function AppMenu({ run }: { run: (action: string) => void }) {
         {item("open", "Open…", `${mod}O`)}
         {item("library", "Library", `${mod}L`)}
         {item("find-games", "Find games…")}
-        {item("save-gcg", "Save as GCG…", `${mod}S`, true)}
+        {item("save-gcg", "Save", `${mod}S`, true)}
+        {item("save-gcg-as", "Save as GCG…", `${shiftMod}S`, true)}
         {item("copy-cgp", "Copy position as CGP", undefined, true)}
         {item("settings", "Settings…", `${mod},`)}
         {installable && (
@@ -247,6 +248,8 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
   const busy = useApp((s) => s.busy);
+  // The GCG file Save saves to again, "" if it asks where.
+  const savedFile = useApp((s) => savedAs(s)?.file ?? "");
   const { load, openFile, step, setTurn, toggleView, openVolunteer, exportGCG, saveGame, copyCGP, clearNotice } = useApp.getState();
   // A narrow window: the header's buttons without their labels.
   const roomy = useMediaQuery("(min-width: 992px)", true);
@@ -283,6 +286,8 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
         return setStarting(true);
       case "save-gcg":
         return s.game && saveGame();
+      case "save-gcg-as":
+        return s.game && exportGCG();
       case "copy-cgp":
         return s.game && copyCGP();
       case "analysis":
@@ -392,6 +397,9 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
     ["shift+?", () => setShortcutsOpen(true)],
     ["mod+o", () => openFile()],
     ["mod+s", () => saveGame()],
+    // In a browser Save keeps the game there, and Download as GCG is its
+    // button's.
+    ...(savesInBrowser ? [] : ([["mod+shift+s", () => useApp.getState().game && exportGCG()]] as [string, () => void][])),
     // The menus' (a browser keeps Ctrl+L for its address bar).
     ...(isWeb
       ? []
@@ -479,7 +487,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 <IconFolderOpen size={18} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label={`${savesInBrowser ? "Save in this browser" : saveLabel} (${mod}S)`}>
+            <Tooltip label={`${savesInBrowser ? "Save in this browser" : savedFile ? `Save to ${fileName(savedFile)}` : saveLabel} (${mod}S)`}>
               <ActionIcon {...guide("save-gcg")} variant="default" style={noShrink} onClick={() => saveGame()} disabled={!game} aria-label={saveLabel}>
                 <IconDeviceFloppy size={18} />
               </ActionIcon>
@@ -781,6 +789,7 @@ function PhoneWorkbench({
   const turn = useApp((s) => s.turn);
   const busy = useApp((s) => s.busy);
   const notice = useApp((s) => s.notice);
+  const savedFile = useApp((s) => savedAs(s)?.file ?? "");
   const { load, openFile, step, setTurn, exportGCG, saveGame, copyCGP, clearNotice, openAnalysis } = useApp.getState();
   const [loading, setLoading] = useState(false);
   const [browsing, setBrowsing] = useState(false);
@@ -855,8 +864,13 @@ function PhoneWorkbench({
                 Analyze game
               </Menu.Item>
               <Menu.Item leftSection={<IconDeviceFloppy size={16} />} disabled={!game} onClick={() => saveGame()}>
-                {saveLabel}
+                {savedFile ? `Save to ${fileName(savedFile)}` : saveLabel}
               </Menu.Item>
+              {savedFile && (
+                <Menu.Item leftSection={<IconDeviceFloppy size={16} />} onClick={() => exportGCG()}>
+                  Save as GCG…
+                </Menu.Item>
+              )}
               {savesInBrowser && (
                 <Menu.Item leftSection={<IconDownload size={16} />} disabled={!game} onClick={() => exportGCG()}>
                   Download as GCG

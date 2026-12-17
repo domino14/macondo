@@ -21,3 +21,8 @@ export const saveLabel = savesInBrowser ? "Save" : "Save as GCG";
 // with there and elsewhere (Ctrl+O, ⌘O).
 export const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
 export const mod = isMac ? "⌘" : "Ctrl+";
+// shiftMod is mod with Shift (Ctrl+Shift+S, ⇧⌘S).
+export const shiftMod = isMac ? "⇧⌘" : "Ctrl+Shift+";
+
+// fileName is a path's last part: the file, as a label shows it.
+export const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;

@@ -288,7 +288,9 @@ export function ExplainState(): $CancellablePromise<$models.ExplainUpdate | null
 
 /**
  * ExportGCG writes the line shown as a GCG, to a file the user picks; the
- * file's path, "" if they cancelled.
+ * file's path, "" if they cancelled. On the desktop the game then saves
+ * there again (SaveGCG): the game's Save as GCG, where SaveGCG is its
+ * Save.
  */
 export function ExportGCG(): $CancellablePromise<string> {
     return $Call.ByID(283447160);
@@ -755,6 +757,15 @@ export function Restore(snap: string): $CancellablePromise<$models.GameView | nu
     return $Call.ByID(1432029103, snap).then(($result: any) => {
         return $$createType7($result);
     });
+}
+
+/**
+ * SaveGCG saves the game again as the GCG file it was last saved as
+ * (ExportGCG), the line saved there: the file's path. "" if it hasn't
+ * been saved as one, or that line is gone: then ExportGCG asks where.
+ */
+export function SaveGCG(): $CancellablePromise<string> {
+    return $Call.ByID(3795225625);
 }
 
 /**

@@ -381,14 +381,21 @@ export type State = {
   noteDraft: { line: number; turn: number; text: string } | null;
   setNoteDraft: (text: string) => void;
   setPlayers: (names: string[]) => Promise<void>;
-  // exportGCG saves a line as a GCG (the path, "" if not saved): the line
-  // shown, or line, which is then shown. Asked of a game with variations
-  // with no line, it asks which line first (saveLineAsk).
+  // exportGCG saves a line as a GCG to a file asked for (the path, "" if
+  // not saved): the line shown, or line, which is then shown. Asked of a
+  // game with variations with no line, it asks which line first
+  // (saveLineAsk). It's Save as GCG: on the desktop, Save (saveGame) then
+  // saves the line there again (savedAs).
   exportGCG: (line?: number) => Promise<string>;
   // saveGame saves the game the app's way (savesInBrowser): kept in the
-  // browser, every line, or as a GCG of a line (exportGCG). What it saved
-  // (the saved game's ID, the file's path), "" if not.
+  // browser, every line, or as a GCG of a line: again to the file it was
+  // saved as (savedAs), without asking, line that file's line or none;
+  // else exportGCG. What it saved (the saved game's ID, the file's path),
+  // "" if not.
   saveGame: (line?: number) => Promise<string>;
+  // gcgSaved is the GCG file a game was just saved as (exportGCG), until
+  // a view of it says so (savedAs).
+  gcgSaved: { game: GameView; file: string; line: number } | null;
   saveLineAsk: boolean;
   // toLine shows a line (at the turn where it parts from the one shown):
   // whether it's shown.
@@ -1413,9 +1420,24 @@ export const useApp = create<State>((set, get) => ({
   },
   setPlayers: (names) => edit(set, get, () => GameService.SetPlayers(names), get().turn),
   saveLineAsk: false,
+  gcgSaved: null,
   saveGame: async (line) => {
-    if (!savesInBrowser) return get().exportGCG(line);
     if (!get().game) return "";
+    if (!savesInBrowser) {
+      const saved = savedAs(get());
+      if (!saved || (line !== undefined && line !== saved.line)) return get().exportGCG(line);
+      set({ error: null, notice: null });
+      try {
+        // "": the line saved there is gone; ask where.
+        const path = await GameService.SaveGCG();
+        if (!path) return get().exportGCG(line);
+        set({ notice: `Saved ${path}` });
+        return path;
+      } catch (e) {
+        set({ error: message(e) });
+        return "";
+      }
+    }
     set({ error: null, notice: null });
     try {
       const id = await GameService.KeepGame();
@@ -1437,7 +1459,10 @@ export const useApp = create<State>((set, get) => ({
     set({ error: null, notice: null });
     try {
       const path = await GameService.ExportGCG();
-      if (path) set({ notice: `Saved as ${path}` });
+      if (path) {
+        const game = get().game;
+        set({ notice: `Saved as ${path}`, gcgSaved: game && !savesInBrowser ? { game, file: path, line: game.line } : null });
+      }
       return path;
     } catch (e) {
       set({ error: message(e) });
@@ -1523,6 +1548,15 @@ useApp.subscribe((s, prev) => {
 
 // lineTurn is the turn to show another line at: where it parts from the
 // line shown, or the turn shown.
+// savedAs is the GCG file the game shown saves to again (saveGame), and
+// the line saved there; null if none. The view says it, but not yet just
+// after the save (gcgSaved).
+export function savedAs(s: { game: GameView | null; gcgSaved: State["gcgSaved"] }): { file: string; line: number } | null {
+  if (!s.game) return null;
+  if (s.game.savedAs) return { file: s.game.savedAs, line: s.game.savedLine };
+  return s.gcgSaved?.game === s.game ? { file: s.gcgSaved.file, line: s.gcgSaved.line } : null;
+}
+
 export function lineTurn(game: GameView, id: number, turn: number) {
   const b = game.branches.find((b) => b.line === id);
   return b ? b.turn : turn;
