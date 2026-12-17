@@ -5,6 +5,7 @@ import "@mantine/core/styles.css";
 import "./theme.css";
 import App from "./App";
 import { useScheme } from "./board/look";
+import "./labs"; // read the labs once, as the app starts
 import { loadDefaults, loadSettings } from "./settings";
 import { useApp } from "./store";
 
