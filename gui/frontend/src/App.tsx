@@ -635,29 +635,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </Text>
             </Alert>
           )}
-          {game &&
-            (wide ? (
-              <>
-                <Turn />
-                <PlayCard />
-                <div style={{ flex: 1, minHeight: 120 }}>
-                  <Moves />
-                </div>
-              </>
-            ) : (
-              <>
-                <Players />
-                <Turn />
-                <PlayCard />
-                {/* The scorecard over the moves, both in view: the scorecard
-                    takes about 40% of the room, the moves the rest. */}
-                <ScorecardSection flex="4 1 0" />
-                <div style={{ flex: "6 1 0", minHeight: 120 }}>
-                  <Moves />
-                </div>
-                <Unseen />
-              </>
-            ))}
+          {game && <GamePanels mode={gameMode(game)} wide={wide} />}
         </Stack>
       </AppShell.Aside>
       <NewGame opened={starting} onClose={() => setStarting(false)} />
@@ -1262,6 +1240,47 @@ function BlankPicker() {
 }
 
 // The scorecard, under its title and the game's analysis button.
+// Mode is what the game is shown for (GameView.mode, its owner's say),
+// which the panels beside the board follow: analysis, "" in the view.
+type Mode = "analysis";
+const modes: Mode[] = ["analysis"];
+
+// A mode the app doesn't know shows as analysis.
+function gameMode(game: GameView): Mode {
+  return modes.includes(game.mode as Mode) ? (game.mode as Mode) : "analysis";
+}
+
+// The game's panels on the right, by mode. For analysis: the turn, the
+// play card and the moves; a narrower window (wide false, no left column)
+// has the players, the scorecard and the unseen tiles here too.
+function GamePanels({ mode, wide }: { mode: Mode; wide: boolean }) {
+  switch (mode) {
+    case "analysis":
+      return wide ? (
+        <>
+          <Turn />
+          <PlayCard />
+          <div style={{ flex: 1, minHeight: 120 }}>
+            <Moves />
+          </div>
+        </>
+      ) : (
+        <>
+          <Players />
+          <Turn />
+          <PlayCard />
+          {/* The scorecard over the moves, both in view: the scorecard
+              takes about 40% of the room, the moves the rest. */}
+          <ScorecardSection flex="4 1 0" />
+          <div style={{ flex: "6 1 0", minHeight: 120 }}>
+            <Moves />
+          </div>
+          <Unseen />
+        </>
+      );
+  }
+}
+
 function ScorecardSection({ flex = "1 1 0" }: { flex?: string }) {
   return (
     <Stack {...guide("scorecard")} gap={2} style={{ flex, minHeight: 120 }}>

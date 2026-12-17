@@ -70,10 +70,11 @@ default, in a release or in a build from source.
   rack, and their exchanges a count. The last position, the game over,
   is as it is. The eye by each player's name (`Players`) shows the game
   as they saw it, or as the player on turn again.
-- [ ] **0d. The right column, by mode.** `App.tsx`'s right column becomes
-  its own component, given a mode (only analysis, so far). The store
-  gains `adopt`, to show a game view made elsewhere. No change in what's
-  shown.
+- [x] **0d. The right column, by mode.** `App.tsx`'s right column becomes
+  its own component (`GamePanels`), given a mode: `GameView.mode`, which a
+  game's owner may set in `show` ("" for analysis, the only mode so far).
+  The store gains `adopt`, to show a game view made elsewhere. No change
+  in what's shown.
 - [ ] **0e. Board and moves options.** The board takes whether its rack
   can be edited (the rack box doesn't open where it can't); the Moves
   panel can be held to one turn and one rack.
