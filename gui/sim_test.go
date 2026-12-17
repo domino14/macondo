@@ -22,7 +22,7 @@ func TestUnreadable(t *testing.T) {
 		t.Skipf("no lexicon data: %v", err)
 	}
 	at := func(turns int, st SimSettings) bool {
-		g, sess, err := s.at(turns)
+		g, sess, err := s.at(lookPosition, turns)
 		is.NoErr(err)
 		return unreadable(g, sess.History().Events[:turns], st)
 	}

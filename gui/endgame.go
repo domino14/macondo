@@ -115,7 +115,7 @@ type endgame struct {
 // line shown: the bag empty, the rack on turn known. A sim or endgame
 // running stops first.
 func (s *GameService) Endgame(turns int, st EndgameSettings) (*EndgameUpdate, error) {
-	g, sess, err := s.at(turns)
+	g, sess, err := s.at(lookEndgame, turns)
 	if err != nil {
 		return nil, err
 	}

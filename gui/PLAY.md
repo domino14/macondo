@@ -57,7 +57,7 @@ default, in a release or in a build from source.
 
 - [x] **0a. Labs.** `labs.go` (the `labs` setting, `GameService.Labs`),
   `src/labs.ts`, this plan.
-- [ ] **0b. A game's owner.** A game may carry an owner that sees each
+- [x] **0b. A game's owner.** A game may carry an owner that sees each
   view before the frontend, may refuse a search of a position, and may
   refuse an edit; analysis games have none. Edits reach it by kind (a
   move at the end, a rack set, a move taken back, a rule changed, ...)
