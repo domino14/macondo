@@ -89,11 +89,12 @@ func (g *Game) knownOppTiles() []tilemapping.MachineLetter {
 	return out
 }
 
-// cgpTile writes a tile as CGP does: a blank as the lowercase letter it
-// stands for, a tile of more than one character in brackets.
+// cgpTile writes a tile as CGP's lm does: a blank as the lowercase letter
+// it stands for, or after a "?" for a tile without case (OMGNums' ?8,
+// ?[15], as in SIU moves), a tile of more than one character in brackets.
 func (g *Game) cgpTile(ml tilemapping.MachineLetter) string {
 	s := ml.UserVisible(g.alph, false)
-	if utf8.RuneCountInString(s) > 1 && !strings.HasPrefix(s, "[") {
+	if utf8.RuneCountInString(s) > 1 && !strings.HasPrefix(s, "[") && !strings.HasPrefix(s, "?") {
 		return "[" + s + "]"
 	}
 	return s

@@ -1,6 +1,7 @@
 package game
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/domino14/word-golib/tilemapping"
@@ -121,4 +122,17 @@ func TestOMGNumsGoingOut(t *testing.T) {
 	is.NoErr(g.PlayToTurn(len(g.history.Events)))
 	is.Equal(g.PointsFor(0), m.Score()+9)
 	is.Equal(g.PointsFor(1), -9)
+}
+
+// The move that led to a position, in its CGP's lm, writes a blank on a
+// tile without case as SIU moves do (?8, ?[15]), not bracketed as a board
+// row's: the engine refused [?8] (unknown-letter).
+func TestOMGNumsLastMoveCGP(t *testing.T) {
+	is := is.New(t)
+	g := omgnumsGame(t)
+	is.NoErr(g.SetRackFor(0, tilemapping.RackFromString("??17+÷=±", g.Alphabet())))
+	m, err := g.CreateAndScorePlacementMove("H8", "7=⊖?8÷1+?[15]", g.RackFor(0).String(), false)
+	is.NoErr(err)
+	is.NoErr(g.PlayMove(m, true, 0))
+	is.True(strings.Contains(g.ToCGP(true), " lm H8.7=⊖?8÷1+?[15] 79;"))
 }
