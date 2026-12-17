@@ -52,6 +52,9 @@ pub const bestsmall = @import("movegen/bestsmall.zig");
 pub const preendgame = @import("preendgame/peg.zig");
 pub const practical = @import("preendgame/practical.zig");
 pub const omgnums = @import("omgnums/omgnums.zig");
+pub const census_lattice = @import("census/lattice.zig");
+pub const census = @import("census/census.zig");
+pub const census_gen = @import("census/gen.zig");
 
 test {
     @import("std").testing.refAllDecls(@This());

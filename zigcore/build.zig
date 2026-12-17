@@ -114,6 +114,25 @@ pub fn build(b: *std.Build) void {
     const omgnums_step = b.step("omgnums", "Play OMGNums games between two copies of the bot");
     omgnums_step.dependOn(&run_omgnums.step);
 
+    // Leave values by census (src/adapter/census.zig).
+    const census = b.addExecutable(.{
+        .name = "macondo-zig-census",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/adapter/census.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "macondo", .module = core },
+            },
+        }),
+    });
+    b.installArtifact(census);
+    const run_census = b.addRunArtifact(census);
+    run_census.setCwd(b.path("."));
+    run_census.addPassthruArgs();
+    const census_step = b.step("census", "Make leave values by census");
+    census_step.dependOn(&run_census.step);
+
     // The browser engine (`zig build wasm`): wasm32-wasi with threads on a
     // shared, imported memory, run by web/engine.js. Its own target, so a
     // plain `zig build` doesn't make it.

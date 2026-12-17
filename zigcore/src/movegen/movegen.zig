@@ -60,7 +60,24 @@ pub const CachedSquare = board_mod.Square;
 /// moves (genLanes).
 const SmallMove = @import("../endgame/endgame.zig").SmallMove;
 
-const Record = enum { all, best, small_best, small_all };
+const Record = enum { all, best, small_best, small_all, census };
+
+/// A tile a census play places (census mode, genCensus): its letter,
+/// unblanked, its face value times its square's letter multiplier, and the
+/// word multiplier of its square if it makes a cross word there (0 if not).
+pub const CensusTile = struct {
+    ml: MachineLetter,
+    letter_score: i32,
+    cross_word_mul: i32,
+};
+
+/// Where genCensus sends each play: its placed tiles, its score counting
+/// every placed tile at face value (a blank's too) with the bingo, and the
+/// main word's multiplier. The tiles are valid only during the call.
+pub const CensusSink = struct {
+    ctx: *anyopaque,
+    record: *const fn (ctx: *anyopaque, placed: []const CensusTile, score: i32, word_mul: i32) void,
+};
 
 /// An anchor's best play for the endgame: its move code (as the
 /// endgame's SmallMove; 0 for none), value, score, tiles played and
@@ -135,6 +152,10 @@ pub const Generator = struct {
     /// recorder); while full, best_eq is the last one's equity.
     top_n: usize = 0,
     top: std.ArrayList(Best) = .empty,
+    /// genCensus: where plays go, and the tiles of the play being laid.
+    census_sink: ?CensusSink = null,
+    census_tiles: [rack_tile_limit]CensusTile = undefined,
+    census_word_mul: i32 = 1,
 
     pub fn init(gpa: Allocator, b: *Board, kwg: Kwg, ld: *const tiles.LetterDistribution) Generator {
         return .{ .gpa = gpa, .board = b, .kwg = kwg, .ld = ld };
@@ -169,6 +190,29 @@ pub const Generator = struct {
         if (self.plays.items.len == 0 or self.gen_pass) self.record(Move.pass());
         if (add_exchange) self.genExchanges(rack, 0, 0);
         if (self.out_of_memory) return error.OutOfMemory;
+    }
+
+    /// Every tile play a rack drawn from `pool` could make, at most
+    /// rack_tile_limit tiles of it, each given to `sink` and not listed:
+    /// the census's play scores (census/census.zig). Each word is spelled
+    /// once, with a blank only where the pool has no real copy of its
+    /// letter left; the sink chooses the blanks. `pool` holds each letter
+    /// at most rack_tile_limit times. The board's cross-sets and anchors
+    /// must be up to date; not for WordSmog.
+    pub fn genCensus(self: *Generator, pool: *Rack, sink: CensusSink) void {
+        std.debug.assert(!self.kwg.alpha);
+        self.out_of_memory = false;
+        self.best_only = false;
+        self.leave_map.initialized = false;
+        self.tiles_played = 0;
+        self.census_sink = sink;
+        defer self.census_sink = null;
+        self.vertical = false;
+        self.genByOrientation(pool, .horizontal);
+        self.board.transpose();
+        self.vertical = true;
+        self.genByOrientation(pool, .vertical);
+        self.board.transpose();
     }
 
     /// Lanes are rows 0..dim (horizontal plays) then columns dim..2*dim
@@ -497,7 +541,9 @@ pub const Generator = struct {
             }
             return;
         }
-        if (self.best_only) {
+        if (self.census_sink != null) {
+            self.recursiveGen(.census, col, rack, self.kwg.gaddagRoot(), col, col, !self.vertical, 0, 0, 1);
+        } else if (self.best_only) {
             self.recursiveGen(.best, col, rack, self.kwg.gaddagRoot(), col, col, !self.vertical, 0, 0, 1);
         } else {
             self.recursiveGen(.all, col, rack, self.kwg.gaddagRoot(), col, col, !self.vertical, 0, 0, 1);
@@ -642,6 +688,8 @@ pub const Generator = struct {
             return;
         }
         if (rack.num_tiles == 0) return;
+        // A census plays from a pool bigger than a rack.
+        if (mode == .census and self.tiles_played == rack_tile_limit) return;
 
         const lm: i32 = sq.letter_mul;
         const cs = sq.cross_score;
@@ -673,13 +721,29 @@ pub const Generator = struct {
                     if (!empty_adjacent) {
                         addl_cross = if (wm > 1) wm * (cs + sml) else cs + sml * lm;
                     }
+                    if (mode == .census) self.census_tiles[self.tiles_played - 1] = .{ .ml = ml, .letter_score = sml * lm, .cross_word_mul = if (empty_adjacent) 0 else wm };
                     self.goOn(mode, col, ml, rack, arc, accepts, leftstrip, rightstrip, unique_play, base_score + sml * lm, cross_scores + addl_cross, word_mul * wm);
                     self.tiles_played -= 1;
                     if (mode == .best) self.leave_map.add(ml, n_ml - 1);
                     rack.add(ml);
                     self.rack_bits |= @as(u64, 1) << @intCast(ml);
                 }
-                if (n_blank > 0) {
+                if (mode == .census and n_blank > 0 and n_ml == 0) {
+                    // A blank for a letter the pool has no copy of left,
+                    // scored at the letter's face value: the sink takes
+                    // the blanks' values back off.
+                    rack.take(0);
+                    self.tiles_played += 1;
+                    const sml = scores[ml];
+                    var addl_cross: i32 = 0;
+                    if (!empty_adjacent) {
+                        addl_cross = if (wm > 1) wm * (cs + sml) else cs + sml * lm;
+                    }
+                    self.census_tiles[self.tiles_played - 1] = .{ .ml = ml, .letter_score = sml * lm, .cross_word_mul = if (empty_adjacent) 0 else wm };
+                    self.goOn(mode, col, tiles.blank(ml), rack, arc, accepts, leftstrip, rightstrip, unique_play, base_score + sml * lm, cross_scores + addl_cross, word_mul * wm);
+                    self.tiles_played -= 1;
+                    rack.add(0);
+                } else if (mode != .census and n_blank > 0) {
                     rack.take(0);
                     if (mode == .best) self.leave_map.take(0, n_blank - 1);
                     self.tiles_played += 1;
@@ -700,6 +764,7 @@ pub const Generator = struct {
         const bingo: i32 = if (self.tiles_played == rack_tile_limit) bingo_bonus else 0;
         const sq = &self.row[cur_col];
         const dim = self.board.dim;
+        if (mode == .census) self.census_word_mul = word_mul;
 
         if (sq.letter != 0) {
             self.strip[cur_col] = 0;
@@ -853,6 +918,11 @@ pub const Generator = struct {
 
     inline fn recordFound(self: *Generator, comptime mode: Record, rack: *const Rack, leftstrip: usize, rightstrip: usize, score: i32) void {
         if (mode == .best) return self.recordPlay(rack, leftstrip, rightstrip, score);
+        if (mode == .census) {
+            if (rightstrip - leftstrip + 1 < 2) return;
+            const sink = self.census_sink.?;
+            return sink.record(sink.ctx, self.census_tiles[0..self.tiles_played], score, self.census_word_mul);
+        }
         if (mode == .small_best) return self.recordSmallBest(leftstrip, rightstrip, score);
         if (mode == .small_all) return self.recordSmallAll(leftstrip, rightstrip, score);
         const len = rightstrip - leftstrip + 1;
