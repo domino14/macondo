@@ -101,3 +101,21 @@
   align-items: center;
   gap: calc(var(--bsq) * 0.5);
 }
+
+/* A choice tile played (OMGNums' ± as +): the choice tile's face in the
+   top corner, opposite the score, in the score's color, larger
+   (a ± is shorter than a digit). */
+.flat-board .tile p.choice-mark {
+  font-size: calc(var(--sq) * 0.68 / 1.7);
+  top: calc(var(--sq) * 7 / 34);
+  bottom: auto;
+  left: 0;
+  right: auto;
+  letter-spacing: normal;
+}
+/* ×÷ at the score's size, clear of the × or ÷ it's played as. */
+.flat-board .tile p.choice-mark[data-length="2"] {
+  font-size: calc(var(--sq) * 0.68 / 2.5);
+  top: calc(var(--sq) * 5 / 34);
+  letter-spacing: -0.08em;
+}

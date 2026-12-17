@@ -5,7 +5,7 @@ import { Clickable } from "./Clickable";
 import { bonusLabel, colors as darkColors, useColors } from "./colors";
 import { glyph } from "./glyphs";
 import { useTint } from "./mono";
-import { splitRack, tileFace } from "../tiles";
+import { choiceMark, splitRack, tileFace } from "../tiles";
 import { RackButtons } from "./RackButtons";
 import { unseenAt } from "./unseen";
 import { normalMaps } from "./textures";
@@ -53,6 +53,9 @@ export function TileMesh({
   const fadeKey = faded ? "faded" : "solid";
   const face = tileFace(letter);
   const size = face.length > 1 ? 0.36 : 0.56;
+  // A choice tile played (OMGNums' ± as +) has the choice tile's face in
+  // its top corner, opposite the score.
+  const mark = choiceMark(letter);
   return (
     <group position={[x, y, TILE_DEPTH / 2]}>
       <RoundedBox args={[TILE, TILE, TILE_DEPTH]} radius={0.07} smoothness={3}>
@@ -61,6 +64,11 @@ export function TileMesh({
       <mesh geometry={glyph(face, size)} position={[blank ? 0 : -0.06, 0.02, TILE_DEPTH / 2 + 0.01]}>
         <meshStandardMaterial key={fadeKey} color={blank ? blankText : text} {...fade} />
       </mesh>
+      {mark && (
+        <mesh geometry={glyph(mark, mark.length > 1 ? 0.22 : 0.36)} position={[-0.3, 0.29, TILE_DEPTH / 2 + 0.01]}>
+          <meshStandardMaterial key={fadeKey} color={text} {...fade} />
+        </mesh>
+      )}
       {!blank && score > 0 && (
         <mesh geometry={glyph(String(score), 0.2)} position={[0.3, -0.29, TILE_DEPTH / 2 + 0.01]}>
           <meshStandardMaterial key={fadeKey} color={text} {...fade} />
