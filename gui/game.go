@@ -239,7 +239,10 @@ type GameService struct {
 	gcgFile  string
 	gcgLine  *session.Line
 	quitting atomic.Bool
-	onQuit   func()
+	// quitAsks counts the times the page was asked to ask whether to quit,
+	// and quitAnswers the asks it had said it was asking at (QuitAsked).
+	quitAsks, quitAnswers atomic.Int64
+	onQuit                func()
 	// sim is the sim running or the last one (sim.go), simID the last
 	// one's; onSim, in tests, takes its updates instead of the app.
 	sim   *sim
