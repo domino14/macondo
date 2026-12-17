@@ -73,7 +73,7 @@ func (s *GameService) restore(snap string, replace bool) (*GameView, error) {
 		return nil, nil
 	}
 	s.game, s.source, s.loaded, s.lexiconDefault = sess, sn.Source, sn.Loaded, sn.LexiconDefault
-	s.keptAs = sn.KeptAs
+	s.keptAs, s.gcgFile = sn.KeptAs, ""
 	s.saved = savedKey(sess)
 	if sn.Unsaved {
 		s.saved = ""

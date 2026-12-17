@@ -63,7 +63,8 @@ const sections: { title: string; rows: Row[] }[] = [
     rows: [
       ...(isWeb ? [] : [{ keys: [["mod", "N"]], what: "New game" }]),
       { keys: [["mod", "O"]], what: "Open a GCG or CGP file" },
-      { keys: [["mod", "S"]], what: "Save the game as a GCG file" },
+      { keys: [["mod", "S"]], what: isWeb ? "Save the game in this browser" : "Save the game as a GCG file (after the first time, to the same file)" },
+      ...(isWeb ? [] : [{ keys: [["mod", "Shift", "S"]], what: "Save the game as a new GCG file" }]),
       { keys: [["V"]], what: "The board from above, or in 3D" },
       { keys: [["Esc"]], what: "Exit full screen" },
       { keys: [["?"]], what: "This list" },

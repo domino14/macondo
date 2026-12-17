@@ -8,6 +8,13 @@
   finds its moves and plays it, and its games save as GCG. Not in the
   app yet.
 
+## The board and the app
+
+- **Save saves to the same file again.** Once a game is saved as a GCG,
+  Save (Ctrl+S, ⌘S on a Mac) writes it to that file again without
+  asking where, the line you saved there even when another is shown.
+  **Save as GCG…** (Ctrl+Shift+S, ⇧⌘S) still asks for a new file.
+
 # v1.0.6 (December 15, 2026)
 
 ## Analysis
