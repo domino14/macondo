@@ -399,10 +399,17 @@ func (s *Session) Rack(turn int) (string, error) {
 // both players'. "" where it doesn't say.
 func (s *Session) RecordedRack(turn, player int) string {
 	if turn < s.Turns() {
-		if e := s.lines.cur.history.Events[turn]; int(e.PlayerIndex) == player {
-			return e.Rack
+		e := s.lines.cur.history.Events[turn]
+		switch {
+		case int(e.PlayerIndex) != player:
+			return ""
+		case e.Type == pb.GameEvent_PHONY_TILES_RETURNED, e.Type == pb.GameEvent_CHALLENGE_BONUS:
+			// A challenge's outcome belongs to the player who made the
+			// play, who is not on turn. Its rack is the one the play was
+			// made from, not the one the player holds after the play.
+			return ""
 		}
-		return ""
+		return e.Rack
 	}
 	if r := s.lines.cur.history.LastKnownRacks; len(r) > player {
 		return r[player]

@@ -107,7 +107,7 @@ func (s *GameService) setOwner(o gameOwner) {
 // replaceGame makes sess the open game, owned by none (s.mu is held).
 func (s *GameService) replaceGame(sess *session.Session) {
 	s.setOwner(nil)
-	s.game = sess
+	s.game, s.viewer = sess, nil
 }
 
 // editBy makes the owner's own change f to its game, asking no one: the

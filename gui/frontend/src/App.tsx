@@ -1048,24 +1048,28 @@ function BoardPane() {
   // placed, else a line's, else the play pointed at, the play the sim's
   // details are of or the move picked; else it's whole.
   const shownMove = placed.length || lineShown ? null : (peek ?? detailsPlay?.move ?? selected);
+  // Shown to a player (game.viewer), at the other's turns: the rack the
+  // viewer holds, the other's hidden; it plays no part in the moves made.
+  const held = !pos.rack && pos.held ? pos.held : "";
   const rack = useMemo(() => {
+    if (held) return held;
     if (!pos.rack) return "";
     if (placed.length) return leave(pos.rack, placed);
     if (lineShown) return leave(pos.rack, lineShown.mine);
     // A move of the known tiles alone keeps those drawn at random too.
     if (shownMove) return movesFrom && (moves.includes(shownMove) || movesPlayed?.move === shownMove) ? shownMove.leave + (pos.drawn ?? "") : shownMove.leave;
     return pos.rack;
-  }, [pos.rack, pos.drawn, placed, lineShown, shownMove, moves, movesFrom, movesPlayed]);
+  }, [held, pos.rack, pos.drawn, placed, lineShown, shownMove, moves, movesFrom, movesPlayed]);
   // The tiles the record knows first, then those drawn at random, faded;
   // each in the order the rack was shuffled to, if it was.
   const rackOrder = useApp((s) => (s.rackOrder && s.rackOrder.key === posKey(s) ? s.rackOrder.tiles : null));
   const shownRack = useMemo(() => {
-    const r = knownFirst(rack, pos.rack ?? "", pos.drawn ?? "");
+    const r = held ? knownFirst(held, held, pos.heldDrawn ?? "") : knownFirst(rack, pos.rack ?? "", pos.drawn ?? "");
     if (!rackOrder) return r;
     const tiles = splitRack(r.rack);
     const k = tiles.length - r.faded;
     return { rack: [...inOrder(tiles.slice(0, k), rackOrder), ...inOrder(tiles.slice(k), rackOrder)].join(""), faded: r.faded };
-  }, [rack, pos.rack, pos.drawn, rackOrder]);
+  }, [held, rack, pos.rack, pos.drawn, pos.heldDrawn, rackOrder]);
   const fullView = useApp((s) => s.fullView);
   const heatLabel = useApp((s) => s.heatLabel);
   // The position in words, over the board in the full view and its
@@ -1086,10 +1090,11 @@ function BoardPane() {
       line += n ? ` with ${known || "no tiles known"} and ${n} drawn at random` : ` with ${pos.rack}`;
     }
     if (move) line += `: ${move}${pos.rack ? `, keeping ${rack || "nothing"}` : ""}`;
+    if (held && game.viewer != null) line += `; ${who(game.viewer)} holds ${held}`;
     lines.push(line);
     if (detailsPlay && !peek && heat && heatLabel) lines.push(heatLabel);
     return lines;
-  }, [game, turn, pos, shownMove, placing, rack, detailsPlay, peek, heat, heatLabel]);
+  }, [game, turn, pos, shownMove, placing, rack, held, detailsPlay, peek, heat, heatLabel]);
 
   return (
     <>
@@ -1119,7 +1124,7 @@ function BoardPane() {
         }
         // On a phone the rack's box is the Turn tab's: a tap on the rack
         // would raise the keyboard by mistake.
-        onRack={pos.playing && !arrow && !isPhone ? () => editRack(true) : undefined}
+        onRack={pos.playing && !arrow && !isPhone && !held ? () => editRack(true) : undefined}
         onRackTile={pos.playing && (arrow || swap !== null) ? clickRackTile : undefined}
         rackButtons={pos.playing && !!pos.rack}
         heat={detailsPlay && !peek ? heat : null}

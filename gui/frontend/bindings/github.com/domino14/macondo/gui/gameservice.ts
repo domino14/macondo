@@ -978,6 +978,16 @@ export function SetTimePenalty(player: number, points: number): $CancellableProm
 }
 
 /**
+ * SetViewer shows the game to a player (0 or 1), or, given -1, to the
+ * player on turn at each position, as a game is shown at first.
+ */
+export function SetViewer(player: number): $CancellablePromise<$models.GameView | null> {
+    return $Call.ByID(3117461655, player).then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
+/**
  * SetWooglesKey keeps the volunteer's Woogles API key in config.yaml, as
  * `setconfig woogles-api-key` does.
  */
