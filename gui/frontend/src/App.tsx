@@ -83,7 +83,7 @@ import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
 import { PlayCard, usePlacing } from "./panels/PlayCard";
 import { leave } from "./editor/placement";
-import { inOrder, knownFirst, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
+import { blankAs, choicesOf, inOrder, typedTiles, knownFirst, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { posKey, savedAs, useApp } from "./store";
@@ -111,10 +111,21 @@ const leftWidth = 360;
 const rightWidth = 500;
 const threeColumns = 1370;
 
+// OMGNums' tiles by the keys that type them: digits, and the operators,
+// by their own keys or ASCII (- for −, * or x for ×, / for ÷).
+const omgKeys: Record<string, string> = { "+": "+", "-": "−", "−": "−", "*": "×", x: "×", X: "×", "×": "×", "/": "÷", "÷": "÷", "=": "=" };
+
 // The tile a key types on the board, or null: a letter, or a key of
 // tileKeys (Spanish's 1 for CH; Shift, asking for a blank, doesn't change
-// which: Shift+1 is 1).
+// which: Shift+1 is 1). In OMGNums, a digit or an operator (Shift+8 is
+// *, which is ×), or [, which starts a tile of 10 to 20.
 function typed(e: KeyboardEvent, game: GameView | null): string | null {
+  if (game?.variant === "omgnums") {
+    if (omgKeys[e.key]) return omgKeys[e.key];
+    if (/^[0-9]$/.test(e.key)) return e.key;
+    if (/^(Digit|Numpad)[0-9]$/.test(e.code) && !e.shiftKey) return e.code.slice(-1);
+    return e.key === "[" || e.code === "BracketLeft" ? "[" : null;
+  }
   const key = /^Digit[0-9]$/.test(e.code) ? e.code.slice(5) : e.code === "BracketLeft" ? "[" : e.key;
   if (key.length !== 1) return null;
   const letters = (game?.alphabet ?? []).map((a) => a.letter);
@@ -339,6 +350,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       if (s.blankFor) {
         // The blank's letter, picked by typing it.
         if (e.key === "Escape") s.placeBlank(null);
+        else if (s.game?.variant === "omgnums" && typed(e, s.game) === "[") return;
         else if (typed(e, s.game)) s.placeBlank(typed(e, s.game));
         else return;
         e.preventDefault();
@@ -348,7 +360,8 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       if (e.key === "Escape") s.cancelPlay();
       else if (e.key === "Backspace") s.backspace();
       else if (e.key === " ") s.space();
-      else if (typed(e, s.game)) s.type(typed(e, s.game)!, e.shiftKey);
+      else if (typed(e, s.game) === "[" && s.game?.variant === "omgnums") s.typeNumber();
+      else if (typed(e, s.game)) s.type(typed(e, s.game)!, e.shiftKey && s.game?.variant !== "omgnums");
       else return;
       e.preventDefault();
       e.stopPropagation();
@@ -997,7 +1010,7 @@ function BoardPane() {
   const preview = useMemo(
     () =>
       placed.length
-        ? placed.map((p) => ({ row: p.row, col: p.col, letter: p.blank ? p.letter.toLowerCase() : p.letter, blank: p.blank, score: p.blank ? 0 : (scores.get(p.letter) ?? 0) }))
+        ? placed.map((p) => ({ row: p.row, col: p.col, letter: p.blank ? blankAs(p.letter) : p.letter, blank: p.blank, score: p.blank ? 0 : (scores.get(p.letter) ?? 0) }))
         : lineShown
           ? lineShown.mine
           : peek
@@ -1144,7 +1157,7 @@ function RackBox() {
               ff="monospace"
               w={34}
               px={0}
-              disabled={(left.get(a.letter) ?? 0) <= 0 || inBox.length >= 7}
+              disabled={(left.get(a.letter) ?? 0) <= 0 || inBox.length >= (game.rackSize || 7)}
               onClick={() => setText(rack + a.letter)}
             >
               {tileFace(a.letter)}
@@ -1171,7 +1184,7 @@ function RackBox() {
             aria-label="Edit rack"
             placeholder="Unknown"
             value={rack}
-            onChange={(e) => setText(e.currentTarget.value.toUpperCase())}
+            onChange={(e) => setText(typedTiles(e.currentTarget.value, game.variant === "omgnums"))}
             onKeyDown={(e) => e.key === "Escape" && editRack(false)}
             styles={{ input: { fontFamily: "monospace", letterSpacing: 2 } }}
           />
@@ -1188,23 +1201,29 @@ function RackBox() {
 }
 
 // The letter a blank clicked on the rack stands for: the alphabet's
-// letters to pick from (or type).
+// letters to pick from (or type), those a blank can be (not OMGNums'
+// choice tiles, ± and [×÷], nor their faces). For a choice tile clicked,
+// which of its faces it's played as (± as + or −).
 function BlankPicker() {
   const game = useApp((s) => s.game)!;
   const placeBlank = useApp((s) => s.placeBlank);
+  const of = useApp((s) => s.blankFor);
+  const blank = of === "?";
+  const letters = blank
+    ? game.alphabet.filter((a) => a.letter !== "?" && !a.rack && !choicesOf(a.letter).length)
+    : game.alphabet.filter((a) => a.rack === of);
   return (
     <Paper withBorder shadow="md" p="xs" style={{ position: "absolute", bottom: 64, left: "50%", transform: "translateX(-50%)", zIndex: 3 }}>
       <Text size="xs" c="dimmed" mb={6}>
-        The blank is which letter?{isPhone ? "" : " (Esc: none)"}
+        {blank ? (game.variant === "omgnums" ? "The blank is which tile?" : "The blank is which letter?") : `Play the ${tileFace(of || "")} as which?`}
+        {isPhone ? "" : " (Esc: none)"}
       </Text>
       <Group gap={4} maw={420}>
-        {game.alphabet
-          .filter((a) => a.letter !== "?")
-          .map((a) => (
-            <Button key={a.letter} size="compact-sm" variant="default" ff="monospace" w={34} px={0} onClick={() => placeBlank(a.letter)}>
-              {tileFace(a.letter).toLowerCase()}
-            </Button>
-          ))}
+        {letters.map((a) => (
+          <Button key={a.letter} size="compact-sm" variant="default" ff="monospace" miw={34} px={4} onClick={() => placeBlank(a.letter)}>
+            {blank ? tileFace(a.letter).toLowerCase() : tileFace(a.letter)}
+          </Button>
+        ))}
       </Group>
       {isPhone && (
         <Button size="compact-sm" variant="default" mt={6} onClick={() => placeBlank(null)}>

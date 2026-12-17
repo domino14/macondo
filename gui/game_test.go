@@ -316,6 +316,40 @@ func TestNew(t *testing.T) {
 	is.True(len(s.Lexica()) > 0)
 }
 
+// An OMGNums game: no lexicon, eight-tile racks, a bingo of eight for 40,
+// the going-out rule that transfers the rack, and its choice tiles drawn
+// as the operators they're played as. A ± played as − (⊖) comes off the
+// ±s unseen.
+func TestNewOMGNums(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.New(NewGameOptions{Players: []string{"Amaranta", "Rebeca"}, Lexicon: "NWL23", Variant: "omgnums", Challenge: "double"})
+	if err != nil {
+		t.Skipf("no OMGNums data: %v", err)
+	}
+	is.Equal(v.Variant, "omgnums")
+	is.Equal(v.Lexicon, "OMGNums")
+	is.Equal(v.RackSize, 8)
+	is.Equal([]int{v.BingoTiles, v.BingoBonus}, []int{8, 40})
+	is.True(v.Transferred)
+	faces := map[string][2]string{}
+	for _, a := range v.Alphabet {
+		faces[a.Letter] = [2]string{a.Face, a.Rack}
+	}
+	is.Equal(faces["⊖"], [2]string{"−", "±"})
+	is.Equal(faces["±"], [2]string{"", ""})
+	is.Equal(faces["5"], [2]string{"", ""})
+	is.Equal(v.Positions[0].Unseen["±"], 5)
+	v, err = s.Play(0, "5±1=4000", "8H", "5⊖1=4")
+	is.NoErr(err)
+	// The 5 (2) doubled on the star, ⊖, 1 and = (1 each), the 4 (2)
+	// doubled on L8.
+	is.Equal(v.Positions[1].Scores[0], 11)
+	is.Equal(v.Positions[1].Unseen["±"], 4)
+	_, there := v.Positions[1].Unseen["⊖"]
+	is.True(!there)
+}
+
 // A move at an earlier turn is a variation; the lines are switched,
 // promoted and deleted.
 func TestLines(t *testing.T) {

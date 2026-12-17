@@ -26,6 +26,10 @@ export function Unseen() {
   const vowels = left.filter((a) => a.vowel).reduce((n, a) => n + count(a), 0);
   const blanks = left.filter((a) => a.letter === "?").reduce((n, a) => n + count(a), 0);
   const consonants = total - vowels - blanks;
+  // OMGNums' tiles are numbers and symbols, not vowels and consonants.
+  const omg = game.variant === "omgnums";
+  const numbers = left.filter((a) => /^\[?\d+\]?$/.test(a.letter)).reduce((n, a) => n + count(a), 0);
+  const symbols = total - numbers - blanks;
   const lines = order === "vowels" ? [left.filter((a) => a.vowel), left.filter((a) => !a.vowel)] : [left];
   const label = orders.find((o) => o.value === order)?.label;
   return (
@@ -65,7 +69,8 @@ export function Unseen() {
             <Group key={i} gap={8} style={{ rowGap: 0 }}>
               {l.map((a) => (
                 <Text key={a.letter} ff="monospace" size="lg" fw={600} style={{ letterSpacing: 1 }}>
-                  {tileFace(a.letter).repeat(count(a))}
+                  {/* Tiles of two letters or digits apart: 12 12, not 1212. */}
+                  {Array<string>(count(a)).fill(tileFace(a.letter)).join(tileFace(a.letter).length > 1 ? "\u2009" : "")}
                 </Text>
               ))}
             </Group>
@@ -73,7 +78,9 @@ export function Unseen() {
       </Stack>
       {total > 0 && (
         <Text size="xs" c="dimmed" mt={4}>
-          {vowels} {vowels === 1 ? "vowel" : "vowels"} · {consonants} {consonants === 1 ? "consonant" : "consonants"}
+          {omg
+            ? `${numbers} ${numbers === 1 ? "number" : "numbers"} · ${symbols} ${symbols === 1 ? "symbol" : "symbols"}`
+            : `${vowels} ${vowels === 1 ? "vowel" : "vowels"} · ${consonants} ${consonants === 1 ? "consonant" : "consonants"}`}
           {blanks > 0 && ` · ${blanks} ${blanks === 1 ? "blank" : "blanks"}`}
         </Text>
       )}

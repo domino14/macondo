@@ -45,6 +45,23 @@ const (
 	equals = '='
 )
 
+// Shown is how a tile's letter is drawn: a choice tile played as an
+// operator (⊕ ⊖ ⊗ ⊘) as the operator (+ − × ÷), any other letter as
+// itself.
+func Shown(letter string) string {
+	switch letter {
+	case "⊕":
+		return "+"
+	case "⊖":
+		return "−"
+	case "⊗":
+		return "×"
+	case "⊘":
+		return "÷"
+	}
+	return letter
+}
+
 // FaceOf is the face of a tile's letter, as the omgnums letter
 // distribution writes it: 0 to 9, [10] to [20], + − × ÷ =, and ⊕ ⊖ ⊗ ⊘,
 // the choice tiles ± and [×÷] played as + − × ÷. False for a letter that

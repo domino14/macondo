@@ -3,7 +3,7 @@
 // are skipped), the play's live score. Go checks the play when it is made.
 
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
-import { splitRack } from "../tiles";
+import { blankAs, playedTile, rackTile, splitRack } from "../tiles";
 
 export type Arrow = { row: number; col: number; down: boolean };
 // A tile being placed: its letter as written (upper case), blank or not.
@@ -13,7 +13,7 @@ export type Grid = Cell[][];
 
 export function grid(tiles: Tile[], dim: number): Grid {
   const g: Grid = Array.from({ length: dim }, () => Array<Cell>(dim).fill(null));
-  for (const t of tiles) g[t.row][t.col] = { letter: t.letter.toUpperCase(), blank: t.blank };
+  for (const t of tiles) g[t.row][t.col] = { letter: playedTile(t.letter).letter, blank: t.blank };
   return g;
 }
 
@@ -73,7 +73,8 @@ export function backspace(g: Grid, arrow: Arrow, placed: Placed[]): { arrow: Arr
 
 // The play the placed tiles make, as Go takes it: its coordinates ("8D"
 // across, "D8" down) and word ("." for a tile on the board, a blank in
-// lower case); and its words' squares, to score. null if the tiles aren't
+// lower case, or after a "?" for a tile without case: ?5); and its words'
+// squares, to score. null if the tiles aren't
 // in one line with no gap, or touch nothing (off the center on the first
 // play).
 export type Play = { coords: string; word: string; down: boolean; main: [number, number][] };
@@ -111,7 +112,7 @@ export function play(g: Grid, placed: Placed[], arrowDown: boolean): Play | null
   for (let [rr, cc] = [r, c]; filled(rr, cc); rr += dr, cc += dc) {
     main.push([rr, cc]);
     const p = at.get(rr * dim + cc);
-    word += p ? (p.blank ? p.letter.toLowerCase() : p.letter) : ".";
+    word += p ? (p.blank ? blankAs(p.letter) : p.letter) : ".";
   }
   // Every placed tile in the run: no gap.
   if (placed.some((p) => !main.some(([mr, mc]) => mr === p.row && mc === p.col))) return null;
@@ -137,10 +138,13 @@ export function play(g: Grid, placed: Placed[], arrowDown: boolean): Play | null
 const letterMult: Record<string, number> = { DLS: 2, TLS: 3, "4LS": 4 };
 const wordMult: Record<string, number> = { DWS: 2, TWS: 3, "4WS": 4 };
 
+// A bingo: the tiles it plays, and the points it adds.
+export type Bingo = { tiles: number; bonus: number };
+
 // The play's score: its word and the words it makes across it, a bonus
-// square counted only under a tile placed now; 50 more for all seven
-// tiles of a rack.
-export function score(g: Grid, placed: Placed[], p: Play, bonuses: string[][], scores: Map<string, number>): number {
+// square counted only under a tile placed now; the bingo's bonus more for
+// a rack's worth of tiles (50 for seven; OMGNums' 40 for eight).
+export function score(g: Grid, placed: Placed[], p: Play, bonuses: string[][], scores: Map<string, number>, bingo: Bingo = { tiles: 7, bonus: 50 }): number {
   const dim = g.length;
   const at = new Map(placed.map((t) => [t.row * dim + t.col, t]));
   const value = (r: number, c: number) => {
@@ -169,15 +173,15 @@ export function score(g: Grid, placed: Placed[], p: Play, bonuses: string[][], s
     for (; inside(g, r, c) && (g[r][c] || (r === t.row && c === t.col)); r += dr, c += dc) cross.push([r, c]);
     if (cross.length > 1) total += wordScore(cross);
   }
-  return total + (placed.length === 7 ? 50 : 0);
+  return total + (placed.length === bingo.tiles ? bingo.bonus : 0);
 }
 
 // What's left of a rack after the placed tiles: a letter it doesn't hold
-// comes from a blank.
+// comes from a blank, and OMGNums' ⊕ from its ±.
 export function leave(rack: string, placed: Placed[]): string {
   const left = splitRack(rack.toUpperCase());
   for (const p of placed) {
-    const i = left.indexOf(p.blank ? "?" : p.letter);
+    const i = left.indexOf(p.blank ? "?" : rackTile(p.letter));
     if (i >= 0) left.splice(i, 1);
   }
   return left.join("");

@@ -64,7 +64,7 @@ export function useColors(): typeof colors {
 }
 
 // Short labels for the bonus squares.
-export const bonusLabel: Record<string, string> = {
+const wordLabels: Record<string, string> = {
   TWS: "3W",
   DWS: "2W",
   TLS: "3L",
@@ -72,3 +72,25 @@ export const bonusLabel: Record<string, string> = {
   "4WS": "4W",
   "4LS": "4L",
 };
+
+// OMGNums' names for them: an equation's (3E, 2E) and a piece's (3P, 2P);
+// set as a game loads.
+let equations = false;
+export function setEquationLabels(on: boolean) {
+  equations = on;
+}
+
+// A bonus square's short label (3W; 3E in OMGNums), or undefined.
+export function bonusLabel(b: string): string | undefined {
+  const l = wordLabels[b];
+  return l && equations ? l.replace("W", "E").replace("L", "P") : l;
+}
+
+// A bonus square's long label (3x word; 3x eqn, for equation, in
+// OMGNums: a whole word doesn't fit the square).
+export function bonusWords(b: string): string {
+  const l = bonusLabel(b);
+  if (!l) return "";
+  const what = { W: "word", L: "letter", E: "eqn", P: "piece" }[l[1]] ?? "";
+  return `${l[0]}x ${what}`;
+}

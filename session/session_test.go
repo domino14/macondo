@@ -432,6 +432,7 @@ func TestChallengeRule(t *testing.T) {
 		{"csw19", pb.ChallengeRule_FIVE_POINT, true},
 		{"NWL23", pb.ChallengeRule_DOUBLE, false},
 		{"TWL06", pb.ChallengeRule_DOUBLE, false},
+		{"OMGNums", pb.ChallengeRule_DOUBLE, false},
 		{"ECWL", pb.ChallengeRule_TEN_POINT, false},
 		{"FRA24", pb.ChallengeRule_TEN_POINT, false},
 	} {

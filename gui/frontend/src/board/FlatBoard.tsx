@@ -17,16 +17,12 @@ import type { Heat } from "./Board";
 import { lookClasses, useBoardLook } from "./look";
 import { RecallButton, ShuffleButton } from "./RackButtons";
 import { UNSEEN_COLS, UNSEEN_PITCH, unseenTiles } from "./unseen";
+import { playedTile, splitRack, tileFace } from "../tiles";
+import { bonusWords } from "./colors";
 
-// Macondo's bonus names -> liwords' classes and labels (board_space.tsx).
-const bonusOf: Record<string, [string, string]> = {
-  DLS: ["2LS", "2x letter"],
-  TLS: ["3LS", "3x letter"],
-  DWS: ["2WS", "2x word"],
-  TWS: ["3WS", "3x word"],
-  "4LS": ["4LS", "4x letter"],
-  "4WS": ["4WS", "4x word"],
-};
+// Macondo's bonus names -> liwords' classes (board_space.tsx); their
+// labels are bonusWords'.
+const bonusClass: Record<string, string> = { DLS: "2LS", TLS: "3LS", DWS: "2WS", TWS: "3WS", "4LS": "4LS", "4WS": "4WS" };
 
 function heatColor(f: number): string {
   // Yellow to orange to red, as the 3D board's.
@@ -75,10 +71,13 @@ const FlatTile = memo(function FlatTile({ letter, blank, score, kind }: { letter
   ]
     .filter(Boolean)
     .join(" ");
+  // Drawn as its face: [CH] as CH, OMGNums' ?5 (a blank played as 5) as
+  // 5 and ⊕ as +.
+  const face = letter ? tileFace(letter).toUpperCase() : "";
   return (
-    <div className={cls} data-length={letter.length || 1}>
+    <div className={cls} data-length={face.length || 1}>
       <p className="rune">
-        <span>{letter ? letter.toUpperCase() : "\u00a0"}</span>
+        <span>{face || "\u00a0"}</span>
       </p>
       {!blank && !!score && <p className="point-value">{score}</p>}
     </div>
@@ -135,18 +134,8 @@ export function FlatBoard({
     for (const t of reply) out[t.row * dim + t.col] = { t, kind: "reply" };
     return out;
   }, [tiles, preview, reply, last, dim]);
-  const rackTiles = useMemo(() => {
-    const out: string[] = [];
-    for (let i = 0; i < rack.length; i++) {
-      // A multi-letter tile is written in brackets ([CH]).
-      if (rack[i] === "[") {
-        const j = rack.indexOf("]", i);
-        out.push(rack.slice(i + 1, j));
-        i = j;
-      } else out.push(rack[i]);
-    }
-    return out;
-  }, [rack]);
+  // As written ([CH]), as the alphabet and onRackTile have them.
+  const rackTiles = useMemo(() => splitRack(rack), [rack]);
   const shownUnseen = useMemo(() => (unseen ? unseenTiles(alphabet, unseen) : []), [alphabet, unseen]);
   // The unseen tiles' area, in squares: their columns and a gap before.
   const side = unseen ? UNSEEN_COLS * UNSEEN_PITCH + 0.6 : 0;
@@ -184,14 +173,14 @@ export function FlatBoard({
               {bonuses.map((row, r) =>
                 row.map((b, c) => {
                   const i = r * dim + c;
-                  const [bonusClass, bonusText] = bonusOf[b] ?? ["none", ""];
+                  const [cls, bonusText] = [bonusClass[b] ?? "none", bonusWords(b)];
                   const sel = !!arrow && arrow.row === r && arrow.col === c && !cells[i];
                   const f = heat && heat.dim === dim && heat.max > 0 ? heat.counts[i] / heat.max : 0;
                   const start = r === center && c === center;
                   return (
                     <div
                       key={i}
-                      className={`board-space bonus-${bonusClass}${sel ? " selected" : ""}`}
+                      className={`board-space bonus-${cls}${sel ? " selected" : ""}`}
                       onClick={onSquare ? () => onSquare(r, c) : undefined}
                       style={onSquare ? { cursor: "pointer" } : undefined}
                     >
@@ -210,7 +199,7 @@ export function FlatBoard({
                     key={i}
                     letter={cell.t.letter}
                     blank={cell.t.blank}
-                    score={cell.t.blank ? 0 : scores.get(cell.t.letter.toUpperCase())}
+                    score={cell.t.blank ? 0 : scores.get(playedTile(cell.t.letter).letter)}
                     kind={cell.kind}
                   />
                 ) : (

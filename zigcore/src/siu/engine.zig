@@ -803,6 +803,8 @@ pub const Engine = struct {
         // read is always the last `go infer`'s.
         if (m == .infer) self.dropRead();
         const p = &(self.position orelse return fail(out, "no-position", ""));
+        // OMGNums has no endgame, pre-endgame or inference search yet.
+        if (p.omgnums and (m == .infer or m == .endgame or m == .peg)) return fail(out, "unsupported-variant", "omgnums");
         switch (m) {
             .turn => return goTurn(self, p, &params, out),
             .gen => return goGen(self, p, &params, out),

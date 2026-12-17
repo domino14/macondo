@@ -91,7 +91,7 @@ export const Squares = memo(function Squares({ bonuses }: { bonuses: string[][] 
                 <meshStandardMaterial color={tint(colors.bonus[b] ?? colors.square)} roughness={0.9} />
               </mesh>
               {b && labels && (
-                <mesh geometry={glyph(bonusLabel[b] ?? b, 0.24)} position={[0, 0, 0.005]}>
+                <mesh geometry={glyph(bonusLabel(b) ?? b, 0.24)} position={[0, 0, 0.005]}>
                   <meshBasicMaterial color={colors.bonusLabelOn[b] ?? colors.bonusLabel} />
                 </mesh>
               )}

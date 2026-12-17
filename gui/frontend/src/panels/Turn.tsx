@@ -4,7 +4,7 @@ import { useApp } from "../store";
 import { guide } from "../guide/targets";
 import { ChallengeDialog, TimePenalties } from "./Challenge";
 import { isPhone } from "../phone";
-import { tileKeysNote, without } from "../tiles";
+import { splitRack, tileKeysNote, typedTiles, without } from "../tiles";
 
 // The turn shown, to edit: the rack of the player on turn, and the moves
 // other than a play (a play is typed on the board).
@@ -56,7 +56,9 @@ export function Turn() {
         <b>{who}</b> to play.{" "}
         {isPhone
           ? "Tap a square, then the tiles on your rack; tap the square again to turn the arrow. Submit plays."
-          : "Click a square and type a word; Shift for a blank, Enter plays."}
+          : game.variant === "omgnums"
+            ? "Click a square and type an equation: - * / for − × ÷, [ and two digits for 10 to 20 (or 1, 3 for a 13 on the rack); a blank for what the rack lacks, Enter plays."
+            : "Click a square and type a word; Shift for a blank, Enter plays."}
         {!isPhone && keys && ` ${keys}.`}
       </Text>
       {here && (
@@ -81,7 +83,7 @@ export function Turn() {
             aria-label="Rack"
             placeholder="Not known: type it, or just play"
             value={rack}
-            onChange={(e) => setRackText(e.currentTarget.value.toUpperCase())}
+            onChange={(e) => setRackText(typedTiles(e.currentTarget.value, game.variant === "omgnums"))}
             // Tiles spaced out in monospace; the placeholder, a sentence, as text.
             styles={{ input: rack ? { fontFamily: "monospace", letterSpacing: 2 } : undefined }}
           />
@@ -114,7 +116,7 @@ export function Turn() {
                 aria-label="Tiles to exchange"
                 placeholder={isPhone ? "Tap rack tiles" : "Tiles"}
                 value={swap}
-                onChange={(e) => setSwap(e.currentTarget.value.toUpperCase())}
+                onChange={(e) => setSwap(typedTiles(e.currentTarget.value, game.variant === "omgnums"))}
                 onKeyDown={(e) => e.key === "Escape" && setSwap(null)}
               />
               <Button size="xs" type="submit" disabled={!swap || !!busy}>
@@ -157,15 +159,24 @@ function FinalPass({ onChallenge, challenging, onClose }: { onChallenge: () => v
   const played = prev?.kind === "play" ? word(prev.move.split(" ")[0], pos.tiles ?? []) : "";
   const scores = new Map(game.alphabet.map((a) => [a.letter, a.score]));
   const rack = pos.rack ?? "";
-  const points = 2 * [...rack].reduce((n, l) => n + (scores.get(l) ?? 0), 0);
+  const tiles = splitRack(rack).reduce((n, l) => n + (scores.get(l) ?? 0), 0);
   // Letting it stand here again would be the move the line has.
   const stood = here?.kind === "pass" || here?.kind === "end";
   const after = game.turns.length - turn - 1;
   return (
     <Paper {...guide("turn-panel")} withBorder p="xs">
       <Text size="sm" mb={6}>
-        <b>{out}</b> went out{played && ` with ${played}`}. <b>{who}</b> can challenge it, or let it stand: the game ends, and {out} gets twice the
-        tiles left on {who}'s rack{rack && <span style={{ fontFamily: "monospace" }}> {rack}</span>} (+{points}).
+        <b>{out}</b> went out{played && ` with ${played}`}. <b>{who}</b> can challenge it, or let it stand: the game ends, and{" "}
+        {game.transferred ? (
+          <>
+            {out} gains the tiles left on {who}'s rack{rack && <span style={{ fontFamily: "monospace" }}> {rack}</span>} (+{tiles}), which {who} loses
+            (−{tiles}).
+          </>
+        ) : (
+          <>
+            {out} gets twice the tiles left on {who}'s rack{rack && <span style={{ fontFamily: "monospace" }}> {rack}</span>} (+{2 * tiles}).
+          </>
+        )}
       </Text>
       {here && (
         <Text size="sm" c="dimmed" mb={6}>

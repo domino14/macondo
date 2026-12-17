@@ -72,8 +72,11 @@ export function Moves() {
   // With the bag empty, the endgame's searched instead of simmed; with a
   // few tiles in it, the pre-endgame can be solved too (first, with one or
   // two).
-  const endgame = pos.playing && pos.inBag === 0;
-  const pegOK = pos.playing && pos.inBag > 0 && pos.inBag <= pegMaxBag;
+  // OMGNums has no endgame, pre-endgame or read search yet: it sims, the
+  // bag empty too.
+  const solves = game.variant !== "omgnums";
+  const endgame = solves && pos.playing && pos.inBag === 0;
+  const pegOK = solves && pos.playing && pos.inBag > 0 && pos.inBag <= pegMaxBag;
   const pegPromoted = pegOK && pos.inBag <= pegFirst;
   const simHere = !endgame && sim && sim.line === game.line && sim.turn === turn ? sim : null;
   const pegHere = usePegShown();
@@ -122,7 +125,7 @@ export function Moves() {
   // opened again rather than paid for again.
   // Not in the browser: no key there (an explain service on Woogles is to
   // come).
-  const explainOK = !isWeb && pos.playing && pos.inBag >= 2;
+  const explainOK = solves && !isWeb && pos.playing && pos.inBag >= 2;
   const explainHere = explain && explain.line === game.line && explain.turn === turn ? explain : null;
   // Asking a model costs money: confirmed first.
   const [askExplain, explainGate] = useExplainGate();
@@ -238,7 +241,7 @@ export function Moves() {
               </Button>
             </Tooltip>
           )}
-          {!endgame && turn > 0 && pos.playing && (
+          {solves && !endgame && turn > 0 && pos.playing && (
             <Tooltip label="Read what the opponent kept from their last play">
               <Button
                 {...guide("infer")}
@@ -778,7 +781,9 @@ function stopped(sim: SimUpdate): string {
 // A move as the scorecard and the move list write it, compared: the tiles
 // it plays through, in parentheses ("E3 JAVE(LI)N"), as dots.
 function normalize(m: string): string {
-  const through = m.replace(/\(([^)]*)\)/g, (_, tiles: string) => ".".repeat(tiles.replace(/\[[^\]]*\]/g, "#").length));
+  // A tile through, one dot: [CH] and OMGNums' ?5 and ?[13] too.
+  const one = (tiles: string) => tiles.replace(/\??\[[^\]]*\]/g, "#").replace(/\?./g, "#");
+  const through = m.replace(/\(([^)]*)\)/g, (_, tiles: string) => ".".repeat(one(tiles).length));
   return through.trim().replace(/\s+/g, " ").toUpperCase();
 }
 

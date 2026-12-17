@@ -21,8 +21,10 @@ import (
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+	"github.com/domino14/macondo/lexicon"
 	"github.com/domino14/macondo/omgnums"
 	"github.com/domino14/macondo/turnplayer"
+	"github.com/rs/zerolog/log"
 )
 
 // UserAgent names the client in requests to the sites games come from.
@@ -329,8 +331,13 @@ func failure(body []byte) string {
 // distribution and variant.
 func Game(cfg *config.Config, history *pb.GameHistory) (*game.Game, error) {
 	if game.Variant(history.Variant) == game.VarOMGNums {
-		// Equations, not a word list: there is no word graph to fetch.
+		// Equations, not a word list: there is no word graph to fetch,
+		// only the leaves, the engine's. Without them (none published,
+		// no network) the engine plays by its heuristic leaves.
 		history.Lexicon = omgnums.LexiconName
+		if err := lexicon.EnsureLexiconFileOnce(omgnums.LexiconName, ".klv2", cfg.WGLConfig()); err != nil {
+			log.Warn().Err(err).Msg("no OMGNums leaves: the engine plays by its heuristic leaves")
+		}
 		boardLayout, ldName, variant := game.HistoryToVariant(history)
 		rules, err := game.NewBasicGameRules(cfg, history.Lexicon, boardLayout, ldName, variant)
 		if err != nil {

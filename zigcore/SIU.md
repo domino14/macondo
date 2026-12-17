@@ -210,7 +210,9 @@ debug commands the cross-checks use.
   are `lexica/gaddag/OMGNums.klv2`. Racks hold eight tiles, a bingo is
   eight for 40, and an exchange needs five tiles in the bag and throws
   back no more than it holds. Moves come from the OMGNums move generator
-  (`go gen`). Notation:
+  (`go gen`, and sims). There is no endgame, pre-endgame or inference
+  search yet: `go endgame`, `go peg` and `go infer` are refused
+  (`unsupported-variant omgnums`), and `go auto` sims. Notation:
   - Numbers 10 to 20 are bracketed (`[13]`), so that `123` is 1, 2, 3.
   - A blank played as a tile with no lower case is written after a `?`
     (`?5`, `?[13]`, `?+`); in a rack, `?5` is a blank and a 5.
