@@ -1,6 +1,7 @@
 package session
 
 import (
+	"fmt"
 	"hash/fnv"
 	"math/rand/v2"
 	"slices"
@@ -30,6 +31,19 @@ func (s *Session) Known(turn, player int) string {
 	}
 	evts := s.lines.cur.history.Events
 	return lastKnown(evts[:min(turn, len(evts))], player, s.rules.LetterDistribution().TileMapping())
+}
+
+// playerNameIn is a player's name in the record h.
+func playerNameIn(h *pb.GameHistory, p int) string {
+	if h != nil && p < len(h.Players) {
+		if n := h.Players[p].RealName; n != "" {
+			return n
+		}
+		if n := h.Players[p].Nickname; n != "" {
+			return n
+		}
+	}
+	return fmt.Sprintf("Player %d", p+1)
 }
 
 // lastKnown is what a player's last move among evts left on their rack, as

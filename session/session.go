@@ -765,6 +765,14 @@ func (s *Session) setRack(turn, player int, rack string, dry bool) (cuts bool, e
 		if int(e.PlayerIndex) != player {
 			return false, errors.New("the record keeps only the rack of the player on turn before the end")
 		}
+		if g.Bag().TilesRemaining() > 0 {
+			// It can't hold tiles the other is known to hold. (At the
+			// end, the record holds both racks, and the replay checks
+			// them.)
+			if err := setRack(g.CopyWithHistory(), player, mls, s.Known(turn, 1-player)); err != nil {
+				return false, fmt.Errorf("%s doesn't fit the game: %w", rack, err)
+			}
+		}
 		if e.Type == pb.GameEvent_TILE_PLACEMENT_MOVE || e.Type == pb.GameEvent_EXCHANGE {
 			m, err := game.MoveFromEvent(e, g.Alphabet(), g.Board())
 			if err != nil {
@@ -920,6 +928,11 @@ func (s *Session) edit(turn int, f func(*game.Game) (moverRack string, err error
 		}
 	}
 	h.LastKnownRacks = known
+	// The line kept must replay: a move made from tiles a rack known
+	// later holds would leave a game that can't be shown or saved.
+	if _, err := s.newGame(clone(h), len(h.Events)); err != nil {
+		return err
+	}
 	s.lines.Keep(turn, h)
 	return nil
 }
@@ -956,6 +969,13 @@ func (s *Session) Parts(l *Line) int { return s.lines.Parts(l) }
 // were shown, and the other would hold none to count against them.
 func (s *Session) holdRack(g *game.Game, turn int, rack string, need func() ([]tilemapping.MachineLetter, error)) error {
 	p := g.PlayerOnTurn()
+	// The rack is made from the unseen tiles the other isn't known to
+	// hold. (With the bag empty, the two racks are the unseen tiles, and
+	// the racks shown say which holds which.)
+	theirs := ""
+	if g.Bag().TilesRemaining() > 0 {
+		theirs = s.Known(turn, 1-p)
+	}
 	if rack == "" {
 		if shown, err := s.At(turn); err == nil && shown.Bag().TilesRemaining() == 0 && shown.Playing() == pb.PlayState_PLAYING {
 			if racks, ok := shownRacks(shown, p, need); ok && g.SetRacksForBoth(racks) == nil {
@@ -969,7 +989,7 @@ func (s *Session) holdRack(g *game.Game, turn int, rack string, need func() ([]t
 		if err != nil {
 			return err
 		}
-		return setRack(g, p, r)
+		return setRack(g, p, r, theirs)
 	case need == nil:
 		return nil
 	case s.RecordedRack(turn, p) != "":
@@ -984,7 +1004,7 @@ func (s *Session) holdRack(g *game.Game, turn int, rack string, need func() ([]t
 		if err != nil {
 			return err
 		}
-		if _, err := tilemapping.Leave(known, tiles, false); err == nil || len(known) >= g.RackSize() {
+		if _, err := tilemapping.Leave(known, tiles, false); err == nil {
 			return nil
 		}
 		have := map[tilemapping.MachineLetter]int{}
@@ -999,13 +1019,17 @@ func (s *Session) holdRack(g *game.Game, turn int, rack string, need func() ([]t
 				both = append(both, t)
 			}
 		}
-		return setRack(g, p, both)
+		if len(both) > g.RackSize() {
+			return fmt.Errorf("the rack is known to hold %s, and the move needs %s too: more than a rack holds",
+				s.RecordedRack(turn, p), tilemapping.MachineWord(both[len(known):]).UserVisible(g.Alphabet()))
+		}
+		return setRack(g, p, both, theirs)
 	default:
 		tiles, err := need()
 		if err != nil {
 			return err
 		}
-		return setRack(g, p, tiles)
+		return setRack(g, p, tiles, theirs)
 	}
 }
 
@@ -1050,14 +1074,27 @@ func shownRacks(shown *game.Game, p int, need func() ([]tilemapping.MachineLette
 	return racks, true
 }
 
-func setRack(g *game.Game, player int, tiles []tilemapping.MachineLetter) error {
+// setRack gives a player a rack of tiles, from those unseen less theirs,
+// the tiles the other player is known to hold, which the other keeps (and
+// tiles drawn at random from the rest).
+func setRack(g *game.Game, player int, tiles []tilemapping.MachineLetter, theirs string) error {
+	alph := g.Alphabet()
 	if len(tiles) > g.RackSize() {
 		return fmt.Errorf("a rack holds at most %d tiles", g.RackSize())
 	}
-	r := tilemapping.NewRack(g.Alphabet())
+	r := tilemapping.NewRack(alph)
 	r.Set(tiles)
 	if err := g.SetRackFor(player, r); err != nil {
-		return fmt.Errorf("%s aren't all unseen", tilemapping.MachineWord(tiles).UserVisible(g.Alphabet()))
+		return fmt.Errorf("%s aren't all unseen", tilemapping.MachineWord(tiles).UserVisible(alph))
+	}
+	other, err := tilemapping.ToRackLetters(theirs, alph)
+	if err != nil || len(other) == 0 {
+		return err
+	}
+	g.ThrowRacksInFor(1 - player)
+	if _, err := g.SetRandomRack(1-player, other); err != nil {
+		return fmt.Errorf("%s aren't all unseen: %s is known to hold %s",
+			tilemapping.MachineWord(tiles).UserVisible(alph), playerNameIn(g.History(), 1-player), theirs)
 	}
 	return nil
 }

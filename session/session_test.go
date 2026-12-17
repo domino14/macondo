@@ -236,6 +236,46 @@ func TestFailedEditsChangeNothing(t *testing.T) {
 	is.True(strings.Contains(s.Play(0, "", "hello", "WINDY").Error(), "isn't a square"))
 }
 
+// A move can't be made from tiles the other player is known to hold
+// (issue #747). One was: a play from an unknown rack drew exactly its
+// tiles from the bag and both racks, and the record kept the other's known
+// leave too, more A's than the game has. The game at its end then couldn't
+// be made, so it couldn't be shown or saved.
+func TestMoveLeavesTilesTheOtherHolds(t *testing.T) {
+	is := is.New(t)
+	s, err := New(config.DefaultConfig(), NewGame{Lexicon: "NWL23"})
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.NoErr(s.Play(0, "", "8D", "TWICE"))
+	is.True(s.SetRack(1, 1, "WWAAAAA") != nil) // one W is left
+	is.NoErr(s.SetRack(1, 1, "AAAABDE"))
+	is.NoErr(s.Play(1, "", "H7", "BEAD"))
+	// Player 2 holds AAAE: of the nine A's, one is on the board, three on
+	// their rack, five unseen to Player 1.
+	is.NoErr(s.Play(2, "", "7E", "AA"))
+	is.NoErr(s.Pass(3, ""))
+	is.NoErr(s.Play(4, "", "I9", "AA"))
+	is.NoErr(s.Pass(5, ""))
+	n, before := s.Turns(), s.History()
+	is.Equal(before.LastKnownRacks[1], "AAAE")
+
+	err = s.Play(6, "", "9D", "AA") // a tenth A
+	is.True(err != nil)
+	is.True(strings.Contains(err.Error(), "Player 2 is known to hold AAAE"))
+	is.True(s.Exchange(6, "AAAAAAS", "AAAAAA") != nil) // a typed rack
+	// A rack set where a move was made, at a turn the other's leave is
+	// known: Player 2 holds AAAE then.
+	err = s.SetRack(2, 0, "AAAAAAS")
+	is.True(err != nil)
+	is.True(strings.Contains(err.Error(), "known to hold AAAE"))
+	is.Equal(s.Turns(), n)
+	is.Equal(s.History(), before)
+	_, err = s.At(n)
+	is.NoErr(err)
+	is.NoErr(s.SetRack(2, 0, "AAAAAST")) // five A's: all those unseen
+}
+
 // A new game has no turns and no racks; plays draw their tiles. Under
 // VOID a phony isn't played.
 func TestNew(t *testing.T) {
