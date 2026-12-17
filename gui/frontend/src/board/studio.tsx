@@ -5,6 +5,7 @@ import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import studio from "./assets/studio_small_09_1k.hdr?url";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { glyph } from "./glyphs";
+import { bonusLabel } from "./colors";
 import { RoundedBox } from "@react-three/drei";
 import { splitRack, tileFace } from "../tiles";
 import { RackButtons } from "./RackButtons";
@@ -51,7 +52,6 @@ const bonusColors: Record<string, number> = {
   "4LS": 0x99ff99,
 };
 
-const bonusLabels: Record<string, string> = { TWS: "3W", DWS: "2W", TLS: "3L", DLS: "2L", "4WS": "4W", "4LS": "4L" };
 
 const WIDTH = 75;
 const BOARD_THICKNESS = 2;
@@ -260,8 +260,8 @@ const StudioBoard = memo(function StudioBoard({ bonuses, boardColor }: { bonuses
                 <boxGeometry args={[S, S, GRID_HEIGHT]} />
                 <meshStandardMaterial color={tint(bonusColors[b] ?? 0xffffff)} roughness={0.8} envMapIntensity={0.5} />
               </mesh>
-              {labels && bonusLabels[b] && (
-                <mesh geometry={glyph(bonusLabels[b], S * 0.28, 0.02, "regular")} position={[0, 0, SURFACE + 0.02]}>
+              {labels && bonusLabel(b) && (
+                <mesh geometry={glyph(bonusLabel(b)!, S * 0.28, 0.02, "regular")} position={[0, 0, SURFACE + 0.02]}>
                   <meshBasicMaterial color={label} />
                 </mesh>
               )}

@@ -1615,6 +1615,23 @@ export class GameView {
     "ruleGuessed": boolean;
     "ruleLocks": { [_ in string]?: string };
     "players": string[];
+
+    /**
+     * Variant is the game's variant (classic, wordsmog, omgnums, ...);
+     * RackSize the tiles a rack holds, and a bingo BingoTiles tiles for
+     * BingoBonus points.
+     */
+    "variant": string;
+    "rackSize": number;
+    "bingoTiles": number;
+    "bingoBonus": number;
+
+    /**
+     * Transferred is the going-out rule where the player going out gains
+     * the other rack's tiles and the other player loses them (OMGNums');
+     * otherwise the player going out gains twice them.
+     */
+    "transferred": boolean;
     "dim": number;
     "bonuses": string[][];
     "alphabet": Letter[];
@@ -1670,6 +1687,21 @@ export class GameView {
         if (!("players" in $$source)) {
             this["players"] = [];
         }
+        if (!("variant" in $$source)) {
+            this["variant"] = "";
+        }
+        if (!("rackSize" in $$source)) {
+            this["rackSize"] = 0;
+        }
+        if (!("bingoTiles" in $$source)) {
+            this["bingoTiles"] = 0;
+        }
+        if (!("bingoBonus" in $$source)) {
+            this["bingoBonus"] = 0;
+        }
+        if (!("transferred" in $$source)) {
+            this["transferred"] = false;
+        }
         if (!("dim" in $$source)) {
             this["dim"] = 0;
         }
@@ -1710,13 +1742,13 @@ export class GameView {
     static createFrom($$source: any = {}): GameView {
         const $$createField7_0 = $$createType8;
         const $$createField8_0 = $$createType7;
-        const $$createField10_0 = $$createType30;
-        const $$createField11_0 = $$createType32;
-        const $$createField12_0 = $$createType34;
-        const $$createField13_0 = $$createType36;
-        const $$createField14_0 = $$createType7;
-        const $$createField16_0 = $$createType38;
-        const $$createField17_0 = $$createType40;
+        const $$createField15_0 = $$createType30;
+        const $$createField16_0 = $$createType32;
+        const $$createField17_0 = $$createType34;
+        const $$createField18_0 = $$createType36;
+        const $$createField19_0 = $$createType7;
+        const $$createField21_0 = $$createType38;
+        const $$createField22_0 = $$createType40;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("ruleLocks" in $$parsedSource) {
             $$parsedSource["ruleLocks"] = $$createField7_0($$parsedSource["ruleLocks"]);
@@ -1725,25 +1757,25 @@ export class GameView {
             $$parsedSource["players"] = $$createField8_0($$parsedSource["players"]);
         }
         if ("bonuses" in $$parsedSource) {
-            $$parsedSource["bonuses"] = $$createField10_0($$parsedSource["bonuses"]);
+            $$parsedSource["bonuses"] = $$createField15_0($$parsedSource["bonuses"]);
         }
         if ("alphabet" in $$parsedSource) {
-            $$parsedSource["alphabet"] = $$createField11_0($$parsedSource["alphabet"]);
+            $$parsedSource["alphabet"] = $$createField16_0($$parsedSource["alphabet"]);
         }
         if ("turns" in $$parsedSource) {
-            $$parsedSource["turns"] = $$createField12_0($$parsedSource["turns"]);
+            $$parsedSource["turns"] = $$createField17_0($$parsedSource["turns"]);
         }
         if ("positions" in $$parsedSource) {
-            $$parsedSource["positions"] = $$createField13_0($$parsedSource["positions"]);
+            $$parsedSource["positions"] = $$createField18_0($$parsedSource["positions"]);
         }
         if ("usernames" in $$parsedSource) {
-            $$parsedSource["usernames"] = $$createField14_0($$parsedSource["usernames"]);
+            $$parsedSource["usernames"] = $$createField19_0($$parsedSource["usernames"]);
         }
         if ("lines" in $$parsedSource) {
-            $$parsedSource["lines"] = $$createField16_0($$parsedSource["lines"]);
+            $$parsedSource["lines"] = $$createField21_0($$parsedSource["lines"]);
         }
         if ("branches" in $$parsedSource) {
-            $$parsedSource["branches"] = $$createField17_0($$parsedSource["branches"]);
+            $$parsedSource["branches"] = $$createField22_0($$parsedSource["branches"]);
         }
         return new GameView($$parsedSource as Partial<GameView>);
     }
@@ -2374,6 +2406,18 @@ export class Letter {
      */
     "vowel": boolean;
 
+    /**
+     * Face is how the letter is drawn where it isn't the letter itself:
+     * OMGNums' ⊕, the choice tile ± played as +, is drawn +.
+     */
+    "face": string;
+
+    /**
+     * Rack is the rack tile the letter is played from where it isn't the
+     * letter itself: ± for OMGNums' ⊕.
+     */
+    "rack": string;
+
     /** Creates a new Letter instance. */
     constructor($$source: Partial<Letter> = {}) {
         if (!("letter" in $$source)) {
@@ -2387,6 +2431,12 @@ export class Letter {
         }
         if (!("vowel" in $$source)) {
             this["vowel"] = false;
+        }
+        if (!("face" in $$source)) {
+            this["face"] = "";
+        }
+        if (!("rack" in $$source)) {
+            this["rack"] = "";
         }
 
         Object.assign(this, $$source);

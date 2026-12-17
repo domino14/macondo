@@ -7,7 +7,8 @@ import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameVie
 import { saveSettings } from "./settings";
 import { savesInBrowser } from "./phone";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
-import { setTileLetters, splitRack, typedTile } from "./tiles";
+import { setEquationLabels } from "./board/colors";
+import { choicesOf, rackTile, setTileFaces, setTileLetters, splitRack, typedTile } from "./tiles";
 
 export type View = "top" | "3d";
 
@@ -318,9 +319,10 @@ export type State = {
 
   clickSquare: (row: number, col: number) => void;
   // A tile of the rack clicked while placing a play: placed at the arrow,
-  // as if typed; a blank asks which letter it is (blankFor).
+  // as if typed; a blank asks which letter it is, and a choice tile (±)
+  // which of its faces (blankFor: the tile asked about).
   clickRackTile: (letter: string) => void;
-  blankFor: boolean;
+  blankFor: string | false;
   // The tiles typed or tapped for an exchange (null: none being made); a
   // rack tile tapped meanwhile adds to them, or takes them away.
   swap: string | null;
@@ -328,6 +330,10 @@ export type State = {
   placeBlank: (letter: string | null) => void;
   editRack: (open: boolean) => void;
   type: (letter: string, blank: boolean) => void;
+  // In OMGNums, the digits typed after a [, for a tile of 10 to 20 (null:
+  // none being typed).
+  numberTyped: string | null;
+  typeNumber: () => void;
   backspace: () => void;
   space: () => void;
   cancelPlay: () => void;
@@ -521,6 +527,7 @@ export const useApp = create<State>((set, get) => ({
   netValues: {},
   netBusy: false,
   blankFor: false,
+  numberTyped: null,
   swap: null,
   evalNet: async (sius) => {
     const { game, turn, netBusy } = get();
@@ -1228,18 +1235,25 @@ export const useApp = create<State>((set, get) => ({
   clickRackTile: (letter) => {
     const { swap, game, turn } = get();
     if (swap !== null) {
-      const held = [...(game?.positions[turn]?.rack ?? "")].filter((l) => l === letter).length;
-      const taken = [...swap].filter((l) => l === letter).length;
-      set({ swap: taken < held ? swap + letter : [...swap].filter((l) => l !== letter).join("") });
+      const held = splitRack(game?.positions[turn]?.rack ?? "").filter((l) => l === letter).length;
+      const taken = splitRack(swap).filter((l) => l === letter).length;
+      set({ swap: taken < held ? swap + letter : splitRack(swap).filter((l) => l !== letter).join("") });
       return;
     }
     if (!get().arrow) return;
-    if (letter === "?") set({ blankFor: true });
+    if (letter === "?" || choicesOf(letter).length) set({ blankFor: letter });
     else get().type(letter, false);
   },
   placeBlank: (letter) => {
+    const of = get().blankFor;
     set({ blankFor: false });
-    if (letter) get().type(letter, true);
+    if (!letter) return;
+    if (of === "?" || of === false) get().type(letter, true);
+    else {
+      // A choice tile's face, picked or typed (+ for ± is ⊕).
+      const face = get().game?.alphabet.find((a) => a.rack === of && (a.letter === letter || a.face === letter));
+      if (face) get().type(face.letter, false);
+    }
   },
 
   // The rack box opens on a position being played (a play being placed
@@ -1251,25 +1265,61 @@ export const useApp = create<State>((set, get) => ({
   },
 
   // A letter typed at the arrow. With the rack known, it must hold the
-  // letter, or a blank for it; Shift asks for the blank.
+  // letter, or a blank for it; Shift asks for the blank (not in OMGNums,
+  // where Shift types + and *: the blank picker does). In OMGNums a
+  // letter comes from the rack's own tile, else a choice tile played as
+  // it (± as +), else a blank; [ and two digits type a tile of 10 to 20
+  // ([, 1, 3: 13), and a digit after a digit joins it when the rack holds
+  // the tile they make and not the second digit.
   type: (letter, blank) => {
-    const { game, turn, arrow, placed } = get();
+    const { game, turn, arrow, placed, numberTyped } = get();
     const pos = game?.positions[turn];
     if (!game || !pos || !arrow) return;
+    const omg = game.variant === "omgnums";
+    if (omg) {
+      if (numberTyped !== null) {
+        set({ numberTyped: null });
+        if (/^[0-9]$/.test(letter)) {
+          if (numberTyped === "") {
+            set({ numberTyped: letter });
+            return;
+          }
+          letter = `[${numberTyped}${letter}]`;
+        }
+      }
+    }
     // Q types Catalan's QU (W its L·L, Y its NY).
     letter = typedTile(letter, game.alphabet.map((a) => a.letter));
     if (!game.alphabet.some((a) => a.letter === letter) || letter === "?") return;
     // A rack the record knows whole holds the letter, or a blank for it;
-    // one topped up at random doesn't bind what's played.
-    if (pos.rack && !pos.drawn) {
-      const left = leave(pos.rack, placed);
-      const tiles = splitRack(left);
-      if (!blank && !tiles.includes(letter)) blank = true;
-      if (blank && !tiles.includes("?")) return;
+    // one topped up at random doesn't bind what's played, but its tiles
+    // are played first (OMGNums' 13, and ± for +).
+    const known = !!pos.rack && !pos.drawn;
+    const tiles = pos.rack ? splitRack(leave(pos.rack, placed)) : [];
+    // The digit placed last, just before the arrow, and the tile it and
+    // this one make (1 and 3: [13]), if the rack holds it.
+    const last = placed[placed.length - 1];
+    const behind = last && last.row === arrow.row - (arrow.down ? 1 : 0) && last.col === arrow.col - (arrow.down ? 0 : 1);
+    const joined = behind && !last.blank && /^[0-9]$/.test(last.letter) ? `[${last.letter}${letter}]` : "";
+    const canJoin = joined !== "" && /^[0-9]$/.test(letter) && tiles.includes(joined);
+    if (omg && canJoin && !tiles.includes(letter)) {
+      set({ placed: [...placed.slice(0, -1), { ...last, letter: joined }] });
+      return;
     }
+    if (!blank && !tiles.includes(letter)) {
+      // A choice tile played as the letter: ± as +.
+      const choice = game.alphabet.find((a) => a.rack && tiles.includes(a.rack) && (a.letter === letter || a.face === letter));
+      if (choice) letter = choice.letter;
+      else if (known) blank = true;
+    }
+    // A blank isn't a choice tile (±), nor one's face (⊕).
+    if (blank && (choicesOf(letter).length || rackTile(letter) !== letter)) return;
+    if (known && blank && !tiles.includes("?")) return;
     const next = place(grid(pos.tiles ?? [], game.dim), arrow, placed, letter, blank);
     if (next) set(next);
   },
+
+  typeNumber: () => set({ numberTyped: "" }),
 
   // Backspace and Space move the arrow back and on, as on liwords;
   // Backspace takes off a tile placed where it moves to.
@@ -1287,7 +1337,7 @@ export const useApp = create<State>((set, get) => ({
     set({ arrow: space(grid(pos.tiles ?? [], game.dim), arrow, placed) });
   },
 
-  cancelPlay: () => set({ arrow: null, placed: [], blankFor: false }),
+  cancelPlay: () => set({ arrow: null, placed: [], blankFor: false, numberTyped: null }),
   recallTiles: () => {
     const { placed, arrow } = get();
     if (placed.length) {
@@ -1464,7 +1514,11 @@ export const useApp = create<State>((set, get) => ({
 // Runs of tiles are read with the game's alphabet (its bare tiles of
 // several letters), whichever way the game came.
 useApp.subscribe((s, prev) => {
-  if (s.game?.alphabet !== prev.game?.alphabet) setTileLetters((s.game?.alphabet ?? []).map((a) => a.letter));
+  if (s.game?.alphabet !== prev.game?.alphabet) {
+    setTileLetters((s.game?.alphabet ?? []).map((a) => a.letter));
+    setTileFaces(s.game?.alphabet ?? []);
+  }
+  if (s.game?.variant !== prev.game?.variant) setEquationLabels(s.game?.variant === "omgnums");
 });
 
 // lineTurn is the turn to show another line at: where it parts from the

@@ -145,6 +145,11 @@ func (g *GameBoard) BingoTiles() int {
 	return g.bingoTiles
 }
 
+// BingoBonus is what a bingo adds to the score.
+func (g *GameBoard) BingoBonus() int {
+	return g.bingoBonus
+}
+
 // MakeBoard creates a board from a description string.
 // Assumption: strings are ASCII.
 func MakeBoard(desc []string) *GameBoard {

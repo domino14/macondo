@@ -24,6 +24,7 @@ import (
 	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/move"
+	"github.com/domino14/macondo/omgnums"
 	"github.com/domino14/macondo/session"
 	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/macondo/turnplayer"
@@ -38,6 +39,12 @@ type Letter struct {
 	// Vowel: the distribution's vowels (the blank is neither vowel nor
 	// consonant).
 	Vowel bool `json:"vowel"`
+	// Face is how the letter is drawn where it isn't the letter itself:
+	// OMGNums' ⊕, the choice tile ± played as +, is drawn +.
+	Face string `json:"face"`
+	// Rack is the rack tile the letter is played from where it isn't the
+	// letter itself: ± for OMGNums' ⊕.
+	Rack string `json:"rack"`
 }
 
 // Tile is a tile on a square: its letter (lower case for a blank) and score.
@@ -126,11 +133,22 @@ type GameView struct {
 	RuleGuessed bool              `json:"ruleGuessed"`
 	RuleLocks   map[string]string `json:"ruleLocks"`
 	Players     []string          `json:"players"`
-	Dim         int               `json:"dim"`
-	Bonuses     [][]string        `json:"bonuses"`
-	Alphabet    []Letter          `json:"alphabet"`
-	Turns       []Turn            `json:"turns"`
-	Positions   []Position        `json:"positions"`
+	// Variant is the game's variant (classic, wordsmog, omgnums, ...);
+	// RackSize the tiles a rack holds, and a bingo BingoTiles tiles for
+	// BingoBonus points.
+	Variant    string `json:"variant"`
+	RackSize   int    `json:"rackSize"`
+	BingoTiles int    `json:"bingoTiles"`
+	BingoBonus int    `json:"bingoBonus"`
+	// Transferred is the going-out rule where the player going out gains
+	// the other rack's tiles and the other player loses them (OMGNums');
+	// otherwise the player going out gains twice them.
+	Transferred bool       `json:"transferred"`
+	Dim         int        `json:"dim"`
+	Bonuses     [][]string `json:"bonuses"`
+	Alphabet    []Letter   `json:"alphabet"`
+	Turns       []Turn     `json:"turns"`
+	Positions   []Position `json:"positions"`
 	// Usernames are the players' Woogles usernames, in a game from Woogles
 	// (an annotated game's may be names typed in, which no user has).
 	Usernames []string `json:"usernames"`
@@ -369,7 +387,8 @@ type NewGameOptions struct {
 	// Players are the players' names, the one who goes first first.
 	Players []string `yaml:"players" json:"players"`
 	Lexicon string   `yaml:"lexicon" json:"lexicon"`
-	// Variant is classic, wordsmog, classic_super or wordsmog_super.
+	// Variant is classic, wordsmog, classic_super, wordsmog_super or
+	// omgnums (which plays no lexicon: Lexicon is ignored).
 	Variant string `yaml:"variant" json:"variant"`
 	// Challenge is void, single, double, triple, 5pt or 10pt.
 	Challenge string `yaml:"challenge" json:"challenge"`
@@ -688,7 +707,14 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 	dist := ld.Distribution()
 	for i := range int(tm.NumLetters()) {
 		ml := tilemapping.MachineLetter(i)
-		v.Alphabet = append(v.Alphabet, Letter{Letter: ml.UserVisible(tm, false), Score: ld.Score(ml), Count: int(dist[i]), Vowel: i > 0 && ml.IsVowel(ld)})
+		l := Letter{Letter: ml.UserVisible(tm, false), Score: ld.Score(ml), Count: int(dist[i]), Vowel: i > 0 && ml.IsVowel(ld)}
+		if r := tm.RackLetter(ml); r != ml {
+			l.Rack = r.UserVisible(tm, false)
+		}
+		if f := omgnums.Shown(l.Letter); f != l.Letter {
+			l.Face = f
+		}
+		v.Alphabet = append(v.Alphabet, l)
 	}
 	off := [2]int{} // the totals written down, less the record's
 	for _, e := range h.Events {
@@ -737,6 +763,9 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 		}
 		if t == 0 {
 			b := g.Board()
+			v.Variant = string(g.Rules().Variant())
+			v.RackSize, v.BingoTiles, v.BingoBonus = g.RackSize(), b.BingoTiles(), b.BingoBonus()
+			v.Transferred = g.Rules().GoingOut() == game.GoingOutTransferred
 			v.Dim = b.Dim()
 			for r := range v.Dim {
 				row := make([]string, v.Dim)
@@ -804,7 +833,8 @@ func position(g *game.Game, ld *tilemapping.LetterDistribution, turns int, known
 				continue
 			}
 			pos.Tiles = append(pos.Tiles, tileOf(r, c, ml, ld))
-			counts[ml.IntrinsicTileIdx()]--
+			// A blank's from the blanks, OMGNums' ⊕ from the ±s.
+			counts[tm.RackLetter(ml)]--
 		}
 	}
 	if rack != "" {

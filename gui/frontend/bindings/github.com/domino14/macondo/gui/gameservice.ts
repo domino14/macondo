@@ -473,7 +473,8 @@ export function Library(q: $models.LibraryQuery): $CancellablePromise<$models.Li
  * Load loads a game: a GCG file's path, a Woogles game's or annotated
  * game's URL or woog:<id>, xt:<id> for cross-tables, or any URL of a GCG;
  * or a position to go on from: a CGP, or a .cgp file's path; or one of
- * the guide's examples, example:<name> (examples.go).
+ * the guide's examples, example:<name> (examples.go); or, in a browser, a
+ * game saved there, saved:<id> (saved.go).
  */
 export function Load(source: string): $CancellablePromise<$models.GameView | null> {
     return $Call.ByID(3986999327, source).then(($result: any) => {

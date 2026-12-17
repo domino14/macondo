@@ -629,15 +629,16 @@ func guessRule(h *pb.GameHistory) pb.ChallengeRule {
 
 // LexiconRule is the challenge rule games in a lexicon are usually played
 // under, for a record that doesn't say: the CSW family's 5 points for each
-// word challenged, NWL's (and TWL's, its earlier name) double, and 10
-// points for the play in any other. perWord is whether a 5- or 10-point
-// bonus is for each word challenged.
+// word challenged, NWL's (and TWL's, its earlier name) and OMGNums' double,
+// and 10 points for the play in any other. perWord is whether a 5- or
+// 10-point bonus is for each word challenged.
 func LexiconRule(lexicon string) (rule pb.ChallengeRule, perWord bool) {
 	lex := strings.ToUpper(strings.TrimSpace(lexicon))
 	switch {
 	case strings.HasPrefix(lex, "CSW"):
 		return pb.ChallengeRule_FIVE_POINT, true
-	case strings.HasPrefix(lex, "NWL"), strings.HasPrefix(lex, "TWL"):
+	case strings.HasPrefix(lex, "NWL"), strings.HasPrefix(lex, "TWL"), lex == strings.ToUpper(omgnums.LexiconName):
+		// OMGNums too (omgnums/RULES.md).
 		return pb.ChallengeRule_DOUBLE, false
 	default:
 		return pb.ChallengeRule_TEN_POINT, false

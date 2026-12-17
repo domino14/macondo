@@ -290,6 +290,12 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	if g.Playing() != pb.PlayState_PLAYING {
 		return nil, errors.New("the game is over here")
 	}
+	if g.Rules().Variant() == game.VarOMGNums {
+		// No reads or endgame searches in OMGNums yet: the opponent's
+		// racks are dealt at random, and rollouts play their endgames
+		// out.
+		st.Infer, st.LastRead, st.Compare, st.EndgameLeavesBag = false, false, false, 0
+	}
 	es := s.engineSettings()
 	st.Threads, st.TableMB = own(st.Threads, es.Threads), own(st.TableMB, es.SimTableMB)
 	s.StopSim()

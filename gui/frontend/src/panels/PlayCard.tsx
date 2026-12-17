@@ -26,7 +26,8 @@ export function usePlacing() {
     if (!game || !pos || !arrow || placed.length === 0) return null;
     const g = grid(pos.tiles ?? [], game.dim);
     const p = play(g, placed, arrow.down);
-    return { play: p, score: p ? score(g, placed, p, game.bonuses, scores) : null };
+    const bingo = game.bingoTiles ? { tiles: game.bingoTiles, bonus: game.bingoBonus } : undefined;
+    return { play: p, score: p ? score(g, placed, p, game.bonuses, scores, bingo) : null };
   }, [game, pos, arrow, placed, scores]);
 }
 

@@ -766,6 +766,11 @@ func (a *Analyzer) analyzeTurn(ctx context.Context, g *game.Game, playedMove *mo
 
 	tilesInBag := g.Bag().TilesRemaining()
 	phase := a.determinePhase(tilesInBag)
+	if g.Rules().Variant() == game.VarOMGNums && (phase == PhasePreEndgame || phase == PhaseEndgame) {
+		// OMGNums has no endgame or pre-endgame search yet: it sims to
+		// the end.
+		phase = PhaseEarlyPreEndgame
+	}
 
 	analysis := &TurnAnalysis{
 		TurnNumber:      turnNum + 1, // 1-indexed for display

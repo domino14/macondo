@@ -2,11 +2,14 @@
 
 ## Variants
 
-- **OMGNums, the crossword game of equations.** `set variant omgnums`
-  in the shell starts a game of it: numbers and operators for tiles,
-  equations for words, 8-tile racks and a 40-point bingo. The engine
-  finds its moves and plays it, and its games save as GCG. Not in the
-  app yet.
+- **OMGNums, the crossword game of equations.** New Game's OMGNums
+  variant, or `set variant omgnums` in the shell, starts a game of it:
+  numbers and operators for tiles, equations for words, 8-tile racks and
+  a 40-point bingo. Type an equation on the board as a word: `-`, `*`
+  and `/` type −, × and ÷, a ± plays as + or −, and `[` and two digits
+  type a tile of 10 to 20. The engine lists its moves and sims them, a
+  game's analysis sims every turn, and its games save as GCG. There's no
+  endgame, pre-endgame or inference search for it yet.
 
 # v1.0.6 (December 15, 2026)
 

@@ -99,3 +99,13 @@ func TestLexicon(t *testing.T) {
 		}
 	}
 }
+
+// A choice tile played as an operator is drawn as the operator; any other
+// letter as itself.
+func TestShown(t *testing.T) {
+	for letter, want := range map[string]string{"⊕": "+", "⊖": "−", "⊗": "×", "⊘": "÷", "±": "±", "[13]": "[13]", "5": "5", "=": "="} {
+		if got := Shown(letter); got != want {
+			t.Errorf("Shown(%q) = %q, want %q", letter, got, want)
+		}
+	}
+}

@@ -44,7 +44,8 @@ export function LexiconBadge({ game }: { game: GameView }) {
     </Badge>
   );
   if (!game.ruleGuessed) {
-    return <Tooltip label={`The lexicon the game is played with; ${challengeName(game.challenge)}.`}>{badge}</Tooltip>;
+    const what = game.variant === "omgnums" ? "OMGNums: equations, no lexicon" : "The lexicon the game is played with";
+    return <Tooltip label={`${what}; ${challengeName(game.challenge)}.`}>{badge}</Tooltip>;
   }
   return (
     <Menu position="bottom-end" withArrow width={360}>
@@ -167,7 +168,7 @@ export function ChallengeDialog({ opened, onClose }: { opened: boolean; onClose:
                   }
                 />
                 <Badge size="sm" variant="light" color={w.valid ? "green" : "red"}>
-                  {w.valid ? "good" : `not in ${game.lexicon}`}
+                  {w.valid ? "good" : game.variant === "omgnums" ? "not an equation" : `not in ${game.lexicon}`}
                 </Badge>
               </Group>
             ))}

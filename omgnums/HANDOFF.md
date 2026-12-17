@@ -171,9 +171,10 @@ In about this order:
    the search goes"); ruling out a bingo or a second side from the
    tiles left and the value it must reach would.
 4. **The engine** plays it: `position cgp ... var omgnums;`, `go gen`
-   (plays, exchanges, a pass) and `go sim` (zigcore/SIU.md). Left: an
-   endgame search (sims play endgames out), inference, and a speedier
-   move generator for sims (a 2-ply rollout is about 8 ms).
+   (plays, exchanges, a pass) and `go sim` (zigcore/SIU.md); `go
+   endgame`, `go peg` and `go infer` are refused, and `go auto` sims.
+   Left: an endgame search (sims play endgames out), inference, and a
+   speedier move generator for sims (a 2-ply rollout is about 8 ms).
 5. **Macondo** keeps its games: the variant `omgnums` (`game.VarOMGNums`:
    its board, tiles, 8-tile racks, a bingo of 40, exchanges with 5 in
    the bag and no more than it holds), equations checked in place of a
@@ -182,8 +183,16 @@ In about this order:
    going out: `game.GoingOutTransferred`, a house rule for any variant),
    CGP, GCG and SIU notation (word-golib reads `?5` and the
    distribution's fifth column), sessions, and the shell (`set variant
-   omgnums`, `new`, `hastyplay`). Left: the app (an 8-tile rack, digit
-   and operator tiles and input, the New Game panel's variant), the
-   default bot's sims at OMGNums' speed, and shipping the leaves.
-6. Add OMGNums to `zigcore/PLAN.md` if it should be tracked with the
+   omgnums`, `new`, `hastyplay`). Left: the default bot's sims at
+   OMGNums' speed.
+6. **The app** plays and analyzes it: New Game's OMGNums variant, an
+   8-tile rack, tiles drawn by their faces (`?5` as a blank's 5, ⊕ as
+   +), typing equations (`-` `*` `/` for − × ÷, a ± as + or −, `[` and
+   two digits for 10 to 20), the live score's bingo of 40, the squares'
+   OMGNums names, moves and sims, and a game's analysis by sims to the
+   end; no endgame, pre-endgame, inference or explanation. Its leaves
+   are `OMGNums.klv2`, downloaded with the game where woogles.io
+   publishes them (`lexicon.EnsureLexiconFileOnce`); without them the
+   engine plays by its heuristic leaves.
+7. Add OMGNums to `zigcore/PLAN.md` if it should be tracked with the
    rest of the port.
