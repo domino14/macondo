@@ -74,7 +74,7 @@ pub fn goGen(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
         } else if (!try params.ignore(key, out)) return fail(out, "bad-go", key);
     }
     var rack = p.racks[0];
-    if (rack.num_tiles > movegen.rack_tile_limit) return fail(out, "rack-too-big", "");
+    if (rack.num_tiles > p.board.rules.rack_size) return fail(out, "rack-too-big", "");
     if (common_name) |name| {
         const lex = self.store.lexicon(self.options.data_path, name) catch |err| return self.dataError(err, out);
         filt.common = lex.kwg;
@@ -86,7 +86,8 @@ pub fn goGen(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
         return filteredGen(self, p, &filt, seed, trace, out);
     }
     try self.provenance(p, out);
-    if (top == 1 and also.items.len == 0) {
+    // OMGNums' moves come from its own generator, through rankedMoves.
+    if (top == 1 and also.items.len == 0 and !p.omgnums) {
         var gen = movegen.Generator.init(self.gpa, @constCast(&p.board), p.lexicon.kwg, p.dist);
         defer gen.deinit();
         gen.word_map = p.word_map;
@@ -114,7 +115,7 @@ pub fn goGen(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
         for (ranked) |*r| {
             if (peg.sameMove(&r.m, m)) break;
         } else {
-            const lv = m.leave(&p.racks[0]);
+            const lv = m.leave(&p.racks[0], p.dist);
             try writeGenLine(p, m, if (m.kind == .pass) equity.static_pass_penalty else ctx.equity(m, &lv), out);
         }
     }
@@ -168,7 +169,7 @@ fn writeGenLine(p: *const Position, m: *const Move, eq: f64, out: *Writer) Write
     try out.writeAll("info gen move ");
     try m.formatOn(&p.board, p.dist, out);
     try out.print(" score {d} eq {d} leave ", .{ m.score, eq });
-    try writeRack(m.leave(&p.racks[0]), p.dist, out);
+    try writeRack(m.leave(&p.racks[0], p.dist), p.dist, out);
     try out.writeAll("\n");
 }
 

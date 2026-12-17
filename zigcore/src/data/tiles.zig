@@ -15,6 +15,8 @@ pub const LetterSet = u64;
 /// Fits a letter set in a u64.
 pub const max_alphabet_size = 62;
 pub const blank_mask: MachineLetter = 0x80;
+/// The most tiles any variant's rack holds (OMGNums' eight).
+pub const max_rack_size = 8;
 pub const unblank_mask: MachineLetter = 0x7f;
 pub const blank_token = "?";
 pub const played_through_token = ".";
@@ -41,15 +43,22 @@ pub const ConvertError = error{UnknownLetter};
 
 /// A letter distribution: the tiles of a game, their counts and scores,
 /// read from the CSV files in data/letterdistributions
-/// (`letter,count,score,vowel`, the blank first).
+/// (`letter,count,score,vowel`, the blank first). An optional fifth field
+/// names the rack tile a letter is played from, for a letter that only
+/// sits on the board (OMGNums' ⊕, a ± played as +); empty or missing, a
+/// letter comes from itself.
 pub const LetterDistribution = struct {
     name: []u8,
     /// Size of the alphabet, including the blank at 0.
     size: u8,
     /// User-visible letters, upper case (the blank is "?").
     letters: [max_alphabet_size][]u8,
-    /// The same letters in lower case, for designated blanks.
+    /// The same letters in lower case, for designated blanks; a letter
+    /// with no lower case ("5", "+") is written after a "?" ("?5").
     lower: [max_alphabet_size][]u8,
+    /// The rack tile each letter is played from: itself, but for a letter
+    /// that only sits on the board.
+    from: [max_alphabet_size]MachineLetter,
     counts: [max_alphabet_size]u8,
     scores: [max_alphabet_size]i32,
     /// Scores by any machine letter, designated blanks (0) included: a
@@ -67,6 +76,7 @@ pub const LetterDistribution = struct {
             .size = 0,
             .letters = undefined,
             .lower = undefined,
+            .from = undefined,
             .counts = @splat(0),
             .scores = @splat(0),
             .score_table = @splat(0),
@@ -75,6 +85,8 @@ pub const LetterDistribution = struct {
             .max_letter_len = 0,
         };
         errdefer ld.deinit(gpa);
+        for (&ld.from, 0..) |*f, i| f.* = @intCast(i);
+        var from_names: [max_alphabet_size][]const u8 = @splat("");
 
         var lines = std.mem.splitScalar(u8, csv, '\n');
         while (lines.next()) |raw_line| {
@@ -86,12 +98,13 @@ pub const LetterDistribution = struct {
             const count = parseField(u8, fields.next()) orelse return error.InvalidDistribution;
             const points = parseField(i32, fields.next()) orelse return error.InvalidDistribution;
             const vowel = parseField(u8, fields.next()) orelse return error.InvalidDistribution;
+            from_names[ld.size] = std.mem.trim(u8, fields.next() orelse "", " ");
             if (glyph.len == 0 or !std.unicode.utf8ValidateSlice(glyph)) return error.InvalidDistribution;
 
             const i = ld.size;
             ld.letters[i] = try gpa.dupe(u8, glyph);
             ld.size += 1;
-            ld.lower[i] = toLowerAlloc(gpa, glyph) catch |err| {
+            ld.lower[i] = designatedAlloc(gpa, glyph, i == 0) catch |err| {
                 ld.size -= 1;
                 gpa.free(ld.letters[i]);
                 return err;
@@ -102,10 +115,17 @@ pub const LetterDistribution = struct {
             if (i != 0) ld.score_table[i] = points;
             if (vowel == 1) ld.vowels |= @as(LetterSet, 1) << @intCast(i);
             ld.total_tiles += count;
-            const len = std.unicode.utf8CountCodepoints(glyph) catch unreachable;
+            const len = std.unicode.utf8CountCodepoints(ld.lower[i]) catch unreachable;
             ld.max_letter_len = @max(ld.max_letter_len, len);
         }
         if (ld.size == 0) return error.InvalidDistribution;
+        for (from_names[0..ld.size], 0..) |from_name, i| {
+            if (from_name.len == 0) continue;
+            const k = for (ld.letters[0..ld.size], 0..) |l, k| {
+                if (std.mem.eql(u8, l, from_name)) break k;
+            } else return error.InvalidDistribution;
+            ld.from[i] = @intCast(k);
+        }
         return ld;
     }
 
@@ -116,6 +136,12 @@ pub const LetterDistribution = struct {
         }
         gpa.free(self.name);
         self.* = undefined;
+    }
+
+    /// The rack tile a tile on the board came from: the blank for a
+    /// designated blank, else the letter's `from`.
+    pub inline fn rackLetter(self: *const LetterDistribution, ml: MachineLetter) MachineLetter {
+        return if (isBlanked(ml)) 0 else self.from[ml];
     }
 
     /// The score of a tile; a designated blank scores as the blank.
@@ -136,13 +162,24 @@ pub const LetterDistribution = struct {
     }
 
     /// Converts user-visible text to machine letters, longest tile first,
-    /// like word-golib's ToMachineLetters: lower case is a designated blank,
-    /// "?" is the blank, and " " or "." is 0. Returns the number written.
+    /// like word-golib's ToMachineLetters: lower case (or "?" before a
+    /// letter with none) is a designated blank, "?" is the blank, and " "
+    /// or "." is 0. Returns the number written.
     pub fn toMachineLetters(self: *const LetterDistribution, text: []const u8, out: []MachineLetter) (ConvertError || error{NoSpaceLeft})!usize {
+        return self.convert(text, out, true);
+    }
+
+    /// A rack's text as machine letters: as toMachineLetters, but with no
+    /// designated blanks, so "?5" is a blank and a 5.
+    pub fn toRackLetters(self: *const LetterDistribution, text: []const u8, out: []MachineLetter) (ConvertError || error{NoSpaceLeft})!usize {
+        return self.convert(text, out, false);
+    }
+
+    fn convert(self: *const LetterDistribution, text: []const u8, out: []MachineLetter, designated: bool) (ConvertError || error{NoSpaceLeft})!usize {
         var n: usize = 0;
         var i: usize = 0;
         while (i < text.len) {
-            const match = self.matchAt(text, i) orelse blk: {
+            const match = self.matchAt(text, i, designated) orelse blk: {
                 if (text[i] == ' ' or text[i] == '.') break :blk Match{ .ml = 0, .len = 1 };
                 return error.UnknownLetter;
             };
@@ -158,7 +195,7 @@ pub const LetterDistribution = struct {
 
     /// The longest tile starting at byte `start` of `text`, trying exact
     /// (upper case) matches before lower case ones at each length.
-    fn matchAt(self: *const LetterDistribution, text: []const u8, start: usize) ?Match {
+    fn matchAt(self: *const LetterDistribution, text: []const u8, start: usize, designated: bool) ?Match {
         // Byte offsets of the code point boundaries after `start`.
         var ends: [16]usize = undefined;
         var count: usize = 0;
@@ -176,6 +213,7 @@ pub const LetterDistribution = struct {
             for (self.letters[0..self.size], 0..) |l, ml| {
                 if (std.mem.eql(u8, l, candidate)) return .{ .ml = @intCast(ml), .len = candidate.len };
             }
+            if (!designated) continue;
             for (self.lower[0..self.size], self.letters[0..self.size], 0..) |lo, up, ml| {
                 if (eqlIgnoreCase(lo, candidate) and !std.mem.eql(u8, up, candidate))
                     return .{ .ml = blank(@intCast(ml)), .len = candidate.len };
@@ -213,6 +251,15 @@ fn toLowerAlloc(gpa: Allocator, s: []const u8) Allocator.Error![]u8 {
         try out.appendSlice(gpa, buf[0..n]);
     }
     return out.toOwnedSlice(gpa);
+}
+
+/// A designated blank's text for `glyph`: its lower case, or for a letter
+/// with none, the letter after a "?". The blank's own is "?".
+fn designatedAlloc(gpa: Allocator, glyph: []const u8, is_blank: bool) Allocator.Error![]u8 {
+    const lower = try toLowerAlloc(gpa, glyph);
+    if (is_blank or !std.mem.eql(u8, lower, glyph)) return lower;
+    defer gpa.free(lower);
+    return std.mem.concat(gpa, u8, &.{ blank_token, glyph });
 }
 
 /// Whether `s` lower-cases to `lower` (which is already lower case).
@@ -325,6 +372,31 @@ test "toMachineLetters catalan multi-letter tiles" {
     try testing.expectEqualSlices(MachineLetter, &.{
         @intCast(ll), @intCast(l), blank(@intCast(ll)), blank(@intCast(c_cedilla)), @intCast(c_cedilla),
     }, out[0..n]);
+}
+
+test "toMachineLetters omgnums: ? before a letter with no lower case" {
+    var ld = try loadDist("omgnums");
+    defer ld.deinit(testing.allocator);
+    var out: [16]MachineLetter = undefined;
+    const five = 6; // 0 to 20 follow the blank
+    const thirteen = 14;
+    const plus = 22;
+    // On the board or in a move: a 5, a blank played as 5, a 13, a blank
+    // played as 13 and as +.
+    const n = try ld.toMachineLetters("5?5[13]?[13]?+", &out);
+    try testing.expectEqualSlices(MachineLetter, &.{ five, blank(five), thirteen, blank(thirteen), blank(plus) }, out[0..n]);
+    try testing.expectEqualStrings("?5", ld.letter(blank(five), false));
+    try testing.expectEqualStrings("?[13]", ld.letter(blank(thirteen), false));
+    // In a rack, a ? is a blank.
+    const r = try ld.toRackLetters("?5?", &out);
+    try testing.expectEqualSlices(MachineLetter, &.{ 0, five, 0 }, out[0..r]);
+    // ⊕ sits on the board and comes from a ±; a blank goes back as a blank.
+    const pm = 27;
+    const circled_plus = 29;
+    try testing.expectEqual(pm, ld.rackLetter(circled_plus));
+    try testing.expectEqual(1, ld.score(circled_plus));
+    try testing.expectEqual(five, ld.rackLetter(five));
+    try testing.expectEqual(0, ld.rackLetter(blank(plus)));
 }
 
 test "rack" {

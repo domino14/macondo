@@ -12,8 +12,8 @@ const equity = @import("../equity/equity.zig");
 const kwg_mod = @import("../data/kwg.zig");
 const wmp = @import("../data/wmp.zig");
 const move_mod = @import("move.zig");
+const omgnums = @import("../omgnums/engine.zig");
 
-const rack_tile_limit = 7;
 const MachineLetter = tiles.MachineLetter;
 
 pub const Error = data.Error || cgp_mod.Error || error{
@@ -71,6 +71,10 @@ pub const Position = struct {
     /// ones not in the bag, as in a game. Off, its unknown tiles count as
     /// in the bag, as the Go engine reads a CGP.
     full_racks: bool = false,
+    /// OMGNums (variant omgnums): plays are equations, not words, made by
+    /// the OMGNums move generator; the lexicon has no words, and the
+    /// board's cross-sets come from arithmetic (omgnums/engine.zig).
+    omgnums: bool = false,
 
     /// Tiles player `who` can't see: the bag and the other rack.
     pub fn unseenBy(self: *const Position, who: usize) i32 {
@@ -89,7 +93,7 @@ pub const Position = struct {
             for (0..self.board.dim) |row| {
                 for (0..self.board.dim) |col| {
                     const on = self.board.getLetter(row, col);
-                    if (on != 0 and tiles.intrinsicIndex(on) == i) n -= 1;
+                    if (on != 0 and self.dist.rackLetter(on) == i) n -= 1;
                 }
             }
             var k: i32 = 0;
@@ -104,7 +108,7 @@ pub const Position = struct {
     pub fn tilesInBag(self: *const Position) i32 {
         const unseen = self.unseenBy(0);
         const known: i32 = self.racks[1].num_tiles;
-        if (self.full_racks) return unseen - @max(known, @min(unseen, rack_tile_limit));
+        if (self.full_racks) return unseen - @max(known, @min(unseen, self.board.rules.rack_size));
         return unseen - known;
     }
 
@@ -135,6 +139,25 @@ pub const Position = struct {
 
     pub fn lexiconName(self: *const Position) []const u8 {
         return self.lexicon_name[0..self.lexicon_name_len];
+    }
+
+    /// The fewest tiles the bag must hold for an exchange: OMGNums' 5, or
+    /// the lexicon's (movegen.exchangeLimit).
+    pub fn exchangeLimit(self: *const Position) i32 {
+        if (self.omgnums) return omgnums.exchange_limit;
+        return @import("../movegen/movegen.zig").exchangeLimit(self.lexiconName());
+    }
+
+    /// Brings the board's cross-sets up to date after play `m`.
+    pub fn updateCrosses(self: *Position, m: *const move_mod.Move, was_empty: bool, cache: ?*cross_set.Cache) void {
+        if (self.omgnums) return omgnums.setCrosses(&self.board);
+        cross_set.updateForPlay(&self.board, m, self.lexicon.kwg, self.dist, was_empty, cache);
+    }
+
+    /// Gives every square of the board its cross-sets and anchors.
+    pub fn refreshCrosses(self: *Position) void {
+        if (self.omgnums) omgnums.setCrosses(&self.board) else cross_set.generateAll(&self.board, self.lexicon.kwg, self.dist);
+        self.board.updateAllAnchors();
     }
 
     /// Sets `self` up from a CGP string, loading data through `store`.
@@ -172,15 +195,22 @@ pub const Position = struct {
         // WordSmog: any arrangement of a word's tiles is one; the game is
         // played out of the lexicon's alpha DAWG.
         const wordsmog = std.mem.eql(u8, c.variant, "wordsmog") or std.mem.eql(u8, c.variant, "wordsmog_super");
-        if (!(wordsmog or std.mem.eql(u8, c.variant, "classic") or std.mem.eql(u8, c.variant, "classic_super")))
+        // OMGNums: no lexicon; its own board, tiles and leaves.
+        const is_omgnums = std.mem.eql(u8, c.variant, omgnums.variant);
+        if (!(wordsmog or is_omgnums or std.mem.eql(u8, c.variant, "classic") or std.mem.eql(u8, c.variant, "classic_super")))
             return error.UnsupportedVariant;
+        if (is_omgnums) {
+            if (!c.board_layout_given) c.board_layout = board_mod.omgnums.name;
+            if (!c.distribution_given) c.letter_distribution = omgnums.variant;
+            c.lexicon = omgnums.leaves_name;
+        }
         const layout = board_mod.layoutByName(c.board_layout) orelse return error.UnknownLayout;
         if (c.lexicon.len > 64) return error.InvalidName;
         const dist = try store.distribution(data_path, c.letter_distribution);
-        const lex = if (wordsmog) try store.alphaLexicon(data_path, c.lexicon) else try store.lexicon(data_path, c.lexicon);
+        const lex = if (is_omgnums) try store.emptyLexicon() else if (wordsmog) try store.alphaLexicon(data_path, c.lexicon) else try store.lexicon(data_path, c.lexicon);
         const super = layout == &board_mod.super_crossword_game;
         const leaves = if (extras.leave_file) |f| try store.namedLeaves(data_path, c.lexicon, f) else try store.leavesFor(data_path, c.lexicon, super);
-        const peg = if (extras.peg_file) |f| try store.namedPreEndgame(data_path, c.lexicon, f) else try store.preEndgameValues(data_path, c.lexicon);
+        const peg: []const f64 = if (is_omgnums) &.{} else if (extras.peg_file) |f| try store.namedPreEndgame(data_path, c.lexicon, f) else try store.preEndgameValues(data_path, c.lexicon);
 
         var p: Position = .{
             .board = .init(layout),
@@ -195,7 +225,9 @@ pub const Position = struct {
             .scores = c.scores,
             .scoreless_turns = c.scoreless_turns,
             .max_scoreless_turns = c.max_scoreless_turns,
+            .omgnums = is_omgnums,
         };
+        if (is_omgnums) p.board.rules = .{ .rack_size = omgnums.rack_size, .bingo_bonus = omgnums.bingo_bonus };
         @memcpy(p.lexicon_name[0..c.lexicon.len], c.lexicon);
         if (extras.peg_file) |f| {
             if (f.len > p.peg_file_buf.len) return error.InvalidName;
@@ -215,12 +247,12 @@ pub const Position = struct {
             if (n != p.board.dim) return error.BadRowLength;
             _ = p.board.setRow(r, row[0..n]);
             for (row[0..n]) |ml| {
-                if (ml != 0) used[tiles.intrinsicIndex(ml)] += 1;
+                if (ml != 0) used[dist.rackLetter(ml)] += 1;
             }
         }
         for (c.racks, 0..) |rack_text, i| {
             var mls: [32]MachineLetter = undefined;
-            const n = dist.toMachineLetters(rack_text, &mls) catch |err| switch (err) {
+            const n = dist.toRackLetters(rack_text, &mls) catch |err| switch (err) {
                 error.UnknownLetter => return error.UnknownLetter,
                 error.NoSpaceLeft => return error.TooManyTiles,
             };
@@ -239,7 +271,7 @@ pub const Position = struct {
 
         // Word maps and rack tables are made from the lexicon's words: no
         // use in WordSmog.
-        if (extras.word_maps and !wordsmog) {
+        if (extras.word_maps and !wordsmog and !is_omgnums) {
             if (try store.wordMap(data_path, c.lexicon, lex, dist)) |w| {
                 if (w.board_dim == p.board.dim) p.word_map = w;
             }
@@ -248,8 +280,7 @@ pub const Position = struct {
             if (leaves) |l| p.rit = try store.rackInfoTable(data_path, c.lexicon, lex, l, w, dist, extras.rack_tables);
         }
         p.board.countTiles();
-        cross_set.generateAll(&p.board, lex.kwg, dist);
-        p.board.updateAllAnchors();
+        p.refreshCrosses();
         if (c.last_move.len > 0) p.last_move = try p.readLastMove(c.last_move, c.last_move_score);
         self.* = p;
     }
@@ -262,6 +293,7 @@ pub const Position = struct {
             else => return error.BadLastMove,
         };
         var lm: LastMove = .{ .move = parsed.move, .score = 0, .phony = parsed.phony };
+        if (lm.move.kind == .exchange and lm.move.len > self.board.rules.rack_size) return error.BadLastMove;
         if (lm.move.kind == .play) {
             const m = &lm.move;
             const b = &self.board;
@@ -343,11 +375,11 @@ pub const Position = struct {
         for (m.tileSlice(), 0..) |ml, i| {
             if (ml == 0) continue;
             b.setLetter(m.row + dr * i, m.col + dc * i, ml);
-            const t: MachineLetter = if (tiles.isBlanked(ml)) 0 else ml;
+            const t: MachineLetter = self.dist.rackLetter(ml);
             if (mover.has(t)) mover.take(t);
         }
         b.tiles_played += m.tiles_played;
-        cross_set.updateForPlay(b, m, self.lexicon.kwg, self.dist, was_empty, cache);
+        self.updateCrosses(m, was_empty, cache);
         // (Not `.{ self.scores[1], self.scores[0] + score }`: the result
         // is built in place, so the second element would read the first.)
         const scores = self.scores;

@@ -777,7 +777,7 @@ const AutoplayRun = struct {
                 .pass => 0,
             };
             try w.print(",{d},{d},{d},", .{ t.move.score, t.score, tiles_played });
-            try writeRackLetters(t.move.leave(&t.rack), ld, w);
+            try writeRackLetters(t.move.leave(&t.rack, ld), ld, w);
             try w.print(",{d:.3},{d},{d}", .{ t.equity, t.bag, t.opp_score });
             if (self.run.log_reads) try writeReadColumns(t, ld, w);
             if (self.run.log_carry) {

@@ -69,7 +69,7 @@ pub fn choose(gpa: Allocator, o: *const Options, view: *const position.Position,
     if (!o.net.fits(&lay)) return error.BadModel;
     const batch = try s.ready(gpa, &lay, o.net.board_bytes, n);
     for (moves[0..n], 0..) |*m, i| {
-        const leave = m.leave(&view.racks[0]);
+        const leave = m.leave(&view.racks[0], view.dist);
         var mls: [tiles.max_alphabet_size]tiles.MachineLetter = undefined;
         const k = leave.tiles(&mls);
         const leave_value: f64 = if (view.leaves) |klv| klv.leaveValue(mls[0..k]) else 0;

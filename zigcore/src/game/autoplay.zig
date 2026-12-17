@@ -103,7 +103,7 @@ pub fn rankedForTurn(gpa: Allocator, g: *const Game, gen: *movegen.Generator, ou
     }
     out.clearRetainingCapacity();
     for (gen.plays.items) |*m| {
-        const lv = m.leave(&rack);
+        const lv = m.leave(&rack, g.pos.dist);
         try out.append(gpa, .{ .m = m.*, .eq = if (m.kind == .pass) equity.static_pass_penalty else ctx.equity(m, &lv) });
     }
     std.mem.sort(Ranked, out.items, {}, struct {
@@ -247,7 +247,7 @@ pub const Runner = struct {
             }
             last = seen(&chosen);
             since_bingo[seat] = if (chosen.kind == .play and chosen.tiles_played == game_mod.rack_tile_limit) 0 else since_bingo[seat] + 1;
-            kept[seat] = if (chosen.kind == .pass) null else .of(chosen.leave(&rack));
+            kept[seat] = if (chosen.kind == .pass) null else .of(chosen.leave(&rack, g.pos.dist));
             g.play(&chosen);
             if (moves) |list| try list.append(self.gpa, chosen);
             end.turns[bot] += 1;
@@ -670,7 +670,7 @@ test "two-turn reads: a scenario, the tiles of the earlier leave kept" {
     // 1. Their first play, keeping L1.
     const rack1 = g.pos.racks[g.on_turn];
     const m1 = try hastyMove(gpa, &g, null);
-    const l1 = KeptLeave.of(m1.leave(&rack1));
+    const l1 = KeptLeave.of(m1.leave(&rack1, ld));
     var rb: [16]tiles.MachineLetter = undefined;
     print("\n  1. They hold {s}, play {s} (score {d}), keeping {s}.\n", .{
         letters(rb[0..rack1.tiles(&rb)], ld, &b1),
@@ -702,7 +702,7 @@ test "two-turn reads: a scenario, the tiles of the earlier leave kept" {
     const n2 = rack2.tiles(&r2);
     const before_m2 = g;
     const m2 = try hastyMove(gpa, &g, last);
-    const l2 = KeptLeave.of(m2.leave(&rack2));
+    const l2 = KeptLeave.of(m2.leave(&rack2, ld));
     print("  3. They hold {s} (their {s} and what they drew), play {s}, keeping {s}.\n", .{
         letters(r2[0..n2], ld, &b1),  letters(l1.slice(), ld, &b2),
         blk: {

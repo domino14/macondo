@@ -30,13 +30,14 @@ pub const Move = struct {
     }
 
     /// What `rack` keeps after this move: the rack less the tiles played
-    /// (a designated blank comes off as a blank) or thrown in.
-    pub fn leave(self: *const Move, rack: *const tiles.Rack) tiles.Rack {
+    /// (each comes off as the rack tile it was played from, a designated
+    /// blank as a blank) or thrown in.
+    pub fn leave(self: *const Move, rack: *const tiles.Rack, ld: *const tiles.LetterDistribution) tiles.Rack {
         var r = rack.*;
         if (self.kind == .pass) return r;
         for (self.tileSlice()) |ml| {
             if (self.kind == .play and ml == 0) continue;
-            r.take(if (tiles.isBlanked(ml)) 0 else ml);
+            r.take(ld.rackLetter(ml));
         }
         return r;
     }
@@ -92,7 +93,7 @@ pub const Move = struct {
             const cs = b.crossScore(r, c, dir);
             if (b.crossSet(r, c, dir) != board.trivial_cross_set) cross += (cs + ts) * wm;
         }
-        const bingo: i32 = if (m.tiles_played == rack_size) bingo_bonus else 0;
+        const bingo: i32 = if (m.tiles_played == b.rules.rack_size) b.rules.bingo_bonus else 0;
         return main * word_mul + cross + bingo;
     }
 
@@ -123,7 +124,11 @@ pub fn formatLastMove(m: *const Move, b: *const board.Board, ld: *const tiles.Le
         .exchange => {
             try w.writeAll("ex.");
             if (hide_exchange) return w.print("{d}", .{m.len});
-            for (m.tileSlice()) |ml| try w.writeAll(ld.letter(ml, false));
+            for (m.tileSlice()) |ml| {
+                // A digit (OMGNums' 5) in brackets: ex.5 is five tiles.
+                const text = ld.letter(ml, false);
+                if (std.ascii.isDigit(text[0])) try w.print("[{s}]", .{text}) else try w.writeAll(text);
+            }
         },
         .play => {
             const col_letter: u8 = 'A' + m.col;
@@ -151,9 +156,6 @@ pub fn formatLastMove(m: *const Move, b: *const board.Board, ld: *const tiles.Le
     }
 }
 
-const rack_size = 7;
-const bingo_bonus = 50;
-
 pub const ParseError = error{ BadMove, UnknownLetter, NoSpaceLeft };
 
 /// A move read from text, with the letters of the squares it plays
@@ -169,12 +171,14 @@ pub const Parsed = struct {
     /// A move challenged off (`phony.8D.WORD`): read as a pass.
     phony: bool = false,
 
-    /// Reads the tile play against the board it is made on. Fails if a
-    /// square played through is empty or holds another letter, or a tile
-    /// the text places lands on a square holding one (a tile played
-    /// through is written in parentheses).
+    /// Reads the move against the board it is made on. Fails if an
+    /// exchange throws in more tiles than the game's rack holds, or for a
+    /// tile play, if a square played through is empty or holds another
+    /// letter, or a tile the text places lands on a square holding one (a
+    /// tile played through is written in parentheses).
     pub fn resolveOn(self: *Parsed, b: *const board.Board) error{BadMove}!void {
         const m = &self.move;
+        if (m.kind == .exchange and m.len > b.rules.rack_size) return error.BadMove;
         if (m.kind != .play or self.phony) return;
         for (m.tiles[0..m.len], 0..) |*ml, i| {
             const on = b.getLetter(m.row + if (m.vertical) i else 0, m.col + if (m.vertical) 0 else i);
@@ -202,7 +206,7 @@ pub fn parse(text_in: []const u8, ld: *const tiles.LetterDistribution, dim: usiz
         text = text["ex.".len..];
         res.move = .{ .kind = .exchange };
         if (std.fmt.parseInt(u8, text, 10)) |n| {
-            if (n == 0 or n > rack_size) return error.BadMove;
+            if (n == 0 or n > tiles.max_rack_size) return error.BadMove;
             res.move.len = n;
             res.move.tiles_played = n;
             @memset(res.move.tiles[0..n], 0);
@@ -211,7 +215,7 @@ pub fn parse(text_in: []const u8, ld: *const tiles.LetterDistribution, dim: usiz
         } else |_| {}
         var buf: [board.max_dim]MachineLetter = undefined;
         const n = try lettersOf(text, ld, &buf);
-        if (n == 0 or n > rack_size) return error.BadMove;
+        if (n == 0 or n > tiles.max_rack_size) return error.BadMove;
         // The blank thrown in is `?` (as formatLastMove writes it); a
         // designated blank can't be.
         for (buf[0..n]) |ml| {
@@ -293,9 +297,15 @@ fn lettersOf(text: []const u8, ld: *const tiles.LetterDistribution, out: []Machi
             var one: [8]MachineLetter = undefined;
             var k: usize = ld.toMachineLetters(text[i + 1 .. close], &one) catch 0;
             if (k != 1) k = ld.toMachineLetters(text[i .. close + 1], &one) catch return error.UnknownLetter;
-            if (k != 1 or n == out.len) return error.BadMove;
-            out[n] = one[0];
-            n += 1;
+            if (k != 1) return error.BadMove;
+            // ?[13]: a blank played as the tile (OMGNums).
+            if (i > 0 and text[i - 1] == '?' and n > 0 and out[n - 1] == 0) {
+                out[n - 1] = tiles.blank(tiles.unblank(one[0]));
+            } else {
+                if (n == out.len) return error.BadMove;
+                out[n] = one[0];
+                n += 1;
+            }
             i = close + 1;
             continue;
         }
@@ -364,7 +374,7 @@ test "parse moves in CGP and SIU notation" {
     try std.testing.expectEqual(Kind.pass, (try parse("pass", ld, 15)).move.kind);
     try std.testing.expect((try parse("phony.8D.QUIZ", ld, 15)).phony);
     // Not SIU's: dots for through squares, Macondo's exch.
-    for ([_][]const u8{ "8P.A", "16A.A", "8G.(CAT)", "8G.S(CAT", "8G.", "X.A", "ex.8", "ex.eE", "8G.S)A(", "8G.S...TER", "8G.S(.)ATTER", "exch.QV" }) |bad| {
+    for ([_][]const u8{ "8P.A", "16A.A", "8G.(CAT)", "8G.S(CAT", "8G.", "X.A", "ex.9", "ex.eE", "8G.S)A(", "8G.S...TER", "8G.S(.)ATTER", "exch.QV" }) |bad| {
         if (parse(bad, ld, 15)) |_| {
             std.debug.print("parsed {s}\n", .{bad});
             return error.TestUnexpectedResult;
@@ -395,6 +405,13 @@ test "a move read and written against its board" {
         var bad = try parse(text, ld, 15);
         try std.testing.expectError(error.BadMove, bad.resolveOn(&b));
     }
+    // An exchange of more tiles than the game's rack holds.
+    var seven = try parse("ex.7", ld, 15);
+    try seven.resolveOn(&b);
+    var eight = try parse("ex.8", ld, 15);
+    try std.testing.expectError(error.BadMove, eight.resolveOn(&b));
+    b.rules.rack_size = 8;
+    try eight.resolveOn(&b);
     // Written back with the through tiles in parentheses.
     var buf: [32]u8 = undefined;
     var w: std.Io.Writer = .fixed(&buf);

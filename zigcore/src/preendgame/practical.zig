@@ -415,7 +415,7 @@ fn playValues(p: *peg.Solver, t: *Thread, level: usize, info: *const Info, m: *c
         } else {
             // The board is as it was: only the racks and the bag change.
             child.pos.racks[0] = opp;
-            child.pos.racks[1] = m.leave(&n.pos.racks[0]);
+            child.pos.racks[1] = m.leave(&n.pos.racks[0], n.pos.dist);
             for (perm.draw.slice()[0..k]) |ml| child.pos.racks[1].add(ml);
             child.bag.len = @intCast(perm.draw.len - k);
             @memcpy(child.bag.tiles[0..child.bag.len], perm.draw.slice()[k..]);

@@ -5,7 +5,7 @@ name: Zig core
 on:
   push:
     branches:
-      - "*"
+      - "**"
 
 jobs:
   zigcore:

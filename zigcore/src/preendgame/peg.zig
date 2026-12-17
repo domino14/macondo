@@ -1121,7 +1121,7 @@ pub const Solver = struct {
         const eqs = try gpa.alloc(f64, moves.items.len);
         defer gpa.free(eqs);
         for (moves.items, eqs) |*m, *e| {
-            const leave = m.leave(&self.root.racks[0]);
+            const leave = m.leave(&self.root.racks[0], self.root.dist);
             e.* = ctx.equity(m, &leave);
         }
         {
@@ -2228,7 +2228,7 @@ fn sortReplies(replies: []Move, after_pass: bool) void {
 
 /// Score plus the value of the leave of the player on turn at `n`.
 pub fn estimate(n: *const Node, m: *const Move) f64 {
-    const leave = m.leave(&n.pos.racks[0]);
+    const leave = m.leave(&n.pos.racks[0], n.pos.dist);
     var buf: [rack_tile_limit]MachineLetter = undefined;
     const k = leave.tiles(&buf);
     const lv = if (n.pos.leaves) |klv| klv.leaveValue(buf[0..k]) else 0;

@@ -219,7 +219,7 @@ pub fn build(
     // Scalars. The rack is the leave; the unseen tiles are the bag with
     // the opponent's rack, less nothing the mover threw in (an exchange's
     // tiles are seen as drawn from, not yet in, the bag).
-    const rack = m.leave(&pos.racks[0]);
+    const rack = m.leave(&pos.racks[0], pos.dist);
     const unseen = pos.unseenRack(0);
     const tr: i32 = unseen.num_tiles;
     for (0..lay.letters + 1) |i| {

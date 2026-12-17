@@ -1140,7 +1140,7 @@ test "pre-endgame adjustments are for placements: an exchange gets none" {
     var exchanges: usize = 0;
     var adjusted: usize = 0;
     for (top) |t| {
-        const leave = t.move.leave(&rack);
+        const leave = t.move.leave(&rack, &f.ld);
         var buf: [tiles.max_alphabet_size]MachineLetter = undefined;
         const leave_value = ctx.leaveValue(buf[0..leave.tiles(&buf)]);
         switch (t.move.kind) {
@@ -1216,7 +1216,7 @@ fn bruteBest(gen: *Generator, rack: *Rack, add_exchange: bool, ctx: *const equit
     for (gen.plays.items) |*m| {
         // genBest passes only if it found nothing else.
         if (m.kind == .pass and has_exchange) continue;
-        const lv = m.leave(rack);
+        const lv = m.leave(rack, gen.ld);
         var buf: [rack_tile_limit]MachineLetter = undefined;
         const raw = ctx.leaveValue(buf[0..lv.tiles(&buf)]);
         const lm = ctx.leaveMapValue(raw, lv.scoreOn(ctx.ld), lv.num_tiles, rack.num_tiles - lv.num_tiles);
@@ -1557,7 +1557,7 @@ test "gen through, both ways, with allowed letters" {
     try testing.expectEqual(1, gen.plays.items.len);
     var buf: [32]u8 = undefined;
     try testing.expectEqualStrings("5B.HI(THERMOS)T", try formatted(&f, &b, &gen.plays.items[0], &buf));
-    const lv = gen.plays.items[0].leave(&rack);
+    const lv = gen.plays.items[0].leave(&rack, &f.ld);
     try testing.expectEqual(try rackFrom(&f, "ABEN"), lv);
 }
 
@@ -1574,8 +1574,8 @@ test "row gen" {
     try testing.expectEqual(2, gen.plays.items.len);
     const plays = gen.plays.items;
     const hi: usize = if (plays[0].score > plays[1].score) 0 else 1;
-    try testing.expectEqual(try rackFrom(&f, "AEST"), plays[hi].leave(&rack));
-    try testing.expectEqual(try rackFrom(&f, "AAIST"), plays[1 - hi].leave(&rack));
+    try testing.expectEqual(try rackFrom(&f, "AEST"), plays[hi].leave(&rack, &f.ld));
+    try testing.expectEqual(try rackFrom(&f, "AAIST"), plays[1 - hi].leave(&rack, &f.ld));
 }
 
 test "other row gen: played-through markers" {
