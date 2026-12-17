@@ -177,6 +177,9 @@ type GameView struct {
 	// Mode is what the game is shown for, which the app's panels follow:
 	// "" for analysis; its owner (owner.go) may say otherwise.
 	Mode string `json:"mode"`
+	// Limits are what its owner doesn't let the user do, for the app to
+	// offer only the rest; nil for none.
+	Limits *Limits `json:"limits"`
 }
 
 // LineView is a line of the game: the main line (ID 0) or a variation, how

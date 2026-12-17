@@ -84,6 +84,7 @@ import { Turn } from "./panels/Turn";
 import { PlayCard, usePlacing } from "./panels/PlayCard";
 import { leave } from "./editor/placement";
 import { blankAs, choicesOf, inOrder, typedTiles, knownFirst, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
+import { editLocked } from "./limits";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { posKey, savedAs, useApp } from "./store";
@@ -1102,7 +1103,7 @@ function BoardPane() {
         }
         // On a phone the rack's box is the Turn tab's: a tap on the rack
         // would raise the keyboard by mistake.
-        onRack={pos.playing && !arrow && !isPhone && !held ? () => editRack(true) : undefined}
+        onRack={pos.playing && !arrow && !isPhone && !held && !editLocked(game, "rack") ? () => editRack(true) : undefined}
         onRackTile={pos.playing && (arrow || swap !== null) ? clickRackTile : undefined}
         rackButtons={pos.playing && !!pos.rack}
         heat={detailsPlay && !peek ? heat : null}
