@@ -38,10 +38,17 @@ type AnalysisStore struct {
 	db *sql.DB
 }
 
+// storeParams are how every handle opens the store, which several share:
+// the app opens one per task (a batch keeps its own while its games are
+// analyzed), and the shell may have it open beside the app. In WAL mode
+// reading doesn't block a write; the busy timeout makes a write wait for
+// another to finish rather than fail with SQLITE_BUSY.
+const storeParams = "?_busy_timeout=10000&_journal_mode=WAL"
+
 // OpenStore opens (or creates) the analysis database at <dataPath>/analysis.db.
 func OpenStore(dataPath string) (*AnalysisStore, error) {
 	dbPath := filepath.Join(dataPath, "analysis.db")
-	db, err := sql.Open("sqlite", dbPath)
+	db, err := sql.Open("sqlite", dbPath+storeParams)
 	if err != nil {
 		return nil, fmt.Errorf("open analysis db: %w", err)
 	}

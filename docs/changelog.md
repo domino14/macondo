@@ -14,6 +14,13 @@
   Save (Ctrl+S, ⌘S on a Mac) writes it to that file again without
   asking where, the line you saved there even when another is shown.
   **Save as GCG…** (Ctrl+Shift+S, ⇧⌘S) still asks for a new file.
+  
+## Analysis
+
+- **A batch no longer fails a game with "database is locked".** Saving
+  a game's analysis while the app read the library could fail with
+  SQLITE_BUSY; the library now lets reads and a write go on together,
+  and a write waits for another to finish.
 
 # v1.0.6 (December 15, 2026)
 

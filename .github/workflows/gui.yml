@@ -23,6 +23,9 @@ jobs:
 
       - name: Install GTK 4 and WebKitGTK 6.0
         run: |
+          # Runner images list Microsoft's apt repository, which we don't use;
+          # when it is down (403s) apt-get update fails the job.
+          sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev
 
