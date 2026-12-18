@@ -1,4 +1,4 @@
-# Unreleased
+# v1.0.7 (December 17, 2026)
 
 ## Variants
 
@@ -12,18 +12,19 @@
   and sims them, a game's analysis sims every turn, and its games save as
   GCG. There's no endgame, pre-endgame or inference search for it yet.
 
+## Analysis
+
+- **Game analysis numbers every turn by round.** As the scorecard
+  does: the turns that couldn't be analyzed now read "Round 14
+  (Player_2)" where they said "Turn 28", and so do the turn the
+  volunteer screen is analyzing and the turn an explanation is of.
+
+- **A batch no longer fails a game with "database is locked".** Saving
+  a game's analysis while the app read the library could fail with
+  SQLITE_BUSY; the library now lets reads and a write go on together,
+  and a write waits for another to finish.
+
 ## The board and the app
-
-- **The app no longer hangs gray when stopped from a terminal.** Ctrl+C
-  in the terminal that started the app, or a kill, quits it at once,
-  and a game with changes not saved is reopened as it was at the next
-  start. So does a window whose page stopped answering, which before
-  stayed gray and couldn't be closed.
-
-- **Save saves to the same file again.** Once a game is saved as a GCG,
-  Save (Ctrl+S, ⌘S on a Mac) writes it to that file again without
-  asking where, the line you saved there even when another is shown.
-  **Save as GCG…** (Ctrl+Shift+S, ⇧⌘S) still asks for a new file.
 
 - **Entering a game no longer loses track of the tiles.** A move made
   from a rack you hadn't typed could use tiles the other player was known
@@ -32,18 +33,21 @@
   remove the tiles … from the bag", and the game couldn't be saved. Such
   a move is now refused, and the message says which tiles the other
   player holds.
-  
-## Analysis
 
-- **Every turn in game analysis is numbered by round**, as the
-  scorecard numbers it: the turns that couldn't be analyzed ("Round 14
-  (Player_2)", where it said "Turn 28"), the turn the volunteer screen
-  is analyzing, and the turn an explanation is of.
+- **Save saves to the same file again.** Once a game is saved as a GCG,
+  Save (Ctrl+S, ⌘S on a Mac) writes it to that file again without
+  asking where, the line you saved there even when another is shown.
+  **Save as GCG…** (Ctrl+Shift+S, ⇧⌘S) still asks for a new file.
 
-- **A batch no longer fails a game with "database is locked".** Saving
-  a game's analysis while the app read the library could fail with
-  SQLITE_BUSY; the library now lets reads and a write go on together,
-  and a write waits for another to finish.
+- **The app no longer hangs gray when stopped from a terminal.** Ctrl+C
+  in the terminal that started the app, or a kill, quits it at once,
+  and a game with changes not saved is reopened as it was at the next
+  start. So does a window whose page stopped answering, which before
+  stayed gray and couldn't be closed.
+
+- **Two-letter tiles play from the flat board's rack.** Clicking a tile
+  such as Spanish CH or LL on the flat board's rack played nothing; it
+  now plays the tile.
 
 # v1.0.6 (December 15, 2026)
 
