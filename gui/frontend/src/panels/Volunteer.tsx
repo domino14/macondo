@@ -39,6 +39,7 @@ import { Board } from "../board/Board";
 import { useApp } from "../store";
 import icon from "../../../build/appicon.svg";
 import { AnalyzedTurns, LivePlays, count, duration, searchNames, useNow } from "./LiveAnalysis";
+import { roundNumbers } from "./rounds";
 
 // Volunteering: the app analyzes Woogles' games, one after another, and
 // sends each analysis back. The volunteer page sets it up (the API key,
@@ -566,7 +567,7 @@ function JobPanel({ job, game, now, setHover }: { job: VolunteerJob; game: GameV
       {turn && (
         <Stack gap={4}>
           <Text size="sm">
-            Move {p.turn + 1}: <b>{mover}</b>, with <span style={{ fontFamily: "monospace" }}>{turn.rack}</span>, played{" "}
+            Round {(game && roundNumbers(game)[p.turn]) ?? p.turn + 1}: <b>{mover}</b>, with <span style={{ fontFamily: "monospace" }}>{turn.rack}</span>, played{" "}
             <b style={{ fontFamily: "monospace" }}>{turn.move.trim()}</b> for {turn.score}
           </Text>
           {p.search && (

@@ -27,6 +27,7 @@ export {
     ExplainProvider,
     ExplainSettings,
     ExplainUpdate,
+    FailedTurn,
     FindQuery,
     FoundPage,
     GameReport,

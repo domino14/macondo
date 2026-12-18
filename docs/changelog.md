@@ -35,6 +35,11 @@
   
 ## Analysis
 
+- **Every turn in game analysis is numbered by round**, as the
+  scorecard numbers it: the turns that couldn't be analyzed ("Round 14
+  (Player_2)", where it said "Turn 28"), the turn the volunteer screen
+  is analyzing, and the turn an explanation is of.
+
 - **A batch no longer fails a game with "database is locked".** Saving
   a game's analysis while the app read the library could fail with
   SQLITE_BUSY; the library now lets reads and a write go on together,

@@ -271,12 +271,21 @@ func (f *TurnFailure) Error() string {
 }
 
 // Explain says what went wrong on the turn for the players who will read
-// it, and what to change in the game when they can.
+// it, and what to change in the game when they can: the turn as Woogles
+// numbers it, then Reason.
 func (f *TurnFailure) Explain() string {
 	who := fmt.Sprintf("Turn %d", f.Turn+1)
-	player := "the player on turn"
 	if f.Player != "" {
 		who += " (" + f.Player + ")"
+	}
+	return who + ": " + f.Reason()
+}
+
+// Reason is Explain without the turn: what went wrong, and what to change
+// in the game when they can. The app names the turn as its scorecard does.
+func (f *TurnFailure) Reason() string {
+	player := "the player on turn"
+	if f.Player != "" {
 		player = f.Player
 	}
 	var refused *siuengine.RefusedError
@@ -287,11 +296,11 @@ func (f *TurnFailure) Explain() string {
 		if f.Rack != "" {
 			have = fmt.Sprintf("the rack %s, %d tiles", f.Rack, utf8.RuneCountInString(f.Rack))
 		}
-		return fmt.Sprintf("%s: the game gives %s %s, but with tiles left in the bag %s had %d. "+
+		return fmt.Sprintf("the game gives %s %s, but with tiles left in the bag %s had %d. "+
 			"Edit the game to give %s's whole rack on this turn, then request the analysis again.",
-			who, player, have, player, game.RackTileLimit, player)
+			player, have, player, game.RackTileLimit, player)
 	}
-	return who + ": the engine could not analyze this turn."
+	return "the engine could not analyze this turn."
 }
 
 // maxExplained is the most failed turns FailureReport explains.
