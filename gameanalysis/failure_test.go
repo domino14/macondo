@@ -41,6 +41,17 @@ func TestExplainOtherFailure(t *testing.T) {
 	is.Equal(f.Explain(), "Turn 4: the engine could not analyze this turn.")
 }
 
+// Reason is the explanation without the turn, which the app numbers as
+// its scorecard does, by round (#746).
+func TestReason(t *testing.T) {
+	is := is.New(t)
+	pf := partialRackFailure()
+	is.Equal(pf.Explain(), "Turn 26 (Chris): "+pf.Reason())
+	is.True(strings.HasPrefix(pf.Reason(), "the game gives Chris the rack CEIT"))
+	f := &TurnFailure{Turn: 3, Err: errors.New("broke")}
+	is.Equal(f.Reason(), "the engine could not analyze this turn.")
+}
+
 // The report explains the first few failed turns, counts the rest, and
 // ends with the first's position and error.
 func TestFailureReport(t *testing.T) {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { drawerSize } from "../phone";
 import { useBeside } from "./beside";
+import { roundNumbers } from "./rounds";
 import {
   Alert,
   Badge,
@@ -449,7 +450,7 @@ export function Explanation() {
           <Stack gap="sm" pr="sm">
             <Text size="xs" c="dimmed">
               <Text span size="xs" c="blue" style={{ cursor: "pointer" }} onClick={() => setTurn(ex.turn)}>
-                Turn {ex.turn + 1}
+                Round {(game && roundNumbers(game)[ex.turn]) ?? ex.turn + 1}
               </Text>
               {ex.best && (
                 <>

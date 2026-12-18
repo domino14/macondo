@@ -240,7 +240,8 @@ function Report({ game, report, saved, saveError, ms, onAgain }: { game: GameVie
         <Alert color="orange" title="Turns that couldn't be analyzed">
           {report.failed.map((f, i) => (
             <Text key={i} size="xs">
-              {f}
+              {/* Numbered as the scorecard's rounds, as the turns below. */}
+              Round {roundNumbers(game)[f.turn] ?? f.turn + 1} ({game.players[game.turns[f.turn]?.player] ?? f.player}): {f.why}
             </Text>
           ))}
         </Alert>

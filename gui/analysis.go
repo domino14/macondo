@@ -155,6 +155,15 @@ type AnalysisUpdate struct {
 	SaveError string           `json:"saveError"`
 }
 
+// FailedTurn is a turn the analysis failed on: the turn (an index of the
+// game's turns), the player on turn there as the record names them, and
+// why (TurnFailure.Reason). The app numbers it as its scorecard does.
+type FailedTurn struct {
+	Turn   int    `json:"turn"`
+	Player string `json:"player"`
+	Why    string `json:"why"`
+}
+
 // GameReport is a game's analysis: each player's summary, each turn
 // analyzed, the turns it failed on, and when and by which Macondo it was
 // made. Woogles says it is Woogles' analysis of the game, made by the
@@ -162,7 +171,7 @@ type AnalysisUpdate struct {
 type GameReport struct {
 	Players  []PlayerReport `json:"players"`
 	Turns    []TurnReport   `json:"turns"`
-	Failed   []string       `json:"failed"`
+	Failed   []FailedTurn   `json:"failed"`
 	Analyzer string         `json:"analyzer"`
 	When     int64          `json:"when"`
 	Woogles  bool           `json:"woogles"`
@@ -640,7 +649,7 @@ func report(p *pb.GameAnalysisResult, sess *session.Session, failed []*gameanaly
 		r.Turns = append(r.Turns, turnReport(t, sess))
 	}
 	for _, f := range failed {
-		r.Failed = append(r.Failed, f.Explain())
+		r.Failed = append(r.Failed, FailedTurn{Turn: f.Turn, Player: f.Player, Why: f.Reason()})
 	}
 	return r
 }
