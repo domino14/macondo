@@ -165,14 +165,18 @@ func (s *Session) newGame(h *pb.GameHistory, turn int) (*game.Game, error) {
 	return g, nil
 }
 
-// waitForFinalPass makes g, the game of record h at a turn before its
-// end, just after a play that went out, wait for the final pass or a
-// challenge of the play, as the game did then (PlayToTurn takes a game
-// whose record has final scores to be over wherever a rack is empty).
-// Under void, going out ends the game.
+// waitForFinalPass makes g, the game of record h at a turn just after a
+// play that went out, wait for the final pass or a challenge of the play,
+// as the game did then (PlayToTurn takes a game whose record has final
+// scores to be over wherever a rack is empty). At the record's end too: one
+// with final scores but no rack points after the play is a variation saved
+// with the final scores of the line it was cut from. Under void, going out
+// ends the game, and under triple a challenge of the play can have ended it
+// there with no event.
 func waitForFinalPass(g *game.Game, h *pb.GameHistory, turn int) {
-	if turn == 0 || turn >= len(h.Events) || g.Playing() != pb.PlayState_GAME_OVER ||
-		h.ChallengeRule == pb.ChallengeRule_VOID {
+	if turn == 0 || turn > len(h.Events) || g.Playing() != pb.PlayState_GAME_OVER ||
+		h.ChallengeRule == pb.ChallengeRule_VOID ||
+		(turn == len(h.Events) && h.ChallengeRule == pb.ChallengeRule_TRIPLE) {
 		return
 	}
 	if e := h.Events[turn-1]; e.Type != pb.GameEvent_TILE_PLACEMENT_MOVE || g.RackFor(int(e.PlayerIndex)).NumTiles() != 0 {

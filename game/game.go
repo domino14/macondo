@@ -137,6 +137,12 @@ func (g *Game) addEventToHistory(evt *pb.GameEvent) {
 		// log.Debug().Interface("history", g.history.Events).Int("turnnum", g.turnnum).
 		// 	Int("len", len(g.history.Events)).Msg("hist")
 		g.history.Events = g.history.Events[:g.turnnum]
+		// The end the record had went with its events: left, its final
+		// scores would have PlayToTurn take the new line to be over once a
+		// player goes out, with no final pass and no rack points.
+		g.history.FinalScores = nil
+		g.history.Winner = 0
+		g.history.PlayState = pb.PlayState_PLAYING
 	}
 	g.history.Events = append(g.history.Events, evt)
 
