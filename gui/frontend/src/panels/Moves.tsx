@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useHotkeys } from "@mantine/hooks";
 import type { CSSProperties } from "react";
 import { ActionIcon, Box, Button, Checkbox, CloseButton, Group, Loader, Menu, ScrollArea, SegmentedControl, Stack, Table, Text, Tooltip } from "@mantine/core";
@@ -83,6 +83,10 @@ export function Moves() {
   const pegShownNow = pegOK && pegHere && (!simHere || searchShown === "peg") ? pegHere : null;
   const shown = pegShownNow ? null : simHere;
   const egShown = endgame && eg && eg.line === game.line && eg.turn === turn ? eg : null;
+  const auto = useApp((s) => s.autoMoves);
+  const listing = useApp((s) => s.listing);
+  const starting = useApp((s) => s.starting > 0);
+  const movesFailed = useApp((s) => s.movesFailed);
   const running = !!sim?.running || !!eg?.running || !!infer?.running || !!peg?.running;
   const simButton = (primary: boolean) => (
     <Tooltip label={canSearch ? "Sim the best plays (Ctrl+M)" : "Set the rack of the player on turn to sim"}>
@@ -120,6 +124,14 @@ export function Moves() {
   );
   // The engine is the game's analysis's while it runs.
   const canSearch = !!pos.rack && pos.playing && !analyzing;
+  // Auto lists the moves here by itself, where Generate moves would be
+  // offered; not while the engine's at something else, and not again where
+  // it failed. One list at a time: gone on from meanwhile, the next is the
+  // position's shown then, not every one's passed on the way.
+  const toList = auto && canSearch && !running && !starting && busy === null && !movesFailed && !egShown && !pegShownNow && !shown && movesTurn !== turn;
+  useEffect(() => {
+    if (toList && !listing) useApp.getState().listMoves();
+  }, [toList, listing, game, turn]);
   // A language model explains the sim's best play, with two tiles or more
   // in the bag; the explanation of the position, if there is one, is
   // opened again rather than paid for again.
@@ -180,6 +192,19 @@ export function Moves() {
         <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: 0.5, flexShrink: 0, lineHeight: "22px" }}>
           Moves
         </Text>
+        <Tooltip label="List the best moves by static equity at every turn you go to" refProp="rootRef">
+          <Checkbox
+            size="xs"
+            label="Auto"
+            checked={auto}
+            onChange={(e) => {
+              useApp.getState().setAutoMoves(e.currentTarget.checked);
+              // The keys that go from turn to turn don't work from an input.
+              e.currentTarget.blur();
+            }}
+            styles={{ root: { flexShrink: 0 }, body: { alignItems: "center", height: 22 }, label: { paddingInlineStart: 5 } }}
+          />
+        </Tooltip>
         <Group gap={6} justify="flex-end" style={{ flex: 1, minWidth: 0, rowGap: 4 }}>
           {running ? (
             <Button
@@ -335,6 +360,12 @@ export function Moves() {
         <SimTable sim={shown} />
       ) : movesTurn === turn ? (
         <MoveTable moves={moves} />
+      ) : toList ? (
+        // Mostly too quick to see: the loader comes late, not to flash at
+        // every turn.
+        <Stack align="center" mt="sm" className="late">
+          <Loader size="sm" />
+        </Stack>
       ) : (
         <Stack align="center" mt="sm" gap="xs">
           <Button onClick={genMoves} loading={busy !== null} disabled={!canSearch || running}>

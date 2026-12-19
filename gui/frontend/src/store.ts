@@ -201,6 +201,16 @@ export type State = {
   setTurn: (turn: number) => void;
   step: (delta: number) => void;
   genMoves: () => Promise<void>;
+  // Auto: each position's moves are listed as it's gone to (the moves
+  // panel asks for them, listMoves). listing: they're being listed;
+  // starting: the searches being started, which wait for that list, and
+  // which the next waits for; movesFailed: they couldn't be listed here.
+  autoMoves: boolean;
+  setAutoMoves: (on: boolean) => void;
+  listMoves: () => Promise<void>;
+  listing: boolean;
+  starting: number;
+  movesFailed: boolean;
   select: (m: GenMove | null) => void;
   setPeek: (m: GenMove | null) => void;
   // A sim of the position shown, with the sim settings, or those changed
@@ -450,6 +460,7 @@ const fresh = {
   moves: [],
   movesTurn: null,
   movesFrom: "",
+  movesFailed: false,
   selected: null,
   peek: null,
   arrow: null,
@@ -519,12 +530,38 @@ function fresher(cur: { id: number; running: boolean } | null | undefined, u: { 
   return !(u.running && !cur.running);
 }
 
+// How many moves a position's list has.
+const listed = 40;
+
+// The last list made by itself (listMoves), settled once the engine is
+// done with it (listDone).
+let lastList: Promise<void> = Promise.resolve();
+export const listDone = () => lastList;
+
+// search starts a search of the engine's, f, which does one thing at a
+// time: after the list being made by itself, if one is, and with no other
+// begun until it has started.
+async function search<T>(set: (s: Partial<State>) => void, get: () => State, f: () => Promise<T>): Promise<T> {
+  set({ starting: get().starting + 1 });
+  try {
+    await lastList;
+    return await f();
+  } finally {
+    // Once the caller has said the search is running.
+    setTimeout(() => set({ starting: get().starting - 1 }));
+  }
+}
+
 export const useApp = create<State>((set, get) => ({
   game: null,
   turn: 0,
   moves: [],
   movesTurn: null,
   movesFrom: "",
+  movesFailed: false,
+  autoMoves: false,
+  listing: false,
+  starting: 0,
   selected: null,
   peek: null,
   sim: null,
@@ -548,7 +585,7 @@ export const useApp = create<State>((set, get) => ({
     if (!want.length) return;
     set({ netBusy: true, error: null });
     try {
-      const [vals, net] = await GameService.NetValues(turn, want);
+      const [vals, net] = await search(set, get, () => GameService.NetValues(turn, want));
       const values = { ...(get().netValues[key]?.values ?? {}) };
       for (const v of vals ?? []) values[v.siu] = v;
       set({ netValues: { ...get().netValues, [key]: { net, values } } });
@@ -756,12 +793,42 @@ export const useApp = create<State>((set, get) => ({
     if (!game || busy) return;
     set({ busy: "Generating moves", error: null });
     try {
-      const list = await GameService.Moves(turn, 40, true);
-      if (get().turn === turn) set({ moves: list.moves ?? [], movesFrom: list.from, movesTurn: turn, selected: null });
+      const list = await search(set, get, () => GameService.Moves(turn, listed, true));
+      if (get().turn === turn) set({ moves: list.moves ?? [], movesFrom: list.from, movesTurn: turn, movesFailed: false, selected: null });
     } catch (e) {
-      set({ error: message(e) });
+      // Auto doesn't ask again here, after the error said.
+      set({ error: message(e), movesFailed: true });
     } finally {
       set({ busy: null });
+    }
+  },
+
+  setAutoMoves: (on) => {
+    set({ autoMoves: on, movesFailed: false });
+    persist(set, get);
+  },
+
+  // Unlike genMoves this isn't busy, which would drop an edit made
+  // meanwhile: the list is dropped instead, if the game or the turn shown
+  // is another by the time it comes. A move picked stays picked. It says
+  // no error: Generate moves is offered there, which does.
+  listMoves: async () => {
+    const { game, turn } = get();
+    if (!game || get().listing) return;
+    const here = () => get().game === game && get().turn === turn;
+    set({ listing: true });
+    const made = GameService.Moves(turn, listed, true);
+    lastList = made.then(
+      () => {},
+      () => {},
+    );
+    try {
+      const list = await made;
+      if (here()) set({ moves: list.moves ?? [], movesFrom: list.from, movesTurn: turn });
+    } catch {
+      if (here()) set({ movesFailed: true });
+    } finally {
+      set({ listing: false });
     }
   },
 
@@ -776,10 +843,12 @@ export const useApp = create<State>((set, get) => ({
     set({ error: null, selected: null, heat: null });
     try {
       const pins = get().pinned[posKey(get())] ?? [];
-      const u = await GameService.Sim(
-        turn,
-        simSettings,
-        pins.map((p) => new SimExtra({ siu: p.move.siu, match: p.match })),
+      const u = await search(set, get, () =>
+        GameService.Sim(
+          turn,
+          simSettings,
+          pins.map((p) => new SimExtra({ siu: p.move.siu, match: p.match })),
+        ),
       );
       if (u) set(fresher(get().sim, u) ? { sim: u, searchShown: "sim" } : { searchShown: "sim" });
       // Tiles known on the opponent's rack were for this sim.
@@ -874,7 +943,7 @@ export const useApp = create<State>((set, get) => ({
     if (!game) return;
     set({ error: null, inferError: null, inferOpen: true, details: null, heat: null, reply: null, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false });
     try {
-      const u = await GameService.Infer(turn, inferSettings);
+      const u = await search(set, get, () => GameService.Infer(turn, inferSettings));
       if (u && fresher(get().infer, u)) set({ infer: u });
     } catch (e) {
       // In the panel the read opened, not under it.
@@ -905,7 +974,7 @@ export const useApp = create<State>((set, get) => ({
     if (!game) return;
     set({ error: null, selected: null, lineShown: null });
     try {
-      const u = await GameService.Endgame(turn, endgameSettings);
+      const u = await search(set, get, () => GameService.Endgame(turn, endgameSettings));
       if (u && fresher(get().endgame, u)) set({ endgame: u });
     } catch (e) {
       set({ error: message(e) });
@@ -951,7 +1020,7 @@ export const useApp = create<State>((set, get) => ({
         once();
         return get().explainOneOrder(st, plays);
       }
-      const u = await GameService.Peg(turn, st, plays);
+      const u = await search(set, get, () => GameService.Peg(turn, st, plays));
       if (u) set(fresher(get().peg, u) ? { peg: u, searchShown: "peg" } : { searchShown: "peg" });
       once();
     } catch (e) {
@@ -992,7 +1061,7 @@ export const useApp = create<State>((set, get) => ({
     set({ eventuality: { play, draw: o.draw, x: null, error: null }, inferOpen: false, details: null, heat: null, reply: null, lineShown: null, explainOpen: false, analysisOpen: false });
     const mine = () => get().eventuality?.play.move.siu === play.move.siu && get().eventuality?.draw === o.draw;
     try {
-      const x = await GameService.PegEventuality(play.move.siu, o.draw);
+      const x = await search(set, get, () => GameService.PegEventuality(play.move.siu, o.draw));
       if (mine()) set({ eventuality: { play, draw: o.draw, x, error: null } });
     } catch (e) {
       if (mine()) set({ eventuality: { play, draw: o.draw, x: null, error: message(e) } });
@@ -1018,7 +1087,7 @@ export const useApp = create<State>((set, get) => ({
     });
     const mine = () => !!get().eventuality?.direct && get().eventuality?.draw === draw;
     try {
-      const x = await GameService.PegExplainOne(get().turn, st, plays);
+      const x = await search(set, get, () => GameService.PegExplainOne(get().turn, st, plays));
       if (mine() && x) set({ eventuality: { play: new PegPlay({ move: x.play.move }), draw, x, error: null, direct: true } });
     } catch (e) {
       if (mine()) set({ eventuality: { play: waiting, draw, x: null, error: message(e), direct: true } });
@@ -1033,11 +1102,13 @@ export const useApp = create<State>((set, get) => ({
     set({ error: null, explainOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null, exploreOpen: false, searchShown: "sim" });
     try {
       const pins = get().pinned[posKey(get())] ?? [];
-      const u = await GameService.Explain(
-        turn,
-        new ExplainSettings({ ...explainSettings, vs: vs ?? "" }),
-        simSettings,
-        pins.map((p) => new SimExtra({ siu: p.move.siu, match: p.match })),
+      const u = await search(set, get, () =>
+        GameService.Explain(
+          turn,
+          new ExplainSettings({ ...explainSettings, vs: vs ?? "" }),
+          simSettings,
+          pins.map((p) => new SimExtra({ siu: p.move.siu, match: p.match })),
+        ),
       );
       if (u && fresher(get().explain, u)) set({ explain: u });
     } catch (e) {
@@ -1084,7 +1155,7 @@ export const useApp = create<State>((set, get) => ({
   startAnalysis: async () => {
     set({ error: null });
     try {
-      const u = await GameService.AnalyzeGame(get().analysisSettings);
+      const u = await search(set, get, () => GameService.AnalyzeGame(get().analysisSettings));
       if (u && fresher(get().analysis, u)) set({ analysis: u });
     } catch (e) {
       set({ error: message(e) });
@@ -1114,7 +1185,7 @@ export const useApp = create<State>((set, get) => ({
   },
   startVolunteer: async () => {
     try {
-      const u = await GameService.StartVolunteer(get().volunteerSettings.threads);
+      const u = await search(set, get, () => GameService.StartVolunteer(get().volunteerSettings.threads));
       // The panels beside the board close: the app is the volunteer's
       // until it stops.
       set({
@@ -1182,7 +1253,7 @@ export const useApp = create<State>((set, get) => ({
   },
   startBatch: async (name, sources, both, lexicon, lexica) => {
     try {
-      const u = await GameService.StartBatch(new BatchSettings({ ...get().batchSettings, name, sources, both, lexicon, lexica, analysis: get().analysisSettings }));
+      const u = await search(set, get, () => GameService.StartBatch(new BatchSettings({ ...get().batchSettings, name, sources, both, lexicon, lexica, analysis: get().analysisSettings })));
       if (u) set({ batch: u });
       return null;
     } catch (e) {
@@ -1224,6 +1295,7 @@ export const useApp = create<State>((set, get) => ({
       newGameOptions: new NewGameOptions(s.newGame ?? d.newGame ?? {}),
       engineSettings: new EngineSettings(s.engine ?? d.engine ?? {}),
       netSettings: s.nets ? new NetSettings(s.nets) : null,
+      autoMoves: s.autoMoves,
       notesSeen: s.notesSeen ?? "",
       notesFresh: !s.saved,
     });
@@ -1393,7 +1465,7 @@ export const useApp = create<State>((set, get) => ({
     let best = movesTurn === turn ? moves[0] : undefined;
     if (!best) {
       try {
-        best = (await GameService.Moves(turn, 1, true)).moves?.[0];
+        best = (await search(set, get, () => GameService.Moves(turn, 1, true))).moves?.[0];
       } catch (e) {
         set({ error: message(e) });
         return;
@@ -1577,7 +1649,7 @@ export function lineTurn(game: GameView, id: number, turn: number) {
 
 // persist writes the settings to the settings file.
 function persist(set: (s: Partial<State>) => void, get: () => State) {
-  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings, analysisSettings, batchSettings, engineSettings, netSettings, notesSeen } = get();
+  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings, analysisSettings, batchSettings, engineSettings, netSettings, autoMoves, notesSeen } = get();
   saveSettings(
     new Settings({
       look,
@@ -1592,6 +1664,7 @@ function persist(set: (s: Partial<State>) => void, get: () => State) {
       batch: new BatchSettings({ player: batchSettings.player, again: batchSettings.again }),
       engine: engineSettings,
       nets: netSettings,
+      autoMoves,
       notesSeen,
     }),
   ).catch((e) =>

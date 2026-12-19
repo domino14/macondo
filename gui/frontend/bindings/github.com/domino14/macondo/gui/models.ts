@@ -5176,6 +5176,12 @@ export class Settings {
     "nets": NetSettings | null;
 
     /**
+     * AutoMoves lists each position's moves as it's gone to, without
+     * Generate moves.
+     */
+    "autoMoves": boolean;
+
+    /**
      * NotesSeen is the release whose notes (what changed in it, and in
      * the releases since the one before) were last shown or put away: the
      * app offers them again only once it runs a newer release.
@@ -5220,6 +5226,9 @@ export class Settings {
         }
         if (!("nets" in $$source)) {
             this["nets"] = null;
+        }
+        if (!("autoMoves" in $$source)) {
+            this["autoMoves"] = false;
         }
         if (!("notesSeen" in $$source)) {
             this["notesSeen"] = "";
