@@ -137,9 +137,12 @@ func (g *Game) addEventToHistory(evt *pb.GameEvent) {
 		// log.Debug().Interface("history", g.history.Events).Int("turnnum", g.turnnum).
 		// 	Int("len", len(g.history.Events)).Msg("hist")
 		g.history.Events = g.history.Events[:g.turnnum]
-		// The end the record had went with its events: left, its final
-		// scores would have PlayToTurn take the new line to be over once a
-		// player goes out, with no final pass and no rack points.
+		// The moves dropped here include the end of the game, so its result
+		// no longer applies. If FinalScores stayed, PlayToTurn would think
+		// the new line was over as soon as a player went out, and never add
+		// the points for the other player's tiles. Winner goes back to its
+		// default, 0: that also means the first player, but it counts only
+		// with FinalScores set.
 		g.history.FinalScores = nil
 		g.history.Winner = 0
 		g.history.PlayState = pb.PlayState_PLAYING
