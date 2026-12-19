@@ -10,21 +10,22 @@ Scope: two players.
 
 ### Board
 
-15×15. Four kinds of premium square:
+15×15, with four kinds of premium square:
 
 | Code | Colour | Name | Effect |
 |---|---|---|---|
-| `R` | red | Triple Equation (3E) | the equation through this tile ×3 |
-| `Y` | yellow | Double Equation (2E) | the equation through this tile ×2 |
-| `B` | blue | Triple Piece (3P) | this tile's value ×3 |
-| `O` | orange | Double Piece (2P) | this tile's value ×2 |
-| `*` | star | centre (2P) | this tile's value ×2; the first play covers it |
+| `R` | red | Triple Equation (3E) | the whole equation scores ×3 |
+| `Y` | yellow | Double Equation (2E) | the whole equation scores ×2 |
+| `B` | blue | Triple Piece (3P) | the tile on it scores ×3 |
+| `O` | orange | Double Piece (2P) | the tile on it scores ×2 |
 
-The star is drawn blue, but it doubles its tile (2P).
+The centre square (`*`, marked with a star) is a blue Triple Piece
+square. The first play must cover it.
 
-Same as Scrabble's layout (TW→R, DW→Y, TL→B, DL→O, centre→`*`) except
-E5, K5, E11 and K11, which are `B` here where Scrabble has double-word
-squares. The star is drawn blue but doubles its tile.
+The layout is Scrabble's, with red for triple word, yellow for double
+word, blue for triple letter and orange for double letter, except at
+five squares: E5, K5, E11 and K11, double word in Scrabble, are Triple
+Piece here, and so is the centre.
 
 ```
      A B C D E F G H I J K L M N O

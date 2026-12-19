@@ -9,7 +9,7 @@ var (
 	SuperCrosswordGameBoard []string
 	// OMGNumsBoard is OMGNums' board, the crossword game of equations:
 	// the Crossword Game's, with triple letter squares in place of four
-	// double words and a double letter square at the center.
+	// double words and a triple letter square at the center.
 	OMGNumsBoard []string
 )
 
@@ -45,7 +45,7 @@ func init() {
 		`    "     "    `,
 		` "   "   "   " `,
 		`  '   ' '   '  `,
-		`=  '   '   '  =`,
+		`=  '   "   '  =`,
 		`  '   ' '   '  `,
 		` "   "   "   " `,
 		`    "     "    `,

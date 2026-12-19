@@ -196,11 +196,11 @@ test "first play: 6=6 three ways, each way across and down" {
     var g = try gen(&empty_board, "66=");
     defer g.deinit();
     try testing.expectEqual(6, g.moves.items.len);
-    // The star doubles whichever tile covers it.
-    try testing.expectEqual(7, g.find("8F 6=6").?.score);
-    try testing.expectEqual(6, g.find("8G 6=6").?.score);
-    try testing.expectEqual(7, g.find("8H 6=6").?.score);
-    try testing.expectEqual(6, g.find("H7 6=6").?.score);
+    // The star triples whichever tile covers it.
+    try testing.expectEqual(9, g.find("8F 6=6").?.score);
+    try testing.expectEqual(7, g.find("8G 6=6").?.score);
+    try testing.expectEqual(9, g.find("8H 6=6").?.score);
+    try testing.expectEqual(7, g.find("H7 6=6").?.score);
 }
 
 test "a blank is whatever the line needs" {
@@ -208,7 +208,7 @@ test "a blank is whatever the line needs" {
     defer g.deinit();
     // 5=?5 and ?5=5, three places each, across and down.
     try testing.expectEqual(12, g.moves.items.len);
-    try testing.expectEqual(5, g.find("8F ?5=5").?.score);
+    try testing.expectEqual(7, g.find("8F ?5=5").?.score);
     try testing.expectEqual(3, g.find("8F 5=?5").?.score);
 }
 
@@ -217,8 +217,8 @@ test "a choice tile plays as either operator and scores 1" {
     defer g.deinit();
     // 2=2 (6 placements), and 2+2=4, 4=2+2, 2=4-2, 4-2=2 (10 each).
     try testing.expectEqual(46, g.moves.items.len);
-    // 1 + 1 + (1×2 on the star) + 1 + 2.
-    try testing.expectEqual(7, g.find("8F 2~+2=4").?.score);
+    // 1 + 1 + (1×3 on the star) + 1 + 2.
+    try testing.expectEqual(8, g.find("8F 2~+2=4").?.score);
     try testing.expect(g.find("8F 4~-2=2") != null);
     try testing.expect(g.find("8F 2~-2=4") == null);
 }
@@ -227,8 +227,8 @@ test "a bingo adds 40" {
     var g = try gen(&empty_board, "12+34=46");
     defer g.deinit();
     // On the red square, with 3 on orange and 6 on the star:
-    // (1 + 1 + 2 + 1×2 + 2 + 1 + 2 + 2×2) × 3 + 40.
-    try testing.expectEqual(85, g.find("8A 12+34=46").?.score);
+    // (1 + 1 + 2 + 1×2 + 2 + 1 + 2 + 2×3) × 3 + 40.
+    try testing.expectEqual(91, g.find("8A 12+34=46").?.score);
 }
 
 test "a hook scores both equations" {

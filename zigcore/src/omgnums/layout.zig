@@ -8,9 +8,9 @@ pub const center = 7 * dim + 7;
 
 pub const Premium = enum(u8) {
     none,
-    /// Orange, and the star: the tile's value ×2.
+    /// Orange: the tile's value ×2.
     double_piece,
-    /// Blue: the tile's value ×3.
+    /// Blue, and the star: the tile's value ×3.
     triple_piece,
     /// Yellow: the line ×2.
     double_equation,
@@ -36,7 +36,7 @@ pub const Premium = enum(u8) {
 
 pub const Layout = [num_squares]Premium;
 
-/// A layout from 15 rows of 15 of `R Y B O * .` (the star is a double
+/// A layout from 15 rows of 15 of `R Y B O * .` (the star is a triple
 /// piece square).
 pub fn parse(comptime rows: [dim]*const [dim]u8) Layout {
     var l: Layout = undefined;
@@ -44,8 +44,8 @@ pub fn parse(comptime rows: [dim]*const [dim]u8) Layout {
         for (row, 0..) |c, col| l[r * dim + col] = switch (c) {
             'R' => .triple_equation,
             'Y' => .double_equation,
-            'B' => .triple_piece,
-            'O', '*' => .double_piece,
+            'B', '*' => .triple_piece,
+            'O' => .double_piece,
             '.' => .none,
             else => @compileError("bad layout square"),
         };
@@ -78,6 +78,6 @@ test "the standard board is symmetric" {
         try std.testing.expectEqual(p, standard[(dim - 1 - r) * dim + c]);
         try std.testing.expectEqual(p, standard[r * dim + (dim - 1 - c)]);
     };
-    try std.testing.expectEqual(Premium.double_piece, standard[center]);
+    try std.testing.expectEqual(Premium.triple_piece, standard[center]);
     try std.testing.expectEqual(Premium.triple_piece, standard[4 * dim + 4]);
 }

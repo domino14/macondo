@@ -311,10 +311,10 @@ test "an OMGNums position: its best plays, played, and the CGP written back" {
     try testing.expectEqual(8, p.board.rules.rack_size);
     const ranked = try rankedMoves(testing.allocator, &p, 5);
     defer testing.allocator.free(ranked);
-    // An eight-tile bingo on the star's row: 42 points and the 40.
+    // An eight-tile bingo on the star's row: 48 points and the 40.
     const best = ranked[0].m;
     try testing.expectEqual(8, best.tiles_played);
-    try testing.expectEqual(82, best.score);
+    try testing.expectEqual(88, best.score);
     // Its text reads back as the same move, and scores the same played.
     var buf: [64]u8 = undefined;
     var w: std.Io.Writer = .fixed(&buf);
@@ -322,7 +322,7 @@ test "an OMGNums position: its best plays, played, and the CGP written back" {
     var parsed = try move_mod.parse(w.buffered(), p.dist, p.board.dim);
     try parsed.resolveOn(&p.board);
     try testing.expect(parsed.move.same(&best));
-    try testing.expectEqual(82, p.playMove(&parsed, null).?);
+    try testing.expectEqual(88, p.playMove(&parsed, null).?);
     // The board as CGP rows: a digit and a blank on a bracketed tile in
     // brackets, so that they read back as tiles.
     var rows_buf: [512]u8 = undefined;
@@ -347,7 +347,7 @@ test "a sim's static move: the best play, or an exchange when it's better" {
     var g = try Game.fromPosition(&p, seed);
     const turn = try bestTurn(testing.allocator, &g);
     try testing.expectEqual(.play, turn.move.kind);
-    try testing.expectEqual(82, turn.move.score);
+    try testing.expectEqual(88, turn.move.score);
     // Big numbers and no symbol but two =: a play such as 5=5 keeps the
     // big numbers, and throwing them back is better.
     const q = try testdata.position(&store, "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 55[10][11][14][16]==/ 0/0 0 -var omgnums");

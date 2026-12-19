@@ -25,7 +25,7 @@ func TestMoveFromSIUOMGNums(t *testing.T) {
 	m, err := MoveFromSIU(g.Game, "8A.1+2×?[17]=35")
 	is.NoErr(err)
 	is.Equal(m.TilesPlayed(), 8)
-	is.Equal(m.Score(), 82)
+	is.Equal(m.Score(), 88)
 	is.Equal(MoveToSIU(m, g.Board(), g.Alphabet()), "8A.1+2×?[17]=35")
 
 	m, err = MoveFromSIU(g.Game, "ex.[1][2]?×")
@@ -54,13 +54,13 @@ func TestEngineOMGNums(t *testing.T) {
 	g.RecalculateBoard()
 	best, _, err := e.Search(g.ToCGP(true), "gen", 10*time.Second)
 	is.NoErr(err)
-	// One of the bingos of 82, which tie.
+	// One of the bingos of 88, which tie.
 	m, err := MoveFromSIU(g.Game, best)
 	is.NoErr(err)
 	is.Equal(m.TilesPlayed(), 8)
-	is.Equal(m.Score(), 82)
+	is.Equal(m.Score(), 88)
 	is.NoErr(g.PlayMove(m, true, 0))
-	is.Equal(g.PointsFor(0), 82)
+	is.Equal(g.PointsFor(0), 88)
 
 	// The other player's rack, as the opening's CGP gives it.
 	best, _, err = e.Search(g.ToCGP(true), "gen", 10*time.Second)
