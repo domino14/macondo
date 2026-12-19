@@ -34,6 +34,8 @@ Zig is a small language. A few features carry most of this code:
   sim's samples, written once as `fn Runner(comptime Held: type) type`.
 - **Tests live beside the code.** A `test "..." { ... }` block in any file
   is a test; `zig build test` runs them all, `-Dtest-filter=...` some.
+  All of them are dealt out to 8 processes (`-Dtest-shards`), as many at
+  once as there are processors (`-j4` for fewer) and memory for them.
 - **Build modes.** Debug and ReleaseSafe check array bounds, integer
   overflow and null unwraps at run time and stop with a stack trace;
   ReleaseFast drops the checks. Tests run in Debug, timing in ReleaseFast.

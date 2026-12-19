@@ -176,15 +176,32 @@ pub fn build(b: *std.Build) void {
     wasm_step.dependOn(&wasm_install.step);
 
     const test_filters = b.option([]const []const u8, "test-filter", "Run only the tests whose names contain this text (may be given more than once)") orelse &.{};
-    const core_tests = b.addTest(.{ .root_module = core, .filters = test_filters });
+    // The core's tests take minutes, most of them on one thread, so they
+    // are dealt out to processes run side by side: as many at once as there
+    // are processors, and memory for the most each uses (a few autoplay
+    // tests', for a moment).
+    const default_shards: u32 = if (test_filters.len > 0 or tsan) 1 else 8;
+    const test_shards = @max(1, b.option(u32, "test-shards", "Processes the core's tests are dealt out to (default: 8, or 1 with -Dtest-filter or -Dtsan)") orelse default_shards);
+    const core_tests = b.addTest(.{
+        .root_module = core,
+        .filters = test_filters,
+        .test_runner = .{ .path = b.path("tools/test_runner.zig"), .mode = .server },
+    });
     const exe_tests = b.addTest(.{ .root_module = exe.root_module, .filters = test_filters });
     const test_step = b.step("test", "Run unit tests");
     // Tests read data files relative to zigcore/.
-    const run_core_tests = b.addRunArtifact(core_tests);
-    run_core_tests.setCwd(b.path("."));
+    for (0..test_shards) |i| {
+        const run = b.addRunArtifact(core_tests);
+        run.setCwd(b.path("."));
+        if (test_shards > 1) {
+            run.setName(b.fmt("run test {d}/{d}", .{ i + 1, test_shards }));
+            run.addArg(b.fmt("--shard={d}/{d}", .{ i, test_shards }));
+            run.step.max_rss = 5_300_000_000;
+        }
+        test_step.dependOn(&run.step);
+    }
     const run_exe_tests = b.addRunArtifact(exe_tests);
     run_exe_tests.setCwd(b.path("."));
-    test_step.dependOn(&run_core_tests.step);
     test_step.dependOn(&run_exe_tests.step);
 
     // Assignments whose aggregate reads what it has already written
