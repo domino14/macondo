@@ -339,13 +339,16 @@ func TestNewOMGNums(t *testing.T) {
 	is.Equal(faces["⊖"], [2]string{"−", "±"})
 	is.Equal(faces["±"], [2]string{"", ""})
 	is.Equal(faces["5"], [2]string{"", ""})
-	is.Equal(v.Positions[0].Unseen["±"], 5)
+	// Unseen leaves out the rack on turn, drawn at random: the ±s on it
+	// count too.
+	choices := func(p Position) int { return p.Unseen["±"] + strings.Count(p.Rack, "±") }
+	is.Equal(choices(v.Positions[0]), 5)
 	v, err = s.Play(0, "5±1=4000", "8H", "5⊖1=4")
 	is.NoErr(err)
 	// The 5 (2) tripled on the star, ⊖, 1 and = (1 each), the 4 (2)
 	// doubled on L8.
 	is.Equal(v.Positions[1].Scores[0], 13)
-	is.Equal(v.Positions[1].Unseen["±"], 4)
+	is.Equal(choices(v.Positions[1]), 4)
 	_, there := v.Positions[1].Unseen["⊖"]
 	is.True(!there)
 }
