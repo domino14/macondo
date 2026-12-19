@@ -6,6 +6,14 @@
   Triple Piece square, as in the game's rules; it used to double the
   tile on it.
 
+## The board and the app
+
+- **A variation counts the tiles left at the end.** When a player went
+  out in a variation of a finished game, it read "game over" without
+  the points for the other player's tiles. It now waits for the final
+  pass, as the main line does, which adds them; a variation already
+  saved without them does too.
+
 # v1.0.7 (December 17, 2026)
 
 ## Variants
