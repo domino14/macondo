@@ -188,3 +188,13 @@ table.stick-move tr.sim-pin > .stick-word {
 table.stick-move thead .stick-coords {
   box-shadow: inset -1px 0 0 var(--mantine-color-default-border);
 }
+
+/* Shown only once it has been there a while (a loader). */
+.late {
+  animation: late 0s 0.4s both;
+}
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
+}

@@ -18,6 +18,12 @@
   then writes over the file in place; if it still can't, it says why,
   and leaves no `.gcg.tmp` file behind.
 
+- **Auto lists the moves at every turn.** Check Auto above the moves and
+  the best moves by static equity are listed here and at each turn you
+  go to, with no need to click Generate moves. The app remembers it. As
+  with Generate moves, listing another turn's moves ends the last sim's
+  details.
+
 - **A variation counts the tiles left at the end.** When a player went
   out in a variation of a finished game, it read "game over" without
   the points for the other player's tiles. It now waits for the final
