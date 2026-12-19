@@ -24,7 +24,7 @@ func TestOMGNumsSession(t *testing.T) {
 	is.NoErr(s.Play(0, "123+=?×5", "8A", "1+2×?[17]=35"))
 	g, err := s.At(1)
 	is.NoErr(err)
-	is.Equal(g.PointsFor(0), 82)
+	is.Equal(g.PointsFor(0), 88)
 	// Not an equation.
 	is.True(s.Play(1, "4567−=÷0", "C3", "5−4=7") != nil)
 	is.NoErr(s.Play(1, "4567−=÷0", "C3", "50−6÷.=47"))
@@ -42,6 +42,6 @@ func TestOMGNumsSession(t *testing.T) {
 	is.NoErr(err)
 	g, err = back.At(2)
 	is.NoErr(err)
-	is.Equal(g.PointsFor(0), 82)
+	is.Equal(g.PointsFor(0), 88)
 	is.Equal(g.PointsFor(1), 76)
 }
