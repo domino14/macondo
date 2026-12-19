@@ -13,6 +13,11 @@
   go to, with no need to click Generate moves. The app remembers it. As
   with Generate moves, listing another turn's moves ends the last sim's
   details.
+- **A variation counts the tiles left at the end.** When a player went
+  out in a variation of a finished game, it read "game over" without
+  the points for the other player's tiles. It now waits for the final
+  pass, as the main line does, which adds them; a variation already
+  saved without them does too.
 
 # v1.0.7 (December 17, 2026)
 
