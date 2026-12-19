@@ -508,7 +508,10 @@ func TestSettings(t *testing.T) {
 		Look:    &Look{Style: "lagoon", TileColor: "white", BoardColor: "jade", Mode: "light"},
 		NewGame: &NewGameOptions{Players: []string{"Amaranta", "Rebeca"}, Lexicon: "CSW24", Variant: "classic", Challenge: "5pt"},
 		Sim:     &SimSettings{Plies: 5, Candidates: 100, Stop: "99", BestCap: 10000, Cycle: true, EndgameLeavesBag: 7, OppRack: "QZ"},
+
+		AutoMoves: true,
 	}
+	is.True(!st.AutoMoves) // off until asked for
 	is.NoErr(s.SaveSettings(want))
 	b, err := os.ReadFile(path)
 	is.NoErr(err)
@@ -521,6 +524,7 @@ func TestSettings(t *testing.T) {
 	is.NoErr(err)
 	is.True(st.Saved)
 	is.Equal(*st.Look, *want.Look)
+	is.True(st.AutoMoves)
 	is.Equal(st.NewGame.Players, want.NewGame.Players)
 	is.Equal(st.Sim.Plies, 5)
 	is.Equal(st.Sim.OppRack, "")

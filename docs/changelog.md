@@ -6,6 +6,14 @@
   Triple Piece square, as in the game's rules; it used to double the
   tile on it.
 
+## The board and the app
+
+- **Auto lists the moves at every turn.** Check Auto above the moves and
+  the best moves by static equity are listed here and at each turn you
+  go to, with no need to click Generate moves. The app remembers it. As
+  with Generate moves, listing another turn's moves ends the last sim's
+  details.
+
 # v1.0.7 (December 17, 2026)
 
 ## Variants
