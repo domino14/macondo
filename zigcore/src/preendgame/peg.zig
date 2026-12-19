@@ -2693,28 +2693,46 @@ test "deepening is the caller's: an eventuality deepens when asked, and the endg
 }
 
 test "progress: the depth being solved, and its jobs done and in all" {
-    // Whole plays on one thread; one play's orderings (or their replies)
-    // on four. Once the solve ends, every job that solves something is
-    // done.
+    // Once a depth is solved, every job that solves something is done: the
+    // plays, one play's orderings, its replies, or the tiebreak's orderings.
     const gpa = testing.allocator;
     const testdata = @import("../testing/testdata.zig");
     var store = testdata.store();
     defer store.deinit();
-    const p = try testdata.position(&store, "1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/EEIOOST 370/341 0 lex CSW19;");
-    const only = try findMoves(gpa, &p, &.{"6F.(A)X(E)"});
-    defer gpa.free(only);
-    var z = try zobrist_mod.Zobrist.init(gpa, p.board.dim, @splat(1));
-    defer z.deinit(gpa);
-    var tt: ttable.Table = .{};
-    defer tt.deinit(gpa);
-    const Case = struct { threads: usize, only: []const Move, tiebreak: bool };
+    // One in the bag: every play is solved in a second.
+    const one = "15/3Q7U3/3U2TAURINE2/1CHANSONS2W3/2AI6JO3/DIRL1PO3IN3/E1D2EF3V4/F1I2p1TRAIK3/O1L2T4E4/ABy1PIT2BRIG2/ME1MOZELLE5/1GRADE1O1NOH3/WE3R1V7/AT5E7/G6D7 ENOSTXY/ACEISUY 356/378 0 lex NWL20;";
+    const two = "1T13/1W3Q9/VERB1U9/1E1OPIUM5C1/1LAWIN1I5O1/1Y3A1E5R1/7V4NO1/NOTArIZE1C2UN1/6ODAH2LA1/3TAHA2I2LED/2JUT4R2A1O/3G5P4D/3R3BrIEFING/3I5L4E/3K2DESYNES1M AEFGSTX/EEIOOST 370/341 0 lex CSW19;";
+    const Case = struct {
+        cgp: []const u8,
+        threads: usize,
+        only: []const []const u8 = &.{},
+        eventuality: []const u8 = "",
+        tiebreak: bool = false,
+        unit: JobUnit,
+    };
     for ([_]Case{
-        .{ .threads = 1, .only = &.{}, .tiebreak = false },
-        .{ .threads = 4, .only = only, .tiebreak = false },
-        .{ .threads = 4, .only = &.{}, .tiebreak = true },
+        .{ .cgp = one, .threads = 1, .unit = .plays },
+        .{ .cgp = one, .threads = 4, .unit = .plays },
+        .{ .cgp = two, .threads = 4, .only = &.{"6F.(A)X(E)"}, .unit = .orderings },
+        .{ .cgp = two, .threads = 4, .only = &.{"14C.S(I)"}, .eventuality = "IO", .unit = .replies },
+        // Plays that empty the bag and tie on points: the tiebreak after
+        // their solve has jobs of its own.
+        .{ .cgp = one, .threads = 4, .only = &.{ "N3.SEXY", "13J.EX", "13J.SNOT", "M5.EN" }, .tiebreak = true, .unit = .orderings },
     }) |c| {
+        const p = try testdata.position(&store, c.cgp);
+        const only: []const Move = if (c.only.len > 0) try findMoves(gpa, &p, c.only) else &.{};
+        defer gpa.free(only);
+        var ev: ?Draw = null;
+        if (c.eventuality.len > 0) {
+            ev = .{};
+            ev.?.len = @intCast(try p.dist.toMachineLetters(c.eventuality, &ev.?.tiles));
+        }
+        var z = try zobrist_mod.Zobrist.init(gpa, p.board.dim, @splat(1));
+        defer z.deinit(gpa);
+        var tt: ttable.Table = .{};
+        defer tt.deinit(gpa);
         try tt.reset(gpa, 0);
-        var s = try Solver.init(gpa, &p, &z, &tt, .{ .plies = 1, .tiebreak = c.tiebreak, .only = c.only, .threads = c.threads });
+        var s = try Solver.init(gpa, &p, &z, &tt, .{ .plies = 1, .tiebreak = c.tiebreak, .only = only, .threads = c.threads, .eventuality = ev });
         defer s.deinit();
         const before = s.progressSoFar();
         try testing.expectEqual(0, before.searching);
@@ -2725,9 +2743,9 @@ test "progress: the depth being solved, and its jobs done and in all" {
         try testing.expectEqual(1, after.searching);
         try testing.expect(after.total > 0);
         try testing.expectEqual(after.total, after.done);
-        if (c.threads == 1) try testing.expectEqual(JobUnit.plays, after.unit);
-        if (c.only.len > 0) try testing.expect(after.unit != .plays);
-        try testing.expectEqual(c.tiebreak and after.tiebreak, after.tiebreak);
+        try testing.expectEqual(c.unit, after.unit);
+        try testing.expectEqual(c.tiebreak, after.tiebreak);
+        if (c.only.len == 0) try testing.expectEqual(res.plays.len, after.total);
     }
 }
 
