@@ -860,6 +860,38 @@ func TestRecordEndsAfterGoingOut(t *testing.T) {
 	is.True(!s.Waiting(26))
 }
 
+// A variation of a finished game has its own end: where a player goes out
+// in it, it waits for the final pass, which adds the rack points. It kept
+// the main line's final scores, and so read as over without them.
+func TestVariationGoingOutWaitsForFinalPass(t *testing.T) {
+	is := is.New(t)
+	s := goingOut(t, false)
+	main := s.History().FinalScores
+	is.Equal(main, []int32{388, 520})
+	// Akshay passes in place of WAKE., then Matthew goes out with OPUS.
+	is.NoErr(s.Pass(23, "AEIKNRW"))
+	is.Equal(len(s.Lines()), 2)
+	is.Equal(len(s.History().FinalScores), 0)
+	is.NoErr(s.Play(24, "OPSU", "C12", "OPUS"))
+	is.Equal(s.Turns(), 25)
+	is.True(s.Waiting(25))
+
+	// One saved with the main line's final scores waits as well.
+	s.History().FinalScores = []int32{388, 520}
+	is.True(s.Waiting(25))
+
+	is.NoErr(s.Pass(25, ""))
+	evts := s.History().Events
+	e := evts[len(evts)-1]
+	is.Equal(e.Type, pb.GameEvent_END_RACK_PTS)
+	is.Equal(e.PlayerIndex, uint32(0))
+	is.Equal(e.Rack, "AEIKNRW")
+	is.Equal(e.EndRackPoints, int32(28)) // 14 points, twice
+	is.Equal(e.Cumulative, int32(382+28))
+	is.Equal(s.History().FinalScores, []int32{410, 483})
+	is.Equal(s.Lines()[0].History().FinalScores, main)
+}
+
 // Made move by move: after OPUS goes out, Akshay can challenge or let it
 // stand (the final pass); the game ends either way, with the rack points.
 // Saved before either, the record has the play stand.
