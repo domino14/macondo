@@ -1620,8 +1620,8 @@ export class GameView {
     "copy": string;
 
     /**
-     * SavedAs is the GCG file the game was last saved as (SaveGCG saves
-     * it there again), "" if none; SavedLine the line saved there.
+     * SavedAs is the GCG file the game was opened from or last saved as
+     * (SaveGCG saves it there), "" if none; SavedLine the line kept there.
      */
     "savedAs": string;
     "savedLine": number;

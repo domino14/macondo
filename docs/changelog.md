@@ -8,6 +8,16 @@
 
 ## The board and the app
 
+- **Save saves to the GCG you opened.** A game opened from a GCG file
+  now saves back to that file without asking where, as one saved as a
+  GCG already did. **Save as GCG…** (Ctrl+Shift+S, ⇧⌘S) still asks for
+  a new file.
+
+- **Saving over a GCG on Windows copes with "Access is denied".** Where
+  another program has the file open, the app tries again for a moment,
+  then writes over the file in place; if it still can't, it says why,
+  and leaves no `.gcg.tmp` file behind.
+
 - **A variation counts the tiles left at the end.** When a player went
   out in a variation of a finished game, it read "game over" without
   the points for the other player's tiles. It now waits for the final

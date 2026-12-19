@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/domino14/macondo/gamesource"
 	"github.com/domino14/macondo/gcgio"
 	"github.com/domino14/macondo/session"
 )
@@ -152,9 +153,10 @@ func (s *GameService) ExportGCG() (string, error) {
 	return path, nil
 }
 
-// SaveGCG saves the game again as the GCG file it was last saved as
-// (ExportGCG), the line saved there: the file's path. "" if it hasn't
-// been saved as one, or that line is gone: then ExportGCG asks where.
+// SaveGCG saves the game to its GCG file, the one it was opened from
+// (openedGCG) or last saved as (ExportGCG), the line kept there: the
+// file's path. "" if it has none, or that line is gone: then ExportGCG
+// asks where.
 func (s *GameService) SaveGCG() (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -173,9 +175,23 @@ func (s *GameService) SaveGCG() (string, error) {
 	return path, nil
 }
 
-// savedAsLocked is the GCG file the open game saves to again (SaveGCG),
-// "" if none: the game hasn't been saved as one, or the line saved there
-// is gone. s.mu is held.
+// openedGCG is the GCG file a game loaded from source saves to (SaveGCG):
+// source, if it's a file on the desktop; "" for a web address, a Woogles
+// or cross-tables game, or any other source, and in a browser, whose files
+// are uploads.
+func openedGCG(source string) string {
+	if keepsGames || !strings.EqualFold(filepath.Ext(source), ".gcg") {
+		return ""
+	}
+	if p := gamesource.Name(source); filepath.IsAbs(p) {
+		return p
+	}
+	return ""
+}
+
+// savedAsLocked is the GCG file the open game saves to (SaveGCG), "" if
+// none: the game wasn't opened from one or saved as one, or the line kept
+// there is gone. s.mu is held.
 func (s *GameService) savedAsLocked() string {
 	if s.game == nil || s.gcgFile == "" {
 		return ""
@@ -186,13 +202,9 @@ func (s *GameService) savedAsLocked() string {
 	return s.gcgFile
 }
 
-// writeGCG writes a GCG to path, whole or not at all.
+// writeGCG writes a GCG to path, over the file there if any.
 func writeGCG(path, gcg string) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(gcg), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return replaceFile(path, []byte(gcg), 0o644)
 }
 
 // SaveImage writes a picture of the board (a PNG as a data URL, as a
@@ -214,11 +226,10 @@ func (s *GameService) SaveImage(dataURL, name string) (string, error) {
 	if filepath.Ext(path) == "" {
 		path += ".png"
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, png, 0o644); err != nil {
+	if err := replaceFile(path, png, 0o644); err != nil {
 		return "", err
 	}
-	return path, os.Rename(tmp, path)
+	return path, nil
 }
 
 // ImageName is the file a picture of the board at a turn is suggested to
