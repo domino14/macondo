@@ -3,7 +3,7 @@ import { Alert, Badge, Button, Checkbox, Group, Loader, Modal, Radio, ScrollArea
 import { IconPinFilled } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { GenMove } from "../../bindings/github.com/domino14/macondo/gui/models";
-import { posKey, useApp } from "../store";
+import { listDone, posKey, useApp } from "../store";
 import { orderProblem } from "./pegSettings";
 import type { PegSelection } from "./Peg";
 
@@ -68,7 +68,8 @@ export function PegStart({ opened, onClose, onSettings }: { opened: boolean; onC
         (i) => `sim #${i + 1}`,
       );
     else
-      GameService.Moves(turn, 15, false)
+      listDone()
+        .then(() => GameService.Moves(turn, 15, false))
         .then((l) => fill(l.moves ?? [], () => "equity"))
         .catch((e) => setError(String(e?.message ?? e)));
   }, [opened]);

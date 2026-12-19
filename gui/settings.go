@@ -39,6 +39,9 @@ type Settings struct {
 	// Engine is how the engine runs every search; Nets the value nets.
 	Engine *EngineSettings `yaml:"engine,omitempty" json:"engine"`
 	Nets   *NetSettings    `yaml:"nets,omitempty" json:"nets"`
+	// AutoMoves lists each position's moves as it's gone to, without
+	// Generate moves.
+	AutoMoves bool `yaml:"auto-moves,omitempty" json:"autoMoves"`
 	// NotesSeen is the release whose notes (what changed in it, and in
 	// the releases since the one before) were last shown or put away: the
 	// app offers them again only once it runs a newer release.
