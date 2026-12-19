@@ -342,9 +342,9 @@ func TestNewOMGNums(t *testing.T) {
 	is.Equal(v.Positions[0].Unseen["±"], 5)
 	v, err = s.Play(0, "5±1=4000", "8H", "5⊖1=4")
 	is.NoErr(err)
-	// The 5 (2) doubled on the star, ⊖, 1 and = (1 each), the 4 (2)
+	// The 5 (2) tripled on the star, ⊖, 1 and = (1 each), the 4 (2)
 	// doubled on L8.
-	is.Equal(v.Positions[1].Scores[0], 11)
+	is.Equal(v.Positions[1].Scores[0], 13)
 	is.Equal(v.Positions[1].Unseen["±"], 4)
 	_, there := v.Positions[1].Unseen["⊖"]
 	is.True(!there)

@@ -42,7 +42,7 @@ only at the start of a side, no two operators together, no leading
 zeros, no `-0`, at most 3 digits, a 10–20 tile touches no other number),
 exact fractions, `×÷` before `+-`, division by zero invalid, chained
 `=`; cross lines and hooks checked and scored as in Scrabble (parallel
-plays fall out: a 2-tile line is never an equation); the star doubles
+plays fall out: a 2-tile line is never an equation); the star triples
 its tile; premiums only when first covered; bingo 40 for all 8 tiles.
 
 Exchanges, as the rules say: any number of tiles (1 to 8), only with 5

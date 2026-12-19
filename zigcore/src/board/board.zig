@@ -92,7 +92,7 @@ pub const super_crossword_game: Layout = .{ .name = "SuperCrosswordGame", .rows 
 
 /// OMGNums' board (omgnums/RULES.md): the standard board but for four
 /// triple-piece squares in the double-equation diagonals and a
-/// double-piece star.
+/// triple-piece star.
 pub const omgnums: Layout = .{ .name = "OMGNums", .rows = &.{
     "=  '   =   '  =",
     " -   \"   \"   - ",
@@ -101,7 +101,7 @@ pub const omgnums: Layout = .{ .name = "OMGNums", .rows = &.{
     "    \"     \"    ",
     " \"   \"   \"   \" ",
     "  '   ' '   '  ",
-    "=  '   '   '  =",
+    "=  '   \"   '  =",
     "  '   ' '   '  ",
     " \"   \"   \"   \" ",
     "    \"     \"    ",

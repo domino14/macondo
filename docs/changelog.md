@@ -1,3 +1,11 @@
+# Unreleased
+
+## Variants
+
+- **OMGNums' centre square triples its tile.** The star is a blue
+  Triple Piece square, as in the game's rules; it used to double the
+  tile on it.
+
 # v1.0.7 (December 17, 2026)
 
 ## Variants

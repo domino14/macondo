@@ -36,7 +36,7 @@ func TestOMGNumsRules(t *testing.T) {
 	is.Equal(int(g.RackFor(0).NumTiles()), 8)
 	is.Equal(g.Rules().ExchangeLimit(), 5)
 	is.Equal(g.Rules().LexiconName(), "OMGNums")
-	is.Equal(g.Board().GetBonus(7, 7), g.Board().GetBonus(0, 3)) // the star: a double letter
+	is.Equal(g.Board().GetBonus(7, 7), g.Board().GetBonus(1, 5)) // the star: a triple letter
 }
 
 func TestOMGNumsBingo(t *testing.T) {
@@ -47,10 +47,10 @@ func TestOMGNumsBingo(t *testing.T) {
 	// eight tiles, the blank as 17.
 	m, err := g.CreateAndScorePlacementMove("8A", "1+2×?[17]=35", g.RackFor(0).String(), false)
 	is.NoErr(err)
-	is.Equal(m.Score(), 82)
+	is.Equal(m.Score(), 88)
 	is.Equal(m.TilesPlayed(), 8)
 	is.NoErr(g.PlayMove(m, true, 0))
-	is.Equal(g.PointsFor(0), 82)
+	is.Equal(g.PointsFor(0), 88)
 	is.Equal(int(g.RackFor(0).NumTiles()), 8)
 	is.Equal(g.history.Events[0].IsBingo, true)
 }
@@ -134,5 +134,5 @@ func TestOMGNumsLastMoveCGP(t *testing.T) {
 	m, err := g.CreateAndScorePlacementMove("H8", "7=⊖?8÷1+?[15]", g.RackFor(0).String(), false)
 	is.NoErr(err)
 	is.NoErr(g.PlayMove(m, true, 0))
-	is.True(strings.Contains(g.ToCGP(true), " lm H8.7=⊖?8÷1+?[15] 79;"))
+	is.True(strings.Contains(g.ToCGP(true), " lm H8.7=⊖?8÷1+?[15] 85;"))
 }
