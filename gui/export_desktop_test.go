@@ -13,13 +13,83 @@ import (
 	"github.com/domino14/macondo/config"
 )
 
-// Saved as a GCG once, the game saves there again without asking where:
-// the line saved there, whichever is shown, even promoted; a game loaded,
-// or the line deleted, asks again.
+// copyGCG is a copy of a test game, for a test to save over.
+func copyGCG(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile("../gcgio/testdata/doug_v_emely.gcg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "opened.gcg")
+	if err := os.WriteFile(file, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// A GCG opened saves to its own file without asking where (#752), also
+// after the app quit and reopened the game.
+func TestSaveGCGOpened(t *testing.T) {
+	is := is.New(t)
+	file := copyGCG(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	v, err := s.Load(file)
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	is.Equal(v.SavedAs, file)
+	is.Equal(v.SavedLine, 0)
+	_, err = s.SetNote(0, "WINDY or WIDEN?")
+	is.NoErr(err)
+	path, err := s.SaveGCG()
+	is.NoErr(err)
+	is.Equal(path, file)
+	is.True(!s.Unsaved())
+	b, err := os.ReadFile(file)
+	is.NoErr(err)
+	is.True(strings.Contains(string(b), "#note WINDY or WIDEN?\n"))
+	_, err = os.Stat(file + ".tmp")
+	is.True(os.IsNotExist(err))
+
+	// A variation shown: the line opened is the one saved, reopened too.
+	_, err = s.Play(0, "", "8G", "WIND")
+	is.NoErr(err)
+	snap, err := s.Snapshot()
+	is.NoErr(err)
+	next := &GameService{cfg: config.DefaultConfig()}
+	v, err = next.Restore(snap)
+	is.NoErr(err)
+	is.Equal(v.SavedAs, file)
+	is.Equal(v.SavedLine, 0)
+	_, err = next.SaveGCG()
+	is.NoErr(err)
+	b, err = os.ReadFile(file)
+	is.NoErr(err)
+	is.True(strings.Contains(string(b), " 8D WINDY "))
+	is.True(!strings.Contains(string(b), " 8G WIND "))
+}
+
+// Only a GCG file on disk is one to save to.
+func TestOpenedGCG(t *testing.T) {
+	is := is.New(t)
+	file := filepath.Join(t.TempDir(), "game.GCG")
+	is.Equal(openedGCG(file), file)
+	for _, source := range []string{
+		"", "woog:abc", "xt:123", "example:opening", "https://example.com/game.gcg",
+		filepath.Join(t.TempDir(), "position.cgp"),
+	} {
+		is.Equal(openedGCG(source), "")
+	}
+}
+
+// A game's GCG file, opened or saved as, is saved to without asking where:
+// the line kept there, whichever is shown, even promoted; the line
+// deleted, or a new game, asks.
 func TestSaveGCGAgain(t *testing.T) {
 	is := is.New(t)
 	s := &GameService{cfg: config.DefaultConfig()}
-	if _, err := s.Load("../gcgio/testdata/doug_v_emely.gcg"); err != nil {
+	opened := copyGCG(t)
+	if _, err := s.Load(opened); err != nil {
 		t.Skipf("no lexicon data: %v", err)
 	}
 	file := filepath.Join(t.TempDir(), "game.gcg")
@@ -35,10 +105,7 @@ func TestSaveGCGAgain(t *testing.T) {
 		return string(b)
 	}
 
-	path, err := s.SaveGCG() // not saved as a GCG yet: ExportGCG asks
-	is.NoErr(err)
-	is.Equal(path, "")
-	path, err = s.ExportGCG()
+	path, err := s.ExportGCG() // Save as: another file than the one opened
 	is.NoErr(err)
 	is.Equal(path, file)
 	is.Equal(asked, 1)
@@ -86,11 +153,15 @@ func TestSaveGCGAgain(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(path, "")
 
-	// Saved as another line, then another game loaded: it asks.
+	// Saved as another line, then another game loaded: that one's file;
+	// a new game has none.
 	_, err = s.ExportGCG()
 	is.NoErr(err)
 	is.Equal(asked, 2)
-	v, err = s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	v, err = s.Load(opened)
+	is.NoErr(err)
+	is.Equal(v.SavedAs, opened)
+	v, err = s.New(NewGameOptions{Players: []string{"a", "b"}, Lexicon: v.Lexicon, Variant: "classic", Challenge: "double"})
 	is.NoErr(err)
 	is.Equal(v.SavedAs, "")
 	path, err = s.SaveGCG()

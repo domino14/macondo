@@ -401,9 +401,9 @@ export type State = {
   // saves the line there again (savedAs).
   exportGCG: (line?: number) => Promise<string>;
   // saveGame saves the game the app's way (savesInBrowser): kept in the
-  // browser, every line, or as a GCG of a line: again to the file it was
-  // saved as (savedAs), without asking, line that file's line or none;
-  // else exportGCG. What it saved (the saved game's ID, the file's path),
+  // browser, every line, or as a GCG of a line: to the file it was
+  // opened from or saved as (savedAs), without asking, line that file's
+  // line or none; else exportGCG. What it saved (the saved game's ID, the file's path),
   // "" if not.
   saveGame: (line?: number) => Promise<string>;
   // gcgSaved is the GCG file a game was just saved as (exportGCG), until
@@ -1633,9 +1633,9 @@ useApp.subscribe((s, prev) => {
 
 // lineTurn is the turn to show another line at: where it parts from the
 // line shown, or the turn shown.
-// savedAs is the GCG file the game shown saves to again (saveGame), and
-// the line saved there; null if none. The view says it, but not yet just
-// after the save (gcgSaved).
+// savedAs is the GCG file the game shown saves to (saveGame), opened from
+// or saved as, and the line kept there; null if none. The view says it,
+// but not yet just after the save (gcgSaved).
 export function savedAs(s: { game: GameView | null; gcgSaved: State["gcgSaved"] }): { file: string; line: number } | null {
   if (!s.game) return null;
   if (s.game.savedAs) return { file: s.game.savedAs, line: s.game.savedLine };

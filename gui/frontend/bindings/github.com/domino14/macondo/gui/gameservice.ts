@@ -779,9 +779,10 @@ export function Restore(snap: string): $CancellablePromise<$models.GameView | nu
 }
 
 /**
- * SaveGCG saves the game again as the GCG file it was last saved as
- * (ExportGCG), the line saved there: the file's path. "" if it hasn't
- * been saved as one, or that line is gone: then ExportGCG asks where.
+ * SaveGCG saves the game to its GCG file, the one it was opened from
+ * (openedGCG) or last saved as (ExportGCG), the line kept there: the
+ * file's path. "" if it has none, or that line is gone: then ExportGCG
+ * asks where.
  */
 export function SaveGCG(): $CancellablePromise<string> {
     return $Call.ByID(3795225625);

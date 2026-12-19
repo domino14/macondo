@@ -131,11 +131,7 @@ func (s *GameService) SaveSettings(st Settings) error {
 	if err := os.MkdirAll(filepath.Dir(s.settingsPath), 0o700); err != nil {
 		return err
 	}
-	tmp := s.settingsPath + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, s.settingsPath); err != nil {
+	if err := replaceFile(s.settingsPath, b, 0o600); err != nil {
 		return err
 	}
 	s.keepAppSettings(&st)

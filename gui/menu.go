@@ -65,7 +65,7 @@ func appMenu(app *application.App, mac bool) *application.Menu {
 	file.Add("Library").SetAccelerator("CmdOrCtrl+L").OnClick(send("library"))
 	file.Add("Find Games…").OnClick(send("find-games"))
 	file.AddSeparator()
-	// Save asks where the first time, then saves there again (SaveGCG).
+	// Save saves to the GCG opened or last saved as, else asks (SaveGCG).
 	file.Add("Save").SetAccelerator("CmdOrCtrl+S").OnClick(send("save-gcg"))
 	file.Add("Save as GCG…").SetAccelerator("CmdOrCtrl+Shift+S").OnClick(send("save-gcg-as"))
 	file.Add("Copy Position as CGP").SetAccelerator("CmdOrCtrl+Shift+C").OnClick(send("copy-cgp"))

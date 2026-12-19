@@ -114,8 +114,8 @@ type GameView struct {
 	// Copy, in a game just loaded, says why it's the library's copy of
 	// the game (kept with its analysis): its file is gone.
 	Copy string `json:"copy"`
-	// SavedAs is the GCG file the game was last saved as (SaveGCG saves
-	// it there again), "" if none; SavedLine the line saved there.
+	// SavedAs is the GCG file the game was opened from or last saved as
+	// (SaveGCG saves it there), "" if none; SavedLine the line kept there.
 	SavedAs   string `json:"savedAs"`
 	SavedLine int    `json:"savedLine"`
 	Lexicon   string `json:"lexicon"`
@@ -232,10 +232,10 @@ type GameService struct {
 	// keptAs is the saved game the open game is, in a browser (saved.go):
 	// saving it again saves over it.
 	keptAs string
-	// gcgFile is the GCG file the open game was last saved as, on the
-	// desktop, and gcgLine the line saved in it (the line, not its ID,
-	// which a variation promoted takes): Save (SaveGCG) writes that line
-	// there again, without asking where (export.go).
+	// gcgFile is the GCG file the open game was opened from or last saved
+	// as, on the desktop, and gcgLine the line kept in it (the line, not
+	// its ID, which a variation promoted takes): Save (SaveGCG) writes
+	// that line there, without asking where (export.go).
 	gcgFile  string
 	gcgLine  *session.Line
 	quitting atomic.Bool
@@ -358,6 +358,9 @@ func (s *GameService) LoadAs(source, lexicon string) (*GameView, error) {
 	defer s.mu.Unlock()
 	s.game, s.source, s.loaded = sess, source, eventsKey(sess.History())
 	s.saved, s.keptAs, s.gcgFile = savedKey(sess), "", ""
+	if copied == "" { // the library's copy: its file is gone
+		s.gcgFile, s.gcgLine = openedGCG(source), sess.Line()
+	}
 	// Read as the default lexicon, not one chosen, its record naming none.
 	_, example := exampleName(source)
 	s.lexiconDefault = lexicon == "" && !example && !gamesource.NamesLexicon(source) && copied == ""

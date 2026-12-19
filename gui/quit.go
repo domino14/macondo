@@ -115,11 +115,7 @@ func (s *GameService) keepToReopen() error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := path + ".part"
-	if err := os.WriteFile(tmp, []byte(snap), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return replaceFile(path, []byte(snap), 0o600)
 }
 
 // Reopen opens the game kept when the app last quit without asking, as

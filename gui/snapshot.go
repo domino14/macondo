@@ -21,6 +21,10 @@ type snapshot struct {
 	// browser, if any.
 	Unsaved bool   `json:"unsaved"`
 	KeptAs  string `json:"keptAs"`
+	// GCGFile is the GCG file it saves to (SaveGCG), on the desktop, and
+	// GCGLine the ID of the line kept there.
+	GCGFile string `json:"gcgFile,omitempty"`
+	GCGLine int    `json:"gcgLine,omitempty"`
 }
 
 // Snapshot is the open game, every line of it, as text to give Restore;
@@ -41,7 +45,11 @@ func (s *GameService) snapshotLocked(unsaved bool, keptAs string) (string, error
 	if err != nil {
 		return "", err
 	}
-	out, err := json.Marshal(snapshot{b, s.source, s.loaded, s.lexiconDefault, unsaved, keptAs})
+	sn := snapshot{Session: b, Source: s.source, Loaded: s.loaded, LexiconDefault: s.lexiconDefault, Unsaved: unsaved, KeptAs: keptAs}
+	if sn.GCGFile = s.savedAsLocked(); sn.GCGFile != "" {
+		sn.GCGLine = s.gcgLine.ID
+	}
+	out, err := json.Marshal(sn)
 	return string(out), err
 }
 
@@ -74,6 +82,11 @@ func (s *GameService) restore(snap string, replace bool) (*GameView, error) {
 	}
 	s.game, s.source, s.loaded, s.lexiconDefault = sess, sn.Source, sn.Loaded, sn.LexiconDefault
 	s.keptAs, s.gcgFile = sn.KeptAs, ""
+	for _, l := range sess.Lines() {
+		if l.ID == sn.GCGLine {
+			s.gcgFile, s.gcgLine = sn.GCGFile, l
+		}
+	}
 	s.saved = savedKey(sess)
 	if sn.Unsaved {
 		s.saved = ""
