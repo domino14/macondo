@@ -1,8 +1,8 @@
-# Unreleased
+# v1.0.8 (December 19, 2026)
 
 ## Variants
 
-- **OMGNums' centre square triples its tile.** The star is a blue
+- **OMGNums' center square triples its tile.** The star is a blue
   Triple Piece square, as in the game's rules; it used to double the
   tile on it.
 
@@ -15,8 +15,9 @@
 
 - **Saving over a GCG on Windows copes with "Access is denied".** Where
   another program has the file open, the app tries again for a moment,
-  then writes over the file in place; if it still can't, it says why,
-  and leaves no `.gcg.tmp` file behind.
+  then writes over the file in place. If it still can't, it says why,
+  and no longer leaves a `.gcg.tmp` file behind, unless that's the only
+  whole copy of the game; then it says where it is.
 
 - **Auto lists the moves at every turn.** Check Auto above the moves and
   the best moves by static equity are listed here and at each turn you
