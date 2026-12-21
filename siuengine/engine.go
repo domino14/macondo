@@ -70,6 +70,9 @@ type Engine struct {
 	Capabilities []string
 	// StopGrace: see DefaultStopGrace.
 	StopGrace time.Duration
+	// SyncTimeout is how long the engine has to take a position, an option
+	// or another command it answers at once (StartTimeout unless set).
+	SyncTimeout time.Duration
 	// calls is held by the call reading the engine's answers: one at a
 	// time, or the answers would go to the wrong caller.
 	calls sync.Mutex
@@ -147,6 +150,7 @@ func StartPipes(in io.WriteCloser, out io.Reader, opts Options) (*Engine, error)
 func startSession(e *Engine, stdout io.Reader, opts Options) (*Engine, error) {
 	e.lines = make(chan string, 4096)
 	e.StopGrace = DefaultStopGrace
+	e.SyncTimeout = StartTimeout
 	go func() {
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
@@ -312,7 +316,7 @@ func (e *Engine) sync() ([]string, error) {
 	var got []string
 	var refused error
 	for {
-		l, err := e.next(time.Now().Add(StartTimeout))
+		l, err := e.next(time.Now().Add(e.SyncTimeout))
 		if err != nil {
 			return got, err
 		}
@@ -493,4 +497,13 @@ func (e *Engine) Close() error {
 		_ = e.cmd.Process.Kill()
 		return <-done
 	}
+}
+
+// Kill ends the session at once, without asking: for an engine that has
+// stopped answering.
+func (e *Engine) Kill() error {
+	if e.cmd != nil {
+		_ = e.cmd.Process.Kill()
+	}
+	return e.Close()
 }

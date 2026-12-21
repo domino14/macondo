@@ -83,6 +83,8 @@ func errorResponse(message string, err error) *pb.BotResponse {
 	}
 }
 
+// Deserialize reads a request and sets up its game. With an error it still
+// returns the request if that much could be read, to say whose it was.
 func (bot *Bot) Deserialize(data []byte) (*game.Game, *pb.BotRequest, error) {
 	req := &pb.BotRequest{}
 	err := proto.Unmarshal(data, req)
@@ -90,15 +92,18 @@ func (bot *Bot) Deserialize(data []byte) (*game.Game, *pb.BotRequest, error) {
 		return nil, nil, err
 	}
 	history := req.GameHistory
+	if history == nil {
+		return nil, req, errors.New("the request has no game history")
+	}
 	boardLayout, ldName, variant := game.HistoryToVariant(history)
 	rules, err := game.NewBasicGameRules(bot.config, history.Lexicon, boardLayout, ldName, variant)
 	if err != nil {
-		return nil, nil, err
+		return nil, req, err
 	}
 	nturns := len(history.Events)
 	ng, err := game.NewFromHistory(history, rules, 0)
 	if err != nil {
-		return nil, nil, err
+		return nil, req, err
 	}
 	ng.PlayToTurn(nturns)
 	// debugWriteln(ng.ToDisplayText())
@@ -158,13 +163,18 @@ func (b *Bot) bestMove(botType pb.BotRequest_BotCode) (*move.Move, error) {
 	return m, err
 }
 
+// handle answers a request. Every answer, an error too, carries the
+// request's game and request IDs, as far as the request could be read.
 func (b *Bot) handle(data []byte) *pb.BotResponse {
 	ng, req, err := b.Deserialize(data)
+	var resp *pb.BotResponse
 	if err != nil {
-		return errorResponse("Could not parse request", err)
+		resp = errorResponse("Could not parse request", err)
+	} else {
+		resp = b.respond(ng, req)
 	}
-	resp := b.respond(ng, req)
-	resp.RequestId = req.RequestId
+	resp.RequestId = req.GetRequestId()
+	resp.GameId = req.GetGameHistory().GetUid()
 	return resp
 }
 
@@ -213,7 +223,6 @@ func (b *Bot) respond(ng *game.Game, req *pb.BotRequest) *pb.BotResponse {
 	evt := b.game.EventFromMove(m)
 	return &pb.BotResponse{
 		Response: &pb.BotResponse_Move{Move: evt},
-		GameId:   g.Uid(),
 	}
 }
 
@@ -264,7 +273,13 @@ func (b *Bot) asyncLambdaCall(data []byte) {
 //
 // It listens until ctx is done, then drains (see serve) for at most
 // drainTimeout, and returns.
+//
+// Before it takes any request it makes a move (Bot.check), and exits if it
+// can't: a deploy whose bot can't play then never replaces the bot running.
 func Main(ctx context.Context, channel string, bot *Bot, drainTimeout time.Duration) {
+	if err := bot.checkWithin(startCheckLimit); err != nil {
+		log.Fatal().Err(err).Msg("bot-start-check-failed")
+	}
 	nc, err := nats.Connect(bot.config.GetString(mcfg.ConfigNatsURL), natsOptions()...)
 	if err != nil {
 		log.Fatal().AnErr("natsConnectErr", err).Msg(":(")
@@ -389,6 +404,13 @@ func (bot *Bot) handleMsg(nc *nats.Conn, m *nats.Msg) {
 			bot.asyncLambdaCall(m.Data)
 			return
 		}
+		log.Error().Str("gameID", resp.GameId).Str("error", respErr).Msg("bot-request-failed")
+	}
+	if m.Reply == "" && resp.GameId == "" {
+		// Nobody to send it to. Trying anyway would hold up the requests
+		// behind this one for the length of the retries, most of a minute.
+		log.Error().Msg("bot-request-without-a-game-id")
+		return
 	}
 
 	// debugWriteln(proto.MarshalTextString(resp))
