@@ -20,8 +20,20 @@ import (
 )
 
 // staticEngineLimit bounds a static move's search: it takes milliseconds,
-// so this only catches an engine that hangs.
+// so this only catches an engine that hangs. (WordSmog with blanks on the
+// rack is the slow case: seconds, for two of them on half a CPU.)
 const staticEngineLimit = 10 * time.Second
+
+// An engine that hangs is given up on after 15s: requests wait behind it,
+// and a shutdown gives the bot 25s to drain (cmd/bot). staticSyncTimeout is
+// how long it has to take a position (a lexicon's files are read then, the
+// first time), and staticStopGrace how long a move may run past
+// staticEngineLimit before it is stopped, and then how long the engine has
+// to answer the stop.
+const (
+	staticSyncTimeout = 15 * time.Second
+	staticStopGrace   = 2500 * time.Millisecond
+)
 
 // staticEngine is the Zig engine session the bot server's static bots
 // (HastyBot and the filtering levels) play through, kept open across
@@ -79,13 +91,22 @@ func (s *staticEngine) start() error {
 	if err != nil {
 		return err
 	}
+	e.SyncTimeout = staticSyncTimeout
+	e.StopGrace = staticStopGrace
 	log.Info().Str("engine", e.Name).Int("pid", e.Pid()).Msg("bot-engine-started")
 	s.eng = e
 	return nil
 }
 
+// drop ends an engine that failed: killed, as it may not be reading its
+// input. The next request starts another.
+func (s *staticEngine) drop() {
+	s.eng.Kill()
+	s.eng = nil
+}
+
 // move is the bot's move in g's position from the engine, or false for a
-// bot the engine doesn't play. An engine that fails is closed (the next
+// bot the engine doesn't play. An engine that fails is dropped (the next
 // request, or the caller's second try, starts another).
 func (s *staticEngine) move(g *game.Game, botType pb.BotRequest_BotCode) (*move.Move, bool, error) {
 	args, ok := engineGoArgs(botType, g.LexiconName())
@@ -100,8 +121,7 @@ func (s *staticEngine) move(g *game.Game, botType pb.BotRequest_BotCode) (*move.
 	best, _, err := s.eng.Search(g.ToCGP(true), args, staticEngineLimit)
 	if err != nil {
 		if _, refused := err.(*siuengine.RefusedError); !refused {
-			s.eng.Close()
-			s.eng = nil
+			s.drop()
 		}
 		return nil, true, err
 	}
@@ -134,8 +154,7 @@ func (s *staticEngine) evaluate(g *game.Game, evtIdx int) (*pb.SingleEvaluation,
 	}
 	if err != nil {
 		if !errors.As(err, &refused) {
-			s.eng.Close()
-			s.eng = nil
+			s.drop()
 		}
 		return nil, err
 	}
