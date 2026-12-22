@@ -405,6 +405,70 @@ weights say what a leave is made of: a blank +31, a second +21, a third
 +10; one `=` +9, a second −17; two operators of a family together about
 −9 (`+` with `+/-`, `×` with `×/÷`).
 
+### The leaves of December 22, 2026
+
+Made again with a bigger census, and with the centre square tripling its
+tile: the leaves published on December 17 are older than that rule. The
+method and the fit are the ones above, unchanged (the same 616 weights
+and ridge of 1). What's different is the recipe:
+
+| | Before | Now |
+|---|---|---|
+| Boards a generation | 256, 256, 256, 2,048 | 512, 512, 512, 2,048, 32,768 |
+| Racks in the last generation | 4,096,000 | 65,536,000 |
+| Fewest racks to value a leave (`-min`) | 20 | 50 |
+| Leaves valued by the census | 1,207,156 | 2,914,930 |
+
+The fit gives the other 5,432,750 of the table's leaves their values.
+
+```
+zig build omgnums -Doptimize=ReleaseFast -- leaves 3x512,2048,32768 -min 50 -o big
+zig build omgnums -Doptimize=ReleaseFast -- fit big -o big_fit
+zig build omgnums -Doptimize=ReleaseFast -- klv big_fit -o OMGNums.klv2
+```
+
+The last generation took 84 minutes on 192 threads. The KLV2's sha256 is
+`7b8379e8d41e0963bc6e1264df94e025f6f66a4fb091808b27f89f75baa1fa33`; the
+one before it is
+`1a9c4d338b4e80709908376a65ee40cc5138c188b7274670a2c0c26ca3333eb1`.
+
+The fitted model's error on every tenth valued leave held out, in points
+(not the same leaves as in the table above, as this census values more):
+
+| Size | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| Fitted model | 1.1 | 3.3 | 3.1 | 3.7 | 4.9 | 6.5 | 8.5 |
+| Heuristic | 3.2 | 12.0 | 13.5 | 15.5 | 16.5 | 19.0 | 21.0 |
+
+20,000 pairs each, every table filled by the fit. "Small" is
+`3x256,2048` made again with the new centre square:
+
+| A | B | A wins (95%) | Spread a game |
+|---|---|---|---|
+| Small | December 17's | 49.58% ± 0.38 | −1.3 ± 1.1 |
+| Big | December 17's | 50.33% ± 0.37 | +1.5 ± 1.1 |
+| Big | Small | 50.44% ± 0.37 | +2.3 ± 1.1 |
+
+So 16 times the racks buys very little: more census isn't where the next
+gain is. The bot exchanges about as often as before, 1.8 times a game,
+62% of those with a play it could have made.
+
+**Leaves for the opening, tried and dropped.** To see whether it
+exchanges too much at the start, it was given a second table for
+exchanges on an empty board (five generations of 1,536 empty boards),
+with a margin there of its own, in points; a positive one favours
+playing. Each against the big leaves alone, 20,000 pairs:
+
+| Margin on an empty board | A wins (95%) | Spread a game | Exchanges a game |
+|---|---|---|---|
+| −30 | 49.67% ± 0.43 | −2.4 ± 1.3 | 2.1 |
+| −15 | 49.91% ± 0.42 | −0.8 ± 1.2 | 2.0 |
+| 0 | 49.39% ± 0.41 | −2.4 ± 1.2 | 1.8 |
+| 15 | 48.66% ± 0.41 | −4.8 ± 1.2 | 1.5 |
+
+None beats the one table, and the bot that exchanges least does worst.
+The code for it isn't in the repository.
+
 Still to try: weighing the fit by the census's counts, MAGPIE's
 per-board mean, the fitted model as the leave a bot with no table
 plays by, and the exchange margin again with these leaves. Games still
