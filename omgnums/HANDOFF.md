@@ -159,8 +159,9 @@ In about this order:
    58.73% ± 0.46; DESIGN.md has the numbers and what's still to try
    (weighing the fit by the census's counts, MAGPIE's per-board mean,
    the fitted model as the default leave, the exchange margin with
-   these leaves). The leaves aren't the bot's default yet: they're a
-   file, not in the repository.
+   these leaves). A census 16 times bigger (`3x512,2048,32768`,
+   December 22) gains only a little more: 50.33% ± 0.37. The leaves are
+   a file, `OMGNums.klv2`, not in the repository.
 2. **The endgame.** Games tend to end on six passes, both players stuck
    with numbers and no symbols. Better leaves help; an endgame search
    would more.
