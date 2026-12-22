@@ -17,7 +17,10 @@ Resources:
       CodeUri: .
       Handler: cmd/lambda/bootstrap
       Runtime: provided.al2
-      MemorySize: 6000   # 4 CPU lowest limit, maybe?
+      # The most Lambda gives, and its CPUs: 6 (one per 1769 MB). The
+      # engine's searches use them all; on 48 BestBot turns they took 0.73x
+      # the time they took at 6000 MB (4 CPUs) for 1.25x the cost.
+      MemorySize: 10240
       Tracing: Active # https://docs.aws.amazon.com/lambda/latest/dg/lambda-x-ray.html
       # Events:
       #   CatchAll:
