@@ -57,7 +57,10 @@ func TestSimReadSummary(t *testing.T) {
 	}
 	is.NoErr(sc.setToTurn(2))
 	is.NoErr(sc.genMoves(5))
-	is.NoErr(sc.runEngineSimWait(CmdOptions{"plies": {"2"}, "stop": {"99"}, "stopcap": {"50"}, "useinferences": {"weightedrandomracks"}}, " inferbudget 200"))
+	// One thread and a fixed seed, so that the read is the same every run:
+	// with the shell's random seed on every thread, a read of 200 now and
+	// then gave the A less than its chance.
+	is.NoErr(sc.runEngineSimWait(CmdOptions{"plies": {"2"}, "stop": {"99"}, "stopcap": {"50"}, "threads": {"1"}, "useinferences": {"weightedrandomracks"}}, " inferbudget 200 seed 1"))
 	s, err := sc.simReadSummary()
 	is.NoErr(err)
 	is.True(s != nil)
@@ -68,6 +71,7 @@ func TestSimReadSummary(t *testing.T) {
 	is.True(len(s.Tiles) > 0)
 	for _, tile := range s.Tiles {
 		if tile.Tile == "A" {
+			t.Logf("A: holds %.2f%%, by chance %.2f%%", tile.HoldsPct, tile.ChanceHoldsPct)
 			is.True(tile.HoldsPct > tile.ChanceHoldsPct)
 		}
 	}
