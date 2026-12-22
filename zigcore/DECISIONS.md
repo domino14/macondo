@@ -294,9 +294,8 @@ solve the pre-endgame from what they can see.
   missing one. A play enumeration finished keeps its exact numbers.
   Stopped during its first round, a sim enumerates nothing.
 - **An endgame that runs out of time** in `go auto` plays the deepest
-  depth it finished: the bot's endgames and pre-endgames deepen (`id`,
-  and `endgameid` for a pre-endgame's endgames), two plies at a time
-  after the first. At `depth` alone a search stopped before it finishes
+  depth it finished: the bot's endgames and pre-endgames deepen (`id`),
+  two plies at a time after the first. At `depth` alone a search stopped before it finishes
   has no move, and its bestmove is a pass. Measured on a 13-ply BestBot
   endgame from Woogles, 4 threads: the full depth took 7.7 s, so with
   5 s it passed; deepening, it played its depth 1 move at 50 ms, depth 3
@@ -310,6 +309,13 @@ solve the pre-endgame from what they can see.
   threads: against the tiles on both racks less one, a mean of 1.71 s
   against 1.65 s (median 0.05 s both), 22 exact results against 20,
   and the same move in 28 (the other two tied).
+- **The bot's pre-endgame searches its endgames at their depth alone**
+  (no `endgameid`): an endgame the movetime stops is thrown away either
+  way, so deepening them only changes the time. Measured on 40 BestBot
+  pre-endgames from Woogles (one in the bag), 4 threads, each at most
+  60 s: of the 26 both finished, 423 s against 450 s deepened, faster in
+  18; of the 14 the movetime stopped, one depth deeper in one and the
+  same depth in the others; the same move in all 40.
 - **The game analyzer has no time limit** on its sims: they stop when
   the best play is clear at 99% or at the rollout cap, or when the user
   cancels. The volunteer's heartbeats keep the job while it runs.

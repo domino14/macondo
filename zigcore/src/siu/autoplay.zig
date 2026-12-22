@@ -489,10 +489,11 @@ pub fn goAuto(self: *Engine, p: *const Position, params: *Params, out: *Writer) 
         const plies = depth orelse pl.plies;
         try args.print(gpa, "depth {d} winout id movetime {d}{s}{s}", .{ plies, turn_ms, if (firstwin) " firstwin" else "", common.items });
     } else if (search_peg) {
-        // Deepening, and its endgames too, as the elite bot's own
-        // pre-endgame (game/elite.zig's solvePeg).
+        // Deepening, so that a search the movetime stops plays the deepest
+        // depth it finished; its endgames at the depth alone, which was
+        // faster than deepening them (DECISIONS.md, Time limits).
         const plies: u32 = depth orelse pl.plies;
-        try args.print(gpa, "depth {d} cutoff id endgameid movetime {d}{s}", .{ plies, turn_ms, common.items });
+        try args.print(gpa, "depth {d} cutoff id movetime {d}{s}", .{ plies, turn_ms, common.items });
     } else {
         // The read gets at most a fifth of the turn.
         const plies = if (depth) |d| @min(d, sim_mod.max_plies) else pl.plies;
