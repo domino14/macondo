@@ -582,9 +582,11 @@ plays the cutoffs stop.
 The elite bot's turn, by the tiles the player on turn can't see:
 
 - **Seven or fewer: the endgame**, `depth` max(2, unseen + tiles on the
-  rack − 1), with `winout`.
+  rack − 1), with `winout` and `id`: a search `movetime` stops plays the
+  deepest depth it finished.
 - **Eight (one in the bag): the pre-endgame**, its endgames 2, 3, 4 or 5
-  plies deep as the spread is 100, 75, 50 or less, with `cutoff`.
+  plies deep as the spread is 100, 75, 50 or less, with `cutoff`, `id`
+  and `endgameid`.
 - **More: inference, then a sim** of the 100 best plays by static equity,
   as deep as the tiles unseen up to 14, else 5 plies: Stop99 best-arm runs
   (`cap` 1000, `bestcap` 10000, bag cycles), endgame leaves, the read's
