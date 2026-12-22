@@ -1350,9 +1350,9 @@ test "go auto: the elite bot's search for the position" {
     try testing.expect(std.mem.startsWith(u8, TestEngine.nextLine(&lines), "info endgame depth 1 move A13.AIL spread 33 exact 0 nodes 0 "));
     try testing.expectEqualStrings("bestmove A13.AIL", TestEngine.nextLine(&lines));
 
-    // An endgame too deep for its movetime (a BestBot turn on Woogles:
-    // 13 plies, about 8 s on 4 threads): it plays the deepest depth it
-    // finished. At depth 13 alone it had no move, and passed.
+    // An endgame too deep for its movetime (a BestBot turn on Woogles,
+    // 7.7 s on 4 threads at 13 plies): it plays the deepest depth it
+    // finished. Searched at its depth alone, it had no move, and passed.
     try t.clear();
     try t.send("position cgp 7O1KI3B/7D1IN3L/6MA1NO2YA/2ZEE1IS2S2AH/4FAG3I2C1/5R3UT2H1/5R3NE2T1/3QuANGOS2MEW/3I1NU2E2AD1/5T3EL1E2/5L4O1N2/3POYOU2P1A2/2GI4BREAD2/3C1X2I1D1E2/1URALITES3s2 EEIJOOT/ 546/199 0 lex NWL23;");
     if (std.mem.indexOf(u8, t.out.written(), "info string error ") == null) {

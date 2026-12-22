@@ -302,6 +302,14 @@ solve the pre-endgame from what they can see.
   5 s it passed; deepening, it played its depth 1 move at 50 ms, depth 3
   at 500 ms and depth 7 at 5 s. Of 787 BestBot endgames in two weeks,
   26 had under 20 s.
+- **The bot's endgame is twice the tiles on both racks deep**, at most
+  25: lines with passes and one-tile plays are searched to the end too,
+  and deepening stops at the first depth whose value is exact, so the
+  depth past it costs nothing. Measured on 30 BestBot endgames from
+  Woogles (the 8 slowest of two weeks and 22 others), 20 s each on 4
+  threads: against the tiles on both racks less one, a mean of 1.71 s
+  against 1.65 s (median 0.05 s both), 22 exact results against 20,
+  and the same move in 28 (the other two tied).
 - **The game analyzer has no time limit** on its sims: they stop when
   the best play is clear at 99% or at the rollout cap, or when the user
   cancels. The volunteer's heartbeats keep the job while it runs.
