@@ -53,9 +53,12 @@ pub fn plan(p: *const Position, s: Searches) Plan {
     const sims_only = p.lexicon.kwg.alpha or p.omgnums;
     if (!sims_only and unseen <= rack_tile_limit) {
         if (!s.endgame) return .{ .phase = .static, .plies = 0 };
-        // Deep enough to play every tile out.
+        // Twice the tiles on both racks, so that lines with passes and
+        // one-tile plays are searched to the end too. The search deepens
+        // (`go auto` and solveEndgame), stopping at the first depth whose
+        // value is exact, or at its movetime with the deepest it finished.
         const on_rack: u32 = p.racks[0].num_tiles;
-        return .{ .phase = .endgame, .plies = @min(@max(2, unseen + on_rack -| 1), endgame.max_variant) };
+        return .{ .phase = .endgame, .plies = @min(@max(2, 2 * (unseen + on_rack)), endgame.max_variant) };
     }
     if (!sims_only and unseen == rack_tile_limit + 1 and (s.peg or s.fixed_plies == 0)) {
         if (!s.peg) return .{ .phase = .static, .plies = 0 };
@@ -447,10 +450,10 @@ test "a turn's search by tiles unseen, as the elite bot chooses it" {
     try testing.expectEqual(Plan{ .phase = .sim, .plies = 9 }, plan(&two_in_bag, .{}));
     try testing.expectEqual(Plan{ .phase = .sim, .plies = 3 }, plan(&two_in_bag, .{ .fixed_plies = 3 }));
     try testing.expectEqual(Plan{ .phase = .static, .plies = 0 }, plan(&two_in_bag, .{ .sim = false }));
-    // The bag empty: the endgame, deep enough to play out every tile (four
+    // The bag empty: the endgame, twice the tiles on both racks deep (four
     // unseen, five on the rack), or the static best without one.
     const empty_bag = try testdata.position(&store, "10ADDER/1BROWN3PROEM1/3VIOL1MI2L2/3ANTIQUES1UN1/4T6AXe1/4L1G2J1NET1/3BEGET1E1T1S1/VICE2COLE1H1UP/6K4O1RE/5WOmANED1FA/HAFIZES4I2G/Y3I6A3/D3T10/R3I10/O14 AAISU/NORY 310/420 0 lex NWL23;");
-    try testing.expectEqual(Plan{ .phase = .endgame, .plies = 8 }, plan(&empty_bag, .{}));
+    try testing.expectEqual(Plan{ .phase = .endgame, .plies = 18 }, plan(&empty_bag, .{}));
     try testing.expectEqual(Plan{ .phase = .static, .plies = 0 }, plan(&empty_bag, .{ .endgame = false }));
 }
 
