@@ -1,5 +1,16 @@
 # Unreleased
 
+## The board and the app
+
+- **A blank can be typed without Shift.** While placing a play, **Blank**,
+  beside Submit, asks for the blank's letter, whether or not the rack is
+  known. A capital letter is a blank too, even if the keyboard doesn't say
+  Shift is held (a phone's, say, on a remote desktop); with Caps Lock on,
+  it still takes Shift.
+
+- **Submit a play from the sim's details.** Submit, beside the play's name,
+  makes the play shown, from All plays or any other tab; so does Enter.
+
 ## Variants
 
 - **OMGNums: six scoreless turns don't end a game nobody has opened.**

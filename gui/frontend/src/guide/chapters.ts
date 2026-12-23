@@ -272,7 +272,7 @@ Once set, the tiles are solid: the record has them, the GCG gets them, and searc
         example: "infer-safe",
         needs: [atExample, rackSet("FGIIIOU")],
         target: "play-bar",
-        text: `Click a square for an arrow pointing across; click it again to point down. Then type the word: tiles already on the board are skipped, <kbd>Shift</kbd> with a letter plays a blank, <kbd>Backspace</kbd> takes a tile back. You can also click your rack's tiles one at a time.
+        text: `Click a square for an arrow pointing across; click it again to point down. Then type the word: tiles already on the board are skipped, <kbd>Shift</kbd> with a letter plays a blank (or click **Blank**, then pick its letter), <kbd>Backspace</kbd> takes a tile back. You can also click your rack's tiles one at a time.
 
 The card over the moves, in the right panel, shows the play and its score (**Not a play yet** until it is one). <kbd>Enter</kbd> or **Submit** plays it, <kbd>Shift</kbd>+<kbd>Enter</kbd> pins it to the move list instead, <kbd>Esc</kbd> cancels. The keyboard button at the top lists every shortcut (or press <kbd>?</kbd>).
 
@@ -390,7 +390,7 @@ Pin before you simulate, or **Simulate** again to include it.`,
         example: "infer-safe",
         needs: [atExample, rackSet("FGIIIOU"), simDone],
         target: "details",
-        text: `**Details** opens what the sim saw of a play: its rollouts ply by ply (scores, bingos), all the plays side by side, the opponent's likeliest and best-scoring replies, a **heat map** of where they played, the score spread, the lanes the play opens, and the tiles the opponent was dealt.
+        text: `**Details** opens what the sim saw of a play: its rollouts ply by ply (scores, bingos), all the plays side by side, the opponent's likeliest and best-scoring replies, a **heat map** of where they played, the score spread, the lanes the play opens, and the tiles the opponent was dealt. **Submit**, or <kbd>Enter</kbd>, makes the play the details are of.
 
 Most of these come once the sim stops.`,
       },
