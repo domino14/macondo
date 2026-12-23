@@ -757,7 +757,7 @@ The analysis settings (the gear) can have each sim **read the opponent's leave**
 
 - the **mistake index** (0.2 for each small mistake, 0.5 for a medium one, 1 for a large one: lower is better), and the rating it suggests;
 - how often they found the best move, and how much they lost on average;
-- the bingos missed.
+- how often a bingo was the best play, and how many of those they missed: made a worse play that wasn't a bingo. (A bingo played when something else was best isn't counted.)
 
 A graph shows the chances to win after each move, its dots colored by mistake; click one to go to the turn. In the table of turns, a row opens the best plays at that turn, each with its leave, score, chances and equity, and what was played. Point at a play to see it on the board; click it to keep it there, to submit (as a variation) or pin.`,
       },
@@ -768,7 +768,7 @@ A graph shows the chances to win after each move, its dots colored by mistake; c
 
 **Batches** analyze many games at once: GCG files${isWeb ? "" : ", folders,"} or Woogles and cross-tables games, one per line, for both players or one.
 
-The **Report** shows many games' turns on one page, one game after another, with each player's totals over them (best moves, mistakes by size, average mistake index, bingos missed). It reports on the games the library's filters find: a batch, a player, a search. Show only one player's turns, or only the mistakes; click a turn to open its game there.`,
+The **Report** shows many games' turns on one page, one game after another, with each player's totals over them (best moves, mistakes by size, average mistake index, bingos missed when one was best). It reports on the games the library's filters find: a batch, a player, a search. Show only one player's turns, or only the mistakes; click a turn to open its game there.`,
       },
     ],
   },

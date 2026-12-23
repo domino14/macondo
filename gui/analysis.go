@@ -627,8 +627,10 @@ func (ga *gameAnalysis) update() AnalysisUpdate {
 	return u
 }
 
-// report is an analysis's report, its moves read on the game analyzed.
+// report is an analysis's report, its moves read on the game analyzed and
+// its missed bingos counted as they are now.
 func report(p *pb.GameAnalysisResult, sess *session.Session, failed []*gameanalysis.TurnFailure, when time.Time) *GameReport {
+	gameanalysis.SettleBingos(p)
 	r := &GameReport{Analyzer: p.AnalyzerVersion, When: when.UnixMilli(), ReadBudget: int(p.ReadBudget)}
 	for _, ps := range p.PlayerSummaries {
 		r.Players = append(r.Players, PlayerReport{

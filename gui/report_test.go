@@ -30,7 +30,7 @@ func TestGamesReport(t *testing.T) {
 			SmallMistakes: int32(small), LargeMistakes: int32(large), MistakeIndex: mi, AvailableBingos: 1}
 	}
 	turn := &pb.TurnAnalysis{TurnNumber: 3, PlayerName: "cesar", Rack: "AEINRST", PlayedMove: "8D WINDY",
-		OptimalMove: "8H RETAINS", MistakeSize: pb.MistakeSize_LARGE, MissedBingo: true,
+		OptimalMove: "8H RETAINS", MistakeSize: pb.MistakeSize_LARGE, OptimalIsBingo: true,
 		TopSimPlays: []*pb.SimmedPlayInfo{{MoveDescription: "8H RETAINS"}}}
 	save("/games/a.gcg", "club", []*pb.TurnAnalysis{turn}, ps("cesar", 12, 1, 1, 1.2), ps("ed", 12, 0, 0, 0))
 	save("woog:b", "club", nil, ps("Cesar", 11, 2, 0, 0.4), ps("mack", 0, 0, 0, 0))

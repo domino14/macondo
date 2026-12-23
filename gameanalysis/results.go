@@ -173,7 +173,7 @@ type TurnAnalysis struct {
 	// Bingo tracking
 	OptimalIsBingo bool // True if the optimal move is a bingo (7 tiles)
 	PlayedIsBingo  bool // True if the played move is a bingo (7 tiles)
-	MissedBingo    bool // True if optimal was a bingo but player didn't play a bingo
+	MissedBingo    bool // True if optimal was a bingo and playing something else was a mistake (see missedBingo)
 
 	// Phony handling
 	IsPhony         bool // The played move was a phony
@@ -235,8 +235,8 @@ type PlayerSummary struct {
 	EstimatedELO float64 // Estimated ELO based on mistake index
 
 	// Bingo tracking
-	AvailableBingos int // Number of turns where optimal move was a bingo
-	MissedBingos    int // Number of times player didn't play a bingo when optimal was a bingo
+	AvailableBingos int // Number of turns a bingo was best (see bingoWasBest)
+	MissedBingos    int // Number of turns with MissedBingo
 }
 
 // GameAnalysisResult contains the complete analysis results for a game.

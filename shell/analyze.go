@@ -435,7 +435,7 @@ func formatSingleTurnAnalysis(turn *gameanalysis.TurnAnalysis) string {
 	}
 
 	if turn.MissedBingo {
-		sb.WriteString("\n⚠️ Missed Bingo - a bingo was available but not played\n")
+		sb.WriteString("\n⚠️ Missed Bingo - the best play was a bingo\n")
 	}
 
 	return sb.String()
