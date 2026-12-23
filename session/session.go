@@ -25,6 +25,7 @@ import (
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gamesource"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
+	"github.com/domino14/macondo/lexicon"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/omgnums"
 	"github.com/domino14/macondo/turnplayer"
@@ -237,6 +238,9 @@ type NewGame struct {
 	Players [2]string
 	// Lexicon is the lexicon, "" for the config's default.
 	Lexicon string
+	// Tiles is the letter distribution of a lexicon whose name doesn't
+	// tell it, "" for the one known (lexicon.Tiles).
+	Tiles string
 	// Variant is the variant, "" for classic; the super variants play on
 	// the 21x21 board.
 	Variant       game.Variant
@@ -259,15 +263,21 @@ func New(cfg *config.Config, ng NewGame) (*Session, error) {
 	if players[0].Nickname == players[1].Nickname {
 		return nil, errors.New("the players need different names")
 	}
-	lexicon := strings.ToUpper(strings.TrimSpace(ng.Lexicon))
-	if lexicon == "" {
-		lexicon = strings.ToUpper(cfg.GetString(config.ConfigDefaultLexicon))
+	lex := strings.ToUpper(strings.TrimSpace(ng.Lexicon))
+	if lex == "" {
+		lex = strings.ToUpper(cfg.GetString(config.ConfigDefaultLexicon))
 	}
+	tiles := ""
 	if ng.Variant == game.VarOMGNums {
 		// Equations, not a lexicon's words.
-		lexicon = omgnums.LexiconName
-	} else if _, err := tilemapping.ProbableLetterDistributionName(lexicon); err != nil {
-		return nil, fmt.Errorf("Macondo can't tell which tiles %s plays with", lexicon)
+		lex = omgnums.LexiconName
+	} else if _, err := tilemapping.ProbableLetterDistributionName(lex); err != nil {
+		// The record says them, as its lexicon's name doesn't.
+		if tiles = ng.Tiles; tiles == "" {
+			if tiles, err = lexicon.Tiles(cfg.WGLConfig(), lex); err != nil {
+				return nil, fmt.Errorf("Macondo can't tell which tiles %s plays with", lex)
+			}
+		}
 	}
 	variant, layout := ng.Variant, board.CrosswordGameLayout
 	switch variant {
@@ -276,6 +286,9 @@ func New(cfg *config.Config, ng NewGame) (*Session, error) {
 	case game.VarClassic, game.VarWordSmog:
 	case game.VarClassicSuper, game.VarWordSmogSuper:
 		layout = board.SuperCrosswordGameLayout
+		if tiles != "" {
+			tiles += "_super"
+		}
 	case game.VarOMGNums:
 		layout = board.OMGNumsLayout
 	default:
@@ -283,11 +296,13 @@ func New(cfg *config.Config, ng NewGame) (*Session, error) {
 	}
 	h := &pb.GameHistory{
 		Players:        players,
-		Lexicon:        lexicon,
+		Lexicon:        lex,
 		Variant:        string(variant),
 		BoardLayout:    layout,
 		ChallengeRule:  ng.ChallengeRule,
 		LastKnownRacks: []string{"", ""},
+
+		LetterDistribution: tiles,
 	}
 	g, err := gamesource.Game(cfg, h)
 	if err != nil {

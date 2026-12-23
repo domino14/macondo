@@ -403,6 +403,10 @@ type NewGameOptions struct {
 	// Players are the players' names, the one who goes first first.
 	Players []string `yaml:"players" json:"players"`
 	Lexicon string   `yaml:"lexicon" json:"lexicon"`
+	// Tiles is the letter distribution the user said Lexicon plays with,
+	// where its name doesn't tell (LexiconInfo's AskTiles); it's kept for
+	// the lexicon's next games. "" otherwise.
+	Tiles string `yaml:"-" json:"tiles"`
 	// Variant is classic, wordsmog, classic_super, wordsmog_super or
 	// omgnums (which plays no lexicon: Lexicon is ignored).
 	Variant string `yaml:"variant" json:"variant"`
@@ -412,7 +416,7 @@ type NewGameOptions struct {
 
 // New starts a game. Its lexicon is downloaded if it isn't on disk.
 func (s *GameService) New(o NewGameOptions) (*GameView, error) {
-	ng := session.NewGame{Lexicon: o.Lexicon, Variant: game.Variant(o.Variant)}
+	ng := session.NewGame{Lexicon: o.Lexicon, Tiles: o.Tiles, Variant: game.Variant(o.Variant)}
 	copy(ng.Players[:], o.Players)
 	rule, err := turnplayer.ParseChallengeRule(o.Challenge)
 	if err != nil {
@@ -422,6 +426,11 @@ func (s *GameService) New(o NewGameOptions) (*GameView, error) {
 	sess, err := session.New(s.cfg, ng)
 	if err != nil {
 		return nil, err
+	}
+	if o.Tiles != "" && ng.Variant != game.VarOMGNums {
+		if err := s.SetLexiconTiles(o.Lexicon, o.Tiles); err != nil {
+			return nil, err
+		}
 	}
 	s.StopSim()
 	s.StopEndgame()

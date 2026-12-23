@@ -9,6 +9,7 @@ import type { LexiconInfo, LexiconProgress, NetChoices } from "../../bindings/gi
 import { useApp } from "../store";
 import { TableSize } from "./TableSize";
 import { MakeLexiconModal } from "./MakeLexicon";
+import { TilesSelect, usualTiles } from "./TilesSelect";
 import { isWeb } from "../phone";
 import { maxEngineThreads, runningEngine, saveEngineMemory, saveEngineThreads, savedEngineMemory, savedEngineThreads } from "../engineMemory";
 
@@ -30,6 +31,8 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
   const [cores, setCores] = useState(0);
   const [lexica, setLexica] = useState<LexiconInfo[]>([]);
   const [defLex, setDefLex] = useState("");
+  // The tiles picked here for lexica whose names don't tell them.
+  const [tiles, setTiles] = useState<Record<string, string>>({});
   const [lexError, setLexError] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
   // The downloads under way, by lexicon.
@@ -54,6 +57,16 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
       }),
     [],
   );
+  // The tiles picked, then the default: a new one needs its own known
+  // (English unless picked, as shown).
+  const saveLexica = async () => {
+    for (const l of lexica) {
+      const t = tiles[l.name] || (l.name === defLex && !l.default && !l.tiles ? usualTiles : "");
+      if (l.askTiles && t && t !== l.tiles) await GameService.SetLexiconTiles(l.name, t);
+    }
+    const was = lexica.find((l) => l.default);
+    if (defLex && (defLex !== was?.name || tiles[defLex])) await GameService.SetDefaultLexicon(defLex);
+  };
   const remove = (name: string) => {
     setLexError(null);
     GameService.DeleteLexicon(name)
@@ -75,6 +88,7 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
   useEffect(() => {
     if (!opened) return;
     listLexica();
+    setTiles({});
     setLexError(null);
     setEng(savedEngine);
     GameService.Cores().then(setCores);
@@ -289,6 +303,20 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
                               {l.made ? `made here from ${l.made.from}, ${l.made.words.toLocaleString()} words` : l.about}
                             </Text>
                           )}
+                          {l.askTiles && l.onDisk && (
+                            <Group gap={6} wrap="nowrap" mt={2}>
+                              <Text size="xs" c="dimmed">
+                                Tiles
+                              </Text>
+                              <TilesSelect
+                                aria-label={`${l.name}'s tiles`}
+                                size="xs"
+                                w={130}
+                                value={tiles[l.name] || l.tiles || usualTiles}
+                                onChange={(t) => setTiles({ ...tiles, [l.name]: t })}
+                              />
+                            </Group>
+                          )}
                         </Table.Td>
                         <Table.Td w={260}>
                           {p ? (
@@ -361,9 +389,7 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
             onClick={() => {
               setEngineSettings(eng);
               if (savedNets || JSON.stringify(nets) !== shown) setNetSettings(nets);
-              if (defLex && defLex !== lexica.find((l) => l.default)?.name) {
-                GameService.SetDefaultLexicon(defLex).catch((e) => useApp.setState({ error: String((e as { message?: string })?.message ?? e) }));
-              }
+              saveLexica().catch((e) => useApp.setState({ error: String((e as { message?: string })?.message ?? e) }));
               onClose();
             }}
           >

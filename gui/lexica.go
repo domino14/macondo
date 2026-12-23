@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
 
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/dataloaders"
+	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/lexicon"
 	"github.com/domino14/macondo/siuengine"
 )
@@ -59,6 +59,11 @@ type LexiconInfo struct {
 	// (Name), a relative's (CSW24), or "" for none on this computer, where
 	// plays are valued by score alone.
 	Leaves string `json:"leaves"`
+	// Tiles is the letter distribution it plays with, "" if nothing tells;
+	// AskTiles is whether that is the user's to say (SetLexiconTiles): its
+	// name doesn't tell, nor was it made here.
+	Tiles    string `json:"tiles"`
+	AskTiles bool   `json:"askTiles"`
 }
 
 // LexiconMaker is what a lexicon made here was made from: the word list's
@@ -108,6 +113,8 @@ func (s *GameService) LexiconList() []LexiconInfo {
 			}
 		}
 		l.Leaves = dataloaders.GameLeavesOnDisk(s.cfg.WGLConfig(), name, false).Using
+		l.Tiles, _ = lexicon.Tiles(s.cfg.WGLConfig(), name)
+		l.AskTiles = lexicon.AskTiles(s.cfg.WGLConfig(), name)
 		return l
 	}
 	var out []LexiconInfo
@@ -195,7 +202,7 @@ func (s *GameService) SetDefaultLexicon(name string) error {
 	if _, err := os.Stat(filepath.Join(s.lexiconDir(), name+".kwg")); err != nil {
 		return fmt.Errorf("%s isn't on this computer: download it first", name)
 	}
-	ld, err := tilemapping.ProbableLetterDistributionName(name)
+	ld, err := lexicon.Tiles(s.cfg.WGLConfig(), name)
 	if err != nil {
 		return fmt.Errorf("Macondo can't tell which tiles %s plays with", name)
 	}
@@ -203,6 +210,33 @@ func (s *GameService) SetDefaultLexicon(name string) error {
 	s.cfg.Persist(config.ConfigDefaultLexicon, name)
 	s.cfg.Persist(config.ConfigDefaultLetterDistribution, ld)
 	return s.cfg.Write()
+}
+
+// SetLexiconTiles keeps which tiles (a letter distribution's name) a
+// lexicon plays with, where the user has to say (LexiconInfo's AskTiles).
+func (s *GameService) SetLexiconTiles(name, tiles string) error {
+	name = strings.ToUpper(strings.TrimSpace(name))
+	if !lexiconNameRe.MatchString(name) {
+		return fmt.Errorf("%q isn't a lexicon's name", name)
+	}
+	if !lexicon.AskTiles(s.cfg.WGLConfig(), name) {
+		return nil // known
+	}
+	return lexicon.SetTiles(s.cfg.WGLConfig(), name, tiles)
+}
+
+// TileSets are the letter distributions a lexicon can play with, in the
+// alphabet's order: those in the data folder, but the 21x21 board's
+// (_super), which go with a variant, and OMGNums' equations.
+func (s *GameService) TileSets() []string {
+	out := []string{}
+	files, _ := os.ReadDir(filepath.Join(s.cfg.GetString(config.ConfigDataPath), "letterdistributions"))
+	for _, f := range files {
+		if n := f.Name(); !f.IsDir() && !strings.ContainsAny(n, "._") && n != game.OMGNumsDistribution {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // LexiconMade is what making a lexicon from a word list did: its words,

@@ -603,7 +603,8 @@ export function OpenFolder(title: string): $CancellablePromise<string> {
 }
 
 /**
- * OpenGames asks for GCG files.
+ * OpenGames asks for GCG files, given in their names' order (the dialog's
+ * may be the order they were picked in).
  */
 export function OpenGames(): $CancellablePromise<string[]> {
     return $Call.ByID(1460521806).then(($result: any) => {
@@ -871,6 +872,14 @@ export function SetDefaultLexicon(name: string): $CancellablePromise<void> {
  */
 export function SetExplainKey(provider: string, key: string): $CancellablePromise<void> {
     return $Call.ByID(4106756323, provider, key);
+}
+
+/**
+ * SetLexiconTiles keeps which tiles (a letter distribution's name) a
+ * lexicon plays with, where the user has to say (LexiconInfo's AskTiles).
+ */
+export function SetLexiconTiles(name: string, tiles: string): $CancellablePromise<void> {
+    return $Call.ByID(1485644820, name, tiles);
 }
 
 /**
@@ -1145,6 +1154,17 @@ export function StopVolunteer(now: boolean): $CancellablePromise<void> {
 export function SwitchLine(id: number): $CancellablePromise<$models.GameView | null> {
     return $Call.ByID(2319530741, id).then(($result: any) => {
         return $$createType7($result);
+    });
+}
+
+/**
+ * TileSets are the letter distributions a lexicon can play with, in the
+ * alphabet's order: those in the data folder, but the 21x21 board's
+ * (_super), which go with a variant, and OMGNums' equations.
+ */
+export function TileSets(): $CancellablePromise<string[]> {
+    return $Call.ByID(1554903590).then(($result: any) => {
+        return $$createType33($result);
     });
 }
 

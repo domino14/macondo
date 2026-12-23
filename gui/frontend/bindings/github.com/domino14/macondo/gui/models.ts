@@ -2605,6 +2605,14 @@ export class LexiconInfo {
      */
     "leaves": string;
 
+    /**
+     * Tiles is the letter distribution it plays with, "" if nothing tells;
+     * AskTiles is whether that is the user's to say (SetLexiconTiles): its
+     * name doesn't tell, nor was it made here.
+     */
+    "tiles": string;
+    "askTiles": boolean;
+
     /** Creates a new LexiconInfo instance. */
     constructor($$source: Partial<LexiconInfo> = {}) {
         if (!("name" in $$source)) {
@@ -2630,6 +2638,12 @@ export class LexiconInfo {
         }
         if (!("leaves" in $$source)) {
             this["leaves"] = "";
+        }
+        if (!("tiles" in $$source)) {
+            this["tiles"] = "";
+        }
+        if (!("askTiles" in $$source)) {
+            this["askTiles"] = false;
         }
 
         Object.assign(this, $$source);
@@ -3368,6 +3382,13 @@ export class NewGameOptions {
     "lexicon": string;
 
     /**
+     * Tiles is the letter distribution the user said Lexicon plays with,
+     * where its name doesn't tell (LexiconInfo's AskTiles); it's kept for
+     * the lexicon's next games. "" otherwise.
+     */
+    "tiles": string;
+
+    /**
      * Variant is classic, wordsmog, classic_super, wordsmog_super or
      * omgnums (which plays no lexicon: Lexicon is ignored).
      */
@@ -3385,6 +3406,9 @@ export class NewGameOptions {
         }
         if (!("lexicon" in $$source)) {
             this["lexicon"] = "";
+        }
+        if (!("tiles" in $$source)) {
+            this["tiles"] = "";
         }
         if (!("variant" in $$source)) {
             this["variant"] = "";

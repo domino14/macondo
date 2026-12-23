@@ -21,6 +21,12 @@
   before G10, as in a file manager; it was G1, G10, G11, G2. So are games
   picked together.
 
+- **New games in a lexicon Macondo doesn't know the name of.** One copied
+  into the lexica folder (WOW24, say) couldn't be played in a new game or
+  made the default. The app now asks which tiles it plays with, English
+  unless you pick others, and remembers; Settings can change them. One
+  made here from a word list needn't be asked about.
+
 ## Variants
 
 - **OMGNums: six scoreless turns don't end a game nobody has opened.**
