@@ -3,6 +3,7 @@ package gamesource
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -106,5 +107,46 @@ func TestGCGFilesInDir_Symlinks(t *testing.T) {
 	}
 	if _, err := GCGFiles(root); err != nil {
 		t.Fatalf("unexpected error walking a dangling link: %v", err)
+	}
+}
+
+// A folder's games go in their numbers' order, as a file manager lists
+// them, folders too.
+func TestGCGFilesNumbered(t *testing.T) {
+	dir := t.TempDir()
+	want := []string{"io 2026 G0.gcg", "IO 2026 G1.gcg", "IO 2026 G2.gcg", "IO 2026 G2 again.gcg", "IO 2026 G03.gcg", "IO 2026 G9.GCG",
+		"IO 2026 G10.gcg", "IO 2026 G11.gcg", "IO 2026 G20.gcg", "IO 2026 G100.gcg", "Round 2/a.gcg", "Round 10/a.gcg"}
+	for _, name := range want {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	paths, err := GCGFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range paths {
+		rel, _ := filepath.Rel(dir, p)
+		got = append(got, filepath.ToSlash(rel))
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
+func TestCompareNames(t *testing.T) {
+	// Each before the next.
+	names := []string{"1", "02", "2", "10", "99999999999999999999998", "99999999999999999999999", "a", "É1", "é2"}
+	for i, a := range names {
+		for j, b := range names {
+			if c := CompareNames(a, b); (c < 0) != (i < j) || (c > 0) != (i > j) {
+				t.Errorf("CompareNames(%q, %q) = %d", a, b, c)
+			}
+		}
 	}
 }
