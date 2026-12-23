@@ -242,7 +242,8 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
           <Stack gap="xs">
             <Text size="xs" c="dimmed">
               The lexica come from woogles.io: the word lists Woogles plays, and their leave values. A game in a lexicon that isn't on this computer
-              downloads it as it loads; here they can be downloaded ahead. The default is the lexicon new games and positions without one use, the
+              downloads it as it loads; here they can be downloaded ahead. Without its leave values, a lexicon's plays are valued by score alone, or
+              with a related lexicon's. The default is the lexicon new games and positions without one use, the
               shell's too.
             </Text>
             {lexError && (
@@ -289,7 +290,7 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
                             </Text>
                           )}
                         </Table.Td>
-                        <Table.Td w={220}>
+                        <Table.Td w={260}>
                           {p ? (
                             <Stack gap={2}>
                               <Progress value={p.total > 0 ? (100 * p.done) / p.total : 0} animated size="sm" />
@@ -300,9 +301,21 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
                             </Stack>
                           ) : l.onDisk ? (
                             <Group gap="xs" wrap="nowrap">
-                              <Text size="xs" c="dimmed">
-                                Yes, {mb(l.bytes)}
-                              </Text>
+                              <Stack gap={0}>
+                                <Text size="xs" c="dimmed">
+                                  Yes, {mb(l.bytes)}
+                                </Text>
+                                {l.leaves !== l.name && (
+                                  <Text size="xs" c={l.published ? "orange" : "dimmed"}>
+                                    {l.published ? "Its leave values are missing" : l.leaves ? `With ${l.leaves}'s leave values` : "No leave values"}
+                                  </Text>
+                                )}
+                              </Stack>
+                              {l.published && l.leaves !== l.name && (
+                                <Button size="compact-xs" variant="default" leftSection={<IconDownload size={12} />} onClick={() => download(l.name)}>
+                                  Download
+                                </Button>
+                              )}
                               {l.made && (
                                 <Button size="compact-xs" variant="subtle" color="red" leftSection={<IconTrash size={12} />} onClick={() => remove(l.name)}>
                                   Delete

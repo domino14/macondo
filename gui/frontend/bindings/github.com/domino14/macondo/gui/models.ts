@@ -2439,6 +2439,52 @@ export class InferUpdate {
 }
 
 /**
+ * LeavesInfo is what the engine values the leaves of the game's plays with.
+ */
+export class LeavesInfo {
+    "lexicon": string;
+    "variant": string;
+
+    /**
+     * Own are the game's own leave values, Using those the engine has
+     * ("" for none), and Missing those it should have instead, which
+     * FetchLeaves may bring ("" if there are none to get).
+     */
+    "own": string;
+    "using": string;
+    "missing": string;
+
+    /** Creates a new LeavesInfo instance. */
+    constructor($$source: Partial<LeavesInfo> = {}) {
+        if (!("lexicon" in $$source)) {
+            this["lexicon"] = "";
+        }
+        if (!("variant" in $$source)) {
+            this["variant"] = "";
+        }
+        if (!("own" in $$source)) {
+            this["own"] = "";
+        }
+        if (!("using" in $$source)) {
+            this["using"] = "";
+        }
+        if (!("missing" in $$source)) {
+            this["missing"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LeavesInfo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LeavesInfo {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LeavesInfo($$parsedSource as Partial<LeavesInfo>);
+    }
+}
+
+/**
  * Letter is one letter of the game's alphabet: as written, its score and
  * how many of it the bag starts with ("?" is the blank).
  */
@@ -2552,6 +2598,13 @@ export class LexiconInfo {
     "default": boolean;
     "made": LexiconMaker | null;
 
+    /**
+     * Leaves names the leave values its games are played with: its own
+     * (Name), a relative's (CSW24), or "" for none on this computer, where
+     * plays are valued by score alone.
+     */
+    "leaves": string;
+
     /** Creates a new LexiconInfo instance. */
     constructor($$source: Partial<LexiconInfo> = {}) {
         if (!("name" in $$source)) {
@@ -2574,6 +2627,9 @@ export class LexiconInfo {
         }
         if (!("made" in $$source)) {
             this["made"] = null;
+        }
+        if (!("leaves" in $$source)) {
+            this["leaves"] = "";
         }
 
         Object.assign(this, $$source);

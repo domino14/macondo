@@ -7,6 +7,19 @@
   guessed was the other player's could fail with "the racks … don't fit
   the game".
 
+- **A lexicon's leave values are downloaded with it.** A game in a
+  lexicon not on the computer downloaded its words but not its leave
+  values, so a play's equity was just its score. A game now gets them as
+  it loads, for the lexica already downloaded too. If they can't be had,
+  the moves panel says so, with a button to try again, and Settings
+  shows which lexica lack them.
+
+  This affected the desktop app wherever nothing else had downloaded
+  them (the shell, volunteering, or Download in Settings). If your
+  moves' equity was about the same as their score, sims, reads and game
+  analyses were made without leave values too: analyze again the games
+  you kept.
+
 # v1.0.8 (December 19, 2026)
 
 ## Variants

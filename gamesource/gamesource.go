@@ -17,11 +17,12 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
+	"github.com/domino14/macondo/dataloaders"
 	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/gcgio"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
-	"github.com/domino14/macondo/lexicon"
 	"github.com/domino14/macondo/omgnums"
 	"github.com/domino14/macondo/turnplayer"
 	"github.com/rs/zerolog/log"
@@ -327,17 +328,15 @@ func failure(body []byte) string {
 }
 
 // Game makes a game of a record, at its start: its lexicon (the default
-// lexicon if it names none) fetched if it isn't on disk, its board, letter
-// distribution and variant.
+// lexicon if it names none) and its leave values fetched if they aren't on
+// disk, its board, letter distribution and variant.
 func Game(cfg *config.Config, history *pb.GameHistory) (*game.Game, error) {
 	if game.Variant(history.Variant) == game.VarOMGNums {
 		// Equations, not a word list: there is no word graph to fetch,
 		// only the leaves, the engine's. Without them (none published,
 		// no network) the engine plays by its heuristic leaves.
 		history.Lexicon = omgnums.LexiconName
-		if err := lexicon.EnsureLexiconFileOnce(omgnums.LexiconName, ".klv2", cfg.WGLConfig()); err != nil {
-			log.Warn().Err(err).Msg("no OMGNums leaves: the engine plays by its heuristic leaves")
-		}
+		EnsureLeaves(cfg, omgnums.LexiconName, false)
 		boardLayout, ldName, variant := game.HistoryToVariant(history)
 		rules, err := game.NewBasicGameRules(cfg, history.Lexicon, boardLayout, ldName, variant)
 		if err != nil {
@@ -358,7 +357,21 @@ func Game(cfg *config.Config, history *pb.GameHistory) (*game.Game, error) {
 	if err != nil {
 		return nil, err
 	}
+	EnsureLeaves(cfg, lexicon, boardLayout == board.SuperCrosswordGameLayout)
 	return game.NewFromHistory(history, rules, 0)
+}
+
+// EnsureLeaves fetches the leave values the engine plays a lexicon's games
+// with, if they aren't on disk (super: on the 21x21 board). The engine
+// never downloads them, and without them values plays by score alone. A
+// game loads without them all the same: there may be none published, or no
+// network, which is logged.
+func EnsureLeaves(cfg *config.Config, lexicon string, super bool) {
+	if err := dataloaders.EnsureGameLeaves(cfg.WGLConfig(), lexicon, super); errors.Is(err, dataloaders.ErrNotPublished) {
+		log.Info().Err(err).Msg("no leave values to get")
+	} else if err != nil {
+		log.Warn().Err(err).Str("lexicon", lexicon).Msg("could not get the leave values")
+	}
 }
 
 // ExpandHome expands a leading "~" or "~/" to the user's home directory.

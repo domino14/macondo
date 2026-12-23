@@ -57,10 +57,20 @@ func TestDownloadLexicon(t *testing.T) {
 	end := s.downloadLexicon("RD29", func(p LexiconProgress) { seen = append(seen, p) })
 	is.Equal(end.Stage, "done")
 	is.True(len(seen) > 0)
-	is.Equal(seen[len(seen)-1].Done, int64(len(files["RD29.kwg"])))
+	is.Equal(seen[0].Done, int64(len(files["RD29.kwg"])))
+	is.Equal(seen[len(seen)-1].Done, int64(len(files["RD29.klv2"])))
 	l := find("RD29")
 	is.True(l.OnDisk)
+	is.Equal(l.Leaves, "RD29")
 	is.Equal(l.Bytes, int64(len(files["RD29.kwg"])+len(files["RD29.klv2"])))
+
+	// Its leave values gone, the list says so, and downloading it again
+	// gets them back.
+	is.NoErr(os.Remove(filepath.Join(data, "lexica", "gaddag", "RD29.klv2")))
+	is.True(find("RD29").OnDisk)
+	is.Equal(find("RD29").Leaves, "")
+	is.Equal(s.downloadLexicon("RD29", func(LexiconProgress) {}).Stage, "done")
+	is.Equal(find("RD29").Leaves, "RD29")
 
 	// A lexicon on disk that Woogles doesn't publish is listed too.
 	is.NoErr(os.WriteFile(filepath.Join(data, "lexica", "gaddag", "MINE.kwg"), []byte("mine"), 0o644))

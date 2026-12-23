@@ -125,6 +125,7 @@ func FromCGP(cfg *config.Config, text string) (*Session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the CGP: %w", err)
 	}
+	gamesource.EnsureLeaves(cfg, parsed.Rules().LexiconName(), parsed.Board().Dim() == 21)
 	h := parsed.History()
 	h.ChallengeRule = guessRule(h)
 	for i, p := range h.Players {

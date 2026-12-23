@@ -31,6 +31,7 @@ import { BaseWinCell, CompareNote, DeltaCell, baselineView, changes } from "./Si
 import { SimSettingsModal } from "./SimSettingsModal";
 import { splitRack } from "../tiles";
 import { useGrowing } from "./VirtualRows";
+import { LeavesNotice } from "./LeavesNotice";
 import { MoveCells, MoveHeader, useStickyMove } from "./MoveCells";
 import { exactDetail, rankNote, rankingTip, winText } from "../simText";
 import { isPhone, isWeb } from "../phone";
@@ -340,6 +341,7 @@ export function Moves() {
         }}
       />
       <ExplainSettingsModal opened={settings === "explain"} onClose={() => setSettings(null)} />
+      {!endgame && <LeavesNotice />}
       {pegOK && simHere && pegHere && (
         <SegmentedControl
           size="xs"
