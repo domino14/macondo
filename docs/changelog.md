@@ -1,5 +1,13 @@
 # Unreleased
 
+## The board and the app
+
+- **A blank can be typed without Shift.** While placing a play, **Blank**,
+  beside Submit, asks for the blank's letter, whether or not the rack is
+  known. A capital letter is a blank too, even if the keyboard doesn't say
+  Shift is held (a phone's, say, on a remote desktop); with Caps Lock on,
+  it still takes Shift.
+
 ## Variants
 
 - **OMGNums: six scoreless turns don't end a game nobody has opened.**

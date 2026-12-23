@@ -133,6 +133,13 @@ function typed(e: KeyboardEvent, game: GameView | null): string | null {
   return /\p{L}/u.test(key) ? key.toUpperCase() : null;
 }
 
+// Whether a key typed asks for a blank: Shift with it, or a capital with
+// neither Shift nor Caps Lock. An on-screen keyboard (a phone's, driving a
+// remote desktop) can send the capital alone.
+function asksBlank(e: KeyboardEvent): boolean {
+  return e.shiftKey || (/^\p{Lu}$/u.test(e.key) && !e.getModifierState("CapsLock"));
+}
+
 export default function App() {
   const volunteering = useApp((s) => !!s.volunteer?.running);
   const [source, setSource] = useState("");
@@ -366,7 +373,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       else if (e.key === "Backspace") s.backspace();
       else if (e.key === " ") s.space();
       else if (typed(e, s.game) === "[" && s.game?.variant === "omgnums") s.typeNumber();
-      else if (typed(e, s.game)) s.type(typed(e, s.game)!, e.shiftKey && s.game?.variant !== "omgnums");
+      else if (typed(e, s.game)) s.type(typed(e, s.game)!, asksBlank(e) && s.game?.variant !== "omgnums");
       else return;
       e.preventDefault();
       e.stopPropagation();

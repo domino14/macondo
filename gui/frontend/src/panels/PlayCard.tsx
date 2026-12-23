@@ -1,14 +1,16 @@
 import { useMemo } from "react";
 import { Button, Group, Paper, Text, Tooltip } from "@mantine/core";
 import { IconPin } from "@tabler/icons-react";
-import { grid, play, score } from "../editor/placement";
+import { grid, leave, play, score } from "../editor/placement";
 import { useApp } from "../store";
+import { splitRack } from "../tiles";
 import { guide } from "../guide/targets";
 
 // The play about to be made: the one being placed on the board, or the
 // move picked in a list (a move list, a sim, an analysis); what it scores
 // and, simmed, its chances; and Submit, Pin and Cancel (Enter,
-// Shift+Enter and Esc do the same). In the right panel, over the moves,
+// Shift+Enter and Esc do the same); placing one, Blank, which asks for the
+// blank's letter (as Shift with it does, for keyboards that don't say). In the right panel, over the moves,
 // and atop a panel that covers it and picks plays (the game's analysis,
 // the pre-endgame's explorer). Nothing while there's no play.
 
@@ -35,10 +37,11 @@ export function PlayCard({ style }: { style?: React.CSSProperties } = {}) {
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
   const arrow = useApp((s) => s.arrow);
+  const placed = useApp((s) => s.placed);
   const selected = useApp((s) => s.selected);
   const busy = useApp((s) => s.busy);
   const sim = useApp((s) => s.sim);
-  const { commitPlay, cancelPlay, commitMove, select, pin, pinPlay } = useApp.getState();
+  const { commitPlay, cancelPlay, commitMove, select, pin, pinPlay, clickRackTile } = useApp.getState();
   const placing = usePlacing();
   if (!game) return null;
   const pos = game.positions[turn];
@@ -76,6 +79,8 @@ export function PlayCard({ style }: { style?: React.CSSProperties } = {}) {
       </Text>
     );
   }
+  // A rack known whole, with no blank left on it, has none to play.
+  const noBlank = !!pos.rack && !pos.drawn && !splitRack(leave(pos.rack, placed)).includes("?");
   const canPlay = picked ? true : !!placing?.play;
   return (
     <Paper {...guide("play-bar")} style={style} withBorder px="sm" py={6} bg="var(--mantine-color-default-hover)">
@@ -87,6 +92,13 @@ export function PlayCard({ style }: { style?: React.CSSProperties } = {}) {
               Submit
             </Button>
           </Tooltip>
+          {!picked && (
+            <Tooltip label={noBlank ? "No blank on this rack" : "Play a blank here: pick its letter, or type it (Shift with a letter does the same)"} multiline w={260} openDelay={400}>
+              <Button size="xs" variant="default" onClick={() => clickRackTile("?")} disabled={noBlank}>
+                Blank
+              </Button>
+            </Tooltip>
+          )}
           {pos.rack && (
             <Tooltip label="Keep it among the plays the sim and the pre-endgame always look at (Shift+Enter)" multiline w={260} openDelay={400}>
               <Button size="xs" variant="default" leftSection={<IconPin size={14} />} onClick={() => (picked ? pin(picked) : pinPlay())} disabled={!canPlay}>
