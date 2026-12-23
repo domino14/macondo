@@ -26,7 +26,8 @@ export function SimDetails() {
   const sim = useApp((s) => s.sim);
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
-  const { openDetails, stopSim } = useApp.getState();
+  const busy = useApp((s) => s.busy);
+  const { openDetails, stopSim, commitMove } = useApp.getState();
   const [tab, setTab] = useState<string | null>("plies");
   const shown = sim && game && sim.line === game.line && sim.turn === turn ? sim : null;
   const play = shown?.plays.find((p) => p.move.siu === details?.play) ?? shown?.plays[0];
@@ -71,15 +72,24 @@ export function SimDetails() {
       >
         {shown && play && (
           <Stack gap="sm" style={{ flex: 1, minHeight: 0 }}>
-            <Select
-              aria-label="Play"
-              data={playOptions(shown, pinned)}
-              value={play.move.siu}
-              onChange={(v) => v && openDetails(v)}
-              allowDeselect={false}
-              searchable
-              maxDropdownHeight={300}
-            />
+            <Group gap="xs" wrap="nowrap">
+              <Select
+                aria-label="Play"
+                data={playOptions(shown, pinned)}
+                value={play.move.siu}
+                onChange={(v) => v && openDetails(v)}
+                allowDeselect={false}
+                searchable
+                maxDropdownHeight={300}
+                style={{ flex: 1, minWidth: 0 }}
+              />
+              {/* It covers the right panel: the play picked here, to submit. */}
+              <Tooltip label="Make this play (Enter)" openDelay={400}>
+                <Button onClick={() => commitMove(play.move)} disabled={!!busy}>
+                  Submit
+                </Button>
+              </Tooltip>
+            </Group>
             <Group gap="xs">
               {play.exact ? (
                 <Tooltip multiline w={320} label={exactDetail(play)}>

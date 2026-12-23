@@ -514,6 +514,17 @@ function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
       {peg && t.peg && <PegSearch peg={t.peg} />}
       {(t.plays ?? []).length > 0 && (
         <Table fz="xs" verticalSpacing={1} highlightOnHover withRowBorders={false}>
+          <Table.Thead>
+            <Table.Tr>
+              <MoveHeader label="Play" />
+              <Table.Th>Leave</Table.Th>
+              <Table.Th ta="right">Score</Table.Th>
+              <Table.Th ta="right">Win</Table.Th>
+              <Table.Th ta="right">{peg ? "Spread" : "Equity"}</Table.Th>
+              <Table.Th ta="right">{peg ? "Orders won" : "Searched"}</Table.Th>
+              {byPly && <Table.Th />}
+            </Table.Tr>
+          </Table.Thead>
           <Table.Tbody onMouseLeave={() => setPeek(null)}>
             {t.plays.map((p, i) => (
               <Fragment key={i}>
@@ -533,6 +544,8 @@ function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
                       )
                     }
                   />
+                  <Table.Td ff="monospace">{p.move.leave}</Table.Td>
+                  <Table.Td ta="right">{p.move.score}</Table.Td>
                   <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
                     {p.exact ? (
                       <Tooltip multiline w={320} label={exactDetail(p)}>
@@ -548,7 +561,7 @@ function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
                     )}
                   </Table.Td>
                   <Table.Td ta="right" c="dimmed">
-                    {peg ? `${p.spread >= 0 ? "+" : ""}${p.spread.toFixed(1)}` : `${p.equity.toFixed(1)} eq`}
+                    {peg ? `${p.spread >= 0 ? "+" : ""}${p.spread.toFixed(1)}` : p.equity.toFixed(1)}
                   </Table.Td>
                   <Table.Td ta="right" c="dimmed" style={{ whiteSpace: "nowrap" }}>
                     {peg ? (
@@ -593,7 +606,7 @@ function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
                 </Table.Tr>
                 {opened === i && (
                   <Table.Tr>
-                    <Table.Td colSpan={6} pb={6}>
+                    <Table.Td colSpan={8} pb={6}>
                       {peg ? <PegPlayDetail play={p} model={t.peg?.model ?? ""} bag={t.bag} name={t.name} /> : <PlayDetail play={p} name={t.name} />}
                     </Table.Td>
                   </Table.Tr>

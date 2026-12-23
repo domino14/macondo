@@ -8,11 +8,25 @@
   shown. Where the game has no move, it still opens on the best play. The
   line above the results now names the play they're of.
 
+- **A blank can be typed without Shift.** While placing a play, **Blank**,
+  beside Submit, asks for the blank's letter, whether or not the rack is
+  known. A capital letter is a blank too, even if the keyboard doesn't say
+  Shift is held (a phone's, say, on a remote desktop); with Caps Lock on,
+  it still takes Shift.
+
+- **Submit a play from the sim's details.** Submit, beside the play's name,
+  makes the play shown, from All plays or any other tab; so does Enter.
+
 ## Variants
 
 - **OMGNums: six scoreless turns don't end a game nobody has opened.**
   Until a play is on the board, the players can pass and exchange as many
   times as they like. An opening play challenged off doesn't count.
+
+## Game analysis
+
+- **A turn's best plays show their score and leave**, in columns with
+  headings. Analyses already saved show them too.
 
 # v1.0.9 (December 22, 2026)
 

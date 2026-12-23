@@ -133,6 +133,20 @@ function typed(e: KeyboardEvent, game: GameView | null): string | null {
   return /\p{L}/u.test(key) ? key.toUpperCase() : null;
 }
 
+// The play the sim's details are of, while they're open on the position
+// shown.
+function simDetailsPlay({ game, turn, sim, details }: Pick<ReturnType<typeof useApp.getState>, "game" | "turn" | "sim" | "details">) {
+  if (!details || !game || !sim || sim.line !== game.line || sim.turn !== turn) return undefined;
+  return sim.plays.find((p) => p.move.siu === details.play) ?? sim.plays[0];
+}
+
+// Whether a key typed asks for a blank: Shift with it, or a capital with
+// neither Shift nor Caps Lock. An on-screen keyboard (a phone's, driving a
+// remote desktop) can send the capital alone.
+function asksBlank(e: KeyboardEvent): boolean {
+  return e.shiftKey || (/^\p{Lu}$/u.test(e.key) && !e.getModifierState("CapsLock"));
+}
+
 export default function App() {
   const volunteering = useApp((s) => !!s.volunteer?.running);
   const [source, setSource] = useState("");
@@ -332,10 +346,13 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       // Enter makes the play being placed, or the move picked in a list;
       // so does Ctrl+Enter, as in Quackle. Shift+Enter pins it to the
       // move list instead, as Quackle's Enter adds it to its choices.
-      if (e.key === "Enter" && !e.altKey && (s.arrow ? !s.blankFor : s.selected)) {
+      // With a sim's details open, the move is the play they're of, which
+      // is the one on the board.
+      const picked = simDetailsPlay(s)?.move ?? s.selected;
+      if (e.key === "Enter" && !e.altKey && (s.arrow ? !s.blankFor : picked)) {
         const pin = e.shiftKey && !e.ctrlKey && !e.metaKey;
         if (s.arrow) (pin ? s.pinPlay : s.commitPlay)();
-        else if (s.selected) (pin ? s.pin : s.commitMove)(s.selected);
+        else if (picked) (pin ? s.pin : s.commitMove)(picked);
         e.preventDefault();
         e.stopPropagation();
         return;
@@ -366,7 +383,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       else if (e.key === "Backspace") s.backspace();
       else if (e.key === " ") s.space();
       else if (typed(e, s.game) === "[" && s.game?.variant === "omgnums") s.typeNumber();
-      else if (typed(e, s.game)) s.type(typed(e, s.game)!, e.shiftKey && s.game?.variant !== "omgnums");
+      else if (typed(e, s.game)) s.type(typed(e, s.game)!, asksBlank(e) && s.game?.variant !== "omgnums");
       else return;
       e.preventDefault();
       e.stopPropagation();
@@ -1002,8 +1019,7 @@ function BoardPane() {
   const lineShown = useApp((s) => s.lineShown);
   const freeCamera = useApp((s) => s.freeCamera);
   const cameraReset = useApp((s) => s.cameraReset);
-  const detailsPlay =
-    details && sim && sim.line === game.line && sim.turn === turn ? (sim.plays.find((p) => p.move.siu === details.play) ?? sim.plays[0]) : undefined;
+  const detailsPlay = simDetailsPlay({ game, turn, sim, details });
   const pos = game.positions[turn];
   const scores = useMemo(() => new Map(game.alphabet.map((a) => [a.letter, a.score])), [game]);
   // The play being placed, and its score.

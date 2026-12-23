@@ -58,7 +58,7 @@ export function Turn() {
           ? "Tap a square, then the tiles on your rack; tap the square again to turn the arrow. Submit plays."
           : game.variant === "omgnums"
             ? "Click a square and type an equation: - * / for − × ÷, [ and two digits for 10 to 20 (or 1, 3 for a 13 on the rack); a blank for what the rack lacks, Enter plays."
-            : "Click a square and type a word; Shift for a blank, Enter plays."}
+            : "Click a square and type a word; Shift with a letter (or Blank) for a blank, Enter plays."}
         {!isPhone && keys && ` ${keys}.`}
       </Text>
       {here && (
