@@ -371,7 +371,7 @@ pub const Game = struct {
                 self.scoreless_turns += 1;
             },
         }
-        if (self.playing and self.scoreless_turns == self.max_scoreless_turns) {
+        if (self.playing and self.scorelessTurnsEndGame()) {
             // Each player loses what is left on their rack.
             self.playing = false;
             for (0..2) |q| self.pos.scores[q] -= self.pos.racks[q].scoreOn(self.pos.dist);
@@ -379,6 +379,13 @@ pub const Game = struct {
             self.on_turn = 1 - p;
         }
         self.turn += 1;
+    }
+
+    /// Whether the scoreless turns in a row end the game. In OMGNums they
+    /// don't until a play is on the board.
+    fn scorelessTurnsEndGame(self: *const Game) bool {
+        if (self.pos.omgnums and self.pos.board.tiles_played == 0) return false;
+        return self.scoreless_turns == self.max_scoreless_turns;
     }
 
     /// Puts a play's tiles on the board and brings cross-sets and anchors
@@ -495,6 +502,25 @@ test "six scoreless turns end the game, each losing their rack" {
     try testing.expect(!g.playing);
     try testing.expectEqual([2]i32{ -racks[0], -racks[1] }, g.pos.scores);
     try testing.expectEqual(6, g.turn);
+}
+
+test "OMGNums: six scoreless turns end the game only once a play is on the board" {
+    const testdata = @import("../testing/testdata.zig");
+    var store = testdata.store();
+    defer store.deinit();
+    const empty = try testdata.position(&store, "15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 / 0/0 0 lex OMGNums; var omgnums;");
+    var g = Game.start(&empty, @splat(3), false);
+    for (0..13) |_| g.play(&Move.pass());
+    try testing.expect(g.playing);
+    try testing.expectEqual([2]i32{ 0, 0 }, g.pos.scores);
+
+    const opened = try testdata.position(&store, "15/15/15/15/15/15/15/5[1][+][2][=][3]5/15/15/15/15/15/15/15 / 0/0 0 lex OMGNums; var omgnums;");
+    g = Game.start(&empty, @splat(3), false);
+    g.pos.board = opened.board;
+    for (0..5) |_| g.play(&Move.pass());
+    try testing.expect(g.playing);
+    g.play(&Move.pass());
+    try testing.expect(!g.playing);
 }
 
 test "an exchange keeps the bag and racks whole" {

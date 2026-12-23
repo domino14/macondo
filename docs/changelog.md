@@ -1,3 +1,11 @@
+# Unreleased
+
+## Variants
+
+- **OMGNums: six scoreless turns don't end a game nobody has opened.**
+  Until a play is on the board, the players can pass and exchange as many
+  times as they like. An opening play challenged off doesn't count.
+
 # v1.0.9 (December 22, 2026)
 
 ## The board and the app

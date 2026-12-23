@@ -191,6 +191,9 @@ loses their next turn.
 - **Six scoreless turns.** When the players have made six scoreless
   turns in a row between them (passes, exchanges, plays taken back
   after a challenge), the game ends. Each player subtracts the value of
-  their own rack (blanks are 0, not doubled).
+  their own rack (blanks are 0, not doubled). This doesn't apply until
+  a play is on the board: before then the players may pass and exchange
+  any number of times (an opening play taken back after a challenge
+  doesn't count as one).
 
 The solver ignores clocks.

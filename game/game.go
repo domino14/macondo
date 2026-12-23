@@ -704,9 +704,19 @@ func (g *Game) AddFinalScoresToHistory() {
 	log.Debug().Interface("finalscores", g.history.FinalScores).Msg("added-final-scores")
 }
 
+// scorelessTurnsEndGame returns whether the scoreless turns in a row end the
+// game. In OMGNums they don't until a play is on the board (one challenged
+// off isn't): however many there are, the players go on until one opens.
+func (g *Game) scorelessTurnsEndGame() bool {
+	if g.rules.Variant() == VarOMGNums && g.board.IsEmpty() {
+		return false
+	}
+	return g.scorelessTurns == g.maxScorelessTurns
+}
+
 func (g *Game) handleConsecutiveScorelessTurns(addToHistory bool) (bool, error) {
 	var ended bool
-	if g.scorelessTurns == g.maxScorelessTurns {
+	if g.scorelessTurnsEndGame() {
 		ended = true
 		g.playing = pb.PlayState_GAME_OVER
 		if addToHistory {
