@@ -1,5 +1,13 @@
 # Unreleased
 
+## The board and the app
+
+- **The pre-endgame's Explore opens on the play the game has there.**
+  With no play picked, it opened on the best play, while the move played,
+  pinned in the list, could be taken for the one whose results were
+  shown. Where the game has no move, it still opens on the best play. The
+  line above the results now names the play they're of.
+
 ## Variants
 
 - **OMGNums: six scoreless turns don't end a game nobody has opened.**

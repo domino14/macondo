@@ -190,7 +190,21 @@ function Plays({ peg, play }: { peg: PegUpdate; play: PegPlay | undefined }) {
         </div>
         <VirtualRows items={listed} rowHeight={exploreRow} scrollTo={listed.findIndex((p) => p.move.siu === play?.move.siu)} style={{ flex: 1 }} keep={(p) => p.pinned} row={row} />
       </Stack>
-      <Divider />
+      {/* Whose results are below, in view however they're scrolled: a pinned
+          play kept at the list's edge, right above them, can be another. */}
+      <Divider
+        labelPosition="left"
+        label={
+          play && (
+            <Text size="xs">
+              Results of #{(ranks.get(play.move.siu) ?? 0) + 1},{" "}
+              <Text span size="xs" ff="monospace" fw={700}>
+                {play.move.move.trim()}
+              </Text>
+            </Text>
+          )
+        }
+      />
       <ScrollArea style={{ flex: 1, minHeight: 0 }}>
         {play && <PlayView key={play.move.siu} play={play} inBag={peg.inBag} model={peg.model} prelim={peg.prelim} />}
       </ScrollArea>

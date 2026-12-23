@@ -258,7 +258,13 @@ export function Moves() {
                 leftSection={<IconListSearch size={12} />}
                 onClick={() => {
                   const plays = pegShownNow.plays ?? [];
-                  const p = plays.find((p) => p.move.siu === selected?.siu) ?? plays[0];
+                  // The play picked, else the one played here (pinned in the
+                  // list, it would be taken for the one shown), else the best.
+                  const played = game.turns[turn]?.move;
+                  const p =
+                    plays.find((p) => p.move.siu === selected?.siu) ??
+                    plays.find((p) => played !== undefined && normalize(p.move.move) === normalize(played)) ??
+                    plays[0];
                   useApp.getState().openExplore(p.move.siu);
                   useApp.getState().select(p.move);
                 }}
