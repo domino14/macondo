@@ -55,6 +55,10 @@ type LexiconInfo struct {
 	Bytes     int64         `json:"bytes"`
 	Default   bool          `json:"default"`
 	Made      *LexiconMaker `json:"made"`
+	// Leaves names the leave values its games are played with: its own
+	// (Name), a relative's (CSW24), or "" for none on this computer, where
+	// plays are valued by score alone.
+	Leaves string `json:"leaves"`
 }
 
 // LexiconMaker is what a lexicon made here was made from: the word list's
@@ -103,6 +107,7 @@ func (s *GameService) LexiconList() []LexiconInfo {
 				l.OnDisk = l.OnDisk || ext == ".kwg"
 			}
 		}
+		l.Leaves = dataloaders.GameLeavesOnDisk(s.cfg.WGLConfig(), name, false).Using
 		return l
 	}
 	var out []LexiconInfo
@@ -149,20 +154,26 @@ func (s *GameService) DownloadLexicon(name string) error {
 }
 
 // downloadLexicon downloads a lexicon's word graph, then its leave values
-// if it has some, reporting the word graph's bytes (the bulk); it says how
-// it ended.
+// if it has some, reporting each file's bytes; it says how it ended.
 func (s *GameService) downloadLexicon(name string, report func(LexiconProgress)) LexiconProgress {
 	cfg := s.cfg.WGLConfig()
+	// Asked for, so looked for again, whatever was found earlier (a file
+	// may have been deleted since).
+	lexicon.Forget(name)
 	var last time.Time
-	err := lexicon.EnsureLexiconFileProgress(name, ".kwg", cfg, func(done, total int64) {
+	progress := func(done, total int64) {
 		if time.Since(last) > 200*time.Millisecond || done == total {
 			last = time.Now()
 			report(LexiconProgress{Name: name, Done: done, Total: total, Stage: "download"})
 		}
-	})
+	}
+	err := lexicon.EnsureLexiconFileProgress(name, ".kwg", cfg, progress)
 	if err == nil {
-		if err = dataloaders.EnsureKLV(name, cfg); errors.Is(err, lexicon.ErrNotPublished) {
+		err = lexicon.EnsureLexiconFileProgress(name, dataloaders.LeavesExtension, cfg, progress)
+		if errors.Is(err, lexicon.ErrNotPublished) {
 			err = nil
+		} else if err != nil {
+			err = fmt.Errorf("its leave values: %w", err)
 		}
 	}
 	if err != nil {
