@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useHotkeys } from "@mantine/hooks";
 import type { CSSProperties } from "react";
 import { ActionIcon, Box, Button, Checkbox, CloseButton, Group, Loader, Menu, ScrollArea, SegmentedControl, Stack, Table, Text, Tooltip } from "@mantine/core";
@@ -32,7 +32,7 @@ import { SimSettingsModal } from "./SimSettingsModal";
 import { splitRack } from "../tiles";
 import { useGrowing } from "./VirtualRows";
 import { LeavesNotice } from "./LeavesNotice";
-import { MoveCells, MoveHeader, useStickyMove } from "./MoveCells";
+import { MoveCells, MoveHeader, PlayedBadge, useKeptRows, useStickyMove } from "./MoveCells";
 import { exactDetail, rankNote, rankingTip, winText } from "../simText";
 import { isPhone, isWeb } from "../phone";
 
@@ -387,15 +387,24 @@ export function Moves() {
 }
 
 // The engine's moves; where the rack is only partly known, those of its
-// known tiles alone (the rest are drawn at random), said above them.
+// known tiles alone (the rest are drawn at random), said above them. The
+// move played here is marked, and kept in view as the sim table's is, with
+// its rank; one that ranks below those listed comes after them.
 function MoveTable({ moves }: { moves: GenMove[] }) {
   const selected = useApp((s) => s.selected);
   const from = useApp((s) => s.movesFrom);
+  const listedPlay = useApp((s) => s.movesPlayed);
+  const now = useApp((s) => s.game!.turns[s.turn]?.move);
   const { select, commitMove } = useApp.getState();
   const net = useNet();
   const n = splitRack(from).length;
+  // Still the move played here: another line may have another.
+  const played = listedPlay && now !== undefined && normalize(now) === normalize(listedPlay.move.move) ? listedPlay : null;
+  const below = played && !moves.some((m) => m.siu === played.move.siu) ? played.move : null;
+  const rows = below ? [...moves, below] : moves;
   // A phone scrolls the table sideways, its move kept at the left.
   const table = useRef<HTMLTableElement>(null);
+  useKeptRows(table);
   useStickyMove(table, isPhone);
   const viewport = useScrollTop<HTMLDivElement>(useApp(posKey));
   return (
@@ -405,9 +414,10 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
           Plays from the {n === 1 ? "tile" : `${n} tiles`} known ({from}); set the whole rack for every play.
         </Text>
       )}
-      <Table ref={table} className={isPhone ? "stick-move" : undefined} highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
+      <Table ref={table} className={isPhone ? "stick-move" : undefined} stickyHeader highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
         <Table.Thead>
           <Table.Tr>
+            {played && <Table.Th className={isPhone ? "stick stick-rank" : undefined} pr={0} />}
             <MoveHeader sticky={isPhone} />
             <Table.Th>Leave</Table.Th>
             <Table.Th ta="right">Score</Table.Th>
@@ -416,18 +426,28 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {moves.map((m, i) => {
+          {rows.map((m, i) => {
             const on = selected?.move === m.move;
+            const top = m.siu === played?.move.siu;
             return (
               <Table.Tr
                 key={i}
                 onClick={() => select(on ? null : m)}
                 onDoubleClick={() => commitMove(m)}
-                className={on ? "on" : undefined}
+                className={[top && "sim-pin", on && "on"].filter(Boolean).join(" ") || undefined}
                 bg={on ? "var(--mantine-color-teal-light)" : undefined}
-                style={{ cursor: "pointer" }}
+                style={top ? ({ cursor: "pointer", "--pin-above": 0, "--pin-below": 0 } as CSSProperties) : { cursor: "pointer" }}
               >
-                <MoveCells move={m.move} bold={m.bingo} sticky={isPhone} />
+                {played && (
+                  <Table.Td className={isPhone ? "stick stick-rank" : undefined} pr={0}>
+                    {top && (
+                      <span className="sim-rank" title={played.rank ? `Its rank by static equity: #${played.rank}` : "Not one of the position's valid moves"}>
+                        {played.rank ? `#${played.rank}` : "–"}
+                      </span>
+                    )}
+                  </Table.Td>
+                )}
+                <MoveCells move={m.move} bold={m.bingo} sticky={isPhone} after={top && <PlayedBadge phony={!played.rank} />} />
                 <Table.Td ff="monospace">{m.leave}</Table.Td>
                 <Table.Td ta="right">{m.score}</Table.Td>
                 <Table.Td ta="right">{m.equity.toFixed(1)}</Table.Td>
@@ -441,7 +461,7 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
         <Text size="xs" c="dimmed">
           {moves.length} best by static equity
         </Text>
-        <NetButton sius={moves.map((m) => m.siu)} />
+        <NetButton sius={rows.map((m) => m.siu)} />
       </Group>
     </ScrollArea>
   );
@@ -511,20 +531,8 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
   const drawn = order.slice(0, n);
   const late = kept.filter((p) => !drawn.includes(p));
   const ranks = new Map(sim.plays.map((p, i) => [p.move.siu, i]));
-  // The header's and a row's heights, for where the kept rows stop.
   const table = useRef<HTMLTableElement>(null);
-  useLayoutEffect(() => {
-    const t = table.current;
-    const head = t?.tHead?.offsetHeight;
-    const r = t?.tBodies[0]?.rows[0]?.offsetHeight;
-    if (!t || !head || !r) return;
-    t.style.setProperty("--pin-head", `${head}px`);
-    t.style.setProperty("--pin-row", `${r}px`);
-    // The scroll area's room for its scrollbar, under the rows kept at
-    // the bottom, which they'd stop above.
-    const view = t.closest(".mantine-ScrollArea-viewport");
-    t.style.setProperty("--pin-pad", view ? getComputedStyle(view).paddingBottom : "0px");
-  });
+  useKeptRows(table);
   // A phone scrolls the table sideways, its move kept at the left.
   useStickyMove(table, isPhone);
   // Another position's sim starts at its top.
@@ -556,13 +564,9 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
           move={m.move}
           bold={m.bingo}
           sticky={isPhone}
-          word={(w) => (
-            <Tooltip label="The move played here" disabled={!isPlayed(m)}>
-              <span style={{ textDecoration: isPlayed(m) ? "underline dotted" : undefined }}>{w}</span>
-            </Tooltip>
-          )}
           after={
             <>
+              {isPlayed(m) && <PlayedBadge />}
               {pinned(m) && <IconPinFilled size={11} color="var(--mantine-color-dimmed)" style={{ marginLeft: 4 }} />}
               {p.matched && (
                 <Tooltip label="Simmed as much as the leader, on the same luck">

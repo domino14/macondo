@@ -3,7 +3,7 @@ import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import type { Found } from "../bindings/github.com/domino14/macondo/gamesource/models";
 import { Window } from "@wailsio/runtime";
 import { AnalysisSettings, BatchSettings, EndgameSettings, EngineSettings, ExplainSettings, GenMove, InferSettings, NetSettings, NewGameOptions, PegPlay, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, InferUpdate, NetValue, PegExplanation, PegOrderProgress, PegOutcome, PegUpdate, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, InferUpdate, NetValue, PegExplanation, PegOrderProgress, PegOutcome, PegUpdate, PlayedMove, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
 import { saveSettings } from "./settings";
 import { savesInBrowser } from "./phone";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
@@ -64,6 +64,8 @@ export type State = {
   // The tiles the moves listed are made of, where they're the rack's
   // known tiles alone (the rest drawn at random); "" for the whole rack.
   movesFrom: string;
+  // The move played at that turn, and its rank among all its moves.
+  movesPlayed: PlayedMove | null;
   // The move picked in the list (the engine's moves, or a sim's plays),
   // shown on the board.
   selected: GenMove | null;
@@ -460,6 +462,7 @@ const fresh = {
   moves: [],
   movesTurn: null,
   movesFrom: "",
+  movesPlayed: null,
   movesFailed: false,
   selected: null,
   peek: null,
@@ -558,6 +561,7 @@ export const useApp = create<State>((set, get) => ({
   moves: [],
   movesTurn: null,
   movesFrom: "",
+  movesPlayed: null,
   movesFailed: false,
   autoMoves: false,
   listing: false,
@@ -794,7 +798,7 @@ export const useApp = create<State>((set, get) => ({
     set({ busy: "Generating moves", error: null });
     try {
       const list = await search(set, get, () => GameService.Moves(turn, listed, true));
-      if (get().turn === turn) set({ moves: list.moves ?? [], movesFrom: list.from, movesTurn: turn, movesFailed: false, selected: null });
+      if (get().turn === turn) set({ moves: list.moves ?? [], movesFrom: list.from, movesPlayed: list.played, movesTurn: turn, movesFailed: false, selected: null });
     } catch (e) {
       // Auto doesn't ask again here, after the error said.
       set({ error: message(e), movesFailed: true });
@@ -824,7 +828,7 @@ export const useApp = create<State>((set, get) => ({
     );
     try {
       const list = await made;
-      if (here()) set({ moves: list.moves ?? [], movesFrom: list.from, movesTurn: turn });
+      if (here()) set({ moves: list.moves ?? [], movesFrom: list.from, movesPlayed: list.played, movesTurn: turn });
     } catch {
       if (here()) set({ movesFailed: true });
     } finally {

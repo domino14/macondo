@@ -913,6 +913,16 @@ func turnOf(e *pb.GameEvent) Turn {
 type MoveList struct {
 	Moves []GenMove `json:"moves"`
 	From  string    `json:"from"`
+	// Played is the move the record makes there, nil if it makes none.
+	Played *PlayedMove `json:"played"`
+}
+
+// PlayedMove is the move played at a position whose moves are listed,
+// in the list or not, and its rank by static equity among all the moves
+// there: 1 is the best, 0 for one that isn't among them (a phony).
+type PlayedMove struct {
+	Move GenMove `json:"move"`
+	Rank int     `json:"rank"`
 }
 
 // Moves lists the moves of the player on turn after turns of the game's
@@ -931,8 +941,8 @@ func (s *GameService) Moves(turns, n int, known bool) (MoveList, error) {
 			return MoveList{}, err
 		}
 	}
-	moves, err := s.moves(g, n)
-	return MoveList{Moves: moves, From: from}, err
+	moves, played, err := s.moves(g, n, playedMove(sess.History().Events, g, turns))
+	return MoveList{Moves: moves, From: from, Played: played}, err
 }
 
 // knownOnly leaves on the rack on turn only the tiles the record knows of
@@ -957,35 +967,63 @@ func knownOnly(g *game.Game, sess *session.Session, turns int) (string, error) {
 	return known, nil
 }
 
-// moves lists g's moves, best first, at most n of them.
-func (s *GameService) moves(g *game.Game, n int) ([]GenMove, error) {
+// moves lists g's moves, best first, at most n of them, and values made,
+// the move played there (nil for none).
+func (s *GameService) moves(g *game.Game, n int, made *move.Move) ([]GenMove, *PlayedMove, error) {
 	if s.simming() {
-		return nil, errors.New("the engine is simming: stop the sim first")
+		return nil, nil, errors.New("the engine is simming: stop the sim first")
 	}
 	if s.reading() {
-		return nil, errors.New("the engine is reading the opponent's leave: stop it first")
+		return nil, nil, errors.New("the engine is reading the opponent's leave: stop it first")
 	}
 	if s.solving() {
-		return nil, errors.New("the engine is solving the endgame: stop it first")
+		return nil, nil, errors.New("the engine is solving the endgame: stop it first")
 	}
 	if s.pegging() {
-		return nil, errors.New("the engine is solving the pre-endgame: stop it first")
+		return nil, nil, errors.New("the engine is solving the pre-endgame: stop it first")
 	}
 	s.usedEngine()
 	e, err := s.engine.get()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	if made != nil {
+		// As the board scores it and the rack leaves it, whatever the
+		// record says.
+		if made, err = siuengine.MoveFromSIU(g, siuengine.MoveToSIU(made, g.Board(), g.Alphabet())); err != nil {
+			made = nil
+		}
+	}
+	// Without made: a phony given to the engine comes back in the list.
 	moves, err := e.ListTopMoves(g, nil, n)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ld := g.Rules().LetterDistribution()
 	out := make([]GenMove, 0, min(n, len(moves)))
 	for _, m := range moves[:min(n, len(moves))] {
 		out = append(out, genMove(m, g.Board(), ld))
 	}
-	return out, nil
+	if made == nil {
+		return out, nil, nil
+	}
+	same := func(m *move.Move) bool { return m.Equals(made, false, true) }
+	if i := slices.IndexFunc(moves[:len(out)], same); i >= 0 {
+		return out, &PlayedMove{Move: out[i], Rank: i + 1}, nil
+	}
+	// Below those listed: its rank is among them all.
+	all, err := e.ListMoves(g, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	if i := slices.IndexFunc(all, same); i >= 0 {
+		return out, &PlayedMove{Move: genMove(all[i], g.Board(), ld), Rank: i + 1}, nil
+	}
+	// A phony: just its equity.
+	if _, err := e.ListTopMoves(g, made, 1); err != nil {
+		return nil, nil, err
+	}
+	return out, &PlayedMove{Move: genMove(made, g.Board(), ld)}, nil
 }
 
 // wooglesIDAuth is the ID authority of Woogles' games (their GCGs'

@@ -76,6 +76,7 @@ export {
     PegTile,
     PegTurn,
     PegUpdate,
+    PlayedMove,
     PlayerCount,
     PlayerGame,
     PlayerHistory,

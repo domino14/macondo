@@ -20,6 +20,12 @@
   analyses were made without leave values too: analyze again the games
   you kept.
 
+- **The moves listed show the one that was played.** Generate moves, and
+  Auto, mark the move the game has there and keep it in view with its
+  rank by static equity, even when it isn't among the best moves listed.
+  In a sim's plays, which already kept it in view, it now has the same
+  mark.
+
 # v1.0.8 (December 19, 2026)
 
 ## Variants

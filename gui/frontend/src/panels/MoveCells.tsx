@@ -1,5 +1,5 @@
 import { useLayoutEffect, type ReactNode, type RefObject } from "react";
-import { Table } from "@mantine/core";
+import { Badge, Table, Tooltip } from "@mantine/core";
 
 // A move in a table, as two cells: its coordinates, then its word, so the
 // coordinates and the words of every row start at the same place. An
@@ -58,5 +58,33 @@ export function useStickyMove(table: RefObject<HTMLTableElement | null>, on: boo
     const coords = row.querySelector<HTMLElement>(".stick-coords")?.offsetWidth ?? 0;
     t.style.setProperty("--stick-coords", `${rank}px`);
     t.style.setProperty("--stick-word", `${rank + coords}px`);
+  });
+}
+
+// The mark on the move the game has at the position listed.
+export function PlayedBadge({ phony }: { phony?: boolean }) {
+  return (
+    <Tooltip label={phony ? "The move played here, which isn't valid" : "The move played here"}>
+      <Badge size="xs" variant="light" color="blue" ml={6} tt="none" style={{ fontFamily: "var(--mantine-font-family)", verticalAlign: "middle" }}>
+        played
+      </Badge>
+    </Tooltip>
+  );
+}
+
+// useKeptRows measures a table's header and rows, for where its rows of
+// class sim-pin (those kept in view; rows.css) stop.
+export function useKeptRows(table: RefObject<HTMLTableElement | null>) {
+  useLayoutEffect(() => {
+    const t = table.current;
+    const head = t?.tHead?.offsetHeight;
+    const r = t?.tBodies[0]?.rows[0]?.offsetHeight;
+    if (!t || !head || !r) return;
+    t.style.setProperty("--pin-head", `${head}px`);
+    t.style.setProperty("--pin-row", `${r}px`);
+    // The scroll area's room for its scrollbar, under the rows kept at
+    // the bottom, which they'd stop above.
+    const view = t.closest(".mantine-ScrollArea-viewport");
+    t.style.setProperty("--pin-pad", view ? getComputedStyle(view).paddingBottom : "0px");
   });
 }
