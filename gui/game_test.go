@@ -79,6 +79,62 @@ func TestLoadAndMoves(t *testing.T) {
 	}
 }
 
+// The moves listed come with the one played there, and its rank among all
+// the position's moves, in the list or below it; a phony has no rank, and
+// where the game goes no further there's none.
+func TestPlayedMoveListed(t *testing.T) {
+	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
+		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
+	}
+	is := is.New(t)
+	cfg := config.DefaultConfig()
+	engine := &Engine{cfg: cfg}
+	defer engine.close()
+	s := &GameService{cfg: cfg, engine: engine}
+	v, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
+	is.NoErr(err)
+
+	below := 0
+	for turn, tn := range v.Turns {
+		if tn.Kind != "play" || !v.Positions[turn].Playing {
+			continue
+		}
+		all, err := s.Moves(turn, 100000, false)
+		is.NoErr(err)
+		top, err := s.Moves(turn, 3, false)
+		is.NoErr(err)
+		is.Equal(len(top.Moves), min(3, len(all.Moves)))
+		p := top.Played
+		is.True(p != nil)
+		is.Equal(p.Move.Move, tn.Move)
+		is.Equal(p, all.Played)
+		if p.Rank == 0 {
+			t.Logf("turn %d: %s isn't valid", turn, tn.Move)
+			continue
+		}
+		is.Equal(all.Moves[p.Rank-1], p.Move)
+		if p.Rank > 3 {
+			below++
+		}
+	}
+	is.True(below > 0)
+
+	list, err := s.Moves(len(v.Turns), 3, false)
+	is.NoErr(err)
+	is.True(list.Played == nil)
+
+	// A phony: valued, with no rank.
+	rack := v.Positions[0].Rack
+	phony := string([]rune(rack)[:5])
+	_, err = s.Play(0, "", "8H", phony)
+	is.NoErr(err)
+	list, err = s.Moves(0, 3, false)
+	is.NoErr(err)
+	is.True(list.Played != nil)
+	is.Equal(list.Played.Rank, 0)
+	is.True(list.Played.Move.Score > 0)
+}
+
 // Where only some of the rack is known, the moves listed can be those of
 // the known tiles alone (the rest are drawn at random), each made as well
 // on the rack topped up; or those of the whole rack.
