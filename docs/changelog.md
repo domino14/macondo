@@ -17,6 +17,10 @@
 - **Submit a play from the sim's details.** Submit, beside the play's name,
   makes the play shown, from All plays or any other tab; so does Enter.
 
+- **A folder's games are analyzed in their numbers' order.** G2 comes
+  before G10, as in a file manager; it was G1, G10, G11, G2. So are games
+  picked together.
+
 ## Variants
 
 - **OMGNums: six scoreless turns don't end a game nobody has opened.**

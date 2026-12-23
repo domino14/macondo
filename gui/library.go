@@ -308,9 +308,12 @@ func (s *GameService) OpenFolder(title string) (string, error) {
 	return hostOpenFolder(title)
 }
 
-// OpenGames asks for GCG files.
+// OpenGames asks for GCG files, given in their names' order (the dialog's
+// may be the order they were picked in).
 func (s *GameService) OpenGames() ([]string, error) {
-	return hostOpenFiles("Add games", [][2]string{{"Games (*.gcg)", "*.gcg"}})
+	paths, err := hostOpenFiles("Add games", [][2]string{{"Games (*.gcg)", "*.gcg"}})
+	slices.SortFunc(paths, gamesource.CompareNames)
+	return paths, err
 }
 
 // BatchSettings are a batch to analyze: its name, its games (each a GCG's
