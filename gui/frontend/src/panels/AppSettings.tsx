@@ -9,6 +9,7 @@ import type { LexiconInfo, LexiconProgress, NetChoices } from "../../bindings/gi
 import { useApp } from "../store";
 import { TableSize } from "./TableSize";
 import { MakeLexiconModal } from "./MakeLexicon";
+import { TilesSelect, usualTiles } from "./TilesSelect";
 import { isWeb } from "../phone";
 import { maxEngineThreads, runningEngine, saveEngineMemory, saveEngineThreads, savedEngineMemory, savedEngineThreads } from "../engineMemory";
 
@@ -30,6 +31,8 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
   const [cores, setCores] = useState(0);
   const [lexica, setLexica] = useState<LexiconInfo[]>([]);
   const [defLex, setDefLex] = useState("");
+  // The tiles picked here for lexica whose names don't tell them.
+  const [tiles, setTiles] = useState<Record<string, string>>({});
   const [lexError, setLexError] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
   // The downloads under way, by lexicon.
@@ -54,9 +57,32 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
       }),
     [],
   );
+  // The tiles picked, then the default: a new one needs its own known
+  // (English unless picked, as shown).
+  const saveLexica = async () => {
+    for (const l of lexica) {
+      const t = tiles[l.name] || (l.name === defLex && !l.default && !l.tiles ? usualTiles : "");
+      if (l.askTiles && t && t !== l.tiles) await GameService.SetLexiconTiles(l.name, t);
+    }
+    const was = lexica.find((l) => l.default);
+    if (defLex && (defLex !== was?.name || tiles[defLex])) await GameService.SetDefaultLexicon(defLex);
+  };
   const remove = (name: string) => {
     setLexError(null);
     GameService.DeleteLexicon(name)
+      .then(listLexica)
+      .catch((e) => setLexError(String((e as { message?: string })?.message ?? e)));
+  };
+  const shownTiles = (l: LexiconInfo) => tiles[l.name] || l.tiles || usualTiles;
+  const addLeaves = (l: LexiconInfo) => {
+    setLexError(null);
+    GameService.OpenLeaves()
+      .then((path) => (path ? GameService.AddLeaves(l.name, path, l.askTiles ? shownTiles(l) : "").then(listLexica) : undefined))
+      .catch((e) => setLexError(String((e as { message?: string })?.message ?? e)));
+  };
+  const removeLeaves = (name: string) => {
+    setLexError(null);
+    GameService.RemoveLeaves(name)
       .then(listLexica)
       .catch((e) => setLexError(String((e as { message?: string })?.message ?? e)));
   };
@@ -75,6 +101,7 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
   useEffect(() => {
     if (!opened) return;
     listLexica();
+    setTiles({});
     setLexError(null);
     setEng(savedEngine);
     GameService.Cores().then(setCores);
@@ -289,6 +316,20 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
                               {l.made ? `made here from ${l.made.from}, ${l.made.words.toLocaleString()} words` : l.about}
                             </Text>
                           )}
+                          {l.askTiles && l.onDisk && (
+                            <Group gap={6} wrap="nowrap" mt={2}>
+                              <Text size="xs" c="dimmed">
+                                Tiles
+                              </Text>
+                              <TilesSelect
+                                aria-label={`${l.name}'s tiles`}
+                                size="xs"
+                                w={130}
+                                value={shownTiles(l)}
+                                onChange={(t) => setTiles({ ...tiles, [l.name]: t })}
+                              />
+                            </Group>
+                          )}
                         </Table.Td>
                         <Table.Td w={260}>
                           {p ? (
@@ -305,10 +346,27 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
                                 <Text size="xs" c="dimmed">
                                   Yes, {mb(l.bytes)}
                                 </Text>
+                                {!l.published && l.leaves === l.name && (
+                                  <Text size="xs" c="dimmed">
+                                    {l.addedLeaves ? `With its own leave values, from ${l.addedLeaves}` : "With its own leave values"}
+                                  </Text>
+                                )}
                                 {l.leaves !== l.name && (
                                   <Text size="xs" c={l.published ? "orange" : "dimmed"}>
                                     {l.published ? "Its leave values are missing" : l.leaves ? `With ${l.leaves}'s leave values` : "No leave values"}
                                   </Text>
+                                )}
+                                {!l.published && (
+                                  <Group gap={4} mt={2}>
+                                    <Button size="compact-xs" variant="default" onClick={() => addLeaves(l)}>
+                                      {l.leaves === l.name ? "Replace leave values…" : "Add leave values…"}
+                                    </Button>
+                                    {l.addedLeaves && (
+                                      <Button size="compact-xs" variant="subtle" color="red" onClick={() => removeLeaves(l.name)}>
+                                        Remove
+                                      </Button>
+                                    )}
+                                  </Group>
                                 )}
                               </Stack>
                               {l.published && l.leaves !== l.name && (
@@ -361,9 +419,7 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
             onClick={() => {
               setEngineSettings(eng);
               if (savedNets || JSON.stringify(nets) !== shown) setNetSettings(nets);
-              if (defLex && defLex !== lexica.find((l) => l.default)?.name) {
-                GameService.SetDefaultLexicon(defLex).catch((e) => useApp.setState({ error: String((e as { message?: string })?.message ?? e) }));
-              }
+              saveLexica().catch((e) => useApp.setState({ error: String((e as { message?: string })?.message ?? e) }));
               onClose();
             }}
           >

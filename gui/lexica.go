@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
 
 	"github.com/domino14/macondo/config"
 	"github.com/domino14/macondo/dataloaders"
+	"github.com/domino14/macondo/game"
 	"github.com/domino14/macondo/lexicon"
 	"github.com/domino14/macondo/siuengine"
 )
@@ -59,6 +59,14 @@ type LexiconInfo struct {
 	// (Name), a relative's (CSW24), or "" for none on this computer, where
 	// plays are valued by score alone.
 	Leaves string `json:"leaves"`
+	// AddedLeaves is the file its own leave values were added from
+	// (AddLeaves), "" if they weren't.
+	AddedLeaves string `json:"addedLeaves"`
+	// Tiles is the letter distribution it plays with, "" if nothing tells;
+	// AskTiles is whether that is the user's to say (SetLexiconTiles): its
+	// name doesn't tell, nor was it made here.
+	Tiles    string `json:"tiles"`
+	AskTiles bool   `json:"askTiles"`
 }
 
 // LexiconMaker is what a lexicon made here was made from: the word list's
@@ -108,6 +116,9 @@ func (s *GameService) LexiconList() []LexiconInfo {
 			}
 		}
 		l.Leaves = dataloaders.GameLeavesOnDisk(s.cfg.WGLConfig(), name, false).Using
+		l.AddedLeaves = lexicon.AddedLeaves(s.cfg.WGLConfig(), name)
+		l.Tiles, _ = lexicon.Tiles(s.cfg.WGLConfig(), name)
+		l.AskTiles = lexicon.AskTiles(s.cfg.WGLConfig(), name)
 		return l
 	}
 	var out []LexiconInfo
@@ -195,7 +206,7 @@ func (s *GameService) SetDefaultLexicon(name string) error {
 	if _, err := os.Stat(filepath.Join(s.lexiconDir(), name+".kwg")); err != nil {
 		return fmt.Errorf("%s isn't on this computer: download it first", name)
 	}
-	ld, err := tilemapping.ProbableLetterDistributionName(name)
+	ld, err := lexicon.Tiles(s.cfg.WGLConfig(), name)
 	if err != nil {
 		return fmt.Errorf("Macondo can't tell which tiles %s plays with", name)
 	}
@@ -203,6 +214,79 @@ func (s *GameService) SetDefaultLexicon(name string) error {
 	s.cfg.Persist(config.ConfigDefaultLexicon, name)
 	s.cfg.Persist(config.ConfigDefaultLetterDistribution, ld)
 	return s.cfg.Write()
+}
+
+// SetLexiconTiles keeps which tiles (a letter distribution's name) a
+// lexicon plays with, where the user has to say (LexiconInfo's AskTiles).
+func (s *GameService) SetLexiconTiles(name, tiles string) error {
+	name = strings.ToUpper(strings.TrimSpace(name))
+	if !lexiconNameRe.MatchString(name) {
+		return fmt.Errorf("%q isn't a lexicon's name", name)
+	}
+	if !lexicon.AskTiles(s.cfg.WGLConfig(), name) {
+		return nil // known
+	}
+	return lexicon.SetTiles(s.cfg.WGLConfig(), name, tiles)
+}
+
+// OpenLeaves asks for a leave file and returns its path, "" if none was
+// chosen.
+func (s *GameService) OpenLeaves() (string, error) {
+	return hostOpenFile("Pick a leave file", [][2]string{{"Leave values (*.klv2)", "*.klv2"}})
+}
+
+var errChangingLeaves = errors.New("a lexicon's leave values are being changed: try again")
+
+// AddLeaves makes the leave file at path (a .klv2) a lexicon's own leave
+// values, in place of any it had: one on this computer that Woogles
+// doesn't publish. The next search plays with them. tiles are those the
+// lexicon is shown with where the user has to say (LexiconInfo's AskTiles)
+// and may not have yet, "" otherwise: leaves of others are refused.
+func (s *GameService) AddLeaves(name, path, tiles string) error {
+	return s.changeLeaves(name, func() error { return lexicon.AddLeaves(s.cfg.WGLConfig(), name, path, tiles) })
+}
+
+// RemoveLeaves removes the leave values AddLeaves added to a lexicon,
+// which has those it had before again, or borrows a relative's.
+func (s *GameService) RemoveLeaves(name string) error {
+	return s.changeLeaves(name, func() error { return lexicon.RemoveLeaves(s.cfg.WGLConfig(), name) })
+}
+
+// changeLeaves changes a lexicon's leave values, and has the engine, which
+// keeps those it has read, start afresh; not while it analyzes a game.
+func (s *GameService) changeLeaves(name string, change func() error) error {
+	if !lexiconNameRe.MatchString(name) {
+		return fmt.Errorf("%q isn't a lexicon's name", name)
+	}
+	if _, ok := lexiconAbout[name]; ok {
+		return fmt.Errorf("Woogles publishes %s's leave values", name)
+	}
+	if _, err := os.Stat(filepath.Join(s.lexiconDir(), name+".kwg")); err != nil {
+		return fmt.Errorf("%s isn't on this computer", name)
+	}
+	if err := s.engine.hold(errChangingLeaves); err != nil {
+		return err
+	}
+	defer s.engine.release()
+	if err := change(); err != nil {
+		return err
+	}
+	s.engine.close()
+	return nil
+}
+
+// TileSets are the letter distributions a lexicon can play with, in the
+// alphabet's order: those in the data folder, but the 21x21 board's
+// (_super), which go with a variant, and OMGNums' equations.
+func (s *GameService) TileSets() []string {
+	out := []string{}
+	files, _ := os.ReadDir(filepath.Join(s.cfg.GetString(config.ConfigDataPath), "letterdistributions"))
+	for _, f := range files {
+		if n := f.Name(); !f.IsDir() && !strings.ContainsAny(n, "._") && n != game.OMGNumsDistribution {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // LexiconMade is what making a lexicon from a word list did: its words,
@@ -288,6 +372,12 @@ func (s *GameService) DeleteLexicon(name string) error {
 	dir := s.lexiconDir()
 	if !lexiconNameRe.MatchString(name) || !lexicon.UserMade(dir, name) {
 		return fmt.Errorf("%s wasn't made here: only those can be deleted", name)
+	}
+	// A lexicon made later under its name starts without these.
+	if lexicon.AddedLeaves(s.cfg.WGLConfig(), name) != "" {
+		if err := lexicon.RemoveLeaves(s.cfg.WGLConfig(), name); err != nil {
+			return err
+		}
 	}
 	for _, p := range []string{
 		filepath.Join(dir, name+".kwg"),

@@ -28,6 +28,17 @@ import * as siuengine$0 from "../siuengine/models.js";
 import * as $models from "./models.js";
 
 /**
+ * AddLeaves makes the leave file at path (a .klv2) a lexicon's own leave
+ * values, in place of any it had: one on this computer that Woogles
+ * doesn't publish. The next search plays with them. tiles are those the
+ * lexicon is shown with where the user has to say (LexiconInfo's AskTiles)
+ * and may not have yet, "" otherwise: leaves of others are refused.
+ */
+export function AddLeaves(name: string, path: string, tiles: string): $CancellablePromise<void> {
+    return $Call.ByID(993537422, name, path, tiles);
+}
+
+/**
  * AnalysisState is the game's last analysis, nil if there was none.
  */
 export function AnalysisState(): $CancellablePromise<$models.AnalysisUpdate | null> {
@@ -603,12 +614,21 @@ export function OpenFolder(title: string): $CancellablePromise<string> {
 }
 
 /**
- * OpenGames asks for GCG files.
+ * OpenGames asks for GCG files, given in their names' order (the dialog's
+ * may be the order they were picked in).
  */
 export function OpenGames(): $CancellablePromise<string[]> {
     return $Call.ByID(1460521806).then(($result: any) => {
         return $$createType33($result);
     });
+}
+
+/**
+ * OpenLeaves asks for a leave file and returns its path, "" if none was
+ * chosen.
+ */
+export function OpenLeaves(): $CancellablePromise<string> {
+    return $Call.ByID(3287917831);
 }
 
 /**
@@ -769,6 +789,14 @@ export function RackCuts(turn: number, player: number, rack: string): $Cancellab
 }
 
 /**
+ * RemoveLeaves removes the leave values AddLeaves added to a lexicon,
+ * which has those it had before again, or borrows a relative's.
+ */
+export function RemoveLeaves(name: string): $CancellablePromise<void> {
+    return $Call.ByID(2609956167, name);
+}
+
+/**
  * Reopen opens the game kept when the app last quit without asking, as
  * it was, its changes still not saved, and its file goes; nil if there is
  * none, or a game is open (it's kept for the next start then).
@@ -871,6 +899,14 @@ export function SetDefaultLexicon(name: string): $CancellablePromise<void> {
  */
 export function SetExplainKey(provider: string, key: string): $CancellablePromise<void> {
     return $Call.ByID(4106756323, provider, key);
+}
+
+/**
+ * SetLexiconTiles keeps which tiles (a letter distribution's name) a
+ * lexicon plays with, where the user has to say (LexiconInfo's AskTiles).
+ */
+export function SetLexiconTiles(name: string, tiles: string): $CancellablePromise<void> {
+    return $Call.ByID(1485644820, name, tiles);
 }
 
 /**
@@ -1145,6 +1181,17 @@ export function StopVolunteer(now: boolean): $CancellablePromise<void> {
 export function SwitchLine(id: number): $CancellablePromise<$models.GameView | null> {
     return $Call.ByID(2319530741, id).then(($result: any) => {
         return $$createType7($result);
+    });
+}
+
+/**
+ * TileSets are the letter distributions a lexicon can play with, in the
+ * alphabet's order: those in the data folder, but the 21x21 board's
+ * (_super), which go with a variant, and OMGNums' equations.
+ */
+export function TileSets(): $CancellablePromise<string[]> {
+    return $Call.ByID(1554903590).then(($result: any) => {
+        return $$createType33($result);
     });
 }
 

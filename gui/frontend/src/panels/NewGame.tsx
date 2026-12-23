@@ -5,6 +5,7 @@ import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { NewGameOptions } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { isWeb } from "../phone";
 import { useApp } from "../store";
+import { TilesSelect, usualTiles } from "./TilesSelect";
 
 // A new game's options, as the shell's `new` takes them from its settings:
 // the players, lexicon, variant and challenge rule. The last ones chosen
@@ -40,6 +41,10 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
   });
   const [o, setO] = useState<Options>(fromLast);
   const [lexica, setLexica] = useState<string[]>([]);
+  // The lexica whose tiles the user has to say, with those said before
+  // ("" for none); and those said here.
+  const [ask, setAsk] = useState<Record<string, string>>({});
+  const [said, setSaid] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [started, setStarted] = useState(false);
@@ -55,14 +60,20 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
         setO((o) => (o.lexicon || !l.length ? o : { ...o, lexicon: l[0] }));
       })
       .catch(() => setLexica([]));
+    setSaid({});
+    GameService.LexiconList()
+      .then((l) => setAsk(Object.fromEntries((l ?? []).filter((x) => x.askTiles).map((x) => [x.name, x.tiles]))))
+      .catch(() => setAsk({}));
   }, [opened]);
 
   // OMGNums: equations, no lexicon; its rule is double challenge.
   const omg = o.variant === "omgnums";
+  const asks = !omg && o.lexicon in ask;
+  const tiles = asks ? said[o.lexicon] || ask[o.lexicon] || usualTiles : "";
   const start = async () => {
     setStarting(true);
     setError(null);
-    const err = await newGame({ players: o.players, lexicon: o.lexicon, variant: o.variant, challenge: o.challenge });
+    const err = await newGame({ players: o.players, lexicon: o.lexicon, tiles, variant: o.variant, challenge: o.challenge });
     setStarting(false);
     if (err === undefined) return; // the game shown kept: the dialog stays
     if (err) {
@@ -118,6 +129,14 @@ export function NewGame({ opened, onClose }: { opened: boolean; onClose: () => v
               nothingFoundMessage="No such lexicon"
               maxDropdownHeight={240}
               comboboxProps={{ floatingStrategy: "fixed" }}
+            />
+          )}
+          {asks && (
+            <TilesSelect
+              label="Tiles"
+              description={`Macondo doesn't know ${o.lexicon}: pick the tiles it plays with. It remembers them.`}
+              value={tiles}
+              onChange={(t) => setSaid({ ...said, [o.lexicon]: t })}
             />
           )}
           <Select label="Challenge rule" data={rules} value={o.challenge} onChange={(v) => v && setO({ ...o, challenge: v })} allowDeselect={false} />
