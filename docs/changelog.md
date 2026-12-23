@@ -2,6 +2,12 @@
 
 ## The board and the app
 
+- **The pre-endgame's Explore opens on the play the game has there.**
+  With no play picked, it opened on the best play, while the move played,
+  pinned in the list, could be taken for the one whose results were
+  shown. Where the game has no move, it still opens on the best play. The
+  line above the results now names the play they're of.
+
 - **A blank can be typed without Shift.** While placing a play, **Blank**,
   beside Submit, asks for the blank's letter, whether or not the rack is
   known. A capital letter is a blank too, even if the keyboard doesn't say
