@@ -1,35 +1,4 @@
-# Unreleased
-
-## The board and the app
-
-- **The pre-endgame's Explore opens on the play the game has there.**
-  With no play picked, it opened on the best play, while the move played,
-  pinned in the list, could be taken for the one whose results were
-  shown. Where the game has no move, it still opens on the best play. The
-  line above the results now names the play they're of.
-
-- **A blank can be typed without Shift.** While placing a play, **Blank**,
-  beside Submit, asks for the blank's letter, whether or not the rack is
-  known. A capital letter is a blank too, even if the keyboard doesn't say
-  Shift is held (a phone's, say, on a remote desktop); with Caps Lock on,
-  it still takes Shift.
-
-- **Submit a play from the sim's details.** Submit, beside the play's name,
-  makes the play shown, from All plays or any other tab; so does Enter.
-
-- **A folder's games are analyzed in their numbers' order.** G2 comes
-  before G10, as in a file manager; it was G1, G10, G11, G2. So are games
-  picked together.
-
-- **New games in a lexicon Macondo doesn't know the name of.** One copied
-  into the lexica folder (WOW24, say) couldn't be played in a new game or
-  made the default. The app now asks which tiles it plays with, English
-  unless you pick others, and remembers; Settings can change them. One
-  made here from a word list needn't be asked about.
-
-- **Your own leave values for such a lexicon.** Settings can add a `.klv2`
-  file to a lexicon that Woogles doesn't publish, one made here from a word
-  list too, and take it away again.
+# v1.0.10 (December 23, 2026)
 
 ## Variants
 
@@ -37,7 +6,7 @@
   Until a play is on the board, the players can pass and exchange as many
   times as they like. An opening play challenged off doesn't count.
 
-## Game analysis
+## Analysis
 
 - **A turn's best plays show their score and leave**, in columns with
   headings. Analyses already saved show them too.
@@ -49,6 +18,39 @@
 - **A move as good as the best play isn't a missed bingo.** It was called
   one whenever the best play was a bingo, even if it cost nothing. One
   that lost only points still is. Analyses already saved follow this too.
+
+- **A folder's games are analyzed in their numbers' order.** G2 comes
+  before G10, as in a file manager; it was G1, G10, G11, G2. So are games
+  picked together, and a folder analyzed in the shell.
+
+## Sims, reads, endgames and pre-endgames
+
+- **The pre-endgame's Explore opens on the play the game has there.**
+  With no play picked, it opened on the best play, while the move played,
+  pinned in the list, could be taken for the one whose results were
+  shown. Where the game has no move, it still opens on the best play. The
+  line above the results now names the play they're of.
+
+## The board and the app
+
+- **A blank can be typed without Shift.** While placing a play, **Blank**,
+  beside Submit, asks for the blank's letter, whether or not the rack is
+  known. A capital letter is a blank too, even if the keyboard doesn't say
+  Shift is held (a phone's, say, on a remote desktop); with Caps Lock on,
+  it still takes Shift.
+
+- **Submit a play from the sim's details.** Submit, beside the play's name,
+  makes the play shown, from All plays or any other tab; so does Enter.
+
+- **New games in a lexicon Macondo doesn't know the name of.** One copied
+  into the lexica folder (WOW24, say) couldn't be played in a new game or
+  made the default. The app now asks which tiles it plays with, English
+  unless you pick others, and remembers; Settings can change them. One
+  made here from a word list needn't be asked about.
+
+- **Your own leave values for such a lexicon.** Settings can add a `.klv2`
+  file to a lexicon that Woogles doesn't publish, one made here from a word
+  list too, and take it away again.
 
 # v1.0.9 (December 22, 2026)
 
