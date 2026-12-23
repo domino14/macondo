@@ -55,6 +55,12 @@ Resources:
           # cold start's first turn in these doesn't wait for its word map
           # (NWL23's takes about 2.4 s cold, CSW24's about 3 s).
           MACONDO_ZIG_PRELOAD: "NWL23,CSW24"
+          # Sims search the endgames their rollouts reach from 7 tiles in the
+          # bag or fewer (the engine's leafbag, as game analysis does; its
+          # own is 2). On 30 turns with 3-7 in the bag the sims took 14.3 s
+          # on average, against 0.6 s at 2; such turns are about 5% of the
+          # bot's.
+          MACONDO_SIM_LEAF_BAG: "7"
           # The Go handler only reads the position and writes the move; the
           # engine, its own process, takes most of the memory: its table and
           # word maps above, and its searches.
