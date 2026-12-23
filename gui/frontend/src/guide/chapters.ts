@@ -759,7 +759,7 @@ The analysis settings (the gear) can have each sim **read the opponent's leave**
 - how often they found the best move, and how much they lost on average;
 - the bingos missed.
 
-A graph shows the chances to win after each move, its dots colored by mistake; click one to go to the turn. In the table of turns, a row opens the best plays at that turn, with what was played. Point at a play to see it on the board; click it to keep it there, to submit (as a variation) or pin.`,
+A graph shows the chances to win after each move, its dots colored by mistake; click one to go to the turn. In the table of turns, a row opens the best plays at that turn, each with its leave, score, chances and equity, and what was played. Point at a play to see it on the board; click it to keep it there, to submit (as a variation) or pin.`,
       },
       {
         title: "The library",
