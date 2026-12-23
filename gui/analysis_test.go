@@ -93,6 +93,12 @@ func TestAnalyzeGame(t *testing.T) {
 	is.Equal(len(t0.Played.Tiles), 5)
 	is.True(len(t0.Best.Tiles) > 0)
 	is.True(len(t0.Plays) > 0)
+	// Each play has its score and leave: what's left of the rack, for a
+	// play through nothing.
+	for _, p := range t0.Plays {
+		is.True(p.Move.Kind != "play" || p.Move.Score > 0)
+		is.Equal(len(p.Move.Tiles)+len(p.Move.Exchanged)+len(p.Move.Leave), len(t0.Rack))
+	}
 	// A sim's play says what came after it, ply by ply: the opponent's
 	// reply first, its bingos as a percentage.
 	is.True(len(t0.Plays[0].Plies) > 0)

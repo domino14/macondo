@@ -6,6 +6,11 @@
   Until a play is on the board, the players can pass and exchange as many
   times as they like. An opening play challenged off doesn't count.
 
+## Game analysis
+
+- **A turn's best plays show their score and leave**, in columns with
+  headings. Analyses already saved show them too.
+
 # v1.0.9 (December 22, 2026)
 
 ## The board and the app
