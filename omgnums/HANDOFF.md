@@ -51,7 +51,7 @@ drawn before the old go back; an
 exchange is a scoreless turn. The game ends when a player goes out with
 the bag empty (they gain twice the other's rack) or after six scoreless
 turns in a row, passes and exchanges both (each loses their own rack's
-value). Challenges aren't in: the bot only makes valid plays.
+value), but not while the board is empty. Challenges aren't in: the bot only makes valid plays.
 
 The bot: the best play by equity (score plus leave), or the exchange
 keeping the tiles with the best leave when that's worth more, or a

@@ -136,3 +136,71 @@ func TestOMGNumsLastMoveCGP(t *testing.T) {
 	is.NoErr(g.PlayMove(m, true, 0))
 	is.True(strings.Contains(g.ToCGP(true), " lm H8.7=⊖?8÷1+?[15] 85;"))
 }
+
+func passTimes(t *testing.T, g *Game, n int) {
+	t.Helper()
+	for range n {
+		m := move.NewPassMove(g.RackFor(g.PlayerOnTurn()).TilesOn(), g.Alphabet())
+		if err := g.PlayMove(m, true, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Six scoreless turns end the game only once a play is on the board.
+func TestOMGNumsScorelessTurnsBeforeOpening(t *testing.T) {
+	is := is.New(t)
+	g := omgnumsGame(t)
+	passTimes(t, g, 7)
+	is.Equal(g.Playing(), pb.PlayState_PLAYING)
+	is.Equal(g.PointsFor(0), 0)
+	is.Equal(g.PointsFor(1), 0)
+
+	// Replayed from its history, it still goes on.
+	is.NoErr(g.PlayToTurn(len(g.history.Events)))
+	is.Equal(g.Playing(), pb.PlayState_PLAYING)
+	is.Equal(g.PlayerOnTurn(), 1)
+
+	is.NoErr(g.SetRackFor(1, tilemapping.RackFromString("1234+==×", g.Alphabet())))
+	m, err := g.CreateAndScorePlacementMove("8E", "1+2=3", g.RackFor(1).String(), false)
+	is.NoErr(err)
+	is.NoErr(g.PlayMove(m, true, 0))
+	// The turns before the opening play don't count.
+	passTimes(t, g, 5)
+	is.Equal(g.Playing(), pb.PlayState_PLAYING)
+	passTimes(t, g, 1)
+	is.Equal(g.Playing(), pb.PlayState_GAME_OVER)
+}
+
+// An opening play challenged off leaves the game unopened.
+func TestOMGNumsOpeningChallengedOff(t *testing.T) {
+	is := is.New(t)
+	g := omgnumsGame(t)
+	g.SetBackupMode(InteractiveGameplayMode)
+	g.SetChallengeRule(pb.ChallengeRule_DOUBLE)
+	passTimes(t, g, 5)
+	is.NoErr(g.SetRackFor(1, tilemapping.RackFromString("1234+==×", g.Alphabet())))
+	m, err := g.CreateAndScorePlacementMove("8E", "1+2=4", g.RackFor(1).String(), false)
+	is.NoErr(err)
+	is.NoErr(g.PlayMove(m, true, 0))
+	legal, err := g.ChallengeEvent(0, 0)
+	is.NoErr(err)
+	is.True(!legal)
+	is.True(g.Board().IsEmpty())
+	is.Equal(g.ScorelessTurns(), 6)
+	is.Equal(g.Playing(), pb.PlayState_PLAYING)
+	passTimes(t, g, 3)
+	is.Equal(g.Playing(), pb.PlayState_PLAYING)
+}
+
+// The other games end after six, opened or not.
+func TestClassicScorelessTurnsBeforeOpening(t *testing.T) {
+	is := is.New(t)
+	rules, err := NewBasicGameRules(DefaultConfig, "NWL20", "CrosswordGame", "english", VarClassic)
+	is.NoErr(err)
+	g, err := NewGame(rules, []*pb.PlayerInfo{{Nickname: "p1"}, {Nickname: "p2"}})
+	is.NoErr(err)
+	g.StartGame()
+	passTimes(t, g, 6)
+	is.Equal(g.Playing(), pb.PlayState_GAME_OVER)
+}

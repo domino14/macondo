@@ -127,8 +127,10 @@ pub const Game = struct {
             try movegen.bestMoves(gpa, &layout.standard, &g.board, rk.*, &best);
             turn.could_play = best.n > 0;
             const exch = if (in_bag >= 5) bestKeep(&bot.leaveFor(in_bag), rk, @min(in_bag, tiles.rack_size)) else null;
-            // A sixth scoreless turn ends the game: with a play, play.
-            const last_chance = scoreless == 5;
+            // A sixth scoreless turn ends the game once a play is on the
+            // board: with a play, play.
+            const opened = !std.mem.eql(tiles.Square, &g.board, &mv.empty_board);
+            const last_chance = opened and scoreless == 5;
             if (best.n > 0 and (exch == null or last_chance or best.items[0].equity + bot.margin * leave_mod.scale >= exch.?.equity)) {
                 const m = best.items[0].move;
                 turn.action = .play;
@@ -155,7 +157,7 @@ pub const Game = struct {
                 g.end_points[p] = 2 * rackValue(&g.racks[1 - @as(usize, p)]);
                 break;
             }
-            if (scoreless == 6) {
+            if (opened and scoreless == 6) {
                 g.ended = .scoreless;
                 for (0..2) |i| g.end_points[i] = -rackValue(&g.racks[i]);
                 break;
@@ -590,11 +592,21 @@ test "a margin keeps a bot from exchanging" {
     for (g.turns.items) |t| if (t.action == .exchange) try testing.expect(!t.could_play);
 }
 
-test "a bot that can play doesn't end the game by exchanging" {
-    // Seed 8 once ended after six exchanges, nothing played.
+test "six scoreless turns don't end a game nobody has opened" {
+    // Seed 8 opens with six exchanges: the game goes on to a play.
     var g: Game = try .play(testing.allocator, 8);
     defer g.deinit();
     try testing.expect(g.turns.items.len > 6);
-    for (g.turns.items[0..6]) |t| if (t.action == .play) return;
+    for (g.turns.items[0..6]) |t| try testing.expect(t.action != .play);
+    for (g.turns.items[6..]) |t| if (t.action == .play) return;
     return error.TestUnexpectedResult;
+}
+
+test "a bot that can play doesn't end the game with a sixth scoreless turn" {
+    for (1..9) |seed| {
+        var g: Game = try .play(testing.allocator, seed);
+        defer g.deinit();
+        if (g.ended != .scoreless) continue;
+        try testing.expect(!g.turns.items[g.turns.items.len - 1].could_play);
+    }
 }
