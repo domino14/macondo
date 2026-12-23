@@ -8,6 +8,9 @@
   Shift is held (a phone's, say, on a remote desktop); with Caps Lock on,
   it still takes Shift.
 
+- **Submit a play from the sim's details.** Submit, beside the play's name,
+  makes the play shown, from All plays or any other tab; so does Enter.
+
 ## Variants
 
 - **OMGNums: six scoreless turns don't end a game nobody has opened.**

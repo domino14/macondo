@@ -85,7 +85,7 @@ export function PlayCard({ style }: { style?: React.CSSProperties } = {}) {
   return (
     <Paper {...guide("play-bar")} style={style} withBorder px="sm" py={6} bg="var(--mantine-color-default-hover)">
       <Group gap="xs" justify="space-between" wrap="wrap" style={{ rowGap: 6 }}>
-        <div style={{ flex: "1 1 160px", minWidth: 0 }}>{what}</div>
+        <div style={{ flex: "1 1 130px", minWidth: 0 }}>{what}</div>
         <Group gap={6} wrap="nowrap">
           <Tooltip label="Make this play (Enter)" openDelay={400}>
             <Button size="xs" onClick={() => (picked ? commitMove(picked) : commitPlay())} disabled={!canPlay || !!busy}>

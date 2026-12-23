@@ -390,7 +390,7 @@ Pin before you simulate, or **Simulate** again to include it.`,
         example: "infer-safe",
         needs: [atExample, rackSet("FGIIIOU"), simDone],
         target: "details",
-        text: `**Details** opens what the sim saw of a play: its rollouts ply by ply (scores, bingos), all the plays side by side, the opponent's likeliest and best-scoring replies, a **heat map** of where they played, the score spread, the lanes the play opens, and the tiles the opponent was dealt.
+        text: `**Details** opens what the sim saw of a play: its rollouts ply by ply (scores, bingos), all the plays side by side, the opponent's likeliest and best-scoring replies, a **heat map** of where they played, the score spread, the lanes the play opens, and the tiles the opponent was dealt. **Submit**, or <kbd>Enter</kbd>, makes the play the details are of.
 
 Most of these come once the sim stops.`,
       },
