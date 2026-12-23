@@ -1054,13 +1054,16 @@ func shownRacks(shown *game.Game, p int, need func() ([]tilemapping.MachineLette
 			if _, err := tilemapping.Leave(unseen, tiles, false); err != nil {
 				return nil, false
 			}
-			mine := slices.Clone(tiles)
+			mine, played := slices.Clone(tiles), slices.Clone(tiles)
 			for _, t := range own {
 				if len(mine) >= len(own) {
 					break
 				}
-				// Each of their own the move doesn't take already.
-				if _, err := tilemapping.Leave(unseen, append(slices.Clone(mine), t), false); err == nil {
+				// Each of their own the move doesn't play. (Not each still
+				// unseen: that could be the other's.)
+				if i := slices.Index(played, t); i >= 0 {
+					played = slices.Delete(played, i, i+1)
+				} else {
 					mine = append(mine, t)
 				}
 			}

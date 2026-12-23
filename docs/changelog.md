@@ -1,3 +1,12 @@
+# Unreleased
+
+## The board and the app
+
+- **A play at an empty bag is no longer refused over the other player's
+  tiles.** Where a rack wasn't known, a play needing a tile the app had
+  guessed was the other player's could fail with "the racks … don't fit
+  the game".
+
 # v1.0.8 (December 19, 2026)
 
 ## Variants
