@@ -1,4 +1,4 @@
-# Unreleased
+# v1.0.9 (December 22, 2026)
 
 ## The board and the app
 
@@ -25,6 +25,14 @@
   rank by static equity, even when it isn't among the best moves listed.
   In a sim's plays, which already kept it in view, it now has the same
   mark.
+
+## The shell
+
+- **`aiplay` no longer passes in a long endgame.** An endgame it
+  couldn't search to its full depth in the minute it has ended in a
+  pass. It now searches a few plies deeper at a time and plays the best
+  move of the deepest search it finished, and it searches deep enough
+  for lines with passes and one-tile plays to reach the game's end.
 
 # v1.0.8 (December 19, 2026)
 
