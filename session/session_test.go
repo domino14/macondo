@@ -681,6 +681,73 @@ func TestBagEmptyHoldsShownRacks(t *testing.T) {
 	is.Equal(sorted(held+g.RackLettersFor(1)), sorted(shown[0]+shown[1]))
 }
 
+// A game entered with Player_1's last rack unknown: J.T empties the bag,
+// leaving Player_2 GLMOR and a tile drawn. The game deals Player_1 CEOOQST
+// and Player_2 the N.
+const dealtOtherTileGCG = `#character-encoding UTF-8
+#description Created with Macondo
+#id org.macondo 6b28f963aaf4ae1f48000002
+#lexicon FRA24
+#game-type classic
+#tile-distribution french
+#player1 Player_1 Player_1
+#player2 Player_2 Player_2
+>Player_1: AEFIIPR 8B PIFERAI +82 82
+>Player_2: BLLNUXY 9H LYNX +34 34
+>Player_1:  - +0 82
+>Player_2: ABEEILU F5 EBE.LUAI +68 102
+>Player_1: AGILSTU 5D GU.TALIS +86 168
+>Player_2: BEEHIRT 11E H.BITER +48 150
+>Player_1:  - +0 168
+>Player_2: AEENTVV C7 V.VANTE +42 192
+>Player_1:  - +0 168
+>Player_2: AAEEPSU L10 EAU +19 211
+>Player_1: ?CESSZ 14A CaSSEZ +86 254
+>Player_2: AAEEMPS A10 ESPA.E +39 250
+>Player_1: DL H4 D.L +6 260
+>Player_2: AADEMNN 4J MAN +13 263
+>Player_1: DI K7 DI. +13 273
+>Player_2: ADENORU 8K .NDOU +21 284
+>Player_1:  - +0 273
+>Player_2: AEEIKMR 3I MARIEE +27 311
+>Player_1: IU D8 .UI +13 286
+>Player_2: ?EFJKOR 2J KiF +77 388
+>Player_1: AENORST N7 R.NEOTAS +70 356
+>Player_2: EHJLORU O11 HOUER +39 427
+>Player_1: EW N1 EW. +24 380
+>Player_2: GJLMORT 1M J.T +30 457
+#rack2 GLMOR
+`
+
+// With the bag empty, a play that needs a tile dealt to the other player
+// takes that one alone from them: for .CONE, Player_1 has Player_2's N and
+// gives up a tile for it. They were also given Player_2's O, the play
+// having used one of their two and a third being unseen; Player_2 is known
+// to hold it, so the racks didn't fit and the play was refused.
+func TestBagEmptyPlayKeepsOthersKnownTiles(t *testing.T) {
+	is := is.New(t)
+	path := filepath.Join(t.TempDir(), "dealt.gcg")
+	is.NoErr(os.WriteFile(path, []byte(dealtOtherTileGCG), 0o600))
+	s, err := Load(config.DefaultConfig(), path)
+	if err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	n := s.Turns()
+	g, err := s.At(n)
+	is.NoErr(err)
+	is.Equal(g.Bag().TilesRemaining(), 0)
+	is.Equal(g.RackLettersFor(0), "CEOOQST")
+	is.Equal(g.RackLettersFor(1), "GLMNOR")
+
+	is.NoErr(s.Play(n, "", "H11", ".CONE"))
+	is.Equal(s.History().LastKnownRacks, []string{"OQS", "GLMOR"})
+	g, err = s.At(n + 1)
+	is.NoErr(err)
+	is.Equal(g.Playing(), pb.PlayState_PLAYING)
+	is.Equal(g.RackLettersFor(0), "OQS")
+	is.Equal(g.RackLettersFor(1), "GLMORT")
+}
+
 // A game entered with Logan's racks unknown: Sean_Roberson empties the
 // bag with .UQ (the tile drawn unknown), and Logan plays IRE from the rack
 // the game dealt at the empty bag, EEGIMNR. The record keeps the racks
