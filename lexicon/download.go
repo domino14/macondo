@@ -137,7 +137,8 @@ func EnsureLexiconFileProgress(lexname, ext string, cfg *wglconfig.Config, progr
 	onDisk := statErr == nil
 	// A lexicon made here from a word list is this computer's: never
 	// replaced by a published one of its name.
-	if onDisk && (!autoUpdate() || UserMade(dir, lexname)) {
+	// So are leave values the user added.
+	if onDisk && (!autoUpdate() || UserMade(dir, lexname) || ext == leavesExt && AddedLeaves(cfg, lexname) != "") {
 		state.done = true
 		return nil
 	}

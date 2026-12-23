@@ -28,6 +28,17 @@ import * as siuengine$0 from "../siuengine/models.js";
 import * as $models from "./models.js";
 
 /**
+ * AddLeaves makes the leave file at path (a .klv2) a lexicon's own leave
+ * values, in place of any it had: one on this computer that Woogles
+ * doesn't publish. The next search plays with them. tiles are those the
+ * lexicon is shown with where the user has to say (LexiconInfo's AskTiles)
+ * and may not have yet, "" otherwise: leaves of others are refused.
+ */
+export function AddLeaves(name: string, path: string, tiles: string): $CancellablePromise<void> {
+    return $Call.ByID(993537422, name, path, tiles);
+}
+
+/**
  * AnalysisState is the game's last analysis, nil if there was none.
  */
 export function AnalysisState(): $CancellablePromise<$models.AnalysisUpdate | null> {
@@ -613,6 +624,14 @@ export function OpenGames(): $CancellablePromise<string[]> {
 }
 
 /**
+ * OpenLeaves asks for a leave file and returns its path, "" if none was
+ * chosen.
+ */
+export function OpenLeaves(): $CancellablePromise<string> {
+    return $Call.ByID(3287917831);
+}
+
+/**
  * OpenRouterModels are the models OpenRouter serves that can explain (they
  * call the explainer's tools), with their prices.
  */
@@ -767,6 +786,14 @@ export function QuitAsked(): $CancellablePromise<void> {
  */
 export function RackCuts(turn: number, player: number, rack: string): $CancellablePromise<boolean> {
     return $Call.ByID(2789549049, turn, player, rack);
+}
+
+/**
+ * RemoveLeaves removes the leave values AddLeaves added to a lexicon,
+ * which has those it had before again, or borrows a relative's.
+ */
+export function RemoveLeaves(name: string): $CancellablePromise<void> {
+    return $Call.ByID(2609956167, name);
 }
 
 /**

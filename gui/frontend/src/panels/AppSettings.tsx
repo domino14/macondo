@@ -73,6 +73,19 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
       .then(listLexica)
       .catch((e) => setLexError(String((e as { message?: string })?.message ?? e)));
   };
+  const shownTiles = (l: LexiconInfo) => tiles[l.name] || l.tiles || usualTiles;
+  const addLeaves = (l: LexiconInfo) => {
+    setLexError(null);
+    GameService.OpenLeaves()
+      .then((path) => (path ? GameService.AddLeaves(l.name, path, l.askTiles ? shownTiles(l) : "").then(listLexica) : undefined))
+      .catch((e) => setLexError(String((e as { message?: string })?.message ?? e)));
+  };
+  const removeLeaves = (name: string) => {
+    setLexError(null);
+    GameService.RemoveLeaves(name)
+      .then(listLexica)
+      .catch((e) => setLexError(String((e as { message?: string })?.message ?? e)));
+  };
   const download = (name: string) => {
     setLexError(null);
     setLoading((m) => ({ ...m, [name]: { name, done: 0, total: -1, stage: "download", error: "" } }));
@@ -312,7 +325,7 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
                                 aria-label={`${l.name}'s tiles`}
                                 size="xs"
                                 w={130}
-                                value={tiles[l.name] || l.tiles || usualTiles}
+                                value={shownTiles(l)}
                                 onChange={(t) => setTiles({ ...tiles, [l.name]: t })}
                               />
                             </Group>
@@ -333,10 +346,27 @@ export function AppSettingsModal({ opened, onClose }: { opened: boolean; onClose
                                 <Text size="xs" c="dimmed">
                                   Yes, {mb(l.bytes)}
                                 </Text>
+                                {!l.published && l.leaves === l.name && (
+                                  <Text size="xs" c="dimmed">
+                                    {l.addedLeaves ? `With its own leave values, from ${l.addedLeaves}` : "With its own leave values"}
+                                  </Text>
+                                )}
                                 {l.leaves !== l.name && (
                                   <Text size="xs" c={l.published ? "orange" : "dimmed"}>
                                     {l.published ? "Its leave values are missing" : l.leaves ? `With ${l.leaves}'s leave values` : "No leave values"}
                                   </Text>
+                                )}
+                                {!l.published && (
+                                  <Group gap={4} mt={2}>
+                                    <Button size="compact-xs" variant="default" onClick={() => addLeaves(l)}>
+                                      {l.leaves === l.name ? "Replace leave values…" : "Add leave values…"}
+                                    </Button>
+                                    {l.addedLeaves && (
+                                      <Button size="compact-xs" variant="subtle" color="red" onClick={() => removeLeaves(l.name)}>
+                                        Remove
+                                      </Button>
+                                    )}
+                                  </Group>
                                 )}
                               </Stack>
                               {l.published && l.leaves !== l.name && (

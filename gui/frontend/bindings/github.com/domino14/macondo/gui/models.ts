@@ -2606,6 +2606,12 @@ export class LexiconInfo {
     "leaves": string;
 
     /**
+     * AddedLeaves is the file its own leave values were added from
+     * (AddLeaves), "" if they weren't.
+     */
+    "addedLeaves": string;
+
+    /**
      * Tiles is the letter distribution it plays with, "" if nothing tells;
      * AskTiles is whether that is the user's to say (SetLexiconTiles): its
      * name doesn't tell, nor was it made here.
@@ -2638,6 +2644,9 @@ export class LexiconInfo {
         }
         if (!("leaves" in $$source)) {
             this["leaves"] = "";
+        }
+        if (!("addedLeaves" in $$source)) {
+            this["addedLeaves"] = "";
         }
         if (!("tiles" in $$source)) {
             this["tiles"] = "";

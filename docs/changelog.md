@@ -27,6 +27,10 @@
   unless you pick others, and remembers; Settings can change them. One
   made here from a word list needn't be asked about.
 
+- **Your own leave values for such a lexicon.** Settings can add a `.klv2`
+  file to a lexicon that Woogles doesn't publish, one made here from a word
+  list too, and take it away again.
+
 ## Variants
 
 - **OMGNums: six scoreless turns don't end a game nobody has opened.**
