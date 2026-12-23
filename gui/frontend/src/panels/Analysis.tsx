@@ -308,6 +308,16 @@ function PlayerCard({ p, name }: { p: GameReport["players"][number]; name: strin
       <Text size="xs" mt={6}>
         Best move {p.optimal} of {p.turns} times · avg {p.avgWinLoss.toFixed(1)}% lost
       </Text>
+      {p.availableBingos > 0 && (
+        <Tooltip multiline w={300} label={bingosCounted}>
+          <Text size="xs" w="fit-content" style={{ cursor: "help" }}>
+            Bingo was best {p.availableBingos} {p.availableBingos === 1 ? "time" : "times"} ·{" "}
+            <Text span inherit c={p.missedBingos ? "grape" : undefined}>
+              {p.missedBingos} missed
+            </Text>
+          </Text>
+        </Tooltip>
+      )}
       <Group gap={4} mt={4}>
         {(
           [
@@ -320,15 +330,15 @@ function PlayerCard({ p, name }: { p: GameReport["players"][number]; name: strin
             {n} {k.toLowerCase()}
           </Badge>
         ))}
-        {p.availableBingos > 0 && (
-          <Badge size="sm" variant="light" color={p.missedBingos ? "grape" : "gray"}>
-            {p.missedBingos} of {p.availableBingos} bingos missed
-          </Badge>
-        )}
       </Group>
     </Paper>
   );
 }
+
+// How bingos missed are counted (the analyzer's bingoWasBest and
+// missedBingo).
+export const bingosCounted =
+  "Turns where the best play was a bingo, and how many of those the player made a worse play that wasn't a bingo. Bingos played when something else was best aren't counted.";
 
 const graphW = 560;
 const graphH = 120;
@@ -474,7 +484,7 @@ export function Notes({ t }: { t: TurnReport }) {
   const notes: [string, string, string][] = [];
   if (t.phony) notes.push([t.phonyChallenged ? "phony, off" : "phony", "red", t.phonyChallenged ? "A phony, challenged off" : "A phony that stayed on the board"]);
   if (t.missedChallenge) notes.push(["no challenge", "orange", "The opponent's phony before it wasn't challenged"]);
-  if (t.missedBingo) notes.push(["missed bingo", "grape", "The best play was a bingo"]);
+  if (t.missedBingo) notes.push(["missed bingo", "grape", "The best play was a bingo, and the move made was worse"]);
   if (t.blownEndgame) notes.push(["blown", "red", "A won (or tied) endgame given away"]);
   return (
     <>

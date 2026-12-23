@@ -381,6 +381,22 @@ func (a *Analyzer) AnalyzeSingleTurn(ctx context.Context, history *pb.GameHistor
 func finalizeGrade(analysis *TurnAnalysis) {
 	analysis.MistakeCategory = categorizeMistake(analysis)
 	analysis.WasOptimal = analysis.MistakeCategory == ""
+	analysis.MissedBingo = missedBingo(analysis.OptimalIsBingo, analysis.PlayedIsBingo, analysis.MistakeCategory)
+}
+
+// missedBingo is whether a turn missed a bingo: the best play was one, the
+// move made wasn't, and that was a mistake, on win% or on points. A move
+// that cost nothing (one a sim can't tell from the bingo) missed none.
+func missedBingo(optimalIsBingo, playedIsBingo bool, mistake string) bool {
+	return optimalIsBingo && !playedIsBingo && mistake != ""
+}
+
+// bingoWasBest is whether a turn counts among those a bingo was best: the
+// best play was one, and the player played one (that or another) or missed
+// it. Where another move was as good, none was best; a bingo played when
+// something else was best doesn't count.
+func bingoWasBest(optimalIsBingo, playedIsBingo, missed bool) bool {
+	return optimalIsBingo && (playedIsBingo || missed)
 }
 
 // AnalyzeGame analyzes every move in a game and returns the results
@@ -1111,7 +1127,6 @@ func (a *Analyzer) analyzeWithSim(ctx context.Context, g *game.Game, analysis *T
 
 	analysis.OptimalIsBingo = isBingo(analysis.OptimalMove)
 	analysis.PlayedIsBingo = isBingo(analysis.PlayedMove)
-	analysis.MissedBingo = analysis.OptimalIsBingo && !analysis.PlayedIsBingo
 
 	// Enriched data: top 5 plays + played move (pruned plays included with a
 	// flag).
@@ -1340,7 +1355,6 @@ func (a *Analyzer) analyzeWithPEG(ctx context.Context, g *game.Game, analysis *T
 
 	analysis.OptimalIsBingo = isBingo(analysis.OptimalMove)
 	analysis.PlayedIsBingo = isBingo(analysis.PlayedMove)
-	analysis.MissedBingo = analysis.OptimalIsBingo && !analysis.PlayedIsBingo
 
 	// Enriched data: top 5 plays + played move, each with its orderings.
 	results := make([]*PEGPlayResult, 0, 6)
@@ -1465,7 +1479,6 @@ func (a *Analyzer) analyzeWithEndgame(ctx context.Context, g *game.Game, analysi
 
 	analysis.OptimalIsBingo = isBingo(analysis.OptimalMove)
 	analysis.PlayedIsBingo = isBingo(analysis.PlayedMove)
-	analysis.MissedBingo = analysis.OptimalIsBingo && !analysis.PlayedIsBingo
 
 	// Everything past the searched prefix is the greedy playout's
 	// continuation, so it is marked rather than presented as solved.
@@ -1540,12 +1553,12 @@ func (a *Analyzer) calculatePlayerSummaries(result *GameAnalysisResult) {
 				summary.LargeMistakes++
 			}
 
-			// Count available and missed bingos
-			if turn.OptimalIsBingo {
+			// Count the turns a bingo was best, and the bingos missed
+			if bingoWasBest(turn.OptimalIsBingo, turn.PlayedIsBingo, turn.MissedBingo) {
 				summary.AvailableBingos++
-				if turn.MissedBingo {
-					summary.MissedBingos++
-				}
+			}
+			if turn.MissedBingo {
+				summary.MissedBingos++
 			}
 		}
 

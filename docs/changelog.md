@@ -22,6 +22,14 @@
 - **A turn's best plays show their score and leave**, in columns with
   headings. Analyses already saved show them too.
 
+- **The count of bingos missed says what it's of.** "1 of 2 bingos missed"
+  is now "Bingo was best 2 times · 1 missed": a bingo played when
+  something else was best was never counted, which looked like a mistake.
+
+- **A move as good as the best play isn't a missed bingo.** It was called
+  one whenever the best play was a bingo, even if it cost nothing. One
+  that lost only points still is. Analyses already saved follow this too.
+
 # v1.0.9 (December 22, 2026)
 
 ## The board and the app

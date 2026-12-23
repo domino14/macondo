@@ -4,7 +4,7 @@ import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { type GamesReport, type LibraryQuery, type ReportGame, type ReportTotal, type TurnReport } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { useApp } from "../store";
 import { Cost, count, mistakeColors } from "./LiveAnalysis";
-import { Notes } from "./Analysis";
+import { bingosCounted, Notes } from "./Analysis";
 import { MoveCells, MoveHeader } from "./MoveCells";
 import { shortName } from "./Library";
 
@@ -98,7 +98,11 @@ function Totals({ totals, highlight }: { totals: ReportTotal[]; highlight: strin
             </Tooltip>
           </Table.Th>
           <Table.Th ta="right">Rating it suggests</Table.Th>
-          <Table.Th ta="right">Bingos missed</Table.Th>
+          <Table.Th ta="right">
+            <Tooltip label={bingosCounted} multiline w={300}>
+              <span>Missed when bingo was best</span>
+            </Tooltip>
+          </Table.Th>
         </Table.Tr>
       </Table.Thead>
       <Table.Tbody>

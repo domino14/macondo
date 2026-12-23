@@ -213,11 +213,37 @@ func (p *PlayerSummary) ToProto() *pb.PlayerSummary {
 	}
 }
 
+// SettleBingos sets which turns of an analysis missed a bingo, and each
+// player's counts of them, by today's rules (missedBingo): one saved, or
+// made elsewhere, by an earlier Macondo counted otherwise. The counts of
+// an analysis without its turns stay as they are.
+func SettleBingos(p *pb.GameAnalysisResult) {
+	if len(p.Turns) == 0 {
+		return
+	}
+	for _, ps := range p.PlayerSummaries {
+		ps.AvailableBingos, ps.MissedBingos = 0, 0
+	}
+	for _, t := range p.Turns {
+		t.MissedBingo = missedBingo(t.OptimalIsBingo, t.PlayedIsBingo, mistakeSizeFromProto(t.MistakeSize))
+		if i := int(t.PlayerIndex); i >= 0 && i < len(p.PlayerSummaries) {
+			if bingoWasBest(t.OptimalIsBingo, t.PlayedIsBingo, t.MissedBingo) {
+				p.PlayerSummaries[i].AvailableBingos++
+			}
+			if t.MissedBingo {
+				p.PlayerSummaries[i].MissedBingos++
+			}
+		}
+	}
+}
+
 // GameAnalysisResultFromProto constructs a GameAnalysisResult from a proto message.
 // The returned struct has PlayerSummaries fully populated, and turns populated with
 // display-string fields (move descriptions and scores from proto).
 // PlayedMove and OptimalMove fields are nil since they require live game state.
+// Its missed bingos are settled (SettleBingos), in p too.
 func GameAnalysisResultFromProto(p *pb.GameAnalysisResult) *GameAnalysisResult {
+	SettleBingos(p)
 	r := &GameAnalysisResult{
 		AnalysisVersion: int(p.AnalysisVersion),
 		AnalyzerVersion: p.AnalyzerVersion,
