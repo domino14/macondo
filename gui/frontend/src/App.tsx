@@ -60,6 +60,8 @@ import { Moves } from "./panels/Moves";
 import { Players } from "./panels/Players";
 import { Scorecard } from "./panels/Scorecard";
 import { NewGame } from "./panels/NewGame";
+import { BotToolbar } from "./bot/BotToolbar";
+import { GameOver, PlayPanel } from "./bot/PlayPanel";
 import { SimDetails } from "./panels/SimDetails";
 import { Inference } from "./panels/Inference";
 import { PegExplorer } from "./panels/PegExplorer";
@@ -532,6 +534,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 <IconPlus size={18} />
               </ActionIcon>
             </Tooltip>
+            <BotToolbar compact={!roomy} />
             {!isWeb && (
             <Tooltip label="Analyze Woogles players' games on this computer">
               {roomy ? (
@@ -636,6 +639,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </Text>
             </Alert>
           )}
+          <GameOver />
           {game && <GamePanels mode={gameMode(game)} wide={wide} />}
         </Stack>
       </AppShell.Aside>
@@ -1242,9 +1246,10 @@ function BlankPicker() {
 
 // The scorecard, under its title and the game's analysis button.
 // Mode is what the game is shown for (GameView.mode, its owner's say),
-// which the panels beside the board follow: analysis, "" in the view.
-type Mode = "analysis";
-const modes: Mode[] = ["analysis"];
+// which the panels beside the board follow: analysis, "" in the view; or
+// play, a game against the computer while it's on (bot/).
+type Mode = "analysis" | "play";
+const modes: Mode[] = ["analysis", "play"];
 
 // A mode the app doesn't know shows as analysis.
 function gameMode(game: GameView): Mode {
@@ -1253,9 +1258,12 @@ function gameMode(game: GameView): Mode {
 
 // The game's panels on the right, by mode. For analysis: the turn, the
 // play card and the moves; a narrower window (wide false, no left column)
-// has the players, the scorecard and the unseen tiles here too.
+// has the players, the scorecard and the unseen tiles here too. For play:
+// the play panel, in place of the turn and the moves.
 function GamePanels({ mode, wide }: { mode: Mode; wide: boolean }) {
   switch (mode) {
+    case "play":
+      return <PlayPanel wide={wide} />;
     case "analysis":
       return wide ? (
         <>

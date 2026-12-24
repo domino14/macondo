@@ -97,12 +97,14 @@ default, in a release or in a build from source.
   `claimed`, `over`, `expectOwner`, the viewer as an edit, an edit's rack.
   Still to do: a game saved or restored mid-game (Snapshot, the app
   restarted) comes back as an analysis game, the computer's racks shown.
-- [ ] **1b. The play layout.** The dialog (who goes first, lexicon,
+- [x] **1b. The play layout.** The dialog (who goes first, lexicon,
   challenge rule, level, thinking time), the toolbar's entry, the play
   panel (whose turn, the computer's last move, Pass, Exchange, Challenge,
   thinking, Stop), the board's rack not editable, and at the game's end
   the usual panels, the computer's racks, Analyze the game, Play again.
-  All behind `useLabs().play`.
+  All behind `useLabs().play` (`src/bot/`). The layout follows the game's
+  mode (`play`, from its owner); the result card stays until another game
+  is shown, the game then an ordinary one.
 - [ ] **1c. Narrow windows.** Below three columns the play panel holds the
   scores, scorecard and unseen tiles; the phone layout's tabs have no
   Moves while the game is on.
