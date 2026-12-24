@@ -12,6 +12,7 @@ import { Unseen } from "../panels/Unseen";
 import { ChallengeDialog } from "../panels/Challenge";
 import { PlayCard } from "../panels/PlayCard";
 import { play, stop, useBot } from "./bot";
+import { isPhone } from "../phone";
 
 const mono = { fontFamily: "monospace" };
 
@@ -131,7 +132,10 @@ function TurnCard() {
         ) : (
           <>
             <Text size="sm">
-              <b>Your turn.</b> Click a square and type a word (Shift for a blank); Enter plays.
+              <b>Your turn.</b>{" "}
+              {isPhone
+                ? "Tap a square, then the tiles on your rack; tap the square again to turn the arrow. Submit plays."
+                : "Click a square and type a word (Shift for a blank); Enter plays."}
             </Text>
             <Group gap="xs">
               <Button size="xs" variant="default" onClick={pass} disabled={!!busy}>
