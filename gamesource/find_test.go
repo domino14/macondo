@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/matryer/is"
@@ -15,11 +16,22 @@ import (
 // collection's games, with their metadata.
 func TestWooglesLists(t *testing.T) {
 	is := is.New(t)
+	// The server answers requests at once (a collection's games are
+	// fetched in parallel), so the requests it was asked are kept under a
+	// lock.
+	var mu sync.Mutex
 	asked := map[string]map[string]any{}
+	askedAt := func(path, key string) any {
+		mu.Lock()
+		defer mu.Unlock()
+		return asked[path][key]
+	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&req)
+		mu.Lock()
 		asked[r.URL.Path] = req
+		mu.Unlock()
 		switch r.URL.Path {
 		case "/user_service.AutocompleteService/GetCompletion":
 			io.WriteString(w, `{"users":[{"uuid":"u1","username":"Annie"},{"uuid":"u2","username":"Annie2"}]}`)
@@ -51,12 +63,12 @@ func TestWooglesLists(t *testing.T) {
 	recent, err := WooglesAnnotated("", 2)
 	is.NoErr(err)
 	is.Equal(recent, []Found{{Source: "woog:g1", Players: [2]string{"Ann", "Bob"}, Lexicon: "NWL23", When: 1797110394563, By: "annie"}})
-	is.Equal(asked["/omgwords_service.GameEventService/GetRecentAnnotatedGames"]["offset"], float64(WooglesPerPage))
+	is.Equal(askedAt("/omgwords_service.GameEventService/GetRecentAnnotatedGames", "offset"), float64(WooglesPerPage))
 
 	by, err := WooglesAnnotated("annie", 1)
 	is.NoErr(err)
 	is.Equal(len(by), 1)
-	is.Equal(asked["/omgwords_service.GameEventService/GetGamesForEditor"]["user_id"], "u1")
+	is.Equal(askedAt("/omgwords_service.GameEventService/GetGamesForEditor", "user_id"), "u1")
 	_, err = WooglesAnnotated("nobody", 1)
 	is.True(err != nil)
 
@@ -67,7 +79,7 @@ func TestWooglesLists(t *testing.T) {
 	cs, err := WooglesCollections("ANNIE")
 	is.NoErr(err)
 	is.Equal(cs, []Collection{{ID: "c1", Title: "Club", By: "Annie", Games: 2, When: 1796169600000}})
-	is.Equal(asked["/collections_service.CollectionsService/GetUserCollections"]["user_uuid"], "u1")
+	is.Equal(askedAt("/collections_service.CollectionsService/GetUserCollections", "user_uuid"), "u1")
 
 	games, err := WooglesCollection("c1")
 	is.NoErr(err)
