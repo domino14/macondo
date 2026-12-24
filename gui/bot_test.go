@@ -14,15 +14,13 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
-// botTestService is a game service and the computer's, playing the
-// computer turned on (labs.go).
+// botTestService is a game service and the computer's.
 func botTestService(t *testing.T) (*GameService, *BotService) {
 	t.Helper()
 	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
 		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
 	}
 	cfg := config.DefaultConfig()
-	cfg.Set(config.ConfigLabs, "play")
 	engine := &Engine{cfg: cfg}
 	t.Cleanup(engine.close)
 	s := &GameService{cfg: cfg, engine: engine}
@@ -49,15 +47,6 @@ func humanMove(t *testing.T, s *GameService, turn int) (*GameView, error) {
 		return s.Exchange(turn, "", m.Exchanged)
 	}
 	return s.Pass(turn, "")
-}
-
-// While playing the computer is a lab, it's off unless named.
-func TestBotLab(t *testing.T) {
-	is := is.New(t)
-	b := newBotService(&GameService{cfg: config.DefaultConfig()})
-	is.Equal(b.Expect(BotPlayer{Seat: 1}), errBotLab)
-	_, err := b.Join(BotPlayer{Seat: 1})
-	is.Equal(err, errBotLab)
 }
 
 // A game against the computer plays to its end, the computer moving on its

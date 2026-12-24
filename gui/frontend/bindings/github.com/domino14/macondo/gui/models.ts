@@ -2652,39 +2652,6 @@ export class InferUpdate {
 }
 
 /**
- * Labs are features still being built, merged a part at a time but off
- * unless turned on by name in the labs setting: config.yaml's labs (a
- * list, or names separated by commas or spaces), MACONDO_LABS, or the
- * shell's setconfig labs. Nothing turns one on by default, in a release
- * or a build from source. A feature's unfinished UI shows only while it
- * is on, and its service starts nothing while it is off; once it is
- * done, it leaves labs and is simply part of the app.
- */
-export class Labs {
-    /**
-     * Play: playing the computer (PLAY.md).
-     */
-    "play": boolean;
-
-    /** Creates a new Labs instance. */
-    constructor($$source: Partial<Labs> = {}) {
-        if (!("play" in $$source)) {
-            this["play"] = false;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new Labs instance from a string or object.
-     */
-    static createFrom($$source: any = {}): Labs {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new Labs($$parsedSource as Partial<Labs>);
-    }
-}
-
-/**
  * LeavesInfo is what the engine values the leaves of the game's plays with.
  */
 export class LeavesInfo {

@@ -20,9 +20,6 @@ package main
 // players' racks are set in the record (session.SetRack at its end), so a
 // rack holds until its player moves, the bot is searched from its own, and
 // the record keeps the racks as they were.
-//
-// Playing the computer is a lab (labs.go): Expect and Join refuse while
-// it's off.
 
 import (
 	"context"
@@ -143,7 +140,6 @@ func newBotService(games *GameService) *BotService {
 }
 
 var (
-	errBotLab      = errors.New("playing the computer isn't ready yet: it's a lab (labs: play in config.yaml, or MACONDO_LABS=play)")
 	errNotBotGame  = errors.New("the game isn't against the computer")
 	errBotStopped  = errors.New("the computer was stopped")
 	errBotChanged  = errors.New("the game changed while the computer was thinking")
@@ -158,22 +154,11 @@ var (
 // the computer.
 const hintMark = "Played with a hint (the moves or a sim)."
 
-// lab refuses while playing the computer is off (labs.go).
-func (b *BotService) lab() error {
-	if !b.games.Labs().Play {
-		return errBotLab
-	}
-	return nil
-}
-
 // Join makes the computer a player of the open game, which isn't over. It
 // moves when it's on turn at the end of the game (Move). The game from
 // then on is shown as its opponent sees it, until it's over or the
 // computer leaves it (Leave).
 func (b *BotService) Join(p BotPlayer) (*GameView, error) {
-	if err := b.lab(); err != nil {
-		return nil, err
-	}
 	if err := p.check(); err != nil {
 		return nil, err
 	}
@@ -192,9 +177,6 @@ func (b *BotService) Join(p BotPlayer) (*GameView, error) {
 // the computer's rack never shows. CancelStart takes it back, if the game
 // isn't started after all.
 func (b *BotService) Expect(p BotPlayer) error {
-	if err := b.lab(); err != nil {
-		return err
-	}
 	if err := p.check(); err != nil {
 		return err
 	}
