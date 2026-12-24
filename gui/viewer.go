@@ -29,6 +29,9 @@ func (s *GameService) SetViewer(player int) (*GameView, error) {
 	if s.game == nil {
 		return nil, errors.New("no game loaded")
 	}
+	if err := s.mayEdit(gameEdit{kind: editViewer, turn: -1, player: player}); err != nil {
+		return nil, err
+	}
 	s.viewer = nil
 	if player >= 0 {
 		s.viewer = &player
