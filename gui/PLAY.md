@@ -62,11 +62,14 @@ default, in a release or in a build from source.
   refuse an edit; analysis games have none. Edits reach it by kind (a
   move at the end, a rack set, a move taken back, a rule changed, ...)
   rather than as a function it tries on a copy. Tested with a fake owner.
-- [ ] **0c. The viewer's seat** (users see it: a change log entry).
+- [x] **0c. The viewer's seat** (users see it: a change log entry).
   `GameView` gains the seat it's shown to (none: the player on turn, as
-  now); `viewOf` shows that seat's rack and unseen tiles at every turn,
-  and no rack at the other player's turns where the record doesn't say.
-  A control to show the game as either player, or as the player on turn.
+  now; `viewer.go`). At the other player's turns a position shows the
+  viewer's rack (`Held`) and the tiles unseen to them, and none of the
+  other's rack, whatever the record knows; the other's moves show no
+  rack, and their exchanges a count. The last position, the game over,
+  is as it is. The eye by each player's name (`Players`) shows the game
+  as they saw it, or as the player on turn again.
 - [ ] **0d. The right column, by mode.** `App.tsx`'s right column becomes
   its own component, given a mode (only analysis, so far). The store
   gains `adopt`, to show a game view made elsewhere. No change in what's

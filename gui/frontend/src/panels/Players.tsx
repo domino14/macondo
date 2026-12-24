@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Button, Group, Paper, Popover, Stack, Switch, Text, TextInput, Tooltip } from "@mantine/core";
+import { ActionIcon, Button, Group, Paper, Popover, Stack, Switch, Text, TextInput, Tooltip } from "@mantine/core";
+import { IconEye } from "@tabler/icons-react";
 import { useApp } from "../store";
 
 // The players and their totals here; where a play was written down wrong
 // before here, the totals as written down too, and whether the searches
-// start from those.
+// start from those. Each player's eye shows the game as they saw it.
 export function Players() {
   const game = useApp((s) => s.game)!;
   const turn = useApp((s) => s.turn);
@@ -22,7 +23,10 @@ export function Players() {
           return (
             <Paper key={i} p="xs" withBorder style={{ borderColor: onTurn ? "var(--mantine-color-teal-6)" : undefined }}>
               <Stack gap={0}>
-                <Name i={i} onTurn={onTurn} />
+                <Group gap={4} wrap="nowrap" justify="space-between">
+                  <Name i={i} onTurn={onTurn} />
+                  <Viewer i={i} />
+                </Group>
                 <Group gap={6} align="baseline" wrap="nowrap">
                   <Text size="xl" fw={700}>
                     {pos.scores[i]}
@@ -53,6 +57,40 @@ export function Players() {
         </Tooltip>
       )}
     </Stack>
+  );
+}
+
+// Whether the game is shown as player i saw it: their rack at every turn,
+// the other's never; clicked, it is, or is again shown to the player on
+// turn.
+function Viewer({ i }: { i: number }) {
+  const game = useApp((s) => s.game)!;
+  const setViewer = useApp((s) => s.setViewer);
+  const busy = useApp((s) => s.busy);
+  const name = game.players[i] || `Player ${i + 1}`;
+  const on = game.viewer === i;
+  return (
+    <Tooltip
+      multiline
+      w={260}
+      label={
+        on
+          ? `Shown as ${name} saw it. Click to show every turn's rack again.`
+          : `Show the game as ${name} saw it: their rack at every turn, never their opponent's`
+      }
+    >
+      <ActionIcon
+        size="sm"
+        variant={on ? "filled" : "subtle"}
+        color={on ? "teal" : "gray"}
+        disabled={!!busy}
+        onClick={() => setViewer(on ? -1 : i)}
+        aria-label={on ? "Show every rack" : `Show as ${name} saw it`}
+        aria-pressed={on}
+      >
+        <IconEye size={14} />
+      </ActionIcon>
+    </Tooltip>
   );
 }
 

@@ -384,7 +384,9 @@ export function Moves() {
               ? "The engine is busy with another position."
               : pos.rack
                 ? `For ${game.players[pos.onTurn]}'s ${pos.rack}${pos.drawn ? ` (${splitRack(pos.drawn).length} of them drawn at random)` : ""}`
-                : "The record doesn't say this player's rack."}
+                : pos.held && game.viewer != null
+                  ? `Shown as ${game.players[game.viewer]} saw it: ${game.players[pos.onTurn]}'s rack is hidden.`
+                  : "The record doesn't say this player's rack."}
           </Text>
         </Stack>
       )}
