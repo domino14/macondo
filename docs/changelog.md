@@ -5,6 +5,10 @@
 - **A game ended by six scoreless turns shows as over.** The app showed
   its last position as though the game were still being played.
 
+- **A game lost on time loads as over.** A GCG whose last move is a time
+  penalty, given before the game had otherwise ended, loads as a
+  finished game, not one still being played.
+
 ## Analysis
 
 - **See a game as one player saw it.** The eye by a player's name shows

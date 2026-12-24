@@ -995,6 +995,12 @@ func (g *Game) PlayToTurn(turnnum int) error {
 		g.playing = pb.PlayState_GAME_OVER
 		g.history.PlayState = g.playing
 	}
+	// A time penalty comes at the game's end: the game lost on time, if
+	// it came before the game was otherwise over, ends there too.
+	if t > 0 && g.history.Events[t-1].Type == pb.GameEvent_TIME_PENALTY {
+		g.playing = pb.PlayState_GAME_OVER
+		g.history.PlayState = g.playing
+	}
 	return nil
 }
 
