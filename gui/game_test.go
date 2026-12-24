@@ -568,8 +568,11 @@ func TestSettings(t *testing.T) {
 		NewGame: &NewGameOptions{Players: []string{"Amaranta", "Rebeca"}, Lexicon: "CSW24", Variant: "classic", Challenge: "5pt"},
 		Sim:     &SimSettings{Plies: 5, Candidates: 100, Stop: "99", BestCap: 10000, Cycle: true, EndgameLeavesBag: 7, OppRack: "QZ"},
 
+		Play: &PlaySettings{Name: "Amaranta", First: "random", Lexicon: "CSW24", Challenge: "5pt", Level: "HASTY_BOT", Seconds: 30, Minutes: 25, Hints: true},
+
 		AutoMoves: true,
 	}
+	is.Equal(st.Play.Name, "Me")
 	is.True(!st.AutoMoves) // off until asked for
 	is.NoErr(s.SaveSettings(want))
 	b, err := os.ReadFile(path)
@@ -585,6 +588,7 @@ func TestSettings(t *testing.T) {
 	is.Equal(*st.Look, *want.Look)
 	is.True(st.AutoMoves)
 	is.Equal(st.NewGame.Players, want.NewGame.Players)
+	is.Equal(*st.Play, *want.Play)
 	is.Equal(st.Sim.Plies, 5)
 	is.Equal(st.Sim.OppRack, "")
 	is.Equal(st.Sim.Cycle, true) // not saved: the default

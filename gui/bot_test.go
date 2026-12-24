@@ -250,6 +250,9 @@ func TestBotExpect(t *testing.T) {
 // and each plays a game through.
 func TestBotLevels(t *testing.T) {
 	is := is.New(t)
+	d := DefaultSettings().Play
+	is.Equal(d.Level, levelBest)
+	is.Equal(d.Seconds, botDefaultSeconds)
 	s, b := botTestService(t)
 	has := func(levels []BotLevel, v string) bool {
 		for _, l := range levels {
