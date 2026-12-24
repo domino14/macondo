@@ -455,15 +455,6 @@ export function KeepVolunteering(): $CancellablePromise<void> {
 }
 
 /**
- * Labs are the features still being built that the labs setting turns on.
- */
-export function Labs(): $CancellablePromise<$models.Labs> {
-    return $Call.ByID(235440607).then(($result: any) => {
-        return $$createType33($result);
-    });
-}
-
-/**
  * Leaves says which leave values the engine has for the game loaded.
  */
 export function Leaves(): $CancellablePromise<$models.LeavesInfo> {
@@ -478,7 +469,7 @@ export function Leaves(): $CancellablePromise<$models.LeavesInfo> {
  */
 export function Lexica(): $CancellablePromise<string[]> {
     return $Call.ByID(3107279823).then(($result: any) => {
-        return $$createType34($result);
+        return $$createType33($result);
     });
 }
 
@@ -488,7 +479,7 @@ export function Lexica(): $CancellablePromise<string[]> {
  */
 export function LexiconList(): $CancellablePromise<$models.LexiconInfo[]> {
     return $Call.ByID(2735791161).then(($result: any) => {
-        return $$createType36($result);
+        return $$createType35($result);
     });
 }
 
@@ -498,7 +489,7 @@ export function LexiconList(): $CancellablePromise<$models.LexiconInfo[]> {
  */
 export function LexiconsFor(source: string): $CancellablePromise<$models.LexiconFit> {
     return $Call.ByID(2798848985, source).then(($result: any) => {
-        return $$createType37($result);
+        return $$createType36($result);
     });
 }
 
@@ -507,7 +498,7 @@ export function LexiconsFor(source: string): $CancellablePromise<$models.Lexicon
  */
 export function Library(q: $models.LibraryQuery): $CancellablePromise<$models.LibraryPage | null> {
     return $Call.ByID(4040830826, q).then(($result: any) => {
-        return $$createType39($result);
+        return $$createType38($result);
     });
 }
 
@@ -544,7 +535,7 @@ export function LoadAs(source: string, lexicon: string): $CancellablePromise<$mo
  */
 export function MakeLexicon(name: string, path: string): $CancellablePromise<$models.LexiconMade | null> {
     return $Call.ByID(85259891, name, path).then(($result: any) => {
-        return $$createType41($result);
+        return $$createType40($result);
     });
 }
 
@@ -557,7 +548,7 @@ export function MakeLexicon(name: string, path: string): $CancellablePromise<$mo
  */
 export function MoveAt(turns: number, kind: string, coords: string, word: string, tiles: string): $CancellablePromise<$models.GenMove | null> {
     return $Call.ByID(2565443995, turns, kind, coords, word, tiles).then(($result: any) => {
-        return $$createType43($result);
+        return $$createType42($result);
     });
 }
 
@@ -570,7 +561,7 @@ export function MoveAt(turns: number, kind: string, coords: string, word: string
  */
 export function Moves(turns: number, n: number, known: boolean): $CancellablePromise<$models.MoveList> {
     return $Call.ByID(1066141175, turns, n, known).then(($result: any) => {
-        return $$createType44($result);
+        return $$createType43($result);
     });
 }
 
@@ -581,7 +572,7 @@ export function Moves(turns: number, n: number, known: boolean): $CancellablePro
  */
 export function NetChoices(): $CancellablePromise<$models.NetChoices> {
     return $Call.ByID(4089192702).then(($result: any) => {
-        return $$createType45($result);
+        return $$createType44($result);
     });
 }
 
@@ -593,7 +584,7 @@ export function NetChoices(): $CancellablePromise<$models.NetChoices> {
  */
 export function NetValues(turns: number, sius: string[]): $CancellablePromise<[$models.NetValue[], string]> {
     return $Call.ByID(428971600, turns, sius).then(($result: any) => {
-        $result[0] = $$createType47($result[0]);
+        $result[0] = $$createType46($result[0]);
         return $result;
     });
 }
@@ -628,7 +619,7 @@ export function OpenFolder(title: string): $CancellablePromise<string> {
  */
 export function OpenGames(): $CancellablePromise<string[]> {
     return $Call.ByID(1460521806).then(($result: any) => {
-        return $$createType34($result);
+        return $$createType33($result);
     });
 }
 
@@ -646,7 +637,7 @@ export function OpenLeaves(): $CancellablePromise<string> {
  */
 export function OpenRouterModels(): $CancellablePromise<explainer$0.Model[]> {
     return $Call.ByID(1018585160).then(($result: any) => {
-        return $$createType49($result);
+        return $$createType48($result);
     });
 }
 
@@ -694,7 +685,7 @@ export function Pass(turn: number, rack: string): $CancellablePromise<$models.Ga
  */
 export function Peg(turns: number, st: $models.PegSettings, pins: string[]): $CancellablePromise<$models.PegUpdate | null> {
     return $Call.ByID(319989813, turns, st, pins).then(($result: any) => {
-        return $$createType51($result);
+        return $$createType50($result);
     });
 }
 
@@ -705,7 +696,7 @@ export function Peg(turns: number, st: $models.PegSettings, pins: string[]): $Ca
  */
 export function PegEndgame(turn: number, choice: number): $CancellablePromise<$models.PegEnding | null> {
     return $Call.ByID(4244038168, turn, choice).then(($result: any) => {
-        return $$createType53($result);
+        return $$createType52($result);
     });
 }
 
@@ -717,7 +708,7 @@ export function PegEndgame(turn: number, choice: number): $CancellablePromise<$m
  */
 export function PegEventuality(siu: string, draw: string): $CancellablePromise<$models.PegExplanation | null> {
     return $Call.ByID(1634991077, siu, draw).then(($result: any) => {
-        return $$createType55($result);
+        return $$createType54($result);
     });
 }
 
@@ -731,7 +722,7 @@ export function PegEventuality(siu: string, draw: string): $CancellablePromise<$
  */
 export function PegExplainOne(turns: number, st: $models.PegSettings, pins: string[]): $CancellablePromise<$models.PegExplanation | null> {
     return $Call.ByID(98653488, turns, st, pins).then(($result: any) => {
-        return $$createType55($result);
+        return $$createType54($result);
     });
 }
 
@@ -740,7 +731,7 @@ export function PegExplainOne(turns: number, st: $models.PegSettings, pins: stri
  */
 export function PegState(): $CancellablePromise<$models.PegUpdate | null> {
     return $Call.ByID(2860674566).then(($result: any) => {
-        return $$createType51($result);
+        return $$createType50($result);
     });
 }
 
@@ -761,7 +752,7 @@ export function Play(turn: number, rack: string, coords: string, word: string): 
  */
 export function PlayerHistory(name: string): $CancellablePromise<$models.PlayerHistory | null> {
     return $Call.ByID(4207303566, name).then(($result: any) => {
-        return $$createType57($result);
+        return $$createType56($result);
     });
 }
 
@@ -878,7 +869,7 @@ export function SavedAnalysis(): $CancellablePromise<$models.AnalysisUpdate | nu
  */
 export function SavedGames(): $CancellablePromise<$models.SavedGame[]> {
     return $Call.ByID(962789849).then(($result: any) => {
-        return $$createType59($result);
+        return $$createType58($result);
     });
 }
 
@@ -1001,7 +992,7 @@ export function SetWooglesKey(key: string): $CancellablePromise<void> {
  */
 export function Settings(): $CancellablePromise<$models.Settings | null> {
     return $Call.ByID(2161810874).then(($result: any) => {
-        return $$createType60($result);
+        return $$createType59($result);
     });
 }
 
@@ -1011,7 +1002,7 @@ export function Settings(): $CancellablePromise<$models.Settings | null> {
  */
 export function Sim(turns: number, st: $models.SimSettings, extra: $models.SimExtra[]): $CancellablePromise<$models.SimUpdate | null> {
     return $Call.ByID(3038606278, turns, st, extra).then(($result: any) => {
-        return $$createType62($result);
+        return $$createType61($result);
     });
 }
 
@@ -1022,7 +1013,7 @@ export function Sim(turns: number, st: $models.SimSettings, extra: $models.SimEx
  */
 export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$models.SimHeat | null> {
     return $Call.ByID(2533413654, siu, ply).then(($result: any) => {
-        return $$createType64($result);
+        return $$createType63($result);
     });
 }
 
@@ -1032,7 +1023,7 @@ export function SimHeatmap(siu: string, ply: number): $CancellablePromise<$model
  */
 export function SimLanes(siu: string, ply: number): $CancellablePromise<simstats$0.LaneStats | null> {
     return $Call.ByID(4151057157, siu, ply).then(($result: any) => {
-        return $$createType66($result);
+        return $$createType65($result);
     });
 }
 
@@ -1044,7 +1035,7 @@ export function SimLanes(siu: string, ply: number): $CancellablePromise<simstats
  */
 export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlayStats | null> {
     return $Call.ByID(938338811, siu).then(($result: any) => {
-        return $$createType68($result);
+        return $$createType67($result);
     });
 }
 
@@ -1055,7 +1046,7 @@ export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlaySt
  */
 export function SimScores(siu: string, ply: number): $CancellablePromise<$models.ScoreCount[]> {
     return $Call.ByID(2339048421, siu, ply).then(($result: any) => {
-        return $$createType70($result);
+        return $$createType69($result);
     });
 }
 
@@ -1064,7 +1055,7 @@ export function SimScores(siu: string, ply: number): $CancellablePromise<$models
  */
 export function SimState(): $CancellablePromise<$models.SimUpdate | null> {
     return $Call.ByID(3391929019).then(($result: any) => {
-        return $$createType62($result);
+        return $$createType61($result);
     });
 }
 
@@ -1086,7 +1077,7 @@ export function SimTableSizes(): $CancellablePromise<$models.TableSizes> {
  */
 export function SimTiles(): $CancellablePromise<[$models.TileChance[], number]> {
     return $Call.ByID(1199550051).then(($result: any) => {
-        $result[0] = $$createType72($result[0]);
+        $result[0] = $$createType71($result[0]);
         return $result;
     });
 }
@@ -1105,7 +1096,7 @@ export function Snapshot(): $CancellablePromise<string> {
  */
 export function SpeedTest(threads: number): $CancellablePromise<$models.SpeedResult | null> {
     return $Call.ByID(3153332914, threads).then(($result: any) => {
-        return $$createType74($result);
+        return $$createType73($result);
     });
 }
 
@@ -1125,7 +1116,7 @@ export function StartBatch(st: $models.BatchSettings): $CancellablePromise<$mode
  */
 export function StartVolunteer(threads: number): $CancellablePromise<$models.VolunteerUpdate | null> {
     return $Call.ByID(2687119097, threads).then(($result: any) => {
-        return $$createType76($result);
+        return $$createType75($result);
     });
 }
 
@@ -1210,7 +1201,7 @@ export function SwitchLine(id: number): $CancellablePromise<$models.GameView | n
  */
 export function TileSets(): $CancellablePromise<string[]> {
     return $Call.ByID(1554903590).then(($result: any) => {
-        return $$createType34($result);
+        return $$createType33($result);
     });
 }
 
@@ -1246,7 +1237,7 @@ export function UpdateStatus(): $CancellablePromise<$models.UpdateStatus> {
  */
 export function VolunteerHistory(page: number, size: number): $CancellablePromise<$models.HistoryPage | null> {
     return $Call.ByID(3409585089, page, size).then(($result: any) => {
-        return $$createType78($result);
+        return $$createType77($result);
     });
 }
 
@@ -1255,7 +1246,7 @@ export function VolunteerHistory(page: number, size: number): $CancellablePromis
  */
 export function VolunteerSetup(): $CancellablePromise<$models.VolunteerSetup> {
     return $Call.ByID(2143627936).then(($result: any) => {
-        return $$createType79($result);
+        return $$createType78($result);
     });
 }
 
@@ -1265,7 +1256,7 @@ export function VolunteerSetup(): $CancellablePromise<$models.VolunteerSetup> {
  */
 export function VolunteerState(): $CancellablePromise<$models.VolunteerUpdate | null> {
     return $Call.ByID(3424317360).then(($result: any) => {
-        return $$createType76($result);
+        return $$createType75($result);
     });
 }
 
@@ -1283,7 +1274,7 @@ export function WooglesMe(): $CancellablePromise<string> {
  */
 export function WooglesUsers(prefix: string): $CancellablePromise<string[]> {
     return $Call.ByID(4226824471, prefix).then(($result: any) => {
-        return $$createType34($result);
+        return $$createType33($result);
     });
 }
 
@@ -1321,50 +1312,49 @@ const $$createType29 = siuengine$0.InferLeave.createFrom;
 const $$createType30 = $Create.Array($$createType29);
 const $$createType31 = $models.InferRanks.createFrom;
 const $$createType32 = $Create.Nullable($$createType31);
-const $$createType33 = $models.Labs.createFrom;
-const $$createType34 = $Create.Array($Create.Any);
-const $$createType35 = $models.LexiconInfo.createFrom;
-const $$createType36 = $Create.Array($$createType35);
-const $$createType37 = $models.LexiconFit.createFrom;
-const $$createType38 = $models.LibraryPage.createFrom;
-const $$createType39 = $Create.Nullable($$createType38);
-const $$createType40 = $models.LexiconMade.createFrom;
-const $$createType41 = $Create.Nullable($$createType40);
-const $$createType42 = $models.GenMove.createFrom;
-const $$createType43 = $Create.Nullable($$createType42);
-const $$createType44 = $models.MoveList.createFrom;
-const $$createType45 = $models.NetChoices.createFrom;
-const $$createType46 = $models.NetValue.createFrom;
-const $$createType47 = $Create.Array($$createType46);
-const $$createType48 = explainer$0.Model.createFrom;
-const $$createType49 = $Create.Array($$createType48);
-const $$createType50 = $models.PegUpdate.createFrom;
-const $$createType51 = $Create.Nullable($$createType50);
-const $$createType52 = $models.PegEnding.createFrom;
-const $$createType53 = $Create.Nullable($$createType52);
-const $$createType54 = $models.PegExplanation.createFrom;
-const $$createType55 = $Create.Nullable($$createType54);
-const $$createType56 = $models.PlayerHistory.createFrom;
-const $$createType57 = $Create.Nullable($$createType56);
-const $$createType58 = $models.SavedGame.createFrom;
-const $$createType59 = $Create.Array($$createType58);
-const $$createType60 = $Create.Nullable($$createType13);
-const $$createType61 = $models.SimUpdate.createFrom;
-const $$createType62 = $Create.Nullable($$createType61);
-const $$createType63 = $models.SimHeat.createFrom;
-const $$createType64 = $Create.Nullable($$createType63);
-const $$createType65 = simstats$0.LaneStats.createFrom;
-const $$createType66 = $Create.Nullable($$createType65);
-const $$createType67 = simstats$0.PlayStats.createFrom;
-const $$createType68 = $Create.Nullable($$createType67);
-const $$createType69 = $models.ScoreCount.createFrom;
-const $$createType70 = $Create.Array($$createType69);
-const $$createType71 = $models.TileChance.createFrom;
-const $$createType72 = $Create.Array($$createType71);
-const $$createType73 = $models.SpeedResult.createFrom;
-const $$createType74 = $Create.Nullable($$createType73);
-const $$createType75 = $models.VolunteerUpdate.createFrom;
-const $$createType76 = $Create.Nullable($$createType75);
-const $$createType77 = $models.HistoryPage.createFrom;
-const $$createType78 = $Create.Nullable($$createType77);
-const $$createType79 = $models.VolunteerSetup.createFrom;
+const $$createType33 = $Create.Array($Create.Any);
+const $$createType34 = $models.LexiconInfo.createFrom;
+const $$createType35 = $Create.Array($$createType34);
+const $$createType36 = $models.LexiconFit.createFrom;
+const $$createType37 = $models.LibraryPage.createFrom;
+const $$createType38 = $Create.Nullable($$createType37);
+const $$createType39 = $models.LexiconMade.createFrom;
+const $$createType40 = $Create.Nullable($$createType39);
+const $$createType41 = $models.GenMove.createFrom;
+const $$createType42 = $Create.Nullable($$createType41);
+const $$createType43 = $models.MoveList.createFrom;
+const $$createType44 = $models.NetChoices.createFrom;
+const $$createType45 = $models.NetValue.createFrom;
+const $$createType46 = $Create.Array($$createType45);
+const $$createType47 = explainer$0.Model.createFrom;
+const $$createType48 = $Create.Array($$createType47);
+const $$createType49 = $models.PegUpdate.createFrom;
+const $$createType50 = $Create.Nullable($$createType49);
+const $$createType51 = $models.PegEnding.createFrom;
+const $$createType52 = $Create.Nullable($$createType51);
+const $$createType53 = $models.PegExplanation.createFrom;
+const $$createType54 = $Create.Nullable($$createType53);
+const $$createType55 = $models.PlayerHistory.createFrom;
+const $$createType56 = $Create.Nullable($$createType55);
+const $$createType57 = $models.SavedGame.createFrom;
+const $$createType58 = $Create.Array($$createType57);
+const $$createType59 = $Create.Nullable($$createType13);
+const $$createType60 = $models.SimUpdate.createFrom;
+const $$createType61 = $Create.Nullable($$createType60);
+const $$createType62 = $models.SimHeat.createFrom;
+const $$createType63 = $Create.Nullable($$createType62);
+const $$createType64 = simstats$0.LaneStats.createFrom;
+const $$createType65 = $Create.Nullable($$createType64);
+const $$createType66 = simstats$0.PlayStats.createFrom;
+const $$createType67 = $Create.Nullable($$createType66);
+const $$createType68 = $models.ScoreCount.createFrom;
+const $$createType69 = $Create.Array($$createType68);
+const $$createType70 = $models.TileChance.createFrom;
+const $$createType71 = $Create.Array($$createType70);
+const $$createType72 = $models.SpeedResult.createFrom;
+const $$createType73 = $Create.Nullable($$createType72);
+const $$createType74 = $models.VolunteerUpdate.createFrom;
+const $$createType75 = $Create.Nullable($$createType74);
+const $$createType76 = $models.HistoryPage.createFrom;
+const $$createType77 = $Create.Nullable($$createType76);
+const $$createType78 = $models.VolunteerSetup.createFrom;

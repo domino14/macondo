@@ -29,7 +29,6 @@ func TestCheckConfigKey(t *testing.T) {
 	is := is.New(t)
 	is.NoErr(checkConfigKey("woogles-api-key"))
 	is.NoErr(checkConfigKey("endgame-hash"))
-	is.NoErr(checkConfigKey("labs"))
 	for _, k := range []string{"woogles-apikey", "engine", "ttable-mem-fraction", "aliases", ""} {
 		is.True(checkConfigKey(k) != nil)
 	}

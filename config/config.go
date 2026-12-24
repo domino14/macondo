@@ -67,9 +67,6 @@ const (
 	// ConfigEndgameHash is the endgame searches' table in MB, a power of
 	// two (EndgameHashMB); unset, a quarter of the machine's memory.
 	ConfigEndgameHash = "endgame-hash"
-	// ConfigLabs turns on features still being built (the desktop app's
-	// labs, gui/labs.go): their names, separated by commas or spaces.
-	ConfigLabs = "labs"
 )
 
 // Keys are the config keys `setconfig` sets.
@@ -86,7 +83,6 @@ var Keys = []string{
 	ConfigDeepseekApiKey, ConfigAnthropicApiKey, ConfigAnthropicModel,
 	ConfigLlamaCppApiKey, ConfigLlamaCppModel,
 	ConfigLlamaCppBaseURL, ConfigWooglesApiKey, ConfigWooglesURL, ConfigZigEngine,
-	ConfigLabs,
 }
 
 // DefaultMLModelsURL is where the CPU path downloads a value net it does not
@@ -207,7 +203,6 @@ func (c *Config) Load() error {
 	c.BindEnv(ConfigKWGPathPrefix)
 	c.BindEnv(ConfigZigEngine)
 	c.BindEnv(ConfigEndgameHash)
-	c.BindEnv(ConfigLabs)
 	c.BindEnv(ConfigCPUProfile)
 	c.BindEnv(ConfigMEMProfile)
 	c.BindEnv(ConfigDefaultBoardLayout)

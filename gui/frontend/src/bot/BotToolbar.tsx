@@ -1,7 +1,6 @@
 // The toolbar's part for playing the computer: a button to start a game
 // against it, and while one is on, whether it's thinking, to stop it, and
-// to stop playing it. Desktop only (the browser's board has no BotService),
-// and a lab (labs.ts): shown only while play is on.
+// to stop playing it. Desktop only (the browser's board has no BotService).
 import { useEffect, useState } from "react";
 import { ActionIcon, Alert, Badge, Button, Checkbox, Group, Loader, Modal, NumberInput, SegmentedControl, Select, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import { IconPlayerPlay, IconPlayerStop, IconRobot, IconRobotOff } from "@tabler/icons-react";
@@ -9,7 +8,6 @@ import { BotService, GameService } from "../../bindings/github.com/domino14/maco
 import { BotLevel, BotPlayer, NewGameOptions } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { isWeb } from "../phone";
 import { useApp } from "../store";
-import { useLabs } from "../labs";
 import { leave, play, startBotGame, stop, useBot } from "./bot";
 
 const botName = "Macondo";
@@ -43,8 +41,7 @@ export function BotToolbar({ compact }: { compact: boolean }) {
   const setOpen = (dialog: boolean) => useBot.setState({ dialog });
   const { active, thinking, error, seat, level } = useBot();
   const game = useApp((s) => s.game);
-  const lab = useLabs((s) => s.play);
-  if (isWeb || !lab) return null;
+  if (isWeb) return null;
   const last = game?.positions[game.positions.length - 1];
   const over = !!last && !last.playing && !last.waiting;
   const stuck = active && !thinking && !over && last?.onTurn === seat;

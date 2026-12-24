@@ -2,8 +2,7 @@
 // soon as it's on turn at the end of its game. Kept here, beside the app's
 // store, which knows nothing of it but the game views it adopts. A game
 // against the computer is shown in mode play (GameView.mode) while it's
-// on; once it's over it's an ordinary game. A lab (labs.ts): nothing here
-// shows unless play is on.
+// on; once it's over it's an ordinary game.
 import { create } from "zustand";
 import { Events } from "@wailsio/runtime";
 import { BotGame } from "../../bindings/events";
