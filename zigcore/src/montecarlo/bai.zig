@@ -749,13 +749,18 @@ test "cutoff and best-arm limit" {
 }
 
 /// Arm 1 scored as Bernoulli's until rescored, then a constant (as a
-/// sim's play whose endgames come to be enumerated); paused once `pause`
-/// samples are drawn, until it is rescored.
+/// sim's play whose endgames come to be enumerated); paused, until it is
+/// rescored, once `pause` samples are drawn and a round is `folded`. Samples
+/// fold a round at a time, in order: one held up in the first (its thread
+/// waiting for a core) leaves all those drawn after it not folded, however
+/// many they are.
 const Rescored = struct {
     b: Bernoulli,
     value: f64,
     pause: u32,
     drawn: *std.atomic.Value(u32),
+    /// The runner's total, which it changes and calls stop under its lock.
+    folded: *const u64,
     exact: bool = false,
 
     fn sample(self: *const Rescored, worker: usize, arm: usize, ordinal: u64, held: *void) anyerror!f64 {
@@ -765,7 +770,7 @@ const Rescored = struct {
     }
 
     fn stop(self: *const Rescored) Status {
-        return if (!self.exact and self.drawn.load(.monotonic) >= self.pause) .canceled else .none;
+        return if (!self.exact and self.folded.* > 0 and self.drawn.load(.monotonic) >= self.pause) .canceled else .none;
     }
 };
 
@@ -777,11 +782,13 @@ test "an arm rescored between runs is as if it had been drawn so from the start"
     // some samples are drawn and not folded; arm 1 rescored, then run on.
     var r = try Runner(void).init(testing.allocator, 4);
     defer r.deinit();
-    var s: Rescored = .{ .b = b, .value = 0.46, .pause = 90, .drawn = &drawn };
+    var s: Rescored = .{ .b = b, .value = 0.46, .pause = 90, .drawn = &drawn, .folded = &r.total };
     const cb: Callbacks(*const Rescored, void) = .{ .ctx = &s, .sample = Rescored.sample, .stop = Rescored.stop };
     var res = try r.run(testing.io, 4, .{ .delta = 0, .sample_minimum = 64 }, cb);
     try testing.expectEqual(Status.canceled, res.status);
-    try testing.expect(r.count(1) > 0 and r.total < 4 * 64);
+    // One round or two are folded, whatever the threads' timing, and the
+    // rest of the 90 are not.
+    try testing.expect(r.total == default_round_size or r.total == 2 * default_round_size);
     const vals = try testing.allocator.alloc(f64, r.count(1));
     defer testing.allocator.free(vals);
     @memset(vals, s.value);
