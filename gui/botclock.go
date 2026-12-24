@@ -15,12 +15,21 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	aibot "github.com/domino14/macondo/ai/bot"
+	"github.com/domino14/macondo/game"
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 	"github.com/domino14/macondo/session"
 )
 
 // botMaxMinutes is the most time a player may have for a game.
 const botMaxMinutes = 180
+
+// The computer's time for a move, with a clock: its share of the time on
+// it (ai/bot.TurnShare, the Lambda's rule), within these.
+const (
+	botClockMaxTurn = 180 * time.Second
+	botClockMinTurn = time.Second
+)
 
 func init() {
 	// A game against the computer lost on time: its view.
@@ -107,6 +116,19 @@ func (bg *botGame) stopClock() {
 		bg.clock.stop()
 		bg.disarm()
 	}
+}
+
+// clockTime is the computer's time for its move at g, its turn, by its
+// clock: 0 if the game has none (s.mu is held).
+func (bg *botGame) clockTime(g *game.Game) time.Duration {
+	c := bg.clock
+	if c == nil {
+		return 0
+	}
+	seat := bg.player.Seat
+	unseen := g.Bag().TilesRemaining() + int(g.RackFor(1-seat).NumTiles())
+	turns := aibot.TurnsLeft(int(g.RackFor(seat).NumTiles()), unseen)
+	return max(aibot.TurnShare(c.timeLeft(seat), turns, botClockMaxTurn), botClockMinTurn)
 }
 
 // clockView is the clock for the game's view, nil if it has none.
