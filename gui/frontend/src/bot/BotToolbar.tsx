@@ -26,6 +26,9 @@ const rules = [
   { value: "10pt", label: "10 points: a wrong challenge gives the player 10" },
 ];
 
+// The toolbar's items keep their size when the header is short of room.
+const noShrink = { flexShrink: 0 };
+
 // levelName is a level, short, for the toolbar.
 function levelName(level: string): string {
   if (level === "best") return "Best";
@@ -36,7 +39,9 @@ function levelName(level: string): string {
   return m[2] === "PROBABILISTIC" ? `Level ${m[1]}` : `Level ${m[1]}, common words`;
 }
 
-export function BotToolbar({ compact }: { compact: boolean }) {
+// Short of room, compact leaves out the button's label and brief the words
+// after it, which the play panel has too.
+export function BotToolbar({ compact, brief = false }: { compact: boolean; brief?: boolean }) {
   const open = useBot((s) => s.dialog);
   const setOpen = (dialog: boolean) => useBot.setState({ dialog });
   const { active, thinking, error, seat, level } = useBot();
@@ -49,22 +54,26 @@ export function BotToolbar({ compact }: { compact: boolean }) {
     <>
       <Tooltip label="Play a game against the computer">
         {compact ? (
-          <ActionIcon variant="default" onClick={() => setOpen(true)} aria-label="Play the computer">
+          <ActionIcon variant="default" style={noShrink} onClick={() => setOpen(true)} aria-label="Play the computer">
             <IconRobot size={18} />
           </ActionIcon>
         ) : (
-          <Button size="xs" variant="default" leftSection={<IconRobot size={16} />} onClick={() => setOpen(true)}>
+          <Button size="xs" variant="default" style={noShrink} leftSection={<IconRobot size={16} />} onClick={() => setOpen(true)}>
             Play
           </Button>
         )}
       </Tooltip>
       {active && (
-        <Group gap={4} wrap="nowrap">
+        <Group gap={4} wrap="nowrap" style={noShrink}>
           {thinking ? (
             <>
-              <Badge variant="light" leftSection={<Loader size={10} />}>
-                Thinking
-              </Badge>
+              {brief ? (
+                <Loader size={14} aria-label="Thinking" />
+              ) : (
+                <Badge variant="light" style={noShrink} leftSection={<Loader size={10} />}>
+                  Thinking
+                </Badge>
+              )}
               <Tooltip label="Stop the computer thinking (it doesn't move)">
                 <ActionIcon variant="subtle" onClick={stop} aria-label="Stop the computer">
                   <IconPlayerStop size={16} />
@@ -72,9 +81,11 @@ export function BotToolbar({ compact }: { compact: boolean }) {
               </Tooltip>
             </>
           ) : (
-            <Badge variant="light" color={over ? "gray" : "blue"}>
-              {over ? "Game over" : `vs ${botName} · ${levelName(level)}`}
-            </Badge>
+            !brief && (
+              <Badge variant="light" style={noShrink} color={over ? "gray" : "blue"}>
+                {over ? "Game over" : `vs ${botName} · ${levelName(level)}`}
+              </Badge>
+            )
           )}
           {stuck && (
             <Tooltip label={error ? `${error}. Ask it again` : "The computer's move"}>

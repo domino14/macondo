@@ -61,6 +61,8 @@ import { Players } from "./panels/Players";
 import { Scorecard } from "./panels/Scorecard";
 import { NewGame } from "./panels/NewGame";
 import { BotToolbar } from "./bot/BotToolbar";
+import { useBot } from "./bot/bot";
+import { fit, useFit } from "./fit";
 import { GameOver, PlayPanel } from "./bot/PlayPanel";
 import { SimDetails } from "./panels/SimDetails";
 import { Inference } from "./panels/Inference";
@@ -273,8 +275,21 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   // The GCG file Save saves to again, "" if it asks where.
   const savedFile = useApp((s) => savedAs(s)?.file ?? "");
   const { load, openFile, step, setTurn, toggleView, openVolunteer, exportGCG, saveGame, copyCGP, clearNotice } = useApp.getState();
-  // A narrow window: the header's buttons without their labels.
-  const roomy = useMediaQuery("(min-width: 992px)", true);
+  // What the header has room for (fit.ts), by all that changes its items.
+  const headerRow = useRef<HTMLDivElement>(null);
+  const bot = useBot();
+  const batch = useApp((s) => s.batch);
+  const notesSeen = useApp((s) => s.notesSeen);
+  const look = useApp((s) => s.look.style);
+  const fitted = useFit(
+    headerRow,
+    [game?.lexicon, bot.active, bot.thinking, bot.level, bot.error, game?.mode, batch?.running && batch.games.length, busy, notesSeen, look].join(" "),
+  );
+  const roomy = fitted < fit.icons;
+  const brief = fitted >= fit.brief;
+  // The browser's board has no menu for what these leave out.
+  const inMenu = !isWeb && fitted >= fit.menu;
+  const least = !isWeb && fitted >= fit.least;
   // A wide window: three columns, the scorecard and the bag on the left
   // (in view when a panel opens over the right), the board, the turn
   // and the moves on the right. A narrower one: all of them on the right.
@@ -469,7 +484,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
         <Group h="100%" justify="space-between" wrap="nowrap">
           {/* The source box gives way when the header is short of room;
               the buttons keep their size. */}
-          <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
+          <Group ref={headerRow} gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
             {back && (
               <Button component="a" href={back.href} size="xs" variant="subtle" style={noShrink} leftSection={<IconArrowLeft size={16} />}>
                 {back.label}
@@ -485,7 +500,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 </Group>
               </UnstyledButton>
             </Tooltip>
-            <div {...guide("load")} style={{ flex: 1, minWidth: 120, maxWidth: 420 }}>
+            <div {...guide("load")} style={{ flex: 1, minWidth: least ? 76 : 120, maxWidth: 420 }}>
               <LoadSearch
                 placeholder={
                   isWeb
@@ -497,26 +512,33 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 onBrowse={browse}
               />
             </div>
-            <Button
-              size="xs"
-              variant="default"
-              style={noShrink}
-              onClick={() => source.trim() && load(source.trim())}
-              loading={busy?.startsWith("Loading")}
-              disabled={!source.trim()}
-            >
-              Load
-            </Button>
-            <Tooltip label={`Open file (${mod}O)`}>
-              <ActionIcon variant="default" style={noShrink} onClick={openFile}>
-                <IconFolderOpen size={18} />
-              </ActionIcon>
-            </Tooltip>
-            <Tooltip label={`${savesInBrowser ? "Save in this browser" : savedFile ? `Save to ${fileName(savedFile)}` : saveLabel} (${mod}S)`}>
-              <ActionIcon {...guide("save-gcg")} variant="default" style={noShrink} onClick={() => saveGame()} disabled={!game || !searchAllowed(game, "record")} aria-label={saveLabel}>
-                <IconDeviceFloppy size={18} />
-              </ActionIcon>
-            </Tooltip>
+            {/* Enter in the box loads too. */}
+            {!brief && (
+              <Button
+                size="xs"
+                variant="default"
+                style={noShrink}
+                onClick={() => source.trim() && load(source.trim())}
+                loading={busy?.startsWith("Loading")}
+                disabled={!source.trim()}
+              >
+                Load
+              </Button>
+            )}
+            {!least && (
+              <Tooltip label={`Open file (${mod}O)`}>
+                <ActionIcon variant="default" style={noShrink} onClick={openFile}>
+                  <IconFolderOpen size={18} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+            {!least && (
+              <Tooltip label={`${savesInBrowser ? "Save in this browser" : savedFile ? `Save to ${fileName(savedFile)}` : saveLabel} (${mod}S)`}>
+                <ActionIcon {...guide("save-gcg")} variant="default" style={noShrink} onClick={() => saveGame()} disabled={!game || !searchAllowed(game, "record")} aria-label={saveLabel}>
+                  <IconDeviceFloppy size={18} />
+                </ActionIcon>
+              </Tooltip>
+            )}
             {savesInBrowser && (
               <Tooltip label="Download as GCG">
                 <ActionIcon {...guide("download-gcg")} variant="default" style={noShrink} onClick={() => exportGCG()} disabled={!game} aria-label="Download as GCG">
@@ -524,18 +546,20 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 </ActionIcon>
               </Tooltip>
             )}
-            <Tooltip label="Copy position as CGP">
-              <ActionIcon variant="default" style={noShrink} onClick={copyCGP} disabled={!game || !searchAllowed(game, "position")} aria-label="Copy as CGP">
-                <IconClipboardCopy size={18} />
-              </ActionIcon>
-            </Tooltip>
+            {!inMenu && (
+              <Tooltip label="Copy position as CGP">
+                <ActionIcon variant="default" style={noShrink} onClick={copyCGP} disabled={!game || !searchAllowed(game, "position")} aria-label="Copy as CGP">
+                  <IconClipboardCopy size={18} />
+                </ActionIcon>
+              </Tooltip>
+            )}
             <Tooltip label={isWeb ? "New game" : `New game (${mod}N)`}>
               <ActionIcon {...guide("new-game")} variant="default" style={noShrink} onClick={() => setStarting(true)} aria-label="New game">
                 <IconPlus size={18} />
               </ActionIcon>
             </Tooltip>
-            <BotToolbar compact={!roomy} />
-            {!isWeb && (
+            <BotToolbar compact={!roomy} brief={brief} />
+            {!isWeb && !inMenu && (
             <Tooltip label="Analyze Woogles players' games on this computer">
               {roomy ? (
                 <Button {...guide("volunteer")} size="xs" variant="default" style={noShrink} leftSection={<IconHeartHandshake size={16} />} onClick={() => openVolunteer(true)}>
@@ -548,8 +572,8 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               )}
             </Tooltip>
             )}
-            <LibraryButton compact={!roomy} />
-            <GuideButton compact={!roomy} />
+            {!least && <LibraryButton compact={!roomy} />}
+            {!inMenu && <GuideButton compact={!roomy} />}
             {/* The desktop app's releases; the board updates with the site. */}
             {!isWeb && <WhatsNewButton compact={!roomy} />}
           </Group>
@@ -575,18 +599,20 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </Group>
             )}
             <EngineInfo />
-            <Tooltip label="Keyboard shortcuts (?)">
-              <ActionIcon variant="default" onClick={() => setShortcutsOpen(true)} aria-label="Keyboard shortcuts">
-                <IconKeyboard size={18} />
-              </ActionIcon>
-            </Tooltip>
+            {!inMenu && (
+              <Tooltip label="Keyboard shortcuts (?)">
+                <ActionIcon variant="default" onClick={() => setShortcutsOpen(true)} aria-label="Keyboard shortcuts">
+                  <IconKeyboard size={18} />
+                </ActionIcon>
+              </Tooltip>
+            )}
             <Tooltip label={isWeb ? "Settings" : `Settings (${mod},)`}>
               <ActionIcon {...guide("settings")} variant="default" onClick={() => setSettingsOpen(true)} aria-label="Settings">
                 <IconSettings size={18} />
               </ActionIcon>
             </Tooltip>
-            <LookMenu />
-            <ViewSwitch />
+            <LookMenu withView={least} />
+            {!least && <ViewSwitch />}
             {!isWeb && !isMac && <AppMenu run={runMenu} />}
           </Group>
         </Group>
@@ -847,7 +873,7 @@ function PhoneWorkbench({
         )}
         <Group gap={4} wrap="nowrap">
           {game && <LexiconBadge game={game} />}
-          <BotToolbar compact />
+          <BotToolbar compact brief />
           <LookMenu size="lg" withView />
           <Menu position="bottom-end" withinPortal>
             <Menu.Target>
