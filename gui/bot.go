@@ -59,11 +59,14 @@ const (
 // for each move (0 for the default; the others answer at once). Hints
 // lets its opponent generate moves and sim on their turns, at the game's
 // end, from their rack; a move made after one is marked (hintMark).
+// Minutes is each player's time on the game's clock (botclock.go), 0 for
+// no clock.
 type BotPlayer struct {
 	Seat    int    `json:"seat"`
 	Level   string `json:"level"`
 	Seconds int    `json:"seconds"`
 	Hints   bool   `json:"hints"`
+	Minutes int    `json:"minutes"`
 }
 
 // check checks a player, its defaults filled in.
@@ -73,6 +76,9 @@ func (p *BotPlayer) check() error {
 	}
 	if p.Seconds < 0 || p.Seconds > botMaxSeconds {
 		return fmt.Errorf("the computer thinks for 1 to %d seconds", botMaxSeconds)
+	}
+	if p.Minutes < 0 || p.Minutes > botMaxMinutes {
+		return fmt.Errorf("a clock of 1 to %d minutes each, or none", botMaxMinutes)
 	}
 	if p.Seconds == 0 {
 		p.Seconds = botDefaultSeconds
@@ -96,6 +102,11 @@ type BotService struct {
 	cur     *botGame
 	pending *botGame
 	cancel  context.CancelFunc
+
+	// now and after are the clocks' time and timers (time.Now and
+	// time.AfterFunc; tests give their own).
+	now   func() time.Time
+	after func(time.Duration, func()) (stop func() bool)
 }
 
 // botGame is a game against the computer, as its owner (owner.go).
@@ -108,6 +119,9 @@ type botGame struct {
 	mu     sync.Mutex
 	hintAt int
 	hinted map[int]bool
+
+	// The game's clock, if it has one (botclock.go; s.mu guards it).
+	clock *botClock
 }
 
 func newBotGame(b *BotService, p BotPlayer) *botGame {
@@ -123,7 +137,9 @@ type BotState struct {
 }
 
 func newBotService(games *GameService) *BotService {
-	return &BotService{games: games}
+	return &BotService{games: games, now: time.Now, after: func(d time.Duration, f func()) func() bool {
+		return time.AfterFunc(d, f).Stop
+	}}
 }
 
 var (
@@ -366,6 +382,7 @@ func (bg *botGame) claimed(sess *session.Session) error {
 	if err := deal(sess); err != nil {
 		return err
 	}
+	bg.startClock(sess)
 	bg.b.games.viewer = nil // seenBy shows it to the opponent (show)
 	b := bg.b
 	b.mu.Lock()
@@ -382,7 +399,9 @@ func (bg *botGame) claimed(sess *session.Session) error {
 // gets it back).
 func (bg *botGame) over(sess *session.Session) bool {
 	bg.mark(sess)
-	return sess.History().PlayState == pb.PlayState_GAME_OVER
+	done := sess.History().PlayState == pb.PlayState_GAME_OVER
+	bg.tick(sess, done)
+	return done
 }
 
 // mark marks the moves made after a hint (hintMark).
@@ -405,8 +424,10 @@ func (bg *botGame) mark(sess *session.Session) {
 	}
 }
 
-// released: the game is the computer's no longer; it stops thinking.
+// released: the game is the computer's no longer; it stops thinking,
+// and its clock stops.
 func (bg *botGame) released() {
+	bg.stopClock()
 	b := bg.b
 	b.mu.Lock()
 	if b.cur == bg {
@@ -461,6 +482,7 @@ func (bg *botGame) show(sess *session.Session, v *GameView) {
 		l.Searches, l.At, l.Why = []string{lookMoves.String(), lookSim.String()}, &at, errHintsHere.Error()
 	}
 	v.Limits = &l
+	v.Clock = bg.clockView()
 }
 
 // look refuses every look at the game while it's on; with hints but

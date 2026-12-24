@@ -23,6 +23,7 @@ export {
     BotState,
     BranchView,
     ChallengeWord,
+    ClockView,
     EndgameLine,
     EndgameSettings,
     EndgameStep,

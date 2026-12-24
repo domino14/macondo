@@ -14,6 +14,7 @@ import { PlayCard } from "../panels/PlayCard";
 import { play, stop, useBot } from "./bot";
 import { isPhone } from "../phone";
 import { Moves } from "../panels/Moves";
+import { Clocks } from "./Clocks";
 
 const mono = { fontFamily: "monospace" };
 
@@ -28,6 +29,7 @@ export function PlayPanel({ wide }: { wide: boolean }) {
   return (
     <>
       {!wide && <Players />}
+      <Clocks />
       <TurnCard />
       <PlayCard />
       {hints && (
@@ -206,7 +208,13 @@ export function GameOver() {
   if (end.playing || end.waiting) return null;
   const [a, b] = end.scores;
   const name = (p: number) => game.players[p] ?? `Player ${p + 1}`;
-  const result = a === b ? `A tie, ${a}–${b}.` : `${name(a > b ? 0 : 1)} wins, ${Math.max(a, b)}–${Math.min(a, b)}.`;
+  const lost = game.lostOnTime;
+  const result =
+    lost !== null && lost !== undefined
+      ? `${name(1 - lost)} wins: ${name(lost)} lost on time (${end.scores[0]}–${end.scores[1]}).`
+      : a === b
+        ? `A tie, ${a}–${b}.`
+        : `${name(a > b ? 0 : 1)} wins, ${Math.max(a, b)}–${Math.min(a, b)}.`;
   return (
     <Alert color="teal" p="xs" title="Game over" withCloseButton onClose={() => useBot.setState({ finished: null })}>
       <Stack gap={6}>
