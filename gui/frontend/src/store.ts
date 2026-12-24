@@ -180,6 +180,9 @@ export type State = {
   // newGame starts a game; it returns why it couldn't, null, or undefined
   // if the user kept the game shown.
   newGame: (o: NewGameOptions) => Promise<string | null | undefined>;
+  // adopt shows a game view another part of the app made (a game's
+  // owner's, such as the computer's move), at its last turn.
+  adopt: (game: GameView) => void;
   // askReplace, before the game is replaced (by what: a source, or "" for
   // a new game), asks the user if it has changes not saved (ReplaceModal):
   // to save it first, drop them, or keep it. Whether to go ahead.
@@ -762,6 +765,11 @@ export const useApp = create<State>((set, get) => ({
     } catch (e) {
       set({ error: message(e) });
     }
+  },
+
+  adopt: (game) => {
+    const before = get().game;
+    set({ game, turn: game.positions.length - 1, ...fresh, netValues: {}, ...staleSearches(get(), before, game) });
   },
 
   restore: async (snapshot, turn) => {

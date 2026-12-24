@@ -24,7 +24,7 @@ type fakeOwner struct {
 	releases int
 }
 
-func (f *fakeOwner) show(sess *session.Session, v *GameView) { v.Source = "owned" }
+func (f *fakeOwner) show(sess *session.Session, v *GameView) { v.Source, v.Mode = "owned", "fake" }
 
 func (f *fakeOwner) look(sess *session.Session, r gameLook, g *game.Game) error {
 	f.looks = append(f.looks, r)
@@ -71,6 +71,7 @@ func TestOwnerEdits(t *testing.T) {
 	v, err := s.Pass(0, "")
 	is.NoErr(err)
 	is.Equal(v.Source, "owned")
+	is.Equal(v.Mode, "fake")
 	is.Equal(len(v.Turns), 1)
 	is.Equal(o.edits, []gameEdit{{editMove, 0, -1}})
 
@@ -146,6 +147,7 @@ func TestOwnerReleased(t *testing.T) {
 	v, err := s.SetPlayers([]string{"A", "B"})
 	is.NoErr(err)
 	is.True(v.Source != "owned")
+	is.Equal(v.Mode, "") // analysis
 	_, err = s.editBy(o, func(g *session.Session) error { return g.Pass(0, "") })
 	is.Equal(err, errNotOwner)
 

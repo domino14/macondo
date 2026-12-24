@@ -174,6 +174,9 @@ type GameView struct {
 	// Viewer is the player the game is shown to (SetViewer), nil for the
 	// player on turn at each position.
 	Viewer *int `json:"viewer"`
+	// Mode is what the game is shown for, which the app's panels follow:
+	// "" for analysis; its owner (owner.go) may say otherwise.
+	Mode string `json:"mode"`
 }
 
 // LineView is a line of the game: the main line (ID 0) or a variation, how
