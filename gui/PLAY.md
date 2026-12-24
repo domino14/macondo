@@ -111,9 +111,12 @@ default, in a release or in a build from source.
   header has the toolbar's Play. In both layouts the looks the owner
   refuses (Analyze game, Copy CGP, Save as GCG) are disabled, or say why
   from the menus.
-- [ ] **1d. Hints.** The new game option; with it, the Moves panel held
-  to the last position and the human's rack (0e), Generate and Sim. The
-  owner refuses every other search. A game that used a hint is marked.
+- [x] **1d. Hints.** The new game option (`BotPlayer.hints`); with it, the
+  play panel has the Moves panel, held by the game's limits (0e) to the
+  human's turn at the game's end, Generate and Sim (and pinning a play,
+  `MoveAt`); the owner refuses every other search. A sim knows of the
+  computer's rack only what it saw (`ToCGP(true)`). A move made after a
+  hint there gets a note (`hintMark`), kept while the game is on.
 
 ### 2. The clock (behind `play`)
 

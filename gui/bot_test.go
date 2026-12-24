@@ -353,3 +353,52 @@ func TestBotGuardsEdits(t *testing.T) {
 	is.Equal(v.Mode, "")
 	is.True(v.Turns[1].Rack != "")
 }
+
+// With hints, the computer's opponent can generate moves and sim on their
+// turn at the game's end, nowhere else; a move made after one is marked,
+// and keeps its mark.
+func TestBotHints(t *testing.T) {
+	is := is.New(t)
+	s, b := botTestService(t)
+	_, err := s.New(NewGameOptions{Players: []string{"Me", "Macondo"}, Lexicon: "CSW24", Variant: "classic", Challenge: "void"})
+	is.NoErr(err)
+	v, err := b.Join(BotPlayer{Seat: 1, Level: levelHasty, Hints: true})
+	is.NoErr(err)
+	is.True(b.State().Hints)
+	is.Equal(v.Limits.Searches, []string{"moves", "sim"})
+	is.Equal(*v.Limits.At, 0)
+
+	// A move without a hint isn't marked.
+	v, err = humanMove(t, s, 0)
+	is.NoErr(err)
+	is.Equal(v.Turns[0].Note, "")
+	is.Equal(*v.Limits.At, -1) // the computer's turn
+	_, err = s.Moves(1, 5, true)
+	is.Equal(err, errHintsHere)
+	v, err = b.Move(1)
+	is.NoErr(err)
+
+	// The moves of their turn, then a move: marked.
+	list, err := s.Moves(2, 5, true)
+	is.NoErr(err)
+	is.True(len(list.Moves) > 0)
+	_, err = s.Moves(0, 5, true) // an earlier turn
+	is.Equal(err, errHintsHere)
+	_, err = s.Infer(2, InferSettings{})
+	is.Equal(err, errNoLooks)
+	m := list.Moves[0]
+	switch m.Kind {
+	case "play":
+		v, err = s.Play(2, "", m.Coords, m.Word)
+	case "exchange":
+		v, err = s.Exchange(2, "", m.Exchanged)
+	default:
+		v, err = s.Pass(2, "")
+	}
+	is.NoErr(err)
+	is.Equal(v.Turns[2].Note, hintMark)
+	// Written over, the mark comes back.
+	v, err = s.SetNote(2, "I needed that")
+	is.NoErr(err)
+	is.Equal(v.Turns[2].Note, "I needed that\n"+hintMark)
+}

@@ -3,7 +3,7 @@
 // to stop playing it. Desktop only (the browser's board has no BotService),
 // and a lab (labs.ts): shown only while play is on.
 import { useEffect, useState } from "react";
-import { ActionIcon, Alert, Badge, Button, Group, Loader, Modal, NumberInput, SegmentedControl, Select, Stack, Text, TextInput, Tooltip } from "@mantine/core";
+import { ActionIcon, Alert, Badge, Button, Checkbox, Group, Loader, Modal, NumberInput, SegmentedControl, Select, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import { IconPlayerPlay, IconPlayerStop, IconRobot, IconRobotOff } from "@tabler/icons-react";
 import { BotService, GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { BotLevel, BotPlayer, NewGameOptions } from "../../bindings/github.com/domino14/macondo/gui/models";
@@ -101,6 +101,7 @@ function PlayComputer({ opened, onClose }: { opened: boolean; onClose: () => voi
   const [lexicon, setLexicon] = useState("");
   const [challenge, setChallenge] = useState("void");
   const [seconds, setSeconds] = useState<number>(useBot.getState().seconds);
+  const [hints, setHints] = useState<boolean>(useBot.getState().hints);
   const [level, setLevel] = useState<string>(useBot.getState().level || "best");
   const [levels, setLevels] = useState<BotLevel[]>([]);
   const [lexica, setLexica] = useState<string[]>([]);
@@ -142,14 +143,14 @@ function PlayComputer({ opened, onClose }: { opened: boolean; onClose: () => voi
     setError(null);
     const me = name.trim() || "Me";
     const players = first === "me" ? [me, botName] : [botName, me];
-    const err = await startBotGame(new NewGameOptions({ players, lexicon, variant: "classic", challenge }), new BotPlayer({ seat: first === "me" ? 1 : 0, level, seconds }));
+    const err = await startBotGame(new NewGameOptions({ players, lexicon, variant: "classic", challenge }), new BotPlayer({ seat: first === "me" ? 1 : 0, level, seconds, hints }));
     setStarting(false);
     if (err === undefined) return;
     if (err) {
       setError(err);
       return;
     }
-    useBot.setState({ seconds, level });
+    useBot.setState({ seconds, level, hints });
     onClose();
   };
 
@@ -209,8 +210,14 @@ function PlayComputer({ opened, onClose }: { opened: boolean; onClose: () => voi
               onChange={(v) => typeof v === "number" && setSeconds(v)}
             />
           )}
+          <Checkbox
+            label="Hints"
+            description="Generate moves and sim on your turns, from your rack. A move made after a hint is marked so in the game's notes."
+            checked={hints}
+            onChange={(e) => setHints(e.currentTarget.checked)}
+          />
           <Text size="xs" c="dimmed">
-            Its rack stays hidden, and there are no searches of the game, until it's over; then it's yours to analyze.
+            Its rack stays hidden, and there are no other searches of the game, until it's over; then it's yours to analyze.
           </Text>
           {error && (
             <Alert color="red" p="xs">

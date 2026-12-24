@@ -13,19 +13,28 @@ import { ChallengeDialog } from "../panels/Challenge";
 import { PlayCard } from "../panels/PlayCard";
 import { play, stop, useBot } from "./bot";
 import { isPhone } from "../phone";
+import { Moves } from "../panels/Moves";
 
 const mono = { fontFamily: "monospace" };
 
 // PlayPanel: wide, the players, scorecard and unseen tiles are at the
 // left already (the app's navbar); else they're here too.
+// With hints, the moves panel too, of the player's turns (the game's
+// limits hold it to them).
 export function PlayPanel({ wide }: { wide: boolean }) {
   const game = useApp((s) => s.game);
+  const hints = useBot((s) => s.hints);
   if (!game) return null;
   return (
     <>
       {!wide && <Players />}
       <TurnCard />
       <PlayCard />
+      {hints && (
+        <div style={{ flex: 2, minHeight: 240 }}>
+          <Moves />
+        </div>
+      )}
       {!wide && (
         <div style={{ flex: 1, minHeight: 120 }}>
           <Scorecard />
