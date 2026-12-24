@@ -75,9 +75,14 @@ default, in a release or in a build from source.
   game's owner may set in `show` ("" for analysis, the only mode so far).
   The store gains `adopt`, to show a game view made elsewhere. No change
   in what's shown.
-- [ ] **0e. Board and moves options.** The board takes whether its rack
-  can be edited (the rack box doesn't open where it can't); the Moves
-  panel can be held to one turn and one rack.
+- [x] **0e. Limits.** A game's owner says in `show` what it refuses
+  (`GameView.limits`): the kinds of edit, with why; the searches allowed;
+  the one position they're allowed at, and why not elsewhere. The app
+  offers only the rest (`src/limits.ts`): the board's rack box and the
+  Turn panel's rack follow `rack`, and the Moves panel offers only the
+  searches allowed, and none away from that position. (The rack is the
+  position's, so the viewer's seat, 0c, holds it to the player's own.) The
+  Turn panel's rack box is gone, too, where the rack shown is hidden (0c).
 
 ### 1. Playing the computer (behind `play`)
 

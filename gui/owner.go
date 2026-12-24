@@ -73,6 +73,39 @@ type gameEdit struct {
 	player int
 }
 
+// Limits are what a game's owner doesn't let the user do (it refuses
+// them in look and edit), for the app to offer only the rest: set in its
+// show.
+type Limits struct {
+	// Edits are the kinds of edit refused (editNames), each with why.
+	Edits map[string]string `json:"edits"`
+	// Searches are the searches allowed (lookNames' moves, sim, infer,
+	// peg, endgame, explain, nets), none if it's empty (the bindings make
+	// nil an empty list too: a game with no limits has nil Limits); At the
+	// only position they're allowed at (turns), nil for any. Why says why
+	// the others aren't, where they're asked for.
+	Searches []string `json:"searches"`
+	At       *int     `json:"at"`
+	Why      string   `json:"why"`
+}
+
+// editNames and lookNames name the kinds of edit and look, as Limits
+// does.
+var (
+	editNames = map[editKind]string{
+		editMove: "move", editChallenge: "challenge", editRule: "rule", editRack: "rack",
+		editScores: "scores", editNote: "note", editLine: "line",
+	}
+	lookNames = map[lookKind]string{
+		lookMoves: "moves", lookSim: "sim", lookInfer: "infer", lookPeg: "peg", lookEndgame: "endgame",
+		lookExplain: "explain", lookNets: "nets", lookPosition: "position", lookRecord: "record",
+		lookAnalysis: "analysis",
+	}
+)
+
+func (k editKind) String() string { return editNames[k] }
+func (k lookKind) String() string { return lookNames[k] }
+
 // errNotOwner: the owner's change to a game it no longer owns.
 var errNotOwner = errors.New("the game is no longer the one it was")
 
