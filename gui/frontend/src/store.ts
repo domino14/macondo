@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import type { Found } from "../bindings/github.com/domino14/macondo/gamesource/models";
 import { Window } from "@wailsio/runtime";
-import { AnalysisSettings, BatchSettings, EndgameSettings, EngineSettings, ExplainSettings, GenMove, InferSettings, NetSettings, NewGameOptions, PegPlay, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
+import { AnalysisSettings, BatchSettings, EndgameSettings, EngineSettings, ExplainSettings, GenMove, InferSettings, NetSettings, NewGameOptions, PlaySettings, PegPlay, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
 import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, InferUpdate, NetValue, PegExplanation, PegOrderProgress, PegOutcome, PegUpdate, PlayedMove, Position, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
 import { saveSettings } from "./settings";
 import { savesInBrowser } from "./phone";
@@ -110,6 +110,9 @@ export type State = {
   simSettings: SimSettings;
   // The last new game's options.
   newGameOptions: NewGameOptions;
+  // The last game started against the computer, for the next.
+  playSettings: PlaySettings;
+  setPlaySettings: (p: PlaySettings) => void;
   // The user's plays to sim at a position (by its key, posKey), each
   // matched to the leader or not.
   pinned: Record<string, Pin[]>;
@@ -637,6 +640,7 @@ export const useApp = create<State>((set, get) => ({
     }
   },
   newGameOptions: new NewGameOptions(),
+  playSettings: new PlaySettings(),
   details: null,
   heat: null,
   reply: null,
@@ -1191,6 +1195,10 @@ export const useApp = create<State>((set, get) => ({
     set({ exploreOpen: false });
   },
 
+  setPlaySettings: (p) => {
+    set({ playSettings: p });
+    persist(set, get);
+  },
   setNewGameOptions: (o) => {
     set({ newGameOptions: o });
     persist(set, get);
@@ -1339,6 +1347,7 @@ export const useApp = create<State>((set, get) => ({
       analysisSettings: new AnalysisSettings(s.analysis ?? d.analysis ?? {}),
       batchSettings: new BatchSettings({ ...(s.batch ?? d.batch), name: "", sources: [] }),
       newGameOptions: new NewGameOptions(s.newGame ?? d.newGame ?? {}),
+      playSettings: new PlaySettings(s.play ?? d.play ?? {}),
       engineSettings: new EngineSettings(s.engine ?? d.engine ?? {}),
       netSettings: s.nets ? new NetSettings(s.nets) : null,
       autoMoves: s.autoMoves,
@@ -1699,12 +1708,13 @@ export function lineTurn(game: GameView, id: number, turn: number) {
 
 // persist writes the settings to the settings file.
 function persist(set: (s: Partial<State>) => void, get: () => State) {
-  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings, analysisSettings, batchSettings, engineSettings, netSettings, autoMoves, notesSeen } = get();
+  const { look, simSettings, newGameOptions, playSettings, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings, analysisSettings, batchSettings, engineSettings, netSettings, autoMoves, notesSeen } = get();
   saveSettings(
     new Settings({
       look,
       sim: simSettings,
       newGame: newGameOptions,
+      play: playSettings,
       endgame: endgameSettings,
       infer: inferSettings,
       peg: pegSettings,

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { ActionIcon, Alert, Badge, Button, Checkbox, Group, Loader, Modal, NumberInput, SegmentedControl, Select, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import { IconPlayerPlay, IconPlayerStop, IconRobot, IconRobotOff } from "@tabler/icons-react";
 import { BotService, GameService } from "../../bindings/github.com/domino14/macondo/gui";
-import { BotLevel, BotPlayer, NewGameOptions } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { BotLevel, BotPlayer, NewGameOptions, PlaySettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { isWeb } from "../phone";
 import { useApp } from "../store";
 import { leave, play, startBotGame, stop, useBot } from "./bot";
@@ -28,6 +28,9 @@ const rules = [
 
 // The toolbar's items keep their size when the header is short of room.
 const noShrink = { flexShrink: 0 };
+
+// First is who goes first: the player, the computer, or either by chance.
+type First = "me" | "bot" | "random";
 
 // levelName is a level, short, for the toolbar.
 function levelName(level: string): string {
@@ -109,15 +112,17 @@ export function BotToolbar({ compact, brief = false }: { compact: boolean; brief
 }
 
 function PlayComputer({ opened, onClose }: { opened: boolean; onClose: () => void }) {
-  const last = useApp((s) => s.newGameOptions);
-  const [name, setName] = useState("Me");
-  const [first, setFirst] = useState<"me" | "bot">("me");
+  const last = useApp((s) => s.playSettings);
+  const setLast = useApp((s) => s.setPlaySettings);
+  const newGameLexicon = useApp((s) => s.newGameOptions.lexicon);
+  const [name, setName] = useState(last.name);
+  const [first, setFirst] = useState<First>("me");
   const [lexicon, setLexicon] = useState("");
-  const [challenge, setChallenge] = useState("void");
-  const [seconds, setSeconds] = useState<number>(useBot.getState().seconds);
-  const [hints, setHints] = useState<boolean>(useBot.getState().hints);
-  const [minutes, setMinutes] = useState<number>(useBot.getState().minutes);
-  const [level, setLevel] = useState<string>(useBot.getState().level || "best");
+  const [challenge, setChallenge] = useState(last.challenge);
+  const [seconds, setSeconds] = useState<number>(last.seconds);
+  const [hints, setHints] = useState<boolean>(last.hints);
+  const [minutes, setMinutes] = useState<number>(last.minutes);
+  const [level, setLevel] = useState<string>(last.level);
   const [levels, setLevels] = useState<BotLevel[]>([]);
   const [lexica, setLexica] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -126,10 +131,19 @@ function PlayComputer({ opened, onClose }: { opened: boolean; onClose: () => voi
   useEffect(() => {
     if (!opened) return;
     setError(null);
+    // As the last game was started, that of another day too.
+    setName(last.name || "Me");
+    setFirst(last.first === "bot" || last.first === "random" ? last.first : "me");
+    setLexicon(last.lexicon || newGameLexicon);
+    setChallenge(last.challenge || "void");
+    setSeconds(last.seconds || 10);
+    setHints(last.hints);
+    setMinutes(last.minutes);
+    setLevel(last.level || "best");
     GameService.Lexica()
       .then((l) => {
         setLexica(l);
-        setLexicon((x) => x || last.lexicon || l[0] || "");
+        setLexicon((x) => x || l[0] || "");
       })
       .catch(() => setLexica([]));
   }, [opened]);
@@ -157,8 +171,9 @@ function PlayComputer({ opened, onClose }: { opened: boolean; onClose: () => voi
     setStarting(true);
     setError(null);
     const me = name.trim() || "Me";
-    const players = first === "me" ? [me, botName] : [botName, me];
-    const err = await startBotGame(new NewGameOptions({ players, lexicon, variant: "classic", challenge }), new BotPlayer({ seat: first === "me" ? 1 : 0, level, seconds, hints, minutes }));
+    const meFirst = first === "random" ? Math.random() < 0.5 : first === "me";
+    const players = meFirst ? [me, botName] : [botName, me];
+    const err = await startBotGame(new NewGameOptions({ players, lexicon, variant: "classic", challenge }), new BotPlayer({ seat: meFirst ? 1 : 0, level, seconds, hints, minutes }));
     setStarting(false);
     if (err === undefined) return;
     if (err) {
@@ -166,6 +181,7 @@ function PlayComputer({ opened, onClose }: { opened: boolean; onClose: () => voi
       return;
     }
     useBot.setState({ seconds, level, hints, minutes });
+    setLast(new PlaySettings({ name: me, first, lexicon, challenge, level, seconds, minutes, hints }));
     onClose();
   };
 
@@ -186,10 +202,11 @@ function PlayComputer({ opened, onClose }: { opened: boolean; onClose: () => voi
             <SegmentedControl
               fullWidth
               value={first}
-              onChange={(v) => setFirst(v as "me" | "bot")}
+              onChange={(v) => setFirst(v as First)}
               data={[
                 { value: "me", label: "You" },
                 { value: "bot", label: botName },
+                { value: "random", label: "Random" },
               ]}
             />
           </div>
