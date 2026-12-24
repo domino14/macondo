@@ -67,6 +67,8 @@ func TestBotPlaysAGame(t *testing.T) {
 	for i := 0; i < 80 && v.Positions[len(v.Positions)-1].Playing; i++ {
 		turn := len(v.Turns)
 		pos := v.Positions[turn]
+		// The tiles drawn are the player's at once, not tentative (faded).
+		is.Equal(pos.Drawn+pos.HeldDrawn, "")
 		if pos.OnTurn == 1 {
 			// While the computer thinks, the player's rack shows, not
 			// the computer's.

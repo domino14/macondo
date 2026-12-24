@@ -458,6 +458,12 @@ func (bg *botGame) show(sess *session.Session, v *GameView) {
 			}
 		}
 	}
+	// The tiles a player draws here are theirs, not a guess at what the
+	// record doesn't say: this view of a move just made comes before deal
+	// writes them down.
+	for i := range v.Positions {
+		v.Positions[i].Drawn, v.Positions[i].HeldDrawn = "", ""
+	}
 	l := botLimits
 	if bg.player.Hints {
 		// None at all where it isn't their turn (no position is -1).
