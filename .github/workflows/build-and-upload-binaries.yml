@@ -57,8 +57,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # An Intel runner: GitHub's arm64 ones (macos-latest) can be short
+          # of machines, and a job that gets none in 15 minutes is
+          # cancelled, which stops the release. It builds both architectures.
           - target: mac
-            runs-on: macos-latest
+            runs-on: macos-26-intel
           # Linux builds on the oldest Ubuntu it supports: the app links
           # the build machine's GTK, WebKitGTK and glibc, and Ubuntu 26.04's
           # toolchain marks it as needing an x86-64-v3 CPU (tasks.py checks).
