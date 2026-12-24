@@ -1104,3 +1104,20 @@ func TestSnapshot(t *testing.T) {
 	_, err = Restore(config.DefaultConfig(), []byte(`{"version":9}`))
 	is.True(err != nil)
 }
+
+// A game ended by six scoreless turns is over at its end, replayed: its
+// record ends with the players' end rack penalties.
+func TestScorelessEnd(t *testing.T) {
+	is := is.New(t)
+	s := load(t)
+	is.NoErr(s.cut(5, 1, "DEIILTZ"))
+	for i := 0; i < 6; i++ {
+		is.NoErr(s.Pass(s.Turns(), ""))
+	}
+	h := s.History()
+	is.Equal(h.PlayState, pb.PlayState_GAME_OVER)
+	is.Equal(h.Events[len(h.Events)-1].Type, pb.GameEvent_END_RACK_PENALTY)
+	g, err := s.At(s.Turns())
+	is.NoErr(err)
+	is.Equal(g.Playing(), pb.PlayState_GAME_OVER)
+}
