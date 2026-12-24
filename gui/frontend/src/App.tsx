@@ -91,7 +91,7 @@ import { blankAs, choicesOf, inOrder, typedTiles, knownFirst, splitRack, tileFac
 import { editLocked, searchAllowed } from "./limits";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
-import { posKey, savedAs, useApp } from "./store";
+import { posKey, savedAs, useApp, waitsForComputer } from "./store";
 import { useScrollTop } from "./scrollTop";
 import { useBesideWidth } from "./panels/beside";
 import { fileName, isMac, isPhone, isWeb, mod, saveLabel, savesInBrowser, shiftMod } from "./phone";
@@ -1090,19 +1090,20 @@ function BoardPane() {
   // viewer holds, the other's hidden; it plays no part in the moves made.
   const held = !pos.rack && pos.held ? pos.held : "";
   const rack = useMemo(() => {
-    if (held) return held;
+    // Playing the computer, on its turn: a play tried for the next.
+    if (held) return placed.length && waitsForComputer(game, pos) ? leave(held, placed) : held;
     if (!pos.rack) return "";
     if (placed.length) return leave(pos.rack, placed);
     if (lineShown) return leave(pos.rack, lineShown.mine);
     // A move of the known tiles alone keeps those drawn at random too.
     if (shownMove) return movesFrom && (moves.includes(shownMove) || movesPlayed?.move === shownMove) ? shownMove.leave + (pos.drawn ?? "") : shownMove.leave;
     return pos.rack;
-  }, [held, pos.rack, pos.drawn, placed, lineShown, shownMove, moves, movesFrom, movesPlayed]);
+  }, [game, pos, held, placed, lineShown, shownMove, moves, movesFrom, movesPlayed]);
   // The tiles the record knows first, then those drawn at random, faded;
   // each in the order the rack was shuffled to, if it was.
   const rackOrder = useApp((s) => (s.rackOrder && s.rackOrder.key === posKey(s) ? s.rackOrder.tiles : null));
   const shownRack = useMemo(() => {
-    const r = held ? knownFirst(held, held, pos.heldDrawn ?? "") : knownFirst(rack, pos.rack ?? "", pos.drawn ?? "");
+    const r = held ? knownFirst(rack, held, pos.heldDrawn ?? "") : knownFirst(rack, pos.rack ?? "", pos.drawn ?? "");
     if (!rackOrder) return r;
     const tiles = splitRack(r.rack);
     const k = tiles.length - r.faded;
@@ -1164,7 +1165,7 @@ function BoardPane() {
         // would raise the keyboard by mistake.
         onRack={pos.playing && !arrow && !isPhone && !held && !editLocked(game, "rack") ? () => editRack(true) : undefined}
         onRackTile={pos.playing && (arrow || swap !== null) ? clickRackTile : undefined}
-        rackButtons={pos.playing && !!pos.rack}
+        rackButtons={pos.playing && !!(pos.rack || held)}
         heat={detailsPlay && !peek ? heat : null}
         reply={lineShown && !placed.length ? lineShown.theirs : detailsPlay && !peek && reply ? reply.tiles : []}
         freeCamera={view === "3d" && freeCamera}
