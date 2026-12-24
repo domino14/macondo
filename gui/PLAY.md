@@ -1,0 +1,117 @@
+# Playing the computer
+
+The desktop app is for analysis: any position, any rack, every search.
+Playing the computer turns that around: the human sees only their own
+rack, the game only goes on (no racks set, no moves taken back), the
+searches are off or held to the human's own turn, and later there's a
+clock. This file is the plan for building that a pull request at a time,
+on master, without showing users anything half done. Work on the next
+unchecked step, and check it off in the pull request that finishes it.
+
+## The gate: labs
+
+Unfinished features are *labs* (`labs.go`): off unless the `labs`
+setting names them, in `config.yaml` (`labs: play`), as `MACONDO_LABS=play`
+or with the shell's `setconfig labs play`. Nothing turns one on by
+default, in a release or in a build from source.
+
+- The frontend reads them once (`src/labs.ts`, `useLabs`). Every way into
+  playing the computer (the toolbar, the menu, the dialog) renders only
+  when `play` is on; the rest is reachable only from a game against the
+  computer.
+- The backend checks too: `BotService` starts no game while `play` is
+  off. With no game against the computer the game's owner hooks do
+  nothing, so with the lab off the app is master's.
+- Tests turn the lab on themselves, not from the environment, so CI
+  runs the gated code.
+- Pull requests behind the gate add no change log entry; the one that
+  lifts it adds the feature's entry.
+- Lifting it: delete `Play` from `Labs` and the checks of it.
+
+## Decisions
+
+- **The gate is explicit.** Builds from source have every lab off too, so
+  contributors see what users see.
+- **The viewer's seat is a feature of its own**, not hidden in playing
+  the computer: a game shown as one player sees, their rack at every
+  turn and the tiles unseen to them. It suits annotating your own game,
+  where you knew only your rack, and playing the computer is one use.
+- **Hints** (a new game option, off by default): Generate and sims, of
+  the last position only, on the human's turn, with their rack. A game
+  that used them is marked so (a note in its record); a reader can ignore
+  the mark.
+- **The clock** is optional, and off by default. Over time costs 10
+  points per minute or part of one (Woogles' and NASPA's rule), and a
+  player 10 minutes over loses.
+- **The clock is the backend's.** It's kept in Go, with an injected
+  `now`; the frontend ticks between the snapshots it's sent. Each move's
+  time left goes into `GameEvent.millis_remaining`, so saved games keep it.
+- **The computer's thinking time** comes from its clock once there is
+  one, by the bot Lambda's rule (`cmd/lambda/main.go`: the clock shared
+  over the turns it expects to be left, capped), moved where both can use
+  it.
+
+## Steps
+
+### 0. Groundwork (no gate; nothing users see, but 0c)
+
+- [x] **0a. Labs.** `labs.go` (the `labs` setting, `GameService.Labs`),
+  `src/labs.ts`, this plan.
+- [ ] **0b. A game's owner.** A game may carry an owner that sees each
+  view before the frontend, may refuse a search of a position, and may
+  refuse an edit; analysis games have none. Edits reach it by kind (a
+  move at the end, a rack set, a move taken back, a rule changed, ...)
+  rather than as a function it tries on a copy. Tested with a fake owner.
+- [ ] **0c. The viewer's seat** (users see it: a change log entry).
+  `GameView` gains the seat it's shown to (none: the player on turn, as
+  now); `viewOf` shows that seat's rack and unseen tiles at every turn,
+  and no rack at the other player's turns where the record doesn't say.
+  A control to show the game as either player, or as the player on turn.
+- [ ] **0d. The right column, by mode.** `App.tsx`'s right column becomes
+  its own component, given a mode (only analysis, so far). The store
+  gains `adopt`, to show a game view made elsewhere. No change in what's
+  shown.
+- [ ] **0e. Board and moves options.** The board takes whether its rack
+  can be edited (the rack box doesn't open where it can't); the Moves
+  panel can be held to one turn and one rack.
+
+### 1. Playing the computer (behind `play`)
+
+- [ ] **1a. `BotService`.** Join, Expect, Move, Stop, Leave; the
+  computer's levels; both racks dealt into the record after each move;
+  challenging phonies off. Its game's owner (0b) lets only the human's
+  moves on, at the end, on their turn, shows the game to the human's
+  seat (0c), and refuses every search. Starts nothing while `play` is
+  off. Its bindings.
+- [ ] **1b. The play layout.** The dialog (who goes first, lexicon,
+  challenge rule, level, thinking time), the toolbar's entry, the play
+  panel (whose turn, the computer's last move, Pass, Exchange, Challenge,
+  thinking, Stop), the board's rack not editable, and at the game's end
+  the usual panels, the computer's racks, Analyze the game, Play again.
+  All behind `useLabs().play`.
+- [ ] **1c. Narrow windows.** Below three columns the play panel holds the
+  scores, scorecard and unseen tiles; the phone layout's tabs have no
+  Moves while the game is on.
+- [ ] **1d. Hints.** The new game option; with it, the Moves panel held
+  to the last position and the human's rack (0e), Generate and Sim. The
+  owner refuses every other search. A game that used a hint is marked.
+
+### 2. The clock (behind `play`)
+
+- [ ] **2a. The clock's rules** (`clock.go`): each player's time, whose
+  is running, over time and its penalty (10 a minute or part), the loss
+  at 10 minutes over; `millis_remaining` in each move's event. Tests on a
+  fake `now`.
+- [ ] **2b. The clock in the game.** The new game option (no clock, the
+  default; or minutes each); the clocks shown, ticking from the
+  backend's snapshots; a loss on time ends the game.
+- [ ] **2c. A shared time budget** (no gate). The Lambda's rule for a
+  turn's share of the clock moved out of `cmd/lambda` where the app can
+  use it, its behaviour unchanged.
+- [ ] **2d. The computer's thinking time from its clock** (2c), where
+  the game has one; the fixed time a move where it hasn't.
+
+### 3. Done
+
+- [ ] **3a.** Lift the gate: `play` leaves `Labs`, the change log gets
+  the feature's entry, and the guide a page on it.
