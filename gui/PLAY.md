@@ -138,9 +138,9 @@ default, in a release or in a build from source.
   clocks count down in the play panel between views
   (`GameView.clock`), and the game-over card says who lost on time
   (`GameView.lostOnTime`).
-- [ ] **2c. A shared time budget** (no gate). The Lambda's rule for a
+- [x] **2c. A shared time budget** (no gate). The Lambda's rule for a
   turn's share of the clock moved out of `cmd/lambda` where the app can
-  use it, its behaviour unchanged.
+  use it, its behaviour unchanged: `ai/bot.TurnsLeft`, `TurnShare`.
 - [ ] **2d. The computer's thinking time from its clock** (2c), where
   the game has one; the fixed time a move where it hasn't.
 
