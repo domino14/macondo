@@ -79,17 +79,22 @@ function TurnCard() {
     return (
       <Paper withBorder p="xs">
         {thinking ? (
-          <Group gap="xs" justify="space-between" wrap="nowrap">
-            <Group gap="xs" wrap="nowrap">
-              <Loader size="xs" />
-              <Text size="sm">
-                <b>{bot}</b> is thinking…
-              </Text>
+          <Stack gap={6}>
+            <Group gap="xs" justify="space-between" wrap="nowrap">
+              <Group gap="xs" wrap="nowrap">
+                <Loader size="xs" />
+                <Text size="sm">
+                  <b>{bot}</b> is thinking…
+                </Text>
+              </Group>
+              <Button size="xs" variant="default" leftSection={<IconPlayerStop size={14} />} onClick={stop}>
+                Stop
+              </Button>
             </Group>
-            <Button size="xs" variant="default" leftSection={<IconPlayerStop size={14} />} onClick={stop}>
-              Stop
-            </Button>
-          </Group>
+            <Text size="xs" c="dimmed">
+              Meanwhile you can shuffle your rack and try plays on the board.
+            </Text>
+          </Stack>
         ) : (
           <Stack gap={6}>
             <Text size="sm">
