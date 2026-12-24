@@ -608,7 +608,7 @@ type BotLevel struct {
 // botLevels are the levels, strongest first in each group: Woogles' bots
 // (ai/bot) and the shell's aiplay.
 var botLevels = []BotLevel{
-	{levelBest, "Best: reads and sims (the shell's aiplay)", "Full strength"},
+	{levelBest, "Best: Macondo at full strength", "Full strength"},
 	{levelHasty, "Hasty: the best move by equity", "Full strength"},
 	{"LEVEL5_PROBABILISTIC", "Level 5", "Any word"},
 	{"LEVEL4_PROBABILISTIC", "Level 4", "Any word"},
