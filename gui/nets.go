@@ -142,7 +142,7 @@ type NetValue struct {
 // name. The opponent's turns since their last bingo are the record's (all
 // of them where it doesn't go back to one).
 func (s *GameService) NetValues(turns int, sius []string) ([]NetValue, string, error) {
-	g, _, err := s.at(turns)
+	g, _, err := s.at(lookNets, turns)
 	if err != nil {
 		return nil, "", err
 	}

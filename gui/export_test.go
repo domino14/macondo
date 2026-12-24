@@ -72,13 +72,13 @@ func TestCGP(t *testing.T) {
 	cgp, err := s.CGP(4)
 	is.NoErr(err)
 	is.True(strings.Contains(cgp, " lex NWL23;"))
-	g, _, err := s.at(4)
+	g, _, err := s.at(lookPosition, 4)
 	is.NoErr(err)
 
 	s2 := &GameService{cfg: config.DefaultConfig()}
 	_, err = s2.Load(cgp)
 	is.NoErr(err)
-	g2, _, err := s2.at(0)
+	g2, _, err := s2.at(lookPosition, 0)
 	is.NoErr(err)
 	is.Equal(g2.Board().ToFEN(g2.Alphabet()), g.Board().ToFEN(g.Alphabet()))
 	is.Equal(g2.PointsFor(0), g.PointsFor(g.PlayerOnTurn()))
