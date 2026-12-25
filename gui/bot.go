@@ -294,6 +294,10 @@ func (b *BotService) Move(turn int) (*GameView, error) {
 	}
 	g, err := sess.At(turn)
 	key, line := eventsKey(sess.History()), sess.Line().ID
+	var budget time.Duration
+	if err == nil {
+		budget = bg.clockTime(g)
+	}
 	gs.mu.Unlock()
 	if err != nil {
 		return nil, err
@@ -324,7 +328,7 @@ func (b *BotService) Move(turn int) (*GameView, error) {
 		return nil, err
 	}
 	rack := g.RackLettersFor(seat)
-	args, limit, err := botGoArgs(bg.player, g.LexiconName())
+	args, limit, err := botGoArgs(bg.player, g.LexiconName(), budget)
 	if err != nil {
 		return nil, err
 	}
@@ -672,10 +676,15 @@ func levelCode(level string) (pb.BotRequest_BotCode, bool) {
 const botStaticLimit = 30 * time.Second
 
 // botGoArgs are the engine's `go` arguments for the computer's move, as
-// the bot server's (bot/engine.go), and the time it may take.
-func botGoArgs(p BotPlayer, lexicon string) (string, time.Duration, error) {
+// the bot server's (bot/engine.go), and the time it may take: the best
+// level's, its clock's share (budget, botGame.clockTime) where its game
+// has a clock, else the seconds it was given.
+func botGoArgs(p BotPlayer, lexicon string, budget time.Duration) (string, time.Duration, error) {
 	if p.Level == levelBest {
 		limit := time.Duration(p.Seconds) * time.Second
+		if budget > 0 {
+			limit = budget
+		}
 		return fmt.Sprintf("auto movetime %d", limit.Milliseconds()), limit, nil
 	}
 	code, ok := levelCode(p.Level)
