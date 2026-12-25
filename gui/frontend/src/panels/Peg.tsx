@@ -20,6 +20,7 @@ import { IconAlertTriangle, IconCircleCheckFilled, IconHelpCircle, IconPinFilled
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import { PegSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { EndgameStep, PegEnding, PegExplanation, PegOrderProgress, PegOutcome, PegPlay, PegStep, PegTile, PegUpdate, Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { clickMove, playMove, usePicks } from "../picks";
 import { useApp } from "../store";
 import { VirtualRows } from "./VirtualRows";
 import { splitRack, tileFace } from "../tiles";
@@ -324,7 +325,8 @@ const pegRow = 26;
 export function PegView({ peg }: { peg: PegUpdate }) {
   const selected = useApp((s) => s.selected);
   const exploreOpen = useApp((s) => s.exploreOpen);
-  const { select, commitMove, openExplore } = useApp.getState();
+  const picks = usePicks();
+  const { openExplore } = useApp.getState();
   const plays = peg.plays ?? [];
   // Every play, however many, best first: the list draws those in view.
   // The user's pinned plays sit at their rank, shown beside them, and stay
@@ -332,19 +334,18 @@ export function PegView({ peg }: { peg: PegUpdate }) {
   const at = selected ? plays.findIndex((p) => p.move.siu === selected.siu) : -1;
   const row = (p: PegPlay, rank: number) => {
     const n = p.wins + p.draws + p.losses;
-    const on = selected?.siu === p.move.siu;
+    const on = picks.some((m) => m.siu === p.move.siu);
     const pin = p.pinned;
     return (
       <div
         key={p.move.siu}
         className={"vrow" + (on ? " on" : "") + (pin ? " pin" : "")}
         style={{ gridTemplateColumns: pegColumns, height: pegRow, opacity: p.cut ? 0.55 : 1 }}
-        onClick={() => {
-          select(on ? null : p.move);
+        onClick={(e) => {
           // The panel, open, shows the play picked.
-          if (!on && exploreOpen) openExplore(p.move.siu);
+          if (clickMove(e, p.move) && exploreOpen) openExplore(p.move.siu);
         }}
-        onDoubleClick={() => commitMove(p.move)}
+        onDoubleClick={(e) => playMove(e, p.move)}
       >
         <span className="mono" style={{ fontWeight: p.move.bingo ? 700 : undefined }}>
           {pin && <span className="rank" title={`Its rank: #${rank + 1} of ${plays.length}`}>#{rank + 1}</span>}

@@ -4,7 +4,7 @@ import { posKey, useApp } from "../store";
 import type { Target } from "./targets";
 import { openExample, useGuide } from "./state";
 import quExplanation from "./explanations/sim-qu.md?raw";
-import { isWeb, savesInBrowser } from "../phone";
+import { isMac, isWeb, savesInBrowser } from "../phone";
 
 // The guide's chapters. A step's text is markdown; it can point at a
 // control (target), be on one of the examples built into the app
@@ -378,7 +378,7 @@ In **Simulation settings** (this gear): the confidence (90% to 99.9%), **Leader'
           },
         },
         target: "pinned",
-        text: `A play you want simmed that isn't among the 100, or one to compare fairly with the leader: **pin** it. Place it on the board (or pick it in the list) and press **Pin** on the card over the moves. It's simmed in every sim of this position, and the pre-endgame always solves it.
+        text: `A play you want simmed that isn't among the 100, or one to compare fairly with the leader: **pin** it. Place it on the board (or pick it in the list) and press **Pin** on the card over the moves. To pin several, <kbd>${isMac ? "⌘" : "Ctrl"}</kbd>-click them in the list first. It's simmed in every sim of this position, and the pre-endgame always solves it.
 
 A pinned play is **matched to the leader** by default: when the sim ends, it gets as many rollouts as the leading play, on the same draws, so the two are compared on the same luck. (It isn't topped up if you stop the sim.) Untick **Match the leader** to sim it as any other.
 

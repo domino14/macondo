@@ -8,6 +8,10 @@
   scoring first. They're the ones the sim's rollouts played: a longer sim
   finds more.
 
+- **Several plays can be pinned at once.** Ctrl-click (⌘-click on a Mac)
+  plays in a list to pick more than one, then press **Pin** or
+  Shift+Enter.
+
 # v1.0.10 (December 23, 2026)
 
 ## Variants
