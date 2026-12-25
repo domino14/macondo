@@ -315,10 +315,13 @@ type gameAnalysis struct {
 // first, and the app's wait until it's done.
 func (s *GameService) AnalyzeGame(st AnalysisSettings) (*AnalysisUpdate, error) {
 	s.mu.Lock()
-	sess, source, loaded := s.game, s.source, s.loaded
+	sess, source, loaded, o := s.game, s.source, s.loaded, s.owner
 	s.mu.Unlock()
 	if sess == nil {
 		return nil, errors.New("no game loaded")
+	}
+	if err := mayLook(o, sess, gameLook{kind: lookAnalysis, turns: -1}, nil); err != nil {
+		return nil, err
 	}
 	h := proto.Clone(sess.History()).(*pb.GameHistory)
 	if len(h.Events) == 0 {

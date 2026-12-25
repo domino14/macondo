@@ -18,6 +18,9 @@ func DefaultSettings() Settings {
 	return Settings{
 		Look:    &Look{Style: defaultStyle, TileColor: "orange", BoardColor: "jade", Mode: "dark"},
 		NewGame: &NewGameOptions{Players: []string{"Player 1", "Player 2"}, Variant: "classic", Challenge: "double"},
+		// bot.go's defaults (levelBest, botDefaultSeconds), which the
+		// browser's build hasn't.
+		Play: &PlaySettings{Name: "Me", First: "me", Challenge: "void", Level: "best", Seconds: 10},
 		// 5 plies, the best 100 plays (and the move played, simmed as
 		// much as the leader), stopping once the best play is told apart
 		// at 99% or the leader has 10,000 rollouts; endgames searched

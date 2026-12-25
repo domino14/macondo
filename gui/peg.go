@@ -205,7 +205,7 @@ type pegSearch struct {
 // user's plays (the engine's notation): always solved and shown, never cut
 // off. A search running stops first.
 func (s *GameService) Peg(turns int, st PegSettings, pins []string) (*PegUpdate, error) {
-	g, sess, err := s.at(turns)
+	g, sess, err := s.at(lookPeg, turns)
 	if err != nil {
 		return nil, err
 	}
@@ -847,7 +847,7 @@ func (s *GameService) PegEventuality(siu, draw string) (*PegExplanation, error) 
 // one ordering with st's settings. Searches running stop first; it waits
 // for the answer, and StopPeg stops it.
 func (s *GameService) PegExplainOne(turns int, st PegSettings, pins []string) (*PegExplanation, error) {
-	g, sess, err := s.at(turns)
+	g, sess, err := s.at(lookPeg, turns)
 	if err != nil {
 		return nil, err
 	}

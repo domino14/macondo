@@ -2,13 +2,19 @@
 // when it isn't on screen. A component marks its control with
 // {...guide("name")}; gui/guide_test.go checks that every name here is
 // marked somewhere, so a step can't point at a control that's gone.
+import { isWeb } from "../phone";
+
+// The desktop app's header leaves these buttons to the menu where the
+// window is too narrow for them (fit.ts); the browser's keeps them.
+const orMenu = (item: string) => (isWeb ? "" : `, or ${item} in the menu if the window is too narrow for the button`);
+
 export const targets = {
   load: "The box at the top, beside the app's name",
   "new-game": "The + button at the top",
-  "save-gcg": "The floppy disk at the top, once a game is loaded",
+  "save-gcg": `The floppy disk at the top, once a game is loaded${orMenu("File > Save")}`,
   "download-gcg": "The arrow beside the floppy disk at the top, once a game is loaded",
-  library: "The Library button at the top",
-  volunteer: "The Volunteer button at the top",
+  library: `The Library button at the top${orMenu("File > Library")}`,
+  volunteer: `The Volunteer button at the top${orMenu("Game > Volunteer…")}`,
   settings: "The gear at the top right",
   board: "The board, once a game is loaded",
   "play-bar": "In the right panel, over the moves, while you place a play or pick a move",

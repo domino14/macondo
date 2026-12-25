@@ -988,6 +988,19 @@ func (g *Game) PlayToTurn(turnnum int) error {
 			break
 		}
 	}
+	// A game ended by six scoreless turns ends with the players' end rack
+	// penalties, and one under international rules after going out: it's
+	// over there, its racks not empty.
+	if t > 0 && g.history.Events[t-1].Type == pb.GameEvent_END_RACK_PENALTY {
+		g.playing = pb.PlayState_GAME_OVER
+		g.history.PlayState = g.playing
+	}
+	// A time penalty comes at the game's end: the game lost on time, if
+	// it came before the game was otherwise over, ends there too.
+	if t > 0 && g.history.Events[t-1].Type == pb.GameEvent_TIME_PENALTY {
+		g.playing = pb.PlayState_GAME_OVER
+		g.history.PlayState = g.playing
+	}
 	return nil
 }
 

@@ -323,14 +323,8 @@ func (s *Session) recount(h *pb.GameHistory) error {
 		e.Cumulative = int32(g.PointsFor(int(e.PlayerIndex)))
 		if i == len(h.Events)-1 && len(h.FinalScores) == 2 {
 			h.FinalScores = []int32{int32(g.PointsFor(0)), int32(g.PointsFor(1))}
-			switch {
-			case h.FinalScores[0] > h.FinalScores[1]:
-				h.Winner = 0
-			case h.FinalScores[0] < h.FinalScores[1]:
-				h.Winner = 1
-			default:
-				h.Winner = -1
-			}
+			lost, _ := s.endedOnTime(h)
+			h.Winner = winner(h, lost)
 		}
 	}
 	return nil

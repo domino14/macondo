@@ -3,7 +3,7 @@ import { Button, Group, Paper, Text, Tooltip } from "@mantine/core";
 import { IconPin } from "@tabler/icons-react";
 import { grid, leave, play, score } from "../editor/placement";
 import { usePicks } from "../picks";
-import { useApp } from "../store";
+import { rackToPlay, useApp, waitsForComputer } from "../store";
 import { isMac } from "../phone";
 import { splitRack } from "../tiles";
 import { guide } from "../guide/targets";
@@ -45,9 +45,9 @@ export function PlayCard({ style }: { style?: React.CSSProperties } = {}) {
   const sim = useApp((s) => s.sim);
   const { commitPlay, cancelPlay, commitMove, select, pinPicks, pinPlay, clickRackTile } = useApp.getState();
   const placing = usePlacing();
+  const picks = usePicks();
   if (!game) return null;
   const pos = game.positions[turn];
-  const picks = usePicks();
   const picked = !arrow ? selected : null;
   // Several moves can be pinned, not made.
   const several = !!picked && picks.length > 1;
@@ -91,14 +91,17 @@ export function PlayCard({ style }: { style?: React.CSSProperties } = {}) {
     );
   }
   // A rack known whole, with no blank left on it, has none to play.
-  const noBlank = !!pos.rack && !pos.drawn && !splitRack(leave(pos.rack, placed)).includes("?");
-  const canPlay = picked ? true : !!placing?.play;
+  const { rack, drawn } = rackToPlay(game, pos);
+  const noBlank = !!rack && !drawn && !splitRack(leave(rack, placed)).includes("?");
+  // On the computer's turn a play is only tried, for the next.
+  const waits = waitsForComputer(game, pos);
+  const canPlay = !waits && (picked ? true : !!placing?.play);
   return (
     <Paper {...guide("play-bar")} style={style} withBorder px="sm" py={6} bg="var(--mantine-color-default-hover)">
       <Group gap="xs" justify="space-between" wrap="wrap" style={{ rowGap: 6 }}>
         <div style={{ flex: "1 1 130px", minWidth: 0 }}>{what}</div>
         <Group gap={6} wrap="nowrap">
-          <Tooltip label={several ? "Pick one play to make it" : "Make this play (Enter)"} openDelay={400}>
+          <Tooltip label={waits ? "On your turn: the computer is to move" : several ? "Pick one play to make it" : "Make this play (Enter)"} openDelay={400}>
             <Button size="xs" onClick={() => (picked ? commitMove(picked) : commitPlay())} disabled={!canPlay || several || !!busy}>
               Submit
             </Button>

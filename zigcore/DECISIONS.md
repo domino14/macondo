@@ -333,7 +333,9 @@ solve the pre-endgame from what they can see.
   s are chosen: 5 s is twenty times the longest overrun measured, and 25
   s leaves 15 s for the fallback and the send. The deadline
   comes with the request, so this holds whatever timeout the Lambda is
-  deployed with.
+  deployed with. The share (`ai/bot.TurnShare`) is the clock less 5 s
+  over the turns the bot has left, estimated at 4.25 tiles a turn and
+  half the tiles still to be drawn.
 
 ### Numbers
 

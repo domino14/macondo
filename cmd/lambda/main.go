@@ -17,6 +17,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"google.golang.org/protobuf/proto"
 
+	aibot "github.com/domino14/macondo/ai/bot"
 	"github.com/domino14/macondo/bot/lambdaevent"
 	"github.com/domino14/macondo/cgp"
 	"github.com/domino14/macondo/config"
@@ -118,18 +119,15 @@ func decide(ctx context.Context, logger zerolog.Logger, evt lambdaevent.LambdaEv
 		logger.Warn().Msg("no timer found in CGP")
 	}
 
-	// Estimate: bot plays 4.25 tiles per turn. Divide bag by 2 because bot will only
-	// play half the tiles left.
+	// The turn's share of the bot's clock (aibot.TurnShare).
 	ourCount := int(g.RackFor(g.PlayerOnTurn()).NumTiles())
 	unseen := g.Bag().TilesRemaining() + int(g.RackFor(g.NextPlayer()).NumTiles())
-	actuallyInBag := max(unseen-game.RackTileLimit, 0)
-
-	estimatedTurnsLeft := (float64(actuallyInBag)/2 + float64(ourCount)) / 4.25
-	maxTimeShouldTake := min(float64(botTime-5)/estimatedTurnsLeft, HardTimeLimit)
+	estimatedTurnsLeft := aibot.TurnsLeft(ourCount, unseen)
+	limit := aibot.TurnShare(time.Duration(botTime)*time.Second, estimatedTurnsLeft, HardTimeLimit*time.Second)
 	logger.Info().Float64("bot-estimated-turns-left", estimatedTurnsLeft).
-		Int("inbag", actuallyInBag).
+		Int("inbag", max(unseen-game.RackTileLimit, 0)).
 		Str("cgp", evt.CGP).
-		Float64("max-time-should-take", maxTimeShouldTake).Msg("time-management")
+		Float64("max-time-should-take", limit.Seconds()).Msg("time-management")
 
 	lexicon := g.History().Lexicon
 	if lexicon == "" {
@@ -140,7 +138,6 @@ func decide(ctx context.Context, logger zerolog.Logger, evt lambdaevent.LambdaEv
 	// The board's cross-scores, to score the engine's move.
 	g.RecalculateBoard()
 	botType := pb.BotRequest_BotCode(evt.BotType)
-	limit := time.Duration(maxTimeShouldTake * float64(time.Second))
 	deadline, hasDeadline := ctx.Deadline()
 	if l := turnLimit(limit, deadline, hasDeadline, time.Now()); l < limit {
 		logger.Info().Dur("limit", l).Time("lambda-deadline", deadline).Msg("time-capped-by-lambda-deadline")

@@ -5,6 +5,7 @@ import { guide } from "../guide/targets";
 import { ChallengeDialog, TimePenalties } from "./Challenge";
 import { isPhone } from "../phone";
 import { splitRack, tileKeysNote, typedTiles, without } from "../tiles";
+import { editLocked } from "../limits";
 
 // The turn shown, to edit: the rack of the player on turn, and the moves
 // other than a play (a play is typed on the board).
@@ -50,6 +51,9 @@ export function Turn() {
   const keys = tileKeysNote(game.alphabet.map((a) => a.letter));
   const after = game.turns.length - turn - 1;
   const challenged = prev?.kind === "play" ? word(prev.move.split(" ")[0], pos.tiles ?? []) : "";
+  // No rack to set: the game's owner refuses it, or it's the other
+  // player's turn in a game shown to one player (their rack hidden).
+  const rackSettable = !editLocked(game, "rack") && !(pos.held && !pos.rack);
   return (
     <Paper {...guide("turn-panel")} withBorder p="xs">
       <Text size="sm" mb={6}>
@@ -68,30 +72,32 @@ export function Turn() {
         </Text>
       )}
       <Note turn={turn} note={here?.note} />
-      <form
-        {...guide("rack")}
-        onSubmit={(e) => {
-          e.preventDefault();
-          setRack(pos.onTurn, rack);
-        }}
-      >
-        <Group gap="xs" wrap="nowrap">
-          <TextInput
-            size="xs"
-            style={{ flex: 1 }}
-            ref={rackInput}
-            aria-label="Rack"
-            placeholder="Not known: type it, or just play"
-            value={rack}
-            onChange={(e) => setRackText(typedTiles(e.currentTarget.value, game.variant === "omgnums"))}
-            // Tiles spaced out in monospace; the placeholder, a sentence, as text.
-            styles={{ input: rack ? { fontFamily: "monospace", letterSpacing: 2 } : undefined }}
-          />
-          <Button size="xs" variant="default" type="submit" disabled={!!busy || rack === without(pos.rack ?? "", pos.drawn ?? "")}>
-            Set rack
-          </Button>
-        </Group>
-      </form>
+      {rackSettable && (
+        <form
+          {...guide("rack")}
+          onSubmit={(e) => {
+            e.preventDefault();
+            setRack(pos.onTurn, rack);
+          }}
+        >
+          <Group gap="xs" wrap="nowrap">
+            <TextInput
+              size="xs"
+              style={{ flex: 1 }}
+              ref={rackInput}
+              aria-label="Rack"
+              placeholder="Not known: type it, or just play"
+              value={rack}
+              onChange={(e) => setRackText(typedTiles(e.currentTarget.value, game.variant === "omgnums"))}
+              // Tiles spaced out in monospace; the placeholder, a sentence, as text.
+              styles={{ input: rack ? { fontFamily: "monospace", letterSpacing: 2 } : undefined }}
+            />
+            <Button size="xs" variant="default" type="submit" disabled={!!busy || rack === without(pos.rack ?? "", pos.drawn ?? "")}>
+              Set rack
+            </Button>
+          </Group>
+        </form>
+      )}
       <Group {...guide("other-moves")} gap="xs" mt={6}>
         <Button size="xs" variant="default" onClick={pass} disabled={!!busy}>
           Pass

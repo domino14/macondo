@@ -155,7 +155,7 @@ const explainMinUnseen = 9
 // sim settings, for a sim of its own, and extra the user's plays to sim
 // besides the best (as Sim's).
 func (s *GameService) Explain(turns int, st ExplainSettings, sim SimSettings, extra []SimExtra) (*ExplainUpdate, error) {
-	g, sess, err := s.at(turns)
+	g, sess, err := s.at(lookExplain, turns)
 	if err != nil {
 		return nil, err
 	}

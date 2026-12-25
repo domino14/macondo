@@ -283,7 +283,7 @@ func (s *GameService) Cores() int { return engineThreads() }
 // Sim starts a sim of the position after turns of the line shown, which
 // must know the rack on turn; a sim running stops first.
 func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpdate, error) {
-	g, sess, err := s.at(turns)
+	g, sess, err := s.at(lookSim, turns)
 	if err != nil {
 		return nil, err
 	}
@@ -962,7 +962,7 @@ func (s *GameService) SimPlayStats(siu string) (*simstats.PlayStats, error) {
 // board, a blank in lower case), an exchange of tiles, or a pass. The
 // rack on turn (its known tiles topped up at random) must hold it.
 func (s *GameService) MoveAt(turns int, kind, coords, word, tiles string) (*GenMove, error) {
-	g, _, err := s.at(turns)
+	g, _, err := s.at(lookMoves, turns)
 	if err != nil {
 		return nil, err
 	}
