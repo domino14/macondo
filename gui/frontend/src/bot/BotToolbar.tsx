@@ -14,6 +14,12 @@ import { leave, play, startBotGame, stop, useBot } from "./bot";
 
 const botName = "Macondo";
 
+// The clocks offered: minutes each, 0 for none.
+const clocks = [
+  { value: "0", label: "No clock" },
+  ...[5, 10, 15, 20, 25, 30, 45, 60].map((m) => ({ value: String(m), label: `${m} minutes each` })),
+];
+
 const rules = [
   { value: "void", label: "Void: phonies can't be played" },
   { value: "double", label: "Double: a wrong challenge loses the turn" },
@@ -102,6 +108,7 @@ function PlayComputer({ opened, onClose }: { opened: boolean; onClose: () => voi
   const [challenge, setChallenge] = useState("void");
   const [seconds, setSeconds] = useState<number>(useBot.getState().seconds);
   const [hints, setHints] = useState<boolean>(useBot.getState().hints);
+  const [minutes, setMinutes] = useState<number>(useBot.getState().minutes);
   const [level, setLevel] = useState<string>(useBot.getState().level || "best");
   const [levels, setLevels] = useState<BotLevel[]>([]);
   const [lexica, setLexica] = useState<string[]>([]);
@@ -143,14 +150,14 @@ function PlayComputer({ opened, onClose }: { opened: boolean; onClose: () => voi
     setError(null);
     const me = name.trim() || "Me";
     const players = first === "me" ? [me, botName] : [botName, me];
-    const err = await startBotGame(new NewGameOptions({ players, lexicon, variant: "classic", challenge }), new BotPlayer({ seat: first === "me" ? 1 : 0, level, seconds, hints }));
+    const err = await startBotGame(new NewGameOptions({ players, lexicon, variant: "classic", challenge }), new BotPlayer({ seat: first === "me" ? 1 : 0, level, seconds, hints, minutes }));
     setStarting(false);
     if (err === undefined) return;
     if (err) {
       setError(err);
       return;
     }
-    useBot.setState({ seconds, level, hints });
+    useBot.setState({ seconds, level, hints, minutes });
     onClose();
   };
 
@@ -210,6 +217,15 @@ function PlayComputer({ opened, onClose }: { opened: boolean; onClose: () => voi
               onChange={(v) => typeof v === "number" && setSeconds(v)}
             />
           )}
+          <Select
+            label="Clock"
+            description="Each player's time for the game. Over it, 10 points a minute or part of one; more than 10 minutes over loses the game."
+            data={clocks}
+            value={String(minutes)}
+            onChange={(v) => v && setMinutes(Number(v))}
+            allowDeselect={false}
+            comboboxProps={{ floatingStrategy: "fixed" }}
+          />
           <Checkbox
             label="Hints"
             description="Generate moves and sim on your turns, from your rack. A move made after a hint is marked so in the game's notes."

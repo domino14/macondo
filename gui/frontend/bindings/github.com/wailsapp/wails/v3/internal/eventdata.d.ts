@@ -14,6 +14,7 @@ declare module "@wailsio/runtime" {
         interface CustomEvents {
             "analysis": main$0.AnalysisUpdate;
             "batch": main$0.BatchUpdate;
+            "bot-game": main$0.GameView;
             "confirm-quit": void;
             "endgame": main$0.EndgameUpdate;
             "explain": main$0.ExplainUpdate;
