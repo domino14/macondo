@@ -32,6 +32,12 @@ const z99 = 2.576
 // analyzer's and the app's.
 const simLeafBag = 7
 
+// simMaxSummarized is the most plays a sim keeps what follows each of (the
+// heat maps, play stats and tile stats). The engine keeps it for each play
+// on each thread, growing with the rollouts: for 15,906 plays on 16
+// threads, 17 GB after 25 seconds, against 2 GB without.
+const simMaxSummarized = 1000
+
 // simDefaultStopCap is the shell's rollout budget per play for a sim with
 // a stopping condition (the engine's own is unlimited).
 const simDefaultStopCap = 1500
@@ -154,6 +160,10 @@ func (sc *ShellController) startEngineSim(options CmdOptions) error {
 			args += " cycle 1"
 		}
 	}
+	summarized := len(sc.curPlayList) <= simMaxSummarized
+	if !summarized {
+		args += " summaries 0"
+	}
 	if sc.simLogNext {
 		args += " log " + SimLog
 		sc.simLogNext = false
@@ -176,6 +186,9 @@ func (sc *ShellController) startEngineSim(options CmdOptions) error {
 		return sc.engineFailed(err)
 	}
 	sc.showMessage(sc.simDescription(len(only), plies, options))
+	if !summarized {
+		sc.showMessage(fmt.Sprintf("With more than %s plays, `sim heatmap`, `playstats` and `tilestats` aren't kept: they'd take too much memory.", commas(simMaxSummarized)))
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	sc.esim = s

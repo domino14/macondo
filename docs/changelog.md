@@ -12,6 +12,11 @@
   plays in a list to pick more than one, then press **Pin** or
   Shift+Enter.
 
+- **A sim can take every play there is again.** In the shell, `sim` of
+  more than about 5,000 plays failed with `line-too-long`. With more than
+  1,000, it no longer keeps heat maps, play stats and tile stats, which
+  would take gigabytes of memory.
+
 # v1.0.10 (December 23, 2026)
 
 ## Variants

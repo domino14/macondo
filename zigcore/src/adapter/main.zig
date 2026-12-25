@@ -12,8 +12,10 @@ const Triton = @import("triton.zig").Triton;
 /// if it's remote).
 pub const std_options: std.Options = .{ .http_disable_tls = true };
 
-/// Longest accepted input line. CGP strings are well under this.
-const max_line = 64 * 1024;
+/// Longest accepted input line. CGP strings are well under this, but a
+/// search given its moves (`only`) can have every play of a rack with two
+/// blanks: tens of thousands, some 13 bytes each.
+const max_line = 8 * 1024 * 1024;
 
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
@@ -30,8 +32,9 @@ pub fn main(init: std.process.Init) !void {
     var triton: Triton = .init(gpa, io);
     defer triton.deinit();
 
-    var in_buf: [max_line]u8 = undefined;
-    var stdin_reader: Io.File.Reader = .init(.stdin(), io, &in_buf);
+    const in_buf = try gpa.alloc(u8, max_line);
+    defer gpa.free(in_buf);
+    var stdin_reader: Io.File.Reader = .init(.stdin(), io, in_buf);
     const in = &stdin_reader.interface;
 
     var out_buf: [4096]u8 = undefined;
