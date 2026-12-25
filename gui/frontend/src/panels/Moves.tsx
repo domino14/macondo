@@ -19,6 +19,7 @@ import {
 } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { GenMove, NetValue, PegUpdate, SimPlay, SimUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { clickMove, playMove, usePicks } from "../picks";
 import { posKey, useApp } from "../store";
 import { useScrollTop } from "../scrollTop";
 import { guide } from "../guide/targets";
@@ -44,7 +45,7 @@ const pegFirst = 2;
 // The position's moves: the engine's, best first by static equity, or a
 // sim's plays, best first by win %, as it goes (an update a second).
 // Clicking one shows it on the board, to submit there (or with Enter);
-// double-clicking one plays it. The gear sets how sims run.
+// double-clicking one plays it; Ctrl-clicking picks several, to pin. The gear sets how sims run.
 export function Moves() {
   const game = useApp((s) => s.game)!;
   const turn = useApp((s) => s.turn);
@@ -397,11 +398,10 @@ export function Moves() {
 // move played here is marked, and kept in view as the sim table's is, with
 // its rank; one that ranks below those listed comes after them.
 function MoveTable({ moves }: { moves: GenMove[] }) {
-  const selected = useApp((s) => s.selected);
+  const picks = usePicks();
   const from = useApp((s) => s.movesFrom);
   const listedPlay = useApp((s) => s.movesPlayed);
   const now = useApp((s) => s.game!.turns[s.turn]?.move);
-  const { select, commitMove } = useApp.getState();
   const net = useNet();
   const n = splitRack(from).length;
   // Still the move played here: another line may have another.
@@ -433,13 +433,13 @@ function MoveTable({ moves }: { moves: GenMove[] }) {
         </Table.Thead>
         <Table.Tbody>
           {rows.map((m, i) => {
-            const on = selected?.move === m.move;
+            const on = picks.some((x) => x.siu === m.siu);
             const top = m.siu === played?.move.siu;
             return (
               <Table.Tr
                 key={i}
-                onClick={() => select(on ? null : m)}
-                onDoubleClick={() => commitMove(m)}
+                onClick={(e) => clickMove(e, m)}
+                onDoubleClick={(e) => playMove(e, m)}
                 className={[top && "sim-pin", on && "on"].filter(Boolean).join(" ") || undefined}
                 bg={on ? "var(--mantine-color-teal-light)" : undefined}
                 style={top ? ({ cursor: "pointer", "--pin-above": 0, "--pin-below": 0 } as CSSProperties) : { cursor: "pointer" }}
@@ -507,10 +507,9 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
   const cmp = ch.size > 0;
   // Sorted by the change with the read, biggest gain first, or by rank.
   const [byDelta, setByDelta] = useState(false);
-  const selected = useApp((s) => s.selected);
+  const picks = usePicks();
   const game = useApp((s) => s.game)!;
   const turn = useApp((s) => s.turn);
-  const { select, commitMove } = useApp.getState();
   const played = game.turns[turn]?.move;
   const pins = useApp((s) => s.pinned[posKey(s)]) ?? [];
   const net = useNet();
@@ -545,14 +544,14 @@ function SimTable({ sim: whole }: { sim: SimUpdate }) {
   const viewport = useScrollTop<HTMLDivElement>(useApp(posKey));
   const row = (p: SimPlay, rank: number) => {
     const m = p.move;
-    const on = selected?.move === m.move;
+    const on = picks.some((x) => x.siu === m.siu);
     const j = slot.get(m.siu);
     const top = j !== undefined;
     return (
       <Table.Tr
         key={m.move}
-        onClick={() => select(on ? null : m)}
-        onDoubleClick={() => commitMove(m)}
+        onClick={(e) => clickMove(e, m)}
+        onDoubleClick={(e) => playMove(e, m)}
         className={[top && "sim-pin", on && "on"].filter(Boolean).join(" ") || undefined}
         bg={on ? "var(--mantine-color-teal-light)" : undefined}
         style={top ? ({ cursor: "pointer", "--pin-above": j, "--pin-below": kept.length - 1 - j } as CSSProperties) : { cursor: "pointer" }}

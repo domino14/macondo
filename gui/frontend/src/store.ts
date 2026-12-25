@@ -20,6 +20,15 @@ export type Pin = { move: GenMove; match: boolean };
 export function posKey(s: { game: GameView | null; turn: number }): string {
   return `${s.game?.line ?? 0}:${s.turn}`;
 }
+
+// picksOf are the moves picked: the one on the board (selected, the last
+// clicked) and those picked with it (pickedMoves, which count only while it's
+// one of them: whatever else changes selected leaves them behind).
+export function picksOf(s: { selected: GenMove | null; pickedMoves: GenMove[] }): GenMove[] {
+  if (!s.selected) return [];
+  return s.pickedMoves.some((m) => m.siu === s.selected!.siu) ? s.pickedMoves : [s.selected];
+}
+
 // The board's styles: Lagoon (flat squares, teal; the default) and Studio
 // (macondo render's, lit by a photo studio), drawn in 3D, and Woogles
 // (woogles.io's board, drawn in the page: FlatBoard).
@@ -69,6 +78,8 @@ export type State = {
   // The move picked in the list (the engine's moves, or a sim's plays),
   // shown on the board.
   selected: GenMove | null;
+  // The moves picked with it, to pin together, itself among them (picksOf).
+  pickedMoves: GenMove[];
   // A play pointed at in the analysis, shown on the board while the
   // pointer is on it; unlike a move picked, nothing is offered to do with
   // it (click it to pick it).
@@ -214,6 +225,8 @@ export type State = {
   starting: number;
   movesFailed: boolean;
   select: (m: GenMove | null) => void;
+  // pickAlso adds a move to those picked, or takes it off them.
+  pickAlso: (m: GenMove) => void;
   setPeek: (m: GenMove | null) => void;
   // A sim of the position shown, with the sim settings, or those changed
   // by with (not saved).
@@ -282,6 +295,8 @@ export type State = {
   setFullView: (on: boolean) => void;
   showReply: (r: { play: string; tiles: Tile[] } | null) => void;
   pin: (m: GenMove) => void;
+  // pinPicks pins the moves picked; several are put back then.
+  pinPicks: () => void;
   unpin: (siu: string) => void;
   setMatch: (siu: string, match: boolean) => void;
   // pinPlay pins the play being placed, and puts its tiles back.
@@ -567,6 +582,7 @@ export const useApp = create<State>((set, get) => ({
   listing: false,
   starting: 0,
   selected: null,
+  pickedMoves: [],
   peek: null,
   sim: null,
   defaults: new Settings(),
@@ -836,7 +852,13 @@ export const useApp = create<State>((set, get) => ({
     }
   },
 
-  select: (m) => set(m ? { selected: m, peek: null, arrow: null, placed: [] } : { selected: null, peek: null, arrow: null, placed: [], lineShown: null }),
+  select: (m) => set(m ? { selected: m, pickedMoves: [], peek: null, arrow: null, placed: [] } : { selected: null, pickedMoves: [], peek: null, arrow: null, placed: [], lineShown: null }),
+  pickAlso: (m) => {
+    const now = picksOf(get());
+    const picks = now.some((x) => x.siu === m.siu) ? now.filter((x) => x.siu !== m.siu) : [...now, m];
+    get().select(picks[picks.length - 1] ?? null);
+    set({ pickedMoves: picks });
+  },
   setPeek: (m) => set({ peek: m }),
 
   // A sim of the position shown; its updates come as "sim" events.
@@ -911,6 +933,11 @@ export const useApp = create<State>((set, get) => ({
     const pins = get().pinned[k] ?? [];
     if (pins.some((p) => p.move.siu === m.siu)) return;
     set({ pinned: { ...get().pinned, [k]: [...pins, { move: m, match: true }] } });
+  },
+  pinPicks: () => {
+    const picks = picksOf(get());
+    picks.forEach((m) => get().pin(m));
+    if (picks.length > 1) get().select(null);
   },
   unpin: (siu) => {
     const k = posKey(get());

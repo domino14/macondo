@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { type MouseEvent, useEffect, useState } from "react";
 import { Badge, Group, NumberInput, Table, Text } from "@mantine/core";
-import type { AnalyzedTurn, GameView, LivePlay } from "../../bindings/github.com/domino14/macondo/gui/models";
+import type { AnalyzedTurn, GameView, GenMove, LivePlay } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { winText } from "../simText";
 import { roundNumbers } from "./rounds";
 import { MoveCells, MoveHeader } from "./MoveCells";
@@ -34,7 +34,7 @@ export const searchNames: Record<string, string> = { sim: "Simming", peg: "Solvi
 export const mistakeColors: Record<string, string> = { Small: "yellow", Medium: "orange", Large: "red" };
 
 // The sim's leading plays, the move made highlighted; the one the pointer
-// is on is told to onHover, and one clicked to onPick (picked: its siu).
+// is on is told to onHover, and one clicked to onPick (picked: those picked).
 export function LivePlays({
   plays,
   onHover,
@@ -43,8 +43,8 @@ export function LivePlays({
 }: {
   plays: LivePlay[];
   onHover: (p: LivePlay | null) => void;
-  onPick?: (p: LivePlay) => void;
-  picked?: string;
+  onPick?: (e: MouseEvent, p: LivePlay) => void;
+  picked?: (m: GenMove) => boolean;
 }) {
   return (
     <Table fz="xs" verticalSpacing={2} highlightOnHover>
@@ -61,8 +61,8 @@ export function LivePlays({
           <Table.Tr
             key={p.move.siu}
             onMouseEnter={() => onHover(p)}
-            onClick={onPick && (() => onPick(p))}
-            bg={picked === p.move.siu ? "var(--mantine-color-teal-light)" : p.played ? "var(--mantine-color-blue-light)" : undefined}
+            onClick={onPick && ((e) => onPick(e, p))}
+            bg={picked?.(p.move) ? "var(--mantine-color-teal-light)" : p.played ? "var(--mantine-color-blue-light)" : undefined}
             style={onPick ? { cursor: "pointer" } : undefined}
           >
             <MoveCells
