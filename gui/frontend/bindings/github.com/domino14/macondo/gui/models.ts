@@ -1705,6 +1705,12 @@ export class GameView {
      */
     "viewer": number | null;
 
+    /**
+     * Mode is what the game is shown for, which the app's panels follow:
+     * "" for analysis; its owner (owner.go) may say otherwise.
+     */
+    "mode": string;
+
     /** Creates a new GameView instance. */
     constructor($$source: Partial<GameView> = {}) {
         if (!("source" in $$source)) {
@@ -1787,6 +1793,9 @@ export class GameView {
         }
         if (!("viewer" in $$source)) {
             this["viewer"] = null;
+        }
+        if (!("mode" in $$source)) {
+            this["mode"] = "";
         }
 
         Object.assign(this, $$source);
