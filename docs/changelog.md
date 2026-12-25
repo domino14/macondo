@@ -37,6 +37,17 @@
 
 ## The board and the app
 
+- **Tiles can be dragged.** Drag one along the rack to rearrange it, and
+  the others make way; drag it to a square to play it, and from there to
+  another square or back to the rack. It works in every board style, in 3D
+  too, and by touch.
+
+- **A play's score shows on the board**, beside its word, as soon as its
+  tiles make a play. A play picked in the list has it too.
+
+- **Clicking another square keeps the tiles you've placed**, as on Woogles.
+  Esc or ↓ takes them back.
+
 - **Play the computer.** Play, in the toolbar, starts a game against
   Macondo at its best, HastyBot or one of Woogles' weaker levels, with a
   clock and hints if you want them. Its rack stays hidden until the game

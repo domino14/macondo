@@ -23,7 +23,7 @@ const sections: { title: string; rows: Row[] }[] = [
     ],
   },
   {
-    title: "Placing a play (click a square first)",
+    title: "Placing a play (click a square first, or drag tiles from the rack)",
     rows: [
       { keys: [["A–Z"]], what: "Place a tile; with Shift, a blank" },
       { keys: [["Space"], ["Backspace"]], what: "Move the arrow on, or back (taking off the tile there)" },

@@ -30,3 +30,9 @@
     font-size: 16px !important;
   }
 }
+
+/* A tile being dragged (board/drag.ts), whatever is under it. */
+.dragging-tile,
+.dragging-tile * {
+  cursor: grabbing !important;
+}

@@ -272,14 +272,14 @@ Set tiles are solid. They're saved in the GCG, and searches use them. You can se
         example: "infer-safe",
         needs: [atExample, rackSet("FGIIIOU")],
         target: "play-bar",
-        text: `Click a square for an arrow across; click again for down. Then type the word, skipping tiles already on the board, or click tiles on your rack.
+        text: `Click a square for an arrow across; click again for down. Then type the word, skipping tiles already on the board, or click tiles on your rack. You can also drag tiles, to the board or along the rack.
 
 - <kbd>Shift</kbd> with a letter plays a blank (or click **Blank**, then its letter).
 - <kbd>Backspace</kbd> takes a tile back; <kbd>Esc</kbd> cancels.
 - <kbd>Enter</kbd> or **Submit** plays it.
 - <kbd>Shift</kbd>+<kbd>Enter</kbd> pins it to the move list instead.
 
-The card over the moves shows the score, or **Not a play yet**. Once the rack is set, you can only type letters it holds; a letter it lacks uses the blank.
+The score shows on the board, beside the word, once the tiles make a play. Once the rack is set, you can only type letters it holds; a letter it lacks uses the blank.
 
 <kbd>?</kbd>, or the keyboard button at the top, lists every shortcut.`,
         tryIt: "Play IF at 13C (click C13, type IF, press Enter).",

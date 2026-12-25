@@ -10,7 +10,10 @@ import { Clickable } from "./Clickable";
 import { colors } from "./colors";
 import { Light, Mono, useTint } from "./mono";
 import { useScheme } from "./look";
-import { FlatRack, FlatRackButtons, LagoonUnseen, Squares, TileMesh, at } from "./lagoon";
+import { type From, draggedFrom, useDrag } from "./drag";
+import { Grabbable, Space3D } from "./drag3d";
+import { type Mark, ScoreMark3D } from "./ScoreMark";
+import { FlatRack, FlatRackButtons, LagoonFloating, LagoonUnseen, Squares, TileMesh, at } from "./lagoon";
 import { studioUnseenX } from "./studio";
 import { FlatBoard, hasWebGL } from "./FlatBoard";
 import { UNSEEN_WIDTH, unseenTiles } from "./unseen";
@@ -245,6 +248,8 @@ function LagoonScene({
   reply = [],
   unseen = [],
   rackButtons = false,
+  onGrab,
+  grabPlaced = false,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -258,8 +263,11 @@ function LagoonScene({
   reply?: Tile[];
   unseen?: string[];
   rackButtons?: boolean;
+  onGrab?: (from: From, e: PointerEvent) => void;
+  grabPlaced?: boolean;
 }) {
   const dim = bonuses.length;
+  const from = useDrag((s) => (onGrab && s.drag && "row" in s.drag.from ? s.drag : null));
   return (
     <>
       <ambientLight intensity={1.1} />
@@ -267,21 +275,24 @@ function LagoonScene({
       <Squares bonuses={bonuses} />
       <LagoonTiles tiles={tiles} last={last} dim={dim} />
       {preview.map((t) => {
+        if (draggedFrom(from, t.row, t.col)) return null;
         const [x, y] = at(t.row, t.col, dim);
         return (
-          <TileMesh
-            key={"p" + (t.row * dim + t.col)}
-            x={x}
-            y={y}
-            letter={t.letter}
-            blank={t.blank}
-            score={t.score}
-            color={t.blank ? colors.previewBlankTile : colors.preview}
-            text={t.blank ? colors.previewBlankText : colors.previewText}
-            blankText={colors.previewBlankText}
-          />
+          <Grabbable key={"p" + (t.row * dim + t.col)} onGrab={onGrab && grabPlaced ? (e) => onGrab({ row: t.row, col: t.col }, e) : undefined}>
+            <TileMesh
+              x={x}
+              y={y}
+              letter={t.letter}
+              blank={t.blank}
+              score={t.score}
+              color={t.blank ? colors.previewBlankTile : colors.preview}
+              text={t.blank ? colors.previewBlankText : colors.previewText}
+              blankText={colors.previewBlankText}
+            />
+          </Grabbable>
         );
       })}
+      {onGrab && <LagoonFloating dim={dim} occupied={(r, c) => preview.some((t) => t.row === r && t.col === c)} />}
       {reply.map((t) => {
         const [x, y] = at(t.row, t.col, dim);
         return (
@@ -299,7 +310,7 @@ function LagoonScene({
         );
       })}
       <Clickable onClick={onRack}>
-        <FlatRack rack={rack} faded={rackFaded} dim={dim} scores={scores} onTile={onRackTile} />
+        <FlatRack rack={rack} faded={rackFaded} dim={dim} scores={scores} onTile={onRackTile} onGrab={onGrab} />
       </Clickable>
       {rackButtons && <FlatRackButtons rack={rack} dim={dim} />}
       <LagoonUnseen tiles={unseen} dim={dim} scores={scores} />
@@ -341,6 +352,9 @@ function Board3D({
   cameraReset = 0,
   unseen = null,
   rackButtons = false,
+  onGrab,
+  grabPlaced = false,
+  mark = null,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -373,6 +387,12 @@ function Board3D({
   unseen?: Record<string, number | undefined> | null;
   // The rack's buttons (take back, shuffle) at its ends.
   rackButtons?: boolean;
+  // A tile pressed that can be dragged (drag.ts): one of the rack's or, if
+  // the play shown is being placed (grabPlaced), one of its.
+  onGrab?: (from: From, e: PointerEvent) => void;
+  grabPlaced?: boolean;
+  // The score of the play shown, before its word.
+  mark?: Mark | null;
 }) {
   const dim = bonuses.length;
   // The page's color mode: the board's background, and the Lagoon and
@@ -383,7 +403,7 @@ function Board3D({
   const lastSet = useMemo(() => new Set(last.map(([r, c]) => r * dim + c)), [last, dim]);
   const scores = useMemo(() => new Map(alphabet.map((a) => [a.letter, a.score])), [alphabet]);
   const shownUnseen = useMemo(() => (unseen ? unseenTiles(alphabet, unseen) : []), [alphabet, unseen]);
-  const props = { bonuses, tiles, last: lastSet, preview, rack, rackFaded, scores, onRack, onRackTile, reply, unseen: shownUnseen, rackButtons };
+  const props = { bonuses, tiles, last: lastSet, preview, rack, rackFaded, scores, onRack, onRackTile, reply, unseen: shownUnseen, rackButtons, onGrab, grabPlaced };
   const span = unseen ? { from: -(dim + 2.2) / 2, to: (style === "studio" ? studioUnseenX(dim) : dim / 2 + 1.2) + UNSEEN_WIDTH + 0.6 } : null;
   return (
     <Canvas frameloop="demand" camera={{ position: [0, 0, 400], fov: 2 }} dpr={[1, 2]} gl={{ antialias: true }} shadows="soft">
@@ -402,6 +422,8 @@ function Board3D({
         <LagoonScene {...props} />
       )}
       {onSquare && <Picker dim={dim} z={z} onSquare={onSquare} />}
+      {onGrab && <Space3D dim={dim} z={z} />}
+      {mark && <ScoreMark3D mark={mark} dim={dim} z={z} />}
       {arrow && <ArrowMark arrow={arrow} dim={dim} z={z} />}
       {heat && heat.dim === dim && <HeatOverlay heat={heat} z={z} />}
       </Light.Provider>

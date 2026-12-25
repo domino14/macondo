@@ -10,12 +10,15 @@ import "@fontsource/mulish/800.css";
 import "@fontsource/courier-prime/400.css";
 import "./woogles.css";
 import "./FlatBoard.css";
-import { memo, useMemo } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models";
 import type { Arrow } from "../editor/placement";
 import type { Heat } from "./Board";
 import { lookClasses, useBoardLook } from "./look";
 import { RecallButton, ShuffleButton } from "./RackButtons";
+import { type From, setSpace, useDrag } from "./drag";
+import { moved } from "../editor/rack";
+import { type Mark, markColors } from "./ScoreMark";
 import { UNSEEN_COLS, UNSEEN_PITCH, unseenTiles } from "./unseen";
 import { choiceMark, playedTile, splitRack, tileFace } from "../tiles";
 import { bonusWords } from "./colors";
@@ -54,6 +57,10 @@ function Icon({ d, name }: { d: string; name: string }) {
     </span>
   );
 }
+
+// A rack tile's size, and from one to the next, in squares (FlatBoard.css).
+const RACK_TILE = 44 / 34;
+const RACK_PITCH = RACK_TILE + 0.12;
 
 type Kind = "played" | "last" | "preview" | "reply";
 
@@ -106,6 +113,9 @@ export function FlatBoard({
   reply = [],
   unseen = null,
   rackButtons = false,
+  onGrab,
+  grabPlaced = false,
+  mark = null,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -124,6 +134,9 @@ export function FlatBoard({
   unseen?: Record<string, number | undefined> | null;
   // The rack's buttons (take back, shuffle) at its ends.
   rackButtons?: boolean;
+  onGrab?: (from: From, e: PointerEvent) => void;
+  grabPlaced?: boolean;
+  mark?: Mark | null;
 }) {
   const look = useBoardLook();
   const dim = bonuses.length;
@@ -147,8 +160,40 @@ export function FlatBoard({
   const side = unseen ? UNSEEN_COLS * UNSEEN_PITCH + 0.6 : 0;
   const cols = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   const center = (dim - 1) / 2;
+  const root = useRef<HTMLDivElement>(null);
+  const spaces = useRef<HTMLDivElement>(null);
+  const rackRef = useRef<HTMLDivElement>(null);
+  const grabs = !!onGrab;
+  // Where the squares and the rack are on the page, for a drag.
+  useEffect(() => {
+    if (!grabs) return;
+    return setSpace({
+      square: (x, y) => {
+        const r = spaces.current!.getBoundingClientRect();
+        const col = Math.floor(((x - r.left) / r.width) * dim);
+        const row = Math.floor(((y - r.top) / r.height) * dim);
+        return row >= 0 && col >= 0 && row < dim && col < dim ? { row, col } : null;
+      },
+      rack: (count) => {
+        const r = rackRef.current!.getBoundingClientRect();
+        const pitch = (spaces.current!.getBoundingClientRect().width / dim) * RACK_PITCH;
+        return { origin: { x: (r.left + r.right) / 2 - (pitch * (count - 1)) / 2, y: (r.top + r.bottom) / 2 }, step: { x: pitch, y: 0 } };
+      },
+    });
+  }, [grabs, dim]);
+  // The drag, as far as the board itself shows it (Floating follows the
+  // pointer): the tile it's of, and the place it would take on the rack.
+  const from = useDrag((s) => (grabs && s.drag ? s.drag.from : null));
+  const slot = useDrag((s) => (s.drag?.over?.on === "rack" ? s.drag.over.slot : null));
+  // How many places a rack tile moves over, to make way.
+  const shift = (i: number): number => {
+    if (!from || slot === null) return 0;
+    if ("rack" in from) return moved(rackTiles.map((_, k) => k), from.rack, slot).indexOf(i) - i;
+    return i >= slot ? 0.5 : -0.5;
+  };
   return (
     <div
+      ref={root}
       className={lookClasses(look) + " flat-board"}
       style={{
         ["--dim" as string]: dim,
@@ -175,7 +220,7 @@ export function FlatBoard({
             ))}
           </div>
           <div className="board-spaces-container">
-            <div className="board-spaces">
+            <div className="board-spaces" ref={spaces}>
               {bonuses.map((row, r) =>
                 row.map((b, c) => {
                   const i = r * dim + c;
@@ -201,18 +246,33 @@ export function FlatBoard({
             <div className="tiles">
               {cells.map((cell, i) =>
                 cell ? (
-                  <FlatTile
+                  <div
                     key={i}
-                    letter={cell.t.letter}
-                    blank={cell.t.blank}
-                    score={cell.t.blank ? 0 : scores.get(playedTile(cell.t.letter).letter)}
-                    kind={cell.kind}
-                  />
+                    className={onGrab && grabPlaced && cell.kind === "preview" ? "flat-grab" : undefined}
+                    style={from && "row" in from && from.row * dim + from.col === i ? { visibility: "hidden" } : undefined}
+                    onPointerDown={onGrab && grabPlaced && cell.kind === "preview" ? (e) => onGrab({ row: cell.t.row, col: cell.t.col }, e.nativeEvent) : undefined}
+                    onClick={onSquare && grabPlaced && cell.kind === "preview" ? () => onSquare(cell.t.row, cell.t.col) : undefined}
+                  >
+                    <FlatTile
+                      letter={cell.t.letter === "?" ? "" : cell.t.letter}
+                      blank={cell.t.blank}
+                      score={cell.t.blank ? 0 : scores.get(playedTile(cell.t.letter).letter)}
+                      kind={cell.kind}
+                    />
+                  </div>
                 ) : (
                   <div key={i} />
                 ),
               )}
             </div>
+            {mark && (
+              <div
+                className="flat-score"
+                style={{ left: `calc(var(--bsq) * ${mark.col})`, top: `calc(var(--bsq) * ${mark.row})`, background: markColors[look.dark ? "dark" : "light"].bg, color: markColors[look.dark ? "dark" : "light"].text }}
+              >
+                {mark.score}
+              </div>
+            )}
           </div>
         </div>
         {unseen && (
@@ -225,10 +285,12 @@ export function FlatBoard({
       </div>
       <div className="flat-rackrow">
         {rackButtons ? <RecallButton /> : <span />}
-        <div className="flat-rack" onClick={onRack} style={onRack ? { cursor: "pointer" } : undefined}>
+        <div className="flat-rack" ref={rackRef} onClick={onRack} style={onRack ? { cursor: "pointer" } : undefined}>
           {rackTiles.map((l, i) => (
             <div
               key={i}
+              className={onGrab ? "flat-grab" : undefined}
+              onPointerDown={onGrab ? (e) => onGrab({ rack: i }, e.nativeEvent) : undefined}
               onClick={
                 onRackTile
                   ? (e) => {
@@ -240,6 +302,9 @@ export function FlatBoard({
               style={{
                 opacity: i >= rackTiles.length - rackFaded ? 0.45 : 1,
                 cursor: onRackTile ? "pointer" : undefined,
+                transform: from ? `translateX(calc(var(--bsq) * ${shift(i) * RACK_PITCH}))` : undefined,
+                transition: from ? undefined : "none",
+                visibility: from && "rack" in from && from.rack === i ? "hidden" : undefined,
               }}
             >
               <FlatTile letter={l === "?" ? "" : l} blank={false} score={scores.get(l)} kind="played" />
@@ -248,6 +313,25 @@ export function FlatBoard({
         </div>
         {rackButtons ? <ShuffleButton /> : <span />}
       </div>
+      {from && <Floating root={root} spaces={spaces} dim={dim} />}
+    </div>
+  );
+}
+
+// The tile dragged, as liwords shows it: under the pointer, or on the
+// square it's over.
+function Floating({ root, spaces, dim }: { root: React.RefObject<HTMLDivElement | null>; spaces: React.RefObject<HTMLDivElement | null>; dim: number }) {
+  const drag = useDrag((s) => s.drag);
+  if (!drag || !root.current || !spaces.current) return null;
+  const o = root.current.getBoundingClientRect();
+  const b = spaces.current.getBoundingClientRect();
+  const sq = b.width / dim;
+  const over = drag.over?.on === "square" ? drag.over : null;
+  const size = over ? sq : sq * RACK_TILE;
+  const [x, y] = over ? [b.left + over.col * sq, b.top + over.row * sq] : [drag.x - size / 2, drag.y - size / 2];
+  return (
+    <div className="flat-floating" style={{ left: x - o.left, top: y - o.top, width: size, height: size, ["--sq" as string]: `${size}px` }}>
+      <FlatTile letter={drag.letter === "?" ? "" : drag.letter} blank={drag.blank && drag.letter !== "?"} score={drag.score} kind="preview" />
     </div>
   );
 }

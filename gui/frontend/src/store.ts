@@ -7,6 +7,8 @@ import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameVie
 import { saveSettings } from "./settings";
 import { savesInBrowser } from "./phone";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
+import { type RackOrder, moved, orderShowing, wholeRack } from "./editor/rack";
+import type { From, Over } from "./board/drag";
 import { setEquationLabels } from "./board/colors";
 import { choicesOf, rackTile, setTileFaces, setTileLetters, splitRack, typedTile } from "./tiles";
 
@@ -53,10 +55,10 @@ function kept(s: State, before: GameView | null, game: GameView): Partial<State>
   if (!before || !was || s.turn !== before.positions.length - 1 || !waitsForComputer(before, was)) return {};
   if (game.line !== before.line || game.mode !== "play" || !now?.playing || now.rack !== was.held) return {};
   const order = s.rackOrder?.key === posKey(s) ? { rackOrder: { ...s.rackOrder, key: posKey({ game, turn: end }) } } : {};
-  if (!s.arrow) return order;
+  if (!s.arrow && !s.placed.length) return order;
   const taken = (at: { row: number; col: number }) => (now.tiles ?? []).some((t) => t.row === at.row && t.col === at.col);
-  if (taken(s.arrow) || s.placed.some(taken)) return order;
-  return { ...order, arrow: s.arrow, placed: s.placed, blankFor: s.blankFor };
+  if ((s.arrow && taken(s.arrow)) || s.placed.some(taken) || (s.blankFor && s.blankAt && taken(s.blankAt))) return order;
+  return { ...order, arrow: s.arrow, placed: s.placed, blankFor: s.blankFor, blankAt: s.blankAt };
 }
 
 // The board's styles: Lagoon (flat squares, teal; the default) and Studio
@@ -389,6 +391,12 @@ export type State = {
   // which of its faces (blankFor: the tile asked about).
   clickRackTile: (letter: string) => void;
   blankFor: string | false;
+  // The square a tile asked about was dropped on (null: it goes at the
+  // arrow).
+  blankAt: { row: number; col: number } | null;
+  // A tile dragged and let go: from the rack as shown (its tiles, in
+  // order) or a square, to a place on the rack or a square.
+  dropTile: (from: From, to: NonNullable<Over>, shown: string[]) => void;
   // The tiles typed or tapped for an exchange (null: none being made); a
   // rack tile tapped meanwhile adds to them, or takes them away.
   swap: string | null;
@@ -410,7 +418,7 @@ export type State = {
   shuffleRack: () => void;
   // The order the rack of a position (key, as posKey) was shuffled to, its
   // tiles each once.
-  rackOrder: { key: string; tiles: string[] } | null;
+  rackOrder: ({ key: string } & RackOrder) | null;
   commitPlay: () => Promise<void>;
   // commitMove plays a move from the engine's list.
   commitMove: (m: GenMove) => Promise<void>;
@@ -522,6 +530,7 @@ const fresh = {
   peek: null,
   arrow: null,
   placed: [],
+  blankFor: false as const,
   editingRack: false,
   details: null,
   heat: null,
@@ -633,6 +642,7 @@ export const useApp = create<State>((set, get) => ({
   netValues: {},
   netBusy: false,
   blankFor: false,
+  blankAt: null,
   numberTyped: null,
   swap: null,
   evalNet: async (sius) => {
@@ -897,7 +907,7 @@ export const useApp = create<State>((set, get) => ({
     }
   },
 
-  select: (m) => set(m ? { selected: m, pickedMoves: [], peek: null, arrow: null, placed: [] } : { selected: null, pickedMoves: [], peek: null, arrow: null, placed: [], lineShown: null }),
+  select: (m) => set(m ? { selected: m, pickedMoves: [], peek: null, arrow: null, placed: [], blankFor: false } : { selected: null, pickedMoves: [], peek: null, arrow: null, placed: [], blankFor: false, lineShown: null }),
   pickAlso: (m) => {
     const now = picksOf(get());
     const picks = now.some((x) => x.siu === m.siu) ? now.filter((x) => x.siu !== m.siu) : [...now, m];
@@ -993,10 +1003,10 @@ export const useApp = create<State>((set, get) => ({
     set({ pinned: { ...get().pinned, [k]: (get().pinned[k] ?? []).map((p) => (p.move.siu === siu ? { ...p, match } : p)) } });
   },
   pinPlay: async () => {
-    const { game, turn, arrow, placed } = get();
+    const { game, turn, arrow, placed, blankFor } = get();
     const pos = game?.positions[turn];
-    if (!game || !pos || !arrow || waitsForComputer(game, pos)) return;
-    const p = play(grid(pos.tiles ?? [], game.dim), placed, arrow.down);
+    if (!game || !pos || blankFor || waitsForComputer(game, pos)) return;
+    const p = play(grid(pos.tiles ?? [], game.dim), placed, arrow?.down ?? false);
     if (!p) return;
     try {
       const m = await GameService.MoveAt(turn, "play", p.coords, p.word, "");
@@ -1282,6 +1292,7 @@ export const useApp = create<State>((set, get) => ({
         exploreOpen: false,
         arrow: null,
         placed: [],
+        blankFor: false,
         editingRack: false,
         selected: null,
       });
@@ -1391,17 +1402,18 @@ export const useApp = create<State>((set, get) => ({
   clearError: () => set({ error: null, lexiconFit: null }),
 
   // A click on an empty square puts the arrow there, across; on the
-  // arrow, turns it down; again, takes it away.
+  // arrow, turns it down; again, takes it away. The tiles placed stay, as
+  // on liwords.
   clickSquare: (row, col) => {
     const { game, turn, arrow, placed } = get();
     const pos = game?.positions[turn];
     if (!pos?.playing) return;
     if ((pos.tiles ?? []).some((t) => t.row === row && t.col === col)) return;
-    if (arrow && placed.length === 0 && arrow.row === row && arrow.col === col) {
+    if (arrow && !placed.some((p) => p.row === row && p.col === col) && arrow.row === row && arrow.col === col) {
       set({ arrow: arrow.down ? null : { ...arrow, down: true } });
       return;
     }
-    set({ arrow: { row, col, down: false }, placed: [], selected: null, editingRack: false, swap: null });
+    set({ arrow: { row, col, down: false }, blankFor: false, selected: null, editingRack: false, swap: null });
   },
 
   setSwap: (swap) => set(swap === null ? { swap } : { swap, arrow: null, placed: [], blankFor: false }),
@@ -1414,13 +1426,24 @@ export const useApp = create<State>((set, get) => ({
       return;
     }
     if (!get().arrow) return;
-    if (letter === "?" || choicesOf(letter).length) set({ blankFor: letter });
+    if (letter === "?" || choicesOf(letter).length) set({ blankFor: letter, blankAt: null });
     else get().type(letter, false);
   },
   placeBlank: (letter) => {
-    const of = get().blankFor;
-    set({ blankFor: false });
+    const { blankFor: of, blankAt: at, game, placed } = get();
+    set({ blankFor: false, blankAt: null });
     if (!letter) return;
+    if (at && game) {
+      const put = (l: string, blank: boolean) => set({ placed: [...placed.filter((p) => p.row !== at.row || p.col !== at.col), { ...at, letter: l, blank }] });
+      if (of === "?") {
+        const l = typedTile(letter, game.alphabet.map((a) => a.letter));
+        if (l !== "?" && game.alphabet.some((a) => a.letter === l) && !choicesOf(l).length && rackTile(l) === l) put(l, true);
+      } else {
+        const face = game.alphabet.find((a) => a.rack === of && (a.letter === letter || a.face === letter));
+        if (face) put(face.letter, false);
+      }
+      return;
+    }
     if (of === "?" || of === false) get().type(letter, true);
     else {
       // A choice tile's face, picked or typed (+ for ± is ⊕).
@@ -1434,7 +1457,7 @@ export const useApp = create<State>((set, get) => ({
   editRack: (open) => {
     const { game, turn } = get();
     if (open && !game?.positions[turn]?.playing) return;
-    set(open ? { editingRack: true, arrow: null, placed: [] } : { editingRack: false });
+    set(open ? { editingRack: true, arrow: null, placed: [], blankFor: false } : { editingRack: false });
   },
 
   // A letter typed at the arrow. With the rack known, it must hold the
@@ -1516,26 +1539,77 @@ export const useApp = create<State>((set, get) => ({
     const { placed, arrow } = get();
     if (placed.length) {
       const first = placed[0];
-      set({ placed: [], blankFor: false, arrow: { row: first.row, col: first.col, down: arrow?.down ?? false } });
+      set({ placed: [], blankFor: false, arrow: arrow && { row: first.row, col: first.col, down: arrow.down } });
     } else if (get().selected) set({ selected: null });
   },
   shuffleRack: () => {
     const { game, turn } = get();
     // Shown to a player, their own rack at the other's turns.
     const pos = game?.positions[turn];
-    const tiles = splitRack(pos?.rack || pos?.held || "");
-    for (let i = tiles.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
+    if (!pos) return;
+    const { known, drawn } = wholeRack(pos.rack || pos.held || "", (pos.rack ? pos.drawn : pos.heldDrawn) ?? "", null);
+    for (const tiles of [known, drawn])
+      for (let i = tiles.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
+      }
+    if (known.length + drawn.length > 1) set({ rackOrder: { key: posKey(get()), known, drawn } });
+  },
+
+  // As on liwords: the arrow goes away with a tile dropped on the board or
+  // taken off it, a tile dropped on another placed one takes its square
+  // (they trade places), and a blank dropped is asked its letter.
+  dropTile: (from, to, shown) => {
+    const { game, turn, placed, rackOrder } = get();
+    const pos = game?.positions[turn];
+    if (!game || !pos?.playing) return;
+    const key = posKey(get());
+    const order = (tiles: string[]) => {
+      const [rack, drawn] = pos.rack ? [pos.rack, pos.drawn ?? ""] : [pos.held, pos.heldDrawn ?? ""];
+      return { rackOrder: { key, ...orderShowing(rack, drawn, rackOrder?.key === key ? rackOrder : null, tiles) } };
+    };
+    const onRack = (p: Placed) => (p.blank ? "?" : rackTile(p.letter));
+    const on = (at: { row: number; col: number }) => placed.find((p) => p.row === at.row && p.col === at.col);
+    const clear = { arrow: null, blankFor: false as const, blankAt: null, selected: null, editingRack: false, swap: null };
+
+    if (to.on === "rack") {
+      if ("rack" in from) {
+        if (from.rack < shown.length && to.slot !== from.rack) set(order(moved(shown, from.rack, to.slot)));
+        return;
+      }
+      const p = on(from);
+      if (p) set({ ...clear, placed: placed.filter((q) => q !== p), ...order([...shown.slice(0, to.slot), onRack(p), ...shown.slice(to.slot)]) });
+      return;
     }
-    if (tiles.length > 1) set({ rackOrder: { key: posKey(get()), tiles } });
+
+    const at = { row: to.row, col: to.col };
+    if ((pos.tiles ?? []).some((t) => t.row === at.row && t.col === at.col)) return;
+    const there = on(at);
+    if ("rack" in from) {
+      const letter = shown[from.rack];
+      if (!letter) return;
+      const left = [...shown.slice(0, from.rack), ...(there ? [onRack(there)] : []), ...shown.slice(from.rack + 1)];
+      const others = placed.filter((q) => q !== there);
+      if (letter === "?" || choicesOf(letter).length) set({ ...clear, placed: others, blankFor: letter, blankAt: at, ...order(left) });
+      else set({ ...clear, placed: [...others, { ...at, letter, blank: false }], ...order(left) });
+      return;
+    }
+    const p = on(from);
+    if (!p || p === there) return;
+    const others = placed.filter((q) => q !== p && q !== there);
+    set({
+      ...clear,
+      placed: [...others, ...(there ? [{ ...there, row: p.row, col: p.col }] : []), { ...p, ...at }],
+      // A blank moved is asked again; left unanswered, it keeps its letter.
+      ...(p.blank ? { blankFor: "?", blankAt: at } : {}),
+    });
   },
 
   commitPlay: async () => {
-    const { game, turn, arrow, placed } = get();
+    const { game, turn, arrow, placed, blankFor } = get();
     const pos = game?.positions[turn];
-    if (!game || !pos || !arrow || waitsForComputer(game, pos)) return;
-    const p = play(grid(pos.tiles ?? [], game.dim), placed, arrow.down);
+    if (!game || !pos || blankFor || waitsForComputer(game, pos)) return;
+    const p = play(grid(pos.tiles ?? [], game.dim), placed, arrow?.down ?? false);
     if (!p) {
       set({ error: placed.length ? "Those tiles don't make a play." : "Type a word first." });
       return;

@@ -17,22 +17,24 @@ import { guide } from "../guide/targets";
 // the pre-endgame's explorer). Nothing while there's no play.
 
 // usePlacing is the play being placed on the board, and its score: null
-// with no arrow out or no tile placed; its play null while the tiles
-// placed aren't one.
+// with no tile placed; its play null while the tiles placed aren't one, or
+// one dropped is still asked its letter.
 export function usePlacing() {
   const game = useApp((s) => s.game);
   const turn = useApp((s) => s.turn);
   const arrow = useApp((s) => s.arrow);
   const placed = useApp((s) => s.placed);
+  const asking = useApp((s) => !!s.blankFor && !!s.blankAt);
   const pos = game?.positions[turn];
   const scores = useMemo(() => new Map((game?.alphabet ?? []).map((a) => [a.letter, a.score])), [game]);
   return useMemo(() => {
-    if (!game || !pos || !arrow || placed.length === 0) return null;
+    if (!game || !pos || (placed.length === 0 && !asking)) return null;
+    if (asking) return { play: null, score: null };
     const g = grid(pos.tiles ?? [], game.dim);
-    const p = play(g, placed, arrow.down);
+    const p = play(g, placed, arrow?.down ?? false);
     const bingo = game.bingoTiles ? { tiles: game.bingoTiles, bonus: game.bingoBonus } : undefined;
     return { play: p, score: p ? score(g, placed, p, game.bonuses, scores, bingo) : null };
-  }, [game, pos, arrow, placed, scores]);
+  }, [game, pos, arrow, placed, asking, scores]);
 }
 
 export function PlayCard({ style }: { style?: React.CSSProperties } = {}) {
@@ -51,7 +53,7 @@ export function PlayCard({ style }: { style?: React.CSSProperties } = {}) {
   const picked = !arrow ? selected : null;
   // Several moves can be pinned, not made.
   const several = !!picked && picks.length > 1;
-  if (!picked && !arrow) return null;
+  if (!picked && !arrow && !placing) return null;
   const simmed = picked && sim && sim.line === game.line && sim.turn === turn ? sim.plays.find((p) => p.move.move === picked.move) : undefined;
 
   let what;
@@ -108,7 +110,7 @@ export function PlayCard({ style }: { style?: React.CSSProperties } = {}) {
           </Tooltip>
           {!picked && (
             <Tooltip label={noBlank ? "No blank on this rack" : "Play a blank here: pick its letter, or type it (Shift with a letter does the same)"} multiline w={260} openDelay={400}>
-              <Button size="xs" variant="default" onClick={() => clickRackTile("?")} disabled={noBlank}>
+              <Button size="xs" variant="default" onClick={() => clickRackTile("?")} disabled={noBlank || !arrow}>
                 Blank
               </Button>
             </Tooltip>
