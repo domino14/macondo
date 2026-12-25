@@ -23,8 +23,10 @@ import (
 // Settings are the app's settings. Saved says whether they came from the
 // file (false: there is none yet).
 type Settings struct {
-	Look    *Look            `yaml:"look,omitempty" json:"look"`
-	NewGame *NewGameOptions  `yaml:"new-game,omitempty" json:"newGame"`
+	Look    *Look           `yaml:"look,omitempty" json:"look"`
+	NewGame *NewGameOptions `yaml:"new-game,omitempty" json:"newGame"`
+	// Play is the last game started against the computer.
+	Play    *PlaySettings    `yaml:"play,omitempty" json:"play"`
 	Sim     *SimSettings     `yaml:"sim,omitempty" json:"sim"`
 	Endgame *EndgameSettings `yaml:"endgame,omitempty" json:"endgame"`
 	Infer   *InferSettings   `yaml:"infer,omitempty" json:"infer"`
@@ -47,6 +49,21 @@ type Settings struct {
 	// app offers them again only once it runs a newer release.
 	NotesSeen string `yaml:"notes-seen,omitempty" json:"notesSeen"`
 	Saved     bool   `yaml:"-" json:"saved"`
+}
+
+// PlaySettings are what a game against the computer is started with: the
+// player's name, who goes first (me, bot or random), the lexicon ("": the
+// new game's), the challenge rule, the computer's level, seconds a move
+// and hints, and the clock's minutes (BotPlayer).
+type PlaySettings struct {
+	Name      string `yaml:"name" json:"name"`
+	First     string `yaml:"first" json:"first"`
+	Lexicon   string `yaml:"lexicon,omitempty" json:"lexicon"`
+	Challenge string `yaml:"challenge" json:"challenge"`
+	Level     string `yaml:"level" json:"level"`
+	Seconds   int    `yaml:"seconds" json:"seconds"`
+	Minutes   int    `yaml:"minutes,omitempty" json:"minutes"`
+	Hints     bool   `yaml:"hints,omitempty" json:"hints"`
 }
 
 // EngineSettings are how the engine runs every search of the app's (a

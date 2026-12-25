@@ -20,7 +20,7 @@ import (
 // SetNote sets the note on the move at a turn ("" for none). A game as
 // loaded stays so.
 func (s *GameService) SetNote(turn int, text string) (*GameView, error) {
-	return s.annotate(func(g *session.Session) error { return g.SetNote(turn, text) })
+	return s.annotate(gameEdit{kind: editNote, turn: turn, player: -1}, func(g *session.Session) error { return g.SetNote(turn, text) })
 }
 
 // SetPlayers names the players, the one who went first first. A game as
@@ -29,7 +29,7 @@ func (s *GameService) SetPlayers(names []string) (*GameView, error) {
 	if len(names) != 2 {
 		return nil, errors.New("name both players")
 	}
-	return s.annotate(func(g *session.Session) error { return g.SetPlayers([2]string{names[0], names[1]}) })
+	return s.annotate(gameEdit{kind: editNote, turn: -1, player: -1}, func(g *session.Session) error { return g.SetPlayers([2]string{names[0], names[1]}) })
 }
 
 // GCG is the line shown written as a GCG: the lexicon, the players, the
@@ -37,6 +37,9 @@ func (s *GameService) SetPlayers(names []string) (*GameView, error) {
 // ends just after a player went out, the other yet to let the play stand
 // or challenge it, is written with the play let stand: its rack points.
 func (s *GameService) GCG() (string, error) {
+	if _, err := s.lookAtGame(lookRecord); err != nil {
+		return "", err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.game == nil {
@@ -73,7 +76,7 @@ func lineGCG(sess *session.Session, id int) (string, error) {
 // tiles as far as they are known, the scores (as written down, when the
 // searches use them), and the move that led to it.
 func (s *GameService) CGP(turns int) (string, error) {
-	g, sess, err := s.at(turns)
+	g, sess, err := s.at(lookPosition, turns)
 	if err != nil {
 		return "", err
 	}
@@ -115,6 +118,9 @@ func gcgName(source string, players []string) (dir, name string) {
 // there again (SaveGCG): the game's Save as GCG, where SaveGCG is its
 // Save.
 func (s *GameService) ExportGCG() (string, error) {
+	if _, err := s.lookAtGame(lookRecord); err != nil {
+		return "", err
+	}
 	s.mu.Lock()
 	if s.game == nil {
 		s.mu.Unlock()
@@ -158,6 +164,9 @@ func (s *GameService) ExportGCG() (string, error) {
 // file's path. "" if it has none, or that line is gone: then ExportGCG
 // asks where.
 func (s *GameService) SaveGCG() (string, error) {
+	if _, err := s.lookAtGame(lookRecord); err != nil {
+		return "", err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	path := s.savedAsLocked()

@@ -1,3 +1,32 @@
+# Unreleased
+
+## The board and the app
+
+- **Play the computer.** Play, in the toolbar, starts a game against
+  Macondo at its best, HastyBot or one of Woogles' weaker levels, with a
+  clock and hints if you want them. Its rack stays hidden until the game
+  is over; then the game is yours to analyze. The next game starts with
+  the same choices, your name among them.
+
+- **The toolbar fits its window.** With a game open in a window narrower
+  than about 1,400 pixels, its buttons ran over the lexicon and the
+  arrows. Now they give up their labels, and then those the menu has too
+  give way, as the room runs out.
+
+- **A game ended by six scoreless turns shows as over.** The app showed
+  its last position as though the game were still being played.
+
+- **A game lost on time loads as over.** A GCG whose last move is a time
+  penalty, given before the game had otherwise ended, loads as a
+  finished game, not one still being played.
+
+## Analysis
+
+- **See a game as one player saw it.** The eye by a player's name shows
+  the game from their side: their rack at every turn, the tiles unseen to
+  them, and none of their opponent's racks, so you can go over your own
+  game knowing only what you knew. Click it again to see every rack.
+
 # v1.0.10 (December 23, 2026)
 
 ## Variants

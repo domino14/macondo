@@ -399,10 +399,17 @@ func (s *Session) Rack(turn int) (string, error) {
 // both players'. "" where it doesn't say.
 func (s *Session) RecordedRack(turn, player int) string {
 	if turn < s.Turns() {
-		if e := s.lines.cur.history.Events[turn]; int(e.PlayerIndex) == player {
-			return e.Rack
+		e := s.lines.cur.history.Events[turn]
+		switch {
+		case int(e.PlayerIndex) != player:
+			return ""
+		case e.Type == pb.GameEvent_PHONY_TILES_RETURNED, e.Type == pb.GameEvent_CHALLENGE_BONUS:
+			// A challenge's outcome belongs to the player who made the
+			// play, who is not on turn. Its rack is the one the play was
+			// made from, not the one the player holds after the play.
+			return ""
 		}
-		return ""
+		return e.Rack
 	}
 	if r := s.lines.cur.history.LastKnownRacks; len(r) > player {
 		return r[player]
@@ -718,16 +725,96 @@ func (s *Session) SetTimePenalty(player, points int) error {
 		return err
 	}
 	h.FinalScores = []int32{int32(g.PointsFor(0)), int32(g.PointsFor(1))}
-	switch {
-	case h.FinalScores[0] > h.FinalScores[1]:
-		h.Winner = 0
-	case h.FinalScores[0] < h.FinalScores[1]:
-		h.Winner = 1
-	default:
-		h.Winner = -1
-	}
+	h.Winner = winner(h, -1)
 	s.lines.cur.history = h
 	return nil
+}
+
+// EndOnTime ends the game, which isn't over, with player lost on time:
+// the other wins, whatever the scores. Each player loses penalties[p]
+// points (0: none; the player losing on time last, as the record's last
+// move): a game whose record ends with a time penalty before it's
+// otherwise over was lost on time (EndedOnTime), so a GCG of it says so
+// too.
+func (s *Session) EndOnTime(player int, penalties [2]int) error {
+	if player != 0 && player != 1 {
+		return fmt.Errorf("no player %d", player)
+	}
+	h := clone(s.lines.cur.history)
+	g, err := s.newGame(clone(h), len(h.Events))
+	if err != nil {
+		return err
+	}
+	if g.Playing() == pb.PlayState_GAME_OVER {
+		return errors.New("the game is over")
+	}
+	for _, p := range []int{1 - player, player} {
+		if penalties[p] < 0 {
+			return errors.New("a time penalty is the points lost: 0 or more")
+		}
+		if penalties[p] == 0 && p != player {
+			continue
+		}
+		h.Events = append(h.Events, &pb.GameEvent{
+			PlayerIndex: uint32(p),
+			Type:        pb.GameEvent_TIME_PENALTY,
+			LostScore:   int32(penalties[p]),
+			Cumulative:  int32(g.PointsFor(p) - penalties[p]),
+			Rack:        g.RackLettersFor(p),
+		})
+	}
+	h.Events[len(h.Events)-1].Note = "lost on time"
+	g, err = s.newGame(clone(h), len(h.Events))
+	if err != nil {
+		return err
+	}
+	h.FinalScores = []int32{int32(g.PointsFor(0)), int32(g.PointsFor(1))}
+	h.PlayState = pb.PlayState_GAME_OVER
+	h.Winner = winner(h, player)
+	s.lines.cur.history = h
+	return nil
+}
+
+// EndedOnTime is the player who lost the game on time, if it was: its
+// record ends with time penalties, and without them the game isn't over.
+// The last of them is that player's.
+func (s *Session) EndedOnTime() (int, bool) {
+	return s.endedOnTime(s.lines.cur.history)
+}
+
+// endedOnTime is EndedOnTime of a record h.
+func (s *Session) endedOnTime(h *pb.GameHistory) (int, bool) {
+	end := len(h.Events)
+	for end > 0 && h.Events[end-1].Type == pb.GameEvent_TIME_PENALTY {
+		end--
+	}
+	if end == len(h.Events) {
+		return -1, false
+	}
+	// The final scores kept: a game that went out is over, not waiting
+	// for the final pass.
+	before := clone(h)
+	before.Events = before.Events[:end]
+	g, err := s.newGame(before, end)
+	if err != nil || g.Playing() == pb.PlayState_GAME_OVER {
+		return -1, false
+	}
+	return int(h.Events[len(h.Events)-1].PlayerIndex), true
+}
+
+// winner is the winner of a game over with these final scores: the other
+// player, where lostOnTime lost on time (else -1), or the higher score
+// (-1 for a tie).
+func winner(h *pb.GameHistory, lostOnTime int) int32 {
+	switch {
+	case lostOnTime == 0 || lostOnTime == 1:
+		return int32(1 - lostOnTime)
+	case h.FinalScores[0] > h.FinalScores[1]:
+		return 0
+	case h.FinalScores[0] < h.FinalScores[1]:
+		return 1
+	}
+	return -1
 }
 
 // SetRack sets the rack a player holds at a turn. The record keeps the

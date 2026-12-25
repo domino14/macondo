@@ -35,6 +35,7 @@ import { LeavesNotice } from "./LeavesNotice";
 import { MoveCells, MoveHeader, PlayedBadge, useKeptRows, useStickyMove } from "./MoveCells";
 import { exactDetail, rankNote, rankingTip, winText } from "../simText";
 import { isPhone, isWeb } from "../phone";
+import { searchAllowed, searchesAt } from "../limits";
 
 // The pre-endgame is offered with at most this many tiles in the bag (past
 // that it is very slow), and before a sim with at most pegFirst.
@@ -44,7 +45,9 @@ const pegFirst = 2;
 // The position's moves: the engine's, best first by static equity, or a
 // sim's plays, best first by win %, as it goes (an update a second).
 // Clicking one shows it on the board, to submit there (or with Enter);
-// double-clicking one plays it. The gear sets how sims run.
+// double-clicking one plays it. The gear sets how sims run. A game's
+// owner may allow only some searches, or none away from one position
+// (GameView.limits): the panel offers only those.
 export function Moves() {
   const game = useApp((s) => s.game)!;
   const turn = useApp((s) => s.turn);
@@ -70,6 +73,8 @@ export function Moves() {
   // What the picker had selected, for the settings opened from it.
   const [pegSelection, setPegSelection] = useState<PegSelection | null>(null);
   const pos = game.positions[turn];
+  const may = (kind: string) => searchAllowed(game, kind);
+  const notHere = searchesAt(game, turn);
   // With the bag empty, the endgame's searched instead of simmed; with a
   // few tiles in it, the pre-endgame can be solved too (first, with one or
   // two).
@@ -89,47 +94,51 @@ export function Moves() {
   const starting = useApp((s) => s.starting > 0);
   const movesFailed = useApp((s) => s.movesFailed);
   const running = !!sim?.running || !!eg?.running || !!infer?.running || !!peg?.running;
-  const simButton = (primary: boolean) => (
-    <Tooltip label={canSearch ? "Sim the best plays (Ctrl+M)" : "Set the rack of the player on turn to sim"}>
-      <Button
-        {...guide("simulate")}
-        size="compact-xs"
-        variant={primary ? "filled" : "default"}
-        leftSection={<IconPlayerPlayFilled size={12} />}
-        onClick={() => startSim()}
-        disabled={!canSearch}
+  const simButton = (primary: boolean) =>
+    may("sim") && (
+      <Tooltip label={canSearch ? "Sim the best plays (Ctrl+M)" : "Set the rack of the player on turn to sim"}>
+        <Button
+          {...guide("simulate")}
+          size="compact-xs"
+          variant={primary ? "filled" : "default"}
+          leftSection={<IconPlayerPlayFilled size={12} />}
+          onClick={() => startSim()}
+          disabled={!canSearch}
+        >
+          Simulate
+        </Button>
+      </Tooltip>
+    );
+  const pegButton = (primary: boolean) =>
+    may("peg") && (
+      <Tooltip
+        label={
+          canSearch
+            ? `${pos.inBag} tile${pos.inBag === 1 ? "" : "s"} in the bag: pick the plays to solve over every order ${pos.inBag === 1 ? "it" : "they"} could be drawn in`
+            : "Set the rack of the player on turn to solve"
+        }
       >
-        Simulate
-      </Button>
-    </Tooltip>
-  );
-  const pegButton = (primary: boolean) => (
-    <Tooltip
-      label={
-        canSearch
-          ? `${pos.inBag} tile${pos.inBag === 1 ? "" : "s"} in the bag: pick the plays to solve over every order ${pos.inBag === 1 ? "it" : "they"} could be drawn in`
-          : "Set the rack of the player on turn to solve"
-      }
-    >
-      <Button
-        {...guide("peg")}
-        size="compact-xs"
-        variant={primary ? "filled" : "default"}
-        leftSection={<IconTopologyRing2 size={12} />}
-        onClick={() => setPegStart(true)}
-        disabled={!canSearch}
-      >
-        Pre-endgame
-      </Button>
-    </Tooltip>
-  );
+        <Button
+          {...guide("peg")}
+          size="compact-xs"
+          variant={primary ? "filled" : "default"}
+          leftSection={<IconTopologyRing2 size={12} />}
+          onClick={() => setPegStart(true)}
+          disabled={!canSearch}
+        >
+          Pre-endgame
+        </Button>
+      </Tooltip>
+    );
   // The engine is the game's analysis's while it runs.
-  const canSearch = !!pos.rack && pos.playing && !analyzing;
+  const canSearch = !!pos.rack && pos.playing && !analyzing && !notHere;
   // Auto lists the moves here by itself, where Generate moves would be
   // offered; not while the engine's at something else, and not again where
   // it failed. One list at a time: gone on from meanwhile, the next is the
-  // position's shown then, not every one's passed on the way.
-  const toList = auto && canSearch && !running && !starting && busy === null && !movesFailed && !egShown && !pegShownNow && !shown && movesTurn !== turn;
+  // position's shown then, not every one's passed on the way. Never in a
+  // game with limits: a game's owner may count a list as help (a hint
+  // against the computer, gui/bot.go), so a list there is only asked for.
+  const toList = auto && !game.limits && canSearch && !running && !starting && busy === null && !movesFailed && !egShown && !pegShownNow && !shown && movesTurn !== turn;
   useEffect(() => {
     if (toList && !listing) useApp.getState().listMoves();
   }, [toList, listing, game, turn]);
@@ -138,7 +147,7 @@ export function Moves() {
   // opened again rather than paid for again.
   // Not in the browser: no key there (an explain service on Woogles is to
   // come).
-  const explainOK = solves && !isWeb && pos.playing && pos.inBag >= 2;
+  const explainOK = solves && !isWeb && pos.playing && pos.inBag >= 2 && may("explain");
   const explainHere = explain && explain.line === game.line && explain.turn === turn ? explain : null;
   // Asking a model costs money: confirmed first.
   const [askExplain, explainGate] = useExplainGate();
@@ -174,16 +183,29 @@ export function Moves() {
   // them. Ctrl+M (the Control key on a Mac too: ⌘M minimizes) sims, or
   // with the bag empty solves the endgame; or stops the search running.
   useHotkeys([
-    ["mod+g", () => canSearch && !running && genMoves()],
-    ["mod+t", () => canSearch && !running && useApp.getState().commitTop()],
+    ["mod+g", () => canSearch && may("moves") && !running && genMoves()],
+    ["mod+t", () => canSearch && may("moves") && !running && useApp.getState().commitTop()],
     [
       "ctrl+m",
       () => {
         if (running) (eg?.running ? stopEndgame : peg?.running ? stopPeg : infer?.running ? useApp.getState().stopInfer : stopSim)();
-        else if (canSearch) (endgame ? startEndgame() : startSim());
+        else if (canSearch && may(endgame ? "endgame" : "sim")) (endgame ? startEndgame() : startSim());
       },
     ],
   ]);
+
+  if (notHere) {
+    return (
+      <Stack {...guide("moves")} h="100%" gap={4}>
+        <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: 0.5, lineHeight: "22px" }}>
+          Moves
+        </Text>
+        <Text size="sm" c="dimmed" ta="center" mt="sm">
+          {notHere}
+        </Text>
+      </Stack>
+    );
+  }
 
   return (
     <Stack {...guide("moves")} h="100%" gap={4}>
@@ -193,19 +215,21 @@ export function Moves() {
         <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: 0.5, flexShrink: 0, lineHeight: "22px" }}>
           Moves
         </Text>
-        <Tooltip label="List the best moves by static equity at every turn you go to" refProp="rootRef">
-          <Checkbox
-            size="xs"
-            label="Auto"
-            checked={auto}
-            onChange={(e) => {
-              useApp.getState().setAutoMoves(e.currentTarget.checked);
-              // The keys that go from turn to turn don't work from an input.
-              e.currentTarget.blur();
-            }}
-            styles={{ root: { flexShrink: 0 }, body: { alignItems: "center", height: 22 }, label: { paddingInlineStart: 5 } }}
-          />
-        </Tooltip>
+        {!game.limits && (
+          <Tooltip label="List the best moves by static equity at every turn you go to" refProp="rootRef">
+            <Checkbox
+              size="xs"
+              label="Auto"
+              checked={auto}
+              onChange={(e) => {
+                useApp.getState().setAutoMoves(e.currentTarget.checked);
+                // The keys that go from turn to turn don't work from an input.
+                e.currentTarget.blur();
+              }}
+              styles={{ root: { flexShrink: 0 }, body: { alignItems: "center", height: 22 }, label: { paddingInlineStart: 5 } }}
+            />
+          </Tooltip>
+        )}
         <Group gap={6} justify="flex-end" style={{ flex: 1, minWidth: 0, rowGap: 4 }}>
           {running ? (
             <Button
@@ -217,11 +241,13 @@ export function Moves() {
               Stop
             </Button>
           ) : endgame ? (
-            <Tooltip label={canSearch ? "The bag is empty: solve the endgame to its end (Ctrl+M)" : "Set the rack of the player on turn to solve"}>
-              <Button {...guide("endgame")} size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={startEndgame} disabled={!canSearch}>
-                Solve endgame
-              </Button>
-            </Tooltip>
+            may("endgame") && (
+              <Tooltip label={canSearch ? "The bag is empty: solve the endgame to its end (Ctrl+M)" : "Set the rack of the player on turn to solve"}>
+                <Button {...guide("endgame")} size="compact-xs" leftSection={<IconPlayerPlayFilled size={12} />} onClick={startEndgame} disabled={!canSearch}>
+                  Solve endgame
+                </Button>
+              </Tooltip>
+            )
           ) : pegPromoted ? (
             <>
               {pegButton(true)}
@@ -273,7 +299,7 @@ export function Moves() {
               </Button>
             </Tooltip>
           )}
-          {solves && !endgame && turn > 0 && pos.playing && (
+          {solves && !endgame && turn > 0 && pos.playing && may("infer") && (
             <Tooltip label="Read what the opponent kept from their last play">
               <Button
                 {...guide("infer")}
@@ -303,23 +329,25 @@ export function Moves() {
                 </ActionIcon>
               </Menu.Target>
               <Menu.Dropdown>
-                {pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
-                <Menu.Item onClick={() => setSettings("sim")}>Simulation settings</Menu.Item>
-                {pegOK && !pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
-                {!isWeb && <Menu.Item onClick={() => setSettings("explain")}>Explanation settings</Menu.Item>}
+                {pegPromoted && may("peg") && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
+                {may("sim") && <Menu.Item onClick={() => setSettings("sim")}>Simulation settings</Menu.Item>}
+                {pegOK && !pegPromoted && may("peg") && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
+                {!isWeb && may("explain") && <Menu.Item onClick={() => setSettings("explain")}>Explanation settings</Menu.Item>}
               </Menu.Dropdown>
             </Menu>
           ) : (
-            <Tooltip label={endgame ? "Endgame settings" : "Simulation settings"}>
-              <ActionIcon
-                size="sm"
-                variant="default"
-                onClick={() => setSettings(endgame ? "endgame" : "sim")}
-                aria-label={endgame ? "Endgame settings" : "Simulation settings"}
-              >
-                <IconSettings size={14} />
-              </ActionIcon>
-            </Tooltip>
+            may("endgame") && (
+              <Tooltip label={endgame ? "Endgame settings" : "Simulation settings"}>
+                <ActionIcon
+                  size="sm"
+                  variant="default"
+                  onClick={() => setSettings(endgame ? "endgame" : "sim")}
+                  aria-label={endgame ? "Endgame settings" : "Simulation settings"}
+                >
+                  <IconSettings size={14} />
+                </ActionIcon>
+              </Tooltip>
+            )
           )}
         </Box>
       </Group>
@@ -376,15 +404,19 @@ export function Moves() {
         </Stack>
       ) : (
         <Stack align="center" mt="sm" gap="xs">
-          <Button onClick={genMoves} loading={busy !== null} disabled={!canSearch || running}>
-            Generate moves
-          </Button>
+          {may("moves") && (
+            <Button onClick={genMoves} loading={busy !== null} disabled={!canSearch || running}>
+              Generate moves
+            </Button>
+          )}
           <Text size="sm" c="dimmed" ta="center">
             {running
               ? "The engine is busy with another position."
               : pos.rack
                 ? `For ${game.players[pos.onTurn]}'s ${pos.rack}${pos.drawn ? ` (${splitRack(pos.drawn).length} of them drawn at random)` : ""}`
-                : "The record doesn't say this player's rack."}
+                : pos.held && game.viewer != null
+                  ? `Shown as ${game.players[game.viewer]} saw it: ${game.players[pos.onTurn]}'s rack is hidden.`
+                  : "The record doesn't say this player's rack."}
           </Text>
         </Stack>
       )}
@@ -946,13 +978,14 @@ function NetCell({ v }: { v?: NetValue }) {
 
 // Asks the value net about the moves listed (those it hasn't judged).
 function NetButton({ sius }: { sius: string[] }) {
+  const netsAllowed = useApp((s) => !s.game || searchAllowed(s.game, "nets"));
   const netBusy = useApp((s) => s.netBusy);
   const net = useNet();
   const running = useApp((s) => !!s.sim?.running || !!s.endgame?.running || !!s.infer?.running || !!s.peg?.running || !!s.analysis?.running);
   const all = !!net && sius.every((s) => net.values[s]);
   // The nets run in the desktop app's engine (or a Triton server), not in
   // a browser.
-  if (all || isWeb) return null;
+  if (all || isWeb || !netsAllowed) return null;
   return (
     <Tooltip label="Have the value net judge these moves: its chance to win after each">
       <Button

@@ -60,6 +60,10 @@ import { Moves } from "./panels/Moves";
 import { Players } from "./panels/Players";
 import { Scorecard } from "./panels/Scorecard";
 import { NewGame } from "./panels/NewGame";
+import { BotToolbar } from "./bot/BotToolbar";
+import { useBot } from "./bot/bot";
+import { fit, useFit } from "./fit";
+import { GameOver, PlayPanel } from "./bot/PlayPanel";
 import { SimDetails } from "./panels/SimDetails";
 import { Inference } from "./panels/Inference";
 import { PegExplorer } from "./panels/PegExplorer";
@@ -84,9 +88,10 @@ import { Turn } from "./panels/Turn";
 import { PlayCard, usePlacing } from "./panels/PlayCard";
 import { leave } from "./editor/placement";
 import { blankAs, choicesOf, inOrder, typedTiles, knownFirst, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
+import { editLocked, searchAllowed } from "./limits";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
-import { posKey, savedAs, useApp } from "./store";
+import { posKey, savedAs, useApp, waitsForComputer } from "./store";
 import { useScrollTop } from "./scrollTop";
 import { useBesideWidth } from "./panels/beside";
 import { fileName, isMac, isPhone, isWeb, mod, saveLabel, savesInBrowser, shiftMod } from "./phone";
@@ -270,8 +275,21 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   // The GCG file Save saves to again, "" if it asks where.
   const savedFile = useApp((s) => savedAs(s)?.file ?? "");
   const { load, openFile, step, setTurn, toggleView, openVolunteer, exportGCG, saveGame, copyCGP, clearNotice } = useApp.getState();
-  // A narrow window: the header's buttons without their labels.
-  const roomy = useMediaQuery("(min-width: 992px)", true);
+  // What the header has room for (fit.ts), by all that changes its items.
+  const headerRow = useRef<HTMLDivElement>(null);
+  const bot = useBot();
+  const batch = useApp((s) => s.batch);
+  const notesSeen = useApp((s) => s.notesSeen);
+  const look = useApp((s) => s.look.style);
+  const fitted = useFit(
+    headerRow,
+    [game?.lexicon, bot.active, bot.thinking, bot.level, bot.error, game?.mode, batch?.running && batch.games.length, busy, notesSeen, look].join(" "),
+  );
+  const roomy = fitted < fit.icons;
+  const brief = fitted >= fit.brief;
+  // The browser's board has no menu for what these leave out.
+  const inMenu = !isWeb && fitted >= fit.menu;
+  const least = !isWeb && fitted >= fit.least;
   // A wide window: three columns, the scorecard and the bag on the left
   // (in view when a panel opens over the right), the board, the turn
   // and the moves on the right. A narrower one: all of them on the right.
@@ -304,13 +322,13 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       case "new-game":
         return setStarting(true);
       case "save-gcg":
-        return s.game && saveGame();
+        return s.game && lookAllowed(s.game, "record") && saveGame();
       case "save-gcg-as":
-        return s.game && exportGCG();
+        return s.game && lookAllowed(s.game, "record") && exportGCG();
       case "copy-cgp":
-        return s.game && copyCGP();
+        return s.game && lookAllowed(s.game, "position") && copyCGP();
       case "analysis":
-        return s.game && s.openAnalysis(true);
+        return s.game && lookAllowed(s.game, "analysis") && s.openAnalysis(true);
       case "volunteer":
         return openVolunteer(true);
       case "full-view":
@@ -466,7 +484,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
         <Group h="100%" justify="space-between" wrap="nowrap">
           {/* The source box gives way when the header is short of room;
               the buttons keep their size. */}
-          <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
+          <Group ref={headerRow} gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
             {back && (
               <Button component="a" href={back.href} size="xs" variant="subtle" style={noShrink} leftSection={<IconArrowLeft size={16} />}>
                 {back.label}
@@ -482,7 +500,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 </Group>
               </UnstyledButton>
             </Tooltip>
-            <div {...guide("load")} style={{ flex: 1, minWidth: 120, maxWidth: 420 }}>
+            <div {...guide("load")} style={{ flex: 1, minWidth: least ? 76 : 120, maxWidth: 420 }}>
               <LoadSearch
                 placeholder={
                   isWeb
@@ -494,26 +512,33 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 onBrowse={browse}
               />
             </div>
-            <Button
-              size="xs"
-              variant="default"
-              style={noShrink}
-              onClick={() => source.trim() && load(source.trim())}
-              loading={busy?.startsWith("Loading")}
-              disabled={!source.trim()}
-            >
-              Load
-            </Button>
-            <Tooltip label={`Open file (${mod}O)`}>
-              <ActionIcon variant="default" style={noShrink} onClick={openFile}>
-                <IconFolderOpen size={18} />
-              </ActionIcon>
-            </Tooltip>
-            <Tooltip label={`${savesInBrowser ? "Save in this browser" : savedFile ? `Save to ${fileName(savedFile)}` : saveLabel} (${mod}S)`}>
-              <ActionIcon {...guide("save-gcg")} variant="default" style={noShrink} onClick={() => saveGame()} disabled={!game} aria-label={saveLabel}>
-                <IconDeviceFloppy size={18} />
-              </ActionIcon>
-            </Tooltip>
+            {/* Enter in the box loads too. */}
+            {!brief && (
+              <Button
+                size="xs"
+                variant="default"
+                style={noShrink}
+                onClick={() => source.trim() && load(source.trim())}
+                loading={busy?.startsWith("Loading")}
+                disabled={!source.trim()}
+              >
+                Load
+              </Button>
+            )}
+            {!least && (
+              <Tooltip label={`Open file (${mod}O)`}>
+                <ActionIcon variant="default" style={noShrink} onClick={openFile}>
+                  <IconFolderOpen size={18} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+            {!least && (
+              <Tooltip label={`${savesInBrowser ? "Save in this browser" : savedFile ? `Save to ${fileName(savedFile)}` : saveLabel} (${mod}S)`}>
+                <ActionIcon {...guide("save-gcg")} variant="default" style={noShrink} onClick={() => saveGame()} disabled={!game || !searchAllowed(game, "record")} aria-label={saveLabel}>
+                  <IconDeviceFloppy size={18} />
+                </ActionIcon>
+              </Tooltip>
+            )}
             {savesInBrowser && (
               <Tooltip label="Download as GCG">
                 <ActionIcon {...guide("download-gcg")} variant="default" style={noShrink} onClick={() => exportGCG()} disabled={!game} aria-label="Download as GCG">
@@ -521,17 +546,20 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                 </ActionIcon>
               </Tooltip>
             )}
-            <Tooltip label="Copy position as CGP">
-              <ActionIcon variant="default" style={noShrink} onClick={copyCGP} disabled={!game} aria-label="Copy as CGP">
-                <IconClipboardCopy size={18} />
-              </ActionIcon>
-            </Tooltip>
+            {!inMenu && (
+              <Tooltip label="Copy position as CGP">
+                <ActionIcon variant="default" style={noShrink} onClick={copyCGP} disabled={!game || !searchAllowed(game, "position")} aria-label="Copy as CGP">
+                  <IconClipboardCopy size={18} />
+                </ActionIcon>
+              </Tooltip>
+            )}
             <Tooltip label={isWeb ? "New game" : `New game (${mod}N)`}>
               <ActionIcon {...guide("new-game")} variant="default" style={noShrink} onClick={() => setStarting(true)} aria-label="New game">
                 <IconPlus size={18} />
               </ActionIcon>
             </Tooltip>
-            {!isWeb && (
+            <BotToolbar compact={!roomy} brief={brief} />
+            {!isWeb && !inMenu && (
             <Tooltip label="Analyze Woogles players' games on this computer">
               {roomy ? (
                 <Button {...guide("volunteer")} size="xs" variant="default" style={noShrink} leftSection={<IconHeartHandshake size={16} />} onClick={() => openVolunteer(true)}>
@@ -544,8 +572,8 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               )}
             </Tooltip>
             )}
-            <LibraryButton compact={!roomy} />
-            <GuideButton compact={!roomy} />
+            {!least && <LibraryButton compact={!roomy} />}
+            {!inMenu && <GuideButton compact={!roomy} />}
             {/* The desktop app's releases; the board updates with the site. */}
             {!isWeb && <WhatsNewButton compact={!roomy} />}
           </Group>
@@ -571,18 +599,20 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </Group>
             )}
             <EngineInfo />
-            <Tooltip label="Keyboard shortcuts (?)">
-              <ActionIcon variant="default" onClick={() => setShortcutsOpen(true)} aria-label="Keyboard shortcuts">
-                <IconKeyboard size={18} />
-              </ActionIcon>
-            </Tooltip>
+            {!inMenu && (
+              <Tooltip label="Keyboard shortcuts (?)">
+                <ActionIcon variant="default" onClick={() => setShortcutsOpen(true)} aria-label="Keyboard shortcuts">
+                  <IconKeyboard size={18} />
+                </ActionIcon>
+              </Tooltip>
+            )}
             <Tooltip label={isWeb ? "Settings" : `Settings (${mod},)`}>
               <ActionIcon {...guide("settings")} variant="default" onClick={() => setSettingsOpen(true)} aria-label="Settings">
                 <IconSettings size={18} />
               </ActionIcon>
             </Tooltip>
-            <LookMenu />
-            <ViewSwitch />
+            <LookMenu withView={least} />
+            {!least && <ViewSwitch />}
             {!isWeb && !isMac && <AppMenu run={runMenu} />}
           </Group>
         </Group>
@@ -635,29 +665,8 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </Text>
             </Alert>
           )}
-          {game &&
-            (wide ? (
-              <>
-                <Turn />
-                <PlayCard />
-                <div style={{ flex: 1, minHeight: 120 }}>
-                  <Moves />
-                </div>
-              </>
-            ) : (
-              <>
-                <Players />
-                <Turn />
-                <PlayCard />
-                {/* The scorecard over the moves, both in view: the scorecard
-                    takes about 40% of the room, the moves the rest. */}
-                <ScorecardSection flex="4 1 0" />
-                <div style={{ flex: "6 1 0", minHeight: 120 }}>
-                  <Moves />
-                </div>
-                <Unseen />
-              </>
-            ))}
+          <GameOver />
+          {game && <GamePanels mode={gameMode(game)} wide={wide} />}
         </Stack>
       </AppShell.Aside>
       <NewGame opened={starting} onClose={() => setStarting(false)} />
@@ -683,6 +692,14 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       <Guide leftWidth={left} rightWidth={rightWidth} />
     </AppShell>
   );
+}
+
+// lookAllowed is whether the game's owner allows a look at it (a menu's
+// action: its record, position or analysis); if not, the app says why.
+function lookAllowed(game: GameView, kind: string): boolean {
+  if (searchAllowed(game, kind)) return true;
+  useApp.setState({ error: game.limits?.why || "Not while the game is on." });
+  return false;
 }
 
 // The phone's layout: a short header (the turn, and a menu for the rest),
@@ -816,6 +833,9 @@ function PhoneWorkbench({
   const [loading, setLoading] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [tab, setTab] = useState<string | null>("moves");
+  // Playing the computer, the play panel in place of Moves and Turn.
+  const playing = !!game && gameMode(game) === "play";
+  const shownTab = playing ? (tab === "game" ? "game" : "play") : tab === "play" ? "moves" : tab;
   // This copy can install itself: the menu offers it.
   const installable = useInstallable();
   // The moves tab scrolls as well as its list (the list keeps room for its
@@ -853,6 +873,7 @@ function PhoneWorkbench({
         )}
         <Group gap={4} wrap="nowrap">
           {game && <LexiconBadge game={game} />}
+          <BotToolbar compact brief />
           <LookMenu size="lg" withView />
           <Menu position="bottom-end" withinPortal>
             <Menu.Target>
@@ -882,23 +903,23 @@ function PhoneWorkbench({
                 Library
               </Menu.Item>
               <Menu.Divider />
-              <Menu.Item leftSection={<IconReportAnalytics size={16} />} disabled={!game} onClick={() => openAnalysis(true)}>
+              <Menu.Item leftSection={<IconReportAnalytics size={16} />} disabled={!game || !searchAllowed(game, "analysis")} onClick={() => openAnalysis(true)}>
                 Analyze game
               </Menu.Item>
-              <Menu.Item leftSection={<IconDeviceFloppy size={16} />} disabled={!game} onClick={() => saveGame()}>
+              <Menu.Item leftSection={<IconDeviceFloppy size={16} />} disabled={!game || !searchAllowed(game, "record")} onClick={() => saveGame()}>
                 {savedFile ? `Save to ${fileName(savedFile)}` : saveLabel}
               </Menu.Item>
               {savedFile && (
-                <Menu.Item leftSection={<IconDeviceFloppy size={16} />} onClick={() => exportGCG()}>
+                <Menu.Item leftSection={<IconDeviceFloppy size={16} />} disabled={!game || !searchAllowed(game, "record")} onClick={() => exportGCG()}>
                   Save as GCG…
                 </Menu.Item>
               )}
               {savesInBrowser && (
-                <Menu.Item leftSection={<IconDownload size={16} />} disabled={!game} onClick={() => exportGCG()}>
+                <Menu.Item leftSection={<IconDownload size={16} />} disabled={!game || !searchAllowed(game, "record")} onClick={() => exportGCG()}>
                   Download as GCG
                 </Menu.Item>
               )}
-              <Menu.Item leftSection={<IconClipboardCopy size={16} />} disabled={!game} onClick={() => copyCGP()}>
+              <Menu.Item leftSection={<IconClipboardCopy size={16} />} disabled={!game || !searchAllowed(game, "position")} onClick={() => copyCGP()}>
                 Copy the position (CGP)
               </Menu.Item>
               <Menu.Divider />
@@ -937,14 +958,31 @@ function PhoneWorkbench({
       )}
       {/* Submit, Pin and Cancel for tiles placed or a move picked: there's
           no Enter on a phone. Nothing when there's neither. */}
+      <div style={{ margin: "0 6px", flexShrink: 0 }}>
+        <GameOver />
+      </div>
       {game && <PlayCard style={{ margin: "0 6px 6px", flexShrink: 0 }} />}
       {game && (
-        <Tabs value={tab} onChange={setTab} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+        <Tabs value={shownTab} onChange={setTab} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
           <Tabs.List grow>
-            <Tabs.Tab value="moves">Moves</Tabs.Tab>
-            <Tabs.Tab value="turn">Turn</Tabs.Tab>
+            {playing ? (
+              <Tabs.Tab value="play">Play</Tabs.Tab>
+            ) : (
+              <>
+                <Tabs.Tab value="moves">Moves</Tabs.Tab>
+                <Tabs.Tab value="turn">Turn</Tabs.Tab>
+              </>
+            )}
             <Tabs.Tab value="game">Game</Tabs.Tab>
           </Tabs.List>
+          {playing && (
+            <Tabs.Panel value="play" style={{ flex: 1, minHeight: 0, overflow: "auto" }} p={6}>
+              <Stack gap="xs">
+                {/* The players, scorecard and unseen tiles are the Game tab's. */}
+                <PlayPanel wide />
+              </Stack>
+            </Tabs.Panel>
+          )}
           {/* The panel scrolls on a short screen: the lists keep room
               for their rows under the status lines. */}
           <Tabs.Panel ref={movesPanel} value="moves" style={{ flex: 1, minHeight: 0, overflow: "auto" }} p={6}>
@@ -1048,24 +1086,29 @@ function BoardPane() {
   // placed, else a line's, else the play pointed at, the play the sim's
   // details are of or the move picked; else it's whole.
   const shownMove = placed.length || lineShown ? null : (peek ?? detailsPlay?.move ?? selected);
+  // Shown to a player (game.viewer), at the other's turns: the rack the
+  // viewer holds, the other's hidden; it plays no part in the moves made.
+  const held = !pos.rack && pos.held ? pos.held : "";
   const rack = useMemo(() => {
+    // Playing the computer, on its turn: a play tried for the next.
+    if (held) return placed.length && waitsForComputer(game, pos) ? leave(held, placed) : held;
     if (!pos.rack) return "";
     if (placed.length) return leave(pos.rack, placed);
     if (lineShown) return leave(pos.rack, lineShown.mine);
     // A move of the known tiles alone keeps those drawn at random too.
     if (shownMove) return movesFrom && (moves.includes(shownMove) || movesPlayed?.move === shownMove) ? shownMove.leave + (pos.drawn ?? "") : shownMove.leave;
     return pos.rack;
-  }, [pos.rack, pos.drawn, placed, lineShown, shownMove, moves, movesFrom, movesPlayed]);
+  }, [game, pos, held, placed, lineShown, shownMove, moves, movesFrom, movesPlayed]);
   // The tiles the record knows first, then those drawn at random, faded;
   // each in the order the rack was shuffled to, if it was.
   const rackOrder = useApp((s) => (s.rackOrder && s.rackOrder.key === posKey(s) ? s.rackOrder.tiles : null));
   const shownRack = useMemo(() => {
-    const r = knownFirst(rack, pos.rack ?? "", pos.drawn ?? "");
+    const r = held ? knownFirst(rack, held, pos.heldDrawn ?? "") : knownFirst(rack, pos.rack ?? "", pos.drawn ?? "");
     if (!rackOrder) return r;
     const tiles = splitRack(r.rack);
     const k = tiles.length - r.faded;
     return { rack: [...inOrder(tiles.slice(0, k), rackOrder), ...inOrder(tiles.slice(k), rackOrder)].join(""), faded: r.faded };
-  }, [rack, pos.rack, pos.drawn, rackOrder]);
+  }, [held, rack, pos.rack, pos.drawn, pos.heldDrawn, rackOrder]);
   const fullView = useApp((s) => s.fullView);
   const heatLabel = useApp((s) => s.heatLabel);
   // The position in words, over the board in the full view and its
@@ -1086,10 +1129,11 @@ function BoardPane() {
       line += n ? ` with ${known || "no tiles known"} and ${n} drawn at random` : ` with ${pos.rack}`;
     }
     if (move) line += `: ${move}${pos.rack ? `, keeping ${rack || "nothing"}` : ""}`;
+    if (held && game.viewer != null) line += `; ${who(game.viewer)} holds ${held}`;
     lines.push(line);
     if (detailsPlay && !peek && heat && heatLabel) lines.push(heatLabel);
     return lines;
-  }, [game, turn, pos, shownMove, placing, rack, detailsPlay, peek, heat, heatLabel]);
+  }, [game, turn, pos, shownMove, placing, rack, held, detailsPlay, peek, heat, heatLabel]);
 
   return (
     <>
@@ -1119,9 +1163,9 @@ function BoardPane() {
         }
         // On a phone the rack's box is the Turn tab's: a tap on the rack
         // would raise the keyboard by mistake.
-        onRack={pos.playing && !arrow && !isPhone ? () => editRack(true) : undefined}
+        onRack={pos.playing && !arrow && !isPhone && !held && !editLocked(game, "rack") ? () => editRack(true) : undefined}
         onRackTile={pos.playing && (arrow || swap !== null) ? clickRackTile : undefined}
-        rackButtons={pos.playing && !!pos.rack}
+        rackButtons={pos.playing && !!(pos.rack || held)}
         heat={detailsPlay && !peek ? heat : null}
         reply={lineShown && !placed.length ? lineShown.theirs : detailsPlay && !peek && reply ? reply.tiles : []}
         freeCamera={view === "3d" && freeCamera}
@@ -1257,6 +1301,51 @@ function BlankPicker() {
 }
 
 // The scorecard, under its title and the game's analysis button.
+// Mode is what the game is shown for (GameView.mode, its owner's say),
+// which the panels beside the board follow: analysis, "" in the view; or
+// play, a game against the computer while it's on (bot/).
+type Mode = "analysis" | "play";
+const modes: Mode[] = ["analysis", "play"];
+
+// A mode the app doesn't know shows as analysis.
+function gameMode(game: GameView): Mode {
+  return modes.includes(game.mode as Mode) ? (game.mode as Mode) : "analysis";
+}
+
+// The game's panels on the right, by mode. For analysis: the turn, the
+// play card and the moves; a narrower window (wide false, no left column)
+// has the players, the scorecard and the unseen tiles here too. For play:
+// the play panel, in place of the turn and the moves.
+function GamePanels({ mode, wide }: { mode: Mode; wide: boolean }) {
+  switch (mode) {
+    case "play":
+      return <PlayPanel wide={wide} />;
+    case "analysis":
+      return wide ? (
+        <>
+          <Turn />
+          <PlayCard />
+          <div style={{ flex: 1, minHeight: 120 }}>
+            <Moves />
+          </div>
+        </>
+      ) : (
+        <>
+          <Players />
+          <Turn />
+          <PlayCard />
+          {/* The scorecard over the moves, both in view: the scorecard
+              takes about 40% of the room, the moves the rest. */}
+          <ScorecardSection flex="4 1 0" />
+          <div style={{ flex: "6 1 0", minHeight: 120 }}>
+            <Moves />
+          </div>
+          <Unseen />
+        </>
+      );
+  }
+}
+
 function ScorecardSection({ flex = "1 1 0" }: { flex?: string }) {
   return (
     <Stack {...guide("scorecard")} gap={2} style={{ flex, minHeight: 120 }}>

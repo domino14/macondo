@@ -305,17 +305,17 @@ func TestScores(t *testing.T) {
 	is.True(v.Positions[0].Written == nil)
 	is.Equal(v.Positions[3].Scores, []int{66, 16})
 	is.Equal(v.Positions[3].Written, []int{68, 16})
-	g, _, err := s.at(3)
+	g, _, err := s.at(lookPosition, 3)
 	is.NoErr(err)
 	is.Equal(g.PointsFor(0), 66)
 	s.SetScoresAsWritten(true)
-	g, _, err = s.at(3)
+	g, _, err = s.at(lookPosition, 3)
 	is.NoErr(err)
 	is.Equal(g.PointsFor(0), 68)
 	is.Equal(g.PointsFor(1), 16)
 	is.True(strings.Contains(g.ToCGP(false), " 68/16 ") || strings.Contains(g.ToCGP(false), " 16/68 "))
 	s.SetScoresAsWritten(false)
-	g, _, err = s.at(3)
+	g, _, err = s.at(lookPosition, 3)
 	is.NoErr(err)
 	is.Equal(g.PointsFor(0), 66)
 }
@@ -568,8 +568,11 @@ func TestSettings(t *testing.T) {
 		NewGame: &NewGameOptions{Players: []string{"Amaranta", "Rebeca"}, Lexicon: "CSW24", Variant: "classic", Challenge: "5pt"},
 		Sim:     &SimSettings{Plies: 5, Candidates: 100, Stop: "99", BestCap: 10000, Cycle: true, EndgameLeavesBag: 7, OppRack: "QZ"},
 
+		Play: &PlaySettings{Name: "Amaranta", First: "random", Lexicon: "CSW24", Challenge: "5pt", Level: "HASTY_BOT", Seconds: 30, Minutes: 25, Hints: true},
+
 		AutoMoves: true,
 	}
+	is.Equal(st.Play.Name, "Me")
 	is.True(!st.AutoMoves) // off until asked for
 	is.NoErr(s.SaveSettings(want))
 	b, err := os.ReadFile(path)
@@ -585,6 +588,7 @@ func TestSettings(t *testing.T) {
 	is.Equal(*st.Look, *want.Look)
 	is.True(st.AutoMoves)
 	is.Equal(st.NewGame.Players, want.NewGame.Players)
+	is.Equal(*st.Play, *want.Play)
 	is.Equal(st.Sim.Plies, 5)
 	is.Equal(st.Sim.OppRack, "")
 	is.Equal(st.Sim.Cycle, true) // not saved: the default
@@ -946,7 +950,7 @@ func TestSimLeafBag(t *testing.T) {
 }
 
 func (s *GameService) mustAt(t *testing.T, turn int) *game.Game {
-	g, _, err := s.at(turn)
+	g, _, err := s.at(lookPosition, turn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1041,11 +1045,11 @@ func TestReadThenRackSet(t *testing.T) {
 	is.NoErr(err)
 
 	// Their rack unknown: none in the read's position, the same each time.
-	g, sess, err := s.at(1)
+	g, sess, err := s.at(lookPosition, 1)
 	is.NoErr(err)
 	pos := readPosition(g, sess, 1)
 	is.True(strings.HasPrefix(strings.Fields(pos)[1], "/"))
-	g2, _, _ := s.at(1)
+	g2, _, _ := s.at(lookPosition, 1)
 	is.Equal(readPosition(g2, sess, 1), pos)
 	_, err = s.Infer(1, inferWith(func(st *InferSettings) { st.Budget, st.Threads = 50, 2 }))
 	is.NoErr(err)
@@ -1228,7 +1232,7 @@ func TestSimDealsPhonyTiles(t *testing.T) {
 	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
 	is.NoErr(err)
 	for turns, want := range map[int]string{7: "ILT", 9: "ILT", 11: "L"} {
-		g, _, err := s.at(turns)
+		g, _, err := s.at(lookPosition, turns)
 		is.NoErr(err)
 		cgp, _, err := simLine(g, *DefaultSettings().Sim)
 		is.NoErr(err)
