@@ -495,6 +495,15 @@ func TestSim(t *testing.T) {
 	is.NoErr(err)
 	is.True(len(ps.OppReplies) > 0)
 	is.True(ps.TotalOppReplies > 0)
+	// Every reply the engine kept, not only the likeliest: all those made,
+	// unless they were more than it keeps.
+	is.True(len(ps.OppReplies) > 15)
+	made := 0
+	for _, f := range ps.OppReplies {
+		made += f.Count
+	}
+	is.True(made <= ps.TotalOppReplies)
+	is.Equal(len(ps.OppTopScoring), len(ps.OppReplies))
 	_, err = s.SimHeatmap(top.Move.Siu, 2)
 	is.True(err != nil) // the reply and the next move only
 	// What the replies scored: as many as the play stats' replies, lowest
