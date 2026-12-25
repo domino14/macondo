@@ -1,0 +1,35 @@
+#character-encoding UTF-8
+#description Created with Macondo
+#lexicon RD29
+#game-type classic
+#tile-distribution german
+#player1 one one
+#player2 two two
+>one: AEPSSTU 8D PAUSEST +78 78
+>two: AEGLNQR F7 Q.AL +18 18
+>one: DEIOUÜZ I6 DÜ.E +16 94
+>two: EGLNRTU J8 .RUG +9 27
+>one: CDIIOUZ G4 DUZI. +20 114
+>two: CEEGLNT 5F C.T +6 33
+>one: CHIMOTV 11D VOM +39 153
+>two: BEEGLNN 12I BENGELN +80 113
+>one: CHINSTT M6 TISCHT.N +84 237
+>two: AEHKÖSW 6I .ÖS +26 139
+>one: EEIJNRU K4 JU. +16 253
+>two: AEHIKMW L3 WEM +32 171
+>one: EEHINRS N1 SEHERIN +76 329
+>two: AHIKMNO O8 KAMI. +30 201
+>one: ÄEEEGII 1K GEÄ.E +36 365
+>two: DHNNORR D11 .ORN +20 221
+>one: EEEIINT 13A EIN.EITE +68 433
+>two: ?ADHNNR A7 ANDReH.N +80 301
+>one: DEEFSUX 15A SUDE +54 487
+>two: BLORSTU B5 LOB +15 316
+>one: EFKMRXY O3 MY +49 536
+>two: EHNRSTU A1 HERTU +24 340
+>two: EHNRSTU -- -24 316
+>one: AEFFKRX 4B KAFF +37 573
+>two: EHNRSTU 14F NUT +13 329
+>one: ?ERX N12 .aXE +23 596
+>two: EHRS 15K REH.S +21 350
+>two: (R) +2 352

@@ -120,6 +120,29 @@ func TestPEGPhonyPlayed(t *testing.T) {
 	t.Logf("peg: %s, depth %d of %d, %d endgames, %d ms, %d orderings", ta.PEGStatus, ta.PEGDepth, ta.PEGPlies, ta.PEGEndgames, ta.PEGMs, ta.PEGOrderings)
 }
 
+// A phony challenged off with one in the bag (HERTU), every play losing
+// every ordering: graded as the pass it came to, which the pre-endgame has
+// no spread for, and not as the best move.
+func TestPEGPhonyChallengedOff(t *testing.T) {
+	is := is.New(t)
+	ta, err := analyzeTurn(t, "testdata/phony_peg_off.gcg", "RD29", 21)
+	is.NoErr(err)
+	is.Equal(ta.Phase, PhasePreEndgame)
+	is.True(ta.IsPhony && ta.PhonyChallenged)
+	is.Equal(ta.PlayedMove.Action(), move.MoveTypePass)
+	is.Equal(ta.OptimalWinProb, 0.0)
+	is.Equal(ta.WinProbLoss, 0.0)
+	t.Logf("best %s, %d points lost, %s", ta.OptimalMoveStr, ta.SpreadLoss, ta.MistakeCategory)
+	is.True(ta.SpreadLoss >= 21 && ta.SpreadLoss <= 27) // 24; 25 solved
+	finalizeGrade(ta)
+	is.Equal(ta.MistakeCategory, "Large")
+	is.True(!ta.WasOptimal)
+	for _, p := range ta.TopPEGPlays {
+		is.Equal(p.HasSpread, !p.IsPlayedMove)
+		is.True(len(p.Outcomes) > 0) // the pre-endgame's, not lost to the sim
+	}
+}
+
 // A challenge that cost the turn (a valid TiTBITS challenged under double
 // challenge), which a GCG reads back as the lost turn: graded as the pass it
 // amounts to, as it was when the GCG read it as a pass.
