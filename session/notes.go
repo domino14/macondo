@@ -31,6 +31,24 @@ func (s *Session) SetNote(turn int, text string) error {
 	return nil
 }
 
+// SetTimeLeft sets the time the player of the move at a turn had left
+// after it, in milliseconds (less than nothing when over time), as a
+// game's clock says (GameEvent.millis_remaining): in every line sharing
+// the move, as SetNote does.
+func (s *Session) SetTimeLeft(turn, millis int) error {
+	if turn < 0 || turn >= s.Turns() {
+		return fmt.Errorf("no move %d: the game has %d", turn+1, s.Turns())
+	}
+	cur := s.lines.cur.history
+	for _, l := range s.lines.lines {
+		if l != s.lines.cur && commonMoves(l.history.Events, cur.Events) <= turn {
+			continue
+		}
+		l.history.Events[turn].MillisRemaining = int32(millis)
+	}
+	return nil
+}
+
 // SetPlayers names the players, the one who went first first. A GCG
 // writes a player by a nickname of one word, this name's words joined by
 // underscores; the two must differ.
