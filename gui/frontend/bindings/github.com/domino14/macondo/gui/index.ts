@@ -42,6 +42,7 @@ export {
     InferSettings,
     InferTile,
     InferUpdate,
+    Labs,
     LeavesInfo,
     Letter,
     LexiconFit,
