@@ -17,6 +17,11 @@
   1,000, it no longer keeps heat maps, play stats and tile stats, which
   would take gigabytes of memory.
 
+- **A sim that reads their leave no longer ends with no results.** With
+  **Read their leave** on and a time limit, a long read could use up all
+  the time, leaving every play with no win %, equity or rollouts. The read
+  now takes at most half of it.
+
 # v1.0.10 (December 23, 2026)
 
 ## Variants

@@ -254,6 +254,13 @@ pub fn goSim(self: *Engine, p: *const Position, params: *Params, out: *Writer) E
     // them); `infertime` alone, as many as fit in that time;
     // `useinference` alone, the default budget.
     const timed_read = !budget_given and infer_ms > 0;
+    // At most half the sim's own time limit, whatever the read was given:
+    // a sim whose time all went to its read has no rollouts, and so no
+    // win % or equity for any play.
+    if (time_ms > 0) {
+        const half = @max(time_ms / 2, 1);
+        infer_ms = if (infer_ms > 0) @min(infer_ms, half) else half;
+    }
     if (!budget_given and use_read and !timed_read) infer_budget = (infer_mod.Options{}).budget;
     var reading: ?Search.Reading = null;
     if (read_from) |rs| {
@@ -420,10 +427,11 @@ pub const Search = struct {
     infer_stop: std.atomic.Value(bool) = .init(false),
     inferring: std.atomic.Value(bool) = .init(false),
     /// Ends the enumeration of endgames (Sim.leaf_enum) at half the time
-    /// limit, or on `stop`: the rollouts get the rest.
+    /// limit (what is left of it after a read), or on `stop`: the rollouts
+    /// get the rest.
     enum_stop: std.atomic.Value(bool) = .init(false),
     /// Ends the first round of rollouts before the enumeration at a
-    /// quarter of the time (Sim.first_round_stop).
+    /// quarter of that time (Sim.first_round_stop).
     first_round_stop: std.atomic.Value(bool) = .init(false),
     /// The rollouts' summary, merged from the workers' when first asked
     /// for.
@@ -573,8 +581,12 @@ pub const Search = struct {
         const order = s.engine.gpa.alloc(*const sim_mod.Play, s.moves.len) catch null;
         defer if (order) |o| s.engine.gpa.free(o);
         var next_progress: i64 = progress_ms;
+        // When the read ended (0 without one): the sim proper's start.
+        var sim_from: ?i64 = null;
         while (!s.computed.isSet()) {
             const now = s.elapsedMs();
+            const inferring = s.inferring.load(.acquire);
+            if (!inferring and sim_from == null) sim_from = if (s.reading != null) now else 0;
             var wait_ms: i64 = @max(next_progress - now, 1);
             if (s.time_ms > 0) {
                 const left = @as(i64, @intCast(s.time_ms)) - now;
@@ -584,22 +596,22 @@ pub const Search = struct {
                     if (!s.bg.requested.load(.seq_cst)) s.timed_out = true;
                     s.bg.stop.store(true, .monotonic);
                 } else wait_ms = @min(wait_ms, left);
-                // The endgames' enumeration gets at most half the time.
-                if (!s.enum_stop.load(.monotonic)) {
-                    const enum_left = @as(i64, @intCast(s.time_ms / 2)) - now;
+                // The endgames' enumeration gets at most half the time the
+                // read left.
+                if (sim_from) |from| if (!s.enum_stop.load(.monotonic)) {
+                    const enum_left = from + @divTrunc(@as(i64, @intCast(s.time_ms)) - from, 2) - now;
                     if (enum_left <= 0) s.enum_stop.store(true, .monotonic) else wait_ms = @min(wait_ms, enum_left);
-                }
+                };
                 // The first round before it at most a quarter.
-                if (!s.first_round_stop.load(.monotonic)) {
-                    const first_left = @as(i64, @intCast(s.time_ms / 4)) - now;
+                if (sim_from) |from| if (!s.first_round_stop.load(.monotonic)) {
+                    const first_left = from + @divTrunc(@as(i64, @intCast(s.time_ms)) - from, 4) - now;
                     if (first_left <= 0) s.first_round_stop.store(true, .monotonic) else wait_ms = @min(wait_ms, first_left);
-                }
+                };
             }
             if (s.bg.stop.load(.monotonic)) {
                 s.enum_stop.store(true, .monotonic);
                 s.first_round_stop.store(true, .monotonic);
             }
-            const inferring = s.inferring.load(.acquire);
             if (inferring) {
                 // The read ends on `stop`, at the time limit, or at its own.
                 if (s.bg.stop.load(.monotonic)) s.infer_stop.store(true, .monotonic);

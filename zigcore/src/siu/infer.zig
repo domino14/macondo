@@ -747,6 +747,18 @@ test "go infer and go sim: a read given a time and no budget" {
     try t.send("go sim depth 1 candidates 2 iterations 2 infertime 1000 inferiterations 10");
     t.engine.waitSearch();
     try testing.expect(std.mem.indexOf(u8, t.out.written(), "info infer leaves ") != null);
+    // A read with more to do than the sim's own time holds gets half of
+    // it, and the sim the rest: every play has rollouts.
+    for ([_][]const u8{ "inferbudget 1000000", "infertime 600000", "inferbudget 1000000 infertime 600000" }) |args| {
+        try t.clear();
+        var buf: [160]u8 = undefined;
+        try t.send(try std.fmt.bufPrint(&buf, "go sim depth 1 candidates 2 stopcondition 99 movetime 2000 inferiterations 10 {s}", .{args}));
+        t.engine.waitSearch();
+        const w = t.out.written();
+        try testing.expect(std.mem.indexOf(u8, w, "info infer leaves ") != null);
+        try testing.expect(std.mem.indexOf(u8, w, "info sim move ") != null);
+        try testing.expect(std.mem.indexOf(u8, w, " iters 0") == null);
+    }
     // `inferbudget 0`: no read, whatever else asks for one.
     for ([_][]const u8{ "inferbudget 0", "useinference inferbudget 0", "inferbudget 0 infertime 1000" }) |args| {
         try t.clear();

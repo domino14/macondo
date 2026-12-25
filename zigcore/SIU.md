@@ -418,6 +418,9 @@ if it runs over. The timed batch's measurements are not kept. Its reads
 differ from run to run as the machine's speed does; a budget is what
 replays.
 
+**In a sim given a `movetime`**, the read gets at most half of it, whatever
+its own budget and time: the rest is the rollouts'.
+
 The summary line ends with `bits`, how far the read moved from the tile
 counts alone: the posterior's KL divergence from the prior, in bits, as
 Macondo's `InfoBits` (none for an exchange). Each leave line gives its
