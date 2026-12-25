@@ -10,7 +10,8 @@ export function editLocked(game: GameView, kind: string): string | null {
 }
 
 // searchAllowed is whether a search of a kind (moves, sim, infer, peg,
-// endgame, explain, nets) is allowed at all.
+// endgame, explain, nets), or another look at the game (position: its
+// CGP; record: its GCG; analysis: the game's analysis), is allowed at all.
 export function searchAllowed(game: GameView, kind: string): boolean {
   return !game.limits || game.limits.searches.includes(kind);
 }

@@ -105,9 +105,12 @@ default, in a release or in a build from source.
   All behind `useLabs().play` (`src/bot/`). The layout follows the game's
   mode (`play`, from its owner); the result card stays until another game
   is shown, the game then an ordinary one.
-- [ ] **1c. Narrow windows.** Below three columns the play panel holds the
-  scores, scorecard and unseen tiles; the phone layout's tabs have no
-  Moves while the game is on.
+- [x] **1c. Narrow windows.** Below three columns the play panel holds the
+  scores, scorecard and unseen tiles; the phone layout's tabs are Play
+  and Game while the game is on, the result card above them, and its
+  header has the toolbar's Play. In both layouts the looks the owner
+  refuses (Analyze game, Copy CGP, Save as GCG) are disabled, or say why
+  from the menus.
 - [ ] **1d. Hints.** The new game option; with it, the Moves panel held
   to the last position and the human's rack (0e), Generate and Sim. The
   owner refuses every other search. A game that used a hint is marked.

@@ -86,7 +86,7 @@ import { Turn } from "./panels/Turn";
 import { PlayCard, usePlacing } from "./panels/PlayCard";
 import { leave } from "./editor/placement";
 import { blankAs, choicesOf, inOrder, typedTiles, knownFirst, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
-import { editLocked } from "./limits";
+import { editLocked, searchAllowed } from "./limits";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
 import { posKey, savedAs, useApp } from "./store";
@@ -307,13 +307,13 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       case "new-game":
         return setStarting(true);
       case "save-gcg":
-        return s.game && saveGame();
+        return s.game && lookAllowed(s.game, "record") && saveGame();
       case "save-gcg-as":
-        return s.game && exportGCG();
+        return s.game && lookAllowed(s.game, "record") && exportGCG();
       case "copy-cgp":
-        return s.game && copyCGP();
+        return s.game && lookAllowed(s.game, "position") && copyCGP();
       case "analysis":
-        return s.game && s.openAnalysis(true);
+        return s.game && lookAllowed(s.game, "analysis") && s.openAnalysis(true);
       case "volunteer":
         return openVolunteer(true);
       case "full-view":
@@ -513,7 +513,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </ActionIcon>
             </Tooltip>
             <Tooltip label={`${savesInBrowser ? "Save in this browser" : savedFile ? `Save to ${fileName(savedFile)}` : saveLabel} (${mod}S)`}>
-              <ActionIcon {...guide("save-gcg")} variant="default" style={noShrink} onClick={() => saveGame()} disabled={!game} aria-label={saveLabel}>
+              <ActionIcon {...guide("save-gcg")} variant="default" style={noShrink} onClick={() => saveGame()} disabled={!game || !searchAllowed(game, "record")} aria-label={saveLabel}>
                 <IconDeviceFloppy size={18} />
               </ActionIcon>
             </Tooltip>
@@ -525,7 +525,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
               </Tooltip>
             )}
             <Tooltip label="Copy position as CGP">
-              <ActionIcon variant="default" style={noShrink} onClick={copyCGP} disabled={!game} aria-label="Copy as CGP">
+              <ActionIcon variant="default" style={noShrink} onClick={copyCGP} disabled={!game || !searchAllowed(game, "position")} aria-label="Copy as CGP">
                 <IconClipboardCopy size={18} />
               </ActionIcon>
             </Tooltip>
@@ -668,6 +668,14 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
   );
 }
 
+// lookAllowed is whether the game's owner allows a look at it (a menu's
+// action: its record, position or analysis); if not, the app says why.
+function lookAllowed(game: GameView, kind: string): boolean {
+  if (searchAllowed(game, kind)) return true;
+  useApp.setState({ error: game.limits?.why || "Not while the game is on." });
+  return false;
+}
+
 // The phone's layout: a short header (the turn, and a menu for the rest),
 // the board across the screen, and under it the panels in tabs: the moves
 // and their analysis, the turn (its rack, note, pass, exchange,
@@ -799,6 +807,9 @@ function PhoneWorkbench({
   const [loading, setLoading] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [tab, setTab] = useState<string | null>("moves");
+  // Playing the computer, the play panel in place of Moves and Turn.
+  const playing = !!game && gameMode(game) === "play";
+  const shownTab = playing ? (tab === "game" ? "game" : "play") : tab === "play" ? "moves" : tab;
   // This copy can install itself: the menu offers it.
   const installable = useInstallable();
   // The moves tab scrolls as well as its list (the list keeps room for its
@@ -836,6 +847,7 @@ function PhoneWorkbench({
         )}
         <Group gap={4} wrap="nowrap">
           {game && <LexiconBadge game={game} />}
+          <BotToolbar compact />
           <LookMenu size="lg" withView />
           <Menu position="bottom-end" withinPortal>
             <Menu.Target>
@@ -865,23 +877,23 @@ function PhoneWorkbench({
                 Library
               </Menu.Item>
               <Menu.Divider />
-              <Menu.Item leftSection={<IconReportAnalytics size={16} />} disabled={!game} onClick={() => openAnalysis(true)}>
+              <Menu.Item leftSection={<IconReportAnalytics size={16} />} disabled={!game || !searchAllowed(game, "analysis")} onClick={() => openAnalysis(true)}>
                 Analyze game
               </Menu.Item>
-              <Menu.Item leftSection={<IconDeviceFloppy size={16} />} disabled={!game} onClick={() => saveGame()}>
+              <Menu.Item leftSection={<IconDeviceFloppy size={16} />} disabled={!game || !searchAllowed(game, "record")} onClick={() => saveGame()}>
                 {savedFile ? `Save to ${fileName(savedFile)}` : saveLabel}
               </Menu.Item>
               {savedFile && (
-                <Menu.Item leftSection={<IconDeviceFloppy size={16} />} onClick={() => exportGCG()}>
+                <Menu.Item leftSection={<IconDeviceFloppy size={16} />} disabled={!game || !searchAllowed(game, "record")} onClick={() => exportGCG()}>
                   Save as GCG…
                 </Menu.Item>
               )}
               {savesInBrowser && (
-                <Menu.Item leftSection={<IconDownload size={16} />} disabled={!game} onClick={() => exportGCG()}>
+                <Menu.Item leftSection={<IconDownload size={16} />} disabled={!game || !searchAllowed(game, "record")} onClick={() => exportGCG()}>
                   Download as GCG
                 </Menu.Item>
               )}
-              <Menu.Item leftSection={<IconClipboardCopy size={16} />} disabled={!game} onClick={() => copyCGP()}>
+              <Menu.Item leftSection={<IconClipboardCopy size={16} />} disabled={!game || !searchAllowed(game, "position")} onClick={() => copyCGP()}>
                 Copy the position (CGP)
               </Menu.Item>
               <Menu.Divider />
@@ -920,14 +932,31 @@ function PhoneWorkbench({
       )}
       {/* Submit, Pin and Cancel for tiles placed or a move picked: there's
           no Enter on a phone. Nothing when there's neither. */}
+      <div style={{ margin: "0 6px", flexShrink: 0 }}>
+        <GameOver />
+      </div>
       {game && <PlayCard style={{ margin: "0 6px 6px", flexShrink: 0 }} />}
       {game && (
-        <Tabs value={tab} onChange={setTab} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+        <Tabs value={shownTab} onChange={setTab} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
           <Tabs.List grow>
-            <Tabs.Tab value="moves">Moves</Tabs.Tab>
-            <Tabs.Tab value="turn">Turn</Tabs.Tab>
+            {playing ? (
+              <Tabs.Tab value="play">Play</Tabs.Tab>
+            ) : (
+              <>
+                <Tabs.Tab value="moves">Moves</Tabs.Tab>
+                <Tabs.Tab value="turn">Turn</Tabs.Tab>
+              </>
+            )}
             <Tabs.Tab value="game">Game</Tabs.Tab>
           </Tabs.List>
+          {playing && (
+            <Tabs.Panel value="play" style={{ flex: 1, minHeight: 0, overflow: "auto" }} p={6}>
+              <Stack gap="xs">
+                {/* The players, scorecard and unseen tiles are the Game tab's. */}
+                <PlayPanel wide />
+              </Stack>
+            </Tabs.Panel>
+          )}
           {/* The panel scrolls on a short screen: the lists keep room
               for their rows under the status lines. */}
           <Tabs.Panel ref={movesPanel} value="moves" style={{ flex: 1, minHeight: 0, overflow: "auto" }} p={6}>
