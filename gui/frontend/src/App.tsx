@@ -88,7 +88,7 @@ import { Turn } from "./panels/Turn";
 import { PlayCard, usePlacing } from "./panels/PlayCard";
 import { type Placed, leave } from "./editor/placement";
 import { GAP, placesOf, usedBy, wholeRack } from "./editor/rack";
-import { type From, type Over, cancelDrag, press, useDrag } from "./board/drag";
+import { type From, type Held, cancelDrag, press, useDrag } from "./board/drag";
 import { blankAs, choicesOf, typedTiles, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
 import { editLocked, searchAllowed } from "./limits";
 import { savePicture } from "./board/picture";
@@ -1047,6 +1047,12 @@ function PhoneWorkbench({
   );
 }
 
+// A tile being placed as the board draws it: a blank in lower case, worth
+// nothing.
+function asPlayed(p: Placed, scores: Map<string, number>) {
+  return { row: p.row, col: p.col, letter: p.blank ? blankAs(p.letter) : p.letter, blank: p.blank, score: p.blank ? 0 : (scores.get(p.letter) ?? 0) };
+}
+
 // The board, and the play being placed on it. Its own component, so that
 // a key typed redraws it alone, not the panels beside it.
 function BoardPane() {
@@ -1094,7 +1100,7 @@ function BoardPane() {
   const preview = useMemo(
     () =>
       down.length
-        ? down.map((p) => ({ row: p.row, col: p.col, letter: p.blank ? blankAs(p.letter) : p.letter, blank: p.blank, score: p.blank ? 0 : (scores.get(p.letter) ?? 0) }))
+        ? down.map((p) => asPlayed(p, scores))
         : lineShown
           ? lineShown.mine
           : peek
@@ -1154,27 +1160,35 @@ function BoardPane() {
   // board: only a rack plays can be placed from goes there.
   const rackTiles = useMemo(() => splitRack(shownRack.rack), [shownRack]);
   const canPlace = !!rackToPlay(game, pos).rack;
-  const grab =
-    pos.playing && (pos.rack || held)
-      ? (from: From, e: PointerEvent) => {
-          const n = rackTiles.length;
-          const known = n - shownRack.faded;
-          const part = (i: number): [number, number] => (i < known ? [0, known - 1] : [known, n - 1]);
-          const free = (row: number, col: number) => canPlace && !(pos.tiles ?? []).some((t) => t.row === row && t.col === col);
-          if ("rack" in from) {
-            const letter = rackTiles[from.rack];
-            const range = part(from.rack);
-            const drop = (to: NonNullable<Over>) => useApp.getState().dropTile(from, to, letter);
-            press(e, { from, letter, blank: letter === "?", score: scores.get(letter) ?? 0 }, { count: n, range, free, drop });
-            return;
-          }
-          const t = placed.find((p) => p.row === from.row && p.col === from.col);
-          if (!t) return;
-          const place = placesOf(shownRack.whole, placed.map(usedBy))[placed.indexOf(t)];
-          const drop = (to: NonNullable<Over>) => useApp.getState().dropTile(from, to, t.letter);
-          press(e, { from, letter: t.blank ? blankAs(t.letter) : t.letter, blank: t.blank, score: t.blank ? 0 : (scores.get(t.letter) ?? 0) }, { count: n, range: part(Math.max(0, place)), free, drop });
-        }
-      : undefined;
+  const isFree = (row: number, col: number) => canPlace && !(pos.tiles ?? []).some((t) => t.row === row && t.col === col);
+  // A tile stays among the known tiles' places on the rack, or among the
+  // random ones': the first and last it can go to from a place.
+  const placesFrom = (place: number): [number, number] => {
+    const known = rackTiles.length - shownRack.faded;
+    return place < known ? [0, known - 1] : [known, rackTiles.length - 1];
+  };
+  const startDrag = (e: PointerEvent, tile: Held, place: number) =>
+    press(e, tile, {
+      count: rackTiles.length,
+      range: placesFrom(place),
+      free: isFree,
+      drop: (to) => useApp.getState().dropTile(tile.from, to, tile.letter),
+    });
+  const grabFromRack = (from: { rack: number }, e: PointerEvent) => {
+    const letter = rackTiles[from.rack];
+    startDrag(e, { from, letter, blank: letter === "?", score: scores.get(letter) ?? 0 }, from.rack);
+  };
+  const grabFromBoard = (from: { row: number; col: number }, e: PointerEvent) => {
+    const i = placed.findIndex((p) => p.row === from.row && p.col === from.col);
+    if (i < 0) return;
+    // The place it left on the rack; -1 if the rack never had it (any
+    // letter can be typed on a random rack): dropped there, it just goes.
+    const place = placesOf(shownRack.whole, placed.map(usedBy))[i];
+    const { letter, blank, score } = asPlayed(placed[i], scores);
+    startDrag(e, { from, letter, blank, score }, Math.max(0, place));
+  };
+  const canGrab = pos.playing && !!(pos.rack || held);
+  const grab = (from: From, e: PointerEvent) => ("rack" in from ? grabFromRack(from, e) : grabFromBoard(from, e));
   // The position in words, over the board in the full view and its
   // picture: the scores; whose turn, their rack, the move on the board
   // and what it keeps; the heat map's subject.
@@ -1229,7 +1243,7 @@ function BoardPane() {
         // would raise the keyboard by mistake.
         onRack={pos.playing && !arrow && !down.length && !isPhone && !held && !editLocked(game, "rack") ? () => editRack(true) : undefined}
         onRackTile={pos.playing && (arrow || swap !== null) ? clickRackTile : undefined}
-        onGrab={grab}
+        onGrab={canGrab ? grab : undefined}
         grabPlaced={placed.length > 0}
         mark={mark}
         rackButtons={pos.playing && !!(pos.rack || held)}
