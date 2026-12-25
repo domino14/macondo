@@ -192,7 +192,7 @@ type inferRead struct {
 // before the move after turns of the line shown. A sim, endgame or read
 // running stops first.
 func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
-	g, sess, err := s.at(turns)
+	g, sess, err := s.at(lookInfer, turns)
 	if err != nil {
 		return nil, err
 	}
@@ -333,7 +333,7 @@ func readPosition(g *game.Game, sess *session.Session, turns int) string {
 // InferFresh is whether the panel's read is of the position after turns
 // of the line shown as it stands (no rack set or changed since).
 func (s *GameService) InferFresh(turns int) bool {
-	g, sess, err := s.at(turns)
+	g, sess, err := s.at(lookInfer, turns)
 	if err != nil {
 		return false
 	}

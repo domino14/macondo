@@ -80,7 +80,8 @@ func (s *GameService) restore(snap string, replace bool) (*GameView, error) {
 	if s.game != nil && !replace {
 		return nil, nil
 	}
-	s.game, s.source, s.loaded, s.lexiconDefault = sess, sn.Source, sn.Loaded, sn.LexiconDefault
+	s.replaceGame(sess)
+	s.source, s.loaded, s.lexiconDefault = sn.Source, sn.Loaded, sn.LexiconDefault
 	s.keptAs, s.gcgFile = sn.KeptAs, ""
 	for _, l := range sess.Lines() {
 		if l.ID == sn.GCGLine {

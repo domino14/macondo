@@ -305,17 +305,17 @@ func TestScores(t *testing.T) {
 	is.True(v.Positions[0].Written == nil)
 	is.Equal(v.Positions[3].Scores, []int{66, 16})
 	is.Equal(v.Positions[3].Written, []int{68, 16})
-	g, _, err := s.at(3)
+	g, _, err := s.at(lookPosition, 3)
 	is.NoErr(err)
 	is.Equal(g.PointsFor(0), 66)
 	s.SetScoresAsWritten(true)
-	g, _, err = s.at(3)
+	g, _, err = s.at(lookPosition, 3)
 	is.NoErr(err)
 	is.Equal(g.PointsFor(0), 68)
 	is.Equal(g.PointsFor(1), 16)
 	is.True(strings.Contains(g.ToCGP(false), " 68/16 ") || strings.Contains(g.ToCGP(false), " 16/68 "))
 	s.SetScoresAsWritten(false)
-	g, _, err = s.at(3)
+	g, _, err = s.at(lookPosition, 3)
 	is.NoErr(err)
 	is.Equal(g.PointsFor(0), 66)
 }
@@ -946,7 +946,7 @@ func TestSimLeafBag(t *testing.T) {
 }
 
 func (s *GameService) mustAt(t *testing.T, turn int) *game.Game {
-	g, _, err := s.at(turn)
+	g, _, err := s.at(lookPosition, turn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1041,11 +1041,11 @@ func TestReadThenRackSet(t *testing.T) {
 	is.NoErr(err)
 
 	// Their rack unknown: none in the read's position, the same each time.
-	g, sess, err := s.at(1)
+	g, sess, err := s.at(lookPosition, 1)
 	is.NoErr(err)
 	pos := readPosition(g, sess, 1)
 	is.True(strings.HasPrefix(strings.Fields(pos)[1], "/"))
-	g2, _, _ := s.at(1)
+	g2, _, _ := s.at(lookPosition, 1)
 	is.Equal(readPosition(g2, sess, 1), pos)
 	_, err = s.Infer(1, inferWith(func(st *InferSettings) { st.Budget, st.Threads = 50, 2 }))
 	is.NoErr(err)
@@ -1228,7 +1228,7 @@ func TestSimDealsPhonyTiles(t *testing.T) {
 	_, err := s.Load("../gcgio/testdata/doug_v_emely.gcg")
 	is.NoErr(err)
 	for turns, want := range map[int]string{7: "ILT", 9: "ILT", 11: "L"} {
-		g, _, err := s.at(turns)
+		g, _, err := s.at(lookPosition, turns)
 		is.NoErr(err)
 		cgp, _, err := simLine(g, *DefaultSettings().Sim)
 		is.NoErr(err)

@@ -365,7 +365,7 @@ func TestPegPractical(t *testing.T) {
 		is.Equal(o.How.Turns[0].Player, "opponent")
 	}
 	is.True(points > 21.33 && points < 21.34)
-	g, _, err := s.at(0)
+	g, _, err := s.at(lookPosition, 0)
 	is.NoErr(err)
 	_, args, err := pegLine(g, st)
 	is.NoErr(err)
@@ -435,7 +435,7 @@ func TestYourPegPlaysSkipPlayed(t *testing.T) {
 	if _, err := s.Load("../gcgio/testdata/doug_v_emely.gcg"); err != nil {
 		t.Skipf("no lexicon data: %v", err)
 	}
-	g, sess, err := s.at(0)
+	g, sess, err := s.at(lookPosition, 0)
 	is.NoErr(err)
 	plays, err := yourPegPlays(g, sess, 0, nil, false)
 	is.NoErr(err)
@@ -454,7 +454,7 @@ func TestNoIDArgs(t *testing.T) {
 	if _, err := s.Load("../gcgio/testdata/doug_v_emely.gcg"); err != nil {
 		t.Skipf("no lexicon data: %v", err)
 	}
-	g, _, err := s.at(0)
+	g, _, err := s.at(lookPosition, 0)
 	is.NoErr(err)
 	// The engine deepens nothing unless asked: the app asks for the
 	// pre-endgame's and the endgame's deepening unless NoID, and the
