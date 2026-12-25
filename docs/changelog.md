@@ -27,7 +27,8 @@
 - **A phony challenged off in a pre-endgame isn't called the best move.**
   In a game already won or lost, it (and any other turn passed) was graded
   as costing nothing, with a spread of 0. It's now graded by the points it
-  gives up.
+  gives up, estimated with a sim: the pre-endgame solve has no spread for a
+  pass.
 
 # v1.0.10 (December 23, 2026)
 
