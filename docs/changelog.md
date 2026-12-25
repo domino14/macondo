@@ -1,3 +1,10 @@
+# Unreleased
+
+## The board and the app
+
+- **A game ended by six scoreless turns shows as over.** The app showed
+  its last position as though the game were still being played.
+
 # v1.0.10 (December 23, 2026)
 
 ## Variants
