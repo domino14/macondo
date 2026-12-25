@@ -30,6 +30,11 @@
   gives up, estimated with a sim: the pre-endgame solve has no spread for a
   pass.
 
+## Guide
+
+- **The guide is shorter and plainer.** Same chapters and steps, with less
+  to read in each. The notes on what a pre-endgame assumes are shorter too.
+
 # v1.0.10 (December 23, 2026)
 
 ## Variants

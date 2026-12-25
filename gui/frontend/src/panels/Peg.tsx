@@ -445,17 +445,16 @@ export const pegWins = (model: string) =>
 export function pegAssumes(me: string, them: string, model: string) {
   const you = me === "you";
   if (practical(model))
-    return `This assumes ${me} and ${them} each make the play that wins the most orders of the tiles they can't see, all equally likely to them, at every turn from here; of plays they find equally good, they make each as often. Neither reads anything into the other's plays.`;
-  const plays = you ? "play your" : "plays their";
-  return `This assumes ${me} ${plays} best at every turn from here, not knowing the order of the bag, and that ${them} replies as if they knew it. A sure win or a sure draw holds only if ${me} ${plays} best; "can lose" means ${them} has a reply that beats ${me} even then, not that ${me} must lose.`;
+    return `Assumes ${me} and ${them} each make the play that wins most often from what they can see, choosing evenly between equal plays. Neither reads anything into the other's plays.`;
+  return `Assumes ${me} ${you ? "play your" : "plays their"} best without knowing the order of the bag, and ${them} replies as if they knew it. "Can lose" means some reply beats ${me}, not that ${me} must lose.`;
 }
 
 // The way a pre-endgame plays the later turns, named, with what it
 // means in short on hover.
 export function PegMode({ model }: { model: string }) {
   const tip = practical(model)
-    ? "Practical: neither side knows the order of the bag. At every turn from here, each makes the play that wins the most orders of the tiles they can't see, and of plays equally good, each as often. Each order is won, drawn, lost, or hangs on which of those equally good plays is made."
-    : "Pessimistic: you play your best without knowing the order of the bag, and your opponent replies as if they knew it. A sure win wins whatever they reply; an order you can lose is one where some reply beats you.";
+    ? "Practical: neither side knows the order of the bag. Each makes the play that wins most often from what they can see, choosing evenly between equal plays. Some orders depend on which of those they make."
+    : "Pessimistic: you play your best without knowing the order of the bag, and your opponent replies as if they knew it. A sure win wins whatever they reply; you can lose an order if some reply beats you.";
   return (
     <Tooltip label={tip} multiline maw={360}>
       <Badge size="sm" variant="light" color="gray" rightSection={<IconHelpCircle size={12} />} style={{ cursor: "help", flexShrink: 0 }}>
