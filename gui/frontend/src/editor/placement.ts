@@ -6,8 +6,9 @@ import type { Tile } from "../../bindings/github.com/domino14/macondo/gui/models
 import { blankAs, playedTile, rackTile, splitRack } from "../tiles";
 
 export type Arrow = { row: number; col: number; down: boolean };
-// A tile being placed: its letter as written (upper case), blank or not.
-export type Placed = { row: number; col: number; letter: string; blank: boolean };
+// A tile being placed: its letter as written (upper case), blank or not;
+// and, dragged or clicked, the place on the rack it's from (rack.ts).
+export type Placed = { row: number; col: number; letter: string; blank: boolean; place?: number };
 type Cell = { letter: string; blank: boolean } | null;
 export type Grid = Cell[][];
 

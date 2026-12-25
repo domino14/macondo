@@ -119,3 +119,48 @@
   top: calc(var(--sq) * 5 / 34);
   letter-spacing: -0.08em;
 }
+
+/* Tiles that can be dragged: a finger on one moves it, not the page. */
+.flat-board .flat-grab {
+  cursor: grab;
+  touch-action: none;
+  pointer-events: auto;
+}
+.flat-board .flat-rack .flat-grab {
+  transition: transform 150ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flat-board .flat-rack .flat-grab {
+    transition: none;
+  }
+}
+.flat-board .flat-floating {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* The score of the play on the board, on the square before its word. */
+.flat-board .flat-score {
+  position: absolute;
+  z-index: 4;
+  box-sizing: border-box;
+  width: calc(var(--bsq) * 0.9);
+  height: calc(var(--bsq) * 0.72);
+  margin: calc(var(--bsq) * 0.14) calc(var(--bsq) * 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid currentColor;
+  border-radius: 10%;
+  font-size: calc(var(--bsq) * 0.4);
+  font-weight: bold;
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* The place a tile placed on the board left on the rack. */
+.flat-board .flat-gap {
+  width: var(--sq);
+  height: var(--sq);
+}

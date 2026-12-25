@@ -86,12 +86,14 @@ import { WhatsNewButton } from "./panels/WhatsNew";
 import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
 import { PlayCard, usePlacing } from "./panels/PlayCard";
-import { leave } from "./editor/placement";
-import { blankAs, choicesOf, inOrder, typedTiles, knownFirst, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
+import { type Placed, leave } from "./editor/placement";
+import { GAP, placesOf, usedBy, wholeRack } from "./editor/rack";
+import { type From, type Held, cancelDrag, press, useDrag } from "./board/drag";
+import { blankAs, choicesOf, typedTiles, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
 import { editLocked, searchAllowed } from "./limits";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
-import { picksOf, posKey, savedAs, useApp, waitsForComputer } from "./store";
+import { picksOf, posKey, rackToPlay, savedAs, useApp, waitsForComputer } from "./store";
 import { useScrollTop } from "./scrollTop";
 import { useBesideWidth } from "./panels/beside";
 import { fileName, isMac, isPhone, isWeb, mod, saveLabel, savesInBrowser, shiftMod } from "./phone";
@@ -361,17 +363,26 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       const s = useApp.getState();
+      // While a tile is dragged, Esc lets it go back and other keys wait.
+      if (useDrag.getState().drag) {
+        if (e.key === "Escape") cancelDrag();
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      // Tiles are on the board, typed or dragged there.
+      const placing = !!s.arrow || s.placed.length > 0;
       // Enter makes the play being placed, or the move picked in a list;
       // so does Ctrl+Enter, as in Quackle. Shift+Enter pins it to the
       // move list instead, as Quackle's Enter adds it to its choices.
       // With a sim's details open, the move is the play they're of, which
       // is the one on the board.
       const picked = simDetailsPlay(s)?.move ?? s.selected;
-      if (e.key === "Enter" && !e.altKey && (s.arrow ? !s.blankFor : picked)) {
+      if (e.key === "Enter" && !e.altKey && (placing || s.blankFor ? !s.blankFor : picked)) {
         const pin = e.shiftKey && !e.ctrlKey && !e.metaKey;
         // Of several moves picked none is made: they can be pinned.
         const several = picked === s.selected && picksOf(s).length > 1;
-        if (s.arrow) (pin ? s.pinPlay : s.commitPlay)();
+        if (placing) (pin ? s.pinPlay : s.commitPlay)();
         else if (several) pin && s.pinPicks();
         else if (picked) (pin ? s.pin : s.commitMove)(picked);
         e.preventDefault();
@@ -379,10 +390,13 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (!s.arrow) {
+      if (!s.arrow && !s.blankFor) {
         // A move picked in the list: Esc puts it back. Space with no
         // arrow out edits the rack, as on liwords.
-        if (s.selected && e.key === "Escape") s.select(null);
+        if (s.placed.length) {
+          if (e.key !== "Escape") return;
+          s.cancelPlay();
+        } else if (s.selected && e.key === "Escape") s.select(null);
         else if (e.key === " " && !s.editingRack) s.editRack(true);
         else if (e.key === "Escape" && s.fullView) s.setFullView(false);
         else return;
@@ -1033,6 +1047,12 @@ function PhoneWorkbench({
   );
 }
 
+// A tile being placed as the board draws it: a blank in lower case, worth
+// nothing.
+function asPlayed(p: Placed, scores: Map<string, number>) {
+  return { row: p.row, col: p.col, letter: p.blank ? blankAs(p.letter) : p.letter, blank: p.blank, score: p.blank ? 0 : (scores.get(p.letter) ?? 0) };
+}
+
 // The board, and the play being placed on it. Its own component, so that
 // a key typed redraws it alone, not the panels beside it.
 function BoardPane() {
@@ -1050,6 +1070,7 @@ function BoardPane() {
   const clickSquare = useApp((s) => s.clickSquare);
   const editingRack = useApp((s) => s.editingRack);
   const blankFor = useApp((s) => s.blankFor);
+  const blankAt = useApp((s) => (s.blankFor ? s.blankAt : null));
   const swap = useApp((s) => s.swap);
   const { editRack, clickRackTile } = useApp.getState();
   const sim = useApp((s) => s.sim);
@@ -1070,10 +1091,16 @@ function BoardPane() {
   // else the move picked in the list. The move the record makes from here
   // isn't: as in a game viewer, the board is as it was before it, with
   // the whole rack it was made from, and the next turn plays it.
+  // A tile dropped on the board and asked its letter: there, till then.
+  const pending = useMemo<Placed | null>(
+    () => (blankFor && blankAt && !placed.some((p) => p.row === blankAt.row && p.col === blankAt.col) ? { ...blankAt, letter: blankFor, blank: blankFor === "?" } : null),
+    [blankFor, blankAt, placed],
+  );
+  const down = useMemo(() => (pending ? [...placed, pending] : placed), [placed, pending]);
   const preview = useMemo(
     () =>
-      placed.length
-        ? placed.map((p) => ({ row: p.row, col: p.col, letter: p.blank ? blankAs(p.letter) : p.letter, blank: p.blank, score: p.blank ? 0 : (scores.get(p.letter) ?? 0) }))
+      down.length
+        ? down.map((p) => asPlayed(p, scores))
         : lineShown
           ? lineShown.mine
           : peek
@@ -1083,37 +1110,85 @@ function BoardPane() {
           : selected
             ? selected.tiles
             : [],
-    [placed, selected, peek, scores, detailsPlay, lineShown],
+    [down, selected, peek, scores, detailsPlay, lineShown],
   );
   // The rack keeps what the move on the board leaves: the tiles being
   // placed, else a line's, else the play pointed at, the play the sim's
   // details are of or the move picked; else it's whole.
-  const shownMove = placed.length || lineShown ? null : (peek ?? detailsPlay?.move ?? selected);
+  const shownMove = down.length || lineShown ? null : (peek ?? detailsPlay?.move ?? selected);
   // Shown to a player (game.viewer), at the other's turns: the rack the
   // viewer holds, the other's hidden; it plays no part in the moves made.
   const held = !pos.rack && pos.held ? pos.held : "";
   const rack = useMemo(() => {
     // Playing the computer, on its turn: a play tried for the next.
-    if (held) return placed.length && waitsForComputer(game, pos) ? leave(held, placed) : held;
+    if (held) return down.length && waitsForComputer(game, pos) ? leave(held, down) : held;
     if (!pos.rack) return "";
-    if (placed.length) return leave(pos.rack, placed);
+    if (down.length) return leave(pos.rack, down);
     if (lineShown) return leave(pos.rack, lineShown.mine);
     // A move of the known tiles alone keeps those drawn at random too.
     if (shownMove) return movesFrom && (moves.includes(shownMove) || movesPlayed?.move === shownMove) ? shownMove.leave + (pos.drawn ?? "") : shownMove.leave;
     return pos.rack;
-  }, [game, pos, held, placed, lineShown, shownMove, moves, movesFrom, movesPlayed]);
-  // The tiles the record knows first, then those drawn at random, faded;
-  // each in the order the rack was shuffled to, if it was.
-  const rackOrder = useApp((s) => (s.rackOrder && s.rackOrder.key === posKey(s) ? s.rackOrder.tiles : null));
+  }, [game, pos, held, down, lineShown, shownMove, moves, movesFrom, movesPlayed]);
+  // The rack's places, those of the tiles the record knows, then of those
+  // drawn at random, faded; in the order the player put them, those of the
+  // tiles on the board empty.
+  const rackOrder = useApp((s) => (s.rackOrder && s.rackOrder.key === posKey(s) ? s.rackOrder : null));
   const shownRack = useMemo(() => {
-    const r = held ? knownFirst(rack, held, pos.heldDrawn ?? "") : knownFirst(rack, pos.rack ?? "", pos.drawn ?? "");
-    if (!rackOrder) return r;
-    const tiles = splitRack(r.rack);
-    const k = tiles.length - r.faded;
-    return { rack: [...inOrder(tiles.slice(0, k), rackOrder), ...inOrder(tiles.slice(k), rackOrder)].join(""), faded: r.faded };
-  }, [held, rack, pos.rack, pos.drawn, pos.heldDrawn, rackOrder]);
+    const [full, random] = held ? [held, pos.heldDrawn ?? ""] : [pos.rack ?? "", pos.drawn ?? ""];
+    const whole = wholeRack(full, random, rackOrder);
+    const tiles = [...whole.known, ...whole.drawn];
+    // The tiles being placed know their places.
+    const used = rack !== full && down.length ? down.map(usedBy) : splitRack(without(full, rack)).map((letter) => ({ letter }));
+    const empty = new Set(placesOf(tiles, used));
+    return { rack: tiles.map((t, i) => (empty.has(i) ? GAP : t)).join(""), faded: whole.drawn.length, whole: tiles };
+  }, [held, rack, down, pos.rack, pos.drawn, pos.heldDrawn, rackOrder]);
   const fullView = useApp((s) => s.fullView);
   const heatLabel = useApp((s) => s.heatLabel);
+  // The score on the board, before the word: of the play being placed,
+  // once it's one, or of the move shown.
+  const draggingPlaced = useDrag((s) => !!s.drag && "row" in s.drag.from);
+  const mark = useMemo(() => {
+    const before = (row: number, col: number, isDown: boolean, score: number) => (isDown ? { row: row - 1, col, score } : { row, col: col - 1, score });
+    if (placing) return placing.play && placing.score !== null && !draggingPlaced ? before(...placing.play.main[0], placing.play.down, placing.score) : null;
+    if (!shownMove || shownMove.kind !== "play" || (detailsPlay && !peek)) return null;
+    const across = /^(\d+)([A-Z])$/i.exec(shownMove.coords);
+    const downward = /^([A-Z])(\d+)$/i.exec(shownMove.coords);
+    const [r, c] = across ? [across[1], across[2]] : downward ? [downward[2], downward[1]] : ["", ""];
+    return r ? before(Number(r) - 1, c.toUpperCase().charCodeAt(0) - 65, !across, shownMove.score) : null;
+  }, [placing, shownMove, detailsPlay, peek, draggingPlaced]);
+  // Dragging tiles, of the player whose rack is shown, along it and to the
+  // board: only a rack plays can be placed from goes there.
+  const rackTiles = useMemo(() => splitRack(shownRack.rack), [shownRack]);
+  const canPlace = !!rackToPlay(game, pos).rack;
+  const isFree = (row: number, col: number) => canPlace && !(pos.tiles ?? []).some((t) => t.row === row && t.col === col);
+  // A tile stays among the known tiles' places on the rack, or among the
+  // random ones': the first and last it can go to from a place.
+  const placesFrom = (place: number): [number, number] => {
+    const known = rackTiles.length - shownRack.faded;
+    return place < known ? [0, known - 1] : [known, rackTiles.length - 1];
+  };
+  const startDrag = (e: PointerEvent, tile: Held, place: number) =>
+    press(e, tile, {
+      count: rackTiles.length,
+      range: placesFrom(place),
+      free: isFree,
+      drop: (to) => useApp.getState().dropTile(tile.from, to, tile.letter),
+    });
+  const grabFromRack = (from: { rack: number }, e: PointerEvent) => {
+    const letter = rackTiles[from.rack];
+    startDrag(e, { from, letter, blank: letter === "?", score: scores.get(letter) ?? 0 }, from.rack);
+  };
+  const grabFromBoard = (from: { row: number; col: number }, e: PointerEvent) => {
+    const i = placed.findIndex((p) => p.row === from.row && p.col === from.col);
+    if (i < 0) return;
+    // The place it left on the rack; -1 if the rack never had it (any
+    // letter can be typed on a random rack): dropped there, it just goes.
+    const place = placesOf(shownRack.whole, placed.map(usedBy))[i];
+    const { letter, blank, score } = asPlayed(placed[i], scores);
+    startDrag(e, { from, letter, blank, score }, Math.max(0, place));
+  };
+  const canGrab = pos.playing && !!(pos.rack || held);
+  const grab = (from: From, e: PointerEvent) => ("rack" in from ? grabFromRack(from, e) : grabFromBoard(from, e));
   // The position in words, over the board in the full view and its
   // picture: the scores; whose turn, their rack, the move on the board
   // and what it keeps; the heat map's subject.
@@ -1166,11 +1241,14 @@ function BoardPane() {
         }
         // On a phone the rack's box is the Turn tab's: a tap on the rack
         // would raise the keyboard by mistake.
-        onRack={pos.playing && !arrow && !isPhone && !held && !editLocked(game, "rack") ? () => editRack(true) : undefined}
+        onRack={pos.playing && !arrow && !down.length && !isPhone && !held && !editLocked(game, "rack") ? () => editRack(true) : undefined}
         onRackTile={pos.playing && (arrow || swap !== null) ? clickRackTile : undefined}
+        onGrab={canGrab ? grab : undefined}
+        grabPlaced={placed.length > 0}
+        mark={mark}
         rackButtons={pos.playing && !!(pos.rack || held)}
         heat={detailsPlay && !peek ? heat : null}
-        reply={lineShown && !placed.length ? lineShown.theirs : detailsPlay && !peek && reply ? reply.tiles : []}
+        reply={lineShown && !down.length ? lineShown.theirs : detailsPlay && !peek && reply ? reply.tiles : []}
         freeCamera={view === "3d" && freeCamera}
         cameraReset={cameraReset}
         unseen={fullView ? pos.unseen : null}

@@ -10,6 +10,8 @@ import { RoundedBox } from "@react-three/drei";
 import { choiceMark, splitRack, tileFace } from "../tiles";
 import { RackButtons } from "./RackButtons";
 import { Clickable } from "./Clickable";
+import { type From, draggedFrom, useDrag } from "./drag";
+import { Grabbable, RackEnds, useFloating, useRackTiles } from "./drag3d";
 import { unseenAt } from "./unseen";
 import { useTint } from "./mono";
 import { normalMaps } from "./textures";
@@ -352,18 +354,22 @@ function StudioRack({
   scores,
   tileColor,
   onTile,
+  onGrab,
 }: {
   rack: string;
   faded?: number;
   S: number;
   scores: Map<string, number>;
   tileColor: string;
-  onTile?: (letter: string) => void;
+  onTile?: (letter: string, place?: number) => void;
+  onGrab?: (from: From, e: PointerEvent) => void;
 }) {
   const letters = useMemo(() => splitRack(rack), [rack]);
   const maps = normalMaps();
   const tint = useTint();
   const { slope, height2, depth3 } = rackParams();
+  const shown = useRackTiles(letters);
+  const x = (i: number) => -RACK.width / 2 + 2 * S + i * (S - 0.6);
   // The tiles lean back on the ledge, their bottom-back bevel on it.
   const theta = -Math.atan(slope);
   const tileY = RACK.y - depth3 + bevel.size * Math.cos(theta) - bevel.thickness * Math.sin(theta);
@@ -381,13 +387,18 @@ function StudioRack({
           envMapIntensity={0.9}
         />
       </mesh>
-      {letters.map((l, i) => (
-        <group key={i} position={[-RACK.width / 2 + 2 * S + i * (S - 0.6), tileY, tileZ]} rotation={[theta, 0, 0]}>
-          <Clickable onClick={onTile && (() => onTile(l))}>
-            <StudioTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} faded={i >= letters.length - faded} />
-          </Clickable>
-        </group>
-      ))}
+      <group position={[0, tileY, tileZ]} rotation={[theta, 0, 0]}>
+        <RackEnds last={6} at={(i) => [x(i) + (S - 0.75) / 2 - bevel.size, (S - 0.25) / 2 - bevel.size, 0]} />
+        {shown.map(({ letter: l, i, at, held }) => (
+          <group key={i ?? "held"} position={[x(at), 0, held ? 1 : 0]}>
+            <Clickable onClick={onTile && (() => onTile(l, i ?? undefined))}>
+              <Grabbable onGrab={onGrab && i !== null ? (e) => onGrab({ rack: i }, e) : undefined}>
+                <StudioTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} faded={i !== null && i >= letters.length - faded} />
+              </Grabbable>
+            </Clickable>
+          </group>
+        ))}
+      </group>
     </group>
   );
 }
@@ -416,19 +427,22 @@ function StudioFlatRack({
   scores,
   tileColor,
   onTile,
+  onGrab,
 }: {
   rack: string;
   faded?: number;
   S: number;
   scores: Map<string, number>;
   tileColor: string;
-  onTile?: (letter: string) => void;
+  onTile?: (letter: string, place?: number) => void;
+  onGrab?: (from: From, e: PointerEvent) => void;
 }) {
   const letters = useMemo(() => splitRack(rack), [rack]);
   const maps = normalMaps();
   const tint = useTint();
   const slots = Math.max(7, letters.length);
   const pitch = S + 0.3;
+  const shown = useRackTiles(letters);
   const { height, depth, y } = FLAT_RACK;
   const base = BOARD_THICKNESS / 2;
   const tray = base + height;
@@ -451,10 +465,13 @@ function StudioFlatRack({
           <meshStandardMaterial color={tint(0x8a6d2c)} roughness={0.8} envMapIntensity={0.5} />
         </RoundedBox>
       ))}
-      {letters.map((l, i) => (
-        <group key={i} position={[x(i) - S / 2 + 0.375 + bevel.size, y - S / 2 + 0.125 + bevel.size, tray]}>
-          <Clickable onClick={onTile && (() => onTile(l))}>
-            <StudioTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} faded={i >= letters.length - faded} />
+      <RackEnds last={slots - 1} at={(i) => [x(i), y, tray]} />
+      {shown.map(({ letter: l, i, at, held }) => (
+        <group key={i ?? "held"} position={[x(at) - S / 2 + 0.375 + bevel.size, y - S / 2 + 0.125 + bevel.size, tray + (held ? 1 : 0)]}>
+          <Clickable onClick={onTile && (() => onTile(l, i ?? undefined))}>
+            <Grabbable onGrab={onGrab && i !== null ? (e) => onGrab({ rack: i }, e) : undefined}>
+              <StudioTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} faded={i !== null && i >= letters.length - faded} />
+            </Grabbable>
           </Clickable>
         </group>
       ))}
@@ -546,6 +563,8 @@ export function StudioScene({
   reply = [],
   unseen = [],
   rackButtons = false,
+  onGrab,
+  grabPlaced = false,
 }: {
   bonuses: string[][];
   tiles: Tile[];
@@ -559,23 +578,31 @@ export function StudioScene({
   boardColor: string;
   flatRack: boolean;
   onRack?: () => void;
-  onRackTile?: (letter: string) => void;
+  onRackTile?: (letter: string, place?: number) => void;
   reply?: Tile[];
   rackButtons?: boolean;
+  onGrab?: (from: From, e: PointerEvent) => void;
+  grabPlaced?: boolean;
 }) {
   const dim = bonuses.length;
   const S = squareSize(dim);
+  const from = useDrag((s) => (onGrab && s.drag && "row" in s.drag.from ? s.drag : null));
   return (
     <group scale={1 / S}>
       <Table />
       <StudioBoard bonuses={bonuses} boardColor={boardColor} />
       <StudioTiles tiles={tiles} last={last} dim={dim} tileColor={tileColor} />
       <StudioUnseen tiles={unseen} dim={dim} scores={scores} tileColor={tileColor} />
-      {preview.map((t) => (
-        <group key={"p" + (t.row * dim + t.col)} position={place(t, dim)}>
-          <StudioTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight="preview" />
-        </group>
-      ))}
+      {preview.map((t) =>
+        draggedFrom(from, t.row, t.col) ? null : (
+          <group key={"p" + (t.row * dim + t.col)} position={place(t, dim)}>
+            <Grabbable onGrab={onGrab && grabPlaced ? (e) => onGrab({ row: t.row, col: t.col }, e) : undefined}>
+              <StudioTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight="preview" />
+            </Grabbable>
+          </group>
+        ),
+      )}
+      {onGrab && <StudioFloating dim={dim} tileColor={tileColor} occupied={(r, c) => preview.some((t) => t.row === r && t.col === c)} />}
       {reply.map((t) => (
         <group key={"r" + (t.row * dim + t.col)} position={place(t, dim)}>
           <StudioTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight="reply" />
@@ -583,12 +610,24 @@ export function StudioScene({
       ))}
       <Clickable onClick={onRack}>
         {flatRack ? (
-          <StudioFlatRack rack={rack} faded={rackFaded} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} />
+          <StudioFlatRack rack={rack} faded={rackFaded} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} onGrab={onGrab} />
         ) : (
-          <StudioRack rack={rack} faded={rackFaded} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} />
+          <StudioRack rack={rack} faded={rackFaded} S={S} scores={scores} tileColor={tileColor} onTile={onRackTile} onGrab={onGrab} />
         )}
       </Clickable>
       {rackButtons && <StudioRackButtons rack={rack} S={S} flat={flatRack} />}
+    </group>
+  );
+}
+
+// The tile dragged over the board, as the play's tiles are.
+function StudioFloating({ dim, tileColor, occupied }: { dim: number; tileColor: string; occupied: (row: number, col: number) => boolean }) {
+  const S = squareSize(dim);
+  const t = useFloating(dim, SURFACE / S, occupied);
+  if (!t) return null;
+  return (
+    <group position={[t.x * S - S / 2 + 0.375 + bevel.size, t.y * S - S / 2 + 0.125 + bevel.size, t.z * S]}>
+      <StudioTile S={S} letter={t.letter} score={t.score} blank={t.blank} tileColor={tileColor} highlight="preview" />
     </group>
   );
 }

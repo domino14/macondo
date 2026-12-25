@@ -10,6 +10,8 @@ import { RackButtons } from "./RackButtons";
 import { unseenAt } from "./unseen";
 import { normalMaps } from "./textures";
 import { useApp } from "../store";
+import type { From } from "./drag";
+import { Grabbable, RackEnds, useFloating, useRackTiles } from "./drag3d";
 
 // The Lagoon style (it was "minimal"): flat squares, short rounded tiles,
 // flat letters.
@@ -147,13 +149,15 @@ export function FlatRack({
   dim,
   scores,
   onTile,
+  onGrab,
 }: {
   rack: string;
   // How many of the rack's last tiles were drawn at random, shown faded.
   faded?: number;
   dim: number;
   scores: Map<string, number>;
-  onTile?: (letter: string) => void;
+  onTile?: (letter: string, place?: number) => void;
+  onGrab?: (from: From, e: PointerEvent) => void;
 }) {
   const letters = useMemo(() => splitRack(rack), [rack]);
   const maps = normalMaps();
@@ -161,6 +165,7 @@ export function FlatRack({
   const colors = useColors();
   const y = -(dim / 2 + 1.5);
   const slots = Math.max(SLOTS, letters.length);
+  const shown = useRackTiles(letters);
   const x = (i: number) => (i - (slots - 1) / 2) * PITCH;
   return (
     <group position={[0, y, 0]}>
@@ -176,21 +181,47 @@ export function FlatRack({
         </RoundedBox>
       ))}
       <group position={[0, 0, 0.03]}>
-        {letters.map((l, i) => (
-          <Clickable key={i} onClick={onTile && (() => onTile(l))}>
-            <TileMesh
-              x={x(i)}
-              y={0}
-              letter={l}
-              blank={l === "?"}
-              score={scores.get(l) ?? 0}
-              color={tint(colors.tile)}
-              blankText={tint(colors.blankText)}
-              faded={i >= letters.length - faded}
-            />
+        <RackEnds last={slots - 1} at={(i) => [x(i), 0, 0]} />
+        {shown.map(({ letter: l, i, at, held }) => (
+          <Clickable key={i ?? "held"} onClick={onTile && (() => onTile(l, i ?? undefined))}>
+            <Grabbable onGrab={onGrab && i !== null ? (e) => onGrab({ rack: i }, e) : undefined}>
+              <group position={[x(at), 0, held ? 0.2 : 0]}>
+                <TileMesh
+                  x={0}
+                  y={0}
+                  letter={l}
+                  blank={l === "?"}
+                  score={scores.get(l) ?? 0}
+                  color={tint(colors.tile)}
+                  blankText={tint(colors.blankText)}
+                  faded={i !== null && i >= letters.length - faded}
+                />
+              </group>
+            </Grabbable>
           </Clickable>
         ))}
       </group>
+    </group>
+  );
+}
+
+// The tile dragged over the board, as the play's tiles are.
+export function LagoonFloating({ dim, occupied }: { dim: number; occupied: (row: number, col: number) => boolean }) {
+  const t = useFloating(dim, 0, occupied);
+  const colors = darkColors;
+  if (!t) return null;
+  return (
+    <group position={[0, 0, t.z]}>
+      <TileMesh
+        x={t.x}
+        y={t.y}
+        letter={t.letter}
+        blank={t.blank}
+        score={t.score}
+        color={t.blank ? colors.previewBlankTile : colors.preview}
+        text={t.blank ? colors.previewBlankText : colors.previewText}
+        blankText={colors.previewBlankText}
+      />
     </group>
   );
 }
