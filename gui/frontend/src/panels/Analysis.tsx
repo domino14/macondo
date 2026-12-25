@@ -574,7 +574,7 @@ function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
                     )}
                   </Table.Td>
                   <Table.Td ta="right" c="dimmed">
-                    {peg ? `${p.spread >= 0 ? "+" : ""}${p.spread.toFixed(1)}` : p.equity.toFixed(1)}
+                    {!peg ? p.equity.toFixed(1) : p.hasSpread ? `${p.spread >= 0 ? "+" : ""}${p.spread.toFixed(1)}` : ""}
                   </Table.Td>
                   <Table.Td ta="right" c="dimmed" style={{ whiteSpace: "nowrap" }}>
                     {peg ? (

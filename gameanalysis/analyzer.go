@@ -72,6 +72,11 @@ const (
 	analyzerEndgameTime = 5 * time.Minute
 	analyzerPEGTime     = 5 * time.Minute
 
+	// analyzerSpreadRollouts are the rollouts each of two plays gets in
+	// spreadLossBySim: about half a point's standard error
+	// with one tile in the bag.
+	analyzerSpreadRollouts = 2000
+
 	// AnalyzerPEGMaxBag is the most tiles in the bag a pre-endgame is
 	// solved with (AnalysisConfig.PEGMaxBag): each tile more multiplies its
 	// time.
@@ -1341,8 +1346,12 @@ func (a *Analyzer) analyzeWithPEG(ctx context.Context, g *game.Game, analysis *T
 		Bool("wasOptimal", analysis.WasOptimal).
 		Msg("peg-analysis")
 
-	// When win probabilities are tied (within epsilon), use spread data for comparison
+	// When win probabilities are tied (within epsilon), use spread data for
+	// comparison. The pre-endgame's tiebreak has none for a play that leaves
+	// tiles in the bag, such as a pass (what a phony challenged off amounts
+	// to): a sim says what those cost, below.
 	const epsilon = 1e-6
+	needsSim := false
 	if !analysis.WasOptimal && analysis.WinProbLoss < epsilon && analysis.WinProbLoss > -epsilon {
 		if optimal.HasSpread && playedPlay.HasSpread {
 			optimalAvgSpread := float64(optimal.Spread) / float64(optimal.Orderings())
@@ -1350,6 +1359,8 @@ func (a *Analyzer) analyzeWithPEG(ctx context.Context, g *game.Game, analysis *T
 			if spreadDiff := optimalAvgSpread - playedAvgSpread; spreadDiff > epsilon {
 				analysis.SpreadLoss = int16(spreadDiff + 0.5)
 			}
+		} else {
+			needsSim = true
 		}
 	}
 
@@ -1376,7 +1387,45 @@ func (a *Analyzer) analyzeWithPEG(ctx context.Context, g *game.Game, analysis *T
 		}
 	}
 	analysis.TopPEGPlays = results
-	return nil
+	// Last: the engine answers for its latest search, and the orderings
+	// above are the pre-endgame's.
+	if needsSim {
+		analysis.SpreadLoss, err = a.spreadLossBySim(ctx, cgp, optimal.Move, played)
+	}
+	return err
+}
+
+// spreadLossBySim is how many points worse than best the played move does
+// (both in the engine's notation), 0 if it does no worse, for plays a
+// pre-endgame finds win as often but doesn't have both spreads of. Both are
+// simmed as much, on the same seed, to the end of the game, played out with
+// static moves: the endgame searches of a sim's rollouts settle who wins,
+// not by how much, so they would give no spread. An estimate, then: 24 for
+// the pass of testdata/phony_peg_off.gcg, 25 by solving the opponent's
+// replies for each tile the bag could hold.
+func (a *Analyzer) spreadLossBySim(ctx context.Context, cgp, best, played string) (int16, error) {
+	args := fmt.Sprintf("sim seed 1 depth 10 iterations %d movetime %d leaves 0 summaries 0 only %s %s",
+		analyzerSpreadRollouts, a.analysisCfg.PEGTime.Milliseconds(), best, played)
+	if a.analysisCfg.Threads > 0 {
+		args += fmt.Sprintf(" threads %d", a.analysisCfg.Threads)
+	}
+	lines, err := a.search(ctx, cgp, args)
+	if err != nil {
+		return 0, fmt.Errorf("simulation for the spread failed: %w", err)
+	}
+	equity := map[string]float64{}
+	for _, p := range siuengine.FinalSimPlays(lines) {
+		if p.Iters > 0 {
+			equity[p.Move] = p.Equity
+		}
+	}
+	b, okBest := equity[best]
+	p, okPlayed := equity[played]
+	if !okBest || !okPlayed {
+		return 0, errors.New("simulation for the spread produced no results")
+	}
+	log.Info().Str("best", best).Str("played", played).Float64("pointsLost", b-p).Msg("peg-spread-by-sim")
+	return int16(max(b-p, 0) + 0.5), nil
 }
 
 // pegPlayToResult is a pre-endgame play's result, its orderings read from

@@ -4991,7 +4991,13 @@ export class ReportPlay {
     "winSE": number;
     "equity": number;
     "iters": number;
+
+    /**
+     * Spread is a pre-endgame play's average final spread, if HasSpread:
+     * worked out only for plays tied for first that empty the bag.
+     */
     "spread": number;
+    "hasSpread": boolean;
     "played": boolean;
     "ignored": boolean;
 
@@ -5049,6 +5055,9 @@ export class ReportPlay {
         }
         if (!("spread" in $$source)) {
             this["spread"] = 0;
+        }
+        if (!("hasSpread" in $$source)) {
+            this["hasSpread"] = false;
         }
         if (!("played" in $$source)) {
             this["played"] = false;
@@ -5110,21 +5119,21 @@ export class ReportPlay {
      */
     static createFrom($$source: any = {}): ReportPlay {
         const $$createField0_0 = $$createType14;
-        const $$createField8_0 = $$createType103;
-        const $$createField21_0 = $$createType89;
-        const $$createField22_0 = $$createType91;
+        const $$createField9_0 = $$createType103;
+        const $$createField22_0 = $$createType89;
+        const $$createField23_0 = $$createType91;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("move" in $$parsedSource) {
             $$parsedSource["move"] = $$createField0_0($$parsedSource["move"]);
         }
         if ("plies" in $$parsedSource) {
-            $$parsedSource["plies"] = $$createField8_0($$parsedSource["plies"]);
+            $$parsedSource["plies"] = $$createField9_0($$parsedSource["plies"]);
         }
         if ("outcomes" in $$parsedSource) {
-            $$parsedSource["outcomes"] = $$createField21_0($$parsedSource["outcomes"]);
+            $$parsedSource["outcomes"] = $$createField22_0($$parsedSource["outcomes"]);
         }
         if ("tiles" in $$parsedSource) {
-            $$parsedSource["tiles"] = $$createField22_0($$parsedSource["tiles"]);
+            $$parsedSource["tiles"] = $$createField23_0($$parsedSource["tiles"]);
         }
         return new ReportPlay($$parsedSource as Partial<ReportPlay>);
     }
