@@ -4,34 +4,11 @@ The desktop app is for analysis: any position, any rack, every search.
 Playing the computer turns that around: the human sees only their own
 rack, the game only goes on (no racks set, no moves taken back), the
 searches are off or held to the human's own turn, and later there's a
-clock. This file is the plan for building that a pull request at a time,
-on master, without showing users anything half done. Work on the next
-unchecked step, and check it off in the pull request that finishes it.
-
-## The gate: labs
-
-Unfinished features are *labs* (`labs.go`): off unless the `labs`
-setting names them, in `config.yaml` (`labs: play`), as `MACONDO_LABS=play`
-or with the shell's `setconfig labs play`. Nothing turns one on by
-default, in a release or in a build from source.
-
-- The frontend reads them once (`src/labs.ts`, `useLabs`). Every way into
-  playing the computer (the toolbar, the menu, the dialog) renders only
-  when `play` is on; the rest is reachable only from a game against the
-  computer.
-- The backend checks too: `BotService` starts no game while `play` is
-  off. With no game against the computer the game's owner hooks do
-  nothing, so with the lab off the app is master's.
-- Tests turn the lab on themselves, not from the environment, so CI
-  runs the gated code.
-- Pull requests behind the gate add no change log entry; the one that
-  lifts it adds the feature's entry.
-- Lifting it: delete `Play` from `Labs` and the checks of it.
+clock. This file is the plan it was built by. Work on the next unchecked
+step, and check it off in the pull request that finishes it.
 
 ## Decisions
 
-- **The gate is explicit.** Builds from source have every lab off too, so
-  contributors see what users see.
 - **The viewer's seat is a feature of its own**, not hidden in playing
   the computer: a game shown as one player sees, their rack at every
   turn and the tiles unseen to them. It suits annotating your own game,
@@ -53,10 +30,8 @@ default, in a release or in a build from source.
 
 ## Steps
 
-### 0. Groundwork (no gate; nothing users see, but 0c)
+### 0. Groundwork (nothing users see, but 0c)
 
-- [x] **0a. Labs.** `labs.go` (the `labs` setting, `GameService.Labs`),
-  `src/labs.ts`, this plan.
 - [x] **0b. A game's owner.** A game may carry an owner that sees each
   view before the frontend, may refuse a search of a position, and may
   refuse an edit; analysis games have none. Edits reach it by kind (a
@@ -84,7 +59,7 @@ default, in a release or in a build from source.
   position's, so the viewer's seat, 0c, holds it to the player's own.) The
   Turn panel's rack box is gone, too, where the rack shown is hidden (0c).
 
-### 1. Playing the computer (behind `play`)
+### 1. Playing the computer
 
 - [x] **1a. `BotService`.** Join, Expect, Move, Stop, Leave; the
   computer's levels; both racks dealt into the record after each move;
@@ -92,8 +67,7 @@ default, in a release or in a build from source.
   moves on, at the end, on their turn, from the rack dealt them (and
   notes); shows the game to the human's seat (0c), in mode `play`, with
   limits (0e) of no searches; refuses every look; and lets the game go
-  when it's over, which is then an analysis game. Starts nothing while
-  `play` is off. Its bindings. The owner gained what this needed:
+  when it's over, which is then an analysis game. Its bindings. The owner gained what this needed:
   `claimed`, `over`, `expectOwner`, the viewer as an edit, an edit's rack.
   Still to do: a game saved or restored mid-game (Snapshot, the app
   restarted) comes back as an analysis game, the computer's racks shown.
@@ -102,7 +76,7 @@ default, in a release or in a build from source.
   panel (whose turn, the computer's last move, Pass, Exchange, Challenge,
   thinking, Stop), the board's rack not editable, and at the game's end
   the usual panels, the computer's racks, Analyze the game, Play again.
-  All behind `useLabs().play` (`src/bot/`). The layout follows the game's
+  All in `src/bot/`. The layout follows the game's
   mode (`play`, from its owner); the result card stays until another game
   is shown, the game then an ordinary one.
 - [x] **1c. Narrow windows.** Below three columns the play panel holds the
@@ -118,7 +92,7 @@ default, in a release or in a build from source.
   computer's rack only what it saw (`ToCGP(true)`). A move made after a
   hint there gets a note (`hintMark`), kept while the game is on.
 
-### 2. The clock (behind `play`)
+### 2. The clock
 
 - [x] **2a. The clock's rules** (`clock.go`): each player's time, whose
   is running, over time and its penalty (10 a minute or part), the loss
@@ -138,7 +112,7 @@ default, in a release or in a build from source.
   clocks count down in the play panel between views
   (`GameView.clock`), and the game-over card says who lost on time
   (`GameView.lostOnTime`).
-- [x] **2c. A shared time budget** (no gate). The Lambda's rule for a
+- [x] **2c. A shared time budget.** The Lambda's rule for a
   turn's share of the clock moved out of `cmd/lambda` where the app can
   use it, its behaviour unchanged: `ai/bot.TurnsLeft`, `TurnShare`.
 - [x] **2d. The computer's thinking time from its clock** (2c), where
@@ -149,5 +123,5 @@ default, in a release or in a build from source.
 
 ### 3. Done
 
-- [ ] **3a.** Lift the gate: `play` leaves `Labs`, the change log gets
-  the feature's entry, and the guide a page on it.
+- [x] **3a.** On for everyone, with its change log entry.
+- [ ] **3b.** A page on it in the guide.

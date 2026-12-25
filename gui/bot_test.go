@@ -14,15 +14,13 @@ import (
 	pb "github.com/domino14/macondo/gen/api/proto/macondo"
 )
 
-// botTestService is a game service and the computer's, playing the
-// computer turned on (labs.go).
+// botTestService is a game service and the computer's.
 func botTestService(t *testing.T) (*GameService, *BotService) {
 	t.Helper()
 	if os.Getenv("MACONDO_ZIG_ENGINE") == "" {
 		t.Skip("set MACONDO_ZIG_ENGINE to the engine to run this")
 	}
 	cfg := config.DefaultConfig()
-	cfg.Set(config.ConfigLabs, "play")
 	engine := &Engine{cfg: cfg}
 	t.Cleanup(engine.close)
 	s := &GameService{cfg: cfg, engine: engine}
@@ -51,15 +49,6 @@ func humanMove(t *testing.T, s *GameService, turn int) (*GameView, error) {
 	return s.Pass(turn, "")
 }
 
-// While playing the computer is a lab, it's off unless named.
-func TestBotLab(t *testing.T) {
-	is := is.New(t)
-	b := newBotService(&GameService{cfg: config.DefaultConfig()})
-	is.Equal(b.Expect(BotPlayer{Seat: 1}), errBotLab)
-	_, err := b.Join(BotPlayer{Seat: 1})
-	is.Equal(err, errBotLab)
-}
-
 // A game against the computer plays to its end, the computer moving on its
 // turns, and each rack holding until its player moves.
 func TestBotPlaysAGame(t *testing.T) {
@@ -78,6 +67,8 @@ func TestBotPlaysAGame(t *testing.T) {
 	for i := 0; i < 80 && v.Positions[len(v.Positions)-1].Playing; i++ {
 		turn := len(v.Turns)
 		pos := v.Positions[turn]
+		// The tiles drawn are the player's at once, not tentative (faded).
+		is.Equal(pos.Drawn+pos.HeldDrawn, "")
 		if pos.OnTurn == 1 {
 			// While the computer thinks, the player's rack shows, not
 			// the computer's.
@@ -259,6 +250,9 @@ func TestBotExpect(t *testing.T) {
 // and each plays a game through.
 func TestBotLevels(t *testing.T) {
 	is := is.New(t)
+	d := DefaultSettings().Play
+	is.Equal(d.Level, levelBest)
+	is.Equal(d.Seconds, botDefaultSeconds)
 	s, b := botTestService(t)
 	has := func(levels []BotLevel, v string) bool {
 		for _, l := range levels {

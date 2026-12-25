@@ -2,8 +2,8 @@ import { create } from "zustand";
 import { GameService } from "../bindings/github.com/domino14/macondo/gui";
 import type { Found } from "../bindings/github.com/domino14/macondo/gamesource/models";
 import { Window } from "@wailsio/runtime";
-import { AnalysisSettings, BatchSettings, EndgameSettings, EngineSettings, ExplainSettings, GenMove, InferSettings, NetSettings, NewGameOptions, PegPlay, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
-import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, InferUpdate, NetValue, PegExplanation, PegOrderProgress, PegOutcome, PegUpdate, PlayedMove, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
+import { AnalysisSettings, BatchSettings, EndgameSettings, EngineSettings, ExplainSettings, GenMove, InferSettings, NetSettings, NewGameOptions, PlaySettings, PegPlay, PegSettings, Settings, SimExtra, SimSettings, VolunteerSettings } from "../bindings/github.com/domino14/macondo/gui/models";
+import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameView, InferUpdate, NetValue, PegExplanation, PegOrderProgress, PegOutcome, PegUpdate, PlayedMove, Position, SimHeat, SimUpdate, Tile, VolunteerUpdate } from "../bindings/github.com/domino14/macondo/gui/models";
 import { saveSettings } from "./settings";
 import { savesInBrowser } from "./phone";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
@@ -20,6 +20,37 @@ export type Pin = { move: GenMove; match: boolean };
 export function posKey(s: { game: GameView | null; turn: number }): string {
   return `${s.game?.line ?? 0}:${s.turn}`;
 }
+
+// rackToPlay is the rack a play is placed from at a position: that of the
+// player on turn or, while the computer it's played against thinks, the
+// player's own, to try plays from for their next turn.
+export function rackToPlay(game: GameView, pos: Position): { rack: string; drawn: string } {
+  if (!pos.rack && waitsForComputer(game, pos)) return { rack: pos.held, drawn: pos.heldDrawn };
+  return { rack: pos.rack ?? "", drawn: pos.drawn ?? "" };
+}
+
+// waitsForComputer: the position is the computer's to move from, in a game
+// against it (a play placed there is only tried).
+export function waitsForComputer(game: GameView, pos: Position): boolean {
+  return game.mode === "play" && pos.playing && !!pos.held;
+}
+
+// kept is what the player did on the computer's turn (before) that holds
+// after its move: the order of their rack, and the play they were trying
+// if its squares are still empty.
+function kept(s: State, before: GameView | null, game: GameView): Partial<State> {
+  const was = before?.positions[s.turn];
+  const end = game.positions.length - 1;
+  const now = game.positions[end];
+  if (!before || !was || s.turn !== before.positions.length - 1 || !waitsForComputer(before, was)) return {};
+  if (game.line !== before.line || game.mode !== "play" || !now?.playing || now.rack !== was.held) return {};
+  const order = s.rackOrder?.key === posKey(s) ? { rackOrder: { ...s.rackOrder, key: posKey({ game, turn: end }) } } : {};
+  if (!s.arrow) return order;
+  const taken = (at: { row: number; col: number }) => (now.tiles ?? []).some((t) => t.row === at.row && t.col === at.col);
+  if (taken(s.arrow) || s.placed.some(taken)) return order;
+  return { ...order, arrow: s.arrow, placed: s.placed, blankFor: s.blankFor };
+}
+
 // The board's styles: Lagoon (flat squares, teal; the default) and Studio
 // (macondo render's, lit by a photo studio), drawn in 3D, and Woogles
 // (woogles.io's board, drawn in the page: FlatBoard).
@@ -79,6 +110,9 @@ export type State = {
   simSettings: SimSettings;
   // The last new game's options.
   newGameOptions: NewGameOptions;
+  // The last game started against the computer, for the next.
+  playSettings: PlaySettings;
+  setPlaySettings: (p: PlaySettings) => void;
   // The user's plays to sim at a position (by its key, posKey), each
   // matched to the leader or not.
   pinned: Record<string, Pin[]>;
@@ -606,6 +640,7 @@ export const useApp = create<State>((set, get) => ({
     }
   },
   newGameOptions: new NewGameOptions(),
+  playSettings: new PlaySettings(),
   details: null,
   heat: null,
   reply: null,
@@ -769,7 +804,7 @@ export const useApp = create<State>((set, get) => ({
 
   adopt: (game) => {
     const before = get().game;
-    set({ game, turn: game.positions.length - 1, ...fresh, netValues: {}, ...staleSearches(get(), before, game) });
+    set({ game, turn: game.positions.length - 1, ...fresh, netValues: {}, ...staleSearches(get(), before, game), ...kept(get(), before, game) });
   },
 
   restore: async (snapshot, turn) => {
@@ -934,7 +969,7 @@ export const useApp = create<State>((set, get) => ({
   pinPlay: async () => {
     const { game, turn, arrow, placed } = get();
     const pos = game?.positions[turn];
-    if (!game || !pos || !arrow) return;
+    if (!game || !pos || !arrow || waitsForComputer(game, pos)) return;
     const p = play(grid(pos.tiles ?? [], game.dim), placed, arrow.down);
     if (!p) return;
     try {
@@ -1160,6 +1195,10 @@ export const useApp = create<State>((set, get) => ({
     set({ exploreOpen: false });
   },
 
+  setPlaySettings: (p) => {
+    set({ playSettings: p });
+    persist(set, get);
+  },
   setNewGameOptions: (o) => {
     set({ newGameOptions: o });
     persist(set, get);
@@ -1308,6 +1347,7 @@ export const useApp = create<State>((set, get) => ({
       analysisSettings: new AnalysisSettings(s.analysis ?? d.analysis ?? {}),
       batchSettings: new BatchSettings({ ...(s.batch ?? d.batch), name: "", sources: [] }),
       newGameOptions: new NewGameOptions(s.newGame ?? d.newGame ?? {}),
+      playSettings: new PlaySettings(s.play ?? d.play ?? {}),
       engineSettings: new EngineSettings(s.engine ?? d.engine ?? {}),
       netSettings: s.nets ? new NetSettings(s.nets) : null,
       autoMoves: s.autoMoves,
@@ -1401,8 +1441,9 @@ export const useApp = create<State>((set, get) => ({
     // A rack the record knows whole holds the letter, or a blank for it;
     // one topped up at random doesn't bind what's played, but its tiles
     // are played first (OMGNums' 13, and ± for +).
-    const known = !!pos.rack && !pos.drawn;
-    const tiles = pos.rack ? splitRack(leave(pos.rack, placed)) : [];
+    const { rack, drawn } = rackToPlay(game, pos);
+    const known = !!rack && !drawn;
+    const tiles = rack ? splitRack(leave(rack, placed)) : [];
     // The digit placed last, just before the arrow, and the tile it and
     // this one make (1 and 3: [13]), if the rack holds it.
     const last = placed[placed.length - 1];
@@ -1454,7 +1495,9 @@ export const useApp = create<State>((set, get) => ({
   },
   shuffleRack: () => {
     const { game, turn } = get();
-    const tiles = splitRack(game?.positions[turn]?.rack ?? "");
+    // Shown to a player, their own rack at the other's turns.
+    const pos = game?.positions[turn];
+    const tiles = splitRack(pos?.rack || pos?.held || "");
     for (let i = tiles.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
@@ -1465,7 +1508,7 @@ export const useApp = create<State>((set, get) => ({
   commitPlay: async () => {
     const { game, turn, arrow, placed } = get();
     const pos = game?.positions[turn];
-    if (!game || !pos || !arrow) return;
+    if (!game || !pos || !arrow || waitsForComputer(game, pos)) return;
     const p = play(grid(pos.tiles ?? [], game.dim), placed, arrow.down);
     if (!p) {
       set({ error: placed.length ? "Those tiles don't make a play." : "Type a word first." });
@@ -1665,12 +1708,13 @@ export function lineTurn(game: GameView, id: number, turn: number) {
 
 // persist writes the settings to the settings file.
 function persist(set: (s: Partial<State>) => void, get: () => State) {
-  const { look, simSettings, newGameOptions, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings, analysisSettings, batchSettings, engineSettings, netSettings, autoMoves, notesSeen } = get();
+  const { look, simSettings, newGameOptions, playSettings, endgameSettings, inferSettings, pegSettings, explainSettings, volunteerSettings, analysisSettings, batchSettings, engineSettings, netSettings, autoMoves, notesSeen } = get();
   saveSettings(
     new Settings({
       look,
       sim: simSettings,
       newGame: newGameOptions,
+      play: playSettings,
       endgame: endgameSettings,
       infer: inferSettings,
       peg: pegSettings,
