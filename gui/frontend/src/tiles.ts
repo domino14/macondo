@@ -115,24 +115,6 @@ export function without(rack: string, tiles: string): string {
   return out.join("");
 }
 
-// A rack to show, the tiles the record knows first, then those drawn at
-// random (faded): shown is the rack, or what a move leaves of it, full the
-// whole rack and drawn its tiles drawn at random. A tile the rack has both
-// known and drawn counts as known.
-export function knownFirst(shown: string, full: string, drawn: string): { rack: string; faded: number } {
-  const known = splitRack(without(full, drawn));
-  const k: string[] = [];
-  const d: string[] = [];
-  for (const t of splitRack(shown)) {
-    const i = known.indexOf(t);
-    if (i >= 0) {
-      known.splice(i, 1);
-      k.push(t);
-    } else d.push(t);
-  }
-  return { rack: [...k, ...d].join(""), faded: d.length };
-}
-
 // Tiles typed in a text box, upper case; in OMGNums, - is −, * and x
 // are × and / is ÷.
 export function typedTiles(text: string, omgnums: boolean): string {

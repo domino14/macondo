@@ -39,7 +39,8 @@
 
 - **Tiles can be dragged.** Drag one along the rack to rearrange it, and
   the others make way; drag it to a square to play it, and from there to
-  another square or back to the rack. It works in every board style, in 3D
+  another square or back to the rack. A tile on the board leaves its
+  place on the rack empty, as on Woogles. It works in every board style, in 3D
   too, and by touch.
 
 - **A play's score shows on the board**, beside its word, as soon as its

@@ -7,7 +7,7 @@ import type { AnalysisUpdate, BatchUpdate, EndgameUpdate, ExplainUpdate, GameVie
 import { saveSettings } from "./settings";
 import { savesInBrowser } from "./phone";
 import { type Arrow, type Placed, backspace, grid, leave, place, play, space } from "./editor/placement";
-import { type RackOrder, moved, orderShowing, wholeRack } from "./editor/rack";
+import { type RackOrder, moved, nearestGap, placesOf, usedBy, wholeRack } from "./editor/rack";
 import type { From, Over } from "./board/drag";
 import { setEquationLabels } from "./board/colors";
 import { choicesOf, rackTile, setTileFaces, setTileLetters, splitRack, typedTile } from "./tiles";
@@ -389,14 +389,14 @@ export type State = {
   // A tile of the rack clicked while placing a play: placed at the arrow,
   // as if typed; a blank asks which letter it is, and a choice tile (±)
   // which of its faces (blankFor: the tile asked about).
-  clickRackTile: (letter: string) => void;
+  clickRackTile: (letter: string, place?: number) => void;
   blankFor: string | false;
   // The square a tile asked about was dropped on (null: it goes at the
   // arrow).
-  blankAt: { row: number; col: number } | null;
-  // A tile dragged and let go: from the rack as shown (its tiles, in
-  // order) or a square, to a place on the rack or a square.
-  dropTile: (from: From, to: NonNullable<Over>, shown: string[]) => void;
+  blankAt: { row: number; col: number; place?: number } | null;
+  // A tile dragged and let go: from a place on the rack or a square, to
+  // another.
+  dropTile: (from: From, to: NonNullable<Over>, letter: string) => void;
   // The tiles typed or tapped for an exchange (null: none being made); a
   // rack tile tapped meanwhile adds to them, or takes them away.
   swap: string | null;
@@ -1417,7 +1417,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   setSwap: (swap) => set(swap === null ? { swap } : { swap, arrow: null, placed: [], blankFor: false }),
-  clickRackTile: (letter) => {
+  clickRackTile: (letter, place) => {
     const { swap, game, turn } = get();
     if (swap !== null) {
       const held = splitRack(game?.positions[turn]?.rack ?? "").filter((l) => l === letter).length;
@@ -1427,7 +1427,13 @@ export const useApp = create<State>((set, get) => ({
     }
     if (!get().arrow) return;
     if (letter === "?" || choicesOf(letter).length) set({ blankFor: letter, blankAt: null });
-    else get().type(letter, false);
+    else {
+      get().type(letter, false);
+      // It leaves its own place empty, not its double's.
+      const { placed } = get();
+      const last = placed[placed.length - 1];
+      if (last?.letter === letter && !last.blank) set({ placed: [...placed.slice(0, -1), { ...last, place }] });
+    }
   },
   placeBlank: (letter) => {
     const { blankFor: of, blankAt: at, game, placed } = get();
@@ -1544,42 +1550,82 @@ export const useApp = create<State>((set, get) => ({
     } else if (get().selected) set({ selected: null });
   },
   shuffleRack: () => {
-    const { game, turn } = get();
+    const { game, turn, placed, blankFor, blankAt, rackOrder } = get();
     // Shown to a player, their own rack at the other's turns.
     const pos = game?.positions[turn];
     if (!pos) return;
-    const { known, drawn } = wholeRack(pos.rack || pos.held || "", (pos.rack ? pos.drawn : pos.heldDrawn) ?? "", null);
-    for (const tiles of [known, drawn])
-      for (let i = tiles.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
-      }
-    if (known.length + drawn.length > 1) set({ rackOrder: { key: posKey(get()), known, drawn } });
+    const key = posKey(get());
+    const whole = wholeRack(pos.rack || pos.held || "", (pos.rack ? pos.drawn : pos.heldDrawn) ?? "", rackOrder?.key === key ? rackOrder : null);
+    const known = whole.known.length;
+    const tiles = [...whole.known, ...whole.drawn];
+    // The empty places stay where they are, as on liwords.
+    const asked = blankFor && blankAt ? [{ letter: blankFor, place: blankAt.place }] : [];
+    const places = placesOf(tiles, [...placed.map(usedBy), ...asked]);
+    const shuffled = [...tiles];
+    for (const part of [tiles.slice(0, known).map((_, i) => i), tiles.slice(known).map((_, i) => known + i)]) {
+      const own = part.filter((i) => !places.includes(i));
+      // Tiles that aren't all the same come out in another order.
+      const same = () => own.every((i) => shuffled[i] === tiles[i]);
+      const can = new Set(own.map((i) => tiles[i])).size > 1;
+      do
+        for (let k = own.length - 1; k > 0; k--) {
+          const l = Math.floor(Math.random() * (k + 1));
+          [shuffled[own[k]], shuffled[own[l]]] = [shuffled[own[l]], shuffled[own[k]]];
+        }
+      while (can && same());
+    }
+    set({
+      rackOrder: { key, known: shuffled.slice(0, known), drawn: shuffled.slice(known) },
+      placed: placed.map((p, k) => ({ ...p, place: places[k] >= 0 ? places[k] : undefined })),
+    });
   },
 
   // As on liwords: the arrow goes away with a tile dropped on the board or
   // taken off it, a tile dropped on another placed one takes its square
   // (they trade places), and a blank dropped is asked its letter.
-  dropTile: (from, to, shown) => {
+  dropTile: (from, to, letter) => {
     const { game, turn, placed, rackOrder } = get();
     const pos = game?.positions[turn];
     if (!game || !pos?.playing) return;
     const key = posKey(get());
-    const order = (tiles: string[]) => {
-      const [rack, drawn] = pos.rack ? [pos.rack, pos.drawn ?? ""] : [pos.held, pos.heldDrawn ?? ""];
-      return { rackOrder: { key, ...orderShowing(rack, drawn, rackOrder?.key === key ? rackOrder : null, tiles) } };
+    const [rack, drawn] = pos.rack ? [pos.rack, pos.drawn ?? ""] : [pos.held, pos.heldDrawn ?? ""];
+    const whole = wholeRack(rack, drawn, rackOrder?.key === key ? rackOrder : null);
+    const known = whole.known.length;
+    const tiles = [...whole.known, ...whole.drawn];
+    // The known tiles' places, or the random ones': a tile stays in its own.
+    const part = (i: number): [number, number] => (i < known ? [0, known - 1] : [known, tiles.length - 1]);
+    const places = placesOf(tiles, placed.map(usedBy));
+    const now: Placed[] = placed.map((p, k) => ({ ...p, place: places[k] >= 0 ? places[k] : undefined }));
+    const order = () => ({ rackOrder: { key, known: tiles.slice(0, known), drawn: tiles.slice(known) } });
+    // Two places trade their tiles, and the tiles placed their places.
+    const trade = (a: number, b: number) => {
+      [tiles[a], tiles[b]] = [tiles[b], tiles[a]];
+      for (const p of now) p.place = p.place === a ? b : p.place === b ? a : p.place;
     };
-    const onRack = (p: Placed) => (p.blank ? "?" : rackTile(p.letter));
-    const on = (at: { row: number; col: number }) => placed.find((p) => p.row === at.row && p.col === at.col);
+    const shift = (a: number, b: number) => {
+      const at = moved(tiles.map((_, i) => i), a, b);
+      tiles.splice(0, tiles.length, ...moved(tiles, a, b));
+      for (const p of now) if (p.place !== undefined) p.place = at.indexOf(p.place);
+    };
+    const on = (at: { row: number; col: number }) => now.find((p) => p.row === at.row && p.col === at.col);
     const clear = { arrow: null, blankFor: false as const, blankAt: null, selected: null, editingRack: false, swap: null };
 
+    if ("rack" in from && tiles[from.rack] !== letter) return;
     if (to.on === "rack") {
       if ("rack" in from) {
-        if (from.rack < shown.length && to.slot !== from.rack) set(order(moved(shown, from.rack, to.slot)));
+        if (to.slot === from.rack) return;
+        shift(from.rack, to.slot);
+        set({ placed: now, ...order() });
         return;
       }
       const p = on(from);
-      if (p) set({ ...clear, placed: placed.filter((q) => q !== p), ...order([...shown.slice(0, to.slot), onRack(p), ...shown.slice(to.slot)]) });
+      if (!p) return;
+      if (p.place !== undefined) {
+        const gap = nearestGap(now.flatMap((q) => q.place ?? []), to.slot, part(p.place));
+        if (gap !== p.place) trade(gap, p.place);
+        shift(gap, to.slot);
+      }
+      set({ ...clear, placed: now.filter((q) => q !== p), ...order() });
       return;
     }
 
@@ -1587,22 +1633,26 @@ export const useApp = create<State>((set, get) => ({
     if ((pos.tiles ?? []).some((t) => t.row === at.row && t.col === at.col)) return;
     const there = on(at);
     if ("rack" in from) {
-      const letter = shown[from.rack];
-      if (!letter) return;
-      const left = [...shown.slice(0, from.rack), ...(there ? [onRack(there)] : []), ...shown.slice(from.rack + 1)];
-      const others = placed.filter((q) => q !== there);
-      if (letter === "?" || choicesOf(letter).length) set({ ...clear, placed: others, blankFor: letter, blankAt: at, ...order(left) });
-      else set({ ...clear, placed: [...others, { ...at, letter, blank: false }], ...order(left) });
+      let place = from.rack;
+      // The tile there goes where this one was.
+      if (there?.place !== undefined && part(there.place)[0] === part(place)[0]) {
+        const theirs = there.place;
+        trade(place, theirs);
+        place = theirs;
+      }
+      const others = now.filter((q) => q !== there);
+      if (letter === "?" || choicesOf(letter).length) set({ ...clear, placed: others, blankFor: letter, blankAt: { ...at, place }, ...order() });
+      else set({ ...clear, placed: [...others, { ...at, letter, blank: false, place }], ...order() });
       return;
     }
     const p = on(from);
     if (!p || p === there) return;
-    const others = placed.filter((q) => q !== p && q !== there);
     set({
       ...clear,
-      placed: [...others, ...(there ? [{ ...there, row: p.row, col: p.col }] : []), { ...p, ...at }],
+      placed: [...now.filter((q) => q !== p && q !== there), ...(there ? [{ ...there, row: p.row, col: p.col }] : []), { ...p, ...at }],
+      ...order(),
       // A blank moved is asked again; left unanswered, it keeps its letter.
-      ...(p.blank ? { blankFor: "?", blankAt: at } : {}),
+      ...(p.blank ? { blankFor: "?", blankAt: { ...at, place: p.place } } : {}),
     });
   },
 

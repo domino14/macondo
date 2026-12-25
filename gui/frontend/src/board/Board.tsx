@@ -259,7 +259,7 @@ function LagoonScene({
   rackFaded?: number;
   scores: Map<string, number>;
   onRack?: () => void;
-  onRackTile?: (letter: string) => void;
+  onRackTile?: (letter: string, place?: number) => void;
   reply?: Tile[];
   unseen?: string[];
   rackButtons?: boolean;
@@ -374,7 +374,7 @@ function Board3D({
   // A click on the rack, and on one of its tiles (which, if it does
   // something, is that tile's alone).
   onRack?: () => void;
-  onRackTile?: (letter: string) => void;
+  onRackTile?: (letter: string, place?: number) => void;
   // A sim's heat map, over the squares; the board is then in grays.
   heat?: Heat | null;
   // A move that follows the one previewed (a sim's reply), on top of it.

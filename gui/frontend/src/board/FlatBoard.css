@@ -158,3 +158,9 @@
   line-height: 1;
   pointer-events: none;
 }
+
+/* The place a tile placed on the board left on the rack. */
+.flat-board .flat-gap {
+  width: var(--sq);
+  height: var(--sq);
+}

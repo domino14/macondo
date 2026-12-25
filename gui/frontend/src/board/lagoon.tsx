@@ -156,7 +156,7 @@ export function FlatRack({
   faded?: number;
   dim: number;
   scores: Map<string, number>;
-  onTile?: (letter: string) => void;
+  onTile?: (letter: string, place?: number) => void;
   onGrab?: (from: From, e: PointerEvent) => void;
 }) {
   const letters = useMemo(() => splitRack(rack), [rack]);
@@ -183,7 +183,7 @@ export function FlatRack({
       <group position={[0, 0, 0.03]}>
         <RackEnds last={slots - 1} at={(i) => [x(i), 0, 0]} />
         {shown.map(({ letter: l, i, at, held }) => (
-          <Clickable key={i ?? "held"} onClick={onTile && (() => onTile(l))}>
+          <Clickable key={i ?? "held"} onClick={onTile && (() => onTile(l, i ?? undefined))}>
             <Grabbable onGrab={onGrab && i !== null ? (e) => onGrab({ rack: i }, e) : undefined}>
               <group position={[x(at), 0, held ? 0.2 : 0]}>
                 <TileMesh

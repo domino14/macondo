@@ -87,8 +87,9 @@ import { LexiconBadge } from "./panels/Challenge";
 import { Turn } from "./panels/Turn";
 import { PlayCard, usePlacing } from "./panels/PlayCard";
 import { type Placed, leave } from "./editor/placement";
+import { GAP, placesOf, usedBy, wholeRack } from "./editor/rack";
 import { type From, type Over, cancelDrag, press, useDrag } from "./board/drag";
-import { blankAs, choicesOf, inOrder, typedTiles, knownFirst, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
+import { blankAs, choicesOf, typedTiles, splitRack, tileFace, tileKeys, typedTile, without } from "./tiles";
 import { editLocked, searchAllowed } from "./limits";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
@@ -1122,16 +1123,19 @@ function BoardPane() {
     if (shownMove) return movesFrom && (moves.includes(shownMove) || movesPlayed?.move === shownMove) ? shownMove.leave + (pos.drawn ?? "") : shownMove.leave;
     return pos.rack;
   }, [game, pos, held, down, lineShown, shownMove, moves, movesFrom, movesPlayed]);
-  // The tiles the record knows first, then those drawn at random, faded;
-  // each in the order the rack was shuffled to, if it was.
+  // The rack's places, those of the tiles the record knows, then of those
+  // drawn at random, faded; in the order the player put them, those of the
+  // tiles on the board empty.
   const rackOrder = useApp((s) => (s.rackOrder && s.rackOrder.key === posKey(s) ? s.rackOrder : null));
   const shownRack = useMemo(() => {
-    const r = held ? knownFirst(rack, held, pos.heldDrawn ?? "") : knownFirst(rack, pos.rack ?? "", pos.drawn ?? "");
-    if (!rackOrder) return r;
-    const tiles = splitRack(r.rack);
-    const k = tiles.length - r.faded;
-    return { rack: [...inOrder(tiles.slice(0, k), rackOrder.known), ...inOrder(tiles.slice(k), rackOrder.drawn)].join(""), faded: r.faded };
-  }, [held, rack, pos.rack, pos.drawn, pos.heldDrawn, rackOrder]);
+    const [full, random] = held ? [held, pos.heldDrawn ?? ""] : [pos.rack ?? "", pos.drawn ?? ""];
+    const whole = wholeRack(full, random, rackOrder);
+    const tiles = [...whole.known, ...whole.drawn];
+    // The tiles being placed know their places.
+    const used = rack !== full && down.length ? down.map(usedBy) : splitRack(without(full, rack)).map((letter) => ({ letter }));
+    const empty = new Set(placesOf(tiles, used));
+    return { rack: tiles.map((t, i) => (empty.has(i) ? GAP : t)).join(""), faded: whole.drawn.length, whole: tiles };
+  }, [held, rack, down, pos.rack, pos.drawn, pos.heldDrawn, rackOrder]);
   const fullView = useApp((s) => s.fullView);
   const heatLabel = useApp((s) => s.heatLabel);
   // The score on the board, before the word: of the play being placed,
@@ -1149,24 +1153,26 @@ function BoardPane() {
   // Dragging tiles, of the player whose rack is shown, along it and to the
   // board: only a rack plays can be placed from goes there.
   const rackTiles = useMemo(() => splitRack(shownRack.rack), [shownRack]);
-  const latest = useRef(rackTiles);
-  latest.current = rackTiles;
   const canPlace = !!rackToPlay(game, pos).rack;
   const grab =
     pos.playing && (pos.rack || held)
       ? (from: From, e: PointerEvent) => {
           const n = rackTiles.length;
           const known = n - shownRack.faded;
-          const drop = (to: NonNullable<Over>) => useApp.getState().dropTile(from, to, latest.current);
+          const part = (i: number): [number, number] => (i < known ? [0, known - 1] : [known, n - 1]);
           const free = (row: number, col: number) => canPlace && !(pos.tiles ?? []).some((t) => t.row === row && t.col === col);
           if ("rack" in from) {
             const letter = rackTiles[from.rack];
-            const range: [number, number] = from.rack < known ? [0, known - 1] : [known, n - 1];
+            const range = part(from.rack);
+            const drop = (to: NonNullable<Over>) => useApp.getState().dropTile(from, to, letter);
             press(e, { from, letter, blank: letter === "?", score: scores.get(letter) ?? 0 }, { count: n, range, free, drop });
             return;
           }
           const t = placed.find((p) => p.row === from.row && p.col === from.col);
-          if (t) press(e, { from, letter: t.blank ? blankAs(t.letter) : t.letter, blank: t.blank, score: t.blank ? 0 : (scores.get(t.letter) ?? 0) }, { count: n + 1, range: [0, n], free, drop });
+          if (!t) return;
+          const place = placesOf(shownRack.whole, placed.map(usedBy))[placed.indexOf(t)];
+          const drop = (to: NonNullable<Over>) => useApp.getState().dropTile(from, to, t.letter);
+          press(e, { from, letter: t.blank ? blankAs(t.letter) : t.letter, blank: t.blank, score: t.blank ? 0 : (scores.get(t.letter) ?? 0) }, { count: n, range: part(Math.max(0, place)), free, drop });
         }
       : undefined;
   // The position in words, over the board in the full view and its

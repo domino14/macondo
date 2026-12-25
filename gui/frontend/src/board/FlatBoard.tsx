@@ -16,8 +16,8 @@ import type { Arrow } from "../editor/placement";
 import type { Heat } from "./Board";
 import { lookClasses, useBoardLook } from "./look";
 import { RecallButton, ShuffleButton } from "./RackButtons";
-import { type From, setSpace, useDrag } from "./drag";
-import { moved } from "../editor/rack";
+import { type From, makingWay, setSpace, useDrag } from "./drag";
+import { GAP } from "../editor/rack";
 import { type Mark, markColors } from "./ScoreMark";
 import { UNSEEN_COLS, UNSEEN_PITCH, unseenTiles } from "./unseen";
 import { choiceMark, playedTile, splitRack, tileFace } from "../tiles";
@@ -127,7 +127,7 @@ export function FlatBoard({
   arrow?: Arrow | null;
   onSquare?: (row: number, col: number) => void;
   onRack?: () => void;
-  onRackTile?: (letter: string) => void;
+  onRackTile?: (letter: string, place?: number) => void;
   heat?: Heat | null;
   reply?: Tile[];
   // The unseen tiles, by letter, laid beside the board (the full view).
@@ -184,13 +184,10 @@ export function FlatBoard({
   // The drag, as far as the board itself shows it (Floating follows the
   // pointer): the tile it's of, and the place it would take on the rack.
   const from = useDrag((s) => (grabs && s.drag ? s.drag.from : null));
-  const slot = useDrag((s) => (s.drag?.over?.on === "rack" ? s.drag.over.slot : null));
-  // How many places a rack tile moves over, to make way.
-  const shift = (i: number): number => {
-    if (!from || slot === null) return 0;
-    if ("rack" in from) return moved(rackTiles.map((_, k) => k), from.rack, slot).indexOf(i) - i;
-    return i >= slot ? 0.5 : -0.5;
-  };
+  useDrag((s) => (s.drag?.over?.on === "rack" ? s.drag.over.slot : null));
+  // The places the rack's tiles move to, to make way.
+  const drag = useDrag.getState().drag;
+  const places = from && drag ? makingWay(rackTiles, drag) : null;
   return (
     <div
       ref={root}
@@ -286,30 +283,34 @@ export function FlatBoard({
       <div className="flat-rackrow">
         {rackButtons ? <RecallButton /> : <span />}
         <div className="flat-rack" ref={rackRef} onClick={onRack} style={onRack ? { cursor: "pointer" } : undefined}>
-          {rackTiles.map((l, i) => (
-            <div
-              key={i}
-              className={onGrab ? "flat-grab" : undefined}
-              onPointerDown={onGrab ? (e) => onGrab({ rack: i }, e.nativeEvent) : undefined}
-              onClick={
-                onRackTile
-                  ? (e) => {
-                      e.stopPropagation();
-                      onRackTile(l);
-                    }
-                  : undefined
-              }
-              style={{
-                opacity: i >= rackTiles.length - rackFaded ? 0.45 : 1,
-                cursor: onRackTile ? "pointer" : undefined,
-                transform: from ? `translateX(calc(var(--bsq) * ${shift(i) * RACK_PITCH}))` : undefined,
-                transition: from ? undefined : "none",
-                visibility: from && "rack" in from && from.rack === i ? "hidden" : undefined,
-              }}
-            >
-              <FlatTile letter={l === "?" ? "" : l} blank={false} score={scores.get(l)} kind="played" />
-            </div>
-          ))}
+          {rackTiles.map((l, i) =>
+            l === GAP ? (
+              <div key={i} className="flat-gap" />
+            ) : (
+              <div
+                key={i}
+                className={onGrab ? "flat-grab" : undefined}
+                onPointerDown={onGrab ? (e) => onGrab({ rack: i }, e.nativeEvent) : undefined}
+                onClick={
+                  onRackTile
+                    ? (e) => {
+                        e.stopPropagation();
+                        onRackTile(l, i);
+                      }
+                    : undefined
+                }
+                style={{
+                  opacity: i >= rackTiles.length - rackFaded ? 0.45 : 1,
+                  cursor: onRackTile ? "pointer" : undefined,
+                  transform: from ? `translateX(calc(var(--bsq) * ${(places ? places[i] - i : 0) * RACK_PITCH}))` : undefined,
+                  transition: from ? undefined : "none",
+                  visibility: from && "rack" in from && from.rack === i ? "hidden" : undefined,
+                }}
+              >
+                <FlatTile letter={l === "?" ? "" : l} blank={false} score={scores.get(l)} kind="played" />
+              </div>
+            ),
+          )}
         </div>
         {rackButtons ? <ShuffleButton /> : <span />}
       </div>

@@ -5,7 +5,7 @@
 // pointer is followed here, over the whole window, and the boards draw the
 // tile dragged from useDrag. Nothing moves in the game until it's dropped.
 import { create } from "zustand";
-import { moved } from "../editor/rack";
+import { GAP, moved, nearestGap } from "../editor/rack";
 
 // Where a tile is dragged from: its place on the rack, or its square.
 export type From = { rack: number } | { row: number; col: number };
@@ -14,7 +14,8 @@ export type From = { rack: number } | { row: number; col: number };
 export type Over = { on: "rack"; slot: number; pos: number } | { on: "square"; row: number; col: number } | null;
 // What's dragged: the letter as on the rack ("?") or as placed.
 export type Held = { from: From; letter: string; blank: boolean; score: number };
-export type Drag = Held & { x: number; y: number; over: Over };
+// range: the first and last places on the rack it can take.
+export type Drag = Held & { range: [number, number]; x: number; y: number; over: Over };
 
 export const useDrag = create<{ drag: Drag | null }>(() => ({ drag: null }));
 
@@ -79,7 +80,7 @@ export function press(
       if (Math.hypot(x - start.x, y - start.y) < SLOP) return;
       document.documentElement.classList.add("dragging-tile");
     }
-    useDrag.setState({ drag: { ...held, x, y, over: over(x, y) } });
+    useDrag.setState({ drag: { ...held, range, x, y, over: over(x, y) } });
   };
   const up = (ev: PointerEvent) => {
     if (ev.pointerId !== id) return;
@@ -115,24 +116,31 @@ export function press(
   };
 }
 
+// Where the rack's tiles (GAP an empty place) go to make way for the one
+// dragged: the new place of each.
+export function makingWay(tiles: string[], drag: Drag): number[] {
+  const places = tiles.map((_, i) => i);
+  if (drag.over?.on !== "rack") return places;
+  const { slot } = drag.over;
+  const from = "rack" in drag.from ? drag.from.rack : nearestGap(places.filter((i) => tiles[i] === GAP), slot, drag.range);
+  if (from < 0) return places;
+  const order = moved(places, from, slot);
+  return places.map((i) => order.indexOf(i));
+}
+
 // The rack as it's shown during a drag: each tile's place (at), which can
 // be between two for the tile dragged along it (held). A tile dragged off
 // the rack isn't there, its place left empty; one from the board, over the
-// rack, is there too (i null), the others making room.
+// rack, is there too (i null).
 export type RackTile = { letter: string; i: number | null; at: number; held: boolean };
 export function rackDuring(tiles: string[], drag: Drag | null): RackTile[] {
-  const all = tiles.map((letter, i): RackTile => ({ letter, i, at: i, held: false }));
+  const to = drag ? makingWay(tiles, drag) : null;
+  const all = tiles.map((letter, i): RackTile => ({ letter, i, at: to ? to[i] : i, held: false })).filter((t) => t.letter !== GAP);
   if (!drag) return all;
-  const over = drag.over?.on === "rack" ? drag.over : null;
-  if ("rack" in drag.from) {
-    const from = drag.from.rack;
-    if (!over) return all.filter((t) => t.i !== from);
-    const order = moved(all.map((t) => t.i), from, over.slot);
-    return all.map((t) => (t.i === from ? { ...t, at: over.pos, held: true } : { ...t, at: order.indexOf(t.i) }));
-  }
-  if (!over) return all;
-  const letter = drag.blank ? "?" : drag.letter;
-  return [...all.map((t) => ({ ...t, at: t.at >= over.slot ? t.at + 1 : t.at })), { letter, i: null, at: over.pos, held: true }];
+  const from = "rack" in drag.from ? drag.from.rack : null;
+  const rest = all.filter((t) => t.i !== from);
+  if (drag.over?.on !== "rack") return rest;
+  return [...rest, { letter: from === null && drag.blank ? "?" : drag.letter, i: from, at: drag.over.pos, held: true }];
 }
 
 // Whether the tile dragged is the one placed on a square.

@@ -361,7 +361,7 @@ function StudioRack({
   S: number;
   scores: Map<string, number>;
   tileColor: string;
-  onTile?: (letter: string) => void;
+  onTile?: (letter: string, place?: number) => void;
   onGrab?: (from: From, e: PointerEvent) => void;
 }) {
   const letters = useMemo(() => splitRack(rack), [rack]);
@@ -391,7 +391,7 @@ function StudioRack({
         <RackEnds last={6} at={(i) => [x(i) + (S - 0.75) / 2 - bevel.size, (S - 0.25) / 2 - bevel.size, 0]} />
         {shown.map(({ letter: l, i, at, held }) => (
           <group key={i ?? "held"} position={[x(at), 0, held ? 1 : 0]}>
-            <Clickable onClick={onTile && (() => onTile(l))}>
+            <Clickable onClick={onTile && (() => onTile(l, i ?? undefined))}>
               <Grabbable onGrab={onGrab && i !== null ? (e) => onGrab({ rack: i }, e) : undefined}>
                 <StudioTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} faded={i !== null && i >= letters.length - faded} />
               </Grabbable>
@@ -434,7 +434,7 @@ function StudioFlatRack({
   S: number;
   scores: Map<string, number>;
   tileColor: string;
-  onTile?: (letter: string) => void;
+  onTile?: (letter: string, place?: number) => void;
   onGrab?: (from: From, e: PointerEvent) => void;
 }) {
   const letters = useMemo(() => splitRack(rack), [rack]);
@@ -468,7 +468,7 @@ function StudioFlatRack({
       <RackEnds last={slots - 1} at={(i) => [x(i), y, tray]} />
       {shown.map(({ letter: l, i, at, held }) => (
         <group key={i ?? "held"} position={[x(at) - S / 2 + 0.375 + bevel.size, y - S / 2 + 0.125 + bevel.size, tray + (held ? 1 : 0)]}>
-          <Clickable onClick={onTile && (() => onTile(l))}>
+          <Clickable onClick={onTile && (() => onTile(l, i ?? undefined))}>
             <Grabbable onGrab={onGrab && i !== null ? (e) => onGrab({ rack: i }, e) : undefined}>
               <StudioTile S={S} letter={l} blank={l === "?"} score={scores.get(l) ?? 0} tileColor={tileColor} faded={i !== null && i >= letters.length - faded} />
             </Grabbable>
@@ -578,7 +578,7 @@ export function StudioScene({
   boardColor: string;
   flatRack: boolean;
   onRack?: () => void;
-  onRackTile?: (letter: string) => void;
+  onRackTile?: (letter: string, place?: number) => void;
   reply?: Tile[];
   rackButtons?: boolean;
   onGrab?: (from: From, e: PointerEvent) => void;
