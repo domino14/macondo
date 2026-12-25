@@ -76,11 +76,11 @@ export function LeavesNotice() {
 
 // The moves listed go, valued with other leaves; those of the turn shown
 // are listed again, unless a search has the engine (Auto lists them by
-// itself).
+// itself, except in a game with limits).
 function relist() {
   const s = useApp.getState();
   const here = s.movesTurn !== null && s.movesTurn === s.turn;
   useApp.setState({ moves: [], movesTurn: null });
   const running = s.sim?.running || s.endgame?.running || s.infer?.running || s.peg?.running || s.analysis?.running;
-  if (here && !s.autoMoves && !running) s.genMoves();
+  if (here && (!s.autoMoves || s.game?.limits) && !running) s.genMoves();
 }

@@ -135,8 +135,10 @@ export function Moves() {
   // Auto lists the moves here by itself, where Generate moves would be
   // offered; not while the engine's at something else, and not again where
   // it failed. One list at a time: gone on from meanwhile, the next is the
-  // position's shown then, not every one's passed on the way.
-  const toList = auto && canSearch && !running && !starting && busy === null && !movesFailed && !egShown && !pegShownNow && !shown && movesTurn !== turn;
+  // position's shown then, not every one's passed on the way. Never in a
+  // game with limits: a game's owner may count a list as help (a hint
+  // against the computer, gui/bot.go), so a list there is only asked for.
+  const toList = auto && !game.limits && canSearch && !running && !starting && busy === null && !movesFailed && !egShown && !pegShownNow && !shown && movesTurn !== turn;
   useEffect(() => {
     if (toList && !listing) useApp.getState().listMoves();
   }, [toList, listing, game, turn]);
@@ -213,19 +215,21 @@ export function Moves() {
         <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: 0.5, flexShrink: 0, lineHeight: "22px" }}>
           Moves
         </Text>
-        <Tooltip label="List the best moves by static equity at every turn you go to" refProp="rootRef">
-          <Checkbox
-            size="xs"
-            label="Auto"
-            checked={auto}
-            onChange={(e) => {
-              useApp.getState().setAutoMoves(e.currentTarget.checked);
-              // The keys that go from turn to turn don't work from an input.
-              e.currentTarget.blur();
-            }}
-            styles={{ root: { flexShrink: 0 }, body: { alignItems: "center", height: 22 }, label: { paddingInlineStart: 5 } }}
-          />
-        </Tooltip>
+        {!game.limits && (
+          <Tooltip label="List the best moves by static equity at every turn you go to" refProp="rootRef">
+            <Checkbox
+              size="xs"
+              label="Auto"
+              checked={auto}
+              onChange={(e) => {
+                useApp.getState().setAutoMoves(e.currentTarget.checked);
+                // The keys that go from turn to turn don't work from an input.
+                e.currentTarget.blur();
+              }}
+              styles={{ root: { flexShrink: 0 }, body: { alignItems: "center", height: 22 }, label: { paddingInlineStart: 5 } }}
+            />
+          </Tooltip>
+        )}
         <Group gap={6} justify="flex-end" style={{ flex: 1, minWidth: 0, rowGap: 4 }}>
           {running ? (
             <Button

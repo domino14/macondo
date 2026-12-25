@@ -20,13 +20,15 @@ type Bot = {
   seat: number;
   level: string;
   seconds: number;
+  // hints: the player can generate moves and sim on their turns.
+  hints: boolean;
   thinking: boolean;
   error: string | null;
   // dialog: the Play the computer dialog is open.
   dialog: boolean;
 };
 
-export const useBot = create<Bot>(() => ({ active: false, finished: null, seat: 1, level: "best", seconds: 10, thinking: false, error: null, dialog: false }));
+export const useBot = create<Bot>(() => ({ active: false, finished: null, seat: 1, level: "best", seconds: 10, hints: false, thinking: false, error: null, dialog: false }));
 
 // usePlaying: a game against the computer is on (not over), shown for
 // playing it (PlayPanel) rather than analyzing.
@@ -108,7 +110,7 @@ export function play() {
 async function refresh() {
   try {
     const st = await BotService.State();
-    useBot.setState({ active: st.active, seat: st.seat, level: st.level, seconds: st.seconds || useBot.getState().seconds, thinking: st.thinking });
+    useBot.setState({ active: st.active, seat: st.seat, level: st.level, seconds: st.seconds || useBot.getState().seconds, hints: st.hints, thinking: st.thinking });
   } catch {
     useBot.setState({ active: false });
   }

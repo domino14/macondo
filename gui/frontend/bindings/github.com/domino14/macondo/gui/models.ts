@@ -679,12 +679,15 @@ export class BotLevel {
 /**
  * BotPlayer is who the computer is in a game: its seat (0: it goes
  * first), its level (Levels), and for the best bot the seconds it thinks
- * for each move (0 for the default; the others answer at once).
+ * for each move (0 for the default; the others answer at once). Hints
+ * lets its opponent generate moves and sim on their turns, at the game's
+ * end, from their rack; a move made after one is marked (hintMark).
  */
 export class BotPlayer {
     "seat": number;
     "level": string;
     "seconds": number;
+    "hints": boolean;
 
     /** Creates a new BotPlayer instance. */
     constructor($$source: Partial<BotPlayer> = {}) {
@@ -696,6 +699,9 @@ export class BotPlayer {
         }
         if (!("seconds" in $$source)) {
             this["seconds"] = 0;
+        }
+        if (!("hints" in $$source)) {
+            this["hints"] = false;
         }
 
         Object.assign(this, $$source);
@@ -718,6 +724,7 @@ export class BotState {
     "seat": number;
     "level": string;
     "seconds": number;
+    "hints": boolean;
     "active": boolean;
     "thinking": boolean;
 
@@ -731,6 +738,9 @@ export class BotState {
         }
         if (!("seconds" in $$source)) {
             this["seconds"] = 0;
+        }
+        if (!("hints" in $$source)) {
+            this["hints"] = false;
         }
         if (!("active" in $$source)) {
             this["active"] = false;
