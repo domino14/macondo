@@ -17,12 +17,27 @@ var (
 )
 
 // fakeOwner lets only moves be made, and only the moves of a position be
-// looked at; it marks the views it's shown and counts its releases.
+// looked at; it marks the views it's shown, counts its claims and
+// releases, and is done with its game once it has two moves (or never,
+// with done nil).
 type fakeOwner struct {
 	edits    []gameEdit
 	looks    []gameLook
+	claims   int
 	releases int
+	refuse   error // claimed's answer
+	done     func(*session.Session) bool
 }
+
+func (f *fakeOwner) claimed(sess *session.Session) error {
+	if f.refuse != nil {
+		return f.refuse
+	}
+	f.claims++
+	return nil
+}
+
+func (f *fakeOwner) over(sess *session.Session) bool { return f.done != nil && f.done(sess) }
 
 func (f *fakeOwner) show(sess *session.Session, v *GameView) { v.Source, v.Mode = "owned", "fake" }
 
@@ -73,21 +88,21 @@ func TestOwnerEdits(t *testing.T) {
 	is.Equal(v.Source, "owned")
 	is.Equal(v.Mode, "fake")
 	is.Equal(len(v.Turns), 1)
-	is.Equal(o.edits, []gameEdit{{editMove, 0, -1}})
+	is.Equal(o.edits, []gameEdit{{kind: editMove, turn: 0, player: -1}})
 
 	// Every other kind of edit is asked about by kind, and refused.
 	for _, c := range []struct {
 		want gameEdit
 		f    func() (*GameView, error)
 	}{
-		{gameEdit{editRack, 1, 1}, func() (*GameView, error) { return s.SetRack(1, 1, "AEINRST") }},
-		{gameEdit{editRule, -1, -1}, func() (*GameView, error) { return s.SetChallengeRule("double") }},
-		{gameEdit{editChallenge, 1, -1}, func() (*GameView, error) { return s.Challenge(1, nil, false) }},
-		{gameEdit{editScores, -1, 0}, func() (*GameView, error) { return s.SetTimePenalty(0, 10) }},
-		{gameEdit{editScores, -1, -1}, func() (*GameView, error) { return s.FixScores() }},
-		{gameEdit{editNote, 0, -1}, func() (*GameView, error) { return s.SetNote(0, "hm") }},
-		{gameEdit{editNote, -1, -1}, func() (*GameView, error) { return s.SetPlayers([]string{"A", "B"}) }},
-		{gameEdit{editLine, -1, -1}, func() (*GameView, error) { return s.SwitchLine(0) }},
+		{gameEdit{kind: editRack, turn: 1, player: 1, rack: "AEINRST"}, func() (*GameView, error) { return s.SetRack(1, 1, "AEINRST") }},
+		{gameEdit{kind: editRule, turn: -1, player: -1}, func() (*GameView, error) { return s.SetChallengeRule("double") }},
+		{gameEdit{kind: editChallenge, turn: 1, player: -1}, func() (*GameView, error) { return s.Challenge(1, nil, false) }},
+		{gameEdit{kind: editScores, turn: -1, player: 0}, func() (*GameView, error) { return s.SetTimePenalty(0, 10) }},
+		{gameEdit{kind: editScores, turn: -1, player: -1}, func() (*GameView, error) { return s.FixScores() }},
+		{gameEdit{kind: editNote, turn: 0, player: -1}, func() (*GameView, error) { return s.SetNote(0, "hm") }},
+		{gameEdit{kind: editNote, turn: -1, player: -1}, func() (*GameView, error) { return s.SetPlayers([]string{"A", "B"}) }},
+		{gameEdit{kind: editLine, turn: -1, player: -1}, func() (*GameView, error) { return s.SwitchLine(0) }},
 	} {
 		_, err := c.f()
 		is.Equal(err, errFakeEdit)
@@ -163,7 +178,7 @@ func TestOwnerReleased(t *testing.T) {
 
 // Each kind of edit and look has its name, as Limits gives them.
 func TestKindNames(t *testing.T) {
-	for k := editMove; k <= editLine; k++ {
+	for k := editMove; k <= editViewer; k++ {
 		if k.String() == "" {
 			t.Errorf("edit kind %d has no name", k)
 		}
@@ -173,4 +188,69 @@ func TestKindNames(t *testing.T) {
 			t.Errorf("look kind %d has no name", k)
 		}
 	}
+}
+
+// An owner expected (expectOwner) has the next game started, from its
+// first view; another game opened first takes it back.
+func TestOwnerExpected(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	opts := NewGameOptions{Lexicon: "NWL23", Variant: "classic", Challenge: "void"}
+	if _, err := s.New(opts); err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	o := &fakeOwner{}
+	s.expectOwner(o)
+	v, err := s.New(opts)
+	is.NoErr(err)
+	is.Equal(v.Mode, "fake")
+	is.Equal(o.claims, 1)
+
+	// Taken back, by the owner or another game opened.
+	o2 := &fakeOwner{}
+	s.expectOwner(o2)
+	s.cancelOwner(o2)
+	v, err = s.New(opts)
+	is.NoErr(err)
+	is.Equal(v.Mode, "")
+	is.Equal(o.releases, 1)
+	snap, err := s.Snapshot()
+	is.NoErr(err)
+	s.expectOwner(o2)
+	_, err = s.restore(snap, true)
+	is.NoErr(err)
+	v, err = s.New(opts)
+	is.NoErr(err)
+	is.Equal(v.Mode, "")
+	is.Equal(o2.claims, 0)
+
+	// An owner that won't have the game: it's started all the same.
+	s.expectOwner(&fakeOwner{refuse: errFakeEdit})
+	_, err = s.New(opts)
+	is.Equal(err, errFakeEdit)
+	is.True(s.owner == nil && s.game != nil)
+}
+
+// An owner done with its game after a change lets it go.
+func TestOwnerOver(t *testing.T) {
+	is := is.New(t)
+	s, o := newOwnedGame(t)
+	o.done = func(sess *session.Session) bool { return sess.Turns() >= 2 }
+	_, err := s.Pass(0, "")
+	is.NoErr(err)
+	is.True(s.owner == o)
+	v, err := s.editBy(o, func(g *session.Session) error { return g.Pass(1, "") })
+	is.NoErr(err)
+	is.True(s.owner == nil)
+	is.Equal(o.releases, 1)
+	is.Equal(v.Mode, "") // shown as an analysis game from then
+}
+
+// The owner decides who the game may be shown to.
+func TestOwnerViewer(t *testing.T) {
+	is := is.New(t)
+	s, o := newOwnedGame(t)
+	_, err := s.SetViewer(0)
+	is.Equal(err, errFakeEdit)
+	is.Equal(o.edits[len(o.edits)-1], gameEdit{kind: editViewer, turn: -1, player: 0})
 }

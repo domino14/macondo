@@ -12,9 +12,17 @@ import (
 // the user sees of it and may do with it: it sees each view of the game
 // before the frontend does, and may refuse a look at the game (a search
 // of a position, its record) or a change to it. A game loaded or started
-// for analysis has none. Ownership ends when another game replaces it
-// (Load, New, a snapshot restored) or the owner lets it go (disown).
+// for analysis has none. An owner takes the open game (own), or the next
+// game started (expectOwner); ownership ends when another game replaces
+// it (Load, New, a snapshot restored), when the owner says it's done
+// with it after a change (over), or when it lets it go (disown).
 type gameOwner interface {
+	// claimed: the game is the owner's from now on, which may set it up
+	// first (s.mu is held); an error and it isn't.
+	claimed(sess *session.Session) error
+	// over is whether the owner is done with the game, asked after each
+	// change: it then lets it go (s.mu is held).
+	over(sess *session.Session) bool
 	// show changes the game's view before the frontend has it (s.mu is
 	// held).
 	show(sess *session.Session, v *GameView)
@@ -63,14 +71,17 @@ const (
 	editScores                    // scores fixed, noted or penalized
 	editNote                      // a note, the players' names
 	editLine                      // another line shown, deleted or promoted
+	editViewer                    // the game shown to a player (SetViewer)
 )
 
 // gameEdit is a change to the game: what it does, and at which turn
-// (-1 for none) and for which player (-1 for neither), where it says.
+// (-1 for none), for which player (-1 for neither) and with which rack
+// (a move's, as given: "" for the record's; a rack set), where it says.
 type gameEdit struct {
 	kind   editKind
 	turn   int
 	player int
+	rack   string
 }
 
 // Limits are what a game's owner doesn't let the user do (it refuses
@@ -94,7 +105,7 @@ type Limits struct {
 var (
 	editNames = map[editKind]string{
 		editMove: "move", editChallenge: "challenge", editRule: "rule", editRack: "rack",
-		editScores: "scores", editNote: "note", editLine: "line",
+		editScores: "scores", editNote: "note", editLine: "line", editViewer: "viewer",
 	}
 	lookNames = map[lookKind]string{
 		lookMoves: "moves", lookSim: "sim", lookInfer: "infer", lookPeg: "peg", lookEndgame: "endgame",
@@ -115,8 +126,37 @@ func (s *GameService) own(o gameOwner) error {
 	if s.game == nil {
 		return errors.New("no game loaded")
 	}
+	if err := o.claimed(s.game); err != nil {
+		return err
+	}
 	s.setOwner(o)
 	return nil
+}
+
+// expectOwner makes the next game started (New) o's, as own would, before
+// it's first shown; another game opened first (Load, a snapshot restored)
+// takes it back, as cancelOwner does.
+func (s *GameService) expectOwner(o gameOwner) {
+	s.mu.Lock()
+	s.nextOwner = o
+	s.mu.Unlock()
+}
+
+// cancelOwner takes back expectOwner(o).
+func (s *GameService) cancelOwner(o gameOwner) {
+	s.mu.Lock()
+	if s.nextOwner == o {
+		s.nextOwner = nil
+	}
+	s.mu.Unlock()
+}
+
+// changed lets the game go if its owner is done with it after a change
+// (s.mu is held).
+func (s *GameService) changed() {
+	if s.owner != nil && s.owner.over(s.game) {
+		s.setOwner(nil)
+	}
 }
 
 // disown lets the open game go, if it is o's: it's an analysis game again.
@@ -140,7 +180,18 @@ func (s *GameService) setOwner(o gameOwner) {
 // replaceGame makes sess the open game, owned by none (s.mu is held).
 func (s *GameService) replaceGame(sess *session.Session) {
 	s.setOwner(nil)
-	s.game, s.viewer = sess, nil
+	s.game, s.viewer, s.nextOwner = sess, nil, nil
+}
+
+// startGame makes sess, a game just started, the open game: the owner
+// expected's (expectOwner) if there is one (s.mu is held).
+func (s *GameService) startGame(sess *session.Session) error {
+	o := s.nextOwner
+	s.replaceGame(sess)
+	if o == nil {
+		return nil
+	}
+	return s.own(o)
 }
 
 // editBy makes the owner's own change f to its game, asking no one: the
@@ -154,6 +205,7 @@ func (s *GameService) editBy(o gameOwner, f func(*session.Session) error) (*Game
 	if err := f(s.game); err != nil {
 		return nil, err
 	}
+	s.changed()
 	return s.view()
 }
 
