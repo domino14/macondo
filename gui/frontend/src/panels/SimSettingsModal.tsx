@@ -118,7 +118,7 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
               )}
               <NumberInput
                 label="Time limit"
-                description="Seconds"
+                description={st.infer ? "Seconds; reading their leave takes at most half" : "Seconds"}
                 placeholder="None"
                 min={0}
                 value={blank(st.maxTime)}
