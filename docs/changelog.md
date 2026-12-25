@@ -45,6 +45,10 @@
 - **A play's score shows on the board**, beside its word, as soon as its
   tiles make a play. A play picked in the list has it too.
 
+- **A random rack's blank is used.** Typing a letter that a faded rack
+  doesn't have, but has a blank for, placed the letter's own tile and left
+  the blank on the rack.
+
 - **Clicking another square keeps the tiles you've placed**, as on Woogles.
   Esc or ↓ takes them back.
 

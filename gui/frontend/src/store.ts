@@ -1489,7 +1489,7 @@ export const useApp = create<State>((set, get) => ({
     if (!game.alphabet.some((a) => a.letter === letter) || letter === "?") return;
     // A rack the record knows whole holds the letter, or a blank for it;
     // one topped up at random doesn't bind what's played, but its tiles
-    // are played first (OMGNums' 13, and ± for +).
+    // are played first (OMGNums' 13, and ± for +), its blank among them.
     const { rack, drawn } = rackToPlay(game, pos);
     const known = !!rack && !drawn;
     const tiles = rack ? splitRack(leave(rack, placed)) : [];
@@ -1508,6 +1508,7 @@ export const useApp = create<State>((set, get) => ({
       const choice = game.alphabet.find((a) => a.rack && tiles.includes(a.rack) && (a.letter === letter || a.face === letter));
       if (choice) letter = choice.letter;
       else if (known) blank = true;
+      else if (tiles.includes("?") && !choicesOf(letter).length && rackTile(letter) === letter) blank = true;
     }
     // A blank isn't a choice tile (±), nor one's face (⊕).
     if (blank && (choicesOf(letter).length || rackTile(letter) !== letter)) return;
