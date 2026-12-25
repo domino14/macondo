@@ -55,6 +55,7 @@ export {
     LibraryPage,
     LibraryPlayer,
     LibraryQuery,
+    Limits,
     LineView,
     LivePlay,
     Look,

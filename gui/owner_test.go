@@ -160,3 +160,17 @@ func TestOwnerReleased(t *testing.T) {
 	is.Equal(o.releases, 1)
 	is.True(s.owner == nil)
 }
+
+// Each kind of edit and look has its name, as Limits gives them.
+func TestKindNames(t *testing.T) {
+	for k := editMove; k <= editLine; k++ {
+		if k.String() == "" {
+			t.Errorf("edit kind %d has no name", k)
+		}
+	}
+	for k := lookMoves; k <= lookAnalysis; k++ {
+		if k.String() == "" {
+			t.Errorf("look kind %d has no name", k)
+		}
+	}
+}
