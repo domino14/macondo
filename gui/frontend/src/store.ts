@@ -396,6 +396,9 @@ export type State = {
   noteDraft: { line: number; turn: number; text: string } | null;
   setNoteDraft: (text: string) => void;
   setPlayers: (names: string[]) => Promise<void>;
+  // setViewer shows the game to a player, as they saw it (their rack at
+  // every turn, the other's never), or to the player on turn (-1).
+  setViewer: (player: number) => Promise<void>;
   // exportGCG saves a line as a GCG to a file asked for (the path, "" if
   // not saved): the line shown, or line, which is then shown. Asked of a
   // game with variations with no line, it asks which line first
@@ -1508,6 +1511,7 @@ export const useApp = create<State>((set, get) => ({
     if (game) set({ noteDraft: { line: game.line, turn, text } });
   },
   setPlayers: (names) => edit(set, get, () => GameService.SetPlayers(names), get().turn),
+  setViewer: (player) => edit(set, get, () => GameService.SetViewer(player), get().turn),
   saveLineAsk: false,
   gcgSaved: null,
   saveGame: async (line) => {

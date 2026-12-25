@@ -5,6 +5,13 @@
 - **A game ended by six scoreless turns shows as over.** The app showed
   its last position as though the game were still being played.
 
+## Analysis
+
+- **See a game as one player saw it.** The eye by a player's name shows
+  the game from their side: their rack at every turn, the tiles unseen to
+  them, and none of their opponent's racks, so you can go over your own
+  game knowing only what you knew. Click it again to see every rack.
+
 # v1.0.10 (December 23, 2026)
 
 ## Variants

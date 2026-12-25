@@ -1699,6 +1699,12 @@ export class GameView {
      */
     "misscored": number;
 
+    /**
+     * Viewer is the player the game is shown to (SetViewer), nil for the
+     * player on turn at each position.
+     */
+    "viewer": number | null;
+
     /** Creates a new GameView instance. */
     constructor($$source: Partial<GameView> = {}) {
         if (!("source" in $$source)) {
@@ -1778,6 +1784,9 @@ export class GameView {
         }
         if (!("misscored" in $$source)) {
             this["misscored"] = 0;
+        }
+        if (!("viewer" in $$source)) {
+            this["viewer"] = null;
         }
 
         Object.assign(this, $$source);
@@ -4737,9 +4746,19 @@ export class Position {
     "last": number[][];
 
     /**
-     * Unseen is each letter's count not on the board or the rack on turn.
+     * Unseen is each letter's count not on the board or the rack on turn
+     * (or, where the game is shown to the other player, Held).
      */
     "unseen": { [_ in string]?: number };
+
+    /**
+     * Held is, where the game is shown to one player (GameView.Viewer)
+     * and the other is on turn, the rack the viewer holds; Rack and Drawn
+     * are then "", the other's rack hidden. HeldDrawn is the tiles of Held
+     * the record doesn't know, as Drawn is of Rack.
+     */
+    "held": string;
+    "heldDrawn": string;
     "inBag": number;
     "playing": boolean;
 
@@ -4779,6 +4798,12 @@ export class Position {
         }
         if (!("unseen" in $$source)) {
             this["unseen"] = {};
+        }
+        if (!("held" in $$source)) {
+            this["held"] = "";
+        }
+        if (!("heldDrawn" in $$source)) {
+            this["heldDrawn"] = "";
         }
         if (!("inBag" in $$source)) {
             this["inBag"] = 0;

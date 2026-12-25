@@ -96,10 +96,17 @@ type Position struct {
 	Drawn string `json:"drawn"`
 	// Last are the squares the last play covered.
 	Last [][2]int `json:"last"`
-	// Unseen is each letter's count not on the board or the rack on turn.
-	Unseen  map[string]int `json:"unseen"`
-	InBag   int            `json:"inBag"`
-	Playing bool           `json:"playing"`
+	// Unseen is each letter's count not on the board or the rack on turn
+	// (or, where the game is shown to the other player, Held).
+	Unseen map[string]int `json:"unseen"`
+	// Held is, where the game is shown to one player (GameView.Viewer)
+	// and the other is on turn, the rack the viewer holds; Rack and Drawn
+	// are then "", the other's rack hidden. HeldDrawn is the tiles of Held
+	// the record doesn't know, as Drawn is of Rack.
+	Held      string `json:"held"`
+	HeldDrawn string `json:"heldDrawn"`
+	InBag     int    `json:"inBag"`
+	Playing   bool   `json:"playing"`
 	// Waiting is whether the player before went out, and the player on
 	// turn can challenge the play or let it stand (a pass), which ends the
 	// game; Rack is then their rack, the tiles that count. Playing is
@@ -164,6 +171,9 @@ type GameView struct {
 	// Misscored is how many plays the record scores other than the board
 	// does (see Turn.Worth).
 	Misscored int `json:"misscored"`
+	// Viewer is the player the game is shown to (SetViewer), nil for the
+	// player on turn at each position.
+	Viewer *int `json:"viewer"`
 }
 
 // LineView is a line of the game: the main line (ID 0) or a variation, how
@@ -225,6 +235,9 @@ type GameService struct {
 	// owner is the open game's owner (owner.go), nil for an analysis
 	// game; replaceGame and setOwner change it.
 	owner gameOwner
+	// viewer is the player the game is shown to (viewer.go), nil for the
+	// player on turn; replaceGame clears it.
+	viewer *int
 	// lexiconDefault: the game's lexicon is the default, its record naming
 	// none (GameView.LexiconDefault).
 	lexiconDefault bool
@@ -722,6 +735,11 @@ func (s *GameService) view() (*GameView, error) {
 		v.LexiconDefault = s.lexiconDefault
 		if v.SavedAs = s.savedAsLocked(); v.SavedAs != "" {
 			v.SavedLine = s.gcgLine.ID
+		}
+		if s.viewer != nil {
+			if err := seenBy(s.game, v, *s.viewer); err != nil {
+				return nil, err
+			}
 		}
 		if s.owner != nil {
 			s.owner.show(s.game, v)
