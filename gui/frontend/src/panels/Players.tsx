@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ActionIcon, Button, Group, Paper, Popover, Stack, Switch, Text, TextInput, Tooltip } from "@mantine/core";
 import { IconEye } from "@tabler/icons-react";
 import { useApp } from "../store";
+import { editLocked } from "../limits";
 
 // The players and their totals here; where a play was written down wrong
 // before here, the totals as written down too, and whether the searches
@@ -69,6 +70,8 @@ function Viewer({ i }: { i: number }) {
   const busy = useApp((s) => s.busy);
   const name = game.players[i] || `Player ${i + 1}`;
   const on = game.viewer === i;
+  // The game's owner decides who it's shown to (playing the computer).
+  if (editLocked(game, "viewer")) return null;
   return (
     <Tooltip
       multiline
