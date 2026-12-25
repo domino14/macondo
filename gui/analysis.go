@@ -262,14 +262,17 @@ type ReportPeg struct {
 // average spread, and whether it's the move made, or was ignored (not
 // told apart from the rest).
 type ReportPlay struct {
-	Move    GenMove `json:"move"`
-	Win     float64 `json:"win"`
-	WinSE   float64 `json:"winSE"`
-	Equity  float64 `json:"equity"`
-	Iters   int     `json:"iters"`
-	Spread  float64 `json:"spread"`
-	Played  bool    `json:"played"`
-	Ignored bool    `json:"ignored"`
+	Move   GenMove `json:"move"`
+	Win    float64 `json:"win"`
+	WinSE  float64 `json:"winSE"`
+	Equity float64 `json:"equity"`
+	Iters  int     `json:"iters"`
+	// Spread is a pre-endgame play's average final spread, if HasSpread:
+	// worked out only for plays tied for first that empty the bag.
+	Spread    float64 `json:"spread"`
+	HasSpread bool    `json:"hasSpread"`
+	Played    bool    `json:"played"`
+	Ignored   bool    `json:"ignored"`
 	// Plies: a sim's play, what its rollouts scored at each ply after it,
 	// the opponent's reply first, and how often with a bingo.
 	Plies []SimPly `json:"plies"`
@@ -767,7 +770,7 @@ func turnReport(t *pb.TurnAnalysis, sess *session.Session) TurnReport {
 // a play's record and an outcome's chances has the record added up from
 // its outcomes, and a sure outcome's chances from its result.
 func reportPegPlay(pp *pb.PEGPlayInfo, m GenMove, g *game.Game) ReportPlay {
-	rp := ReportPlay{Move: m, Win: pp.WinProb * 100, Spread: pp.AvgSpread, Played: pp.IsPlayedMove, Ignored: pp.IsIgnored,
+	rp := ReportPlay{Move: m, Win: pp.WinProb * 100, Spread: pp.AvgSpread, HasSpread: pp.HasSpread, Played: pp.IsPlayedMove, Ignored: pp.IsIgnored,
 		Wins: pp.Wins, Draws: pp.Draws, Losses: pp.Losses}
 	var wins, draws, losses float64
 	for _, o := range pp.Outcomes {

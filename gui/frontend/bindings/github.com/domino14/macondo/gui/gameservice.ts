@@ -1031,7 +1031,8 @@ export function SimLanes(siu: string, ply: number): $CancellablePromise<simstats
  * SimPlayStats are the last sim's stats of what follows a play (named in
  * the engine's notation): the opponent's likeliest and best-scoring
  * replies, the player's likeliest next moves with the tiles they need,
- * and how often each bingos.
+ * and how often each bingos. The lists hold every such move the engine
+ * kept; the frontend shows a part at a time.
  */
 export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlayStats | null> {
     return $Call.ByID(938338811, siu).then(($result: any) => {

@@ -20,7 +20,8 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { IconChevronDown, IconChevronRight, IconPlayerStopFilled, IconReportAnalytics } from "@tabler/icons-react";
-import { AnalysisSettings, type GameReport, type GameView, type ReportPeg, type ReportPlay, type TurnReport } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { AnalysisSettings, type GameReport, type GenMove, type GameView, type ReportPeg, type ReportPlay, type TurnReport } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { clickMove, usePicks } from "../picks";
 import { useApp } from "../store";
 import { guide } from "../guide/targets";
 import { AnalyzedTurns, Cost, LivePlays, count, duration, mistakeColors, searchNames, useNow } from "./LiveAnalysis";
@@ -159,8 +160,9 @@ function Start({ game, onStart }: { game: GameView; onStart: () => void }) {
 function Running({ game }: { game: GameView }) {
   const a = useApp((s) => s.analysis)!;
   const follow = useApp((s) => s.analysisFollow);
-  const { stopAnalysis, setAnalysisFollow, setTurn, select, setPeek } = useApp.getState();
-  const picked = useApp((s) => s.selected?.siu);
+  const { stopAnalysis, setAnalysisFollow, setTurn, setPeek } = useApp.getState();
+  const picks = usePicks();
+  const picked = (m: GenMove) => picks.some((x) => x.siu === m.siu);
   const now = useNow();
   const p = a.progress;
   const turn = p.turn >= 0 ? game.turns[p.turn] : null;
@@ -204,8 +206,8 @@ function Running({ game }: { game: GameView }) {
                 if (lp && useApp.getState().turn === p.turn) setPeek(lp.move);
                 else if (!lp) setPeek(null);
               }}
-              onPick={(lp) => {
-                if (useApp.getState().turn === p.turn) select(picked === lp.move.siu ? null : lp.move);
+              onPick={(e, lp) => {
+                if (useApp.getState().turn === p.turn) clickMove(e, lp.move);
               }}
               picked={picked}
             />
@@ -504,8 +506,9 @@ export function Notes({ t }: { t: TurnReport }) {
 // or pin, and clicked again, put back. A sim's play opens to what its
 // rollouts scored after it.
 function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
-  const { select, setPeek } = useApp.getState();
-  const picked = useApp((s) => s.selected?.siu);
+  const { setPeek } = useApp.getState();
+  const picks = usePicks();
+  const picked = (m: GenMove) => picks.some((x) => x.siu === m.siu);
   const [opened, setOpened] = useState<number | null>(null);
   const peg = t.phase === "pre-endgame";
   const byPly = (t.plays ?? []).some(hasDetail);
@@ -540,8 +543,8 @@ function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
               <Fragment key={i}>
                 <Table.Tr
                   onMouseEnter={() => setPeek(p.move.tiles?.length ? p.move : null)}
-                  onClick={() => select(picked === p.move.siu ? null : p.move)}
-                  bg={picked === p.move.siu ? "var(--mantine-color-teal-light)" : p.played ? "var(--mantine-color-blue-light)" : undefined}
+                  onClick={(e) => clickMove(e, p.move)}
+                  bg={picked(p.move) ? "var(--mantine-color-teal-light)" : p.played ? "var(--mantine-color-blue-light)" : undefined}
                   style={{ cursor: "pointer" }}
                 >
                   <MoveCells
@@ -571,7 +574,7 @@ function TurnDetail({ t, them }: { t: TurnReport; them: string }) {
                     )}
                   </Table.Td>
                   <Table.Td ta="right" c="dimmed">
-                    {peg ? `${p.spread >= 0 ? "+" : ""}${p.spread.toFixed(1)}` : p.equity.toFixed(1)}
+                    {!peg ? p.equity.toFixed(1) : p.hasSpread ? `${p.spread >= 0 ? "+" : ""}${p.spread.toFixed(1)}` : ""}
                   </Table.Td>
                   <Table.Td ta="right" c="dimmed" style={{ whiteSpace: "nowrap" }}>
                     {peg ? (

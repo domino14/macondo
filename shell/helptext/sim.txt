@@ -60,6 +60,9 @@ Optional arguments:
     chance is of them having a certain tile, from the racks the sim dealt
     them.
 
+    A sim of more than 1,000 plays doesn't keep what heatmap, playstats and
+    tilestats show: it would take too much memory.
+
 Options:
 
     -plies 3

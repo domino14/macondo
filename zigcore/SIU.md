@@ -249,7 +249,7 @@ own parameters, by mode:
 | sim | `infertime <ms>` | | With `inferbudget`, stop the read this long after the start, the sim going on from what it measured; without it, read first for that long (as many mini-sims as fit: see Infer) |
 | sim | `infertau <x>`, `infertaucap <x>`, `inferiterations <n>` | by bag, 0.1, 200 | The read's temperature pinned, its cap (0: none), a mini-sim's iterations (`go infer`'s `tau`, `taucap`, `iterations`) |
 | sim | `lastread` | | Deal from the read the last `go infer` kept (`keep 1`) instead of reading (see Infer); the read options are then ignored |
-| sim | `summaries 0\|1` | 1 | Keep the summaries `result` queries read |
+| sim | `summaries 0\|1` | 1 | Keep the summaries `result` queries read: for each play on each thread, so gigabytes for thousands of plays |
 | sim | `carry <power>`, `carrybag <n>` | 0, 0 | A two-turn read (see Infer), with at least n tiles in the bag; the sim deals from it |
 | infer | `budget <n>`, `top <n>` | 200, 100 | Mini-sims in all (with `movetime` and no `budget`: as many as fit in the time; see Infer); leaves listed |
 | infer | `tau <x>`, `taucap <x>` | by bag, 0.1 | The softmax temperature, and its cap |
@@ -417,6 +417,9 @@ budget, its exploration and refinement rounds included; the time stops it
 if it runs over. The timed batch's measurements are not kept. Its reads
 differ from run to run as the machine's speed does; a budget is what
 replays.
+
+**In a sim given a `movetime`**, the read gets at most half of it, whatever
+its own budget and time: the rest is the rollouts'.
 
 The summary line ends with `bits`, how far the read moved from the tile
 counts alone: the posterior's KL divergence from the prior, in bits, as
@@ -775,7 +778,7 @@ from Macondo's Zobrist.Dump, so that searches compare node for node.
 `bad-tiles`, `no-last-move`, `bad-result` (a result query's arguments), `bad-wordmap`, `bad-lexicon`, `bad-winpct`, `cannot-save`,
 `cannot-read` (no way to read a file the user names), `no-words <path>`, `lexicon-in-use <name>`, `lexicon-too-big <name>`,
 `save-failed <path>`, `cannot-log`, `log-failed <path>`, `data-not-found <path>`,
-`data-read-failed <path>`, `data-invalid <path>`, `line-too-long`, and
+`data-read-failed <path>`, `data-invalid <path>`, `line-too-long` (over 8 MiB), and
 `sim-failed`, `endgame-failed`, `peg-failed`, `infer-failed` when a search
 breaks.
 

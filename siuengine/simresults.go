@@ -43,6 +43,9 @@ func (r *SimResults) query(args string) ([]string, error) {
 	if errors.As(err, &refused) && strings.HasPrefix(refused.Msg, "bad-move ") {
 		return nil, errors.New("that play wasn't among the plays simmed")
 	}
+	if refused != nil && refused.Msg == "no-result no-summaries" {
+		return nil, errors.New("the sim didn't keep what followed its plays (too many of them, for the memory it takes): sim fewer")
+	}
 	if err != nil && r.Failed != nil {
 		return nil, r.Failed(err)
 	}

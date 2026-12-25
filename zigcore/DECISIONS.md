@@ -293,6 +293,12 @@ solve the pre-endgame from what they can see.
   are close when it stops: a short turn makes a noisier choice, never a
   missing one. A play enumeration finished keeps its exact numbers.
   Stopped during its first round, a sim enumerates nothing.
+- **A sim's read gets at most half its `movetime`**, whatever the read's
+  own budget and time. The limit runs from the start of the read, and a
+  read that used it all left a sim of no rollouts, with 0 for every win %
+  and equity (issue 811: 15 s, all of it spent on 500 mini-sims). The
+  enumeration's half and its first round's quarter are of the time the
+  read leaves.
 - **An endgame that runs out of time** in `go auto` plays the deepest
   depth it finished: the bot's endgames and pre-endgames deepen (`id`),
   two plies at a time after the first. At `depth` alone a search stopped before it finishes

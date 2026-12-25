@@ -946,13 +946,14 @@ func (s *GameService) SimHeatmap(siu string, ply int) (*SimHeat, error) {
 // SimPlayStats are the last sim's stats of what follows a play (named in
 // the engine's notation): the opponent's likeliest and best-scoring
 // replies, the player's likeliest next moves with the tiles they need,
-// and how often each bingos.
+// and how often each bingos. The lists hold every such move the engine
+// kept; the frontend shows a part at a time.
 func (s *GameService) SimPlayStats(siu string) (*simstats.PlayStats, error) {
 	st, _, err := s.simResults()
 	if err != nil {
 		return nil, err
 	}
-	return st.CalculatePlayStatsData(siuengine.ShellDescription(siu))
+	return st.CalculateFullPlayStats(siuengine.ShellDescription(siu))
 }
 
 // MoveAt is a move of the player on turn after turns of the line shown, as

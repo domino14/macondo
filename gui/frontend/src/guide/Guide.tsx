@@ -132,9 +132,8 @@ function Contents({ room }: { room: number }) {
     <ScrollArea.Autosize mah={Math.max(120, room - 40)} type="auto">
       <Stack gap={4} p="sm">
         <Text size="sm" c="dimmed" mb={4}>
-          Each chapter walks through a part of Macondo on the app itself, on examples built into it: a step points at what it's about,
-          sets up what it needs, and <b>Show me</b> does what it asks you to try. The examples replace the game on the board, so save
-          yours first (Ctrl+S).
+          Each step points at a control in the app, on an example game. <b>Show me</b> does the step for you. Examples replace the game on
+          the board, so save yours first (Ctrl+S).
         </Text>
         {chapters.map((c, i) => (
           <UnstyledButton key={c.title} className="guide-chapter" onClick={() => useGuide.setState({ chapter: i, step: 0 })}>

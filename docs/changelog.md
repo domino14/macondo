@@ -1,5 +1,40 @@
 # Unreleased
 
+## Sims, reads, endgames and pre-endgames
+
+- **A sim's details can show every reply it saw.** The Replies tab stopped
+  at 15 moves a list. **Load more** goes on down it, and **Only their
+  bingos** leaves just the opponent's bingos, likeliest first and best
+  scoring first. They're the ones the sim's rollouts played: a longer sim
+  finds more.
+
+- **Several plays can be pinned at once.** Ctrl-click (⌘-click on a Mac)
+  plays in a list to pick more than one, then press **Pin** or
+  Shift+Enter.
+
+- **A sim can take every play there is again.** In the shell, `sim` of
+  more than about 5,000 plays failed with `line-too-long`. With more than
+  1,000, it no longer keeps heat maps, play stats and tile stats, which
+  would take gigabytes of memory.
+
+- **A sim that reads their leave no longer ends with no results.** With
+  **Read their leave** on and a time limit, a long read could use up all
+  the time, leaving every play with no win %, equity or rollouts. The read
+  now takes at most half of it.
+
+## Game analysis
+
+- **A phony challenged off in a pre-endgame isn't called the best move.**
+  In a game already won or lost, it (and any other turn passed) was graded
+  as costing nothing, with a spread of 0. It's now graded by the points it
+  gives up, estimated with a sim: the pre-endgame solve has no spread for a
+  pass.
+
+## Guide
+
+- **The guide is shorter and plainer.** Same chapters and steps, with less
+  to read in each. The notes on what a pre-endgame assumes are shorter too.
+
 ## The board and the app
 
 - **Play the computer.** Play, in the toolbar, starts a game against

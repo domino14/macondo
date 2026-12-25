@@ -91,7 +91,7 @@ import { blankAs, choicesOf, inOrder, typedTiles, knownFirst, splitRack, tileFac
 import { editLocked, searchAllowed } from "./limits";
 import { savePicture } from "./board/picture";
 import { Unseen } from "./panels/Unseen";
-import { posKey, savedAs, useApp, waitsForComputer } from "./store";
+import { picksOf, posKey, savedAs, useApp, waitsForComputer } from "./store";
 import { useScrollTop } from "./scrollTop";
 import { useBesideWidth } from "./panels/beside";
 import { fileName, isMac, isPhone, isWeb, mod, saveLabel, savesInBrowser, shiftMod } from "./phone";
@@ -369,7 +369,10 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
       const picked = simDetailsPlay(s)?.move ?? s.selected;
       if (e.key === "Enter" && !e.altKey && (s.arrow ? !s.blankFor : picked)) {
         const pin = e.shiftKey && !e.ctrlKey && !e.metaKey;
+        // Of several moves picked none is made: they can be pinned.
+        const several = picked === s.selected && picksOf(s).length > 1;
         if (s.arrow) (pin ? s.pinPlay : s.commitPlay)();
+        else if (several) pin && s.pinPicks();
         else if (picked) (pin ? s.pin : s.commitMove)(picked);
         e.preventDefault();
         e.stopPropagation();

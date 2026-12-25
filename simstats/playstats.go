@@ -1,6 +1,7 @@
 package simstats
 
 import (
+	"math"
 	"strings"
 
 	"github.com/aybabtme/uniplot/histogram"
@@ -146,6 +147,18 @@ func (st *SimStats) accumulate(play string) (*accumulator, error) {
 // value renders to the same text tables CalculatePlayStats has always
 // produced; read its fields instead of parsing that text.
 func (st *SimStats) CalculatePlayStatsData(play string) (*PlayStats, error) {
+	return st.playStats(play, oppTopScoringToDisplay, followupsToDisplay)
+}
+
+// CalculateFullPlayStats is CalculatePlayStatsData with every play the
+// engine kept in each list, for a list shown a part at a time.
+func (st *SimStats) CalculateFullPlayStats(play string) (*PlayStats, error) {
+	return st.playStats(play, math.MaxInt, math.MaxInt)
+}
+
+// playStats is what follows play, with at most topScoring of the
+// opponent's best-scoring replies and followups plays in the other lists.
+func (st *SimStats) playStats(play string, topScoring, followups int) (*PlayStats, error) {
 	a, err := st.accumulate(play)
 	if err != nil {
 		return nil, err
@@ -165,15 +178,15 @@ func (st *SimStats) CalculatePlayStatsData(play string) (*PlayStats, error) {
 	// The needed-draw column is only meaningful for our own plays, and it is
 	// only computed for the families that make it into the table - which are
 	// also the only ones the explainer is allowed to answer questions about.
-	ourDisplayed := displayedFamilies(ps.ourByFreq, followupsToDisplay, true)
+	ourDisplayed := displayedFamilies(ps.ourByFreq, followups, true)
 	for _, fam := range ourDisplayed {
 		for _, np := range fam.variants {
 			np.ifdraw = neededDraw(st, a.leave, np.play)
 		}
 	}
 
-	ps.OppTopScoring = exportFamilies(displayedFamilies(ps.oppByScore, oppTopScoringToDisplay, false), a.totalOpp)
-	ps.OppReplies = exportFamilies(displayedFamilies(ps.oppByFreq, followupsToDisplay, false), a.totalOpp)
+	ps.OppTopScoring = exportFamilies(displayedFamilies(ps.oppByScore, topScoring, false), a.totalOpp)
+	ps.OppReplies = exportFamilies(displayedFamilies(ps.oppByFreq, followups, false), a.totalOpp)
 	ps.OurFollowups = exportFamilies(ourDisplayed, a.totalOur)
 	// Every rollout counted, not only the moves the follow-ups hold.
 	if ps.OppBingoPct, err = st.engine.BingoPct(play, 0); err != nil {

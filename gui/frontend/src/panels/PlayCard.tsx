@@ -2,7 +2,9 @@ import { useMemo } from "react";
 import { Button, Group, Paper, Text, Tooltip } from "@mantine/core";
 import { IconPin } from "@tabler/icons-react";
 import { grid, leave, play, score } from "../editor/placement";
+import { usePicks } from "../picks";
 import { rackToPlay, useApp, waitsForComputer } from "../store";
+import { isMac } from "../phone";
 import { splitRack } from "../tiles";
 import { guide } from "../guide/targets";
 
@@ -41,16 +43,25 @@ export function PlayCard({ style }: { style?: React.CSSProperties } = {}) {
   const selected = useApp((s) => s.selected);
   const busy = useApp((s) => s.busy);
   const sim = useApp((s) => s.sim);
-  const { commitPlay, cancelPlay, commitMove, select, pin, pinPlay, clickRackTile } = useApp.getState();
+  const { commitPlay, cancelPlay, commitMove, select, pinPicks, pinPlay, clickRackTile } = useApp.getState();
   const placing = usePlacing();
+  const picks = usePicks();
   if (!game) return null;
   const pos = game.positions[turn];
   const picked = !arrow ? selected : null;
+  // Several moves can be pinned, not made.
+  const several = !!picked && picks.length > 1;
   if (!picked && !arrow) return null;
   const simmed = picked && sim && sim.line === game.line && sim.turn === turn ? sim.plays.find((p) => p.move.move === picked.move) : undefined;
 
   let what;
-  if (picked) {
+  if (several) {
+    what = (
+      <Text size="sm">
+        <b>{picks.length} plays picked</b>
+      </Text>
+    );
+  } else if (picked) {
     what = (
       <Text size="sm">
         <b style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>{picked.move.trim()}</b> · {picked.score} ·{" "}
@@ -90,8 +101,8 @@ export function PlayCard({ style }: { style?: React.CSSProperties } = {}) {
       <Group gap="xs" justify="space-between" wrap="wrap" style={{ rowGap: 6 }}>
         <div style={{ flex: "1 1 130px", minWidth: 0 }}>{what}</div>
         <Group gap={6} wrap="nowrap">
-          <Tooltip label={waits ? "On your turn: the computer is to move" : "Make this play (Enter)"} openDelay={400}>
-            <Button size="xs" onClick={() => (picked ? commitMove(picked) : commitPlay())} disabled={!canPlay || !!busy}>
+          <Tooltip label={waits ? "On your turn: the computer is to move" : several ? "Pick one play to make it" : "Make this play (Enter)"} openDelay={400}>
+            <Button size="xs" onClick={() => (picked ? commitMove(picked) : commitPlay())} disabled={!canPlay || several || !!busy}>
               Submit
             </Button>
           </Tooltip>
@@ -103,9 +114,9 @@ export function PlayCard({ style }: { style?: React.CSSProperties } = {}) {
             </Tooltip>
           )}
           {pos.rack && (
-            <Tooltip label="Keep it among the plays the sim and the pre-endgame always look at (Shift+Enter)" multiline w={260} openDelay={400}>
-              <Button size="xs" variant="default" leftSection={<IconPin size={14} />} onClick={() => (picked ? pin(picked) : pinPlay())} disabled={!canPlay}>
-                Pin
+            <Tooltip label={`Keep ${several ? "them" : "it"} among the plays the sim and the pre-endgame always look at (Shift+Enter)${picked ? `. ${isMac ? "⌘" : "Ctrl"}-click more plays to pin them together` : ""}`} multiline w={260} openDelay={400}>
+              <Button size="xs" variant="default" leftSection={<IconPin size={14} />} onClick={() => (picked ? pinPicks() : pinPlay())} disabled={!canPlay}>
+                Pin{several && ` ${picks.length}`}
               </Button>
             </Tooltip>
           )}
