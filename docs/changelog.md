@@ -1,3 +1,13 @@
+# Unreleased
+
+## Sims, reads, endgames and pre-endgames
+
+- **A sim's details can show every reply it saw.** The Replies tab stopped
+  at 15 moves a list. **Load more** goes on down it, and **Only their
+  bingos** leaves just the opponent's bingos, likeliest first and best
+  scoring first. They're the ones the sim's rollouts played: a longer sim
+  finds more.
+
 # v1.0.10 (December 23, 2026)
 
 ## Variants

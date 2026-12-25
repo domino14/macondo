@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { drawerSize, isPhone } from "../phone";
 import { useBeside } from "./beside";
-import { ActionIcon, Alert, Badge, Button, Drawer, Group, Loader, Paper, ScrollArea, SegmentedControl, Select, Stack, Table, Tabs, Text, Tooltip, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Alert, Badge, Button, Drawer, Group, Loader, Paper, ScrollArea, SegmentedControl, Select, Stack, Switch, Table, Tabs, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import { IconArrowDown, IconArrowUp, IconChevronUp, IconEye, IconX } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { ScoreCount, SimPlay, SimUpdate, TileChance } from "../../bindings/github.com/domino14/macondo/gui/models";
@@ -464,8 +464,12 @@ function SearchedNote({ play, ply }: { play: SimPlay; ply: number }) {
 }
 
 function Replies({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
+  const [bingos, setBingos] = useState(false);
   const { data, error, loading } = useSimResult<PlayStats>(sim, play.move.siu, () => GameService.SimPlayStats(play.move.siu));
   if (!data) return <Waiting sim={sim} loading={loading} error={error} />;
+  const theirs = (families: (FollowupFamily | null)[] | null) => (families ?? []).filter((f) => !bingos || f?.bingo);
+  // A list starts short again for another play, or with only the bingos.
+  const list = `${sim.id} ${play.move.siu} ${bingos}`;
   return (
     <ScrollArea h="100%">
       <Stack gap="md">
@@ -473,13 +477,22 @@ function Replies({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
           Click a move to see it on the board, on top of the play.
         </Text>
         <SearchedNote play={play} ply={0} />
-        <Families
-          title="Their likeliest replies"
-          note={`${data.total_opp_replies.toLocaleString()} replies; ${data.opp_bingo_pct.toFixed(1)}% bingos`}
-          families={data.opp_replies ?? []}
+        <Switch
+          size="xs"
+          label="Only their bingos"
+          description="Those the sim's rollouts played. Others may be possible: a longer sim finds more."
+          checked={bingos}
+          onChange={(e) => setBingos(e.currentTarget.checked)}
         />
-        <Families title="Their best-scoring replies" families={data.opp_top_scoring ?? []} />
         <Families
+          key={`likeliest ${list}`}
+          title={bingos ? "Their likeliest bingos" : "Their likeliest replies"}
+          note={`${data.total_opp_replies.toLocaleString()} replies; ${data.opp_bingo_pct.toFixed(1)}% bingos`}
+          families={theirs(data.opp_replies)}
+        />
+        <Families key={`best ${list}`} title={bingos ? "Their best-scoring bingos" : "Their best-scoring replies"} first={10} families={theirs(data.opp_top_scoring)} />
+        <Families
+          key={`yours ${sim.id} ${play.move.siu}`}
           title="Your likeliest next moves"
           note={`${data.total_our_followups.toLocaleString()} moves; ${data.our_bingo_pct.toFixed(1)}% bingos; the tiles a move needs drawn to the leave ${data.leave || "(none)"}`}
           families={data.our_followups ?? []}
@@ -490,7 +503,13 @@ function Replies({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
   );
 }
 
-function Families({ title, note, families, draws }: { title: string; note?: string; families: (FollowupFamily | null)[]; draws?: boolean }) {
+// How many more moves Load more shows.
+const moreRows = 25;
+
+// A list of moves, the first few (first) until more are asked for.
+function Families({ title, note, families, draws, first = 15 }: { title: string; note?: string; families: (FollowupFamily | null)[]; draws?: boolean; first?: number }) {
+  const [rows, setRows] = useState(first);
+  const all = families.flatMap((f) => (f ? [f] : []));
   const game = useApp((s) => s.game)!;
   const reply = useApp((s) => s.reply);
   const showReply = useApp((s) => s.showReply);
@@ -517,7 +536,7 @@ function Families({ title, note, families, draws }: { title: string; note?: stri
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {families.flatMap((f) => (f ? [f] : [])).map((f, i) => (
+          {all.slice(0, rows).map((f, i) => (
             <Table.Tr
               key={i}
               onClick={() => {
@@ -541,6 +560,16 @@ function Families({ title, note, families, draws }: { title: string; note?: stri
           ))}
         </Table.Tbody>
       </Table>
+      {all.length === 0 && (
+        <Text size="xs" c="dimmed">
+          None came up in the sim.
+        </Text>
+      )}
+      {all.length > rows && (
+        <Button size="compact-xs" variant="subtle" mt={4} onClick={() => setRows(rows + moreRows)}>
+          Load more ({(all.length - rows).toLocaleString()} left)
+        </Button>
+      )}
     </div>
   );
 }
