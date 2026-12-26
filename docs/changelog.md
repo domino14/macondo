@@ -1,4 +1,17 @@
-# Unreleased
+# v1.1.0 (December 25, 2026)
+
+## Analysis
+
+- **See a game as one player saw it.** The eye by a player's name shows
+  the game from their side: their rack at every turn, the tiles unseen to
+  them, and none of their opponent's racks, so you can go over your own
+  game knowing only what you knew. Click it again to see every rack.
+
+- **A phony challenged off in a pre-endgame isn't called the best move.**
+  In a game already won or lost, it (and any other turn passed) was graded
+  as costing nothing, with a spread of 0. It's now graded by the points it
+  gives up, estimated with a sim. Analyses already saved keep their old
+  grade until you analyze the game again.
 
 ## Sims, reads, endgames and pre-endgames
 
@@ -12,57 +25,48 @@
   plays in a list to pick more than one, then press **Pin** or
   Shift+Enter.
 
-- **A sim can take every play there is again.** In the shell, `sim` of
-  more than about 5,000 plays failed with `line-too-long`. With more than
-  1,000, it no longer keeps heat maps, play stats and tile stats, which
-  would take gigabytes of memory.
-
 - **A sim that reads their leave no longer ends with no results.** With
   **Read their leave** on and a time limit, a long read could use up all
   the time, leaving every play with no win %, equity or rollouts. The read
   now takes at most half of it.
 
-## Game analysis
-
-- **A phony challenged off in a pre-endgame isn't called the best move.**
-  In a game already won or lost, it (and any other turn passed) was graded
-  as costing nothing, with a spread of 0. It's now graded by the points it
-  gives up, estimated with a sim: the pre-endgame solve has no spread for a
-  pass.
-
-## Guide
-
-- **The guide is shorter and plainer.** Same chapters and steps, with less
-  to read in each. The notes on what a pre-endgame assumes are shorter too.
-
 ## The board and the app
+
+- **Play the computer.** Play, in the desktop app's toolbar, starts a game
+  against Macondo at its best, HastyBot or one of Woogles' weaker levels.
+  Its rack stays hidden until the game is over; then the game is yours to
+  analyze.
+
+  You can play with a clock, of 5 to 60 minutes each, and with hints:
+  moves and sims from your own rack, on your turns. While the computer
+  thinks, you can shuffle your rack and try plays on the board. The next
+  game starts with the same choices.
+
+  Finish a game before you close the app: opened again, an unfinished one
+  is an ordinary game, with the computer's rack shown.
 
 - **Tiles can be dragged.** Drag one along the rack to rearrange it, and
   the others make way; drag it to a square to play it, and from there to
-  another square or back to the rack. A tile on the board leaves its
-  place on the rack empty, as on Woogles. It works in every board style, in 3D
+  another square or back to the rack. It works in every board style, in 3D
   too, and by touch.
 
 - **A play's score shows on the board**, beside its word, as soon as its
   tiles make a play. A play picked in the list has it too.
 
+- **Tiles on the board leave their places on the rack empty**, as on
+  Woogles, instead of the rack closing up.
+
+- **Clicking another square keeps the tiles you've placed**, as on
+  Woogles. Esc or ↓ takes them back.
+
 - **A random rack's blank is used.** Typing a letter that a faded rack
   doesn't have, but has a blank for, placed the letter's own tile and left
   the blank on the rack.
 
-- **Clicking another square keeps the tiles you've placed**, as on Woogles.
-  Esc or ↓ takes them back.
-
-- **Play the computer.** Play, in the toolbar, starts a game against
-  Macondo at its best, HastyBot or one of Woogles' weaker levels, with a
-  clock and hints if you want them. Its rack stays hidden until the game
-  is over; then the game is yours to analyze. The next game starts with
-  the same choices, your name among them.
-
 - **The toolbar fits its window.** With a game open in a window narrower
   than about 1,400 pixels, its buttons ran over the lexicon and the
-  arrows. Now they give up their labels, and then those the menu has too
-  give way, as the room runs out.
+  arrows. Now they lose their labels as the room runs out, and then the
+  ones the menu has too are left to the menu.
 
 - **A game ended by six scoreless turns shows as over.** The app showed
   its last position as though the game were still being played.
@@ -71,12 +75,16 @@
   penalty, given before the game had otherwise ended, loads as a
   finished game, not one still being played.
 
-## Analysis
+- **The guide is shorter and plainer.** It has the same chapters and
+  steps, with less to read in each. The notes on what a pre-endgame
+  assumes are shorter too.
 
-- **See a game as one player saw it.** The eye by a player's name shows
-  the game from their side: their rack at every turn, the tiles unseen to
-  them, and none of their opponent's racks, so you can go over your own
-  game knowing only what you knew. Click it again to see every rack.
+## The shell
+
+- **A sim can take every play there is again.** `sim` of more than about
+  5,000 plays failed with `line-too-long`. With more than 1,000, it no
+  longer keeps heat maps, play stats and tile stats, which would take
+  gigabytes of memory.
 
 # v1.0.10 (December 23, 2026)
 
