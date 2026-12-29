@@ -149,6 +149,44 @@ func TestBotChallengesPhony(t *testing.T) {
 	is.Equal(v.Turns[2].Player, 1)
 }
 
+// The tiles exchanged in a game against the computer aren't drawn back, and
+// the record has both racks as the game dealt them, until the computer
+// leaves it.
+func TestBotExchange(t *testing.T) {
+	is := is.New(t)
+	s, b := botTestService(t)
+	_, err := s.New(NewGameOptions{Players: []string{"Me", "Macondo"}, Lexicon: "CSW24", Variant: "classic", Challenge: "void"})
+	is.NoErr(err)
+	is.NoErr(s.game.SetRack(0, 0, "AEJKQXZ"))
+	_, err = b.Join(BotPlayer{Seat: 1, Level: levelHasty})
+	is.NoErr(err)
+	theirs := s.game.RecordedRack(0, 1)
+	v, err := s.Exchange(0, "", "JKQXZ")
+	is.NoErr(err)
+	mine := s.game.RecordedRack(1, 0)
+	is.Equal(len(mine), 7)
+	is.True(!strings.ContainsAny(mine, "JKQXZ"))
+	is.Equal(s.game.RecordedRack(1, 1), theirs)
+	is.Equal(v.Positions[1].Held, mine)
+	v, err = b.Move(1)
+	is.NoErr(err)
+	is.Equal(v.Positions[2].Rack, mine)
+	is.Equal(len(s.game.RecordedRack(2, 1)), 7)
+	// Joined again, as another player, the draws are still kept.
+	_, err = b.Join(BotPlayer{Seat: 1, Level: levelHasty, Hints: true})
+	is.NoErr(err)
+	_, err = s.Exchange(2, "", mine[:5])
+	is.NoErr(err)
+	mine = s.game.RecordedRack(3, 0)
+	is.Equal(len(mine), 7)
+	_, err = b.Move(3)
+	is.NoErr(err)
+	b.Leave()
+	_, err = s.Exchange(4, "", mine)
+	is.NoErr(err)
+	is.Equal(s.game.RecordedRack(5, 0), "")
+}
+
 // Stopped, the computer makes no move.
 func TestBotStop(t *testing.T) {
 	is := is.New(t)

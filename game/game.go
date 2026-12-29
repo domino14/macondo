@@ -415,6 +415,17 @@ func (g *Game) SetUidFromSeed(seed [32]byte) {
 	g.history.Uid = "seed:" + base64.RawURLEncoding.EncodeToString(seed[:])
 }
 
+// tilesToExchangeFor is how many tiles the bag holds for an exchange: those
+// unseen less two full racks. A record may know only part of a rack, or none
+// of it; the rest of that rack is in g.bag, though the player holds it.
+func (g *Game) tilesToExchangeFor() int {
+	n := g.bag.TilesRemaining() - 2*g.RackSize()
+	for _, p := range g.players {
+		n += int(p.rack.NumTiles())
+	}
+	return max(n, 0)
+}
+
 // ValidateMove validates the given move. It is meant to be used to validate
 // user input games (perhaps from live play or GCGs). It does not check the
 // validity of the words formed (unless the challenge rule is VOID),
@@ -433,13 +444,14 @@ func (g *Game) ValidateMove(m *move.Move) ([]tilemapping.MachineWord, error) {
 			// get rid of this when we're sure this can't ever happen.
 			panic("unexpected exchange limit 0")
 		}
-		if g.bag.TilesRemaining() < g.exchangeLimit {
+		inBag := g.tilesToExchangeFor()
+		if inBag < g.exchangeLimit {
 			return nil, fmt.Errorf("not allowed to exchange with fewer than %d tiles in the bag",
 				g.exchangeLimit)
 		}
-		if len(m.Tiles()) > g.bag.TilesRemaining() {
+		if len(m.Tiles()) > inBag {
 			return nil, fmt.Errorf("not allowed to exchange more tiles than the bag holds (%d)",
-				g.bag.TilesRemaining())
+				inBag)
 		}
 		// Make sure we have the tiles we are trying to exchange.
 		for _, t := range m.Tiles() {
@@ -1104,9 +1116,13 @@ func (g *Game) PlayTurn(t int) error {
 		if err != nil {
 			return err
 		}
+		if inBag := g.tilesToExchangeFor(); len(m.Tiles()) > inBag {
+			return fmt.Errorf("not allowed to exchange more tiles than the bag holds (%d)",
+				inBag)
+		}
 		err = g.bag.Exchange([]tilemapping.MachineLetter(m.Tiles()), g.players[g.onturn].placeholderRack)
 		if err != nil {
-			panic(err)
+			return err
 		}
 		copy(g.players[g.onturn].placeholderRack[len(m.Tiles()):], []tilemapping.MachineLetter(m.Leave()))
 		g.players[g.onturn].setRackTiles(g.players[g.onturn].placeholderRack[:len(m.Tiles())+len(m.Leave())], g.alph)
