@@ -303,7 +303,7 @@ func drawFrom(rest []tilemapping.MachineLetter, n int, back tally) (drawn, left 
 // they last drew in the game, each from the tiles that could be in the bag
 // then: not those exchanged since (backInBag), which are there for the
 // player who drew later. If the tiles don't make both racks, the record
-// contradicts itself, an error. Where neither has drawn, the player on turn
+// contradicts itself: an error, unless it was opened so (loose). Where neither has drawn, the player on turn
 // is first.
 // The draw is seeded by the game, the turn and what's known, so a
 // position shows the same racks each time. A rack that can't be made (the
@@ -351,6 +351,9 @@ func (s *Session) fill(g *game.Game, h *pb.GameHistory, turn int) error {
 		n := min(max(sizes[p]-len(known[p]), 0), len(rest))
 		r := tilemapping.NewRack(alph)
 		drawn, left, ok := drawFrom(rest, n, backInBag(evts, drew, p, known[1-p], alph))
+		if !ok && s.loose {
+			drawn, left, ok = drawFrom(rest, n, nil)
+		}
 		if !ok {
 			_ = g.SetRacksForBoth(was)
 			return fmt.Errorf("after turn %d, there aren't enough tiles for %s's rack without those exchanged since they last drew", turn, playerNameIn(h, p))
@@ -369,107 +372,29 @@ func (s *Session) fill(g *game.Game, h *pb.GameHistory, turn int) error {
 // a game with an exchange, that the racks can be filled there (fill).
 // Whether h replays at all is for its caller to check.
 func (s *Session) fits(h *pb.GameHistory, turn int) error {
-	_, err := s.firstUnfit(h, turn)
-	return err
-}
-
-// firstUnfit is the first turn, from turn on, that keeps h from fitting
-// (fits), and why.
-func (s *Session) firstUnfit(h *pb.GameHistory, turn int) (int, error) {
 	first := slices.IndexFunc(h.Events, func(e *pb.GameEvent) bool { return e.Type == pb.GameEvent_EXCHANGE })
 	if first < 0 {
-		return 0, nil
+		return nil
 	}
 	for t := max(turn, first+1); t <= len(h.Events); t++ {
 		if _, err := s.at(h, t); err != nil {
-			return t, err
+			return err
 		}
 	}
-	return 0, nil
+	return nil
 }
 
-// dropUnfitRacks is the record h of a game saved before racks were checked
-// against its exchanges (fits), without the racks that contradict them:
-// where a turn can't be shown, the racks known there are cut down to the
-// tiles their moves used. h itself if it fits, an error if it can't be made
-// to.
-func (s *Session) dropUnfitRacks(h *pb.GameHistory) (*pb.GameHistory, error) {
-	alph := s.rules.LetterDistribution().TileMapping()
-	for {
-		t, err := s.firstUnfit(h, 0)
-		if err == nil {
-			return h, nil
-		}
-		dropped := false
-		// The rack recorded there first, then what the moves before left.
-		for _, d := range []func(*pb.GameHistory) bool{
-			func(h *pb.GameHistory) bool { return dropEndRack(h, t, 0, alph) },
-			func(h *pb.GameHistory) bool { return dropEndRack(h, t, 1, alph) },
-			func(h *pb.GameHistory) bool {
-				a, b := dropEndRack(h, t, 0, alph), dropEndRack(h, t, 1, alph)
-				return a || b
-			},
-			func(h *pb.GameHistory) bool { return t < len(h.Events) && dropRack(h.Events, t, alph) },
-			func(h *pb.GameHistory) bool {
-				any := false
-				for i := range min(t, len(h.Events)) {
-					any = dropRack(h.Events, i, alph) || any
-				}
-				a, b := dropEndRack(h, t, 0, alph), dropEndRack(h, t, 1, alph)
-				return any || a || b
-			},
-		} {
-			c := clone(h)
-			if !d(c) {
-				continue
-			}
-			if _, err := s.newGame(clone(c), len(c.Events)); err != nil {
-				continue
-			}
-			if _, err := s.at(c, t); err != nil {
-				continue
-			}
-			h, dropped = c, true
-			break
-		}
-		if !dropped {
-			return nil, err
-		}
+// open readies the session for the record h, opened from outside (imported,
+// or saved by an earlier version). A record can have a rack or an exchange
+// written down wrong, that contradicts another: it opens as it is, and where
+// it contradicts itself the racks are filled from all the unseen tiles
+// (loose). An error if it can't be shown even so.
+func (s *Session) open(h *pb.GameHistory) error {
+	if s.fits(h, 0) == nil {
+		return nil
 	}
-}
-
-// dropEndRack makes the rack h knows for a player at its end, if turn is
-// that, what their last move left them, and is whether that changed it.
-func dropEndRack(h *pb.GameHistory, turn, player int, alph *tilemapping.TileMapping) bool {
-	if turn != len(h.Events) || player >= len(h.LastKnownRacks) {
-		return false
-	}
-	left := lastKnown(h.Events, player, alph)
-	if h.LastKnownRacks[player] == left {
-		return false
-	}
-	h.LastKnownRacks[player] = left
-	return true
-}
-
-// dropRack cuts the rack of the event at i down to the tiles its move used
-// (none for a pass; a phony taken back holds its play's), and is whether
-// that changed it. An exchange of a number of tiles needs its rack.
-func dropRack(evts []*pb.GameEvent, i int, alph *tilemapping.TileMapping) bool {
-	e := evts[i]
-	if e.Rack == "" || !startsTurn(e.Type) || (e.Type == pb.GameEvent_EXCHANGE && exchangedUnknown(e, alph)) {
-		return false
-	}
-	// evts[i:i+1]: a play's tiles, taken back after or not.
-	rack := tilemapping.MachineWord(usedTiles(evts[i:i+1], 0, alph)).UserVisible(alph)
-	if len(rack) >= len(e.Rack) {
-		return false
-	}
-	e.Rack = rack
-	if i+1 < len(evts) && evts[i+1].Type == pb.GameEvent_PHONY_TILES_RETURNED {
-		evts[i+1].Rack = rack
-	}
-	return true
+	s.loose = true
+	return s.fits(h, 0)
 }
 
 // replays is whether the record h replays to its end and can be shown at

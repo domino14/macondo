@@ -211,10 +211,10 @@ func TestRackLeavesTooFewAfterExchange(t *testing.T) {
 		is.Equal(commonMoves(r.History().Events, s.History().Events), s.Turns())
 		return r
 	}
-	// A game an earlier version saved with such a rack opens without it.
+	// A game an earlier version saved with such a rack opens as it was.
 	is.True(proto.Equal(restore().History(), before)) // one that fits is as it was
 	s.lines.cur.history.LastKnownRacks[1-p] = bad
-	is.Equal(restore().RecordedRack(16, 1-p), "")
+	is.Equal(restore().RecordedRack(16, 1-p), bad)
 	s.lines.cur.history = clone(before)
 
 	// Set before the end, it can't be set even by cutting the line there,
@@ -232,7 +232,16 @@ func TestRackLeavesTooFewAfterExchange(t *testing.T) {
 	}
 	s.lines.cur.history.Events[17].Rack = bad
 	s.lines.cur.history.LastKnownRacks[1-p] = bad
-	is.Equal(restore().History().Events[17].Rack, "")
+	is.Equal(restore().History().Events[17].Rack, bad)
+	// So does an imported record, and it's shown at each turn.
+	imported, err := FromHistory(config.DefaultConfig(), clone(s.History()))
+	is.NoErr(err)
+	is.True(proto.Equal(imported.History(), s.History()))
+	for turn := range imported.Turns() + 1 {
+		g, err := imported.At(turn)
+		is.NoErr(err)
+		is.Equal(int(g.RackFor(0).NumTiles()+g.RackFor(1).NumTiles()), 14)
+	}
 	s.lines.cur.history = before
 	// They can hold the exchanged ones, having drawn since.
 	is.NoErr(s.SetRack(16, 1-p, tilemapping.MachineWord(exchanged).UserVisible(alph)))

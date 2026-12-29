@@ -45,6 +45,9 @@ type Session struct {
 	guessed bool
 	// keepDraws: see KeepDraws.
 	keepDraws bool
+	// loose is whether a record opened contradicts itself about an exchange
+	// (open).
+	loose bool
 }
 
 // KeepDraws makes the record keep, or no longer keep, the tiles a player
@@ -349,10 +352,10 @@ func fromHistory(cfg *config.Config, h *pb.GameHistory, ruleKnown bool) (*Sessio
 	}
 	s := newSession(g.Rules(), h)
 	s.guessed = guessed
-	if _, err := s.At(s.Turns()); err != nil {
+	if _, err := s.newGame(clone(h), len(h.Events)); err != nil {
 		return nil, fmt.Errorf("the record doesn't replay: %w", err)
 	}
-	if err := s.fits(h, 0); err != nil {
+	if err := s.open(h); err != nil {
 		return nil, fmt.Errorf("the record doesn't replay: %w", err)
 	}
 	ended, _, err := s.letStand(s.History())

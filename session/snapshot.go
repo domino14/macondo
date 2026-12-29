@@ -47,8 +47,9 @@ func (s *Session) Snapshot() ([]byte, error) {
 }
 
 // Restore is the session a Snapshot was made of. A record that no longer
-// replays (a lexicon it names is gone, say) is an error; a rack in one that
-// contradicts its exchanges, as earlier versions let be set, is dropped.
+// replays (a lexicon it names is gone, say) is an error; one
+// with a rack that contradicts its exchanges, as earlier versions let be
+// set, opens as it is.
 func Restore(cfg *config.Config, data []byte) (*Session, error) {
 	var sn snapshot
 	if err := json.Unmarshal(data, &sn); err != nil {
@@ -92,14 +93,12 @@ func Restore(cfg *config.Config, data []byte) (*Session, error) {
 	s.lines = ls
 	s.guessed = sn.Guessed
 	for _, l := range ls.lines {
-		if _, err := s.LineAt(l, len(l.history.Events)); err != nil {
+		if _, err := s.newGame(clone(l.history), len(l.history.Events)); err != nil {
 			return nil, fmt.Errorf("the saved game doesn't replay: %w", err)
 		}
-		h, err := s.dropUnfitRacks(l.history)
-		if err != nil {
+		if err := s.open(l.history); err != nil {
 			return nil, fmt.Errorf("the saved game doesn't replay: %w", err)
 		}
-		l.history = h
 	}
 	return s, nil
 }
