@@ -43,7 +43,16 @@ type Session struct {
 	// or a record that doesn't say), and not set since: only then can it be
 	// set.
 	guessed bool
+	// keepDraws: see KeepDraws.
+	keepDraws bool
 }
+
+// KeepDraws makes the record keep, or no longer keep, the tiles a player
+// draws after a move at the line's end, where both racks are known there:
+// a game being played, not one written down. They are the tiles the game
+// drew from the bag for the move (an exchange's, before those exchanged
+// went back), so the rack is dealt once, when the move is made.
+func (s *Session) KeepDraws(keep bool) { s.keepDraws = keep }
 
 func newSession(rules *game.GameRules, h *pb.GameHistory) *Session {
 	return &Session{rules: rules, lines: NewLines(h)}
@@ -343,6 +352,9 @@ func fromHistory(cfg *config.Config, h *pb.GameHistory, ruleKnown bool) (*Sessio
 	if _, err := s.At(s.Turns()); err != nil {
 		return nil, fmt.Errorf("the record doesn't replay: %w", err)
 	}
+	if err := s.fits(h, 0); err != nil {
+		return nil, fmt.Errorf("the record doesn't replay: %w", err)
+	}
 	ended, _, err := s.letStand(s.History())
 	if err != nil {
 		return nil, fmt.Errorf("the record's end: %w", err)
@@ -368,11 +380,18 @@ func (s *Session) At(turn int) (*game.Game, error) {
 	if turn < 0 || turn > s.Turns() {
 		return nil, fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
 	}
-	g, err := s.newGame(clone(s.lines.cur.history), turn)
+	return s.at(s.lines.cur.history, turn)
+}
+
+// at is At for the record h.
+func (s *Session) at(h *pb.GameHistory, turn int) (*game.Game, error) {
+	g, err := s.newGame(clone(h), turn)
 	if err != nil {
 		return nil, err
 	}
-	s.fill(g, turn)
+	if err := s.fill(g, h, turn); err != nil {
+		return nil, err
+	}
 	return g, nil
 }
 
@@ -398,8 +417,13 @@ func (s *Session) Rack(turn int) (string, error) {
 // turn before the end the player on turn's (the other's is ""), at the end
 // both players'. "" where it doesn't say.
 func (s *Session) RecordedRack(turn, player int) string {
-	if turn < s.Turns() {
-		e := s.lines.cur.history.Events[turn]
+	return recordedRack(s.lines.cur.history, turn, player)
+}
+
+// recordedRack is RecordedRack in the record h.
+func recordedRack(h *pb.GameHistory, turn, player int) string {
+	if turn < len(h.Events) {
+		e := h.Events[turn]
 		switch {
 		case int(e.PlayerIndex) != player:
 			return ""
@@ -411,7 +435,7 @@ func (s *Session) RecordedRack(turn, player int) string {
 		}
 		return e.Rack
 	}
-	if r := s.lines.cur.history.LastKnownRacks; len(r) > player {
+	if r := h.LastKnownRacks; len(r) > player {
 		return r[player]
 	}
 	return ""
@@ -847,7 +871,8 @@ func (s *Session) setRack(turn, player int, rack string, dry bool) (cuts bool, e
 	}
 	cut := func() (bool, error) {
 		if dry {
-			return true, nil
+			_, err := s.cutAt(turn, player, rack)
+			return err == nil, err
 		}
 		return true, s.cut(turn, player, rack)
 	}
@@ -897,11 +922,11 @@ func (s *Session) setRack(turn, player int, rack string, dry bool) (cuts bool, e
 		// where it fits the line.
 		alph := g.Alphabet()
 		if carried := clone(h); carryLeave(s.lines.cur.history, carried, turn, player, alph) {
-			if _, err := s.newGame(clone(carried), len(carried.Events)); err == nil {
+			if s.replays(carried) == nil {
 				h = carried
 			}
 		}
-		if _, err := s.newGame(clone(h), len(h.Events)); err != nil {
+		if s.replays(h) != nil {
 			return cut() // the tiles drawn or played later aren't left
 		}
 	} else {
@@ -913,7 +938,7 @@ func (s *Session) setRack(turn, player int, rack string, dry bool) (cuts bool, e
 			h.LastKnownRacks[1-player] = other
 		}
 	}
-	if _, err := s.newGame(clone(h), len(h.Events)); err != nil {
+	if err := s.replays(h); err != nil {
 		return false, fmt.Errorf("%s doesn't fit the game: %w", rack, err)
 	}
 	// The lines that share the turn have the same rack there.
@@ -929,11 +954,11 @@ func (s *Session) setRack(turn, player int, rack string, dry bool) (cuts bool, e
 				lh.Events[r].Rack = rack
 			}
 			if carried := clone(lh); carryLeave(l.history, carried, turn, player, g.Alphabet()) {
-				if _, err := s.newGame(clone(carried), len(carried.Events)); err == nil {
+				if s.replays(carried) == nil {
 					lh = carried
 				}
 			}
-			if _, err := s.newGame(clone(lh), len(lh.Events)); err != nil {
+			if err := s.replays(lh); err != nil {
 				return false, fmt.Errorf("%s doesn't fit variation %d: %w", rack, l.ID, err)
 			}
 			shared = append(shared, lh)
@@ -979,9 +1004,20 @@ func (s *Session) restOfUnseen(turn, player int, rack []tilemapping.MachineLette
 }
 
 // cut cuts the current line at a turn, before its move there, and gives
-// the player on turn there a rack: the line then ends there, the players'
-// known tiles those its moves before left them.
+// the player on turn there a rack (cutAt).
 func (s *Session) cut(turn, player int, rack string) error {
+	h, err := s.cutAt(turn, player, rack)
+	if err != nil {
+		return err
+	}
+	s.lines.cur.history = h
+	return nil
+}
+
+// cutAt is the current line's record as cut makes it: it ends at the turn,
+// the players' known tiles those its moves before left them. An error if
+// the rack doesn't fit even so.
+func (s *Session) cutAt(turn, player int, rack string) (*pb.GameHistory, error) {
 	h := clone(s.lines.cur.history)
 	h.Events = h.Events[:turn]
 	h.PlayState = pb.PlayState_PLAYING
@@ -991,19 +1027,18 @@ func (s *Session) cut(turn, player int, rack string) error {
 	known := []string{lastKnown(h.Events, 0, alph), lastKnown(h.Events, 1, alph)}
 	known[player] = rack
 	h.LastKnownRacks = known
-	if _, err := s.newGame(clone(h), len(h.Events)); err != nil {
-		return fmt.Errorf("%s doesn't fit the game: %w", rack, err)
+	if err := s.replays(h); err != nil {
+		return nil, fmt.Errorf("%s doesn't fit the game: %w", rack, err)
 	}
-	s.lines.cur.history = h
-	return nil
+	return h, nil
 }
 
 // edit makes an edit on a copy of the current line, at a turn, and keeps
 // the copy only if the edit succeeds (see keep). The copy then knows, at
 // its end, the tiles known on each rack: what a player's moves in the edit
 // left them (a play's or an exchange's leave, a passed rack, a phony's
-// tiles taken back; not the tiles they drew), and for a player who made
-// none, the rack the line knew there.
+// tiles taken back; the tiles they drew only with KeepDraws), and for a
+// player who made none, the rack the line knew there.
 func (s *Session) edit(turn int, f func(*game.Game) (moverRack string, err error)) error {
 	if turn < 0 || turn > s.Turns() {
 		return fmt.Errorf("no turn %d: the game has %d", turn, s.Turns())
@@ -1034,10 +1069,18 @@ func (s *Session) edit(turn int, f func(*game.Game) (moverRack string, err error
 			known[p] = lastKnown(evts, p, alph)
 		}
 	}
+	if n := len(evts) - 1; s.keepDraws && turn == s.Turns() && before[0] != "" && before[1] != "" &&
+		n >= turn && (stands(evts, n) || evts[n].Type == pb.GameEvent_EXCHANGE) && g.Playing() == pb.PlayState_PLAYING {
+		p := int(evts[n].PlayerIndex)
+		known[p] = g.RackLettersFor(p)
+	}
 	h.LastKnownRacks = known
 	// The line kept must replay: a move made from tiles a rack known
 	// later holds would leave a game that can't be shown or saved.
 	if _, err := s.newGame(clone(h), len(h.Events)); err != nil {
+		return err
+	}
+	if err := s.fits(h, turn); err != nil {
 		return err
 	}
 	s.lines.Keep(turn, h)

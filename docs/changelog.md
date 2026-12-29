@@ -1,3 +1,17 @@
+# Unreleased
+
+## The board and the app
+
+- **Exchanged tiles don't come straight back.** In a game against the
+  computer, the tiles you or the computer drew in an exchange could include
+  the ones just exchanged. New tiles are now drawn before those go back in
+  the bag. The random racks shown in other games follow the same rule.
+
+- **A game with an impossible exchange gives an error.** Opening a game
+  whose record exchanges more tiles than the bag held could crash. The app
+  now says what's wrong with the record. Nor can you make an exchange with
+  too few tiles in the bag where only part of a rack is known.
+
 # v1.1.0 (December 25, 2026)
 
 ## Analysis

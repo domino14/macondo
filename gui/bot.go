@@ -16,8 +16,9 @@ package main
 // A game is dealt as it's played. The app's sessions top up the racks the
 // record doesn't know with tiles drawn at random from what the record does
 // know (session.At), which a move changes: shown that way, a rack would
-// change while the other player moved. Here, after each move, both
-// players' racks are set in the record (session.SetRack at its end), so a
+// change while the other player moved. Here both players' racks are set in
+// the record when the computer joins (deal), and from then on the record
+// keeps the tiles the game draws for each move (session.KeepDraws). So a
 // rack holds until its player moves, the bot is searched from its own, and
 // the record keeps the racks as they were.
 
@@ -116,6 +117,9 @@ type botGame struct {
 	mu     sync.Mutex
 	hintAt int
 	hinted map[int]bool
+
+	// The game it plays, once claimed.
+	sess *session.Session
 
 	// The game's clock, if it has one (botclock.go; s.mu guards it).
 	clock *botClock
@@ -268,8 +272,8 @@ func (b *BotService) Move(turn int) (*GameView, error) {
 		gs.mu.Unlock()
 		return nil, fmt.Errorf("turn %d isn't the end of the game (%d)", turn, sess.Turns())
 	}
-	// The other player's rack, after their move, holds from here (the
-	// tiles they drew were shown them).
+	// Both racks are in the record already, unless it lost one: they hold
+	// from here.
 	if err := deal(sess); err != nil {
 		gs.mu.Unlock()
 		return nil, err
@@ -344,16 +348,13 @@ func (b *BotService) Move(turn int) (*GameView, error) {
 }
 
 // commit makes the computer's move f in its game, if the game is as it
-// was when it began (key, line), and deals the racks after it.
+// was when it began (key, line).
 func (bg *botGame) commit(key string, line int, f func(*session.Session) error) (*GameView, error) {
 	return bg.b.games.editBy(bg, func(sess *session.Session) error {
 		if sess.Line().ID != line || eventsKey(sess.History()) != key {
 			return errBotChanged
 		}
-		if err := f(sess); err != nil {
-			return err
-		}
-		return deal(sess)
+		return f(sess)
 	})
 }
 
@@ -368,6 +369,8 @@ func (bg *botGame) claimed(sess *session.Session) error {
 	if err := deal(sess); err != nil {
 		return err
 	}
+	sess.KeepDraws(true)
+	bg.sess = sess
 	bg.startClock(sess)
 	bg.b.games.viewer = nil // seenBy shows it to the opponent (show)
 	b := bg.b
@@ -411,13 +414,15 @@ func (bg *botGame) mark(sess *session.Session) {
 }
 
 // released: the game is the computer's no longer; it stops thinking,
-// and its clock stops.
+// its clock stops, and moves made from then on (an analysis') don't keep
+// what they draw (s.mu is held).
 func (bg *botGame) released() {
 	bg.stopClock()
 	b := bg.b
 	b.mu.Lock()
-	if b.cur == bg {
+	if b.cur == bg { // else the computer has joined it again, as another player
 		b.cur = nil
+		bg.sess.KeepDraws(false)
 	}
 	cancel := b.cancel
 	b.mu.Unlock()
@@ -459,8 +464,7 @@ func (bg *botGame) show(sess *session.Session, v *GameView) {
 		}
 	}
 	// The tiles a player draws here are theirs, not a guess at what the
-	// record doesn't say: this view of a move just made comes before deal
-	// writes them down.
+	// record doesn't say.
 	for i := range v.Positions {
 		v.Positions[i].Drawn, v.Positions[i].HeldDrawn = "", ""
 	}
@@ -527,8 +531,10 @@ func (bg *botGame) edit(sess *session.Session, e gameEdit) error {
 }
 
 // deal sets both players' racks at the end of a game being played to
-// those it shows there: the tiles known on them, topped up from those
-// unseen. They hold then until their players move.
+// those it shows there, where the record doesn't have them whole: the tiles
+// known on them, topped up from those unseen. That's the opening racks, or
+// those of a game the computer joins; the game deals the rest as it's
+// played (session.KeepDraws).
 func deal(sess *session.Session) error {
 	n := sess.Turns()
 	g, err := sess.At(n)
