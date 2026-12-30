@@ -1,4 +1,4 @@
-# Unreleased
+# v1.1.1 (December 30, 2026)
 
 ## Sims, reads, endgames and pre-endgames
 
@@ -11,8 +11,7 @@
   their leave** in Simulation settings, turn on **Use the inference
   settings**, and every sim reads as Infer would: its mini-sims, plays,
   plies, refinement rounds and temperature. Before, that took Infer, then
-  **Sim with this read**, at every move. In the engine, `go sim` takes
-  `inferplays`, `inferplies` and `inferrounds`.
+  **Sim with this read**, at every move.
 
 - **Solve endgame says who wins.** Beside the best move, a badge has how
   the game ends for the player on turn: Win +12 in green, Tie in orange or
@@ -21,9 +20,8 @@
 ## The board and the app
 
 - **More cross-tables games open.** Some failed with "encoding line must be
-  first line in file if present", because their GCG names its lexicon before
-  its character encoding. The encoding can now be on any line before the
-  first move.
+  first line in file if present", in the app and the shell, because their
+  GCG names its lexicon before its character encoding. They now load.
 
 - **Exchanged tiles don't come straight back.** In a game against the
   computer, the tiles you or the computer drew in an exchange could include
