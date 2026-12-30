@@ -1,5 +1,16 @@
 # Unreleased
 
+## Sims, reads, endgames and pre-endgames
+
+- **A sim's All plays can show only the plays close to the best.** Turn on
+  **Only plays within** 1% (or as many as you like) of the best win %, then
+  sort by Mean or Bingo % to choose between them: on the opponent's plies,
+  the plays that give them the least; on yours, those that score most next.
+
+- **Solve endgame says who wins.** Beside the best move, a badge has how
+  the game ends for the player on turn: Win +12 in green, Tie in orange or
+  Loss -8 in red. The move's own number, the spread it gains, is now gray.
+
 ## The board and the app
 
 - **Exchanged tiles don't come straight back.** In a game against the
@@ -17,10 +28,6 @@
   lacked was placed as the blank, though its own tile was still unseen.
   It's now the ordinary tile, unless you ask for a blank or none of that
   letter is left.
-
-- **Solve endgame says who wins.** Beside the best move, a badge has how
-  the game ends for the player on turn: Win +12 in green, Tie in orange or
-  Loss -8 in red. The move's own number, the spread it gains, is now gray.
 
 # v1.1.0 (December 25, 2026)
 

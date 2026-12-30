@@ -407,7 +407,7 @@ When the sim ends, a pinned play is **matched to the leader**: it gets as many r
         target: "details",
         text: `**Details** shows, for each play:
 
-- scores and bingos, ply by ply, and all the plays side by side;
+- scores and bingos, ply by ply, and all the plays side by side (or only those close to the best win %);
 - the opponent's likeliest and best-scoring replies, and a **heat map** of where they played;
 - the score spread, and the lanes the play opens;
 - the tiles the opponent was dealt.
