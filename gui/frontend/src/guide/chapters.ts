@@ -532,6 +532,7 @@ Here the best play changes. Without the read it's **FOU**, the play Will made. W
         target: "search-settings",
         text: `To read before every sim, turn on **Simulation settings → The opponent → Read their leave**. Under the same heading:
 
+- **Use the inference settings** reads as **Infer** does, with the settings below, so you needn't run it first.
 - **Compare with no read** compares every time.
 - **Two-turn read** also uses the read of their play before. After a pass, or a phony taken back, that earlier read is used.
 

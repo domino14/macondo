@@ -7,6 +7,13 @@
   sort by Mean or Bingo % to choose between them: on the opponent's plies,
   the plays that give them the least; on yours, those that score most next.
 
+- **A sim can read with the Inference panel's settings.** Under **Read
+  their leave** in Simulation settings, turn on **Use the inference
+  settings**, and every sim reads as Infer would: its mini-sims, plays,
+  plies, refinement rounds and temperature. Before, that took Infer, then
+  **Sim with this read**, at every move. In the engine, `go sim` takes
+  `inferplays`, `inferplies` and `inferrounds`.
+
 - **Solve endgame says who wins.** Beside the best move, a badge has how
   the game ends for the player on turn: Win +12 in green, Tie in orange or
   Loss -8 in red. The move's own number, the spread it gains, is now gray.
