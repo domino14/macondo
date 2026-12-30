@@ -75,6 +75,11 @@ type SimSettings struct {
 	InferTau        float64 `yaml:"infer-tau" json:"inferTau"`
 	InferTauCap     float64 `yaml:"infer-tau-cap" json:"inferTauCap"`
 	InferIterations int     `yaml:"infer-iterations" json:"inferIterations"`
+	// UseInferSettings has a sim that reads (Infer) read as the Inference
+	// panel does, with its settings in place of those above. The app sends
+	// them as Read, for the sim, not kept with its settings.
+	UseInferSettings bool           `yaml:"use-infer-settings" json:"useInferSettings"`
+	Read             *InferSettings `yaml:"-" json:"read"`
 	// MatchPlayed sims the move the record makes there as much as the
 	// leader, on the same luck, as a play matched (SimExtra) is.
 	MatchPlayed bool `yaml:"match-played" json:"matchPlayed"`
@@ -234,6 +239,27 @@ type sim struct {
 	readLines []string
 }
 
+// reads are the settings of a sim's read: the Inference panel's
+// (UseInferSettings), or the sim's own, a mini-sim's plays and plies and
+// the refinement rounds then the defaults.
+func (st SimSettings) reads() (InferSettings, error) {
+	if st.UseInferSettings {
+		if st.Read == nil {
+			return InferSettings{}, errors.New("a sim that reads as the Inference panel does needs its settings")
+		}
+		r := *st.Read
+		if r.ByTime {
+			r.Budget = 0
+		}
+		return r, nil
+	}
+	r := *DefaultSettings().Infer
+	r.Budget, r.MaxTime = st.InferBudget, st.InferTime
+	r.Tau, r.TauCap, r.Iterations = st.InferTau, st.InferTauCap, st.InferIterations
+	r.Carry, r.CarryBag = st.Carry, st.CarryBag
+	return r, nil
+}
+
 // unreadable is whether a sim's read is sure to find nothing to read at g,
 // after evts (as the engine's rangefinder check finds): the opponent hasn't
 // moved, the bag is empty, their whole rack is known, they played all
@@ -256,7 +282,8 @@ func unreadable(g *game.Game, evts []*pb.GameEvent, st SimSettings) bool {
 		}
 		switch e.Type {
 		case pb.GameEvent_PASS, pb.GameEvent_PHONY_TILES_RETURNED, pb.GameEvent_UNSUCCESSFUL_CHALLENGE_TURN_LOSS:
-			return st.Carry <= 0
+			r, err := st.reads()
+			return err == nil && r.Carry <= 0
 		case pb.GameEvent_TILE_PLACEMENT_MOVE:
 			tiles, err := tilemapping.ToMachineLetters(e.PlayedTiles, g.Alphabet())
 			if err != nil {
@@ -734,32 +761,36 @@ func simLine(g *game.Game, st SimSettings) (string, string, error) {
 		fmt.Fprintf(&b, " leafbag %d leafenum %d", st.EndgameLeavesBag, defaultLeafEnum)
 	}
 	if st.Infer {
+		r, err := st.reads()
+		if err != nil {
+			return "", "", err
+		}
 		b.WriteString(" useinference")
 		// A budget, a time, or both (a budget stopped by the time).
-		if st.InferBudget <= 0 && st.InferTime <= 0 {
+		if r.Budget <= 0 && r.MaxTime <= 0 {
 			return "", "", errors.New("a read needs mini-sims or a time limit")
 		}
-		if st.InferBudget > 0 {
-			fmt.Fprintf(&b, " inferbudget %d", st.InferBudget)
+		if r.Budget > 0 {
+			fmt.Fprintf(&b, " inferbudget %d", r.Budget)
 		}
-		if st.InferTime > 0 {
-			fmt.Fprintf(&b, " infertime %d", int64(st.InferTime*1000))
+		if r.MaxTime > 0 {
+			fmt.Fprintf(&b, " infertime %d", int64(r.MaxTime*1000))
 		}
-		if st.InferTau < 0 || st.InferTauCap < 0 {
+		if r.Tau < 0 || r.TauCap < 0 {
 			return "", "", errors.New("a read's temperature and its cap can't be negative")
 		}
-		if st.InferTau > 0 {
-			fmt.Fprintf(&b, " infertau %g", st.InferTau)
+		if r.Tau > 0 {
+			fmt.Fprintf(&b, " infertau %g", r.Tau)
 		}
-		fmt.Fprintf(&b, " infertaucap %g", st.InferTauCap)
-		if st.InferIterations < 1 {
-			return "", "", errors.New("a read's mini-sims need at least one iteration")
+		fmt.Fprintf(&b, " infertaucap %g", r.TauCap)
+		if r.Iterations < 1 || r.Plays < 1 || r.Plies < 1 {
+			return "", "", errors.New("a read's mini-sims need at least one iteration, play and ply")
 		}
-		fmt.Fprintf(&b, " inferiterations %d", st.InferIterations)
-		if st.Carry > 0 {
-			fmt.Fprintf(&b, " carry %g", st.Carry)
-			if st.CarryBag > 0 {
-				fmt.Fprintf(&b, " carrybag %d", st.CarryBag)
+		fmt.Fprintf(&b, " inferiterations %d inferplays %d inferplies %d inferrounds %d", r.Iterations, r.Plays, r.Plies, max(r.Rounds, 0))
+		if r.Carry > 0 {
+			fmt.Fprintf(&b, " carry %g", r.Carry)
+			if r.CarryBag > 0 {
+				fmt.Fprintf(&b, " carrybag %d", r.CarryBag)
 			}
 			earlier, err := g.EarlierReadCGP()
 			if err != nil {

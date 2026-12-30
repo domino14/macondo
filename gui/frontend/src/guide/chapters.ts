@@ -279,7 +279,7 @@ Set tiles are solid. They're saved in the GCG, and searches use them. You can se
 - <kbd>Enter</kbd> or **Submit** plays it.
 - <kbd>Shift</kbd>+<kbd>Enter</kbd> pins it to the move list instead.
 
-The score shows on the board, beside the word, once the tiles make a play. Once the rack is set, you can only type letters it holds; a letter it lacks uses the blank.
+The score shows on the board, beside the word, once the tiles make a play. Once the rack is set, you can only type letters it holds; a letter it lacks uses the blank. On a faded rack, a letter is an ordinary tile unless you ask for a blank or none of that letter is left.
 
 <kbd>?</kbd>, or the keyboard button at the top, lists every shortcut.`,
         tryIt: "Play IF at 13C (click C13, type IF, press Enter).",
@@ -407,7 +407,7 @@ When the sim ends, a pinned play is **matched to the leader**: it gets as many r
         target: "details",
         text: `**Details** shows, for each play:
 
-- scores and bingos, ply by ply, and all the plays side by side;
+- scores and bingos, ply by ply, and all the plays side by side (or only those close to the best win %);
 - the opponent's likeliest and best-scoring replies, and a **heat map** of where they played;
 - the score spread, and the lanes the play opens;
 - the tiles the opponent was dealt.
@@ -532,6 +532,7 @@ Here the best play changes. Without the read it's **FOU**, the play Will made. W
         target: "search-settings",
         text: `To read before every sim, turn on **Simulation settings → The opponent → Read their leave**. Under the same heading:
 
+- **Use the inference settings** reads as **Infer** does, with the settings below, so you needn't run it first.
 - **Compare with no read** compares every time.
 - **Two-turn read** also uses the read of their play before. After a pass, or a phony taken back, that earlier read is used.
 

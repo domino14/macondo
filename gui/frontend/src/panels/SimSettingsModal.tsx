@@ -13,9 +13,25 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { SimSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
+import { type InferSettings, SimSettings } from "../../bindings/github.com/domino14/macondo/gui/models";
 import { LeafBagInput } from "./LiveAnalysis";
 import { useApp } from "../store";
+
+// What a read with the Inference panel's settings does, in a line.
+function readsAs(r: InferSettings): string {
+  const secs = r.maxTime > 0 ? `${r.maxTime} s` : "";
+  const amount = r.byTime ? `As many mini-sims as fit in ${secs || "its time limit (none is set)"}` : `${r.budget.toLocaleString()} mini-sims${secs ? `, at most ${secs}` : ""}`;
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  return [
+    amount,
+    `each ${count(r.iterations, "iteration", "iterations")}, ${count(r.plays, "play", "plays")}, ${count(r.plies, "ply", "plies")}`,
+    count(r.rounds, "refinement round", "refinement rounds"),
+    `temperature ${r.tau > 0 ? r.tau : "by the bag"}${r.tauCap > 0 ? `, capped at ${r.tauCap}` : ""}`,
+    r.carry > 0 ? `two-turn read ${r.carry}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ") + ". Change them with the gear in the Inference panel.";
+}
 
 // The sim's settings, grouped: the plays and the rollouts (plies,
 // endgames searched); when it stops; the opponent's rack (a read of their
@@ -23,6 +39,7 @@ import { useApp } from "../store";
 export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const saved = useApp((s) => s.simSettings);
   const setSimSettings = useApp((s) => s.setSimSettings);
+  const inferSettings = useApp((s) => s.inferSettings);
   const [st, setSt] = useState<SimSettings>(saved);
   useEffect(() => {
     if (!opened) return;
@@ -138,6 +155,14 @@ export function SimSettingsModal({ opened, onClose }: { opened: boolean; onClose
                 onChange={(e) => set({ infer: e.currentTarget.checked })}
               />
               {st.infer && (
+                <Switch
+                  label="Use the inference settings"
+                  description={st.useInferSettings ? readsAs(inferSettings) : "Read as Infer does, with the settings saved in its panel"}
+                  checked={st.useInferSettings}
+                  onChange={(e) => set({ useInferSettings: e.currentTarget.checked })}
+                />
+              )}
+              {st.infer && !st.useInferSettings && (
                 <>
                   <Group grow align="flex-start">
                     <NumberInput

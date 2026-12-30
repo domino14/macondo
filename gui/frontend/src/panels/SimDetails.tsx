@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { drawerSize, isPhone } from "../phone";
 import { useBeside } from "./beside";
-import { ActionIcon, Alert, Badge, Button, Drawer, Group, Loader, Paper, ScrollArea, SegmentedControl, Select, Stack, Switch, Table, Tabs, Text, Tooltip, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Alert, Badge, Button, Drawer, Group, Loader, NumberInput, Paper, ScrollArea, SegmentedControl, Select, Stack, Switch, Table, Tabs, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import { IconArrowDown, IconArrowUp, IconChevronUp, IconEye, IconX } from "@tabler/icons-react";
 import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
 import type { ScoreCount, SimPlay, SimUpdate, TileChance } from "../../bindings/github.com/domino14/macondo/gui/models";
@@ -313,28 +313,42 @@ const sortCols: { key: SortKey; label: string; value: (p: SimPlay, k: number) =>
   { key: "iters", label: "Rollouts", value: (p) => p.iters, better: () => "desc" },
 ];
 
-// Every play of the sim at a ply after it, a row each; sorted by a column
-// clicked (again: the other way), the sim's order with Play. Clicked, a
-// play is the one the details are of.
+// closePlays are the sim's plays with a win % within so many points of the
+// highest (those not simmed have none). A win % already counts the
+// opponent's replies, so among plays this close their points and bingos
+// are a tie-breaker, not a better measure.
+function closePlays(plays: SimPlay[], points: number): SimPlay[] {
+  const simmed = plays.filter((p) => p.iters > 0 || p.exact);
+  const best = Math.max(...simmed.map((p) => p.win));
+  return simmed.filter((p) => best - p.win <= points + 1e-9);
+}
+
+// Every play of the sim at a ply after it, a row each, or only those close
+// to the best; sorted by a column clicked (again: the other way), the
+// sim's order with Play. Clicked, a play is the one the details are of.
 function Compare({ sim, current }: { sim: SimUpdate; current: string }) {
   const openDetails = useApp((s) => s.openDetails);
   const plies = sim.plays[0]?.plies?.length ?? 0;
   const [ply, setPly] = useState("0");
   const k = Math.min(Number(ply), Math.max(plies - 1, 0));
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>(null);
+  const [near, setNear] = useState(false);
+  const [points, setPoints] = useState<number | string>(1);
+  const within = Number(points) || 0;
+  const plays = useMemo(() => (near ? closePlays(sim.plays, within) : sim.plays), [sim.plays, near, within]);
   const rows = useMemo(() => {
-    if (!sort) return sim.plays;
+    if (!sort) return plays;
     const col = sortCols.find((c) => c.key === sort.key)!;
     const sign = sort.dir === "asc" ? 1 : -1;
     // Stable: ties keep the sim's order.
-    return sim.plays
+    return plays
       .map((p, i) => ({ p, i, v: col.value(p, k) }))
       .sort((a, b) => {
         if (a.v === undefined || b.v === undefined) return a.v === b.v ? a.i - b.i : a.v === undefined ? 1 : -1;
         return a.v === b.v ? a.i - b.i : sign * (a.v - b.v);
       })
       .map((r) => r.p);
-  }, [sim.plays, sort, k]);
+  }, [plays, sort, k]);
   const click = (key: SortKey) => {
     const col = sortCols.find((c) => c.key === key)!;
     if (sort?.key !== key) setSort({ key, dir: col.better(k) });
@@ -349,6 +363,29 @@ function Compare({ sim, current }: { sim: SimUpdate; current: string }) {
         onChange={setPly}
         data={Array.from({ length: plies }, (_, i) => ({ value: String(i), label: `${i + 1} · ${who(i) === "You" ? "you" : "opp"}` }))}
       />
+      <Group gap="xs">
+        <Switch size="xs" label="Only plays within" checked={near} onChange={(e) => setNear(e.currentTarget.checked)} />
+        <NumberInput
+          aria-label="Points of win % from the best"
+          size="xs"
+          w={64}
+          min={0}
+          max={100}
+          step={0.5}
+          decimalScale={1}
+          value={points}
+          onChange={(v) => {
+            setPoints(v);
+            setNear(true);
+          }}
+        />
+        <Text size="xs">% of the best win %</Text>
+        {near && (
+          <Text size="xs" c="dimmed">
+            {plays.length.toLocaleString()} of {sim.plays.length.toLocaleString()}
+          </Text>
+        )}
+      </Group>
       <ScrollArea style={{ flex: 1, minHeight: 0 }}>
         <Table stickyHeader highlightOnHover verticalSpacing={4} horizontalSpacing={6} fz="sm" style={{ whiteSpace: "nowrap" }}>
           <Table.Thead>
@@ -393,6 +430,7 @@ function Compare({ sim, current }: { sim: SimUpdate; current: string }) {
       <Text size="xs" c="dimmed">
         Click a column to sort by it, again for the other way; the first click puts what's best for you on top (on the opponent's plies, their
         fewest points and bingos). Play: the sim's order.
+        {near ? " Win % already counts their replies, so use the other columns to choose between plays this close; plays with few rollouts are less certain." : ""}
       </Text>
     </Stack>
   );

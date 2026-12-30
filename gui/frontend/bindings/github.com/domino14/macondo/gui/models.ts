@@ -6162,6 +6162,14 @@ export class SimSettings {
     "inferIterations": number;
 
     /**
+     * UseInferSettings has a sim that reads (Infer) read as the Inference
+     * panel does, with its settings in place of those above. The app sends
+     * them as Read, for the sim, not kept with its settings.
+     */
+    "useInferSettings": boolean;
+    "read": InferSettings | null;
+
+    /**
      * MatchPlayed sims the move the record makes there as much as the
      * leader, on the same luck, as a play matched (SimExtra) is.
      */
@@ -6237,6 +6245,12 @@ export class SimSettings {
         if (!("inferIterations" in $$source)) {
             this["inferIterations"] = 0;
         }
+        if (!("useInferSettings" in $$source)) {
+            this["useInferSettings"] = false;
+        }
+        if (!("read" in $$source)) {
+            this["read"] = null;
+        }
         if (!("matchPlayed" in $$source)) {
             this["matchPlayed"] = false;
         }
@@ -6257,7 +6271,11 @@ export class SimSettings {
      * Creates a new SimSettings instance from a string or object.
      */
     static createFrom($$source: any = {}): SimSettings {
+        const $$createField17_0 = $$createType119;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("read" in $$parsedSource) {
+            $$parsedSource["read"] = $$createField17_0($$parsedSource["read"]);
+        }
         return new SimSettings($$parsedSource as Partial<SimSettings>);
     }
 }

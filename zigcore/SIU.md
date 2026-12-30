@@ -248,6 +248,7 @@ own parameters, by mode:
 | sim | `inferbudget <n>` | | Read the opponent's leave first, with n mini-sims (`useinference`: 200; 0: no read, even with `useinference` or `infertime`) |
 | sim | `infertime <ms>` | | With `inferbudget`, stop the read this long after the start, the sim going on from what it measured; without it, read first for that long (as many mini-sims as fit: see Infer) |
 | sim | `infertau <x>`, `infertaucap <x>`, `inferiterations <n>` | by bag, 0.1, 200 | The read's temperature pinned, its cap (0: none), a mini-sim's iterations (`go infer`'s `tau`, `taucap`, `iterations`) |
+| sim | `inferplays <n>`, `inferplies <n>`, `inferrounds <n>` | 10, 2, 6 | A mini-sim's plays and plies, the read's refinement rounds (`go infer`'s `plays`, `plies`, `rounds`) |
 | sim | `lastread` | | Deal from the read the last `go infer` kept (`keep 1`) instead of reading (see Infer); the read options are then ignored |
 | sim | `summaries 0\|1` | 1 | Keep the summaries `result` queries read: for each play on each thread, so gigabytes for thousands of plays |
 | sim | `carry <power>`, `carrybag <n>` | 0, 0 | A two-turn read (see Infer), with at least n tiles in the bag; the sim deals from it |
@@ -605,8 +606,8 @@ sim has the rest. `inferbudget <n>` (0: no read), `depth`, `top`, `only`,
 `candidates`, `iterations`, `stopcondition`, `cap`, `bestcap`, `leaves`,
 `leafbag`, `leafplies`, `leafmargin`, `leafnodes`, `leafenum`,
 `leafenumplies`, `leafenumclose`, `summaries`, `infertau`, `infertaucap`,
-`inferiterations`, `carry` and `carrybag` are passed on; any other
-parameter refuses the `go`.
+`inferiterations`, `inferplays`, `inferplies`, `inferrounds`, `carry` and
+`carrybag` are passed on; any other parameter refuses the `go`.
 
 ## Autoplay
 
@@ -632,8 +633,8 @@ sends one command and writes the lines to its logs):
   `bestcap <n>` (10000), `cycle 0|1` (1), `leaves 0|1` (1), `leafbag
   <n>` and `leafplies <n>` (as `go sim`'s: 2 and 2), and
   `inferbudget <n>`, an inference read of that many mini-sims first
-  (default none), with `infertau`, `infertaucap` and `inferiterations`
-  as `go sim` takes them. `oracle` deals the opponent the leave they
+  (default none), with `infertau`, `infertaucap`, `inferiterations`,
+  `inferplays`, `inferplies` and `inferrounds` as `go sim` takes them. `oracle` deals the opponent the leave they
   really kept, in place of the read (Macondo's oracleInference: the most
   a read could give); a read is still made, and graded. `carry <power>`
   makes two-turn reads (0, the default, none), from `carrybag <n>` tiles

@@ -463,7 +463,8 @@ pub fn goAuto(self: *Engine, p: *const Position, params: *Params, out: *Writer) 
         } else if (std.mem.eql(u8, key, "seed") or std.mem.eql(u8, key, "candidates") or std.mem.eql(u8, key, "iterations") or
             std.mem.eql(u8, key, "stopcondition") or std.mem.eql(u8, key, "leaves") or std.mem.eql(u8, key, "cap") or
             std.mem.eql(u8, key, "bestcap") or std.mem.eql(u8, key, "summaries") or std.mem.eql(u8, key, "infertau") or
-            std.mem.eql(u8, key, "infertaucap") or std.mem.eql(u8, key, "inferiterations") or std.mem.eql(u8, key, "carry") or
+            std.mem.eql(u8, key, "infertaucap") or std.mem.eql(u8, key, "inferiterations") or std.mem.eql(u8, key, "inferplays") or
+            std.mem.eql(u8, key, "inferplies") or std.mem.eql(u8, key, "inferrounds") or std.mem.eql(u8, key, "carry") or
             std.mem.eql(u8, key, "carrybag") or std.mem.eql(u8, key, "leafbag") or std.mem.eql(u8, key, "leafplies") or
             std.mem.eql(u8, key, "leafmargin") or std.mem.eql(u8, key, "leafnodes") or std.mem.eql(u8, key, "leafenum") or
             std.mem.eql(u8, key, "leafenumplies") or std.mem.eql(u8, key, "leafenumclose"))

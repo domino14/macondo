@@ -1,5 +1,23 @@
 # Unreleased
 
+## Sims, reads, endgames and pre-endgames
+
+- **A sim's All plays can show only the plays close to the best.** Turn on
+  **Only plays within** 1% (or as many as you like) of the best win %, then
+  sort by Mean or Bingo % to choose between them: on the opponent's plies,
+  the plays that give them the least; on yours, those that score most next.
+
+- **A sim can read with the Inference panel's settings.** Under **Read
+  their leave** in Simulation settings, turn on **Use the inference
+  settings**, and every sim reads as Infer would: its mini-sims, plays,
+  plies, refinement rounds and temperature. Before, that took Infer, then
+  **Sim with this read**, at every move. In the engine, `go sim` takes
+  `inferplays`, `inferplies` and `inferrounds`.
+
+- **Solve endgame says who wins.** Beside the best move, a badge has how
+  the game ends for the player on turn: Win +12 in green, Tie in orange or
+  Loss -8 in red. The move's own number, the spread it gains, is now gray.
+
 ## The board and the app
 
 - **Exchanged tiles don't come straight back.** In a game against the
@@ -11,6 +29,12 @@
   whose record exchanges more tiles than the bag held could crash. The app
   now says what's wrong with the record. Nor can you make an exchange with
   too few tiles in the bag where only part of a rack is known.
+
+- **A letter typed on a faded rack isn't made a blank.** Where a rack
+  wasn't known and the random one shown had a blank, a letter that rack
+  lacked was placed as the blank, though its own tile was still unseen.
+  It's now the ordinary tile, unless you ask for a blank or none of that
+  letter is left.
 
 # v1.1.0 (December 25, 2026)
 

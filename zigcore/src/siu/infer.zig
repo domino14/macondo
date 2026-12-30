@@ -254,7 +254,9 @@ pub fn inferQuery(self: *Engine, fin: *Background, by_name: bool, by_tile: bool,
 /// A read's settings past its budget (infer.Options), for the searches
 /// that read first: `infertau <x>` pins its temperature (0, the default,
 /// by the tiles in the bag), `infertaucap <x>` caps it (0 for no cap;
-/// 0.1 by default), `inferiterations <n>` a mini-sim's iterations (200).
+/// 0.1 by default), `inferiterations <n>` a mini-sim's iterations (200),
+/// `inferplays <n>` its plays (10), `inferplies <n>` its plies (2),
+/// `inferrounds <n>` the refinement rounds (6).
 /// Null if `key` is none of these, false if its value is bad.
 pub fn readOption(params: *Params, key: []const u8, o: *infer_mod.Options) Error!?bool {
     if (std.mem.eql(u8, key, "infertau") or std.mem.eql(u8, key, "infertaucap")) {
@@ -264,6 +266,12 @@ pub fn readOption(params: *Params, key: []const u8, o: *infer_mod.Options) Error
         if (key.len == "infertau".len) o.tau = x else o.tau_cap = x;
     } else if (std.mem.eql(u8, key, "inferiterations")) {
         o.sim_iters = try params.int(u64, 1, std.math.maxInt(u64)) orelse return false;
+    } else if (std.mem.eql(u8, key, "inferplays")) {
+        o.mini_plays = try params.int(u32, 1, classic.max_plays - 1) orelse return false;
+    } else if (std.mem.eql(u8, key, "inferplies")) {
+        o.mini_plies = try params.int(u32, 1, sim_mod.max_plies) orelse return false;
+    } else if (std.mem.eql(u8, key, "inferrounds")) {
+        o.max_rounds = try params.int(u32, 0, 100) orelse return false;
     } else return null;
     return true;
 }
@@ -758,6 +766,29 @@ test "go infer and go sim: a read given a time and no budget" {
         try testing.expect(std.mem.indexOf(u8, w, "info infer leaves ") != null);
         try testing.expect(std.mem.indexOf(u8, w, "info sim move ") != null);
         try testing.expect(std.mem.indexOf(u8, w, " iters 0") == null);
+    }
+    // A read in a sim, given what `go infer` was, reads the same.
+    var lines: [2][1024]u8 = undefined;
+    var reads: [2][]const u8 = undefined;
+    for ([_][]const u8{
+        "infer seed 1 budget 60 iterations 20 plays 4 plies 1 rounds 2",
+        "sim seed 1 depth 1 candidates 2 iterations 2 inferbudget 60 inferiterations 20 inferplays 4 inferplies 1 inferrounds 2",
+    }, 0..) |args, i| {
+        try t.clear();
+        var buf: [200]u8 = undefined;
+        try t.send(try std.fmt.bufPrint(&buf, "go {s}", .{args}));
+        t.engine.waitSearch();
+        const line = summaryLine(t.out.written());
+        @memcpy(lines[i][0..line.len], line);
+        reads[i] = lines[i][0..line.len];
+    }
+    try testing.expect(reads[0].len > 0);
+    try testing.expectEqualStrings(reads[0], reads[1]);
+    for ([_][]const u8{ "inferplays 0", "inferplies 0", "inferrounds 101" }) |args| {
+        try t.clear();
+        var buf: [128]u8 = undefined;
+        try t.send(try std.fmt.bufPrint(&buf, "go sim depth 1 inferbudget 10 {s}", .{args}));
+        try testing.expect(std.mem.indexOf(u8, t.out.written(), "bad-go") != null);
     }
     // `inferbudget 0`: no read, whatever else asks for one.
     for ([_][]const u8{ "inferbudget 0", "useinference inferbudget 0", "inferbudget 0 infertime 1000" }) |args| {

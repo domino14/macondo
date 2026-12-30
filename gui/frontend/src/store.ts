@@ -39,6 +39,13 @@ export function rackToPlay(game: GameView, pos: Position): { rack: string; drawn
   return { rack: pos.rack ?? "", drawn: pos.drawn ?? "" };
 }
 
+// simToRun are the settings a sim runs with: those kept (and with_ over
+// them), with the Inference panel's where it reads as that does.
+function simToRun(s: State, with_?: Partial<SimSettings>): SimSettings {
+  const st = { ...s.simSettings, ...with_ };
+  return new SimSettings({ ...st, read: st.useInferSettings ? s.inferSettings : null });
+}
+
 // waitsForComputer: the position is the computer's to move from, in a game
 // against it (a play placed there is only tried).
 export function waitsForComputer(game: GameView, pos: Position): boolean {
@@ -919,7 +926,7 @@ export const useApp = create<State>((set, get) => ({
   // A sim of the position shown; its updates come as "sim" events.
   startSim: async (with_) => {
     const { game, turn } = get();
-    const simSettings = with_ ? new SimSettings({ ...get().simSettings, ...with_ }) : get().simSettings;
+    const simSettings = simToRun(get(), with_);
     if (!game) return;
     set({ error: null, selected: null, heat: null });
     try {
@@ -1183,7 +1190,7 @@ export const useApp = create<State>((set, get) => ({
   // shown if it's finished (else of a sim first), compared with vs (a play
   // of the sim's) if given; its updates come as "explain" events.
   startExplain: async (vs) => {
-    const { game, turn, explainSettings, simSettings } = get();
+    const { game, turn, explainSettings } = get();
     if (!game) return;
     set({ error: null, explainOpen: true, details: null, heat: null, reply: null, inferOpen: false, eventuality: null, exploreOpen: false, searchShown: "sim" });
     try {
@@ -1192,7 +1199,7 @@ export const useApp = create<State>((set, get) => ({
         GameService.Explain(
           turn,
           new ExplainSettings({ ...explainSettings, vs: vs ?? "" }),
-          simSettings,
+          simToRun(get()),
           pins.map((p) => new SimExtra({ siu: p.move.siu, match: p.match })),
         ),
       );
@@ -1495,7 +1502,8 @@ export const useApp = create<State>((set, get) => ({
     if (!game.alphabet.some((a) => a.letter === letter) || letter === "?") return;
     // A rack the record knows whole holds the letter, or a blank for it;
     // one topped up at random doesn't bind what's played, but its tiles
-    // are played first (OMGNums' 13, and ± for +), its blank among them.
+    // are played first (OMGNums' 13, and ± for +). Its blank, only a guess,
+    // is played for a letter only once no tile of the letter is left.
     const { rack, drawn } = rackToPlay(game, pos);
     const known = !!rack && !drawn;
     const tiles = rack ? splitRack(leave(rack, placed)) : [];
@@ -1514,7 +1522,13 @@ export const useApp = create<State>((set, get) => ({
       const choice = game.alphabet.find((a) => a.rack && tiles.includes(a.rack) && (a.letter === letter || a.face === letter));
       if (choice) letter = choice.letter;
       else if (known) blank = true;
-      else if (tiles.includes("?") && !choicesOf(letter).length && rackTile(letter) === letter) blank = true;
+      else if (tiles.includes("?") && !choicesOf(letter).length && rackTile(letter) === letter) {
+        // The rack holds none now: those it held are placed already, and
+        // any placed past them came from the unseen tiles.
+        const held = splitRack(rack).filter((t) => t === letter).length;
+        const used = placed.filter((p) => p.letter === letter && !p.blank).length;
+        blank = (pos.unseen[letter] ?? 0) <= used - held;
+      }
     }
     // A blank isn't a choice tile (±), nor one's face (⊕).
     if (blank && (choicesOf(letter).length || rackTile(letter) !== letter)) return;

@@ -934,6 +934,42 @@ func TestSimRead(t *testing.T) {
 	is.True(err != nil)
 }
 
+// A sim that reads as the Inference panel does takes its settings, not the
+// sim's own; without the switch, its own, whatever the panel's are.
+func TestSimReadsAsInfer(t *testing.T) {
+	is := is.New(t)
+	s := &GameService{cfg: config.DefaultConfig()}
+	if _, err := s.Load("../gcgio/testdata/guy_vs_bot_almost_complete.gcg"); err != nil {
+		t.Skipf("no lexicon data: %v", err)
+	}
+	read := inferWith(func(r *InferSettings) {
+		r.Budget, r.MaxTime, r.Tau, r.TauCap = 300, 4, 0.05, 0
+		r.Iterations, r.Plays, r.Plies, r.Rounds = 50, 6, 3, 0
+	})
+	with := func(f func(*SimSettings)) SimSettings {
+		return simWith(func(st *SimSettings) {
+			st.Infer, st.UseInferSettings, st.InferBudget, st.InferTime, st.Read = true, true, 700, 9, &read
+			f(st)
+		})
+	}
+	_, args, err := simLine(s.mustAt(t, 2), with(func(*SimSettings) {}))
+	is.NoErr(err)
+	is.True(strings.Contains(args, " useinference inferbudget 300 infertime 4000 infertau 0.05 infertaucap 0 inferiterations 50 inferplays 6 inferplies 3 inferrounds 0"))
+
+	// By time: no budget, whatever the panel had.
+	read.ByTime = true
+	_, args, err = simLine(s.mustAt(t, 2), with(func(*SimSettings) {}))
+	is.NoErr(err)
+	is.True(strings.Contains(args, " useinference infertime 4000 "))
+
+	_, args, err = simLine(s.mustAt(t, 2), with(func(st *SimSettings) { st.UseInferSettings = false }))
+	is.NoErr(err)
+	is.True(strings.Contains(args, " useinference inferbudget 700 infertime 9000 infertaucap 0.1 inferiterations 200 inferplays 10 inferplies 2 inferrounds 6"))
+
+	_, _, err = simLine(s.mustAt(t, 2), with(func(st *SimSettings) { st.Read = nil }))
+	is.True(err != nil)
+}
+
 // A sim searches the endgames its rollouts reach from 7 in the bag (the
 // default), or as many as asked, or (0) plays them out; a game analysis's
 // 0 is none too, below 0 for the analyzer.
