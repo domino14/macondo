@@ -120,6 +120,18 @@ const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 // How a game ends, by its final spread.
 const outcome = (final: number) => (final > 0 ? "wins" : final === 0 ? "ties" : "loses");
 
+// How the game ends for the player on turn, in a badge: Win +12, Tie, Loss
+// -8; without the number where the search looked only for a win.
+function OutcomeBadge({ final, bySpread }: { final: number; bySpread: boolean }) {
+  const [color, label] = final > 0 ? ["green", "Win"] : final === 0 ? ["orange", "Tie"] : ["red", "Loss"];
+  return (
+    <Badge variant="filled" color={color} size="lg">
+      {label}
+      {bySpread && final !== 0 ? ` ${signed(final)}` : ""}
+    </Badge>
+  );
+}
+
 // A line's value as shown: the spread it makes from here; or, where the
 // search looked only for a win, how the game ends on it. Its spread is then
 // only a bound (a win proven ends ahead by at least so much, a loss behind
@@ -200,13 +212,15 @@ export function EndgameView({ eg }: { eg: EndgameUpdate }) {
         {eg.best && (
           <Stack gap="sm">
             <Group gap="xs" mt={4}>
-              <Badge variant="light" size="lg">
-                {eg.best.steps[0]?.move.move.trim()} {lineValue(eg, eg.best)}
+              {/* Gray: its number is the spread it makes from here, not who wins. */}
+              <Badge variant="light" color="gray" size="lg">
+                {eg.best.steps[0]?.move.move.trim()}
+                {eg.firstWin ? "" : ` ${signed(eg.best.spread)}`}
               </Badge>
+              <OutcomeBadge final={eg.spread + eg.best.spread} bySpread={!eg.firstWin} />
               <Text size="sm" c="dimmed">
-                {eg.firstWin
-                  ? `${me} ${outcome(eg.spread + eg.best.spread)}: the solver looked only for a win, so not by how much`
-                  : `${me} ends ${signed(eg.spread + eg.best.spread)}`}
+                for {me}
+                {eg.firstWin ? ": the solver looked only for a win, so not by how much" : ""}
                 {eg.best.exact ? "" : " (estimated)"}
               </Text>
               {eg.best.played && (

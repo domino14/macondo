@@ -12,6 +12,16 @@
   now says what's wrong with the record. Nor can you make an exchange with
   too few tiles in the bag where only part of a rack is known.
 
+- **A letter typed on a faded rack isn't made a blank.** Where a rack
+  wasn't known and the random one shown had a blank, a letter that rack
+  lacked was placed as the blank, though its own tile was still unseen.
+  It's now the ordinary tile, unless you ask for a blank or none of that
+  letter is left.
+
+- **Solve endgame says who wins.** Beside the best move, a badge has how
+  the game ends for the player on turn: Win +12 in green, Tie in orange or
+  Loss -8 in red. The move's own number, the spread it gains, is now gray.
+
 # v1.1.0 (December 25, 2026)
 
 ## Analysis
