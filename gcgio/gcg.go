@@ -4,6 +4,7 @@ package gcgio
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -15,7 +16,6 @@ import (
 	"github.com/domino14/word-golib/tilemapping"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/text/encoding/charmap"
-	"golang.org/x/text/transform"
 
 	"github.com/domino14/macondo/board"
 	"github.com/domino14/macondo/config"
@@ -26,7 +26,7 @@ import (
 var (
 	errDuplicateNames     = errors.New("two players with same nickname not supported")
 	errPragmaPrecedeEvent = errors.New("non-note pragmata should appear before event lines")
-	errEncodingWrongPlace = errors.New("encoding line must be first line in file if present")
+	errEncodingWrongPlace = errors.New("encoding line must come before the moves if present")
 	errPlayerNotSupported = errors.New("player number not supported")
 	errPlayerDoesNotExist = errors.New("player does not exist")
 	// Scoring adjustments (challenge bonus, end-rack points, end-rack
@@ -322,7 +322,10 @@ func (p *parser) addEventOrPragma(cfg *config.Config, token Token, match []strin
 			p.history.LastKnownRacks[1] = match[1]
 		}
 	case EncodingToken:
-		return errEncodingWrongPlace
+		// Already read (see isUTF8), if it's before the events.
+		if len(p.history.Events) > 0 {
+			return errEncodingWrongPlace
+		}
 	case MoveToken:
 		evt := &pb.GameEvent{}
 		evt.PlayerIndex, err = nickToPIndex(match[1], p.history.Players)
@@ -663,43 +666,25 @@ func (p *parser) addNoteLine(idx int, line string) {
 	}
 }
 
-func encodingOrFirstLine(reader io.Reader) (string, string, error) {
-	// Read either the encoding of the file, or the first line,
-	// whichever is available.
-	const BufSize = 128
-	buf := make([]byte, BufSize)
-	n := 0
-	for {
-		// non buffered byte-by-byte
-		if _, err := reader.Read(buf[n : n+1]); err != nil {
-			return "", "", err
+// isUTF8 reports whether a GCG says it is UTF-8; one that names no encoding
+// is ISO 8859-1, per the spec. The spec wants the encoding on the first line,
+// but some programs write other pragmata before it (cross-tables has GCGs with
+// #lexicon first), so any line before the first event may name it.
+func isUTF8(gcg []byte) (bool, error) {
+	for line := range bytes.Lines(gcg) {
+		line = bytes.TrimSpace(line)
+		if bytes.HasPrefix(line, []byte(">")) {
+			break
 		}
-		if buf[n] == 0xa || n == BufSize-1 { // reached CR or size limit
-			firstLine := buf[:n]
-			match := compiledEncodingRegexp.FindStringSubmatch(string(firstLine))
-			if match != nil {
-				enc := strings.ToLower(match[1])
-				if enc != "utf-8" && enc != "utf8" {
-					return "", "", errors.New("unhandled character encoding " + enc)
-				}
-				// Otherwise, switch to utf8 mode; which means we require no transform
-				// since Go does UTF-8 by default.
-				return "utf8", "", nil
+		if match := compiledEncodingRegexp.FindSubmatch(line); match != nil {
+			enc := strings.ToLower(string(match[1]))
+			if enc != "utf-8" && enc != "utf8" {
+				return false, errors.New("unhandled character encoding " + enc)
 			}
-			// Not an encoding line. We should ocnvert the raw bytes into the default
-			// GCG encoding, which is ISO 8859-1.
-			decoder := charmap.ISO8859_1.NewDecoder()
-			result, _, err := transform.Bytes(decoder, firstLine)
-			if err != nil {
-				return "", "", err
-			}
-			// We can stringify the result now, as the transformed bytes will
-			// be UTF-8
-			return "", string(result), nil
+			return true, nil
 		}
-		n++
-
 	}
+	return false, nil
 }
 
 func ParseGCGFromReader(cfg *config.Config, reader io.Reader) (*pb.GameHistory, error) {
@@ -709,7 +694,6 @@ func ParseGCGFromReader(cfg *config.Config, reader io.Reader) (*pb.GameHistory, 
 // ParseGCGAs is ParseGCGFromReader, a GCG that doesn't name its lexicon
 // read with lexicon ("": the default one): its tiles are that lexicon's.
 func ParseGCGAs(cfg *config.Config, reader io.Reader, lexicon string) (*pb.GameHistory, error) {
-	var err error
 	parser := &parser{
 		lexicon: lexicon,
 		history: &pb.GameHistory{
@@ -722,34 +706,35 @@ func ParseGCGAs(cfg *config.Config, reader io.Reader, lexicon string) (*pb.GameH
 	}
 	originalGCG := ""
 
-	// Determine encoding from first line
-	// Try to match to an encoding pragma line. If it doesn't exist,
-	// the encoding is ISO 8859-1 per spec.
-	enc, firstLine, err := encodingOrFirstLine(reader)
+	gcg, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, err
 	}
-	var scanner *bufio.Scanner
-	if enc != "utf8" {
-		gcgEncoding := charmap.ISO8859_1
-		r := transform.NewReader(reader, gcgEncoding.NewDecoder())
-		scanner = bufio.NewScanner(r)
-	} else {
-		scanner = bufio.NewScanner(reader)
+	if len(gcg) == 0 {
+		return nil, io.EOF
 	}
-	if firstLine != "" {
-		err = parser.parseLine(cfg, firstLine)
+	utf8, err := isUTF8(gcg)
+	if err != nil {
+		return nil, err
+	}
+	if !utf8 {
+		gcg, err = charmap.ISO8859_1.NewDecoder().Bytes(gcg)
 		if err != nil {
 			return nil, err
 		}
-		originalGCG += firstLine + "\n"
 	}
 
+	scanner := bufio.NewScanner(bytes.NewReader(gcg))
 	for scanner.Scan() {
 		line := scanner.Text()
 		err = parser.parseLine(cfg, line)
 		if err != nil {
 			return nil, err
+		}
+		if parser.lastToken == EncodingToken {
+			// The original GCG is kept as UTF-8, without its encoding line.
+			parser.lastToken = UndefinedToken
+			continue
 		}
 		originalGCG += line + "\n"
 	}

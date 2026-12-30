@@ -20,6 +20,11 @@
 
 ## The board and the app
 
+- **More cross-tables games open.** Some failed with "encoding line must be
+  first line in file if present", because their GCG names its lexicon before
+  its character encoding. The encoding can now be on any line before the
+  first move.
+
 - **Exchanged tiles don't come straight back.** In a game against the
   computer, the tiles you or the computer drew in an exchange could include
   the ones just exchanged. New tiles are now drawn before those go back in
