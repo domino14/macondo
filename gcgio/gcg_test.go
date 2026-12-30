@@ -259,6 +259,27 @@ func TestPragmaWrongPlace(t *testing.T) {
 	assert.Equal(t, errPragmaPrecedeEvent, err)
 }
 
+// Some of cross-tables' GCGs have #lexicon before the encoding, which still
+// goes for the whole file, the lines before it included.
+func TestEncodingAfterOtherPragmata(t *testing.T) {
+	is := is.New(t)
+	header := "#title Café\r\n#lexicon NWL23\r\n#character-encoding UTF-8\r\n" +
+		"#player1 a José\r\n#player2 b B\r\n"
+	history, err := ParseGCGFromReader(DefaultConfig, strings.NewReader(
+		header+">a: AFTW 8G WAFT +20 20\r\n"))
+	is.NoErr(err)
+	is.Equal(history.Title, "Café")
+	is.Equal(history.Lexicon, "NWL23")
+	is.Equal(history.Players[0].RealName, "José")
+	is.Equal(len(history.Events), 1)
+	is.True(!strings.Contains(history.OriginalGcg, "#character-encoding"))
+
+	// Among the moves it's too late.
+	_, err = ParseGCGFromReader(DefaultConfig, strings.NewReader(
+		"#player1 a A\n#player2 b B\n>a: AFTW 8G WAFT +20 20\n#character-encoding UTF-8\n"))
+	is.Equal(err, errEncodingWrongPlace)
+}
+
 func TestEmptyDescriptionAndTitle(t *testing.T) {
 	// Trailing spaces after #description or #title should not cause a parse error.
 	reader := strings.NewReader("#character-encoding UTF-8\n#description    \n#title    \n#lexicon CSW19\n#player1 p1 Player One\n#player2 p2 Player Two\n")
