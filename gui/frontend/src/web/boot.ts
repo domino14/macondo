@@ -105,7 +105,14 @@ export function hasInitialGame(): boolean {
   return !!(c.game || c.gcgUrl);
 }
 
-export async function boot(progress: BootProgress): Promise<void> {
+/** What boot gives the page: put writes a file into the app's file system
+ * and returns its path there, which Load takes. */
+export type Booted = { put(name: string, data: Uint8Array): string };
+
+/** Boots the engine and the app's Go side. defaultThreads: the engine's
+ * threads where the address doesn't say, in place of the player's choice
+ * and the device's default. */
+export async function boot(progress: BootProgress, defaultThreads?: number): Promise<Booted> {
   if (!canRunEngine()) {
     throw new Error(
       "This page can't run the engine: it needs SharedArrayBuffer, which a page has only when it is cross-origin isolated (served with Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy headers).",
@@ -126,7 +133,7 @@ export async function boot(progress: BootProgress): Promise<void> {
   const limits = deviceLimits();
   // The page's option, else the player's choice, else the device's
   // default.
-  const threads = Number(cfg.threads) || savedEngineThreads() || limits.threads;
+  const threads = Number(cfg.threads) || defaultThreads || savedEngineThreads() || limits.threads;
   // The page's option, else the player's choice (a computer's), else the
   // device's default.
   const memoryMB = Number(cfg.memory) || (limits.mobile ? 0 : savedEngineMemory()) || limits.memoryMB;
@@ -392,4 +399,5 @@ export async function boot(progress: BootProgress): Promise<void> {
       }
     },
   });
+  return { put: putUpload };
 }

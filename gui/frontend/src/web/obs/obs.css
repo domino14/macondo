@@ -1,0 +1,75 @@
+/* The analysis overlay: its colors and sizes come from the address (the
+   body's style), so everything here is relative to them. */
+html,
+body {
+  margin: 0;
+  overflow: hidden;
+}
+body {
+  box-sizing: border-box;
+  line-height: 1.3;
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  white-space: nowrap;
+}
+.who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rack {
+  letter-spacing: 0.1em;
+}
+.status,
+th,
+.rank,
+.summary,
+.note {
+  font-size: 0.75em;
+}
+.status,
+.rank,
+th {
+  opacity: 0.75;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th {
+  font-weight: inherit;
+  line-height: 1;
+  padding: 0 0.8em 0 0;
+}
+td {
+  padding: 0.05em 0.6em 0.05em 0;
+  white-space: nowrap;
+}
+.word {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.r {
+  text-align: right;
+}
+td:last-child,
+th:last-child {
+  padding-right: 0;
+}
+.played {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+.mark {
+  margin-left: 0.6em;
+  font-size: 0.65em;
+  opacity: 0.75;
+}
+.dim,
+.before {
+  opacity: 0.55;
+}
