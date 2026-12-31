@@ -30,7 +30,8 @@ export default defineConfig({
   preview: { headers: isolation },
   build: {
     outDir: "dist-web",
-    rollupOptions: { input: "web.html" },
+    // The board, and its analysis alone for a stream (src/web/obs).
+    rollupOptions: { input: ["web.html", "obs.html"] },
   },
   worker: { format: "es" },
   plugins: [react()],

@@ -143,6 +143,18 @@ opened from); another site's address is ignored.
 The engine alone: `cd zigcore && zig build wasm && python3 web/serve.py`,
 then `http://127.0.0.1:8723/demo.html` (SIU commands typed in).
 
+## The live analysis for a stream
+
+`obs.html` (`frontend/src/web/obs`) is the engine without the app, for an OBS
+browser source on Woogles: it follows an annotated game through the events
+Woogles sends its OBS sources, and shows the best plays in the position, by
+the tiles in the bag: a sim, a pre-endgame (1 or 2 in the bag, after a short
+sim with 2), or an endgame. It shows nothing until the record has the whole
+rack, since the app tops up a rack it knows in part at random. Its options
+are all in its address (`options.ts`): `source`, `show` (`live`, or `after`
+the move is made), `rows`, `time`, `threads` (4: the stream's encoder needs
+the computer too), and its look.
+
 ## In liwords
 
 `install-liwords.sh <liwords-ui> <data> CSW24 NWL23 ...` puts the board
