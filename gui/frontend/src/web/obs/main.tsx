@@ -8,6 +8,7 @@ import { GameService } from "../../../bindings/github.com/domino14/macondo/gui";
 import { boot } from "../boot";
 import { follow, type Shown } from "./follow";
 import { readOptions, type Options } from "./options";
+import { WinBar } from "./WinBar";
 import "./obs.css";
 
 // The stream's encoder needs the computer too: few threads, unless the
@@ -15,9 +16,9 @@ import "./obs.css";
 const defaultThreads = 4;
 
 function Overlay({ o }: { o: Options }) {
-  const [s, setS] = useState<Shown>({ note: "Loading…", player: "", rack: "", results: null });
+  const [s, setS] = useState<Shown>({ note: "Loading…", player: "", rack: "", results: null, win: null });
   useEffect(() => {
-    const say = (note: string) => setS({ note, player: "", rack: "", results: null });
+    const say = (note: string) => setS({ note, player: "", rack: "", results: null, win: null });
     boot((what) => console.log(what), Math.min(defaultThreads, deviceLimits().threads))
       .then(async ({ put }) => follow(o, put, await GameService.DefaultSettings(), setS))
       .catch((e) => {
@@ -26,8 +27,11 @@ function Overlay({ o }: { o: Options }) {
       });
   }, [o]);
   const r = s.results;
+  const bar = o.win && s.win && <WinBar win={s.win} vertical={o.vertical} colors={o.colors} />;
+  if (!o.plays) return bar || <div className="note">{s.note || "Analyzing…"}</div>;
   return (
     <>
+      {bar}
       {s.player && (
         <div className="head">
           <span className="who">
@@ -87,6 +91,7 @@ try {
     fontWeight: o.bold ? "bold" : "normal",
     padding: `${o.padding}px`,
   });
+  if (o.vertical) document.documentElement.classList.add("upright");
   createRoot(root).render(<Overlay o={o} />);
 } catch (e) {
   root.textContent = e instanceof Error ? e.message : String(e);

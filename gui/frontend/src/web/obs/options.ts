@@ -5,6 +5,11 @@
 //   source    what to follow, as Woogles' OBS addresses have it:
 //             user/<username>/<stream slot>, slot/<broadcast>/<slot> or
 //             game/<annotated game's id>
+//   view      analysis: the plays; live_win_pct: only who's favored, as a
+//             bar with each player's win %
+//   win       1 puts that bar over the plays too
+//   layout    vertical or horizontal: how live_win_pct's bar runs
+//   color1, color2  the players' colors in the bar, the first to play first
 //   show      live: the position on the board, as soon as the rack is in;
 //             after: the last move's position, once the move is made
 //   rows      plays (an endgame's moves) shown
@@ -17,6 +22,10 @@ export type Options = {
   events: string; // the address of the source's events
   gameID: string; // the game followed, of a game/ source
   after: boolean;
+  plays: boolean; // the plays are shown
+  win: boolean; // the bar is
+  vertical: boolean;
+  colors: string[];
   rows: number;
   time: number;
   rack: boolean;
@@ -47,9 +56,14 @@ function num(q: URLSearchParams, name: string, def: number, lo: number, hi: numb
 
 export function readOptions(search: string): Options {
   const q = new URLSearchParams(search);
+  const plays = q.get("view") !== "live_win_pct";
   return {
     ...eventsOf(q.get("source") ?? ""),
     after: q.get("show") === "after",
+    plays,
+    win: !plays || q.get("win") === "1",
+    vertical: !plays && q.get("layout") !== "horizontal",
+    colors: [q.get("color1") || "#2f74d0", q.get("color2") || "#e8812a"],
     rows: Math.round(num(q, "rows", 5, 1, 20)),
     time: num(q, "time", 60, 0, 3600),
     rack: q.get("rack") !== "0",
