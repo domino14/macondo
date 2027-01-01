@@ -28,9 +28,9 @@ export function simChances(u: SimUpdate, played: string | null): Chances | null 
 // A pre-endgame's: the orders of the bag won, a draw half, of them all. For
 // a play that empties the bag that is how often it wins against best play;
 // one that leaves a tile in it may win more, the opponent being taken to
-// know the tile. A sim says more than either: it plays out greedily the
-// endgames that look decided, where the trailing player's way back isn't
-// blocked, and has a reply made for its looks.
+// know the tile. A sim can be far off here: it plays out greedily the
+// endgames whose scores are far apart, where nobody blocks the trailing
+// player's way back, and its replies aren't searched.
 export function pegChances(u: PegUpdate, played: string | null): Chances | null {
   const plays = (u.plays ?? []).filter((p) => !p.cut && p.wins + p.draws + p.losses > 0);
   const p = played === null ? plays[0] : plays.find((p) => moveKey(p.move.move) === played);
