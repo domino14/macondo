@@ -166,7 +166,7 @@ Options:
     endgames its rollouts reach (both racks are known once the bag is
     empty) instead of playing them out with static moves, which get the
     winner wrong in about one close endgame in twelve. The search is a
-    quick 2-ply result-only search of endgames within 60 points, then a
+    quick 2-ply result-only search of endgames within 100 points, then a
     greedy playout, giving up after a million positions; each endgame is
     searched once per sim and its result reused, since the rollouts keep
     reaching the same few. An endgame whose search gives up is played out

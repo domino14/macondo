@@ -50,7 +50,7 @@ const TestEngine = @import("testing.zig").TestEngine;
 /// and the endgames their last plies reach too; `leafplies <n>`: the
 /// searches n plies deep, 0 to play them out greedily; `leafmargin <n>`:
 /// only endgames whose player on turn leads or trails by n points or
-/// fewer, 60 by default, are searched; `leafnodes <n>`: the most
+/// fewer, 100 by default, are searched; `leafnodes <n>`: the most
 /// positions a search visits). `leafenum <n>`: a play that empties the
 /// bag is scored by every endgame it can lead to, if there are at most n
 /// (`leafenumplies`, `leafenumclose`: how deep they are searched, and
