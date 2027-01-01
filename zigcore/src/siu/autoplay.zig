@@ -1381,7 +1381,7 @@ test "go auto: the elite bot's search for the position" {
     try t.clear();
     try t.send("position cgp 7O2AHOLD/1P4YUP1IO3/1U4AMA1NE3/1T4JAR1ED3/1T4E1GOE4/GO5SOX5/A3H1VAE6/W2LOGONS6/S1QIN1LI7/IBIDEM1FIZ5/E3YU1I1ERF3/5T1E7/1sTIVIEST6/5N9/4BEAU7 ?ACNNRW/ 365/345 0 lex CSW24;");
     if (std.mem.indexOf(u8, t.out.written(), "info string error ") == null) {
-        try t.send("go auto cap 20 bestcap 40 inferbudget 0 seed 1 leafbag 7 leafmargin 60 leafnodes 1000000 leafenum 100 leafenumplies 4 leafenumclose 25 only F3.CANN only D12.W(I)N");
+        try t.send("go auto cap 20 bestcap 40 inferbudget 0 seed 1 leafbag 7 leafmargin 100 leafnodes 1000000 leafenum 100 leafenumplies 4 leafenumclose 25 only F3.CANN only D12.W(I)N");
         t.engine.waitSearch();
         try testing.expect(std.mem.indexOf(u8, t.out.written(), "info string error") == null);
         try testing.expect(std.mem.indexOf(u8, t.out.written(), " enumplays 1 enumendgames 64 ") != null);

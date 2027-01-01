@@ -459,7 +459,7 @@ pub const leaf_max_bag = 2;
 /// bag (Sim.leaf_bag) the rollouts rarely meet the same endgame twice.
 pub const leaf_cache_max = 1 << 18;
 pub const leaf_plies = 2;
-pub const leaf_default_margin = 60;
+pub const leaf_default_margin = 100;
 /// A search past this many positions gives up, and the rollout plays on
 /// with static moves (Go stops one after 100 ms; a count of positions
 /// doesn't depend on the machine's speed, though it depends on what the

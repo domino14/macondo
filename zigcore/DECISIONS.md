@@ -22,8 +22,9 @@ Keeping it current:
 with at most `leafbag` tiles in it) stops there, and the endgame is scored
 by a search instead of by playing static moves to the end.
 
-Ported from the Go engine's sims, which chose 2 plies, the 60-point
-margin and 1 or 2 in the bag; those were chosen, not measured. What
+Ported from the Go engine's sims, which chose 2 plies, a 60-point
+margin (now 100, measured: below) and 1 or 2 in the bag; those were
+chosen, not measured. What
 was measured there: static moves name the wrong winner in about one
 close endgame in twelve, and a bot searching its sims' endgames with 2
 in the bag beat one that didn't by about 0.6 points of win % (two sets of
@@ -48,7 +49,34 @@ times as long.
   none, and the replies averaged 35.0 points instead of 18.2. The time
   was the same (3.6 s against 3.7 s, 8 threads).
 - **Only close endgames are searched.** Those where the player on turn
-  leads or trails by more than 60 are taken as decided and played out.
+  leads or trails by more than 100 are taken as decided and played out.
+  It was 60, which a bingo and the tiles left on the other rack can make
+  up: played out greedily, nobody blocks the bingo, so a play that never
+  wins could be credited with wins, and enumerated, called exact. Four
+  such plays from real games, with 1 or 2 in the bag, had 8.3 to 25% at
+  60 points and have 0% at 100; solving the endgame for every rack the
+  opponent could hold finds no win in any of them. The errors go both
+  ways, and average out to about none.
+
+  Measured on 98 positions from bot games (14 for each of 1 to 7 in the
+  bag; 10 candidates, 500 iterations of 10 plies, `leafbag 7 leafenum
+  1000`, 14 threads), against the same sims with every endgame searched
+  (so not against perfect play):
+
+  | Margin | Time | Mean win % error | Largest | Off by over 5 |
+  |---|---|---|---|---|
+  | 60 | 76 s | 0.37 | 38.4 | 6 of 980 plays |
+  | 80 | 98 s | 0.23 | 6.4 | 1 |
+  | 100 | 130 s | 0.19 | 1.8 | 0 |
+  | 150 | 195 s | 0.20 | 2.3 | 0 |
+  | none | 248 s | | | |
+
+  The 0.2 left at 100 is likely the run-to-run difference of sims with
+  leaves, as 150 does no better. With the app's settings (100
+  candidates, best-arm at 99%, 10 plies) the same positions took a
+  median of 2.8 s against 1.1 s at 60, and a mean of 7.2 s against
+  4.1 s; the longest 64 s against 45 s. Not measured: what it does to a
+  bot's play, whose timed turns pay for it in rollouts.
 - **A search is bounded by positions, not time:** it stops at a million
   positions and keeps the deepest depth it finished (deepening one depth
   at a time). A count doesn't depend on the machine's speed (Go stopped
@@ -92,7 +120,7 @@ rollouts leaves it in the running.
   bound a play's work at 1000 searches.
 - **Two plies first, four for the close ones.** Every endgame is searched
   2 plies; one that ends within 25 points either way is searched again 4
-  plies deep. Endgames past the 60-point margin are played out greedily.
+  plies deep. Endgames past the 100-point margin are played out greedily.
   Most of the time goes to the 4-ply searches (about 20 times a 2-ply
   search of a 7-tile endgame), so the 25-point margin is the knob.
 - **The play's numbers are exact** for the depth: no sampling error. Its
@@ -145,7 +173,7 @@ error is the mean error on the plays that empty the bag.
 - With 4 to 7 in the bag (12 positions each, same settings) the sims
   took the same time with enumeration as without: few candidates empty
   a bag that full (no position with 6 in it had one), and the endgames
-  after a bingo are mostly past the 60-point margin, played out in
+  after a bingo were mostly past the margin, then 60 points, played out in
   microseconds (a bag of 7: 856 endgames in 0.3 s). The longest
   enumeration was 2.9 s, with 5 in the bag. The worst case is a close
   game where several plays empty a full bag: up to 1000 4-ply searches
@@ -197,7 +225,7 @@ time taken from the rollouts is worth it.
 |---|---|---|
 | `leaf_max_bag` | 2 | The engine's default `leafbag`; the analyzer and app use 7 |
 | `leaf_plies` | 2 | Depth of a sampled leaf's search |
-| `leaf_default_margin` | 60 | Endgames further apart are played out |
+| `leaf_default_margin` | 100 | Endgames further apart are played out |
 | `leaf_node_limit` | 1000000 | Positions a leaf search may visit |
 | `leaf_enum_plies` | 4 | Depth of a close enumerated endgame |
 | `leaf_enum_default_close` | 25 | What counts as close |
