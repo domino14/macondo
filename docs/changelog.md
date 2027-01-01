@@ -1,3 +1,23 @@
+# v1.1.2 (January 1, 2027)
+
+- **Late sims no longer credit some plays with wins they can't have.**
+  When a sim's rollouts emptied the bag, it searched only the endgames
+  within 60 points, and played out the rest without anyone blocking a
+  comeback bingo. In four positions we checked, a play that never wins
+  was given a win % of 8 to 25. Sims now search endgames within 100
+  points. In a test of 980 plays with 1 to 7 tiles in the bag, 6 had been
+  off by more than 5 points of win %, and now none are.
+
+  Sims take longer with 7 or fewer tiles in the bag: typically about 3
+  seconds instead of 1 in that test. Analyzing a game again can change the
+  size of mistakes late in it.
+
+- **Live analysis for streams.** The web version has a page to add to OBS
+  as a browser source. It follows a game as it's annotated on Woogles, and
+  shows the best plays in the current position, who's favored to win as a
+  live win % bar, or both. Woogles' OBS Builder will offer it once Woogles
+  has this version.
+
 # v1.1.1 (December 30, 2026)
 
 ## Sims, reads, endgames and pre-endgames
