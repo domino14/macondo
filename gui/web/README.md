@@ -155,6 +155,13 @@ are all in its address (`options.ts`): `source`, `show` (`live`, or `after`
 the move is made), `rows`, `time`, `threads` (4: the stream's encoder needs
 the computer too), and its look.
 
+`view=live_win_pct` shows only who's favored: a bar between the players, each
+one's win % at their end (`layout`, `color1`, `color2`); `win=1` puts it over
+the plays. It is the best play's win % until the move is made, then that
+move's where the search had it: a sim's; with 1 or 2 in the bag the
+pre-endgame's orders won of them all (`win.ts` says why not a sim's); in an
+endgame, once solved, 100, 50 or 0.
+
 ## In liwords
 
 `install-liwords.sh <liwords-ui> <data> CSW24 NWL23 ...` puts the board

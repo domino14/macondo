@@ -73,3 +73,104 @@ th:last-child {
 .before {
   opacity: 0.55;
 }
+
+/* The win bar. Upright, it fills the source's height. */
+.win .bar {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.3em;
+}
+.fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition:
+    width 1s ease,
+    height 1s ease;
+}
+.even {
+  position: absolute;
+  background: #fff;
+  box-shadow: 0 0 2px #000;
+}
+.side {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+.name {
+  font-size: 0.75em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pct {
+  font-variant-numeric: tabular-nums;
+}
+.behind .pct {
+  opacity: 0.6;
+}
+.horizontal {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.2em 1em;
+}
+.horizontal .bar {
+  grid-row: 2;
+  grid-column: 1 / 3;
+  height: 0.9em;
+}
+.horizontal .side {
+  gap: 0.5em;
+}
+.horizontal .side:last-child {
+  flex-direction: row-reverse;
+}
+.horizontal .fill {
+  height: 100%;
+}
+.horizontal .even {
+  left: calc(50% - 1px);
+  width: 2px;
+  height: 100%;
+}
+.horizontal + .head {
+  margin-top: 0.4em;
+}
+.vertical {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3em;
+  height: 100%;
+}
+.vertical .bar {
+  flex: 1;
+  min-height: 0;
+  width: 2em;
+}
+.vertical .side {
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  line-height: 1.15;
+}
+.vertical .side:last-child {
+  flex-direction: column-reverse;
+}
+.vertical .name {
+  max-width: 100%;
+}
+.vertical .fill {
+  width: 100%;
+}
+.vertical .even {
+  top: calc(50% - 1px);
+  width: 100%;
+  height: 2px;
+}
+.upright,
+.upright body,
+.upright #root {
+  height: 100%;
+}
