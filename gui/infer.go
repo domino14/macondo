@@ -614,6 +614,12 @@ type InferRanks struct {
 
 // InferRanks looks up the read's ranking.
 func (s *GameService) InferRanks(contains string, n int, source string) (*InferRanks, error) {
+	return ranksOf(s.inferQuery, contains, n, source)
+}
+
+// ranksOf is the ranking of the read that query asks the engine of (with
+// `result <args>`).
+func ranksOf(query func(args string) ([]string, error), contains string, n int, source string) (*InferRanks, error) {
 	if n <= 0 {
 		n = inferShown
 	}
@@ -627,7 +633,7 @@ func (s *GameService) InferRanks(contains string, n int, source string) (*InferR
 		// Filtered here, from the whole ranking.
 		top = 1000000
 	}
-	lines, err := s.inferQuery(fmt.Sprintf("%s top %d", args, top))
+	lines, err := query(fmt.Sprintf("%s top %d", args, top))
 	if err != nil {
 		return nil, err
 	}
@@ -654,11 +660,16 @@ func (s *GameService) InferRanks(contains string, n int, source string) (*InferR
 // InferLeave is the read's view of each leave given (a blank as ?):
 // its chance and rank, or why it isn't in the read.
 func (s *GameService) InferLeave(leaves string) ([]siuengine.InferLeave, error) {
+	return leavesOf(s.inferQuery, leaves)
+}
+
+// leavesOf is InferLeave of the read that query asks the engine of.
+func leavesOf(query func(args string) ([]string, error), leaves string) ([]siuengine.InferLeave, error) {
 	f := strings.Fields(strings.ToUpper(leaves))
 	if len(f) == 0 {
 		return nil, errors.New("type a leave, such as ERS or ?S")
 	}
-	lines, err := s.inferQuery("leave " + strings.Join(f, " "))
+	lines, err := query("leave " + strings.Join(f, " "))
 	if err != nil {
 		return nil, err
 	}

@@ -142,4 +142,32 @@ func TestRefusedPosition(t *testing.T) {
 			break
 		}
 	}
+
+	// What the sim read, from the engine's results of it.
+	r, err := s.SimRead()
+	is.NoErr(err)
+	is.Equal(r.ID, su.ID)
+	is.Equal(r.Read.Kept, 6)
+	is.Equal(len(r.Top), min(r.Read.Leaves, inferShown))
+	is.Equal(r.Top[0].Rank, 1)
+	is.True(len(r.Tiles) > 0)
+	is.True(r.Pairs != nil)
+	ranks, err := s.SimReadRanks("E", 5, "")
+	is.NoErr(err)
+	is.True(len(ranks.Leaves) > 0 && ranks.Matched > 0)
+	look, err := s.SimReadLeave(r.Top[0].Leave)
+	is.NoErr(err)
+	is.Equal(look[0].Rank, 1)
+
+	// A sim without a read has none.
+	st.Infer, st.Compare = false, false
+	su, err = s.Sim(0, st, nil)
+	is.NoErr(err)
+	for u := range sims {
+		if u.ID == su.ID && !u.Running {
+			break
+		}
+	}
+	_, err = s.SimRead()
+	is.Equal(err, errNoSimRead)
 }

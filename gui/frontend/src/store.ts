@@ -172,7 +172,7 @@ export type State = {
   lineShown: { mine: Tile[]; theirs: Tile[] } | null;
   // The sim's details, open beside the board: of which play (in the
   // engine's notation), and the heat map shown on the board, if any.
-  details: { play: string } | null;
+  details: { play: string; tab?: string } | null;
   heat: SimHeat | null;
   // A move that follows the details' play (a reply, a next move of the
   // player's), shown on the board on top of it: as written, and its tiles.
@@ -330,7 +330,7 @@ export type State = {
   openExplore: (play: string | null) => void;
   closeExplore: () => void;
   showLine: (l: { mine: Tile[]; theirs: Tile[] } | null) => void;
-  openDetails: (play: string | null) => void;
+  openDetails: (play: string | null, tab?: string) => void;
   setHeat: (h: SimHeat | null, label?: string) => void;
   // What the heat map shows ("Their replies to 8D WINDY"), for its picture.
   heatLabel: string;
@@ -982,7 +982,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   // The details of a sim's play (null closes them, and the heat map goes).
-  openDetails: (play) => set(play ? { details: { play }, reply: null, inferOpen: false, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false } : { details: null, heat: null, reply: null }),
+  openDetails: (play, tab) => set(play ? { details: { play, tab }, reply: null, inferOpen: false, eventuality: null, exploreOpen: false, explainOpen: false, analysisOpen: false } : { details: null, heat: null, reply: null }),
   setHeat: (h, label = "") => set({ heat: h, heatLabel: label }),
   heatLabel: "",
   fullView: false,

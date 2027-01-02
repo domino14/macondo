@@ -10,6 +10,7 @@ import { tilesOf } from "../editor/notation";
 import { tileFace } from "../tiles";
 import { type Pin, posKey, useApp } from "../store";
 import { exactDetail, winText } from "../simText";
+import { ReadStatus, ReadTabs } from "./Inference";
 import { MoveCells } from "./MoveCells";
 
 // A sim's details, beside the board: a play's rollouts by ply, every
@@ -29,6 +30,10 @@ export function SimDetails() {
   const busy = useApp((s) => s.busy);
   const { openDetails, stopSim, commitMove } = useApp.getState();
   const [tab, setTab] = useState<string | null>("plies");
+  // Opened at a tab (the moves' note of the read opens it at the read).
+  useEffect(() => {
+    if (details?.tab) setTab(details.tab);
+  }, [details]);
   const shown = sim && game && sim.line === game.line && sim.turn === turn ? sim : null;
   const play = shown?.plays.find((p) => p.move.siu === details?.play) ?? shown?.plays[0];
   const opened = !!details && !!shown;
@@ -146,7 +151,7 @@ export function SimDetails() {
               </Alert>
             )}
             <Tabs
-              value={tab}
+              value={tab === "read" && !shown.read ? "plies" : tab}
               onChange={setTab}
               keepMounted={false}
               style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}
@@ -160,6 +165,7 @@ export function SimDetails() {
                 <Tabs.Tab value="scores">Scores</Tabs.Tab>
                 <Tabs.Tab value="lanes">Lanes</Tabs.Tab>
                 <Tabs.Tab value="tiles">Tiles</Tabs.Tab>
+                {shown.read && <Tabs.Tab value="read">Read</Tabs.Tab>}
               </Tabs.List>
               <div style={{ flex: 1, minHeight: 0, paddingTop: 8 }}>
                 <Tabs.Panel value="plies" h="100%">
@@ -182,6 +188,9 @@ export function SimDetails() {
                 </Tabs.Panel>
                 <Tabs.Panel value="tiles" h="100%">
                   <Tiles sim={shown} />
+                </Tabs.Panel>
+                <Tabs.Panel value="read" h="100%">
+                  <Read sim={shown} />
                 </Tabs.Panel>
               </div>
             </Tabs>
@@ -933,6 +942,19 @@ function Lanes({ sim, play }: { sim: SimUpdate; play: SimPlay }) {
         )}
       </Stack>
     </ScrollArea>
+  );
+}
+
+// What the sim read of the opponent's leave before it dealt their racks, as
+// the Inference panel shows a read.
+function Read({ sim }: { sim: SimUpdate }) {
+  const { data, error, loading } = useSimResult(sim, "read", () => GameService.SimRead());
+  if (!data) return <Waiting sim={sim} loading={loading} error={error} />;
+  return (
+    <Stack gap="sm" h="100%">
+      <ReadStatus r={data} />
+      {(data.read?.kept ?? 0) > 0 && <ReadTabs r={data} ranks={GameService.SimReadRanks} look={GameService.SimReadLeave} />}
+    </Stack>
   );
 }
 

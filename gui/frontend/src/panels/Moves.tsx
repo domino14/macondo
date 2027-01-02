@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useHotkeys } from "@mantine/hooks";
 import type { CSSProperties } from "react";
-import { ActionIcon, Box, Button, Checkbox, CloseButton, Group, Loader, Menu, ScrollArea, SegmentedControl, Stack, Table, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Anchor, Box, Button, Checkbox, CloseButton, Group, Loader, Menu, ScrollArea, SegmentedControl, Stack, Table, Text, Tooltip } from "@mantine/core";
 import {
   IconAlertTriangle,
   IconBrain,
@@ -827,6 +827,14 @@ function ReadNote({ sim }: { sim: SimUpdate }) {
       <IconEye size={13} style={{ flexShrink: 0, marginTop: 2 }} color="var(--mantine-color-dimmed)" />
       <Text size="xs" c="dimmed">
         {text}
+        {r && !sim.running && sim.plays.length > 0 && (
+          <>
+            {" · "}
+            <Anchor component="button" type="button" size="xs" onClick={() => useApp.getState().openDetails(sim.plays[0].move.siu, "read")}>
+              See the read
+            </Anchor>
+          </>
+        )}
       </Text>
     </Group>
   );

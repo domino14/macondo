@@ -47,7 +47,6 @@ export function Inference() {
   const turn = useApp((s) => s.turn);
   const { openInfer, startInfer, stopInfer, startSim } = useApp.getState();
   const [settings, setSettings] = useState(false);
-  const [tab, setTab] = useState<string | null>("tiles");
   const shown = infer && game && infer.line === game.line && infer.turn === turn ? infer : null;
   const pos = game?.positions[turn];
   // Whether the read is of the position as it stands (a rack set since
@@ -167,36 +166,51 @@ export function Inference() {
             <Text size="xs">{inferError}</Text>
           </Alert>
         )}
-        {shown && <Status r={shown} />}
+        {shown && <ReadStatus r={shown} />}
         {shown && !shown.running && !fresh && (
           <Alert p="xs" color="orange">
             <Text size="xs">The position has changed since this read (a rack set or changed): read again.</Text>
           </Alert>
         )}
         {shown && !shown.running && !shown.error && (shown.read?.kept ?? 0) > 0 && (
-          <Tabs value={tab} onChange={setTab} keepMounted={false} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-            <Tabs.List>
-              <Tabs.Tab value="tiles">Tiles</Tabs.Tab>
-              <Tabs.Tab value="leaves">Leaves</Tabs.Tab>
-              <Tabs.Tab value="pairs">Together</Tabs.Tab>
-              <Tabs.Tab value="lookup">Look up</Tabs.Tab>
-            </Tabs.List>
-            <ScrollArea style={{ flex: 1, minHeight: 0 }} mt="xs">
-              <Tabs.Panel value="tiles">
-                <Tiles tiles={shown.tiles} />
-              </Tabs.Panel>
-              <Tabs.Panel value="leaves">
-                <Leaves r={shown} />
-              </Tabs.Panel>
-              <Tabs.Panel value="pairs">{shown.pairs && <Pairs pairs={shown.pairs} />}</Tabs.Panel>
-              <Tabs.Panel value="lookup">
-                <LookUp r={shown} />
-              </Tabs.Panel>
-            </ScrollArea>
-          </Tabs>
+          <ReadTabs r={shown} ranks={GameService.InferRanks} look={GameService.InferLeave} />
         )}
       </Stack>
     </Drawer>
+  );
+}
+
+// How a read's leaves are looked up in the engine: the Inference panel's
+// read, or a sim's.
+type Ranks = (contains: string, n: number, source: string) => Promise<InferRanks | null>;
+type Look = (leaves: string) => Promise<InferLeave[] | null>;
+
+// What a read found, in tabs: each tile's chance, the likeliest leaves, the
+// tiles kept together, and any leave looked up. The sim's details show its
+// own read so too.
+export function ReadTabs({ r, ranks, look }: { r: InferUpdate; ranks: Ranks; look: Look }) {
+  const [tab, setTab] = useState<string | null>("tiles");
+  return (
+    <Tabs value={tab} onChange={setTab} keepMounted={false} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <Tabs.List>
+        <Tabs.Tab value="tiles">Tiles</Tabs.Tab>
+        <Tabs.Tab value="leaves">Leaves</Tabs.Tab>
+        <Tabs.Tab value="pairs">Together</Tabs.Tab>
+        <Tabs.Tab value="lookup">Look up</Tabs.Tab>
+      </Tabs.List>
+      <ScrollArea style={{ flex: 1, minHeight: 0 }} mt="xs">
+        <Tabs.Panel value="tiles">
+          <Tiles tiles={r.tiles} />
+        </Tabs.Panel>
+        <Tabs.Panel value="leaves">
+          <Leaves r={r} ranks={ranks} />
+        </Tabs.Panel>
+        <Tabs.Panel value="pairs">{r.pairs && <Pairs pairs={r.pairs} />}</Tabs.Panel>
+        <Tabs.Panel value="lookup">
+          <LookUp r={r} look={look} />
+        </Tabs.Panel>
+      </ScrollArea>
+    </Tabs>
   );
 }
 
@@ -244,7 +258,7 @@ function spaced(tiles: string): string {
 }
 
 // The read's status: running (and for how long), failed, or what it read.
-function Status({ r }: { r: InferUpdate }) {
+export function ReadStatus({ r }: { r: InferUpdate }) {
   if (r.running) {
     return (
       <Alert p="xs" color="blue">
@@ -298,9 +312,11 @@ function Status({ r }: { r: InferUpdate }) {
             {s.known} known
           </Badge>
         )}
-        <Badge variant="light" color="gray">
-          {(r.ms / 1000).toFixed(1)} s
-        </Badge>
+        {r.ms > 0 && (
+          <Badge variant="light" color="gray">
+            {(r.ms / 1000).toFixed(1)} s
+          </Badge>
+        )}
       </Group>
       {s.held && (
         <Text size="xs" c="dimmed">
@@ -434,7 +450,7 @@ function Source({ l }: { l: InferLeave }) {
 
 // The likeliest leaves, a bar each, and their running total; holding some
 // tiles, measured or imputed ones only, if asked.
-function Leaves({ r }: { r: InferUpdate }) {
+function Leaves({ r, ranks }: { r: InferUpdate; ranks: Ranks }) {
   const [contains, setContains] = useState("");
   const [source, setSource] = useState("");
   const [n, setN] = useState(25);
@@ -449,7 +465,7 @@ function Leaves({ r }: { r: InferUpdate }) {
     }
     let live = true;
     const t = setTimeout(() => {
-      GameService.InferRanks(contains, n, source)
+      ranks(contains, n, source)
         .then((x) => live && (setRes(x), setError(null)))
         .catch((e) => live && setError(String(e?.message ?? e)));
     }, 200);
@@ -639,12 +655,12 @@ function PairRow({
 
 // Leaves looked up: each one's chance, rank, prior and lift, and whether
 // its likelihood was measured or imputed; or why it isn't in the read.
-function LookUp({ r }: { r: InferUpdate }) {
+function LookUp({ r, look: ask }: { r: InferUpdate; look: Look }) {
   const [q, setQ] = useState("");
   const [res, setRes] = useState<InferLeave[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const look = () => {
-    GameService.InferLeave(q)
+    ask(q)
       .then((x) => (setRes(x), setError(null)))
       .catch((e) => (setRes(null), setError(String(e?.message ?? e))));
   };
