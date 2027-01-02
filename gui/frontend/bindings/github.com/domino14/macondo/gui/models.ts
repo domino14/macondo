@@ -1784,6 +1784,18 @@ export class GameView {
     "copy": string;
 
     /**
+     * LoadNote, in a game just loaded, says what was done with a CGP's last
+     * move that didn't fit its board; "" otherwise.
+     */
+    "loadNote": string;
+
+    /**
+     * StartMove is the opponent's move that led to the position the game
+     * starts from (a CGP's lm), as the app writes moves; "" if there's none.
+     */
+    "startMove": string;
+
+    /**
      * SavedAs is the GCG file the game was opened from or last saved as
      * (SaveGCG saves it there), "" if none; SavedLine the line kept there.
      */
@@ -1897,6 +1909,12 @@ export class GameView {
         if (!("copy" in $$source)) {
             this["copy"] = "";
         }
+        if (!("loadNote" in $$source)) {
+            this["loadNote"] = "";
+        }
+        if (!("startMove" in $$source)) {
+            this["startMove"] = "";
+        }
         if (!("savedAs" in $$source)) {
             this["savedAs"] = "";
         }
@@ -1992,50 +2010,50 @@ export class GameView {
      * Creates a new GameView instance from a string or object.
      */
     static createFrom($$source: any = {}): GameView {
-        const $$createField9_0 = $$createType8;
-        const $$createField10_0 = $$createType7;
-        const $$createField17_0 = $$createType33;
-        const $$createField18_0 = $$createType35;
-        const $$createField19_0 = $$createType37;
-        const $$createField20_0 = $$createType39;
-        const $$createField21_0 = $$createType7;
-        const $$createField23_0 = $$createType41;
-        const $$createField24_0 = $$createType43;
-        const $$createField28_0 = $$createType45;
-        const $$createField29_0 = $$createType47;
+        const $$createField11_0 = $$createType8;
+        const $$createField12_0 = $$createType7;
+        const $$createField19_0 = $$createType33;
+        const $$createField20_0 = $$createType35;
+        const $$createField21_0 = $$createType37;
+        const $$createField22_0 = $$createType39;
+        const $$createField23_0 = $$createType7;
+        const $$createField25_0 = $$createType41;
+        const $$createField26_0 = $$createType43;
+        const $$createField30_0 = $$createType45;
+        const $$createField31_0 = $$createType47;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("ruleLocks" in $$parsedSource) {
-            $$parsedSource["ruleLocks"] = $$createField9_0($$parsedSource["ruleLocks"]);
+            $$parsedSource["ruleLocks"] = $$createField11_0($$parsedSource["ruleLocks"]);
         }
         if ("players" in $$parsedSource) {
-            $$parsedSource["players"] = $$createField10_0($$parsedSource["players"]);
+            $$parsedSource["players"] = $$createField12_0($$parsedSource["players"]);
         }
         if ("bonuses" in $$parsedSource) {
-            $$parsedSource["bonuses"] = $$createField17_0($$parsedSource["bonuses"]);
+            $$parsedSource["bonuses"] = $$createField19_0($$parsedSource["bonuses"]);
         }
         if ("alphabet" in $$parsedSource) {
-            $$parsedSource["alphabet"] = $$createField18_0($$parsedSource["alphabet"]);
+            $$parsedSource["alphabet"] = $$createField20_0($$parsedSource["alphabet"]);
         }
         if ("turns" in $$parsedSource) {
-            $$parsedSource["turns"] = $$createField19_0($$parsedSource["turns"]);
+            $$parsedSource["turns"] = $$createField21_0($$parsedSource["turns"]);
         }
         if ("positions" in $$parsedSource) {
-            $$parsedSource["positions"] = $$createField20_0($$parsedSource["positions"]);
+            $$parsedSource["positions"] = $$createField22_0($$parsedSource["positions"]);
         }
         if ("usernames" in $$parsedSource) {
-            $$parsedSource["usernames"] = $$createField21_0($$parsedSource["usernames"]);
+            $$parsedSource["usernames"] = $$createField23_0($$parsedSource["usernames"]);
         }
         if ("lines" in $$parsedSource) {
-            $$parsedSource["lines"] = $$createField23_0($$parsedSource["lines"]);
+            $$parsedSource["lines"] = $$createField25_0($$parsedSource["lines"]);
         }
         if ("branches" in $$parsedSource) {
-            $$parsedSource["branches"] = $$createField24_0($$parsedSource["branches"]);
+            $$parsedSource["branches"] = $$createField26_0($$parsedSource["branches"]);
         }
         if ("limits" in $$parsedSource) {
-            $$parsedSource["limits"] = $$createField28_0($$parsedSource["limits"]);
+            $$parsedSource["limits"] = $$createField30_0($$parsedSource["limits"]);
         }
         if ("clock" in $$parsedSource) {
-            $$parsedSource["clock"] = $$createField29_0($$parsedSource["clock"]);
+            $$parsedSource["clock"] = $$createField31_0($$parsedSource["clock"]);
         }
         return new GameView($$parsedSource as Partial<GameView>);
     }

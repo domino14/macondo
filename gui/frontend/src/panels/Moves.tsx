@@ -300,7 +300,7 @@ export function Moves() {
               </Button>
             </Tooltip>
           )}
-          {solves && !endgame && turn > 0 && pos.playing && may("infer") && (
+          {solves && !endgame && (turn > 0 || !!game.startMove) && pos.playing && may("infer") && (
             <Tooltip label="Read what the opponent kept from their last play">
               <Button
                 {...guide("infer")}

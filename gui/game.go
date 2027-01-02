@@ -121,6 +121,12 @@ type GameView struct {
 	// Copy, in a game just loaded, says why it's the library's copy of
 	// the game (kept with its analysis): its file is gone.
 	Copy string `json:"copy"`
+	// LoadNote, in a game just loaded, says what was done with a CGP's last
+	// move that didn't fit its board; "" otherwise.
+	LoadNote string `json:"loadNote"`
+	// StartMove is the opponent's move that led to the position the game
+	// starts from (a CGP's lm), as the app writes moves; "" if there's none.
+	StartMove string `json:"startMove"`
 	// SavedAs is the GCG file the game was opened from or last saved as
 	// (SaveGCG saves it there), "" if none; SavedLine the line kept there.
 	SavedAs   string `json:"savedAs"`
@@ -396,7 +402,7 @@ func (s *GameService) LoadAs(source, lexicon string) (*GameView, error) {
 	s.lexiconDefault = lexicon == "" && !example && !gamesource.NamesLexicon(source) && copied == ""
 	v, err := s.view()
 	if v != nil {
-		v.Copy = copied
+		v.Copy, v.LoadNote = copied, sess.CGPNote()
 	}
 	return v, err
 }
@@ -843,6 +849,10 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 		}
 		v.Branches = append(v.Branches, BranchView{Turn: b.Turn, Line: b.Line, Move: t.Move, Score: t.Score})
 	}
+	start := sess.StartMove()
+	if start != nil {
+		v.StartMove = startMoveText(start)
+	}
 	var prev map[[2]int]bool
 	for t := 0; t <= len(h.Events); t++ {
 		g, err := sess.At(t)
@@ -879,6 +889,9 @@ func viewOf(sess *session.Session, source string) (*GameView, error) {
 			if prev != nil && !prev[sq] {
 				pos.Last = append(pos.Last, sq)
 			}
+		}
+		if t == 0 && start != nil {
+			pos.Last = start.Placed
 		}
 		prev = now
 		v.Positions = append(v.Positions, pos)
@@ -1208,6 +1221,14 @@ func eventMove(e *pb.GameEvent, g *game.Game, written string) string {
 		return written
 	}
 	return describe(m, g.Board())
+}
+
+// startMoveText is a CGP's last move as the app writes moves: "J11 (WO)E".
+func startMoveText(m *siuengine.LastMove) string {
+	if play, ok := strings.CutPrefix(m.Move, "phony."); ok {
+		return strings.TrimSpace(siuengine.ShellDescription(play)) + ", taken off"
+	}
+	return strings.TrimSpace(siuengine.ShellDescription(m.Move))
 }
 
 func ptr[T any](v T) *T { return &v }

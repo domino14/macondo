@@ -768,6 +768,8 @@ export const useApp = create<State>((set, get) => ({
       set(opened(game, game ? game.positions.length - 1 : 0));
       // Its file gone, the library's copy of it.
       if (game?.copy) set({ notice: game.copy });
+      // A CGP's last move put right, or left out.
+      if (game?.loadNote) set({ notice: game.loadNote });
       // Its analysis, if one was saved (or Woogles has one of it: a
       // request, which another game may be loaded before it's answered).
       GameService.SavedAnalysis()

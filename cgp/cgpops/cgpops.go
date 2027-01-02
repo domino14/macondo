@@ -66,3 +66,20 @@ func startsOperation(s string) bool {
 	r := []rune(s)
 	return len(r) >= 2 && r[0] == '-' && unicode.IsLetter(r[1])
 }
+
+// With is a CGP's fifth field with the named operation's argument changed
+// to arg, or the operation left out if arg is "". It is written in the
+// `-lex CSW24 -lm ...` form.
+func With(text, name, arg string) string {
+	var out []string
+	for _, op := range Operations(text) {
+		if op.Name == name {
+			if arg == "" {
+				continue
+			}
+			op.Arg = arg
+		}
+		out = append(out, strings.TrimSpace("-"+op.Name+" "+op.Arg))
+	}
+	return strings.Join(out, " ")
+}

@@ -24,7 +24,7 @@ func TestUnreadable(t *testing.T) {
 	at := func(turns int, st SimSettings) bool {
 		g, sess, err := s.at(lookPosition, turns)
 		is.NoErr(err)
-		return unreadable(g, sess.History().Events[:turns], st)
+		return unreadable(g, sess.History().Events[:turns], sess.StartMove(), st)
 	}
 	is.True(at(0, SimSettings{}))                   // the opening: no move to read
 	is.True(!at(1, SimSettings{}))                  // WINDY kept two tiles

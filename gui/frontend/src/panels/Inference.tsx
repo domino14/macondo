@@ -62,7 +62,7 @@ export function Inference() {
     };
   }, [game, turn, shown?.id, shown?.running]);
   const analyzing = useApp((s) => !!s.analysis?.running);
-  const canRead = !!pos && pos.playing && turn > 0 && !analyzing;
+  const canRead = !!pos && pos.playing && (turn > 0 || !!game?.startMove) && !analyzing;
 
   useBeside("infer", open && !!game, 520);
   return (

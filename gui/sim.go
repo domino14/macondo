@@ -267,7 +267,10 @@ func (st SimSettings) reads() (InferSettings, error) {
 // was a pass or a phony taken back with no carry to hold an earlier read
 // over. A sim that compares with no read then sims once, and says why
 // there was no read.
-func unreadable(g *game.Game, evts []*pb.GameEvent, st SimSettings) bool {
+//
+// start is the move that led to the position the game starts from, nil if
+// it's none known.
+func unreadable(g *game.Game, evts []*pb.GameEvent, start *siuengine.LastMove, st SimSettings) bool {
 	if g.Bag().TilesRemaining() == 0 {
 		return true
 	}
@@ -300,6 +303,15 @@ func unreadable(g *game.Game, evts []*pb.GameEvent, st SimSettings) bool {
 			return false
 		}
 		// A challenge's bonus, a time penalty: the move is before it.
+	}
+	// They haven't moved since the start: the move that led there is
+	// theirs, if the player to move first there is on turn.
+	if len(evts) == 0 && start != nil {
+		if strings.HasPrefix(start.Move, "ex.") {
+			return false
+		}
+		// None placed: a pass or a phony, with no earlier read to hold over.
+		return len(start.Placed) == 0 || len(start.Placed) >= g.RackSize()
 	}
 	return true // they haven't moved
 }
@@ -355,7 +367,7 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 	// The sim without the read, run first to compare: its position and
 	// its go line's parameters, with no read (the tiles known on the
 	// opponent's rack are known, not read).
-	compare := st.Compare && (st.LastRead || st.Infer && !unreadable(g, sess.History().Events[:turns], st))
+	compare := st.Compare && (st.LastRead || st.Infer && !unreadable(g, sess.History().Events[:turns], sess.StartMove(), st))
 	var baseCGP, baseArgs string
 	if compare {
 		nr := st
@@ -416,6 +428,23 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 		}
 		add(m, x.Match)
 	}
+	// The position of the sim with the read, set once the sim without it
+	// (if any) is done; the first one's now, before the sim counts as
+	// running: one the engine refuses leaves none.
+	setMain := func() error {
+		_, err := e.SetPosition(cgp)
+		return err
+	}
+	if !compare {
+		err = setMain()
+	} else {
+		_, err = e.SetPosition(baseCGP)
+	}
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	sm.cancel = cancel
 	s.mu.Lock()
 	s.simID++
 	sm.uses = s.engineUses
@@ -437,8 +466,6 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 		return line
 	}
 	line := goLine(args)
-	ctx, cancel := context.WithCancel(context.Background())
-	sm.cancel = cancel
 	// The engine says nothing while it reads: the time, once a second,
 	// until the read's lines come.
 	ticking := func() {
@@ -466,21 +493,8 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 			}
 		}()
 	}
-	// The position of the sim with the read, set once the sim without it
-	// (if any) is done.
-	setMain := func() error {
-		_, err := e.SetPosition(cgp)
-		return err
-	}
-	if !compare {
-		if err := setMain(); err != nil {
-			return nil, err
-		}
-		if st.Infer {
-			ticking()
-		}
-	} else if _, err := e.SetPosition(baseCGP); err != nil {
-		return nil, err
+	if !compare && st.Infer {
+		ticking()
 	}
 	go func() {
 		defer close(sm.done)
@@ -536,6 +550,8 @@ func (s *GameService) Sim(turns int, st SimSettings, extra []SimExtra) (*SimUpda
 		sm.mu.Unlock()
 		s.emit(u)
 	}()
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
 	u := sm.update()
 	return &u, nil
 }

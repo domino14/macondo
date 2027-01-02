@@ -1,3 +1,18 @@
+# Unreleased
+
+- **A CGP's last move is used from the start.** Load a position whose CGP
+  says what the opponent just played (`-lm J11.(WO)E 6`) and the tiles they
+  put down are highlighted, **Infer** reads what they kept, and a sim can
+  compare with no read. Before, all three needed a move made in the app.
+
+- **A CGP's last move is checked when it loads.** One missing its
+  parentheses (`J11.WOE 6`) is put right if its score says which tiles it
+  played through. One that doesn't fit the board is left out, and a note
+  says why. Before, the position loaded and its sims failed.
+
+- **Fixed: the app could hang after a sim that failed to start**, the next
+  game or sim loading forever.
+
 # v1.1.2 (January 1, 2027)
 
 - **Late sims no longer credit some plays with wins they can't have.**
