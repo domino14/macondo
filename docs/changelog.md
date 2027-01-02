@@ -1,5 +1,11 @@
 # Unreleased
 
+- **See what a sim read.** After a sim with **Read their leave** on, its
+  details have a **Read** tab: each tile's chance, the likeliest leaves,
+  the tiles kept together, and any leave looked up, as the Inference panel
+  has them. **See the read** above the plays opens it. Before, that took a
+  second read of its own.
+
 - **A CGP's last move is used from the start.** Load a position whose CGP
   says what the opponent just played (`-lm J11.(WO)E 6`) and the tiles they
   put down are highlighted, **Infer** reads what they kept, and a sim can

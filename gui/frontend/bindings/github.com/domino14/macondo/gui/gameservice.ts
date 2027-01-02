@@ -1041,6 +1041,35 @@ export function SimPlayStats(siu: string): $CancellablePromise<simstats$0.PlaySt
 }
 
 /**
+ * SimRead is the last sim's read, as the Inference panel's reads are
+ * given: what it read, the likeliest leaves, each tile's chance and the
+ * tiles kept together. Its ID is the sim's.
+ */
+export function SimRead(): $CancellablePromise<$models.InferUpdate | null> {
+    return $Call.ByID(105693854).then(($result: any) => {
+        return $$createType28($result);
+    });
+}
+
+/**
+ * SimReadLeave is InferLeave of the last sim's read.
+ */
+export function SimReadLeave(leaves: string): $CancellablePromise<siuengine$0.InferLeave[]> {
+    return $Call.ByID(979660925, leaves).then(($result: any) => {
+        return $$createType30($result);
+    });
+}
+
+/**
+ * SimReadRanks is InferRanks of the last sim's read.
+ */
+export function SimReadRanks(contains: string, n: number, source: string): $CancellablePromise<$models.InferRanks | null> {
+    return $Call.ByID(1028359153, contains, n, source).then(($result: any) => {
+        return $$createType32($result);
+    });
+}
+
+/**
  * SimScores are the scores of the rollouts' moves at a ply after a play
  * (named in the engine's notation; 0 the opponent's reply, 1 the
  * player's next move), lowest first, and the bingos among them.
