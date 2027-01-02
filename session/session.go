@@ -28,6 +28,7 @@ import (
 	"github.com/domino14/macondo/lexicon"
 	"github.com/domino14/macondo/move"
 	"github.com/domino14/macondo/omgnums"
+	"github.com/domino14/macondo/siuengine"
 	"github.com/domino14/macondo/turnplayer"
 )
 
@@ -39,6 +40,10 @@ type Session struct {
 	// start is the position a game loaded from a CGP starts at (its
 	// lines' moves are made from it); nil for a game from the empty board.
 	start *game.Game
+	// startMove is the move that led to start, by the CGP's lm; nil if it
+	// has none. cgpNote: see CGPNote.
+	startMove *siuengine.LastMove
+	cgpNote   string
 	// guessed is whether the challenge rule was guessed (guessRule: a CGP,
 	// or a record that doesn't say), and not set since: only then can it be
 	// set.
@@ -124,7 +129,9 @@ func cgpOf(source string) (string, bool) {
 // FromCGP makes a session of a position: a game with no moves yet, at the
 // CGP's position (its board, racks, scores and scoreless turns), the
 // player to move first. Moves made from it go on from there; its
-// challenge rule is its lexicon's usual one (LexiconRule).
+// challenge rule is its lexicon's usual one (LexiconRule). The last move it
+// gives (lm) is put right, or left out if it doesn't fit the board: CGPNote
+// says so.
 func FromCGP(cfg *config.Config, text string) (*Session, error) {
 	f := strings.Fields(text)
 	if len(f) >= 5 {
@@ -138,6 +145,8 @@ func FromCGP(cfg *config.Config, text string) (*Session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the CGP: %w", err)
 	}
+	text, last, note := readLastMove(parsed.Game, text)
+	parsed.History().StartingCgp = text
 	gamesource.EnsureLeaves(cfg, parsed.Rules().LexiconName(), parsed.Board().Dim() == 21)
 	h := parsed.History()
 	h.ChallengeRule = guessRule(h)
@@ -146,12 +155,51 @@ func FromCGP(cfg *config.Config, text string) (*Session, error) {
 			p.RealName = fmt.Sprintf("Player %d", i+1)
 		}
 	}
-	s := &Session{rules: parsed.Rules(), lines: NewLines(h), start: parsed.Game.Copy(), guessed: true}
+	s := &Session{rules: parsed.Rules(), lines: NewLines(h), start: parsed.Game.Copy(), startMove: last, cgpNote: note, guessed: true}
 	if _, err := s.At(0); err != nil {
 		return nil, fmt.Errorf("the CGP: %w", err)
 	}
 	return s, nil
 }
+
+// readLastMove reads the last move (lm) of a CGP, g its position: nil if
+// it has none. One that leaves out which tiles it played through is put
+// right where its score says which they are, and another the board doesn't
+// show is left out (the engine would refuse the position with it): the CGP
+// returned has it so, and note says what was done.
+func readLastMove(g *game.Game, text string) (fixed string, last *siuengine.LastMove, note string) {
+	f := strings.Fields(text)
+	if len(f) < 5 {
+		return text, nil, ""
+	}
+	ops := strings.Join(f[4:], " ")
+	lm := cgpops.Operation(ops, "lm")
+	if lm == "" {
+		return text, nil, ""
+	}
+	with := func(lm string) string {
+		return strings.TrimSpace(strings.Join(f[:4], " ") + " " + cgpops.With(ops, "lm", lm))
+	}
+	last, err := siuengine.ReadLastMove(g, lm)
+	if err == nil {
+		return text, last, ""
+	}
+	if right, ok := siuengine.RepairLastMove(g, lm); ok {
+		if last, rerr := siuengine.ReadLastMove(g, right); rerr == nil {
+			return with(right), last, fmt.Sprintf("The CGP's last move, %s, was read as %s: the tiles it played through go in parentheses.", lm, right)
+		}
+	}
+	return with(""), nil, fmt.Sprintf("The CGP's last move, %s, was left out: %s. The position has loaded without it, so there's no last play to read. The tiles a play goes through go in parentheses, as in 8G.S(CAT)TER.", lm, err)
+}
+
+// StartMove is the move that led to the position the game starts from, the
+// opponent's of the player to move first: nil for a game from the empty
+// board, or a CGP without one (lm).
+func (s *Session) StartMove() *siuengine.LastMove { return s.startMove }
+
+// CGPNote is what was done with the last move of the CGP the game was
+// loaded from, where it didn't fit the board; "" otherwise.
+func (s *Session) CGPNote() string { return s.cgpNote }
 
 // newGame is the game of a record at a turn: replayed from the empty
 // board, or from the session's start.

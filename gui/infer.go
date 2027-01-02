@@ -201,7 +201,8 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 	}
 	st.Threads = own(st.Threads, s.engineSettings().Threads)
 	evts := sess.History().Events
-	if turns == 0 || turns > len(evts) {
+	led := sess.StartMove()
+	if turns > len(evts) || turns == 0 && led == nil {
 		return nil, errors.New("there's no play to read here: the opponent hasn't moved")
 	}
 	args, err := inferArgs(st)
@@ -231,25 +232,32 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 	if st.Carry == 0 {
 		rd.u.Earlier = earlierPlay(earlier)
 	}
-	last := evts[turns-1]
-	rd.u.Of = turnOf(last).Move
-	if before, err := sess.At(turns - 1); err == nil {
-		rd.u.Of = eventMove(last, before, rd.u.Of)
+	by := 1 - g.PlayerOnTurn()
+	if turns == 0 {
+		rd.u.Of = startMoveText(led)
+	} else {
+		last := evts[turns-1]
+		by = int(last.PlayerIndex)
+		rd.u.Of = turnOf(last).Move
+		if before, err := sess.At(turns - 1); err == nil {
+			rd.u.Of = eventMove(last, before, rd.u.Of)
+		}
 	}
-	if h := sess.History(); int(last.PlayerIndex) < len(h.Players) {
-		rd.u.By = playerName(h, h.Players[last.PlayerIndex])
+	if h := sess.History(); by < len(h.Players) {
+		rd.u.By = playerName(h, h.Players[by])
 	}
+	// The position first: one the engine refuses leaves no read running.
+	if _, err := e.SetPosition(cgp); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	rd.cancel = cancel
 	s.mu.Lock()
 	s.simID++
 	rd.uses = s.engineUses
 	rd.u.ID, rd.u.Line, rd.u.Turn, rd.u.Running = s.simID, sess.Line().ID, turns, true
 	s.infer = rd
 	s.mu.Unlock()
-	if _, err := e.SetPosition(cgp); err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	rd.cancel = cancel
 	pool := siuengine.UnseenPool(g)
 	start := time.Now()
 	go func() {
@@ -308,6 +316,8 @@ func (s *GameService) Infer(turns int, st InferSettings) (*InferUpdate, error) {
 		close(rd.done)
 		s.emitInfer(u)
 	}()
+	rd.mu.Lock()
+	defer rd.mu.Unlock()
 	u := rd.update()
 	return &u, nil
 }

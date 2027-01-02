@@ -255,16 +255,17 @@ func (s *GameService) Peg(turns int, st PegSettings, pins []string) (*PegUpdate,
 	if err := s.engine.setTableMB(e, st.TableMB); err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
-	s.simID++
-	ps.u = PegUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Plies: st.Plies, InBag: inBag, Model: pegModel(st)}
-	s.peg = ps
-	s.mu.Unlock()
+	// The position first: one the engine refuses leaves no search running.
 	if _, err := e.SetPosition(cgp); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ps.cancel = cancel
+	s.mu.Lock()
+	s.simID++
+	ps.u = PegUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Plies: st.Plies, InBag: inBag, Model: pegModel(st)}
+	s.peg = ps
+	s.mu.Unlock()
 	go func() {
 		defer close(ps.done)
 		err := e.Stream(ctx, "go peg outcomes"+args, "bestmove", func(l string) {
@@ -282,6 +283,8 @@ func (s *GameService) Peg(turns int, st PegSettings, pins []string) (*PegUpdate,
 		ps.mu.Unlock()
 		s.emitPeg(u)
 	}()
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
 	u := ps.update()
 	return &u, nil
 }

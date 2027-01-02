@@ -150,17 +150,18 @@ func (s *GameService) Endgame(turns int, st EndgameSettings) (*EndgameUpdate, er
 			args += " also " + siuengine.MoveToSIU(m, g.Board(), g.Alphabet())
 		}
 	}
-	s.mu.Lock()
-	s.simID++
-	eg.u = EndgameUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Spread: g.CurrentSpread(), Plies: st.Plies, FirstWin: st.FirstWin}
-	s.endgame = eg
-	s.mu.Unlock()
+	// The position first: one the engine refuses leaves no search running.
 	// The opponent's rack is what's unseen, the bag being empty.
 	if _, err := e.SetPosition(g.ToCGP(false)); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	eg.cancel = cancel
+	s.mu.Lock()
+	s.simID++
+	eg.u = EndgameUpdate{ID: s.simID, Line: sess.Line().ID, Turn: turns, Running: true, Spread: g.CurrentSpread(), Plies: st.Plies, FirstWin: st.FirstWin}
+	s.endgame = eg
+	s.mu.Unlock()
 	go func() {
 		defer close(eg.done)
 		err := e.Stream(ctx, "go endgame"+args, "bestmove", func(l string) {
@@ -178,6 +179,8 @@ func (s *GameService) Endgame(turns int, st EndgameSettings) (*EndgameUpdate, er
 		eg.mu.Unlock()
 		s.emitEndgame(u)
 	}()
+	eg.mu.Lock()
+	defer eg.mu.Unlock()
 	u := eg.update()
 	return &u, nil
 }
